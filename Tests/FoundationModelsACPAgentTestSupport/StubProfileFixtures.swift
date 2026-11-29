@@ -41,7 +41,7 @@ import Tracing
 ///   - userDirectory: The synced root of the custom home of the agent, or
 ///     `nil` for a new throwaway folder (``AgentHomeFixture``). The user
 ///     layer of `config.yaml` is this folder, the user layer of the skills
-///     is its `_skills` folder, and no stack reads the real home directory.
+///     is its `skills` folder, and no stack reads the real home directory.
 ///   - loader: The loader the router loads through.
 ///   - configuration: The agent configuration whose `profile` section the
 ///     agent resolves at construction. The in-code default by default, whose

@@ -265,9 +265,10 @@ enum AgentsComposition {
   /// Each local layer holds the agent folders `<id>/AGENT.md` and
   /// `agents/<id>/AGENT.md`; in one layer the `<id>/` copy wins. The root
   /// `AGENT.md` of a layer is the default agent. A child folder whose name is
-  /// not a valid agent id is not an agent. It gives no diagnostic. So the
-  /// settings folder `_skills/` of the root and a `_rules/` folder (the
-  /// name of the rules folder of an agent, D63) are not agents.
+  /// not a valid agent id, or whose name is a reserved id (`skills` and
+  /// `profiles`, D219), is not an agent. It gives no diagnostic. So the
+  /// settings folders `skills/` and `profiles/` of the root and a `_rules/`
+  /// folder (the name of the rules folder of an agent, D63) are not agents.
   ///
   /// The registry watches (`watch: true`). After its first build, a
   /// `DotfolderWatcher` watches the root of each local layer, the root

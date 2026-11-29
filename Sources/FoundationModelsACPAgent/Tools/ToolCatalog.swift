@@ -279,7 +279,7 @@ public struct SessionSurface: Sendable {
 public enum ToolCatalog {
   /// The dotfolder name the skills stack roots at:
   /// `<workingDirectory>/.skills` for the project layer. The user layer
-  /// is `$XDG_CONFIG_HOME/skills` of an XDG home, and `<synced>/_skills`
+  /// is `$XDG_CONFIG_HOME/skills` of an XDG home, and `<synced>/skills`
   /// of a custom home (``SettingsFolders``, ``AgentHome``).
   static let skillsDotfolderName = "skills"
 
@@ -985,7 +985,7 @@ public enum ToolCatalog {
   /// variable there is no seed. The
   /// dotfolder stack is the ``SettingsFolders/Kind/skills`` stack of
   /// ``CatalogContext/settingsFolders``: with a custom home its user layer
-  /// is `<synced>/_skills/`, and with the XDG home it is the XDG user
+  /// is `<synced>/skills/`, and with the XDG home it is the XDG user
   /// layer. It reads `SKILLS_DEFAULTS_DIR` from the environment of the
   /// settings folders.
   ///

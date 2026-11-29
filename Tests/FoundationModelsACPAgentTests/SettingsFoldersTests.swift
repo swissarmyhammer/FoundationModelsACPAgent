@@ -174,7 +174,9 @@ struct SettingsFoldersTests {
   static let kindCases = [
     KindCase(kind: .configuration, userPathInRoot: "", projectDotfolder: dotfolderName),
     KindCase(
-      kind: .skills, userPathInRoot: SettingsFolders.skillsFolderName,
+      // The literal name, not the constant: the user layer of the skills is
+      // `<synced>/skills/` (D219).
+      kind: .skills, userPathInRoot: "skills",
       projectDotfolder: ToolCatalog.skillsDotfolderName,
       builtinDefaults: BuiltinSkills.directory),
     KindCase(kind: .agents, userPathInRoot: "", projectDotfolder: ToolCatalog.agentsDotfolderName),
@@ -501,7 +503,7 @@ struct SettingsFoldersTests {
     "---\nname: \(sharedSkillID)\ndescription: \(description)\n---\nReview the change.\n"
   }
 
-  /// With a root, a skill in `<root>/_skills/` and a skill with the same id
+  /// With a root, a skill in `<root>/skills/` and a skill with the same id
   /// in the project give the project skill.
   @Test func withARootTheProjectSkillWinsOverTheRootSkill() async throws {
     let fixture = Fixture(label: "skills")
@@ -559,7 +561,7 @@ struct SettingsFoldersTests {
   /// The user layer of the skills in the root of `fixture`.
   ///
   /// - Parameter fixture: The folders of the test.
-  /// - Returns: The folder `<root>/_skills/`.
+  /// - Returns: The folder `<root>/skills/`.
   private static func userSkillsLayer(of fixture: Fixture) -> URL {
     fixture.root.appendingPathComponent(SettingsFolders.skillsFolderName, isDirectory: true)
   }
@@ -578,7 +580,7 @@ struct SettingsFoldersTests {
     #expect(record.layer == .defaults)
   }
 
-  /// A skill with the id of the built-in skill in `<root>/_skills/`
+  /// A skill with the id of the built-in skill in `<root>/skills/`
   /// replaces the built-in skill: the stack holds the two copies, and the
   /// skills source gives the user copy.
   @Test func aUserSkillReplacesTheBuiltinSkill() async throws {
@@ -702,13 +704,14 @@ struct SettingsFoldersTests {
         .standardizedFileURL.path)
   }
 
-  /// With a root, the settings folder `<root>/_skills/` and a
-  /// `<root>/_rules/` folder (the name of the rules folder of an agent,
-  /// D63) are not agents, also when each holds an `AGENT.md`, and they give
-  /// no diagnostic.
+  /// With a root, the settings folders `<root>/skills/` and
+  /// `<root>/profiles/` (reserved agent ids, D219) and a `<root>/_rules/`
+  /// folder (the name of the rules folder of an agent, D63) are not agents,
+  /// also when each holds an `AGENT.md`, and they give no diagnostic.
   @Test func withARootTheSettingsFoldersOfTheRootAreNotAgents() async throws {
     let fixture = Fixture(label: "agents-settings")
     try Self.writeAgent(id: SettingsFolders.skillsFolderName, under: fixture.root)
+    try Self.writeAgent(id: ProfileFile.folderName, under: fixture.root)
     try Self.writeAgent(id: SettingsFolders.rulesFolderName, under: fixture.root)
     try writeSkillFixture(
       id: Self.sharedSkillID,
@@ -719,6 +722,7 @@ struct SettingsFoldersTests {
     let catalog = try await Self.composedAgentCatalog(of: fixture, hasRoot: true)
 
     #expect(catalog.definition(named: SettingsFolders.skillsFolderName) == nil)
+    #expect(catalog.definition(named: ProfileFile.folderName) == nil)
     #expect(catalog.definition(named: SettingsFolders.rulesFolderName) == nil)
     #expect(catalog.definition(named: Self.sharedSkillID) == nil)
     #expect(catalog.diagnostics.isEmpty)

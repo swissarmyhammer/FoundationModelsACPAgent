@@ -38,7 +38,7 @@ public struct AgentHome: Sendable, Equatable {
 
     /// The layout of a host root: each user layer is in ``synced``. The
     /// configuration and the agents are in the root itself, and the skills
-    /// in `_skills/`. The rules are in `Rules/` next to the root
+    /// in `skills/`. The rules are in `Rules/` next to the root
     /// (``SettingsFolders``, D63).
     case rooted
   }

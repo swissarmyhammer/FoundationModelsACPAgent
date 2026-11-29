@@ -6,8 +6,15 @@ comments:
   id: 01m8gzx4ccfk11ksfbbh8ctejd
   text: '2026-11-28, testudoapp-4f: a new FoundationModelsAgents session will do the reserved-ids change. This session does not commit to that repository. Keep this card blocked until testudoapp-4f sends the sha of that change. Then update the FoundationModelsAgents dependency, do this card and run the full tests.'
   timestamp: 2026-11-28T11:51:01.260369+00:00
-position_column: todo
-position_ordinal: '8180'
+- actor: claude-code
+  id: 01m8kezkhxd8n0wxmkbvt7xpje
+  text: |-
+    ### finish — skipped (2026-11-29)
+    - reason: still blocked by FoundationModelsAgents. Its origin/main is 1598ab6, with no catalog skip and no reserved id `profiles`. testudoapp-4f said to keep this card blocked until it sends the sha.
+    - next: start when the sha comes.
+  timestamp: 2026-11-29T10:52:59.837168+00:00
+position_column: done
+position_ordinal: ffffffc880
 title: The user skills folder is `skills`, not `_skills` (D219)
 ---
 ## Source

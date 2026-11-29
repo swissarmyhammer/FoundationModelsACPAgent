@@ -799,7 +799,7 @@ uses the XDG home.
 | Kind | Custom home | XDG home (the CLI) |
 |---|---|---|
 | `config.yaml`, `Instructions.md` | `<synced>/` | `$XDG_CONFIG_HOME/<name>/` (default `~/.config/<name>/`) |
-| skills | `<synced>/_skills/` | `$XDG_CONFIG_HOME/skills/` |
+| skills | `<synced>/skills/` | `$XDG_CONFIG_HOME/skills/` |
 | rules | `Rules/` next to `<synced>/` (D63) | `$XDG_CONFIG_HOME/agents/rules/` |
 | agents | `<synced>/` | `$XDG_CONFIG_HOME/agents/` |
 | hook data and snapshots | `<local>/hooks/` | `$XDG_DATA_HOME/<name>/hooks/` (default `~/.local/share/<name>/hooks/`) |
@@ -811,10 +811,11 @@ uses the XDG home.
 With a custom home, no stack holds a folder in the home directory or in
 `XDG_CONFIG_HOME`. The agents layer of the synced root is the root itself, so
 an agent is `<synced>/<id>/AGENT.md` (or `<synced>/agents/<id>/AGENT.md`), and
-the session level is `<cwd>/.agents/`, never the working directory itself. A
-folder in the synced root whose name starts with `_` holds settings: it is
-never a valid agent id, so `<synced>/_skills/` and a `<synced>/_rules/` folder are not
-agents and give no diagnostic. The built-in level is the defaults folder that
+the session level is `<cwd>/.agents/`, never the working directory itself. The
+settings folders `<synced>/skills/` and `<synced>/profiles/` are not agents,
+because `skills` and `profiles` are reserved agent ids (D219). A folder whose
+name starts with `_`, for example `<synced>/_rules/`, is never a valid agent
+id. These folders are not agents and give no diagnostic. The built-in level is the defaults folder that
 `<NAME>_DEFAULTS_DIR` names, for example `SKILLS_DEFAULTS_DIR`, and the
 compiled-in `builtin.config.yaml`. `acp-agent config path` shows the layers of
 these folders, and `acp-agent doctor` shows the two roots of the home and

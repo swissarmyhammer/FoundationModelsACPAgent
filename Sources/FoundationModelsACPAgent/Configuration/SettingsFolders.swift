@@ -17,10 +17,11 @@ import FoundationModelsMultitool
 ///    ``ConfigurationLoader`` puts it under the stack.
 /// 2. The user level, which the ``AgentHome`` of the host gives (task
 ///    ^98a44n7). With a custom home it is a folder in the synced root:
-///    `<synced>/` for `config.yaml` and `Instructions.md`, `<synced>/_skills/`
+///    `<synced>/` for `config.yaml` and `Instructions.md`, `<synced>/skills/`
 ///    for the skills, and `<synced>/` for the agents. The settings folders
-///    in the root start with `_`, because a name that starts with `_` is
-///    never a valid agent id. With the XDG home of the `acp-agent` CLI, it
+///    `skills/` and `profiles/` of the root are not agents, because
+///    FoundationModelsAgents reserves the ids `skills` and `profiles`
+///    (D219). A name that starts with `_` is never a valid agent id. With the XDG home of the `acp-agent` CLI, it
 ///    is the XDG folder of the dotfolder name of the kind,
 ///    `$XDG_CONFIG_HOME/<dotfolder>/` or `~/.config/<dotfolder>/`.
 /// 3. The session level: the project dotfolder `<cwd>/.<dotfolder>/` of the
@@ -58,7 +59,7 @@ public struct SettingsFolders: Sendable {
   }
 
   /// The folder in the synced root of a custom home that holds the skills.
-  public static let skillsFolderName = "_skills"
+  public static let skillsFolderName = "skills"
 
   /// The folder in an agent folder that holds the rules of that agent:
   /// the agent layer of D63, `<agent folder>/_rules/`. The name starts with
