@@ -49,6 +49,11 @@ actor SessionProjector {
     /// The model reference that the prompt generates with, for the logs.
     let modelName: String
 
+    /// The model repo, the slot and the reasoning effort level of the
+    /// prompt. The end of the prompt sends them with the generation facts
+    /// of the turn (task ^kv57f15). Each fact is unknown by default.
+    var turnModel = TurnModel()
+
     /// The work to run after the `idle` of the prompt went out, with the
     /// stop reason of that `idle`.
     /// It is the end of the telemetry and the clear of the prompt in the session table.
@@ -434,6 +439,10 @@ private struct ProjectionState {
     /// The counts of the prompt.
     var tally = PromptTally()
 
+    /// The time at which the prompt opened. The wall time of the turn
+    /// starts here (task ^kv57f15).
+    let openedAt = ContinuousClock.now
+
     /// The tool calls that went to the client while the prompt was open.
     /// So the end of the prompt can close each one that did not finish.
     /// It takes the tool-call updates of the prompt.
@@ -522,14 +531,14 @@ private struct ProjectionState {
       open.append(OpenPrompt(prompt: prompt))
       translator.modelName = prompt.modelName
     case .mailRefused(let mailId, let message):
-      guard open.contains(where: { $0.prompt.mailId == mailId }) else {
+      guard let index = open.firstIndex(where: { $0.prompt.mailId == mailId }) else {
         return
       }
+      let messageId = ACPEventTranslator.makeMessageId()
+      open[index].tally.lastAgentMessageId = messageId
       await send(
         .agentMessageChunk(
-          ContentChunk(
-            content: .text(TextContent(text: message)),
-            messageId: ACPEventTranslator.makeMessageId())))
+          ContentChunk(content: .text(TextContent(text: message)), messageId: messageId)))
       await endPrompt(mailId, stop: .failed(message: message))
     case .mailCancelled(let mailId):
       await endPrompt(mailId, stop: .cancelled)
@@ -821,6 +830,7 @@ private struct ProjectionState {
   /// The steps are these.
   /// First, the cut and the empty checks of a completed prompt.
   /// Then the close of each tool call that did not finish.
+  /// Then the generation facts of the turn (``turnUsageMessage(of:)``).
   /// Then the one `usage_update`.
   /// Then the end of the prompt in its owner (the
   /// `idle` when no other prompt is open).
@@ -871,10 +881,30 @@ private struct ProjectionState {
     if let status = PromptExecution.closingStatus(for: stop) {
       await closeUnfinishedCalls(of: ending, status: status, answerStopped: answerStopped)
     }
+    await send(.agentMessage(Self.turnUsageMessage(of: ending)))
     if let usage = ending.tally.usageUpdate {
       await send(.usageUpdate(usage))
     }
     let reason = await ending.prompt.owner.promptDidEnd(stop: stop)
     await ending.prompt.onEnd(reason)
+  }
+
+  /// The one whole-message `agent_message` that ends a turn: the
+  /// generation facts of the turn in `_meta`, under
+  /// ``TurnUsage/metaKey`` (task ^kv57f15).
+  ///
+  /// The message has the id of the last agent message of the turn, or a
+  /// new id when the turn sent no agent message. It has no `content`, so the
+  /// patch rules of the client keep the text of the message. A chunk cannot
+  /// carry the facts, because a client appends only the content of a chunk.
+  ///
+  /// - Parameter ending: The prompt that ends.
+  /// - Returns: The message.
+  private static func turnUsageMessage(of ending: OpenPrompt) -> AgentMessage {
+    let meta = ending.tally.turnUsage.meta(
+      of: ending.prompt.turnModel, duration: ContinuousClock.now - ending.openedAt)
+    return AgentMessage(
+      messageId: ending.tally.lastAgentMessageId ?? ACPEventTranslator.makeMessageId(),
+      meta: .value(meta))
   }
 }

@@ -198,6 +198,11 @@ struct PromptExecution: Sendable {
   /// same string `/status` shows for the selected slot.
   let modelName: String
 
+  /// The model repo, the slot and the reasoning effort level of the prompt.
+  /// The end of the prompt sends them with the generation facts of the turn
+  /// (task ^kv57f15). Each fact is unknown by default.
+  var turnModel = TurnModel()
+
   /// The expanded command text that replaces the blocks' text as the
   /// model prompt, or `nil` for a plain prompt. The
   /// echo always carries the original blocks verbatim.
@@ -250,7 +255,7 @@ struct PromptExecution: Sendable {
       SessionProjector.Prompt(
         mailId: mail.id, sourceId: session.id,
         awaitAnswer: { id in try await session.awaitAnswer(of: id) },
-        owner: promptState, modelName: modelName, onEnd: onEnd))
+        owner: promptState, modelName: modelName, turnModel: turnModel, onEnd: onEnd))
     // A `session/cancel` or a close before this point already sent
     // `cancelAll()`, which cannot reach a mail that is not queued yet.
     guard await !promptState.cancelRequested else {
@@ -851,13 +856,21 @@ extension RoutedACPAgent {
     // later model slot switch does not move this prompt.
     let session = entry.session
     let projector = entry.projector
+    // The model facts of the turn (task ^kv57f15). The effort is the level
+    // of the live session: `RouterSessionDirectory.reasoningEffort(of:)`
+    // reads the same facts of a live session. The effort select fits that
+    // level to the levels of the model, and gives no level for a model with
+    // no levels.
+    let model = ConfigOptions.handle(for: entry.selectedSlot, of: residentProfile).chosen
     let execution = PromptExecution(
       sessionId: sessionId,
       parentSessionId: sessionTree.parent(of: sessionId),
       promptBlocks: params.prompt,
       promptState: owner,
-      modelName: ConfigOptions.handle(for: entry.selectedSlot, of: residentProfile)
-        .chosen.stringValue,
+      modelName: model.stringValue,
+      turnModel: TurnModel(
+        model: model.repo, slot: entry.selectedSlot.rawValue,
+        effort: ConfigOptions.EffortOption(session: session)?.current),
       modelPrompt: overridePrompt,
       contentResolver: ResourceLinkResolver(readVerb: entry.surface.filesReadVerb))
     // The prompt span context goes with the work, so each Router

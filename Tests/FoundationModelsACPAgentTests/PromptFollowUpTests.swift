@@ -350,7 +350,7 @@ import Tracing
 
     #expect(
       promptUpdates(in: updates).map(\.update.kind) == [
-        .userMessage, .stateUpdate, .agentMessageChunk, .stateUpdate,
+        .userMessage, .stateUpdate, .agentMessageChunk, .agentMessage, .stateUpdate,
       ])
     #expect(ScriptedPromptFixture.idleStopReason(in: updates) == .endTurn)
   }

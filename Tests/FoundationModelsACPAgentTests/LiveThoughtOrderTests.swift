@@ -81,6 +81,11 @@ import Testing
       lastId = id
     }
     for update in updates {
+      // The update that ends a turn has no content: it adds no text and no
+      // step (task ^kv57f15).
+      if case .agentMessage(let message) = update, message.content == .unchanged {
+        continue
+      }
       for message in ReplayedMessage.replayed(in: [update]) where message.kind != .user {
         add(message.kind == .thought ? .thought(message.text) : .message(message.text), id: message.id)
       }

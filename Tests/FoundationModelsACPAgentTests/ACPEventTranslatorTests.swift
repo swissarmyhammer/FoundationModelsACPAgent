@@ -69,8 +69,9 @@ import Testing
   private static let tokensAfterFold = 300
 
   /// The number of notifications the raw wire test waits for: two
-  /// tool-call updates and the idle terminator.
-  private static let rawWireNotificationCount = 3
+  /// tool-call updates, the generation facts of the turn and the idle
+  /// terminator.
+  private static let rawWireNotificationCount = 4
 
   // MARK: - Fixtures
 
@@ -590,7 +591,7 @@ import Testing
       .generationStalled(stall),
     ])
 
-    #expect(updates.map(\.kind) == [.stateUpdate])
+    #expect(updates.map(\.kind) == [.agentMessage, .stateUpdate])
   }
 
   /// A reasoning stop sends nothing on the wire, and writes one `notice`
@@ -612,7 +613,7 @@ import Testing
 
     let reportKey = ACPAgentTelemetry.LogMetadataKey.routerReport
     let stopRecords = records.filter { $0.metadata[reportKey] == .string(stop.description) }
-    #expect(updates.map(\.kind) == [.stateUpdate])
+    #expect(updates.map(\.kind) == [.agentMessage, .stateUpdate])
     #expect(stopRecords.count == 1)
     #expect(stopRecords.first?.level == .notice)
   }
@@ -839,7 +840,7 @@ import Testing
     let updates = await SyntheticPrompt.sentUpdates([
       .toolCallReport(Self.makeToolCallReport(attachments: []))
     ])
-    #expect(updates.map(\.kind) == [.stateUpdate])
+    #expect(updates.map(\.kind) == [.agentMessage, .stateUpdate])
   }
 
   // MARK: - Compaction
@@ -851,7 +852,8 @@ import Testing
   @Test func aCompactionSendsItsEntryAndOneUsageUpdateAndNoMessageUpdate() async throws {
     let updates = await SyntheticPrompt.sentUpdates([.compaction(Self.makeFoldResult())])
 
-    #expect(updates.map(\.kind) == [.compactionUpdate, .usageUpdate, .stateUpdate])
+    #expect(
+      updates.map(\.kind) == [.compactionUpdate, .usageUpdate, .agentMessage, .stateUpdate])
     let usage = try #require(
       updates.lazy.compactMap(usageReport(of:)).first,
       "expected one usage update, got \(updates)")
@@ -993,7 +995,7 @@ import Testing
 
     #expect(
       notifications.map { jsonString(of: $0["sessionUpdate"]) } == [
-        "tool_call_update", "tool_call_update", "state_update",
+        "tool_call_update", "tool_call_update", "agent_message", "state_update",
       ])
     let creation = try #require(notifications.first)
     #expect(jsonString(of: creation["toolCallId"]) == Self.sdkToolCallId)

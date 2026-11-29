@@ -1038,6 +1038,34 @@ code gives the local detail.
   `MailID` of the prompt. A prompt that comes while another one is open is
   accepted too. The prompt ends at the terminal event of its own mail, so a
   client waits for the first `idle` after the echo of its own `messageId`.
+- **The end of a turn sends the generation facts of the turn in
+  `_meta["sah/turnUsage"]`.** At the end of each prompt, before its
+  `usage_update` and its `idle`, the agent sends one whole-message
+  `agent_message`. Its `messageId` is the id of the last agent message of the
+  turn, or a new id when the turn sent no agent message. It has no `content`,
+  so the patch rules keep the text of the message. Its `_meta` holds the key
+  `sah/turnUsage`. A chunk cannot carry the facts, because a client appends
+  only the content of a chunk. The value is one object with these fields. All
+  numbers are integers, and all times are in milliseconds. A field that is not
+  known is absent: it is never `null` and never 0.
+
+  | Field | Value |
+  | --- | --- |
+  | `model` | The model repo of the slot in use, for example `mlx-community/Qwen3.8-27B-8bit`. |
+  | `slot` | The name of the slot in use: `standard` or `flash`. |
+  | `effort` | The reasoning effort level of the session. Absent for a model with no levels. |
+  | `inputTokens` | The sum of the fed tokens of each generation call of the turn. |
+  | `cachedTokens` | The sum of the cached tokens of each call. Absent when no call reported a cache count. |
+  | `outputTokens` | The sum of the generated tokens of each call. |
+  | `firstTokenMs` | The time to the first token of the first call that has one. A buffered call has none. |
+  | `decodeMs` | The sum of the decode time of each call. |
+  | `durationMs` | The wall time of the turn, from the open of the prompt to its end. |
+
+  ```json
+  {"sah/turnUsage": {"model": "mlx-community/Qwen3.8-27B-8bit", "slot": "standard",
+    "effort": "xhigh", "inputTokens": 1834, "cachedTokens": 1200, "outputTokens": 412,
+    "firstTokenMs": 640, "decodeMs": 9120, "durationMs": 10380}}
+  ```
 - **`running`, `requires_action` and `idle` follow the work of the
   session.** The session is busy while Router works (an answer that runs, an
   open background run, or queued run mail) or a prompt is open. `running`

@@ -72,6 +72,10 @@ import Testing
     ]
   }
 
+  /// The number of updates after the close of the tool calls: the
+  /// generation facts of the turn and the `idle`.
+  private static let turnEndUpdateCount = 2
+
   /// The wire objects of `updates`, in send order.
   ///
   /// - Parameter updates: The sent updates.
@@ -121,7 +125,9 @@ import Testing
     let updates = await SyntheticPrompt.sentUpdates(
       Self.makeTwoToolCallEvents(), throwing: ScriptedStreamFailure())
     let wire = try Self.wireObjects(of: updates)
-    let closing = try #require(wire.dropLast().last)
+    // The generation facts of the turn and the `idle` are the last two
+    // updates (task ^kv57f15).
+    let closing = try #require(wire.dropLast(Self.turnEndUpdateCount).last)
 
     #expect(jsonString(of: closing["sessionUpdate"]) == "tool_call_update")
     #expect(jsonString(of: closing["toolCallId"]) == Self.openCallId)
@@ -169,7 +175,9 @@ import Testing
     let updates = await SyntheticPrompt.sentUpdates(
       Self.makeTwoToolCallEvents(), throwing: CancellationError())
     let wire = try Self.wireObjects(of: updates)
-    let closing = try #require(wire.dropLast().last)
+    // The generation facts of the turn and the `idle` are the last two
+    // updates (task ^kv57f15).
+    let closing = try #require(wire.dropLast(Self.turnEndUpdateCount).last)
     let idle = try #require(wire.last)
 
     #expect(jsonString(of: closing["toolCallId"]) == Self.openCallId)

@@ -98,6 +98,11 @@ struct ReplayedMessage: Equatable {
       return (make(.agent, id: chunk.messageId.rawValue, text: text(of: chunk.content)), false)
     case .agentThoughtChunk(let chunk):
       return (make(.thought, id: chunk.messageId.rawValue, text: text(of: chunk.content)), false)
+    case .agentMessage(let message) where message.content == .unchanged:
+      // An omitted content keeps the text, by the patch rules of ACP. The
+      // end of each turn sends such an update with the generation facts of
+      // the turn (task ^kv57f15).
+      return (make(.agent, id: message.messageId.rawValue, text: ""), false)
     default:
       return replayed(in: [update]).first.map { ($0, true) }
     }

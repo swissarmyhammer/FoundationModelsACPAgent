@@ -26,6 +26,20 @@ struct PromptTally: Sendable {
   /// ^1x5ksdv).
   var contextUsage = PromptContextUsage()
 
+  /// The generation facts of the turn, summed over the `generationCall`
+  /// reports of the prompt (task ^kv57f15). The end of the prompt sends
+  /// them in the `_meta` of one `agent_message`.
+  var turnUsage = TurnUsage()
+
+  /// The id of the last agent message that the prompt sent, or `nil` when
+  /// the prompt sent no agent message.
+  ///
+  /// The translator closes its current message at a tool call, at a
+  /// reasoning delta and at the record of a response entry. This id stays,
+  /// so the end of the prompt can send the generation facts of the turn on
+  /// the last message of the turn (task ^kv57f15).
+  var lastAgentMessageId: MessageId?
+
   /// The finish reason of the last submission of the prompt, or `nil`
   /// before the first `submissionEnded`.
   ///

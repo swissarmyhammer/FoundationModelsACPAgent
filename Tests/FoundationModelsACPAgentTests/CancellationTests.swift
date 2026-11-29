@@ -30,7 +30,7 @@ import Testing
   /// state change is visible.
   private static let uncancelledPromptKinds: [SessionUpdateKind] = [
     .userMessage, .stateUpdate,
-    .agentMessageChunk, .stateUpdate,
+    .agentMessageChunk, .agentMessage, .stateUpdate,
   ]
 
   // MARK: - Harness
@@ -121,7 +121,7 @@ import Testing
       ]))
     let updates = await recorder.updates
 
-    #expect(updates.map(\.kind) == [.toolCallUpdate, .toolCallUpdate, .stateUpdate])
+    #expect(updates.map(\.kind) == [.toolCallUpdate, .toolCallUpdate, .agentMessage, .stateUpdate])
     let idle = try #require(
       idleState(of: updates.last),
       "expected idle after the tool updates, got \(updates)")

@@ -363,6 +363,7 @@ struct ACPEventTranslator {
       thoughtMessageId = nil
       let messageId = agentMessageId ?? Self.makeMessageId()
       agentMessageId = messageId
+      tally.lastAgentMessageId = messageId
       await send(
         .agentMessageChunk(
           ContentChunk(content: .text(TextContent(text: text)), messageId: messageId)))
@@ -494,8 +495,10 @@ struct ACPEventTranslator {
       // The usage of one generation call alone. The
       // `submissionEnded` sum above already counts these tokens,
       // so no wire update goes out. The call gives the fills and the
-      // window of the context (task ^1x5ksdv).
+      // window of the context (task ^1x5ksdv), and the generation facts
+      // that the end of the turn sends (task ^kv57f15).
       tally.contextUsage.record(call)
+      tally.turnUsage.record(call)
     case .repetitionStopped(let stop):
       // A log line, not a wire message: the stop reason of
       // the prompt carries the end, and the next submission of a
@@ -585,10 +588,11 @@ struct ACPEventTranslator {
       return
     }
     tally.sawOutput = true
+    let messageId = Self.makeMessageId()
+    tally.lastAgentMessageId = messageId
     await send(
       .agentMessageChunk(
-        ContentChunk(
-          content: .text(TextContent(text: answer.reply)), messageId: Self.makeMessageId())))
+        ContentChunk(content: .text(TextContent(text: answer.reply)), messageId: messageId)))
   }
 
   /// Records a Router event that the translator does not send. The record

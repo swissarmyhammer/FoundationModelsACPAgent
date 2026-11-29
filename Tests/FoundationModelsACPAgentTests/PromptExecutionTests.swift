@@ -103,7 +103,7 @@ import ULID
     #expect(
       updates.map(\.update.kind) == [
         .userMessage, .stateUpdate,
-        .agentMessageChunk, .agentMessageChunk, .stateUpdate,
+        .agentMessageChunk, .agentMessageChunk, .agentMessage, .stateUpdate,
       ])
     let echo = try #require(
       userMessageEcho(of: updates.first?.update),
@@ -525,7 +525,7 @@ import ULID
     #expect(
       updates.map(\.kind) == [
         .agentMessageChunk, .toolCallUpdate, .toolCallUpdate,
-        .agentMessageChunk, .stateUpdate,
+        .agentMessageChunk, .agentMessage, .stateUpdate,
       ])
     let chunkIds = updates.compactMap { update -> MessageId? in
       if case .agentMessageChunk(let chunk) = update { return chunk.messageId }
