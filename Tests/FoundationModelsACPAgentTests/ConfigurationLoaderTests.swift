@@ -31,7 +31,15 @@ import Testing
     /// The project layer root, `<workingDirectory>/.<name>/`.
     let projectDirectory: URL
 
-    init() {
+    /// Makes the tree.
+    ///
+    /// - Parameter userProfiles: Whether the `profiles` folder of the user
+    ///   layer gets the default profiles of the fixture marketplace
+    ///   (``ProfileMarketplaceFixture``). `true` by default: the agent has
+    ///   no compiled profile (D226), and a test of an other section needs a
+    ///   profile whatever marketplace list a layer sets. A suite of the
+    ///   profiles gives `false` and reads the fixture as a marketplace.
+    init(userProfiles: Bool = true) {
       root = TestRunFolder.temporary
         .appendingPathComponent(
           "ConfigurationLoaderTests-\(UUID().uuidString)", isDirectory: true)
@@ -43,6 +51,10 @@ import Testing
         at: userDirectory, withIntermediateDirectories: true)
       try! FileManager.default.createDirectory(
         at: projectDirectory, withIntermediateDirectories: true)
+      if userProfiles {
+        try! ProfileMarketplaceFixture.copyProfiles(
+          into: userDirectory.appendingPathComponent(ProfileFile.folderName, isDirectory: true))
+      }
     }
 
     /// Writes `contents` as `config.yaml` inside `directory`.
@@ -63,15 +75,19 @@ import Testing
     ///   - fallbackProfileName: The profile of a load where no layer sets
     ///     `profile` or the name is unknown. The default is the choice
     ///     when no fit can be read.
+    ///   - environment: The environment of the stack. Empty by default. A
+    ///     suite of the profiles gives a defaults layer whose one
+    ///     marketplace is the fixture marketplace.
     func makeLoader(
       secretStore: any SecretStore = InMemorySecretStore(),
-      fallbackProfileName: String = BundledProfiles.smallestName
+      fallbackProfileName: String = DefaultProfiles.smallestName,
+      environment: [String: String] = [:]
     ) throws -> ConfigurationLoader {
       try ConfigurationLoader(
         name: DotfolderName(ConfigurationLoaderTests.agentName),
         workingDirectory: workingDirectory,
         home: AgentHomeFixture.make(label: "ConfigurationLoaderTests", synced: userDirectory),
-        environment: [:],
+        environment: environment,
         secretStore: secretStore,
         fallbackProfileName: fallbackProfileName)
     }
@@ -91,18 +107,37 @@ import Testing
     }
   }
 
+  /// A configuration with an unread profile of the same name in place of
+  /// the profile file that the load read. The builtin configuration of a
+  /// loader reads no profile file, because the agent has no compiled
+  /// profile (D226). A test of an other section compares the rest of the
+  /// configuration with this.
+  ///
+  /// - Parameter configuration: The configuration.
+  /// - Returns: The configuration with an unread profile of the same name.
+  static func withUnreadProfile(_ configuration: AgentConfiguration) -> AgentConfiguration {
+    var comparable = configuration
+    comparable.profile = ProfileConfiguration(name: configuration.profile.name)
+    return comparable
+  }
+
   // MARK: - Defaults and layering
 
-  /// With no config files, the loaded configuration is the builtin
-  /// configuration of the loader and there is no warning.
+  /// With no config file in a layer of the user or the project, the
+  /// loaded configuration is the builtin configuration of the loader, but
+  /// for the profile file that the load read.
   @Test func noFilesGiveTheInCodeDefaults() throws {
-    let fixture = Fixture()
-    let loader = try fixture.makeLoader()
+    let loader = try Fixture().makeLoader()
 
     let loaded = try loader.load()
 
-    #expect(loaded.configuration == loader.builtinConfiguration)
-    #expect(loaded.warnings.isEmpty)
+    #expect(Self.withUnreadProfile(loaded.configuration) == loader.builtinConfiguration)
+  }
+
+  /// With no config file in a layer of the user or the project, there is
+  /// no warning.
+  @Test func noFilesGiveNoWarning() throws {
+    #expect(try Fixture().makeLoader().load().warnings.isEmpty)
   }
 
   /// The builtin configuration of a loader is the in-code default with
@@ -113,7 +148,7 @@ import Testing
     expected.tools.files = .enabled(FilesToolOptions(exclude: [".\(Self.agentName)/"]))
 
     #expect(
-      try Fixture().makeLoader(fallbackProfileName: BundledProfiles.defaultName)
+      try Fixture().makeLoader(fallbackProfileName: DefaultProfiles.defaultName)
         .builtinConfiguration == expected)
   }
 
@@ -124,7 +159,7 @@ import Testing
 
     #expect(configuration.theme == .system)
     #expect(configuration.keymap == .cua)
-    #expect(configuration.profile.name == BundledProfiles.defaultName)
+    #expect(configuration.profile.name == DefaultProfiles.defaultName)
     #expect(!configuration.profile.definition.standard.isEmpty)
     #expect(!configuration.profile.definition.flash.isEmpty)
     #expect(!configuration.profile.definition.embedding.isEmpty)
@@ -161,7 +196,7 @@ import Testing
   @Test func theEmptyStackGivesTheThreeDefaultModels() throws {
     let fixture = Fixture()
 
-    let configured = try fixture.makeLoader(fallbackProfileName: BundledProfiles.defaultName)
+    let configured = try fixture.makeLoader(fallbackProfileName: DefaultProfiles.defaultName)
       .load().configuration.profile
     let profile = configured.definition
 
@@ -179,7 +214,7 @@ import Testing
   @Test func theStandardAndFlashDefaultsNameTheirMTPDrafter() throws {
     let fixture = Fixture()
 
-    let profile = try fixture.makeLoader(fallbackProfileName: BundledProfiles.defaultName)
+    let profile = try fixture.makeLoader(fallbackProfileName: DefaultProfiles.defaultName)
       .load().configuration.profile.definition
 
     #expect(profile.standard.map { $0.drafter?.stringValue } == [Self.defaultStandardDrafter])
@@ -693,7 +728,7 @@ import Testing
     let loader = try fixture.makeLoader()
     let loaded = try loader.load()
 
-    #expect(loaded.configuration == loader.builtinConfiguration)
+    #expect(Self.withUnreadProfile(loaded.configuration) == loader.builtinConfiguration)
     #expect(loaded.warnings == [.unknownSection(name: "permissions")])
     #expect(loaded.warnings[0].description.contains("permissions"))
   }
@@ -753,7 +788,7 @@ import Testing
 
     #expect(loaded.warnings == [.cannotDisable(section: entry.tool)])
     #expect(loaded.warnings[0].description.contains("tools.\(entry.tool)"))
-    #expect(loaded.configuration == loader.builtinConfiguration)
+    #expect(Self.withUnreadProfile(loaded.configuration) == loader.builtinConfiguration)
   }
 
   /// An entry that keeps an always-on tool on, and an empty marketplace
@@ -763,7 +798,9 @@ import Testing
     "agents:\n    enabled: true",
   ])
   func anEntryThatKeepsAnAlwaysOnToolOnGivesNoWarning(entry: String) throws {
-    let loaded = try Fixture().loadProjectConfig("tools:\n  \(entry)\n")
+    let fixture = Fixture()
+
+    let loaded = try fixture.loadProjectConfig("tools:\n  \(entry)\n")
 
     #expect(loaded.warnings.isEmpty)
   }
@@ -1015,7 +1052,7 @@ import Testing
 
     let loaded = try fixture.loadProjectConfig("profile: small\n")
 
-    let small = try #require(BundledProfiles.named("small"))
+    let small = try ProfileMarketplaceFixture.profile(named: "small")
     #expect(loaded.configuration.profile.definition.name == "small")
     #expect(loaded.configuration.profile.definition.standard == small.standard)
     #expect(loaded.warnings.isEmpty)
@@ -1063,8 +1100,8 @@ import Testing
     #expect(
       loaded.warnings == [
         .unknownProfile(
-          name: Self.unknownProfileName, available: BundledProfiles.names,
-          fallback: BundledProfiles.smallestName)
+          name: Self.unknownProfileName, available: DefaultProfiles.names,
+          fallback: DefaultProfiles.smallestName)
       ])
   }
 
@@ -1073,14 +1110,63 @@ import Testing
     let loaded = try Self.loadUnknownUserProfile(in: Fixture())
 
     let message = try #require(loaded.warnings.first).description
-    #expect(([Self.unknownProfileName] + BundledProfiles.names).allSatisfy(message.contains))
+    #expect(([Self.unknownProfileName] + DefaultProfiles.names).allSatisfy(message.contains))
   }
 
   /// A user-level name that no layer has loads the fallback profile.
   @Test func anUnknownUserNameUsesTheFallbackProfile() throws {
     let loaded = try Self.loadUnknownUserProfile(in: Fixture())
 
-    #expect(loaded.configuration.profile.definition.name == BundledProfiles.smallestName)
+    #expect(loaded.configuration.profile.definition.name == DefaultProfiles.smallestName)
+  }
+
+  /// Loads the stack with an empty marketplace list at the project level:
+  /// no layer has a profile, because the agent has no compiled profile
+  /// (D226).
+  ///
+  /// - Returns: The loaded configuration.
+  /// - Throws: What the load throws.
+  static func loadWithNoMarketplace() throws -> LoadedConfiguration {
+    try Fixture(userProfiles: false).loadProjectConfig("tools:\n  skills:\n    marketplaces: []\n")
+  }
+
+  /// A load where no layer has a profile gives one warning that names the
+  /// fallback profile.
+  @Test func aLoadWithNoProfileGivesTheNoProfileWarning() throws {
+    let loaded = try Self.loadWithNoMarketplace()
+
+    #expect(
+      loaded.warnings == [
+        .noProfile(name: DefaultProfiles.smallestName, fallback: DefaultProfiles.smallestName)
+      ])
+  }
+
+  /// A load where no layer has a profile gives a profile that is not
+  /// available.
+  @Test func aLoadWithNoProfileGivesAnUnavailableProfile() throws {
+    #expect(try Self.loadWithNoMarketplace().configuration.profile.isUnavailable)
+  }
+
+  /// A load where a layer has the profile gives an available profile.
+  @Test func aLoadWithTheProfileGivesAnAvailableProfile() throws {
+    #expect(try !Fixture().makeLoader().load().configuration.profile.isUnavailable)
+  }
+
+  /// The merged marketplace list of the stack is the list of the layers.
+  @Test func theMarketplaceSourcesAreTheMergedList() throws {
+    let loader = try Fixture().makeLoader(
+      environment: ProfileMarketplaceFixture.makeDefaultsEnvironment(name: Self.agentName))
+
+    #expect(try loader.marketplaceSources() == [ProfileMarketplaceFixture.source])
+  }
+
+  /// A load reads the profiles of the marketplace layer of its own list.
+  @Test func aLoadReadsTheProfilesOfTheMarketplaceLayer() throws {
+    let loader = try Fixture(userProfiles: false).makeLoader(
+      environment: ProfileMarketplaceFixture.makeDefaultsEnvironment(name: Self.agentName))
+
+    #expect(try loader.load().configuration.profile.definition.standard
+      == ProfileMarketplaceFixture.profile(named: DefaultProfiles.smallestName).standard)
   }
 
   /// The check of a write refuses a name that no layer has, and the error
@@ -1090,7 +1176,7 @@ import Testing
 
     #expect(
       throws: ProfileStoreError.unknownProfile(
-        name: Self.unknownProfileName, available: BundledProfiles.names)
+        name: Self.unknownProfileName, available: DefaultProfiles.names)
     ) {
       try loader.check(
         dotfolderRoot: .dictionary(["profile": .string(Self.unknownProfileName)]),
@@ -1142,7 +1228,7 @@ import Testing
         .retiredKey(section: "profile", key: "name"),
         .retiredKey(section: "profile", key: "standard"),
       ])
-    #expect(loaded.configuration.profile.name == BundledProfiles.smallestName)
+    #expect(loaded.configuration.profile.name == DefaultProfiles.smallestName)
   }
 
   /// An unknown key of the old map form is an error.

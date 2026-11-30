@@ -17,8 +17,12 @@ enum LiveAgent {
   ///
   /// The agent resolves its profile here, thus the real models load here.
   /// When `userConfigYAML` sets no profile, the profile is the choice of
-  /// the shipped agent: ``BundledProfiles/fallbackName(using:)`` with the
-  /// router of the agent as the fit source.
+  /// the shipped agent: ``ProfileMarketplaces/firstModelChoice(cwd:using:reporting:)``
+  /// with the router of the agent as the fit source. The default profiles
+  /// come from the local fixture marketplace (``ProfileMarketplaceFixture``),
+  /// which a defaults layer names, thus the choice needs no network. A
+  /// `userConfigYAML` that sets its own marketplace list names the fixture
+  /// too.
   /// Greedy decoding makes a run repeatable: the same model and the same
   /// code give the same tool calls in every run.
   ///
@@ -40,6 +44,12 @@ enum LiveAgent {
       to: userDirectory.appendingPathComponent(ConfigurationLoader.configFileName),
       atomically: true, encoding: .utf8)
     let home = AgentHomeFixture.make(label: label, synced: userDirectory)
+    let environment = try StubAgentDefaultsLayer.makeEnvironment(
+      name: AgentClientHarness.dotfolderName, base: [:],
+      configYAML: ProfileMarketplaceFixture.toolsYAML())
+    let settingsFolders = SettingsFolders(
+      name: try DotfolderName(AgentClientHarness.dotfolderName), home: home,
+      environment: environment)
     let hooks = AgentHooks(dataDirectory: home.hooksDirectory)
     let router = Router(
       recordingsDir: makeResolvedDirectory(label: "\(label)-recordings"),
@@ -47,15 +57,14 @@ enum LiveAgent {
       samplingMode: .greedy,
       hooks: hooks.dispatcher)
     // The shipped agent makes this choice before the load
-    // (`ComposedAgent`): the largest bundled profile that fits the
+    // (`ComposedAgent`): the largest default profile that fits the
     // memory of this Mac. A configuration that sets no profile thus
     // loads the same profile here as in the shipped agent.
-    let fallbackProfileName = await BundledProfiles.fallbackName(using: router)
+    let fallbackProfileName = await ProfileMarketplaces(settingsFolders: settingsFolders)
+      .firstModelChoice(cwd: userDirectory, using: router)
     let configuration = try ConfigurationLoader(
-      name: DotfolderName(AgentClientHarness.dotfolderName),
+      settingsFolders: settingsFolders,
       workingDirectory: userDirectory,
-      home: home,
-      environment: [:],
       fallbackProfileName: fallbackProfileName
     ).load().configuration
     let agent = try await RoutedACPAgent(
@@ -64,7 +73,7 @@ enum LiveAgent {
       hooks: hooks,
       configuration: configuration,
       home: home, mode: .open,
-      environment: [:],
+      environment: environment,
       fallbackProfileName: fallbackProfileName)
     return await AgentClientHarness.makeRecording(agent: agent)
   }

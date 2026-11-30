@@ -13,23 +13,59 @@ public enum SettingsFoldersFixture {
   /// directory in `<cwd>/.<this name>/`.
   static let dotfolderName = "catalog-test"
 
+  /// Where the settings folders of a test get the default profiles.
+  public enum DefaultProfileSource: Sendable {
+    /// The `profiles` folder of the user layer holds copies of the files
+    /// of the fixture marketplace.
+    case userLayer
+
+    /// A defaults layer names the fixture marketplace as the one
+    /// marketplace, thus the profiles are of the marketplace layer.
+    case marketplace
+
+    /// No layer has a profile.
+    case none
+  }
+
   /// Makes settings folders over a new throwaway custom home
   /// (``AgentHomeFixture``).
+  ///
+  /// The agent has no compiled profile (D226). Thus by default the call
+  /// copies the default profiles of the fixture marketplace
+  /// (``ProfileMarketplaceFixture``) into the `profiles` folder of the user
+  /// layer, so a store over these folders has a profile whatever
+  /// marketplace list a level sets.
   ///
   /// - Parameters:
   ///   - label: The directory label, so a leftover directory says where it
   ///     came from.
   ///   - environment: The environment that the stacks read their defaults
-  ///     layer from. Empty by default.
+  ///     layer from. Empty by default. With
+  ///     ``DefaultProfileSource/marketplace``, the call adds the key of the
+  ///     defaults layer of the configuration.
+  ///   - profiles: Where the default profiles are. ``DefaultProfileSource/userLayer``
+  ///     by default.
   /// - Returns: The settings folders.
-  /// - Throws: `DotfolderNameError` when the dotfolder name is refused.
-  public static func make(label: String, environment: [String: String] = [:]) throws
-    -> SettingsFolders
-  {
-    SettingsFolders(
+  /// - Throws: `DotfolderNameError` when the dotfolder name is refused, or
+  ///   the write error of the profiles or of the defaults layer.
+  public static func make(
+    label: String, environment: [String: String] = [:],
+    profiles: DefaultProfileSource = .userLayer
+  ) throws -> SettingsFolders {
+    let environment =
+      profiles == .marketplace
+      ? try ProfileMarketplaceFixture.makeDefaultsEnvironment(name: dotfolderName, base: environment)
+      : environment
+    let settingsFolders = SettingsFolders(
       name: try DotfolderName(dotfolderName),
       home: AgentHomeFixture.make(label: "\(label)-settings"),
       environment: environment)
+    if profiles == .userLayer,
+      let folder = ProfileLayers(settingsFolders: settingsFolders).folder(of: .user)
+    {
+      try ProfileMarketplaceFixture.copyProfiles(into: folder)
+    }
+    return settingsFolders
   }
 
   /// The root folder of one layer of the configuration stack that

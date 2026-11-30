@@ -53,26 +53,44 @@ import Testing
       diskBytes: present, state: state)
   }
 
-  /// The builtin standard model and its drafter: the models of the
-  /// profile `large`.
-  static let standard = BundledProfiles.defaultProfile.standard[0]
+  /// The default profiles of the fixture marketplace, from the largest to
+  /// the smallest.
+  static let fixtureProfiles = try! ProfileMarketplaceFixture.profiles()
+
+  /// Each different model of the default profiles of the fixture
+  /// marketplace.
+  static let fixtureModels = ModelsEngine.models(of: fixtureProfiles)
+
+  /// The profile `large` of the fixture marketplace.
+  static let large = try! ProfileMarketplaceFixture.profile(named: DefaultProfiles.largestName)
+
+  /// The profile `large` as the launch profile of a running agent.
+  static var launchedLarge: ProfileConfiguration {
+    var profile = ProfileConfiguration(name: DefaultProfiles.largestName)
+    profile.resolved = large
+    return profile
+  }
+
+  /// The standard model of the profile `large`, with its drafter.
+  static let standard = large.standard[0]
   static let standardDrafter = standard.drafter!
 
   /// The builtin flash model: the standard model, with its drafter.
-  static let flash = BundledProfiles.defaultProfile.flash[0]
+  static let flash = large.flash[0]
 
   /// The model of the profile `small`, with its drafter.
-  static let smallModel = BundledProfiles.named("small")!.standard[0]
+  static let smallModel = try! ProfileMarketplaceFixture.profile(named: DefaultProfiles.smallestName)
+    .standard[0]
 
   /// The drafter of the model of `small`.
   static let smallDrafter = smallModel.drafter!
 
-  /// A storage with answers for each model and drafter of the bundled
+  /// A storage with answers for each model and drafter of the default
   /// profiles: the standard model complete, its drafter missing, the model
   /// of `small` complete, its drafter missing, each other model missing.
   static func builtinStorage() -> FakeStorage {
     let storage = FakeStorage()
-    for ref in ModelsEngine.builtinModels {
+    for ref in Self.fixtureModels {
       storage.set(info(ref, total: 50, present: 0, state: .missing))
     }
     storage.set(info(standard, total: 1_000, present: 1_000, state: .complete))
@@ -247,7 +265,7 @@ import Testing
 
     let rows = try await Self.rows(Self.graph(fixture, storage: storage))
 
-    let embedding = BundledProfiles.defaultProfile.embedding[0]
+    let embedding = Self.large.embedding[0]
     #expect(rows[2]["repo"] as? String == embedding.repo)
     #expect(rows[2]["sizeBytes"] is NSNull)
     #expect(rows[2]["state"] as? String == "MISSING")
@@ -259,7 +277,7 @@ import Testing
   @Test func aProfileChangeNeedsARestartOfTheChangedSlots() async throws {
     let fixture = try SettingsGraphFixture(label: "models-restart")
     let graph = Self.graph(
-      fixture, launched: ProfileConfiguration(), active: [.standard: Self.standard, .flash: Self.flash])
+      fixture, launched: Self.launchedLarge, active: [.standard: Self.standard, .flash: Self.flash])
     try await Self.select("small", in: fixture)
 
     let rows = try await Self.rows(graph)
@@ -283,7 +301,7 @@ import Testing
 
   // MARK: - profiles
 
-  /// One row for each bundled profile, in the order of the list, each with
+  /// One row for each default profile, in the order of the list, each with
   /// a model for each slot. With no agent, `large` is selected and no
   /// profile is active; with no estimate, the fit is UNKNOWN.
   @Test func eachBuiltinProfileHasOneRow() async throws {
@@ -291,8 +309,8 @@ import Testing
 
     let rows = try await Self.profiles(Self.graph(fixture))
 
-    #expect(rows.map { $0["name"] as? String } == BundledProfiles.all.map(\.name))
-    #expect(rows.map { $0["description"] as? String } == BundledProfiles.all.map(\.description))
+    #expect(rows.map { $0["name"] as? String } == Self.fixtureProfiles.map(\.name))
+    #expect(rows.map { $0["description"] as? String } == Self.fixtureProfiles.map(\.description))
     #expect(rows.allSatisfy { ($0["models"] as? [[String: Any]])?.count == 4 })
     #expect(rows.map { $0["selected"] as? Bool } == rows.map { $0["name"] as? String == "large" })
     #expect(rows.allSatisfy { $0["active"] as? Bool == false && $0["restartRequired"] as? Bool == false })
@@ -324,7 +342,7 @@ import Testing
   @Test func theStateAndTheSizeOfAProfile() async throws {
     let fixture = try SettingsGraphFixture(label: "models-profile-state")
     let storage = FakeStorage()
-    for ref in ModelsEngine.builtinModels + ModelsEngine.builtinModels.compactMap(\.drafter) {
+    for ref in Self.fixtureModels + Self.fixtureModels.compactMap(\.drafter) {
       storage.set(Self.info(ref, total: 10, present: 10, state: .complete))
     }
     storage.set(Self.info(Self.smallModel, total: nil, present: 10, state: .complete))
@@ -340,7 +358,7 @@ import Testing
   /// the profile of the launch is active.
   @Test func selectedFollowsThePreset() async throws {
     let fixture = try SettingsGraphFixture(label: "models-selected")
-    let graph = Self.graph(fixture, launched: ProfileConfiguration())
+    let graph = Self.graph(fixture, launched: Self.launchedLarge)
     try await Self.select("small", in: fixture)
 
     let rows = try await Self.profiles(graph)
@@ -375,7 +393,7 @@ import Testing
     #expect(small["fit"] as? String == "FITS")
     #expect(small["requiredBytes"] as? Double == 20)
     #expect(small["fitError"] is NSNull)
-    #expect(fit.calls.withLock { $0 } == BundledProfiles.all.map(\.name))
+    #expect(fit.calls.withLock { $0 } == Self.fixtureProfiles.map(\.name))
   }
 
   /// The fields of `contextTokens` and `targetMemory` of each row, by the
@@ -412,9 +430,11 @@ import Testing
     #expect(rows["large"]?["contextTokens"] is NSNull)
   }
 
-  /// Each bundled profile has the memory of the Mac that it is for.
-  @Test func eachBundledProfileHasItsTargetMemory() async throws {
-    let fixture = try SettingsGraphFixture(label: "models-target-memory")
+  /// Each default profile of the marketplace has the memory of the Mac
+  /// that it is for.
+  @Test func eachMarketplaceProfileHasItsTargetMemory() async throws {
+    let fixture = try SettingsGraphFixture(
+      label: "models-target-memory", secretStore: InMemorySecretStore(), profiles: .marketplace)
 
     let rows = try await Self.windowRows(Self.graph(fixture))
 
@@ -428,13 +448,13 @@ import Testing
   @Test func noProfileKeySelectsTheChoiceOfTheStore() async throws {
     let fixture = try SettingsGraphFixture(
       label: "models-no-profile-key", secretStore: InMemorySecretStore(),
-      fallbackProfileName: BundledProfiles.smallestName)
+      fallbackProfileName: DefaultProfiles.smallestName)
 
     let rows = try await Self.profiles(Self.graph(fixture))
 
     #expect(
       rows.compactMap { $0["selected"] as? Bool == true ? $0["name"] as? String : nil }
-        == [BundledProfiles.smallestName])
+        == [DefaultProfiles.smallestName])
   }
 
   /// A user `profile` that no layer has selects the fallback profile, as
@@ -461,7 +481,7 @@ import Testing
   @Test func theOldMapFormWithNoPresetSelectsTheFallback() async throws {
     let fixture = try SettingsGraphFixture(
       label: "models-old-map-no-preset", secretStore: InMemorySecretStore(),
-      fallbackProfileName: BundledProfiles.smallestName)
+      fallbackProfileName: DefaultProfiles.smallestName)
     try Self.writeUserFile(
       "profile:\n  standard: [\"mlx-community/Qwen3-4B-4bit\"]\n",
       at: ConfigurationLoader.configFileName, in: fixture)
@@ -616,7 +636,7 @@ import Testing
   /// got, thus a test makes no network request.
   @Test func theComposedAgentReadsTheGivenStorage() async throws {
     let storage = FakeStorage()
-    for ref in ModelsEngine.builtinModels + ModelsEngine.builtinModels.compactMap(\.drafter) {
+    for ref in Self.fixtureModels + Self.fixtureModels.compactMap(\.drafter) {
       storage.set(Self.info(ref, total: 7, present: 7, state: .complete))
     }
     let composed = try await composeStubAgent(

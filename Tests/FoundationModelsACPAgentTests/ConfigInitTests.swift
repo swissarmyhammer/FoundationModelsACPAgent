@@ -81,7 +81,7 @@ struct ConfigInitTests {
   private static func loader(in fixture: ConfigCommandFixture) throws -> ConfigurationLoader {
     try AgentComposition.makeConfigurationLoader(
       workingDirectory: fixture.workspace, environment: fixture.environment,
-      fallbackProfileName: BundledProfiles.defaultName)
+      fallbackProfileName: DefaultProfiles.defaultName)
   }
 
   /// Loads `fixture`'s stack, over the same loader the CLI composes.
@@ -167,8 +167,9 @@ struct ConfigInitTests {
 
   // MARK: - The written file
 
-  /// The written file loads back to exactly the builtin configuration,
-  /// with no warning, and the path it was written to goes to stdout.
+  /// The written file loads back to exactly the builtin configuration, but
+  /// for the profile file that the load read, with no warning, and the
+  /// path it was written to goes to stdout.
   @Test func theWrittenFileLoadsBackToTheBuiltinConfiguration() throws {
     let fixture = ConfigCommandFixture(label: "ConfigInitTests-round-trip")
 
@@ -176,7 +177,7 @@ struct ConfigInitTests {
 
     let written = ConfigCommandFixture.configURL(in: fixture.projectDirectory)
     let loaded = try Self.load(in: fixture)
-    #expect(loaded.configuration == (try Self.loader(in: fixture).builtinConfiguration))
+    #expect(ConfigurationLoaderTests.withUnreadProfile(loaded.configuration) == (try Self.loader(in: fixture).builtinConfiguration))
     #expect(loaded.warnings.isEmpty)
     #expect(report.standardOutput == written.path + "\n")
     #expect(report.standardErrorLines.isEmpty)
@@ -286,7 +287,7 @@ struct ConfigInitTests {
 
   /// A fit source where `medium` is the largest profile that fits.
   private static let mediumFits = ProfileFitStub(
-    fitting: [BundledProfiles.mediumName, BundledProfiles.smallestName])
+    fitting: [DefaultProfiles.mediumName, DefaultProfiles.smallestName])
 
   /// The lines of `text` that set the `profile` key.
   ///
@@ -334,7 +335,7 @@ struct ConfigInitTests {
 
     let loaded = try await Self.loader(in: fixture, fitSource: Self.mediumFits).load()
 
-    #expect(loaded.configuration.profile.name == BundledProfiles.mediumName)
+    #expect(loaded.configuration.profile.name == DefaultProfiles.mediumName)
   }
 
   /// The written file is the same text with two different fit sources, so
@@ -388,7 +389,8 @@ struct ConfigInitTests {
 
     #expect(try textOnDisk(at: written) != Self.editedText)
     #expect(
-      try Self.load(in: fixture).configuration == Self.loader(in: fixture).builtinConfiguration)
+      try ConfigurationLoaderTests.withUnreadProfile(Self.load(in: fixture).configuration)
+        == Self.loader(in: fixture).builtinConfiguration)
     #expect(report.standardOutput == written.path + "\n")
   }
 

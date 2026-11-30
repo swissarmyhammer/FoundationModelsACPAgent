@@ -144,7 +144,21 @@ struct ConfigurationDoctorTests {
     let checks = try await Self.checks(in: fixture)
 
     let fix = try #require(try checks.singleFinding(.warning).fix)
-    #expect(BundledProfiles.names.allSatisfy(fix.contains))
+    #expect(DefaultProfiles.names.allSatisfy(fix.contains))
+  }
+
+  /// A stack where no layer has a profile, before the first clone of the
+  /// marketplace of the default profiles, is one `.warning` whose fix names
+  /// the marketplace list (D226).
+  @Test func aStackWithNoProfileGivesAWarningWhoseFixNamesTheMarketplace() async throws {
+    let fixture = ConfigCommandFixture(
+      label: "ConfigurationDoctorTests-no-profile", userProfiles: false)
+    try fixture.writeUserConfig("tools:\n  skills:\n    marketplaces: []\n")
+
+    let checks = try await Self.checks(in: fixture)
+
+    let fix = try #require(try checks.singleFinding(.warning).fix)
+    #expect(fix.contains("tools.skills.marketplaces"))
   }
 
   // MARK: - The secret references

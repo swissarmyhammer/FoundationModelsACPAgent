@@ -7,7 +7,8 @@ import FoundationModelsExtras
 /// ``code`` in `extensions.code`. The ``message`` tells how to correct the
 /// call.
 public enum ModelsGraphError: StoreCodedError, Equatable {
-  /// `READ_ONLY`: the call names the bundled layer, which no call changes.
+  /// `READ_ONLY`: the call names the marketplace layer, which no call
+  /// changes.
   case readOnlyLayer
 
   /// `MISSING_CWD`: a change of the project layer gives no working
@@ -53,7 +54,7 @@ public enum ModelsGraphError: StoreCodedError, Equatable {
   public var message: String {
     switch self {
     case .readOnlyLayer:
-      "The BUNDLED profiles are read-only. Save a profile of the same name to USER or PROJECT to override one."
+      "The MARKETPLACE profiles are read-only. Save a profile of the same name to USER or PROJECT to override one."
     case .missingWorkingDirectory:
       "A PROJECT change needs a working directory, and the call gives none. Give the absolute path of the "
         + "project folder in cwd, or change the USER layer."

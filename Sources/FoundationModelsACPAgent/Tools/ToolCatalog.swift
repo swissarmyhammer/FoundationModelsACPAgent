@@ -558,9 +558,11 @@ public enum ToolCatalog {
   /// The description of the `models` tool for the model.
   static let modelsToolDescription =
     "Read and change the model profiles with GraphQL. A profile is a file profiles/<name>.yaml in the "
-    + "PROJECT layer, the USER layer or the BUNDLED profiles (large, medium, small); the first layer of a name wins. "
+    + "PROJECT layer, the USER layer or the MARKETPLACE layer (the default profiles large, medium, small of the "
+    + "skills marketplace); the first layer of a name wins. "
     + "`{ profiles(cwd:) { name layer description selected active downloadBytes state fit } }` gives each "
     + "profile, its layer, its download size, its disk state and if it fits this Mac; "
+    + "`{ profileNotes(cwd:) { text } }` gives a note for each profile file that needs a higher agent version; "
     + "`{ models { slot repo drafter sizeBytes state active } }` gives the model of each slot of the "
     + "selected profile. `mutation { saveProfile(name:, profile: {standard: [...]}, layer: USER) { name } }` "
     + "writes a profile file. " + ModelsGraphAPI.profileDefaultsText + " "
@@ -1024,9 +1026,8 @@ public enum ToolCatalog {
     let cacheDirectory = context.settingsFolders.home.skillsMarketplaceCacheDirectory
     let environment = context.environment
     let marketplaces = SessionMarketplaces { sources in
-      MarketplaceStore(
-        sources: sources, layout: SkillMarketplaceLayout.skills, cacheDirectory: cacheDirectory,
-        policy: MarketplacePolicy(), transport: LibGit2Transport(), environment: environment)
+      ProfileMarketplaces.makeStore(
+        of: sources, cacheDirectory: cacheDirectory, environment: environment)
     }
     let changes = context.marketplaceMount?.registry.changes()
     await marketplaces.replace(with: list)

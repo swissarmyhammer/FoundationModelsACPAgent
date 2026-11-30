@@ -67,7 +67,7 @@ the composition the `acp-agent` CLI builds every mode on.
 The agent needs a Mac with 16 GB of memory or more. A profile fills four
 model slots at one time, and Router's `JointFit` prices the four models
 together against the memory of the machine. The agent also needs a context
-window of 32K tokens or more: the minimum window. Thus each bundled profile has
+window of 32K tokens or more: the minimum window. Thus each default profile has
 a target memory, the memory of a Mac where its four models and the minimum
 window fit.
 
@@ -80,7 +80,10 @@ window fit.
 
 The model configuration is by profile. A profile is a file,
 `profiles/<name>.yaml`, and `profile: <name>` in `config.yaml` selects one.
-The agent ships three profiles, from the largest to the smallest:
+The agent has no compiled profile. The three default profiles are files in the
+`profiles` folder of the skills marketplace (the
+[swissarmyhammer/skills](https://github.com/swissarmyhammer/skills) repository,
+the default of `tools.skills.marketplaces`), from the largest to the smallest:
 
 | `profile` | `standard` and `flash` | Download | Target memory |
 |---|---|---|---|
@@ -94,10 +97,10 @@ download size includes them.
 When no layer sets `profile`, the agent uses the largest profile that fits the
 Mac. At the start, the agent asks Router for the fit of `large`, then
 `medium`, then `small`, and uses the first profile that fits with the minimum
-window. When the agent cannot read a fit (there is no Metal device, or the
-estimate fails or is cancelled), it uses `small`. Each session and the
-`acp-agent` commands `run`, `acp`, `config show` and `doctor` use the same
-choice. To select a profile yourself, set `profile`:
+window. When the agent cannot read a fit (there is no Metal device, no default
+profile, or the estimate fails or is cancelled), it uses `small`. Each session
+and the `acp-agent` commands `run`, `acp`, `config show` and `doctor` use the
+same choice. To select a profile yourself, set `profile`:
 
 ```yaml
 profile: small
@@ -106,11 +109,34 @@ profile: small
 ### Profile files
 
 A profile file is in the `profiles` folder of a layer: the project layer
-`<cwd>/.<name>/profiles/`, then the user layer, then the profiles that ship
-with the agent. The first layer that has a name wins, as a whole file: the
-layers do not merge. A user or project file of the name `large` overrides the
-shipped `large`, and a delete of that file brings the shipped one back. The
-shipped profiles are read-only.
+`<cwd>/.<name>/profiles/`, then the user layer, then the marketplace layer.
+The marketplace layer is the `profiles` folder at the root of each marketplace
+of the merged `tools.skills.marketplaces` list; a later marketplace of the
+list wins over an earlier one. The first layer that has a name wins, as a
+whole file: the layers do not merge. A user or project file of the name
+`large` overrides the marketplace `large`, and a delete of that file brings
+the marketplace one back. The marketplace profiles are read-only.
+
+A git marketplace is a clone in the skills marketplace cache, the same clone
+that the skills of each session read. A local folder marketplace (a `file://`
+URL with no `.git`) is read directly. The first launch has no clone, thus no
+profile: the first model choice of the agent waits for the first clone of each
+marketplace that has no snapshot yet, and the `acp-agent` CLI writes each step
+of that clone to stderr. A later launch reads the clone on the disk and makes
+no network request for it. `acp-agent config show` and `acp-agent doctor`
+make no clone. When no layer has the selected profile or the fallback profile
+(for example with no network on the first launch, or with
+`marketplaces: []`), the load gives a warning, `doctor` shows it, and the agent
+does not start: save a profile file to the user layer, or list a marketplace
+that has a `profiles` folder.
+
+A marketplace profile has the key `requires`: the lowest version of the agent
+that can load the profile, a quoted version string such as `requires: "0.1.0"`.
+The compare is a semantic version compare with the version that the agent
+reports in `initialize` (`RoutedACPAgent.buildVersion`). The agent does not list
+a profile whose `requires` is higher than its version, and a lower layer with
+the name applies. The `models` endpoint gives a note with the name of each such
+file (`profileNotes`). A file of any layer can have the key.
 
 A file is Router's `ProfileDefinition` in YAML. The name of the file is the
 name of the profile:
@@ -125,11 +151,12 @@ flash:
 ```
 
 The keys are `description`, `standard`, `flash`, `embedding`, `decision`,
-`context`, `decisionContext`, `kvBits` and `cluster`. Each key is optional.
+`context`, `decisionContext`, `kvBits`, `cluster` and `requires`. Each key is
+optional.
 `cluster: off` keeps the models of the profile on this Mac, whatever the
 `cluster` section of `config.yaml` says. A key that the
 file leaves out takes the default of Router's `ProfileDefinition` — not a key
-of another profile (a shipped profile included), not of the selected profile,
+of another profile (a default profile included), not of the selected profile,
 and not of another layer:
 
 | Key | Default |
@@ -145,7 +172,7 @@ and not of another layer:
 
 Thus an empty file has the models of `small` with an unquantized KV cache, and
 a file with only `standard` uses that model in the `flash` slot too. Each
-shipped profile file names only the keys that differ from the defaults (and
+default profile file names only the keys that differ from the defaults (and
 `small` names its `standard` model, so that the file shows it). A slot is a
 list of models, each a string `owner/name[/path][@revision]` or a mapping
 `{repo, drafter}`. `kvBits` quantizes the KV cache of each language model of
@@ -171,9 +198,10 @@ A change of a profile, or of the selected profile, applies at the next launch
 of the agent. `acp-agent profiles` lists, shows, saves and deletes the
 profile files. The `models` tool and the `models` GraphQL endpoint list each
 profile with its layer, its fit, its context window (`contextTokens`, null
-when the profile does not fit) and the memory of the Mac that a bundled
+when the profile does not fit) and the memory of the Mac that a default
 profile is for (`targetMemory`, null for a profile file of the user or the
-project), and save and delete a profile file
+project), give a note for each file that needs a higher agent version
+(`profileNotes`), and save and delete a profile file
 (`saveProfile`, `deleteProfile`); the `settings` tool selects one with the
 key path `["profile"]`. A child agent run cannot save, delete or select a
 profile.
@@ -209,7 +237,7 @@ subcommand, so `acp-agent "write a haiku"` runs a prompt.
 | `acp-agent config edit` | Open the nearest `config.yaml` in `$EDITOR`. |
 | `acp-agent instructions eject` | Write `Instructions.md` into a layer. |
 | `acp-agent doctor` | Check that this configuration will actually work. |
-| `acp-agent profiles list` | List each profile with its layer (`project`, `user` or `bundled`) and the path of its file. A file that does not decode goes to stderr. `--json` gives the same data as one JSON array. |
+| `acp-agent profiles list` | List each profile with its layer (`project`, `user` or `marketplace`) and the path of its file. A file that does not decode goes to stderr. `--json` gives the same data as one JSON array. |
 | `acp-agent profiles show <name>` | Print the profile of a name as the text of a profile file, with each key that the file leaves out at the default of Router. |
 | `acp-agent profiles save <name> <file>` | Check a profile file and save it to the user layer, or to the project layer with `--project`. |
 | `acp-agent profiles delete <name>` | Delete the profile file of a name from the user layer, or from the project layer with `--project`. |
@@ -362,8 +390,8 @@ off.
 The `tools.skills.marketplaces` list names remote skill marketplaces. Each entry
 has a `url`, and optionally a `ref` (a branch or a tag), a `sha`, a `path`, an
 `alias`, a `select`, an `autoUpdate` and a `grants` key. The default list has
-one marketplace: the `main` branch of `swissarmyhammer/skills`. It gives skills
-and agents:
+one marketplace: the `main` branch of `swissarmyhammer/skills`. It gives skills,
+agents and the default model profiles (its `profiles` folder):
 
 ```yaml
 tools:
@@ -384,6 +412,9 @@ tools:
   skills:
     marketplaces: []
 ```
+
+With an empty list there is no default profile: save a profile file in the
+`profiles` folder of the user layer (`acp-agent profiles save`).
 
 Use the HTTPS form of a marketplace URL. The SSH form (`git@github.com:…`) is
 not supported: the skills package gives `unreachable` for it, and the session
@@ -653,7 +684,7 @@ characters. It writes the recap 20 seconds after a turn that is not trivial
 ends, with the `flash` slot of the profile of the session. A turn is trivial
 when it ended with a cancel or an error, or when it has no tool call and a reply
 of fewer than 280 characters. A new turn cancels the wait. A subagent gets no
-recap. In each bundled profile, `flash` is the same model as `standard`, so the
+recap. In each default profile, `flash` is the same model as `standard`, so the
 recap call waits until no turn runs on that model. Set it at the user level
 to turn the recap off for each session. Set it at the session level of a folder
 to change it for the sessions of that folder only. The session level wins over

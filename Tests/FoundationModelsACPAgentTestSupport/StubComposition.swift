@@ -47,6 +47,8 @@ public let openTestudoDownloadURL = URL(string: "https://example.test/opentestud
 ///   - profileFitSource: The fit source of the choice of the default
 ///     profile, or `nil` (the default) for the stub router of the
 ///     composition.
+///   - marketplaceProgress: Gets each step of the first clone of the
+///     marketplaces of the default profiles. It does nothing by default.
 /// - Returns: The composition.
 /// - Throws: `DotfolderNameError` when `name` is refused, the write error of
 ///   the defaults layer, or whatever the composition throws.
@@ -63,7 +65,8 @@ public func composeStubAgent(
   openTestudoDownloadURL: URL? = nil,
   agentName: String? = nil,
   modelStorage: (any ModelStorageSource)? = nil,
-  profileFitSource: (any ProfileFitEstimating)? = nil
+  profileFitSource: (any ProfileFitEstimating)? = nil,
+  marketplaceProgress: @Sendable (ProfileMarketplaceProgress) -> Void = { _ in }
 ) async throws -> ComposedAgent {
   let workspace = workspace ?? makeResolvedDirectory(label: "\(label)-repo")
   let home = home ?? AgentHomeFixture.make(label: label)
@@ -80,6 +83,7 @@ public func composeStubAgent(
     secretStore: secretStore,
     userDeviceTokens: userDeviceTokens,
     modelStorage: modelStorage ?? offlineModelStorage(of: home),
+    marketplaceProgress: marketplaceProgress,
     profileFitSource: profileFitSource)
 }
 

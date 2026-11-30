@@ -329,21 +329,40 @@ calls the closure that the agent gave it.
 A model profile is a file, `profiles/<name>.yaml`. `ProfileStore` (in
 `Sources/FoundationModelsACPAgent/Configuration/`) sits beside `SettingsStore`, with the same
 layers and folders: the project layer of a working directory, then the user layer, then the
-profiles that ship in the resources of the library (`BundledProfiles`). The first layer that has a
-name wins, as a whole file. `ProfileFile` decodes one file as Router's `ProfileDefinition`, with
-the name of the file as its name. Each key that the file leaves out takes the default of Router's
-`ProfileDefinition` (only `name` has no default); no profile file is the base of another, and each
-bundled file names only the keys that differ from those defaults.
+marketplace layer (D226). The library has no compiled profile. The marketplace layer
+(`ProfileMarketplaces`) is the `profiles` folder at the root of each marketplace of the merged
+`tools.skills.marketplaces` list, read from the skills marketplace cache through the
+`MarketplaceStore` of Extras (the same store shape and cache as the skills of each session); it
+holds the default profiles `large`, `medium` and `small` of the skills repository, and it is
+read-only. The first layer that has a name wins, as a whole file. `ProfileFile` decodes one file as
+Router's `ProfileDefinition`, with the name of the file as its name. Each key that the file leaves
+out takes the default of Router's `ProfileDefinition` (only `name` has no default); no profile file
+is the base of another. The key `requires` is the lowest agent version that can load the file
+(`AgentVersion`, a semantic version compare with `RoutedACPAgent.buildVersion`); `ProfileLayers`
+does not list a file whose `requires` is higher, and the `models` endpoint gives a note for it
+(`profileNotes`).
+
+Known gap: the snapshot writer of Extras copies the skills, `agents/` and the partials of a git
+marketplace, and not its `profiles/` folder. A local folder marketplace (`file://` with no `.git`,
+the test fixture) is read directly and has its `profiles/` folder. A git marketplace gives profiles
+when Extras copies `profiles/` into the snapshot (brief
+`.briefs/profiles-in-marketplace/extras.md` of the family folder).
 
 - **The selection.** `profile: <name>` in `config.yaml` selects a profile. `ConfigurationLoader`
   reads the file of the name for the working directory of the load, thus the resolved profile
   rides in the loaded configuration, and the agent resolves it with Router at its launch.
 - **The default (D203).** When no layer sets `profile`, or the name is unknown, the load uses the
-  largest bundled profile that fits: `BundledProfiles.fallbackName(using:)` reads the fit of each
-  bundled profile from a `ProfileFitEstimating` source (the router), and gives `small` when no fit
-  can be read. The read is async and a load is not, so the host makes the choice one time before
-  the load and gives the name to the loader and to the `SettingsStore`. `ComposedAgent.compose`,
-  `RoutedACPAgent` and the `config show` and `doctor` commands of the CLI call the same function.
+  largest default profile that fits: `DefaultProfiles.fallbackName(using:from:)` reads the fit of
+  each default profile from a `ProfileFitEstimating` source (the router), and gives `small` when no
+  fit can be read or no default profile is there. The read is async and a load is not, so the host
+  makes the choice one time before the load and gives the name to the loader and to the
+  `SettingsStore`. `ComposedAgent.compose` and `RoutedACPAgent` make the first model choice with
+  `ProfileMarketplaces.firstModelChoice(cwd:using:reporting:)`: it first clones each git
+  marketplace that has no snapshot yet (the first launch), and gives each step to the progress of
+  the host. The `config show` and `doctor` commands of the CLI call
+  `ProfileMarketplaces.fallbackName(cwd:using:)`, which makes no clone. When no layer has the
+  selected or the fallback profile, the load gives the warning `noProfile`, the profile is
+  `isUnavailable`, and the agent does not start.
   The commands read the fit from `ComposedAgent.makeProfileFitSource`, whose router has the cluster
   mode of the `cluster:` section of the user level, as the router of the agent has; it builds that
   router at the first fit, so making it reads no Keychain item.

@@ -29,7 +29,7 @@ import Testing
   }
 
   /// An endpoint over a settings fixture and a record with the levels of
-  /// the bundled standard model.
+  /// the standard model of the default profile `large`.
   ///
   /// - Parameter label: The label of the test.
   /// - Returns: The endpoint.
@@ -111,7 +111,7 @@ import Testing
     let graph = try Self.makeGraph(label: "profile")
 
     let rows = try await ModelsGraphTests.profiles(graph, selecting: "name \(Self.effortFields)")
-    let profile = try ModelsGraphTests.profile(BundledProfiles.defaultName, in: rows)
+    let profile = try ModelsGraphTests.profile(DefaultProfiles.defaultName, in: rows)
     let effort = try Self.effort(of: profile)
 
     #expect(effort["levels"] as? [String] == Self.threeLevels.levels)

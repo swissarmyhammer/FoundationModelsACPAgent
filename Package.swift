@@ -13,11 +13,13 @@ private let packageName = "FoundationModelsACPAgent"
 /// `acp-agent` binary finds it as the unit tests do.
 private let builtinConfigurationResource = "Resources/builtin.config.yaml"
 
-/// The folder of the bundled profile files (`large.yaml`, `medium.yaml`, `small.yaml`), a
-/// resource of the library target. `BundledProfiles` reads each file through
-/// `Bundle.module`, under the user layer and the project layer of the
-/// profiles.
-private let bundledProfilesResource = "Resources/profiles"
+/// The fixture marketplace of the model profiles, a resource of the shared
+/// test-support target: a local folder whose `profiles` folder holds
+/// `large.yaml`, `medium.yaml` and `small.yaml` (D226). The library has no
+/// compiled profile: the default profiles are in the `profiles` folder of the
+/// skills marketplace. A test reads them from this folder as a `file://`
+/// marketplace, through `ProfileMarketplaceFixture`, and uses no network.
+private let profileMarketplaceFixtureResource = "Resources/ProfileMarketplace"
 
 /// The name of the unit test target, under `Tests/`.
 private let testTargetName = "\(packageName)Tests"
@@ -503,9 +505,8 @@ let package = Package(
             name: packageName,
             dependencies: familyProducts + [mcpSDKProduct, huggingFaceProduct, markdownProduct, importProduct]
                 + telemetryAPIProducts + graphQLProducts,
-            // The builtin configuration and the bundled profiles — see
-            // `builtinConfigurationResource` and `bundledProfilesResource`.
-            resources: [.copy(builtinConfigurationResource), .copy(bundledProfilesResource)]
+            // The builtin configuration — see `builtinConfigurationResource`.
+            resources: [.copy(builtinConfigurationResource)]
         ),
         // The agent CLI (cli-plan.md §5, §8): the ArgumentParser subcommand
         // tree over `AgentComposition`. A library target, so the entry point
@@ -592,7 +593,10 @@ let package = Package(
                 tracingProduct,
                 importProduct,
             ] + familyProducts,
-            path: "Tests/\(testSupportTargetName)"
+            path: "Tests/\(testSupportTargetName)",
+            // The fixture marketplace of the profiles — see
+            // `profileMarketplaceFixtureResource`.
+            resources: [.copy(profileMarketplaceFixtureResource)]
         ),
         // The unit suites. They link the shared test support — see
         // `testSupportTargetName` — the client driver — see

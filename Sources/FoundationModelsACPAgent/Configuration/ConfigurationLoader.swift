@@ -1,6 +1,7 @@
 import Foundation
 import FoundationModelsRouter
 import FoundationModelsExtras
+import FoundationModelsSkills
 import Logging
 
 /// A schema failure the loader finds in the merged `config.yaml` tree before
@@ -101,6 +102,14 @@ public enum ConfigurationWarning: Equatable, Sendable, CustomStringConvertible {
   /// uses.
   case unknownProfile(name: String, available: [String], fallback: String)
 
+  /// No layer of the profiles has the selected profile, and no layer has
+  /// the fallback profile either, for example before the first clone of the
+  /// marketplace of the default profiles (D226). The profile of the load is
+  /// not available (``ProfileConfiguration/isUnavailable``), and the agent
+  /// does not start. `name` is the selected name, and `fallback` is the
+  /// name of the fallback profile.
+  case noProfile(name: String, fallback: String)
+
   /// A `profiles.<name>.effort` value that is not a reasoning effort level
   /// of the model of a new session (D218). The session takes the default
   /// level of the model, and `session/new` continues. `profile` is the name
@@ -117,7 +126,7 @@ public enum ConfigurationWarning: Equatable, Sendable, CustomStringConvertible {
   /// - Returns: The hint, with its leading separator, or empty.
   private static func retiredHint(section: String) -> String {
     if section == AgentConfiguration.CodingKeys.profile.stringValue {
-      return "; set \"profile\" to the name of a profile, such as \(BundledProfiles.defaultName)"
+      return "; set \"profile\" to the name of a profile, such as \(DefaultProfiles.defaultName)"
     }
     if AgentConfiguration.retiredSections.contains(section) {
       return "; each session records its full transcript in its project, at .<name>/transcripts/"
@@ -154,6 +163,11 @@ public enum ConfigurationWarning: Equatable, Sendable, CustomStringConvertible {
       return
         "\(ConfigurationLoader.configFileName): no profile is named \"\(name)\"; the profiles are: "
         + "\(available.joined(separator: ", ")); the agent uses the profile \"\(fallback)\""
+    case .noProfile(let name, let fallback):
+      return
+        "\(ConfigurationLoader.configFileName): no layer has the profile \"\(name)\" or the fallback "
+        + "profile \"\(fallback)\"; the default profiles are in the profiles folder of the skills "
+        + "marketplace (tools.skills.marketplaces), and the agent reads them after the first clone"
     case .unknownEffort(let profile, let value, let levels, let defaultLevel):
       return
         "\(ConfigurationLoader.configFileName): \"\(value)\" of \"\(sectionKeyPath)\" is not a reasoning "
@@ -205,6 +219,8 @@ extension ConfigurationWarning {
       "The configuration has a key that is no longer used. The loader ignored the key."
     case .unknownProfile:
       "The configuration selects a profile that no layer has. The agent uses the fallback profile."
+    case .noProfile:
+      "No layer has the selected profile or the fallback profile. The profile is not available."
     case .unknownEffort:
       "The reasoning effort of a profile is not a level of the model. The session uses the default level."
     }
@@ -224,7 +240,7 @@ extension ConfigurationWarning {
       section + LoadedConfiguration.keyPathSeparator + key
     case .retiredSection(let name):
       name
-    case .unknownProfile:
+    case .unknownProfile, .noProfile:
       AgentConfiguration.CodingKeys.profile.stringValue
     case .unknownEffort(let profile, _, _, _):
       [
@@ -292,10 +308,23 @@ public struct ConfigurationLoader: Sendable {
   /// configuration and of the profile files.
   public let workingDirectory: URL
 
-  /// The profile files of the layers of ``settingsFolders``. Each load
-  /// reads the file of the selected profile from them.
+  /// The profile files of the layers of ``settingsFolders``, with the
+  /// merged marketplace list of the working directory of each read. A load
+  /// reads the file of the selected profile from the layers of its own
+  /// decoded list (``profileLayers(of:)``).
   public var profileLayers: ProfileLayers {
     ProfileLayers(settingsFolders: settingsFolders)
+  }
+
+  /// The profile files of the layers of ``settingsFolders``, with the
+  /// marketplace list of a decoded configuration as the marketplace layer.
+  ///
+  /// - Parameter configuration: The decoded configuration.
+  /// - Returns: The layers.
+  func profileLayers(of configuration: AgentConfiguration) -> ProfileLayers {
+    ProfileLayers(
+      settingsFolders: settingsFolders,
+      marketplaceSources: configuration.tools.skills.marketplaces)
   }
 
   /// Gives the tree of layer 1, under the dotfolder stack.
@@ -303,7 +332,7 @@ public struct ConfigurationLoader: Sendable {
 
   /// The name of the profile that a load uses when no layer sets
   /// `profile`, and when the `profile` name names no profile of a layer:
-  /// the choice of ``BundledProfiles/fallbackName(using:)``. The host
+  /// the choice of ``DefaultProfiles/fallbackName(using:from:)``. The host
   /// makes the choice one time, before the load, because the read of a fit
   /// is async and a load is not.
   public let fallbackProfileName: String
@@ -322,13 +351,13 @@ public struct ConfigurationLoader: Sendable {
   ///     A test gives an ``InMemorySecretStore``.
   ///   - fallbackProfileName: The profile of a load where no layer sets
   ///     `profile`, or where the name is unknown (``fallbackProfileName``).
-  ///     The default is ``BundledProfiles/smallestName``, the choice when
+  ///     The default is ``DefaultProfiles/smallestName``, the choice when
   ///     no fit can be read.
   public init(
     settingsFolders: SettingsFolders,
     workingDirectory: URL,
     secretStore: (any SecretStore)? = nil,
-    fallbackProfileName: String = BundledProfiles.smallestName
+    fallbackProfileName: String = DefaultProfiles.smallestName
   ) {
     self.init(
       settingsFolders: settingsFolders, workingDirectory: workingDirectory,
@@ -355,7 +384,7 @@ public struct ConfigurationLoader: Sendable {
   ///     A test gives an ``InMemorySecretStore``.
   ///   - fallbackProfileName: The profile of a load where no layer sets
   ///     `profile`, or where the name is unknown (``fallbackProfileName``).
-  ///     The default is ``BundledProfiles/smallestName``, the choice when
+  ///     The default is ``DefaultProfiles/smallestName``, the choice when
   ///     no fit can be read.
   public init(
     name: DotfolderName,
@@ -363,7 +392,7 @@ public struct ConfigurationLoader: Sendable {
     home: AgentHome,
     environment: [String: String] = ProcessInfo.processInfo.environment,
     secretStore: (any SecretStore)? = nil,
-    fallbackProfileName: String = BundledProfiles.smallestName
+    fallbackProfileName: String = DefaultProfiles.smallestName
   ) {
     self.init(
       settingsFolders: SettingsFolders(name: name, home: home, environment: environment),
@@ -394,7 +423,7 @@ public struct ConfigurationLoader: Sendable {
     self.init(
       settingsFolders: SettingsFolders(name: name, home: home, environment: environment),
       workingDirectory: workingDirectory, secretStore: secretStore,
-      builtinLayer: builtinLayer, fallbackProfileName: BundledProfiles.smallestName)
+      builtinLayer: builtinLayer, fallbackProfileName: DefaultProfiles.smallestName)
   }
 
   /// Builds the configuration stack of `settingsFolders`, over the layer 1
@@ -479,6 +508,21 @@ public struct ConfigurationLoader: Sendable {
     return try loadedConfiguration(
       dotfolderRoot: document.root,
       sources: Self.sources(in: document.root, sourceOf: document.source(of:)))
+  }
+
+  /// The merged `tools.skills.marketplaces` list of the stack: the
+  /// marketplaces whose `profiles` folders are the marketplace layer of the
+  /// profiles (``ProfileMarketplaces``).
+  ///
+  /// The read decodes the merged tree and resolves no profile and no
+  /// secret, thus a read of the profile layers can call it with no loop.
+  ///
+  /// - Returns: The list.
+  /// - Throws: What ``load()`` throws for a layer that cannot be read, and
+  ///   the decode error of a configuration that does not decode.
+  public func marketplaceSources() throws -> [MarketplaceSource] {
+    let document = try loadDocument(from: stack)
+    return try Self.configuration(from: layeredRoot(over: document.root)).tools.skills.marketplaces
   }
 
   /// Reads, renders and merges `config.yaml` over the layers of `layers`: the one read path of
@@ -579,7 +623,8 @@ public struct ConfigurationLoader: Sendable {
     _ = try Self.schemaWarnings(in: root)
     let configuration = try Self.configuration(from: root)
     if requiresKnownProfile {
-      _ = try profileLayers.read(configuration.profile.name, cwd: workingDirectory)
+      _ = try profileLayers(of: configuration).read(
+        configuration.profile.name, cwd: workingDirectory)
     } else {
       var warnings: [ConfigurationWarning] = []
       _ = try resolvingProfile(of: configuration, in: root, warnings: &warnings)
@@ -594,7 +639,9 @@ public struct ConfigurationLoader: Sendable {
   /// (``ProfileConfiguration/name(of:)``). When no layer of the profiles has the name,
   /// the profile is the profile of ``fallbackProfileName``, a warning names
   /// the value and every available name, and the name of the configuration
-  /// does not change.
+  /// does not change. When no layer has the fallback profile either, a
+  /// ``ConfigurationWarning/noProfile(name:fallback:)`` warning names both,
+  /// and the profile is not available (``ProfileConfiguration/isUnavailable``).
   ///
   /// - Parameters:
   ///   - configuration: The decoded configuration.
@@ -602,7 +649,9 @@ public struct ConfigurationLoader: Sendable {
   ///     if a layer gives a profile name.
   ///   - warnings: The warnings of the load. This adds one
   ///     ``ConfigurationWarning/unknownProfile(name:available:fallback:)``
-  ///     when no layer has the name.
+  ///     when no layer has the name, or one
+  ///     ``ConfigurationWarning/noProfile(name:fallback:)`` when no layer
+  ///     has the fallback profile either.
   /// - Returns: The configuration with its profile resolved.
   /// - Throws: ``ProfileFileError`` when the file of the profile does not
   ///   decode.
@@ -614,14 +663,20 @@ public struct ConfigurationLoader: Sendable {
     if root.value(at: ProfileConfiguration.keyPath).flatMap(ProfileConfiguration.name(of:)) == nil {
       resolved.profile.name = fallbackProfileName
     }
-    let available = profileLayers.names(cwd: workingDirectory)
+    let layers = profileLayers(of: configuration)
+    let available = layers.names(cwd: workingDirectory)
     var name = resolved.profile.name
     if !available.contains(name) {
+      guard available.contains(fallbackProfileName) else {
+        warnings.append(.noProfile(name: name, fallback: fallbackProfileName))
+        resolved.profile.isUnavailable = true
+        return resolved
+      }
       warnings.append(
         .unknownProfile(name: name, available: available, fallback: fallbackProfileName))
       name = fallbackProfileName
     }
-    resolved.profile.resolved = try profileLayers.read(name, cwd: workingDirectory)
+    resolved.profile.resolved = try layers.read(name, cwd: workingDirectory)
     return resolved
   }
 

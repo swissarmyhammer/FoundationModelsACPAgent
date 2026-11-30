@@ -217,7 +217,7 @@ import Testing
     fixture.writeConfig(Self.passwordLoginYAML, in: fixture.userDirectory)
     let source = Self.makeFitSource(
       userLevelOf: try fixture.makeLoader(secretStore: InMemorySecretStore([:])), modelSource: .stub)
-    let profile = try #require(BundledProfiles.all.first)
+    let profile = try #require(try ProfileMarketplaceFixture.profiles().first)
 
     let unresolved = ConfigurationError.unresolvedSecret(
       keyPath: "cluster.password", reference: Self.passwordReference)

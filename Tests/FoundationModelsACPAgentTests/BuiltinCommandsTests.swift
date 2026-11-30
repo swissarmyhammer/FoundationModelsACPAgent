@@ -20,7 +20,7 @@ import Testing
 
   /// The default `standard` slot candidate the stub profile resolves. The
   /// `/status` model line and the `/compact` summarizer line both name it.
-  private static let defaultStandardModel = BundledProfiles.defaultProfile.standard[0].stringValue
+  private static let defaultStandardModel = AgentConfiguration().profile.definition.standard[0].stringValue
 
   // MARK: - Fixture
 
@@ -565,6 +565,8 @@ import Testing
 
     let projectRoot = makeResolvedDirectory(label: "BuiltinCommandsTests-yaml-repo")
     let userDirectory = makeResolvedDirectory(label: "BuiltinCommandsTests-yaml-user")
+    try ProfileMarketplaceFixture.copyProfiles(
+      into: userDirectory.appendingPathComponent(ProfileFile.folderName, isDirectory: true))
     let dotfolder = projectRoot.appendingPathComponent(
       ".\(AgentClientHarness.dotfolderName)", isDirectory: true)
     try FileManager.default.createDirectory(at: dotfolder, withIntermediateDirectories: true)
@@ -578,7 +580,9 @@ import Testing
       home: AgentHomeFixture.make(label: "BuiltinCommandsTests-yaml", synced: userDirectory),
       environment: [:]
     ).load()
-    #expect(reloaded.configuration == configuration)
+    #expect(
+      ConfigurationLoaderTests.withUnreadProfile(reloaded.configuration)
+        == ConfigurationLoaderTests.withUnreadProfile(configuration))
   }
 
   // MARK: - No model pass

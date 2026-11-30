@@ -1,14 +1,16 @@
 import Foundation
+import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
 import FoundationModelsRouter
 import Testing
 
 @testable import FoundationModelsACPAgent
 
-/// The profile files: the three bundled profiles, `large`, `medium` and
-/// `small`, and the decode of one profile file. A key that a file leaves out
-/// takes the default of Router's `ProfileDefinition`, and not a key of an
-/// other profile.
+/// The profile files: the three default profiles of the fixture
+/// marketplace, `large`, `medium` and `small` (the same files as the skills
+/// marketplace), the decode of one profile file, and its `requires` key. A
+/// key that a file leaves out takes the default of Router's
+/// `ProfileDefinition`, and not a key of an other profile.
 @Suite struct ProfileFileTests {
   /// The path that each decode in this suite names in its errors.
   private static let path = "/tmp/profiles/custom.yaml"
@@ -16,7 +18,7 @@ import Testing
   /// The name of the profile of ``path``.
   private static let name = "custom"
 
-  /// The embedding model of each bundled profile.
+  /// The embedding model of each default profile.
   private static let embedding: [ModelRef] = ["erjigit17/embeddinggemma-300m-ane-coreml"]
 
   /// The JSON encoding of a profile, with sorted keys, because
@@ -32,7 +34,7 @@ import Testing
   }
 
   /// A profile with one model in the `standard` and `flash` slots, and the
-  /// embedding and the decision of the bundled profiles.
+  /// embedding and the decision of the default profiles.
   ///
   /// - Parameters:
   ///   - name: The name.
@@ -57,17 +59,22 @@ import Testing
     try ProfileFile.definition(ofText: text, name: name, path: path)
   }
 
-  // MARK: - The bundled profiles
+  // MARK: - The default profiles of the fixture marketplace
 
-  /// The bundled profiles are `large`, `medium` and `small`, from the
-  /// largest to the smallest, and each file decodes.
-  @Test func theBundledProfilesAreLargeMediumAndSmall() {
-    #expect(BundledProfiles.all.map(\.name) == ["large", "medium", "small"])
+  /// The default names are `large`, `medium` and `small`, from the largest
+  /// to the smallest.
+  @Test func theDefaultNamesAreLargeMediumAndSmall() {
+    #expect(DefaultProfiles.names == ["large", "medium", "small"])
+  }
+
+  /// Each file of the fixture marketplace decodes, under its name.
+  @Test func eachFixtureProfileDecodes() throws {
+    #expect(try ProfileMarketplaceFixture.profiles().map(\.name) == DefaultProfiles.names)
   }
 
   /// The default profile is `large`.
   @Test func theDefaultProfileIsLarge() {
-    #expect(BundledProfiles.defaultName == "large")
+    #expect(DefaultProfiles.defaultName == "large")
   }
 
   /// `large` is Qwen3.8 27B at 8 bits with its 8-bit MTP drafter and an
@@ -81,7 +88,7 @@ import Testing
         repo: "mlx-community/Qwen3.8-27B-8bit", drafter: "mlx-community/Qwen3.8-27B-MTP-8bit"),
       kvCache: .bits8)
 
-    let large = try #require(BundledProfiles.named("large"))
+    let large = try ProfileMarketplaceFixture.profile(named: "large")
 
     #expect(try Self.encoding(of: large) == Self.encoding(of: expected))
   }
@@ -97,7 +104,7 @@ import Testing
         repo: "mlx-community/Qwen3.8-27B-4bit", drafter: "mlx-community/Qwen3.8-27B-MTP-4bit"),
       kvCache: .bits8)
 
-    let medium = try #require(BundledProfiles.named("medium"))
+    let medium = try ProfileMarketplaceFixture.profile(named: "medium")
 
     #expect(try Self.encoding(of: medium) == Self.encoding(of: expected))
   }
@@ -114,7 +121,7 @@ import Testing
         repo: "mlx-community/Qwen3.5-9B-4bit", drafter: "mlx-community/Qwen3.5-9B-MTP-4bit"),
       kvCache: .bits8)
 
-    let small = try #require(BundledProfiles.named("small"))
+    let small = try ProfileMarketplaceFixture.profile(named: "small")
 
     #expect(try Self.encoding(of: small) == Self.encoding(of: expected))
   }
@@ -167,7 +174,7 @@ import Testing
     #expect(try Self.decode("").cluster == nil)
   }
 
-  /// No `kvBits` gives an unquantized KV cache, also when the bundled
+  /// No `kvBits` gives an unquantized KV cache, also when the default
   /// `large` has `kvBits: 8`.
   @Test func noKVBitsGiveAnUnquantizedKVCache() throws {
     #expect(try Self.decode("").kvCacheQuantization == nil)
@@ -234,12 +241,80 @@ import Testing
   /// The text of a profile with an 8-bit KV cache decodes back to the same
   /// profile.
   @Test func theTextOfAProfileDecodesBack() throws {
-    let small = try #require(BundledProfiles.named("small"))
+    let small = try ProfileMarketplaceFixture.profile(named: "small")
     var expected = small
     expected.name = Self.name
 
     let decoded = try Self.decode(ProfileFile.text(of: small))
 
     #expect(try Self.encoding(of: decoded) == Self.encoding(of: expected))
+  }
+
+  // MARK: - The requires key
+
+  /// Decodes the text of a profile file at ``path`` with its `requires`
+  /// key.
+  ///
+  /// - Parameter text: The text of the file.
+  /// - Returns: The profile and its `requires` value.
+  /// - Throws: ``ProfileFileError``.
+  private static func contents(_ text: String) throws -> ProfileFileContents {
+    try ProfileFile.contents(ofText: text, name: name, path: path)
+  }
+
+  /// A quoted `requires` gives the version.
+  @Test func aQuotedRequiresGivesTheVersion() throws {
+    #expect(try Self.contents("requires: \"0.2.0\"\n").requires == AgentVersion(parsing: "0.2.0"))
+  }
+
+  /// A file with no `requires` has no version.
+  @Test func noRequiresGivesNoVersion() throws {
+    #expect(try Self.contents("").requires == nil)
+  }
+
+  /// The `requires` key is not a key of Router's profile: the profile of a
+  /// file with only `requires` has the defaults of Router.
+  @Test func requiresIsNotAKeyOfTheProfile() throws {
+    let expected = ProfileDefinition(name: Self.name)
+
+    let decoded = try Self.decode("requires: \"0.1.0\"\n")
+
+    #expect(try Self.encoding(of: decoded) == Self.encoding(of: expected))
+  }
+
+  /// A bare number that YAML reads as a fraction is an error that names
+  /// the file: the version must be quoted.
+  @Test func anUnquotedFractionRequiresIsAnErrorThatNamesTheFile() {
+    do {
+      _ = try Self.contents("requires: 0.1\n")
+      Issue.record("expected a ProfileFileError")
+    } catch {
+      #expect(String(describing: error).contains(Self.path))
+    }
+  }
+
+  /// A `requires` that is not a version is an error that names the file.
+  @Test func aRequiresThatIsNotAVersionIsAnErrorThatNamesTheFile() {
+    do {
+      _ = try Self.contents("requires: \"soon\"\n")
+      Issue.record("expected a ProfileFileError")
+    } catch {
+      #expect(String(describing: error).contains(Self.path))
+    }
+  }
+
+  /// Each default profile of the fixture marketplace has a `requires` that
+  /// this agent meets.
+  @Test func eachFixtureProfileRequiresAVersionThatThisAgentMeets() throws {
+    for name in DefaultProfiles.names {
+      let file = ProfileMarketplaceFixture.folder
+        .appendingPathComponent(ProfileFile.folderName, isDirectory: true)
+        .appendingPathComponent("\(name).\(ProfileFile.fileExtension)", isDirectory: false)
+      let requires = try #require(
+        try ProfileFile.contents(
+          ofText: String(contentsOf: file, encoding: .utf8), name: name, path: file.path
+        ).requires)
+      #expect(requires <= AgentVersion.current)
+    }
   }
 }

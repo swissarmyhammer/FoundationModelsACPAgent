@@ -28,8 +28,8 @@ import Tracing
 /// custom home over throwaway folders, so nothing touches the real home
 /// directory either. The environment holds the keys of `environment` and
 /// one key more: the defaults layer of ``StubAgentDefaultsLayer``, which
-/// turns the code context and the skills marketplaces off for each session
-/// of the agent.
+/// turns the code context off for each session of the agent, and whose one
+/// marketplace is the local fixture marketplace of the default profiles.
 ///
 /// - Parameters:
 ///   - name: The bare dotfolder name to construct the agent with.
@@ -154,18 +154,22 @@ public func makeStubAgent(
 /// `ToolCatalog`. A test that needs it through an agent turns it on in its
 /// project layer, which is higher than this layer.
 ///
-/// The `config.yaml` also sets `tools.skills.marketplaces` to an empty list.
-/// The default list names the `swissarmyhammer/skills` repository on GitHub,
-/// and a session start fetches each marketplace. A unit test must not use the
-/// network, thus a session of a stub agent reads the local dotfolder stack
-/// only. A test that needs a marketplace gives a local git repository in its
-/// own configuration (`SkillsMarketplaceTests`).
+/// The `config.yaml` also sets `tools.skills.marketplaces` to the fixture
+/// marketplace of the profiles (``ProfileMarketplaceFixture``), a local
+/// folder. The default list names the `swissarmyhammer/skills` repository on
+/// GitHub, and a session start fetches each marketplace. A unit test must not
+/// use the network. The agent has no compiled profile: the default profiles
+/// are in the `profiles` folder of a marketplace (D226). Thus the fixture
+/// folder gives the default profiles to each load, with no fetch, and it
+/// gives no skill and no agent. A test that needs a marketplace of skills
+/// gives a local git repository in its own configuration
+/// (`SkillsMarketplaceTests`).
 ///
 /// A suite that composes the CLI agent through `AgentComposition` gives the
 /// same layer to the environment of that composition.
 public enum StubAgentDefaultsLayer {
   /// The `config.yaml` of the layer.
-  static let configYAML = "tools:\n  codeContext: false\n  skills:\n    marketplaces: []\n"
+  static var configYAML: String { ProfileMarketplaceFixture.toolsYAML(codeContext: false) }
 
   /// The suffix of the environment key that `DotfolderStack` reads the
   /// defaults layer root from: `<NAME>_DEFAULTS_DIR`, with the dotfolder
@@ -182,6 +186,22 @@ public enum StubAgentDefaultsLayer {
   /// - Throws: The directory-creation or write error.
   public static func makeEnvironment(
     name: String, base: [String: String] = [:]
+  ) throws -> [String: String] {
+    try makeEnvironment(name: name, base: base, configYAML: configYAML)
+  }
+
+  /// Writes a defaults layer with a `config.yaml` into a fresh directory,
+  /// and returns `base` with the key that names that directory as the
+  /// defaults layer root of `name`.
+  ///
+  /// - Parameters:
+  ///   - name: The bare dotfolder name of the agent.
+  ///   - base: The environment the agent reads otherwise.
+  ///   - configYAML: The `config.yaml` of the layer.
+  /// - Returns: `base`, with the defaults layer key added.
+  /// - Throws: The directory-creation or write error.
+  public static func makeEnvironment(
+    name: String, base: [String: String], configYAML: String
   ) throws -> [String: String] {
     let root = makeResolvedDirectory(label: "StubAgentDefaultsLayer")
     try ConfigFileFixture.write(configYAML, in: root)

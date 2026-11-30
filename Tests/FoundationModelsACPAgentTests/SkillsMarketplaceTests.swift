@@ -17,8 +17,9 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
 /// `swissarmyhammer/skills` over HTTPS. A unit test must not use the
 /// network, thus:
 ///
-/// - the stub agent of each suite gets `marketplaces: []` from its defaults
-///   layer, and a session of it makes no marketplace store;
+/// - the stub agent of each suite gets the local fixture marketplace of the
+///   default profiles from its defaults layer (``ProfileMarketplaceFixture``),
+///   a folder that the store reads directly, with no fetch;
 /// - the marketplace proof uses a local git repository on its `main` branch,
 ///   through a `file://` URL, and a cache folder of the test.
 @Suite(.closesHarnesses) struct SkillsMarketplaceTests {
@@ -177,16 +178,19 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
 
   // MARK: - No network in the unit tests
 
-  /// A session of the stub agent reads no marketplace: the defaults layer
-  /// of the stub agent sets `marketplaces: []` over the default list, thus
-  /// the session start makes no marketplace store and needs no network.
+  /// A session of the stub agent reads no remote marketplace: the defaults
+  /// layer of the stub agent sets the local fixture marketplace of the
+  /// default profiles over the default list, thus the session start needs
+  /// no network.
   @Test
-  func aSessionOfTheStubAgentReadsNoMarketplace() async throws {
+  func aSessionOfTheStubAgentReadsNoRemoteMarketplace() async throws {
     let fixture = try await ScriptedPromptFixture.make(
       script: [.endPass], label: "SkillsMarketplaceTests-stub")
     let entry = try #require(await fixture.harness.agent.sessions[fixture.sessionId])
 
-    #expect(entry.configuration.tools.skills == SkillsToolOptions(marketplaces: []))
+    #expect(
+      entry.configuration.tools.skills
+        == SkillsToolOptions(marketplaces: [ProfileMarketplaceFixture.source]))
     await fixture.close()
   }
 

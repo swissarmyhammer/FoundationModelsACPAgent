@@ -31,7 +31,8 @@ extension AcpAgentCommand {
   /// `acp-agent profiles`: list, show, save and delete the profile files.
   ///
   /// A profile is a file `profiles/<name>.yaml` of the project layer, of the
-  /// user layer, or of the bundled profiles of the library; the first layer
+  /// user layer, or of the marketplace layer (the `profiles` folder of each
+  /// skills marketplace, which holds the default profiles); the first layer
   /// that has a name wins. The library ``ProfileStore`` does the work, thus
   /// the `models` endpoint and this command change the same files.
   struct Profiles: ParsableCommand {
@@ -67,7 +68,7 @@ extension AcpAgentCommand {
         commandName: "list",
         abstract: "List each profile, with its layer.",
         discussion: """
-          Each line has the name, the layer (project, user or bundled) and the path of \
+          Each line has the name, the layer (project, user or marketplace) and the path of \
           the file, separated by tabs. The first layer that has a name wins. A file \
           that does not decode goes to stderr.
           """)
@@ -204,8 +205,8 @@ extension AcpAgentCommand {
         commandName: "delete",
         abstract: "Delete the file of a profile from a layer.",
         discussion: """
-          A lower layer that has the name applies again. The bundled profiles are \
-          read-only. The change applies at the next launch of the agent.
+          A lower layer that has the name applies again. The marketplace profiles \
+          are read-only. The change applies at the next launch of the agent.
           """)
 
       /// The name of the profile.

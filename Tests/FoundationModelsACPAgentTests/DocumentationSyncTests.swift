@@ -1,5 +1,6 @@
 import ArgumentParser
 import Foundation
+import FoundationModelsACPAgentTestSupport
 import FoundationModelsRouter
 import Testing
 
@@ -152,18 +153,22 @@ import Testing
   // MARK: - The profile
 
   /// The memory floor of the agent (decision D203): the memory of the
-  /// smallest Mac that the bundled profile `small` fits, as the README
+  /// smallest Mac that the default profile `small` fits, as the README
   /// spells it. This string is the one assertion that keeps the README
   /// saying it.
   static let memoryFloorText = "16 GB of memory or more"
 
-  /// Every model of each bundled profile, over the four slots, in slot
+  /// Every model of each default profile, over the four slots, in slot
   /// order, and the MTP drafter of each reference that names one. The
-  /// list is the bundled profile files (``BundledProfiles``), so a changed
-  /// profile fails the README test until the README changes too.
+  /// list is the profile files of the fixture marketplace
+  /// (``ProfileMarketplaceFixture``), the same files as the skills
+  /// marketplace, so a changed profile fails the README test until the
+  /// README changes too.
   static var defaultProfileModels: [String] {
-    BundledProfiles.all.flatMap { profile in
-      modelIds(of: profile.standard + profile.flash + profile.embedding + profile.decision)
+    get throws {
+      try ProfileMarketplaceFixture.profiles().flatMap { profile in
+        modelIds(of: profile.standard + profile.flash + profile.embedding + profile.decision)
+      }
     }
   }
 
@@ -178,12 +183,12 @@ import Testing
     }
   }
 
-  /// The README names every model id of the bundled profiles, exactly as
+  /// The README names every model id of the default profiles, exactly as
   /// their files give them.
   @Test func readmeNamesEveryDefaultProfileModel() throws {
     let readme = try Self.readmeText()
 
-    for model in Self.defaultProfileModels {
+    for model in try Self.defaultProfileModels {
       #expect(readme.contains(model), "README names no model \(model)")
     }
   }

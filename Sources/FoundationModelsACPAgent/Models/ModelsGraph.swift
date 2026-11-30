@@ -10,8 +10,11 @@ import Graphiti
 /// each of them, for the Models pane of the settings.
 ///
 /// - `Query.profiles(cwd:)` gives one row for each profile file that reads:
-///   the project layer of `cwd`, the user layer, then the bundled profiles,
-///   the first layer of a name winning (``ProfileStore``). A row shows the
+///   the project layer of `cwd`, the user layer, then the marketplace
+///   layer (the default profiles of the marketplace, D226), the first layer
+///   of a name winning (``ProfileLayers``). A file whose `requires` is
+///   higher than the version of the agent is not a row:
+///   `Query.profileNotes(cwd:)` gives one note with its name for it. A row shows the
 ///   name, the layer, the description, if the profile is selected and if it
 ///   is active, the model of each slot, the download size and the bytes on
 ///   disk of its different models (each counted one time), its disk state,
@@ -241,6 +244,13 @@ struct ModelsGraphResolver: Sendable {
     try await context.engine.profiles(cwd: Self.workingDirectory(arguments.cwd))
   }
 
+  /// `Query.profileNotes`.
+  func profileNotes(context: ModelsGraphContext, arguments: ModelsGraphProfilesArguments) throws
+    -> [ModelsGraphProfileNote]
+  {
+    context.engine.profileNotes(cwd: try Self.workingDirectory(arguments.cwd))
+  }
+
   /// `Mutation.saveProfile`.
   func saveProfile(context: ModelsGraphContext, arguments: ModelsGraphSaveProfileArguments)
     async throws -> ModelsGraphProfile
@@ -372,7 +382,9 @@ struct ModelsGraphAPI: API {
         Enum(ModelsGraphProfileLayer.self, as: "ProfileLayer") {
           Value(.project).description("The project layer of a working directory: <cwd>/.<name>/profiles/.")
           Value(.user).description("The user layer: the profiles folder of the user settings.")
-          Value(.bundled).description("The bundled profiles of the agent. They are read-only.")
+          Value(.marketplace)
+            .description(
+              "The profiles folder of each skills marketplace: the default profiles. They are read-only.")
         }
         .description("The layer of a profile file. The first layer that has a name wins, as a whole file.")
         Enum(ModelsGraphChangeApplies.self, as: "ModelChangeApplies") {
@@ -384,6 +396,7 @@ struct ModelsGraphAPI: API {
         slotModelType()
         profileModelType()
         profileType()
+        profileNoteType()
         changeType()
       }
       .addQuery {
@@ -392,9 +405,16 @@ struct ModelsGraphAPI: API {
         }
         .description(
           "One row for each profile file that reads: the PROJECT layer of cwd, the USER layer, then the "
-            + "BUNDLED profiles; the first layer of a name wins. To select one, give its name to the settings "
+            + "MARKETPLACE layer; the first layer of a name wins. A file that needs a higher agent version is "
+            + "not a row: profileNotes gives a note for it. To select one, give its name to the settings "
             + "endpoint: updateSetting(keyPath: [\"profile\"], value: \"<name>\", level: USER). "
             + "No read downloads or loads a model.")
+        Field("profileNotes", at: ModelsGraphResolver.profileNotes) {
+          Argument("cwd", at: \.cwd).description(cwdDescription)
+        }
+        .description(
+          "One note for each profile file that this agent cannot load: its requires key names an agent "
+            + "version that is higher than this agent. The profiles query does not list such a file.")
         Field("models", at: ModelsGraphResolver.models)
           .description(
             "One row for each slot of the profile that profile selects at the USER level: the first "
@@ -410,14 +430,14 @@ struct ModelsGraphAPI: API {
               "The keys of the profile file: description, standard, flash, embedding, decision, context, "
                 + "decisionContext, kvBits. " + profileDefaultsText
                 + " A slot is a list of models: a string owner/name[/path][@revision], or an object {repo, drafter}.")
-          Argument("layer", at: \.layer).description("USER or PROJECT. BUNDLED is read-only.")
+          Argument("layer", at: \.layer).description("USER or PROJECT. MARKETPLACE is read-only.")
           Argument("cwd", at: \.cwd).description(cwdDescription)
         }
         .description(
           "Writes the file of a profile after a check that it decodes, and gives its row. " + appliesText)
         Field("deleteProfile", at: ModelsGraphResolver.deleteProfile) {
           Argument("name", at: \.name).description("The name of the profile.")
-          Argument("layer", at: \.layer).description("USER or PROJECT. BUNDLED is read-only.")
+          Argument("layer", at: \.layer).description("USER or PROJECT. MARKETPLACE is read-only.")
           Argument("cwd", at: \.cwd).description(cwdDescription)
         }
         .description(
@@ -517,6 +537,19 @@ struct ModelsGraphAPI: API {
     .description("The model of one slot of a profile: the first candidate of the slot.")
   }
 
+  /// The `ProfileNote` type.
+  private static func profileNoteType() -> SchemaType {
+    Type(ModelsGraphProfileNote.self, as: "ProfileNote") {
+      Field("name", at: \.name).description("The name of the profile.")
+      Field("layer", at: \.layer).description("The layer of the file of the profile.")
+      Field("path", at: \.path).description("The path of the file of the profile.")
+      Field("requires", at: \.requires).description("The lowest agent version that can load the profile.")
+      Field("agentVersion", at: \.agentVersion).description("The version of this agent.")
+      Field("text", at: \.text).description("The note for a person: the name, the two versions, and what to do.")
+    }
+    .description("A profile file that this agent cannot load, because it needs a higher agent version.")
+  }
+
   /// The `ModelProfile` type.
   private static func profileType() -> SchemaType {
     Type(ModelsGraphProfile.self, as: "ModelProfile") {
@@ -549,8 +582,8 @@ struct ModelsGraphAPI: API {
           "The context window of the fit in tokens, or null when the profile does not fit or no estimate ran.")
       Field("targetMemory", at: \.targetMemory)
         .description(
-          "The memory of the Mac that a bundled profile is for, such as \"32 GB\". Null for a profile file of the "
-            + "user or the project.")
+          "The memory of the Mac that a default profile of the marketplace is for, such as \"32 GB\". Null for "
+            + "a profile file of the user or the project.")
       Field("reasoningEffort", at: \.reasoningEffort)
         .description(
           "The reasoning effort levels of the standard model of the profile: the values of the setting "

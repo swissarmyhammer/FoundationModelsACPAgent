@@ -124,14 +124,14 @@ extension AcpAgentCommand {
     ///     sets `profile`. ``run()`` gives
     ///     ``AgentComposition/fallbackProfileName(workingDirectory:environment:secretStore:fitSource:)``,
     ///     the choice of the agent. The default is
-    ///     ``BundledProfiles/smallestName``, so a test reads no fit.
+    ///     ``DefaultProfiles/smallestName``, so a test reads no fit.
     /// - Returns: The components, in the order the report lists them.
     static func components(
       workingDirectory: URL, environment: [String: String],
       resolver: (any ModelResolver)? = nil,
       memoryBytes: Int64 = MachineFigures.physicalMemoryBytes,
       freeDiskBytes: Int64? = nil,
-      fallbackProfileName: String = BundledProfiles.smallestName
+      fallbackProfileName: String = DefaultProfiles.smallestName
     ) -> [any Doctorable] {
       let loader: ConfigurationLoader
       do {

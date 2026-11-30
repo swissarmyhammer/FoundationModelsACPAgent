@@ -46,6 +46,17 @@ public enum ProfileFileError: Error, Equatable, Sendable, CustomStringConvertibl
   }
 }
 
+/// One decoded profile file: the profile, and the lowest version of the
+/// agent that can load it.
+struct ProfileFileContents: Sendable {
+  /// The profile.
+  let definition: ProfileDefinition
+
+  /// The value of the `requires` key, or `nil` when the file has no such
+  /// key.
+  let requires: AgentVersion?
+}
+
 /// One profile file, `<name>.yaml` in a `profiles` folder: Router's
 /// `ProfileDefinition` in YAML, with the name of the file as its name.
 ///
@@ -53,13 +64,21 @@ public enum ProfileFileError: Error, Equatable, Sendable, CustomStringConvertibl
 /// Router's `ProfileDefinition`, and never a key of an other profile, of the
 /// selected profile or of an other layer. A key that a profile does not have,
 /// and a value that does not decode, are errors that name the file.
+///
+/// The `requires` key is not a key of Router's profile: it is the lowest
+/// version of the agent that can load the profile (D226), a version string
+/// such as `"0.1.0"`. ``ProfileLayers`` does not list a profile whose
+/// `requires` is higher than the version of the agent.
 enum ProfileFile {
   /// The extension of a profile file.
   static let fileExtension = "yaml"
 
-  /// The folder of the profile files in a dotfolder layer, and in the
-  /// resources of the library.
+  /// The folder of the profile files in a dotfolder layer, and at the root
+  /// of a marketplace.
   static let folderName = "profiles"
+
+  /// The key of the lowest version of the agent that can load the profile.
+  static let requiresKey = "requires"
 
   /// The key of the name, which only the name of the file can have.
   static let nameKey = "name"
@@ -70,7 +89,7 @@ enum ProfileFile {
   /// section of `config.yaml` says.
   static let knownKeys: Set<String> = [
     nameKey, "description", "standard", "flash", "embedding", "decision", "context",
-    "decisionContext", "kvBits", clusterKey,
+    "decisionContext", "kvBits", clusterKey, requiresKey,
   ]
 
   /// The key that keeps the models of a profile on this Mac: its one value
@@ -89,13 +108,28 @@ enum ProfileFile {
   static func definition(ofText text: String, name: String, path: String) throws(ProfileFileError)
     -> ProfileDefinition
   {
+    try contents(ofText: text, name: name, path: path).definition
+  }
+
+  /// Decodes the text of a profile file, with its `requires` key.
+  ///
+  /// - Parameters:
+  ///   - text: The text of the file.
+  ///   - name: The name of the profile: the name of the file without its
+  ///     extension.
+  ///   - path: The path of the file, for the errors.
+  /// - Returns: The profile and its `requires` value.
+  /// - Throws: ``ProfileFileError``.
+  static func contents(ofText text: String, name: String, path: String) throws(ProfileFileError)
+    -> ProfileFileContents
+  {
     let tree: YAMLValue
     do {
       tree = try YAMLValue.parse(text)
     } catch {
       throw .malformed(path: path, message: String(describing: error))
     }
-    return try definition(of: tree, name: name, path: path)
+    return try contents(of: tree, name: name, path: path)
   }
 
   /// Decodes the tree of a profile file as Router's `ProfileDefinition`,
@@ -106,21 +140,59 @@ enum ProfileFile {
   ///   - tree: The tree of the file. `.null` is an empty file.
   ///   - name: The name of the profile.
   ///   - path: The path of the file, for the errors.
-  /// - Returns: The profile.
+  /// - Returns: The profile and its `requires` value.
   /// - Throws: ``ProfileFileError``.
-  static func definition(of tree: YAMLValue, name: String, path: String) throws(ProfileFileError)
-    -> ProfileDefinition
+  static func contents(of tree: YAMLValue, name: String, path: String) throws(ProfileFileError)
+    -> ProfileFileContents
   {
     var keys = try checkedKeys(of: tree, name: name, path: path)
+    let requires = try requirement(keys.removeValue(forKey: requiresKey), path: path)
     keys[nameKey] = .string(name)
     // YAML reads a bare `off` as the Boolean false; the file means the word.
     if keys[clusterKey] == .bool(false) {
       keys[clusterKey] = .string(ProfileClusterSetting.off.rawValue)
     }
     do {
-      return try YAMLValue.dictionary(keys).decoded(as: ProfileDefinition.self)
+      return ProfileFileContents(
+        definition: try YAMLValue.dictionary(keys).decoded(as: ProfileDefinition.self),
+        requires: requires)
     } catch {
       throw .invalidValue(path: path, message: String(describing: error))
+    }
+  }
+
+  /// The version of the `requires` key of a profile file.
+  ///
+  /// The value is a version string, such as `"0.1.0"`. A bare whole number,
+  /// such as `requires: 1`, is the version of that major number. YAML reads
+  /// a bare `0.1` as a number, thus the files quote the version.
+  ///
+  /// - Parameters:
+  ///   - value: The value of the key, or `nil` when the file has no such
+  ///     key.
+  ///   - path: The path of the file, for the errors.
+  /// - Returns: The version, or `nil` for no key.
+  /// - Throws: ``ProfileFileError/invalidValue(path:message:)`` for a value
+  ///   that is not a version.
+  private static func requirement(_ value: YAMLValue?, path: String) throws(ProfileFileError)
+    -> AgentVersion?
+  {
+    let text: String
+    switch value {
+    case nil, .null:
+      return nil
+    case .string(let string):
+      text = string
+    case .int(let number):
+      text = String(number)
+    case .double, .bool, .array, .dictionary:
+      throw .invalidValue(
+        path: path, message: "\(requiresKey) must be a quoted version string, such as \"0.1.0\"")
+    }
+    do {
+      return try AgentVersion(parsing: text)
+    } catch {
+      throw .invalidValue(path: path, message: "\(requiresKey): \(error.description)")
     }
   }
 

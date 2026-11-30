@@ -79,7 +79,7 @@ import Testing
   ///
   /// - Returns: The router.
   static func makeRunnerRouter() throws -> Router {
-    let large = try #require(BundledProfiles.named(BundledProfiles.largestName))
+    let large = try ProfileMarketplaceFixture.profile(named: DefaultProfiles.largestName)
     let models = large.standard + large.flash
     let repositories = models.map(\.repo) + models.compactMap(\.drafter?.repo)
     return Router(
@@ -92,16 +92,18 @@ import Testing
 
   /// On the runner budget, the choice is not `large`.
   @Test func theChoiceOnTheRunnerBudgetIsNotLarge() async throws {
-    let name = await BundledProfiles.fallbackName(using: try Self.makeRunnerRouter())
+    let name = await DefaultProfiles.fallbackName(
+      using: try Self.makeRunnerRouter(), from: try ProfileMarketplaceFixture.profiles())
 
-    #expect(name != BundledProfiles.largestName)
+    #expect(name != DefaultProfiles.largestName)
   }
 
   /// The router that chose the fallback resolves it: the choice and the
   /// resolution read the same budget.
   @Test func theSameRouterResolvesItsChoice() async throws {
     let router = try Self.makeRunnerRouter()
-    let name = await BundledProfiles.fallbackName(using: router)
+    let name = await DefaultProfiles.fallbackName(
+      using: router, from: try ProfileMarketplaceFixture.profiles())
 
     let resident = try await ProfileConfiguration(name: name).resolveResident(
       router: router, reporting: await ResolutionProgress())

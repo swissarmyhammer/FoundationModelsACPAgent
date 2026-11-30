@@ -59,7 +59,7 @@ struct ConfigPathTests {
   /// layer and path, the project row is marked `exists`, and the user
   /// row `missing`.
   @Test func theThreeLayersCarryTheRightMarks() throws {
-    let fixture = ConfigCommandFixture(label: "ConfigPathTests-marks")
+    let fixture = ConfigCommandFixture(label: "ConfigPathTests-marks", userProfiles: false)
     try FileManager.default.createDirectory(
       at: fixture.projectDirectory, withIntermediateDirectories: true)
 

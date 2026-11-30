@@ -4,6 +4,7 @@ import FoundationModelsACPAgent
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsACPClient
 import FoundationModelsSkills
+import Synchronization
 import Testing
 
 /// `ComposedAgent`, the public composition of the library: a host composes the
@@ -177,8 +178,11 @@ struct ComposedAgentTests {
   func theSkillsMarketplaceCacheOfAHomeWinsOverTheEnvironment() async throws {
     let repository = try SkillsMarketplaceTests.makeMarketplaceRepository()
     let workspace = makeResolvedDirectory(label: "ComposedAgentTests-marketplace-repo")
+    // The list of the project layer replaces the list of the defaults layer, thus it names the
+    // fixture marketplace of the default profiles too: the agent has no compiled profile.
     try ConfigFileFixture.write(
-      SkillsMarketplaceTests.marketplaceConfiguration(repository: repository),
+      SkillsMarketplaceTests.marketplaceConfiguration(repository: repository)
+        + "\n      - url: \"\(ProfileMarketplaceFixture.source.url)\"\n",
       in: workspace.appendingPathComponent(".\(Self.dotfolderName)", isDirectory: true))
     let home = AgentHomeFixture.make(label: "ComposedAgentTests-marketplace")
     let environmentCache = makeResolvedDirectory(
@@ -194,6 +198,26 @@ struct ComposedAgentTests {
       !(try FileManager.default.contentsOfDirectory(
         atPath: home.skillsMarketplaceCacheDirectory.path)).isEmpty)
     #expect(try FileManager.default.contentsOfDirectory(atPath: environmentCache.path).isEmpty)
+  }
+
+  /// The first model choice of a composition waits for the first clone of
+  /// a git marketplace that has no snapshot, and gives its first step to
+  /// the progress of the host (D226).
+  @Test
+  func theFirstModelChoiceReportsTheFirstClone() async throws {
+    let repository = try SkillsMarketplaceTests.makeMarketplaceRepository()
+    let workspace = makeResolvedDirectory(label: "ComposedAgentTests-first-clone-repo")
+    try ConfigFileFixture.write(
+      SkillsMarketplaceTests.marketplaceConfiguration(repository: repository)
+        + "\n      - url: \"\(ProfileMarketplaceFixture.source.url)\"\n",
+      in: workspace.appendingPathComponent(".\(Self.dotfolderName)", isDirectory: true))
+    let steps = Mutex<[ProfileMarketplaceProgress]>([])
+
+    _ = try await composeStubAgent(
+      name: Self.dotfolderName, label: "ComposedAgentTests-first-clone", workspace: workspace,
+      marketplaceProgress: { step in steps.withLock { $0.append(step) } })
+
+    #expect(steps.withLock { $0.first.map { if case .cloning = $0 { true } else { false } } } == true)
   }
 
   /// The isolation of a host home (task ^98a44n7): with a custom home, and

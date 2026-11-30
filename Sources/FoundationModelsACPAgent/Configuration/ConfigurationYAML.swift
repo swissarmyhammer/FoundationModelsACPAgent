@@ -72,7 +72,7 @@ public enum ConfigurationYAML {
     /// This is the form of `/config`, `/config export` and `config show`.
     case named
 
-    /// The key is not in the document. Comments name the bundled profiles
+    /// The key is not in the document. Comments name the default profiles
     /// and tell that the agent uses the largest profile that fits the Mac
     /// (decision D203). This is the form of `config init`: the file does
     /// not pin a profile, and its text is the same on every Mac.
@@ -146,14 +146,14 @@ public enum ConfigurationYAML {
   private static let profileSection = AgentConfiguration.CodingKeys.profile.stringValue
 
   /// The comments that stand in place of the `profile` key in the
-  /// ``ProfileForm/byFit`` form. They name the bundled profiles from the
+  /// ``ProfileForm/byFit`` form. They name the default profiles from the
   /// largest to the smallest, so the text is the same on every Mac.
   private static let byFitProfileComments = [
-    "# No profile is set, so the agent uses the largest bundled profile that fits this Mac: "
-      + BundledProfiles.names.joined(separator: ", ")
-      + ". It uses \(BundledProfiles.smallestName) when it cannot read the fit.",
+    "# No profile is set, so the agent uses the largest default profile of the marketplace that "
+      + "fits this Mac: " + DefaultProfiles.names.joined(separator: ", ")
+      + ". It uses \(DefaultProfiles.smallestName) when it cannot read the fit.",
     "# To select a profile, add a line such as: "
-      + "\(profileSection): \"\(BundledProfiles.smallestName)\"",
+      + "\(profileSection): \"\(DefaultProfiles.smallestName)\"",
   ]
 
   /// The comment printed at the top of the document.

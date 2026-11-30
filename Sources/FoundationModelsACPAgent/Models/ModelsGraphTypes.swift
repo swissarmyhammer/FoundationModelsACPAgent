@@ -106,8 +106,9 @@ enum ModelsGraphProfileLayer: String, Codable, CaseIterable, Sendable {
   /// The user layer.
   case user = "USER"
 
-  /// The bundled profiles, which are read-only.
-  case bundled = "BUNDLED"
+  /// The marketplace layer: the default profiles of the marketplace,
+  /// which are read-only.
+  case marketplace = "MARKETPLACE"
 
   /// The schema value of a layer.
   ///
@@ -116,7 +117,7 @@ enum ModelsGraphProfileLayer: String, Codable, CaseIterable, Sendable {
     switch layer {
     case .project: self = .project
     case .user: self = .user
-    case .bundled: self = .bundled
+    case .marketplace: self = .marketplace
     }
   }
 
@@ -124,14 +125,14 @@ enum ModelsGraphProfileLayer: String, Codable, CaseIterable, Sendable {
   ///
   /// - Parameter cwd: The working directory of the project layer, or `nil`.
   /// - Returns: The level.
-  /// - Throws: ``ModelsGraphError/readOnlyLayer`` for the bundled layer, and
+  /// - Throws: ``ModelsGraphError/readOnlyLayer`` for the marketplace layer, and
   ///   ``ModelsGraphError/missingWorkingDirectory`` for the project layer
   ///   with no working directory.
   func level(cwd: URL?) throws -> SettingsLevel {
     switch self {
     case .user:
       return .user
-    case .bundled:
+    case .marketplace:
       throw ModelsGraphError.readOnlyLayer
     case .project:
       guard let cwd else { throw ModelsGraphError.missingWorkingDirectory }
@@ -344,8 +345,9 @@ struct ModelsGraphProfile: Sendable {
   /// does not fit or no estimate ran.
   let contextTokens: Int?
 
-  /// The memory of the Mac that a bundled profile is for, such as
-  /// "32 GB", or `nil` for a profile file of the user or the project.
+  /// The memory of the Mac that a default profile of the marketplace is
+  /// for, such as "32 GB", or `nil` for a profile file of the user or the
+  /// project.
   let targetMemory: String?
 
   /// The reasoning effort levels of the `standard` model of the profile,
@@ -354,10 +356,36 @@ struct ModelsGraphProfile: Sendable {
   let reasoningEffort: ModelsGraphReasoningEffort?
 }
 
-/// The arguments of `Query.profiles`.
+/// The `ProfileNote` object: one profile file that this agent cannot load,
+/// because its `requires` is higher than the version of the agent (D226).
+struct ModelsGraphProfileNote: Sendable, Equatable {
+  /// The name of the profile.
+  let name: String
+
+  /// The layer of the file.
+  let layer: ModelsGraphProfileLayer
+
+  /// The path of the file.
+  let path: String
+
+  /// The `requires` value of the file: the lowest version of the agent
+  /// that can load the profile.
+  let requires: String
+
+  /// The version of this agent.
+  let agentVersion: String
+
+  /// The text of the note, for a person.
+  var text: String {
+    "The profile \"\(name)\" needs agent version \(requires) or higher, and this agent is version "
+      + "\(agentVersion). The list does not show it. Update the agent to use it."
+  }
+}
+
+/// The arguments of `Query.profiles` and `Query.profileNotes`.
 struct ModelsGraphProfilesArguments: Codable, Sendable {
   /// The absolute path of the working directory whose project layer the
-  /// list reads, or `nil` for the user layer and the bundled profiles.
+  /// list reads, or `nil` for the user layer and the marketplace layer.
   let cwd: String?
 }
 

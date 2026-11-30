@@ -1,55 +1,79 @@
 import Foundation
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
+import FoundationModelsRouter
 import Testing
 
 @testable import FoundationModelsACPAgent
 
-/// The choice of the default profile (D203): the largest bundled profile
-/// whose fit says that it fits, else `small`. The same choice is the
-/// fallback of a `profile` name that no layer has.
+/// The choice of the default profile (D203): the largest default profile of
+/// the marketplace layer whose fit says that it fits, else `small`. The same
+/// choice is the fallback of a `profile` name that no layer has.
 @Suite struct DefaultProfileChoiceTests {
-  /// The name of the bundled profile `medium`.
+  /// The name of the default profile `medium`.
   private static let mediumName = "medium"
+
+  /// The default profiles of the fixture marketplace.
+  private static let profiles = try! ProfileMarketplaceFixture.profiles()
 
   /// The dotfolder name of the agents of this suite.
   private static let agentName = "default-profile-choice"
 
   /// Where only `small` fits, the choice is `small`.
   @Test func onlySmallFitsSelectsSmall() async {
-    let name = await BundledProfiles.fallbackName(
-      using: ProfileFitStub(fitting: [BundledProfiles.smallestName]))
+    let name = await DefaultProfiles.fallbackName(
+      using: ProfileFitStub(fitting: [DefaultProfiles.smallestName]), from: Self.profiles)
 
-    #expect(name == BundledProfiles.smallestName)
+    #expect(name == DefaultProfiles.smallestName)
   }
 
   /// Where `medium` and `small` fit, the choice is `medium`.
   @Test func mediumAndSmallFitSelectsMedium() async {
-    let name = await BundledProfiles.fallbackName(
-      using: ProfileFitStub(fitting: [Self.mediumName, BundledProfiles.smallestName]))
+    let name = await DefaultProfiles.fallbackName(
+      using: ProfileFitStub(fitting: [Self.mediumName, DefaultProfiles.smallestName]), from: Self.profiles)
 
     #expect(name == Self.mediumName)
   }
 
   /// Where each profile fits, the choice is the first name, `large`.
   @Test func eachFitSelectsTheLargest() async {
-    let name = await BundledProfiles.fallbackName(using: ProfileFitStub.allFit)
+    let name = await DefaultProfiles.fallbackName(
+      using: ProfileFitStub.allFit, from: Self.profiles)
 
-    #expect(name == BundledProfiles.names.first)
+    #expect(name == DefaultProfiles.names.first)
   }
 
   /// Where the source fails for each profile, the choice is `small`.
   @Test func aFailedSourceSelectsSmall() async {
-    let name = await BundledProfiles.fallbackName(using: ProfileFitStub.noneFit)
+    let name = await DefaultProfiles.fallbackName(
+      using: ProfileFitStub.noneFit, from: Self.profiles)
 
-    #expect(name == BundledProfiles.smallestName)
+    #expect(name == DefaultProfiles.smallestName)
   }
 
   /// With no source, no fit can be read, and the choice is `small`.
   @Test func noSourceSelectsSmall() async {
-    let name = await BundledProfiles.fallbackName(using: nil)
+    let name = await DefaultProfiles.fallbackName(
+      using: nil, from: Self.profiles)
 
-    #expect(name == BundledProfiles.smallestName)
+    #expect(name == DefaultProfiles.smallestName)
+  }
+
+  /// With no default profile in the marketplace layer, the choice is
+  /// `small`, also when each profile fits (D203 (d)).
+  @Test func noMarketplaceProfileSelectsSmall() async {
+    let name = await DefaultProfiles.fallbackName(using: ProfileFitStub.allFit, from: [])
+
+    #expect(name == DefaultProfiles.smallestName)
+  }
+
+  /// A profile of the marketplace layer whose name is not a default name is
+  /// not a choice.
+  @Test func aProfileWithAnOtherNameIsNotAChoice() async {
+    let name = await DefaultProfiles.fallbackName(
+      using: ProfileFitStub.allFit, from: [ProfileDefinition(name: "custom")])
+
+    #expect(name == DefaultProfiles.smallestName)
   }
 
   /// In a cancelled task, the choice is `small`, also when each profile
@@ -57,10 +81,11 @@ import Testing
   @Test func aCancelledChoiceSelectsSmall() async {
     let task = Task {
       withUnsafeCurrentTask { $0?.cancel() }
-      return await BundledProfiles.fallbackName(using: ProfileFitStub.allFit)
+      return await DefaultProfiles.fallbackName(
+      using: ProfileFitStub.allFit, from: Self.profiles)
     }
 
-    #expect(await task.value == BundledProfiles.smallestName)
+    #expect(await task.value == DefaultProfiles.smallestName)
   }
 
   /// A load where no layer sets `profile` uses the profile of the choice,
@@ -97,11 +122,11 @@ import Testing
   /// A load where a layer sets `profile` keeps that profile.
   @Test func aProfileKeyWinsOverTheChoice() throws {
     let fixture = ConfigurationLoaderTests.Fixture()
-    fixture.writeConfig("profile: \(BundledProfiles.smallestName)\n", in: fixture.userDirectory)
+    fixture.writeConfig("profile: \(DefaultProfiles.smallestName)\n", in: fixture.userDirectory)
 
     let loaded = try fixture.makeLoader(fallbackProfileName: Self.mediumName).load()
 
-    #expect(loaded.configuration.profile.definition.name == BundledProfiles.smallestName)
+    #expect(loaded.configuration.profile.definition.name == DefaultProfiles.smallestName)
   }
 
   /// The merge of the settings store where no level sets `profile` uses
@@ -123,9 +148,9 @@ import Testing
   @Test func theCompositionStartsWithTheChoice() async throws {
     let composed = try await composeStubAgent(
       name: Self.agentName, label: "DefaultProfileChoice-compose",
-      profileFitSource: ProfileFitStub(fitting: [BundledProfiles.smallestName]))
+      profileFitSource: ProfileFitStub(fitting: [DefaultProfiles.smallestName]))
 
-    #expect(composed.configuration.profile.name == BundledProfiles.smallestName)
+    #expect(composed.configuration.profile.name == DefaultProfiles.smallestName)
   }
 
   /// The composition gives its choice to the settings store, thus each
@@ -133,9 +158,9 @@ import Testing
   @Test func theCompositionGivesTheChoiceToTheSessions() async throws {
     let composed = try await composeStubAgent(
       name: Self.agentName, label: "DefaultProfileChoice-compose-store",
-      profileFitSource: ProfileFitStub(fitting: [BundledProfiles.smallestName]))
+      profileFitSource: ProfileFitStub(fitting: [DefaultProfiles.smallestName]))
 
-    #expect(composed.agent.settingsStore.fallbackProfileName == BundledProfiles.smallestName)
+    #expect(composed.agent.settingsStore.fallbackProfileName == DefaultProfiles.smallestName)
   }
 
   /// An agent with no choice of its host chooses with its router: the stub
@@ -145,7 +170,7 @@ import Testing
       name: Self.agentName,
       cacheDirectory: makeResolvedDirectory(label: "DefaultProfileChoice-agent-cache"))
 
-    #expect(agent.settingsStore.fallbackProfileName == BundledProfiles.names.first)
+    #expect(agent.settingsStore.fallbackProfileName == DefaultProfiles.names.first)
   }
 
   /// A store with no choice uses `small`, the choice when no fit can be
@@ -155,6 +180,6 @@ import Testing
 
     let store = SettingsStore(settingsFolders: settingsFolders, secretStore: InMemorySecretStore())
 
-    #expect(store.fallbackProfileName == BundledProfiles.smallestName)
+    #expect(store.fallbackProfileName == DefaultProfiles.smallestName)
   }
 }

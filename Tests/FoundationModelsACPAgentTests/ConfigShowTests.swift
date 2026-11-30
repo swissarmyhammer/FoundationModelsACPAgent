@@ -225,7 +225,7 @@ struct ConfigShowTests {
 
     let report = try await Self.report([], in: fixture)
 
-    #expect(report.standardOutput.contains("\nprofile: \"\(BundledProfiles.defaultName)\"\n"))
+    #expect(report.standardOutput.contains("\nprofile: \"\(DefaultProfiles.defaultName)\"\n"))
     #expect(!report.standardOutput.contains("  standard:"))
   }
 
@@ -236,9 +236,9 @@ struct ConfigShowTests {
     let fixture = ConfigCommandFixture(label: "ConfigShowTests-choice-small")
 
     let report = try await Self.report(
-      [], in: fixture, fitSource: ProfileFitStub(fitting: [BundledProfiles.smallestName]))
+      [], in: fixture, fitSource: ProfileFitStub(fitting: [DefaultProfiles.smallestName]))
 
-    #expect(report.standardOutput.contains("\nprofile: \"\(BundledProfiles.smallestName)\"\n"))
+    #expect(report.standardOutput.contains("\nprofile: \"\(DefaultProfiles.smallestName)\"\n"))
   }
 
   /// With no file in any layer and a fit source where `medium` and `small`
@@ -248,7 +248,7 @@ struct ConfigShowTests {
 
     let report = try await Self.report(
       [], in: fixture,
-      fitSource: ProfileFitStub(fitting: ["medium", BundledProfiles.smallestName]))
+      fitSource: ProfileFitStub(fitting: ["medium", DefaultProfiles.smallestName]))
 
     #expect(report.standardOutput.contains("\nprofile: \"medium\"\n"))
   }
@@ -415,7 +415,7 @@ struct ConfigShowTests {
       home: try AgentComposition.home(environment: reloadFixture.environment),
       environment: reloadFixture.environment
     ).load()
-    #expect(decoded == reloaded.configuration)
+    #expect(decoded == ConfigurationLoaderTests.withUnreadProfile(reloaded.configuration))
     #expect(decoded.compaction.trigger == Self.configuredTrigger)
     #expect(jsonReport.standardErrorLines.isEmpty)
   }

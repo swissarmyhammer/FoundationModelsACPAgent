@@ -161,10 +161,12 @@ tools:
   skills:
     # The remote skill marketplaces. Each item has a "url" key. The default
     # is the "main" branch of the swissarmyhammer/skills repository. It gives
-    # skills and agents. A marketplace URL must use HTTPS. The SSH form is
-    # not supported. A session start fetches each marketplace, thus it needs
-    # the network. To use the local dotfolder stack only, set an empty list
-    # in a higher layer:
+    # skills, agents and the default model profiles (its "profiles" folder).
+    # A marketplace URL must use HTTPS. The SSH form is not supported. A
+    # session start fetches each marketplace, thus it needs the network. To
+    # use the local dotfolder stack only, set an empty list in a higher
+    # layer, and save a profile file in the "profiles" folder of the user
+    # layer, because an empty list gives no default profile:
     #
     #   tools:
     #     skills:

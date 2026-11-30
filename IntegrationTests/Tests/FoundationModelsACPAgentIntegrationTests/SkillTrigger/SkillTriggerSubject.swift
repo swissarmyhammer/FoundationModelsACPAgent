@@ -45,7 +45,7 @@ struct SkillTriggerRun: Sendable {
 /// live run (ACPA-21), or `nil` when the variable is not set or is empty.
 ///
 /// When it is `nil`, the run sets no profile, and the agent loads the
-/// profile that the shipped agent chooses on this Mac: the largest bundled
+/// profile that the shipped agent chooses on this Mac: the largest default
 /// profile that fits (``LiveAgent``). The proof that matters is that the
 /// shipped model uses skills, and the test follows a change of that choice
 /// with no edit.
@@ -80,9 +80,10 @@ struct SkillTriggerSubject {
   /// The user-layer `config.yaml`: the transcripts record in the
   /// workspace (D187). The shell and the code context stay off, because no
   /// sample needs them and each one makes a prompt slower. The skills
-  /// marketplace list is empty: the gate measures the skills of its own
-  /// samples, and the skills of the default marketplace would change that
-  /// set and need the network.
+  /// marketplace list is the local fixture marketplace of the default
+  /// profiles (``ProfileMarketplaceFixture``), which has no skill: the gate
+  /// measures the skills of its own samples, and the skills of the default
+  /// marketplace would change that set and need the network.
   ///
   /// The file sets the profile only when ``skillTriggerPreset`` selects
   /// one. Else it sets no profile, and the agent loads the profile of the
@@ -93,7 +94,7 @@ struct SkillTriggerSubject {
         shell: false
         codeContext: false
         skills:
-          marketplaces: []
+          marketplaces: \(ProfileMarketplaceFixture.marketplacesYAML)
       """
     guard let skillTriggerPreset else {
       return base

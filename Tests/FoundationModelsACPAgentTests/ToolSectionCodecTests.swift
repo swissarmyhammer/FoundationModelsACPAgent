@@ -353,8 +353,8 @@ import Testing
   }
 
   /// The document that `config init` writes holds `tools.<key>.enabled:
-  /// true`, and it reads back to exactly the builtin configuration, with
-  /// the section on.
+  /// true`, and it reads back to exactly the builtin configuration, but
+  /// for the profile file that the load read, with the section on.
   @Test(arguments: switchOnlySections)
   func theConfigInitDocumentReadsBackWithTheSectionOn(section: SwitchOnlySection) throws {
     let fixture = ConfigurationLoaderTests.Fixture()
@@ -364,7 +364,7 @@ import Testing
     let loaded = try fixture.loadProjectConfig(text)
 
     #expect(text.contains(section.configInitFragment))
-    #expect(loaded.configuration == builtin)
+    #expect(ConfigurationLoaderTests.withUnreadProfile(loaded.configuration) == builtin)
     #expect(section.section(loaded.configuration.tools).mountedOptions == SwitchOnlyToolOptions())
   }
 

@@ -1,6 +1,7 @@
 import Foundation
 import FoundationModelsExtras
 import FoundationModelsRouter
+import FoundationModelsSkills
 import Synchronization
 
 /// The layer of a profile file, highest precedence first.
@@ -12,9 +13,11 @@ public enum ProfileLayer: String, Codable, CaseIterable, Sendable {
   /// ``SettingsFolders``.
   case user
 
-  /// The bundled profiles of the library (``BundledProfiles``). They are
+  /// The marketplace layer: the `profiles` folder of each marketplace of
+  /// the `tools.skills.marketplaces` list (``ProfileMarketplaces``). It
+  /// holds the default profiles (``DefaultProfiles``), and it is
   /// read-only.
-  case bundled
+  case marketplace
 
   /// The layer of a settings level.
   ///
@@ -40,6 +43,11 @@ public struct ProfileEntry: Sendable {
 
   /// The profile, or the error of the file.
   public let result: Result<ProfileDefinition, ProfileFileError>
+
+  /// The `requires` value of the file: the lowest version of the agent
+  /// that can load the profile, or `nil` when the file has no such key or
+  /// does not decode.
+  public let requires: AgentVersion?
 
   /// The profile, or `nil` when the file does not decode.
   public var profile: ProfileDefinition? {
@@ -105,39 +113,98 @@ public struct ProfileChange: Equatable, Sendable {
 }
 
 /// The reads of the profile files: the project layer, the user layer, then
-/// the bundled profiles. The first layer that has a name wins, as a whole
+/// the marketplace layer. The first layer that has a name wins, as a whole
 /// file, with no merge across layers.
 ///
-/// The folders are the `profiles` folders of the layers of the configuration
-/// stack of ``SettingsFolders``. Each read reads the disk at the time of the
-/// call, thus it needs no cache and no watch.
+/// The project folder and the user folder are the `profiles` folders of the
+/// layers of the configuration stack of ``SettingsFolders``. The marketplace
+/// layer is the `profiles` folder of each marketplace of the merged
+/// `tools.skills.marketplaces` list (``ProfileMarketplaces``); a later
+/// marketplace of the list wins over an earlier one. The marketplace layer
+/// holds the default profiles, and the agent has no compiled profile (D226).
+///
+/// A file whose `requires` is higher than ``agentVersion`` is not listed,
+/// and a lower layer with the name applies; ``unsupported(cwd:)`` gives
+/// each such file. Each read reads the disk at the time of the call, thus
+/// it needs no cache and no watch.
 public struct ProfileLayers: Sendable {
+  /// The folder of the profile files in a layer and in a marketplace.
+  public static let folderName = ProfileFile.folderName
+
+  /// The extension of a profile file.
+  public static let fileExtension = ProfileFile.fileExtension
+
   /// The settings folders of the host.
   public let settingsFolders: SettingsFolders
 
+  /// The version of the agent that reads the files.
+  public let agentVersion: AgentVersion
+
+  /// The marketplace list of the marketplace layer, or `nil` for the merged
+  /// `tools.skills.marketplaces` list of the working directory of each read.
+  let marketplaceSources: [MarketplaceSource]?
+
   /// Makes the reads over the folders of a host.
   ///
-  /// - Parameter settingsFolders: The settings folders of the host.
-  public init(settingsFolders: SettingsFolders) {
+  /// - Parameters:
+  ///   - settingsFolders: The settings folders of the host.
+  ///   - agentVersion: The version of the agent, which a `requires` key
+  ///     is compared with. The default is ``AgentVersion/current``.
+  ///   - marketplaceSources: The marketplace list of the marketplace
+  ///     layer, or `nil` (the default) for the merged list of the working
+  ///     directory of each read. A loader that decoded the configuration
+  ///     gives its list.
+  public init(
+    settingsFolders: SettingsFolders, agentVersion: AgentVersion = .current,
+    marketplaceSources: [MarketplaceSource]? = nil
+  ) {
     self.settingsFolders = settingsFolders
+    self.agentVersion = agentVersion
+    self.marketplaceSources = marketplaceSources
+  }
+
+  /// Decodes the text of a profile file, as each read of a layer does.
+  ///
+  /// - Parameters:
+  ///   - text: The text of the file.
+  ///   - name: The name of the profile: the name of the file without its
+  ///     extension.
+  ///   - path: The path of the file, for the errors.
+  /// - Returns: The profile.
+  /// - Throws: ``ProfileFileError``.
+  public static func profile(ofText text: String, name: String, path: String)
+    throws(ProfileFileError) -> ProfileDefinition
+  {
+    try ProfileFile.definition(ofText: text, name: name, path: path)
   }
 
   /// Every available profile, one entry for each name: the file of the
-  /// first layer that has it. The bundled names come first, in their
-  /// order, then the other names in name order.
+  /// first layer that has it, with a `requires` that this agent meets. The
+  /// default names come first, in their order, then the other names in
+  /// name order.
   ///
-  /// - Parameter cwd: The working directory of the project layer, or `nil`
-  ///   for the user layer and the bundled profiles only.
+  /// - Parameter cwd: The working directory of the project layer and of
+  ///   the marketplace list, or `nil` for the user level only.
   /// - Returns: The entries.
   public func list(cwd: URL?) -> [ProfileEntry] {
     var seen = Set<String>()
-    let entries = (fileEntries(cwd: cwd) + bundledEntries).filter { seen.insert($0.name).inserted }
-    let bundled = BundledProfiles.names
+    let entries = allEntries(cwd: cwd).filter(isSupported).filter { seen.insert($0.name).inserted }
+    let defaults = DefaultProfiles.names
     return entries.sorted { lhs, rhs in
-      let left = bundled.firstIndex(of: lhs.name) ?? bundled.count
-      let right = bundled.firstIndex(of: rhs.name) ?? bundled.count
+      let left = defaults.firstIndex(of: lhs.name) ?? defaults.count
+      let right = defaults.firstIndex(of: rhs.name) ?? defaults.count
       return left == right ? lhs.name < rhs.name : left < right
     }
+  }
+
+  /// Each profile file that this agent cannot load: its `requires` is
+  /// higher than ``agentVersion``. ``list(cwd:)`` does not list them. The
+  /// models endpoint gives a note for each one.
+  ///
+  /// - Parameter cwd: The working directory, or `nil`.
+  /// - Returns: The entries, in layer order.
+  public func unsupported(cwd: URL?) -> [ProfileEntry] {
+    allEntries(cwd: cwd).filter { !isSupported($0) }
   }
 
   /// The names of every available profile, in the order of ``list(cwd:)``.
@@ -188,6 +255,24 @@ public struct ProfileLayers: Sendable {
       "\(name).\(ProfileFile.fileExtension)", isDirectory: false)
   }
 
+  /// Tells if this agent can load the file of an entry: the file has no
+  /// `requires`, or its `requires` is not higher than ``agentVersion``.
+  ///
+  /// - Parameter entry: The entry.
+  /// - Returns: `true` when the agent can load it.
+  private func isSupported(_ entry: ProfileEntry) -> Bool {
+    entry.requires.map { $0 <= agentVersion } ?? true
+  }
+
+  /// The entries of every layer, highest precedence first: the project
+  /// layer, the user layer, then the marketplace layer.
+  ///
+  /// - Parameter cwd: The working directory, or `nil`.
+  /// - Returns: The entries, each file of a folder in name order.
+  private func allEntries(cwd: URL?) -> [ProfileEntry] {
+    fileEntries(cwd: cwd) + marketplaceEntries(cwd: cwd)
+  }
+
   /// The entries of the files of the project layer and then the user layer.
   ///
   /// - Parameter cwd: The working directory of the project layer, or `nil`.
@@ -196,6 +281,18 @@ public struct ProfileLayers: Sendable {
     SettingsLevel.watched(cwd: cwd).reversed().flatMap { level in
       folder(of: level).map { entries(in: $0, layer: ProfileLayer(level)) } ?? []
     }
+  }
+
+  /// The entries of the `profiles` folder of each marketplace, the
+  /// marketplace with the highest precedence first.
+  ///
+  /// - Parameter cwd: The working directory of the marketplace list, or
+  ///   `nil` for the list of the user level.
+  /// - Returns: The entries.
+  private func marketplaceEntries(cwd: URL?) -> [ProfileEntry] {
+    let marketplaces = ProfileMarketplaces(settingsFolders: settingsFolders)
+    let sources = marketplaceSources ?? marketplaces.sources(cwd: cwd)
+    return marketplaces.folders(of: sources).flatMap { entries(in: $0, layer: .marketplace) }
   }
 
   /// The entries of the profile files of one folder.
@@ -217,21 +314,13 @@ public struct ProfileLayers: Sendable {
       .sorted { $0.lastPathComponent < $1.lastPathComponent }
       .map { file in
         let name = file.deletingPathExtension().lastPathComponent
+        let contents = Result { () throws(ProfileFileError) in
+          try ProfileFile.contents(ofText: Self.text(of: file), name: name, path: file.path)
+        }
         return ProfileEntry(
-          name: name, layer: layer, path: file.path,
-          result: Result { () throws(ProfileFileError) in
-            try ProfileFile.definition(ofText: Self.text(of: file), name: name, path: file.path)
-          })
+          name: name, layer: layer, path: file.path, result: contents.map(\.definition),
+          requires: try? contents.get().requires)
       }
-  }
-
-  /// The entries of the bundled profiles.
-  private var bundledEntries: [ProfileEntry] {
-    BundledProfiles.all.map { profile in
-      ProfileEntry(
-        name: profile.name, layer: .bundled, path: BundledProfiles.path(of: profile.name),
-        result: .success(profile))
-    }
   }
 
   /// The text of a profile file.
@@ -256,9 +345,9 @@ public struct ProfileLayers: Sendable {
 /// directory (``SettingsLevel``) are the user layer and the project layer, a
 /// write is an atomic write that makes the folder first, and
 /// ``changes()`` gives each change of a save, a delete and an outside write
-/// of a watched level (``startWatching(cwd:)``). A bundled profile is
-/// read-only: a user or project file of the same name overrides it, and a
-/// delete of that file brings the bundled one back.
+/// of a watched level (``startWatching(cwd:)``). A profile of the
+/// marketplace layer is read-only: a user or project file of the same name
+/// overrides it, and a delete of that file brings the marketplace one back.
 public actor ProfileStore {
   /// The reads of the profile files.
   public nonisolated let layers: ProfileLayers

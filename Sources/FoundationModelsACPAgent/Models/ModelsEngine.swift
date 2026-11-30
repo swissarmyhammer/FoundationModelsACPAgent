@@ -61,7 +61,7 @@ struct ModelsReport: Sendable {
 /// the user level, the profile that the agent launched with, the model that
 /// runs in each slot, the storage of each model, the reasoning effort levels
 /// of each model that a load probed, and the fit of each profile of the user
-/// layer and the bundled profiles.
+/// layer and the marketplace layer.
 ///
 /// No read downloads a model or loads a model. Thus a host can make the
 /// endpoint before the first download.
@@ -158,17 +158,15 @@ struct ModelsEngine: Sendable {
   ///
   /// - Returns: The profile.
   /// - Throws: The error of a profile file of that name that does not
-  ///   read. A log record tells of the error. A fallback name that no
-  ///   layer has is a programmer error, because the fallback name is a
-  ///   bundled name: it also stops a debug build.
+  ///   read, and ``ProfileStoreError/unknownProfile(name:available:)``
+  ///   when no layer has the fallback name, for example before the first
+  ///   clone of the marketplace of the default profiles (D226). A log
+  ///   record tells of the error.
   private func fallbackProfile() throws -> ProfileDefinition {
     let name = store.fallbackProfileName
     do {
       return try profileLayers.read(name, cwd: nil)
     } catch {
-      if case ProfileStoreError.unknownProfile = error {
-        assertionFailure("the fallback profile \(name) is not a bundled profile")
-      }
       Self.logFailedRead(of: name, error: error)
       throw error
     }
@@ -196,7 +194,7 @@ struct ModelsEngine: Sendable {
       "The models endpoint cannot read the selected profile.", metadata: metadata)
   }
 
-  /// Each profile of the user layer and the bundled profiles that reads, in
+  /// Each profile of the user layer and the marketplace layer that reads, in
   /// the order of the list.
   var availableProfiles: [ProfileDefinition] {
     profileLayers.list(cwd: nil).compactMap(\.profile)
@@ -239,7 +237,7 @@ struct ModelsEngine: Sendable {
   /// list.
   ///
   /// - Parameter cwd: The working directory of the project layer, or `nil`
-  ///   for the user layer and the bundled profiles.
+  ///   for the user layer and the marketplace layer.
   /// - Returns: The rows.
   /// - Throws: What the store throws for a level file.
   func profiles(cwd: URL?) async throws -> [ModelsGraphProfile] {
@@ -252,6 +250,23 @@ struct ModelsEngine: Sendable {
         await row(of: profile, layer: entry.layer, selected: selected, effortLevels: effort))
     }
     return rows
+  }
+
+  /// One note for each profile file that this agent cannot load: its
+  /// `requires` is higher than the version of the agent (D226). The list of
+  /// the profiles does not show such a file.
+  ///
+  /// - Parameter cwd: The working directory of the project layer, or `nil`
+  ///   for the user layer and the marketplace layer.
+  /// - Returns: The notes, in layer order.
+  func profileNotes(cwd: URL?) -> [ModelsGraphProfileNote] {
+    profileLayers.unsupported(cwd: cwd).compactMap { entry in
+      entry.requires.map { requires in
+        ModelsGraphProfileNote(
+          name: entry.name, layer: ModelsGraphProfileLayer(entry.layer), path: entry.path,
+          requires: requires.description, agentVersion: profileLayers.agentVersion.description)
+      }
+    }
   }
 
   /// Saves a profile file through the profile store, and gives its row.
@@ -350,7 +365,7 @@ struct ModelsEngine: Sendable {
       budgetBytes: estimate.map { Double($0.budgetBytes) },
       fitError: estimate?.failure,
       contextTokens: estimate?.contextTokens,
-      targetMemory: layer == .bundled ? BundledProfiles.targetMemory(of: profile.name) : nil,
+      targetMemory: layer == .marketplace ? DefaultProfiles.targetMemory(of: profile.name) : nil,
       reasoningEffort: profile.standard.first.flatMap {
         ModelsGraphReasoningEffort.of($0, in: effortLevels)
       })
@@ -399,12 +414,6 @@ struct ModelsEngine: Sendable {
     } catch {
       return ModelsReport(ref: ref, summary: nil, storageError: String(describing: error))
     }
-  }
-
-  /// Each different model of the bundled profiles, in the order of the
-  /// profiles and their slots.
-  static var builtinModels: [ModelRef] {
-    models(of: BundledProfiles.all)
   }
 
   /// Each different model of some profiles, in the order of the profiles

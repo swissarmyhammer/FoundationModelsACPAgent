@@ -173,14 +173,19 @@ struct SettingsGraphFixture {
   ///     log of the store keeps, or the default of the store.
   ///   - fallbackProfileName: The fallback profile of the store. The
   ///     default is `large`: the choice of a Mac where `large` fits.
+  ///   - profiles: Where the default profiles are. The user layer by
+  ///     default; a suite of the layers of the profiles gives the
+  ///     marketplace.
   /// - Throws: `DotfolderNameError` when the dotfolder name is refused, or
   ///   the error of the schema build.
   init(
     label: String, secretStore: any SecretStore,
     changeCapacity: Int = SettingsStore.defaultChangeCapacity,
-    fallbackProfileName: String = BundledProfiles.defaultName
+    fallbackProfileName: String = DefaultProfiles.defaultName,
+    profiles: SettingsFoldersFixture.DefaultProfileSource = .userLayer
   ) throws {
-    settingsFolders = try SettingsFoldersFixture.make(label: "SettingsGraph-\(label)")
+    settingsFolders = try SettingsFoldersFixture.make(
+      label: "SettingsGraph-\(label)", profiles: profiles)
     store = SettingsStore(
       settingsFolders: settingsFolders, secretStore: secretStore, changeCapacity: changeCapacity,
       fallbackProfileName: fallbackProfileName)

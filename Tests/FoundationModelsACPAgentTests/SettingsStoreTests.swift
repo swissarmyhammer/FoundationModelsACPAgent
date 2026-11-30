@@ -237,7 +237,7 @@ import Testing
 
     await #expect(
       throws: ProfileStoreError.unknownProfile(
-        name: Self.unknownProfileName, available: BundledProfiles.names)
+        name: Self.unknownProfileName, available: DefaultProfiles.names)
     ) {
       try await fixture.store.set(.string(Self.unknownProfileName), at: ["profile"], level: .user)
     }
@@ -251,7 +251,7 @@ import Testing
 
     let merged = try await fixture.store.merged(for: fixture.firstDirectory)
 
-    #expect(merged.configuration.profile.definition.name == BundledProfiles.smallestName)
+    #expect(merged.configuration.profile.definition.name == DefaultProfiles.smallestName)
   }
 
   /// A set of an other key works when the user `config.yaml` names no

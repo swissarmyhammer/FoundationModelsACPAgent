@@ -226,12 +226,19 @@ struct CLIParsingTests {
   /// more. `doctor` was the last one, and it now runs its registry and
   /// exits 0.
   ///
-  /// The run uses an empty home of its own (`--home`) and an empty working
+  /// The run uses a home of its own (`--home`) and an empty working
   /// directory (`--cwd`), so it never reads the settings of this machine
   /// in `~/.config` or a dotfolder of the package. The result thus does not
-  /// depend on the configuration of the user.
-  @Test func noSubcommandOfTheTreeIsAStub() async {
+  /// depend on the configuration of the user. The agent has no compiled
+  /// profile (D226), thus the home holds the default profiles of the
+  /// fixture marketplace in its user layer: else `doctor` warns that no
+  /// layer has a profile.
+  @Test func noSubcommandOfTheTreeIsAStub() async throws {
     let home = makeResolvedDirectory(label: "CLIParsingTests-doctor-home")
+    let folders = try AgentComposition.settingsFolders(
+      environment: [AgentComposition.homeVariable: home.path])
+    try ProfileMarketplaceFixture.copyProfiles(
+      into: try #require(ProfileLayers(settingsFolders: folders).folder(of: .user)))
     let workingDirectory = makeResolvedDirectory(label: "CLIParsingTests-doctor-cwd")
 
     let outcome = await Self.outcomeError(of: [

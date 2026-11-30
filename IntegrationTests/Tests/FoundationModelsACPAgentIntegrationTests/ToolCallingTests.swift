@@ -56,18 +56,20 @@ struct ToolCallingTests {
 
   /// The user-layer `config.yaml`. The shell is on, because the gate
   /// needs it. The code context is off, because the gate does not need
-  /// it and it makes a prompt slower. The skills marketplace list is
-  /// empty: the gate measures the tool calls of a fixed tool set, and the
-  /// skills of the default marketplace would change that set and need the
-  /// network. The file sets no profile, thus the agent loads the profile
-  /// that the shipped agent chooses on this Mac: the largest bundled
-  /// profile that fits (``LiveAgent``).
+  /// it and it makes a prompt slower. The skills marketplace list is the
+  /// local fixture marketplace of the default profiles
+  /// (``ProfileMarketplaceFixture``), which has no skill: the gate measures
+  /// the tool calls of a fixed tool set, and the skills of the default
+  /// marketplace would change that set and need the network. The file sets
+  /// no profile, thus the agent loads the profile that the shipped agent
+  /// chooses on this Mac: the largest default profile that fits
+  /// (``LiveAgent``).
   private static let userConfigYAML = """
     tools:
       shell: true
       codeContext: false
       skills:
-        marketplaces: []
+        marketplaces: \(ProfileMarketplaceFixture.marketplacesYAML)
     """
 
   /// The prompt text. It names the two verb paths and the

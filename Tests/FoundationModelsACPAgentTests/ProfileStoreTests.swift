@@ -7,13 +7,16 @@ import Testing
 @testable import FoundationModelsACPAgent
 
 /// The profile store: the profile files of the project layer, the user layer
-/// and the bundled resources, the first layer that has a name wins.
+/// and the marketplace layer, the first layer that has a name wins. The
+/// marketplace layer of each fixture is the fixture marketplace of the
+/// default profiles (``ProfileMarketplaceFixture``), which a defaults layer
+/// names.
 @Suite struct ProfileStoreTests {
   /// The folders of one test: a working directory with its project layer,
   /// and a user layer.
   struct Fixture {
     /// The folders of the configuration.
-    let folders = ConfigurationLoaderTests.Fixture()
+    let folders = ConfigurationLoaderTests.Fixture(userProfiles: false)
 
     /// The settings folders over ``folders``.
     let settingsFolders: SettingsFolders
@@ -25,7 +28,8 @@ import Testing
       settingsFolders = SettingsFolders(
         name: try DotfolderName(ConfigurationLoaderTests.agentName),
         home: AgentHomeFixture.make(label: "ProfileStoreTests", synced: folders.userDirectory),
-        environment: [:])
+        environment: try ProfileMarketplaceFixture.makeDefaultsEnvironment(
+          name: ConfigurationLoaderTests.agentName))
     }
 
     /// The working directory of the project layer.
@@ -43,6 +47,14 @@ import Testing
 
     /// The layers of the profiles.
     var layers: ProfileLayers { ProfileLayers(settingsFolders: settingsFolders) }
+
+    /// The layers of the profiles, read by an agent of an other version.
+    ///
+    /// - Parameter version: The version of the agent.
+    /// - Returns: The layers.
+    func layers(agentVersion version: String) throws -> ProfileLayers {
+      ProfileLayers(settingsFolders: settingsFolders, agentVersion: try AgentVersion(parsing: version))
+    }
 
     /// Writes one profile file.
     ///
@@ -63,12 +75,61 @@ import Testing
 
   // MARK: - list and read
 
-  /// With no file in a layer, the list is the bundled profiles.
-  @Test func theListIsTheBundledProfilesWithNoFile() throws {
+  /// With no file in a layer, the list is the default profiles of the
+  /// marketplace.
+  @Test func theListIsTheMarketplaceProfilesWithNoFile() throws {
     let entries = try Fixture().layers.list(cwd: nil)
 
     #expect(entries.map(\.name) == ["large", "medium", "small"])
-    #expect(entries.map(\.layer) == [.bundled, .bundled, .bundled])
+  }
+
+  /// With no file in a layer, each profile of the list is of the
+  /// marketplace layer.
+  @Test func theMarketplaceProfilesAreOfTheMarketplaceLayer() throws {
+    let entries = try Fixture().layers.list(cwd: nil)
+
+    #expect(entries.map(\.layer) == [.marketplace, .marketplace, .marketplace])
+  }
+
+  /// An empty marketplace list gives no profile: the agent has no compiled
+  /// profile (D226).
+  @Test func anEmptyMarketplaceListGivesNoProfile() throws {
+    let fixture = try Fixture()
+    fixture.folders.writeConfig(
+      "tools:\n  skills:\n    marketplaces: []\n", in: fixture.folders.userDirectory)
+
+    #expect(fixture.layers.list(cwd: nil).isEmpty)
+  }
+
+  /// A marketplace profile whose `requires` is higher than the agent is
+  /// not in the list.
+  @Test func aProfileThatNeedsAHigherAgentIsNotInTheList() throws {
+    let layers = try Fixture().layers(agentVersion: "0.0.1")
+
+    #expect(layers.list(cwd: nil).isEmpty)
+  }
+
+  /// A marketplace profile whose `requires` is higher than the agent is an
+  /// unsupported entry, with its `requires`.
+  @Test func aProfileThatNeedsAHigherAgentIsUnsupported() throws {
+    let layers = try Fixture().layers(agentVersion: "0.0.1")
+
+    #expect(layers.unsupported(cwd: nil).map(\.name) == ["large", "medium", "small"])
+  }
+
+  /// A profile whose `requires` this agent meets is not unsupported.
+  @Test func aProfileThatThisAgentMeetsIsNotUnsupported() throws {
+    #expect(try Fixture().layers.unsupported(cwd: nil).isEmpty)
+  }
+
+  /// A profile that the agent cannot load gives way to a lower layer: the
+  /// marketplace file applies when the user file needs a higher agent.
+  @Test func aUserFileThatNeedsAHigherAgentGivesWayToTheMarketplace() throws {
+    let fixture = try Fixture()
+    try fixture.write(
+      "description: future\nrequires: \"99.0.0\"\n", named: "large", in: fixture.userProfiles)
+
+    #expect(fixture.layers.list(cwd: nil).first { $0.name == "large" }?.layer == .marketplace)
   }
 
   /// A user file with the hidden flag of macOS is in the list. iCloud sets
@@ -104,9 +165,9 @@ import Testing
     #expect(entry?.layer == .user)
   }
 
-  /// A project file wins over a user file and a bundled file of the same
-  /// name, as a whole file.
-  @Test func theProjectFileWinsOverTheUserAndBundledFiles() throws {
+  /// A project file wins over a user file and a marketplace file of the
+  /// same name, as a whole file.
+  @Test func theProjectFileWinsOverTheUserAndMarketplaceFiles() throws {
     let fixture = try Fixture()
     try fixture.write("description: user\n", named: "large", in: fixture.userProfiles)
     try fixture.write("description: project\n", named: "large", in: fixture.projectProfiles)
@@ -189,23 +250,23 @@ import Testing
   @Test func aSaveOfAProfileWritesItsText() async throws {
     let fixture = try Fixture()
     let store = ProfileStore(settingsFolders: fixture.settingsFolders)
-    let small = try #require(BundledProfiles.named("small"))
+    let small = try ProfileMarketplaceFixture.profile(named: "small")
 
     try await store.save(small, as: "copy", level: .user)
 
     #expect(try fixture.layers.read("copy", cwd: nil).standard == small.standard)
   }
 
-  /// A delete of the user file that overrides a bundled profile brings the
-  /// bundled profile back.
-  @Test func aDeleteBringsTheBundledProfileBack() async throws {
+  /// A delete of the user file that overrides a marketplace profile brings
+  /// the marketplace profile back.
+  @Test func aDeleteBringsTheMarketplaceProfileBack() async throws {
     let fixture = try Fixture()
     let store = ProfileStore(settingsFolders: fixture.settingsFolders)
     try await store.save(text: "description: mine\n", as: "large", level: .user)
 
     try await store.delete("large", level: .user)
 
-    #expect(fixture.layers.list(cwd: nil).first { $0.name == "large" }?.layer == .bundled)
+    #expect(fixture.layers.list(cwd: nil).first { $0.name == "large" }?.layer == .marketplace)
   }
 
   /// A delete of a name that the level has no file of is an error.

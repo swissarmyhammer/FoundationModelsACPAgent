@@ -254,6 +254,7 @@ enum AgentComposition {
       stubScript: stubScript(),
       sessionToolFactories: [KanbanOperationTool.sessionToolFactory],
       reporting: progress,
+      marketplaceProgress: reportMarketplaceProgress,
       importRoots: importRoots(environment: environment, homeDirectory: homeDirectory))
     // The boards of the content catalog (D214) read the folders through the shared host.
     composed.useBoardContentSource(KanbanBoardContentSource())
@@ -282,14 +283,14 @@ enum AgentComposition {
   ///   - fallbackProfileName: The profile of a load where no layer sets
   ///     `profile`, or where the name is unknown. A command that loads
   ///     gives ``fallbackProfileName(workingDirectory:environment:secretStore:fitSource:)``. The default
-  ///     is ``BundledProfiles/smallestName``, for a command that only reads
+  ///     is ``DefaultProfiles/smallestName``, for a command that only reads
   ///     the stack.
   /// - Returns: The loader. Construction touches no file.
   /// - Throws: `DotfolderNameError` when ``dotfolderName`` is refused.
   static func makeConfigurationLoader(
     workingDirectory: URL, environment: [String: String],
     secretStore: (any SecretStore)? = nil,
-    fallbackProfileName: String = BundledProfiles.smallestName
+    fallbackProfileName: String = DefaultProfiles.smallestName
   ) throws -> ConfigurationLoader {
     ConfigurationLoader(
       settingsFolders: try settingsFolders(environment: environment),
@@ -313,10 +314,14 @@ enum AgentComposition {
   }
 
   /// The profile of a load of the CLI where no layer sets `profile`: the
-  /// choice of ``BundledProfiles/fallbackName(using:)``, the same function
+  /// choice of ``ProfileMarketplaces/fallbackName(cwd:using:)``, the choice
   /// that the agent of ``compose(workingDirectory:environment:homeDirectory:reporting:)``
-  /// calls, over a router with the same cluster mode as the router of the
-  /// agent: the mode of the `cluster:` section of the user level.
+  /// makes after its first clone, over a router with the same cluster mode
+  /// as the router of the agent: the mode of the `cluster:` section of the
+  /// user level. A command that only reads the settings makes no clone and
+  /// no network request: before the first clone of the marketplace of the
+  /// default profiles (D226), the choice is `small`, and the load reports
+  /// that no layer has a profile.
   ///
   /// - Parameters:
   ///   - workingDirectory: The directory the loader of the section roots
@@ -330,20 +335,55 @@ enum AgentComposition {
   ///   - fitSource: The fit source, or `nil` (the default) for the router
   ///     of ``modelChoice`` (`ComposedAgent.makeProfileFitSource`). A test
   ///     gives a stub.
-  /// - Returns: The name of a bundled profile. `small` when no fit source
+  /// - Returns: The name of a default profile. `small` when no fit source
   ///   can be made, or when the section does not load.
   static func fallbackProfileName(
     workingDirectory: URL, environment: [String: String],
     secretStore: (any SecretStore)? = nil, fitSource: (any ProfileFitEstimating)? = nil
   ) async -> String {
+    guard
+      let loader = try? makeConfigurationLoader(
+        workingDirectory: workingDirectory, environment: environment, secretStore: secretStore)
+    else {
+      return DefaultProfiles.smallestName
+    }
     let source =
       fitSource
-      ?? (try? makeConfigurationLoader(
-        workingDirectory: workingDirectory, environment: environment, secretStore: secretStore)
-      ).map { loader in
-        ComposedAgent.makeProfileFitSource(
-          for: modelSource(), home: loader.settingsFolders.home, userLevelOf: loader)
-      }
-    return await BundledProfiles.fallbackName(using: source)
+      ?? ComposedAgent.makeProfileFitSource(
+        for: modelSource(), home: loader.settingsFolders.home, userLevelOf: loader)
+    return await ProfileMarketplaces(settingsFolders: loader.settingsFolders).fallbackName(
+      cwd: workingDirectory, using: source)
   }
+
+  /// Writes one step of the first clone of the marketplace of the default
+  /// profiles to stderr, as one line. The first launch of the agent
+  /// (``compose(workingDirectory:environment:homeDirectory:reporting:)``)
+  /// waits for the clone before its first model choice, and this line tells
+  /// the user why. stdout is not used: in `acp` mode it is the wire.
+  ///
+  /// - Parameter step: The step.
+  @Sendable static func reportMarketplaceProgress(_ step: ProfileMarketplaceProgress) {
+    FileHandle.standardError.write(Data((marketplaceProgressLine(step) + "\n").utf8))
+  }
+
+  /// The line of one step of the first clone of the marketplace of the
+  /// default profiles.
+  ///
+  /// - Parameter step: The step.
+  /// - Returns: The line, with no line end.
+  static func marketplaceProgressLine(_ step: ProfileMarketplaceProgress) -> String {
+    switch step {
+    case .cloning(let ids):
+      return "Cloning the marketplace of the default model profiles: \(ids.joined(separator: ", "))"
+    case .finished(.updated(let id, _, let sha)):
+      return "Cloned the marketplace \(id) at \(sha.prefix(shortShaLength))"
+    case .finished(.failed(let id, let error, _)):
+      return "The clone of the marketplace \(id) failed: \(error)"
+    case .finished(.checked(let id, _, _)), .finished(.updateAvailable(let id, _, _)):
+      return "Checked the marketplace \(id)"
+    }
+  }
+
+  /// How many first characters of a commit a progress line shows.
+  private static let shortShaLength = 7
 }

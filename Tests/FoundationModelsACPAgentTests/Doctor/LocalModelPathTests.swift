@@ -39,10 +39,10 @@ struct LocalModelPathTests {
     configuration.setTestSlot(\.embedding, [reference])
     let resolver = StubModelResolver(
       namedLookups: StubModelResolver.foundLookups(
-        of: BundledProfiles.defaultProfile.standard
-          + BundledProfiles.defaultProfile.flash
-          + BundledProfiles.defaultProfile.decision
-          + BundledProfiles.defaultProfile.standard.compactMap(\.drafter)),
+        of: AgentConfiguration().profile.definition.standard
+          + AgentConfiguration().profile.definition.flash
+          + AgentConfiguration().profile.definition.decision
+          + AgentConfiguration().profile.definition.standard.compactMap(\.drafter)),
       lookup: .notFound)
     return await ProfileDoctor(
       configuration: configuration, resolver: resolver,

@@ -20,10 +20,23 @@ struct ConfigCommandFixture {
 
   /// Makes the two directories under `/private/tmp`.
   ///
-  /// - Parameter label: The prefix that names the calling suite.
-  init(label: String) {
+  /// The agent has no compiled profile (D226), and the subcommands read
+  /// the github marketplace list of the builtin file, which a test must not
+  /// fetch. Thus the `profiles` folder of the user layer gets the default
+  /// profiles of the fixture marketplace (``ProfileMarketplaceFixture``),
+  /// unless `userProfiles` is `false`.
+  ///
+  /// - Parameters:
+  ///   - label: The prefix that names the calling suite.
+  ///   - userProfiles: Whether the user layer gets the default profiles.
+  ///     `true` by default.
+  init(label: String, userProfiles: Bool = true) {
     workspace = makeResolvedDirectory(label: "\(label)-repo")
     configHome = makeResolvedDirectory(label: "\(label)-config")
+    if userProfiles {
+      try! ProfileMarketplaceFixture.copyProfiles(
+        into: userDirectory.appendingPathComponent(ProfileFile.folderName, isDirectory: true))
+    }
   }
 
   /// The environment the subcommands read: the config home, and nothing

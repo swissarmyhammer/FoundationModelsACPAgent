@@ -21,8 +21,8 @@ struct ProfileFitStub: ProfileFitEstimating {
   /// The names of the profiles that fit. Each other profile does not fit.
   let fitting: Set<String>
 
-  /// A fit source where each bundled profile fits.
-  static let allFit = ProfileFitStub(fitting: Set(BundledProfiles.names))
+  /// A fit source where each default profile fits.
+  static let allFit = ProfileFitStub(fitting: Set(DefaultProfiles.names))
 
   /// A fit source where no profile fits, as when the estimate fails.
   static let noneFit = ProfileFitStub(fitting: [])

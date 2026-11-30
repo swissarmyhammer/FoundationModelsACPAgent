@@ -151,8 +151,8 @@ struct ConfigEditTests {
     #expect(plan.report.standardOutput.isEmpty)
     let loader = try AgentComposition.makeConfigurationLoader(
       workingDirectory: fixture.workspace, environment: fixture.environment,
-      fallbackProfileName: BundledProfiles.defaultName)
-    #expect(try loader.load().configuration == loader.builtinConfiguration)
+      fallbackProfileName: DefaultProfiles.defaultName)
+    #expect(try ConfigurationLoaderTests.withUnreadProfile(loader.load().configuration) == loader.builtinConfiguration)
   }
 
   /// The nearest file wins: with a file in both layers the plan opens

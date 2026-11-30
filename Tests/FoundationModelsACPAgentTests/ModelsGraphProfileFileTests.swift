@@ -59,13 +59,37 @@ import Testing
 
   // MARK: - Query.profiles
 
-  /// Each bundled profile has the layer BUNDLED.
-  @Test func eachBundledProfileHasTheBundledLayer() async throws {
-    let fixture = try SettingsGraphFixture(label: "models-files-bundled")
+  /// Each default profile of the marketplace has the layer MARKETPLACE.
+  @Test func eachMarketplaceProfileHasTheMarketplaceLayer() async throws {
+    let fixture = try SettingsGraphFixture(
+      label: "models-files-marketplace", secretStore: InMemorySecretStore(), profiles: .marketplace)
 
     let layers = try await Self.rowLayers(Self.graph(fixture))
 
-    #expect(layers == ["large": "BUNDLED", "medium": "BUNDLED", "small": "BUNDLED"])
+    #expect(layers == ["large": "MARKETPLACE", "medium": "MARKETPLACE", "small": "MARKETPLACE"])
+  }
+
+  /// A profile file that needs a higher agent version gives a note with
+  /// its name, and no row.
+  @Test func aProfileThatNeedsAHigherAgentGivesANote() async throws {
+    let fixture = try SettingsGraphFixture(label: "models-files-note")
+    try writeProfileFile(
+      named: "future", contents: "requires: \"99.0.0\"\n", in: fixture.userRoot)
+
+    let reply = try await ModelsGraphTests.run(
+      Self.graph(fixture), "{ profileNotes { name requires text } }")
+
+    let notes = try #require(reply.data?["profileNotes"] as? [[String: Any]], "\(reply.text)")
+    #expect(notes.map { $0["name"] as? String } == ["future"])
+  }
+
+  /// A profile file that needs a higher agent version is not a row.
+  @Test func aProfileThatNeedsAHigherAgentIsNotARow() async throws {
+    let fixture = try SettingsGraphFixture(label: "models-files-note-row")
+    try writeProfileFile(
+      named: "future", contents: "requires: \"99.0.0\"\n", in: fixture.userRoot)
+
+    #expect(try await Self.rowLayers(Self.graph(fixture))["future"] == nil)
   }
 
   // MARK: - saveProfile
@@ -106,14 +130,14 @@ import Testing
     #expect(!Self.layers(fixture).names(cwd: nil).contains("custom"))
   }
 
-  /// A save to the bundled layer is refused: the bundled profiles are
-  /// read-only.
-  @Test func aSaveToTheBundledLayerIsRefused() async throws {
-    let fixture = try SettingsGraphFixture(label: "models-files-bundled-save")
+  /// A save to the marketplace layer is refused: the marketplace profiles
+  /// are read-only.
+  @Test func aSaveToTheMarketplaceLayerIsRefused() async throws {
+    let fixture = try SettingsGraphFixture(label: "models-files-marketplace-save")
 
     let reply = try await ModelsGraphTests.run(
       Self.graph(fixture),
-      #"mutation { saveProfile(name: "large", profile: {}, layer: BUNDLED) { name } }"#)
+      #"mutation { saveProfile(name: "large", profile: {}, layer: MARKETPLACE) { name } }"#)
 
     #expect(reply.codes == ["READ_ONLY"])
   }

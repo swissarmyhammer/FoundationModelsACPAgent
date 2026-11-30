@@ -36,14 +36,17 @@ import Testing
     return file.path
   }
 
-  /// With no file, `list` gives the bundled profiles.
-  @Test func listGivesTheBundledProfiles() async throws {
-    let fixture = ConfigCommandFixture(label: "ProfilesCommandTests-list")
+  /// With no file, `list` gives the default profiles of the marketplace.
+  @Test func listGivesTheMarketplaceProfiles() async throws {
+    let fixture = ConfigCommandFixture(label: "ProfilesCommandTests-list", userProfiles: false)
+    try fixture.writeUserConfig(ProfileMarketplaceFixture.toolsYAML())
 
     let report = try await Self.report(["list", "--cwd", fixture.workspace.path], in: fixture)
 
     let lines = report.standardOutput.split(separator: "\n").map { $0.split(separator: "\t") }
-    #expect(lines.map { $0.prefix(2).joined(separator: " ") } == ["large bundled", "medium bundled", "small bundled"])
+    #expect(
+      lines.map { $0.prefix(2).joined(separator: " ") }
+        == ["large marketplace", "medium marketplace", "small marketplace"])
   }
 
   /// `save` writes the user file, and `list` then names its layer.

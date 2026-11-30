@@ -62,7 +62,7 @@ struct ProfileDoctorTests {
 
   /// A reference that names an MTP build and no drafter, so Router
   /// decodes it plain.
-  private static let mtpReference: ModelRef = "mlx-community/Qwen3.5-9B-MTP-4bit"
+  private static let mtpReference: ModelRef = "mlx-community/Qwen3.8-27B-MTP-4bit"
 
   /// A drafter that the Hub does not have.
   private static let missingDrafter: ModelRef = "mlx-community/No-Such-MTP-Head"
@@ -160,8 +160,8 @@ struct ProfileDoctorTests {
   @Test func aMalformedReferenceIsNeverLookedUp() async {
     let resolver = StubModelResolver(
       namedLookups: StubModelResolver.foundLookups(
-        of: BundledProfiles.defaultProfile.flash + BundledProfiles.defaultProfile.embedding
-          + BundledProfiles.defaultProfile.decision),
+        of: AgentConfiguration().profile.definition.flash + AgentConfiguration().profile.definition.embedding
+          + AgentConfiguration().profile.definition.decision),
       lookup: .notFound)
 
     let checks = await Self.doctor(
@@ -176,7 +176,7 @@ struct ProfileDoctorTests {
   /// The `standard` and `flash` defaults name the same model, and the
   /// next run downloads it one time.
   @Test func aModelThatTwoSlotsNameIsCheckedOnceUnderBothKeys() async throws {
-    let shared = BundledProfiles.defaultProfile.standard[0]
+    let shared = AgentConfiguration().profile.definition.standard[0]
     let shapeName = "the shape of \(shared.stringValue)"
 
     let checks = await Self.doctor().runHealthChecks()
@@ -193,7 +193,7 @@ struct ProfileDoctorTests {
   /// A reference the resolver does not find is one `.error` that names
   /// the slot and the reference, and whose fix names `config edit`.
   @Test func aReferenceThatIsNotFoundGivesOneErrorWithTheEditFix() async throws {
-    let reference = BundledProfiles.defaultProfile.standard[0]
+    let reference = AgentConfiguration().profile.definition.standard[0]
     let resolver = StubModelResolver(namedLookups: [reference.stringValue: .notFound])
 
     let checks = await Self.doctor(resolver: resolver).runHealthChecks()
@@ -209,7 +209,7 @@ struct ProfileDoctorTests {
   /// reference the resolver does not find is one `.error` that names the
   /// decision slot.
   @Test func aDecisionReferenceThatIsNotFoundGivesOneErrorThatNamesTheSlot() async throws {
-    let reference = BundledProfiles.defaultProfile.decision[0]
+    let reference = AgentConfiguration().profile.definition.decision[0]
     let resolver = StubModelResolver(namedLookups: [reference.stringValue: .notFound])
 
     let checks = await Self.doctor(resolver: resolver).runHealthChecks()
@@ -221,7 +221,7 @@ struct ProfileDoctorTests {
   /// A network failure is one `.warning` and no `.error`: an offline
   /// machine with a warm cache still works.
   @Test func aNetworkFailureGivesOneWarningAndNoError() async throws {
-    let reference = BundledProfiles.defaultProfile.standard[0]
+    let reference = AgentConfiguration().profile.definition.standard[0]
     let resolver = StubModelResolver(
       namedLookups: [
         reference.stringValue: .unreachable(reason: Self.unreachableReason)
@@ -244,7 +244,7 @@ struct ProfileDoctorTests {
   /// limit would fail the test.
   @Test
   func aResolverThatDoesNotAnswerInTimeWarnsInsideTheNamedTimeout() async throws {
-    let reference = BundledProfiles.defaultProfile.standard[0]
+    let reference = AgentConfiguration().profile.definition.standard[0]
     let resolver = StubModelResolver(silentReferences: [reference.stringValue])
 
     let checks = await Self.doctor(
@@ -321,7 +321,7 @@ struct ProfileDoctorTests {
     #expect(failure.message.contains(Self.memoryFloorText))
     #expect(fix.contains(Self.presetKey))
     #expect(fix.contains(ProfileDoctor.smallerProfileName))
-    #expect(!fix.contains(BundledProfiles.defaultProfile.standard[0].repo))
+    #expect(!fix.contains(AgentConfiguration().profile.definition.standard[0].repo))
   }
 
   /// A memory figure of 16 GB, the smallest Mac of decision D203, gives
@@ -382,7 +382,7 @@ struct ProfileDoctorTests {
   /// drafter the Hub does not have is one `.error` that names the drafter
   /// key of the slot and the drafter.
   @Test func aDrafterThatIsNotFoundGivesOneErrorThatNamesTheDrafterKey() async throws {
-    let target = BundledProfiles.defaultProfile.standard[0]
+    let target = AgentConfiguration().profile.definition.standard[0]
     let resolver = StubModelResolver(
       namedLookups: [Self.missingDrafter.stringValue: .notFound])
 

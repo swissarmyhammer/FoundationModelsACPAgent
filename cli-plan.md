@@ -423,7 +423,8 @@ would look like a bug.
   records the difference, and the README states the 32 GB floor.
 
 **Update 2026-11-18 (decision D203): the memory floor is 16 GB again.**
-The agent has three bundled profiles (`large`, `medium` and `small`), and
+The agent has three default profiles (`large`, `medium` and `small`; since
+D226 they are files of the skills marketplace, not of the library), and
 `small` fits a Mac with 16 GB. The `doctor` memory check and the README
 state the 16 GB floor. The 32 GB figure above is out of date.
 

@@ -33,7 +33,7 @@ public struct ProfileDoctor: Doctorable {
   public static let resolveTimeoutSeconds = 5.0
 
   /// The memory a machine must have for the agent, in bytes: 16 GB, the
-  /// smallest Mac that the bundled profile `small` fits (decision D203).
+  /// smallest Mac that the default profile `small` fits (decision D203).
   /// The README states the same floor.
   ///
   /// **The figure is the one of decision D203, and this component does no
@@ -523,9 +523,9 @@ public struct ProfileDoctor: Doctorable {
       category: Self.category)
   }
 
-  /// The smaller bundled profile, which the fix of a machine below the
+  /// The smaller default profile, which the fix of a machine below the
   /// floor names.
-  static let smallerProfileName = "small"
+  static let smallerProfileName = DefaultProfiles.smallestName
 
   /// The fix of a machine below the floor: select the smaller profile.
   private static var smallerProfileFix: String {

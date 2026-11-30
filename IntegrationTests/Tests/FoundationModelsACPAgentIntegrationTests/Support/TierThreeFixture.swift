@@ -53,17 +53,20 @@ enum TierThreeFixture {
   /// stock install, with no offline defaults layer.
   static let noDefaultsLayerValue = ""
 
-  /// The `config.yaml` of the offline defaults layer: an empty skills
-  /// marketplace list.
+  /// The `config.yaml` of the offline defaults layer: a skills marketplace
+  /// list whose one marketplace is the local fixture marketplace of the
+  /// default profiles (``ProfileMarketplaceFixture``).
   ///
   /// The shipped list names the `swissarmyhammer/skills` repository on
   /// GitHub, and a session start fetches each marketplace. The suites of
   /// this package must be offline and repeatable, thus each child reads
-  /// this layer (see ``makeOfflineDefaultsEnvironment()``). The defaults
-  /// layer is the lowest layer, so the user layer or the project layer of
-  /// a test still sets each other value. `SkillsMarketplaceNetworkTests`
-  /// proves the shipped list on purpose.
-  static let offlineDefaultsYAML = "tools:\n  skills:\n    marketplaces: []\n"
+  /// this layer (see ``makeOfflineDefaultsEnvironment()``). The agent has
+  /// no compiled profile (D226), and the fixture folder gives the default
+  /// profiles with no fetch and no skill. The defaults layer is the lowest
+  /// layer, so the user layer or the project layer of a test still sets
+  /// each other value. `SkillsMarketplaceNetworkTests` proves the shipped
+  /// list on purpose.
+  static var offlineDefaultsYAML: String { ProfileMarketplaceFixture.toolsYAML() }
 
   /// Writes the offline defaults layer into a fresh folder, and returns
   /// the pair that names that folder as the defaults layer of the agent.
@@ -180,7 +183,7 @@ enum TierThreeFixture {
   ///
   /// The file sets no profile, thus the spawned agent loads the profile
   /// that the shipped agent chooses on the Mac that runs it: the largest
-  /// bundled profile that fits (``BundledProfiles/fallbackName(using:)``).
+  /// default profile that fits (``DefaultProfiles/fallbackName(using:from:)``).
   /// The tests drive the models the agent ships, so a pass says the
   /// shipped agent works, and a change of that choice reaches the tests
   /// with no edit here. The value is a mapping and not an empty file,

@@ -111,7 +111,7 @@ public enum SettingsStoreError: Error, Equatable, Sendable, CustomStringConverti
     case .retiredKey(let keyPath)
     where keyPath.hasPrefix(AgentConfiguration.CodingKeys.profile.stringValue):
       return "the key \"\(keyPath)\" is no longer used; select a profile with the key \"profile\" "
-        + "and the name of a profile, such as \(BundledProfiles.defaultName)"
+        + "and the name of a profile, such as \(DefaultProfiles.defaultName)"
     case .retiredKey(let keyPath):
       return "the key \"\(keyPath)\" is no longer used; each session records its full transcript "
         + "in its project"
@@ -198,7 +198,7 @@ public actor SettingsStore {
 
   /// The name of the profile that a merge uses when no level sets
   /// `profile`, and when the `profile` name names no profile of a layer:
-  /// the choice of ``BundledProfiles/fallbackName(using:)``. Each loader of
+  /// the choice of ``DefaultProfiles/fallbackName(using:from:)``. Each loader of
   /// the store (``makeConfigurationLoader(workingDirectory:)``) gets it.
   public nonisolated let fallbackProfileName: String
 
@@ -320,13 +320,13 @@ public actor SettingsStore {
   ///     ``defaultChangeCapacity``.
   ///   - fallbackProfileName: The profile of a merge where no level sets
   ///     `profile`, or where the name is unknown (``fallbackProfileName``).
-  ///     The default is ``BundledProfiles/smallestName``, the choice when
+  ///     The default is ``DefaultProfiles/smallestName``, the choice when
   ///     no fit can be read. An agent gives the choice of its router.
   public init(
     settingsFolders: SettingsFolders,
     secretStore: (any SecretStore)? = nil,
     changeCapacity: Int = SettingsStore.defaultChangeCapacity,
-    fallbackProfileName: String = BundledProfiles.smallestName
+    fallbackProfileName: String = DefaultProfiles.smallestName
   ) {
     self.settingsFolders = settingsFolders
     self.fallbackProfileName = fallbackProfileName

@@ -317,13 +317,15 @@ public struct FontRoleConfiguration: Codable, Equatable, Sendable, KeyCheckedSec
 /// of the agent, such as `profile: large`.
 ///
 /// A profile is a file, `profiles/<name>.yaml`, in the project layer, the
-/// user layer or the bundled resources (``ProfileStore``). The loader reads
+/// user layer or the marketplace layer (``ProfileLayers``). The loader reads
 /// the file of the name for the working directory of the load. For an
 /// unknown name, the load gives a warning that lists every available name,
 /// and it uses the fallback profile (``ConfigurationLoader/fallbackProfileName``).
 /// When no layer sets the key, the loader uses the fallback profile too: the
-/// largest bundled profile that fits the machine
-/// (``BundledProfiles/fallbackName(using:)``).
+/// largest default profile of the marketplace that fits the machine
+/// (``DefaultProfiles/fallbackName(using:from:)``). When no layer has the
+/// fallback profile either, for example before the first clone of the
+/// marketplace, the profile is not available (``isUnavailable``).
 ///
 /// The old map form of the section loads: its `preset` key gives the name,
 /// and each other key (``retiredKeys``) gives a warning and is ignored. The
@@ -344,12 +346,19 @@ public struct ProfileConfiguration: Codable, Equatable, Sendable {
   ]
 
   /// The name of the selected profile.
-  public var name = BundledProfiles.defaultName
+  public var name = DefaultProfiles.defaultName
 
   /// The profile that the loader read for ``name``, or a profile that a
   /// test sets in code. It is not a key of the settings. `nil` gives the
-  /// bundled profile of the name.
+  /// defaults of Router's `ProfileDefinition` under the name, as an empty
+  /// profile file does.
   var resolved: ProfileDefinition?
+
+  /// `true` when the loader found no file of the name and no file of the
+  /// fallback profile in any layer, for example before the first clone of
+  /// the marketplace (D226). It is not a key of the settings. The agent
+  /// then does not start: ``resolveResident(router:reporting:)`` throws.
+  public internal(set) var isUnavailable = false
 
   /// The default profile.
   public init() {}
@@ -381,7 +390,7 @@ public struct ProfileConfiguration: Codable, Equatable, Sendable {
   ///
   /// The decode of a value with no name, such as the old map form with no
   /// `preset`, keeps the in-code default `large`. A load must not use that
-  /// default: it uses the fallback profile, which is the largest bundled
+  /// default: it uses the fallback profile, which is the largest default
   /// profile that fits the machine (D203). Each reader of the settings
   /// that selects a profile calls this function to know if the value gives
   /// a name.
@@ -409,15 +418,18 @@ public struct ProfileConfiguration: Codable, Equatable, Sendable {
   }
 
   /// The selected profile: the profile that the loader read, else the
-  /// bundled profile of the name, else the default profile.
+  /// defaults of Router's `ProfileDefinition` under the name. The agent
+  /// has no compiled profile (D226).
   public var definition: ProfileDefinition {
-    resolved ?? BundledProfiles.named(name) ?? BundledProfiles.defaultProfile
+    resolved ?? ProfileDefinition(name: name)
   }
 
-  /// Two sections are equal when their names are equal and their profiles
-  /// have the same encoding. `ProfileDefinition` is not `Equatable`.
+  /// Two sections are equal when their names are equal, their profiles
+  /// have the same encoding, and both are available or both are not.
+  /// `ProfileDefinition` is not `Equatable`.
   public static func == (lhs: ProfileConfiguration, rhs: ProfileConfiguration) -> Bool {
-    lhs.name == rhs.name && encoding(of: lhs.definition) == encoding(of: rhs.definition)
+    lhs.name == rhs.name && lhs.isUnavailable == rhs.isUnavailable
+      && encoding(of: lhs.definition) == encoding(of: rhs.definition)
   }
 
   /// The JSON encoding of a profile, with sorted keys.

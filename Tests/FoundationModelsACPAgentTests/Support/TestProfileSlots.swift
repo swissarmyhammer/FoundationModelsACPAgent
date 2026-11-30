@@ -4,7 +4,7 @@ import FoundationModelsRouter
 
 extension AgentConfiguration {
   /// Sets the candidates of one slot in a test profile, over the selected
-  /// profile. A suite that tests a model that no bundled profile has, and
+  /// profile. A suite that tests a model that no default profile has, and
   /// writes no profile file, uses this.
   ///
   /// - Parameters:

@@ -12,7 +12,7 @@ import Testing
   /// The dotfolder name of the agents of this suite.
   private static let agentName = "old-profile-map-fallback"
 
-  /// The name of the bundled profile `medium`. It is not the default
+  /// The name of the default profile `medium`. It is not the default
   /// fallback of a loader, so a load that gives it used the fallback of
   /// the test.
   private static let mediumName = "medium"
@@ -86,8 +86,8 @@ import Testing
 
     let composed = try await composeStubAgent(
       name: Self.agentName, label: "OldProfileMapFallback-compose", workspace: workspace,
-      profileFitSource: ProfileFitStub(fitting: [BundledProfiles.smallestName]))
+      profileFitSource: ProfileFitStub(fitting: [DefaultProfiles.smallestName]))
 
-    #expect(composed.configuration.profile.name == BundledProfiles.smallestName)
+    #expect(composed.configuration.profile.name == DefaultProfiles.smallestName)
   }
 }

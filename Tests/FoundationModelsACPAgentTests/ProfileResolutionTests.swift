@@ -72,7 +72,7 @@ struct FailingModelLoader: ModelLoader {
 
   /// The definition has the name of the selected profile.
   @Test func theDefinitionHasTheNameOfTheProfile() {
-    #expect(ProfileConfiguration().definition.name == BundledProfiles.defaultName)
+    #expect(ProfileConfiguration().definition.name == DefaultProfiles.defaultName)
   }
 
   /// The definition is the profile that `profile` names: each slot, the
@@ -83,7 +83,7 @@ struct FailingModelLoader: ModelLoader {
 
     let definition = loaded.configuration.profile.definition
 
-    let small = try #require(BundledProfiles.named("small"))
+    let small = try ProfileMarketplaceFixture.profile(named: "small")
     #expect(definition.description == small.description)
     #expect(definition.standard == small.standard)
     #expect(definition.flash == small.flash)
@@ -92,10 +92,34 @@ struct FailingModelLoader: ModelLoader {
     #expect(definition.decisionContext == small.decisionContext)
   }
 
-  /// A bundled profile has no context key, because the context size comes
+  /// A default profile has no context key, because the context size comes
   /// from the model. So the definition has `nil`, and the ladder applies.
   @Test func contextStaysNilSoTheLadderApplies() {
     #expect(ProfileConfiguration().definition.context == nil)
+  }
+
+  /// The definition of a profile that the loader did not read is the
+  /// defaults of Router's `ProfileDefinition` under its name: the agent
+  /// has no compiled profile (D226).
+  @Test func anUnreadProfileHasTheDefaultsOfRouter() {
+    #expect(ProfileConfiguration().definition.standard == ProfileDefinition.defaultStandardCandidates)
+  }
+
+  /// A profile that no layer has does not resolve, and the error names the
+  /// profile and the marketplace.
+  @Test func anUnavailableProfileDoesNotResolve() async throws {
+    let loaded = try ConfigurationLoaderTests.Fixture(userProfiles: false).loadProjectConfig(
+      "tools:\n  skills:\n    marketplaces: []\n")
+    let router = EchoModel.makeRouter(cacheDirectory: Self.makeCacheDirectory(role: "unavailable"))
+    let progress = await ResolutionProgress()
+
+    do {
+      _ = try await loaded.configuration.profile.resolveResident(router: router, reporting: progress)
+      Issue.record("expected a ProfileResolutionError")
+    } catch {
+      #expect(error.profileName == DefaultProfiles.smallestName)
+      #expect(error.description.contains("marketplace"))
+    }
   }
 
   // MARK: - Construction
@@ -106,7 +130,7 @@ struct FailingModelLoader: ModelLoader {
   @Test func constructionResolvesThroughTheScriptedLoader() async throws {
     let agent = try await Self.makeAgent()
 
-    #expect(agent.residentProfile.definitionName == BundledProfiles.defaultName)
+    #expect(agent.residentProfile.definitionName == DefaultProfiles.defaultName)
   }
 
   /// A scripted resolution failure surfaces as a `ProfileResolutionError`
@@ -116,7 +140,7 @@ struct FailingModelLoader: ModelLoader {
       _ = try await Self.makeAgent(loader: FailingModelLoader())
       Issue.record("expected a ProfileResolutionError")
     } catch let error as ProfileResolutionError {
-      #expect(error.description.contains(BundledProfiles.defaultName))
+      #expect(error.description.contains(DefaultProfiles.defaultName))
       #expect(error.description.contains(ScriptedLoadFailure.message))
     } catch {
       Issue.record("expected a ProfileResolutionError, got \(error)")
