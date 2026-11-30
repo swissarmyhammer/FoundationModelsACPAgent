@@ -740,9 +740,8 @@ cluster:
 A model whose chat template has `reasoning_effort` levels gives each session
 one more config option (D218): a `select` of category `thought_level`, id
 `effort`, name "Reasoning Effort". Its values are the levels of the model in
-the order of the probe, with the names of the model, and "Off" last when the
-model can turn its reasoning off. Its current value is the level of the Router
-session. A set with `session/set_config_option` changes the level from the next
+the order of the probe, with the names of the model. The values have no "Off"
+level. Its current value is the level of the Router session. A set with `session/set_config_option` changes the level from the next
 turn. A model with no levels gives no such option. When the model of the session
 changes, the next announcement gives the levels of the new model.
 

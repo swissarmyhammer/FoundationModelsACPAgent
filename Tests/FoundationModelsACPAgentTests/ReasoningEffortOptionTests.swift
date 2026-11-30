@@ -165,14 +165,15 @@ import Testing
     #expect(option.category == .thoughtLevel)
   }
 
-  /// A model with an Off level gives "Off" as the last value.
-  @Test func aModelWithAnOffLevelGivesOffAsTheLastValue() async throws {
+  /// A model with an Off level gives only its own levels. The select has
+  /// no "Off" value.
+  @Test func aModelWithAnOffLevelGivesOnlyItsOwnLevels() async throws {
     let fixture = try await Self.makeFixture(
       loader: Self.makeLoader(standard: Self.flashLevels), label: "EffortOption-off")
     await fixture.close()
 
     let select = try Self.effortSelect(in: fixture.newSessionConfigOptions)
-    #expect(try Self.valueIds(of: select).last == ReasoningEffortLevels.offLevelName)
+    #expect(try Self.valueIds(of: select) == ["low", "high"])
   }
 
   /// A model with no levels: the `session/new` response has no effort

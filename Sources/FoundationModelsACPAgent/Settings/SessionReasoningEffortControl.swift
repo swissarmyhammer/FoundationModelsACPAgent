@@ -12,8 +12,7 @@ struct SettingsGraphReasoningEffort: Sendable, Equatable {
   let level: String?
 
   /// The values that the level of the session takes: each level of the
-  /// model, then "Off" when the model has an Off level. Empty for a model
-  /// with no levels.
+  /// model. Empty for a model with no levels.
   let levels: [String]
 
   /// The default level of the model, or `nil` for a model with no levels.

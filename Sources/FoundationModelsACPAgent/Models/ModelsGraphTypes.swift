@@ -212,8 +212,8 @@ struct ModelsGraphReasoningEffort: Sendable {
   let hasOff: Bool
 
   /// The values that a session on the model and the
-  /// `profiles.<name>.effort` setting take: each level, then "Off" when the
-  /// model has an Off level. Empty for a model with no levels.
+  /// `profiles.<name>.effort` setting take: each level of the model. Empty
+  /// for a model with no levels.
   let sessionLevels: [String]
 
   /// The object of the levels of a model.

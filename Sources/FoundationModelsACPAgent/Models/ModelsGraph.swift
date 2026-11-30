@@ -490,8 +490,8 @@ struct ModelsGraphAPI: API {
       Field("hasOff", at: \.hasOff).description("True when the model can turn its reasoning off.")
       Field("sessionLevels", at: \.sessionLevels)
         .description(
-          "The values that the effort of a session and the setting profiles.<name>.effort take: each level, "
-            + "then Off when hasOff is true. Empty when the model has no levels.")
+          "The values that the effort of a session and the setting profiles.<name>.effort take: each level "
+            + "of the model. Empty when the model has no levels.")
     }
     .description(
       "The reasoning effort levels of one model, which the probe of its chat template found when it loaded.")

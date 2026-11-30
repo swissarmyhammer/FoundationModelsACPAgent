@@ -18,9 +18,8 @@ extension ConfigOptions {
   ///
   /// The values are the levels that a session on the model can take
   /// (`ReasoningEffortLevels.sessionLevelNames`): each level of the model in
-  /// the order of the probe, with the names of the model, then "Off" when
-  /// the model has an Off level. The current value is the level of the
-  /// session. A session whose model has no levels has no such select.
+  /// the order of the probe, with the names of the model. The current
+  /// value is the level of the session. A session whose model has no levels has no such select.
   struct EffortOption: Equatable, Sendable {
     /// The value id of the level of the session.
     let current: String
