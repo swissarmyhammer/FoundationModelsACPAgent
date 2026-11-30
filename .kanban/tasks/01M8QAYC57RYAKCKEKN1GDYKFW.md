@@ -38,6 +38,36 @@ comments:
     - evidence: swift build --build-tests — "Build complete!", 0 package warnings (only the dependency note "missing creator for mutated node ... mlx-swift_Cmlx.bundle"); swift test --skip-build — 3042 tests in 324 suites passed, 0 failed, 0 skipped. One known issue: the test orderedSubsequenceAssertionChecksOrderWithGaps uses withKnownIssue on purpose to prove the assertion helper fails on a reversed pair. The test is old and not in this change.
     - next: review. No code changed by this test step. Nothing committed.
   timestamp: 2026-11-30T23:10:34.194869+00:00
+- actor: claude-code
+  id: 01m8qbq1tqe2jw6zvd5mx3y8a8
+  text: |-
+    ### review — findings
+    - evidence: review sha HEAD~1..HEAD (f29377c); 1 finding (1 confirmed, 3 refuted) — Tests/FoundationModelsACPAgentTests/ComposedSessionEndpointsTests.swift:61 reuse/reuse
+    - next: implement the open item in "Review Findings (2026-11-30 17:11)"; skillsReply must share one composition path with topLevelEndpoints. Then commit and review again.
+  timestamp: 2026-11-30T23:12:51.543433+00:00
+- actor: claude-code
+  id: 01m8qby64j2zc9d0pxmgcxptfe
+  text: |-
+    Finding fix (reuse/reuse, ComposedSessionEndpointsTests.swift:61):
+    - New helper `withComposedSession(label:preparing:_:)` holds the one composition path: start the agent, make the working directory, run an optional `prepare` step on it, load the session context, compose the session, run the body, shut down the surface. The surface also shuts down when the body throws.
+    - New helper `graphQLEndpoints(of:)` finds the endpoints of the top-level tools.
+    - `topLevelEndpoints`, `skillsReply` and `composedInstructions` all call `withComposedSession`. `skillsReply` only adds the query execution. `composedInstructions` had the same duplicate sequence; its agent-file write is now `writeDefaultAgent(_:in:)`, given as the `prepare` step.
+    - Note: a body closure is necessary, because the `skills` endpoint must run before the surface shuts down. A helper that only returns the endpoints after the shutdown is not sufficient for `skillsReply`.
+  timestamp: 2026-11-30T23:16:45.330045+00:00
+- actor: claude-code
+  id: 01m8qby8h5pjjkhz6hbtn9ryd3
+  text: |-
+    ### implement — changed
+    - evidence: 1 file — Tests/FoundationModelsACPAgentTests/ComposedSessionEndpointsTests.swift. swift build --build-tests: "Build complete!", 0 warnings (only the dependency note on mlx-swift_Cmlx.bundle). swift test --skip-build: 3042 tests in 324 suites passed, 0 failed, 1 known issue (the old withKnownIssue of HarnessSmokeTests). Finding flipped to [x]. Nothing committed.
+    - next: /review
+  timestamp: 2026-11-30T23:16:47.781322+00:00
+- actor: claude-code
+  id: 01m8qc2jkpcqbt8vb97qkdfmcg
+  text: |-
+    ### test — green
+    - evidence: swift build --build-tests — Build complete!, 0 warnings (only the dependency note "missing creator for mutated node ... mlx-swift_Cmlx.bundle"); swift test --skip-build — 3042 tests in 324 suites passed, 0 failed, 0 skipped. The 1 known issue is the intended withKnownIssue in HarnessSmokeTests.orderedSubsequenceAssertionChecksOrderWithGaps.
+    - next: review
+  timestamp: 2026-11-30T23:19:09.174841+00:00
 position_column: doing
 position_ordinal: '80'
 title: Read profiles from MarketplaceLayer.profilesDirectory; move pins to Extras 9f6e536, Skills 1e4c5c7, Router 3d4d6b0, Multitool 65732d3
@@ -58,3 +88,18 @@ FoundationModelsCluster main needs mlx-swift-lm stable 1f39944 or newer (RemoteM
 
 ## After the push
 Send the commit hash to the TestudoApp coordinator. Testudo then moves all its pins and runs the real-profile check.
+
+
+## Review Findings (2026-11-30 17:11)
+
+> Scope: `review sha HEAD~1..HEAD` — reviewed the diffs only — lines this change added or modified. 5 file(s) reviewed, 5 not reviewed.
+
+> 2 file(s) not reviewed — excluded by an ignore rule:
+> - `.kanban/ (from .reviewignore)` — 2 file(s)
+
+> 3 file(s) not reviewed — no validator matched:
+> - `ARCHITECTURE.md` — no validator matches this file
+> - `README.md` — no validator matches this file
+> - `Tests/FoundationModelsACPAgentTestSupport/Resources/ProfileMarketplace/MARKETPLACE.md` — no validator matches this file
+
+- [x] `Tests/FoundationModelsACPAgentTests/ComposedSessionEndpointsTests.swift:61` `reuse/reuse` — skillsReply repeats the session setup of topLevelEndpoints: it starts the agent, makes the working directory, loads the session context, composes the session, and finds the GraphQL endpoints. Two copies of this sequence diverge as soon as one changes. The near-match should have been generalized, for example by letting topLevelEndpoints take a selection closure or by returning the composition, so that both tests share one composition path. Extract the shared setup from topLevelEndpoints into one helper that returns the composed surface's endpoints, or add a parameter that picks the endpoint and the document. Then skillsReply calls that helper and only adds the query execution.

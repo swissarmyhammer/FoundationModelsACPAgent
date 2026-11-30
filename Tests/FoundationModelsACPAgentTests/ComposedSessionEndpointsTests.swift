@@ -23,6 +23,53 @@ import Testing
   /// constant.
   private static let schemaVersion = "1"
 
+  /// Composes one session through the path of `session/new`, runs a body on
+  /// the composition, and then shuts down the surface of the session. The
+  /// surface shuts down also when the body throws.
+  ///
+  /// - Parameters:
+  ///   - label: The label of the temporary folders of the agent and of the
+  ///     session.
+  ///   - prepare: The work on the working directory before the agent loads
+  ///     the session context. The default does nothing.
+  ///   - body: The work on the composed session, while its surface runs.
+  /// - Returns: The value that `body` returns.
+  /// - Throws: Whatever the agent start, `prepare`, the settings load, the
+  ///   session composition or `body` throws.
+  private static func withComposedSession<Value>(
+    label: String,
+    preparing prepare: (URL) throws -> Void = { _ in },
+    _ body: (SessionComposition) async throws -> Value
+  ) async throws -> Value {
+    let agent = try await AgentClientHarness.makeInitializedAgent(label: label)
+    let workingDirectory = makeResolvedDirectory(label: "\(label)-repo")
+    try prepare(workingDirectory)
+    let loaded = try await LoadedSessionContext.load(
+      workingDirectory: workingDirectory, from: agent.settingsStore)
+    let composition = try await agent.composeSession(
+      from: loaded, workingDirectory: workingDirectory, additionalRoots: [], clientMCPServers: [],
+      userPresence: .headless)
+    do {
+      let value = try await body(composition)
+      await composition.surface.shutdown()
+      return value
+    } catch {
+      await composition.surface.shutdown()
+      throw error
+    }
+  }
+
+  /// The endpoints of the top-level tools of one composed session, in tool
+  /// order.
+  ///
+  /// - Parameter composition: The composed session.
+  /// - Returns: The endpoints of each top-level tool that gives endpoints.
+  private static func graphQLEndpoints(of composition: SessionComposition) -> [any GraphQLEndpoint] {
+    composition.surface.tools
+      .compactMap { tool in tool as? any GraphQLEndpointTool }
+      .flatMap(\.graphQLEndpoints)
+  }
+
   /// The endpoints of the top-level tools of one session that the agent
   /// composes, in tool order.
   ///
@@ -32,18 +79,7 @@ import Testing
   /// - Throws: Whatever the agent start, the settings load or the session
   ///   composition throws.
   private static func topLevelEndpoints(label: String) async throws -> [any GraphQLEndpoint] {
-    let agent = try await AgentClientHarness.makeInitializedAgent(label: label)
-    let workingDirectory = makeResolvedDirectory(label: "\(label)-repo")
-    let loaded = try await LoadedSessionContext.load(
-      workingDirectory: workingDirectory, from: agent.settingsStore)
-    let composition = try await agent.composeSession(
-      from: loaded, workingDirectory: workingDirectory, additionalRoots: [], clientMCPServers: [],
-      userPresence: .headless)
-    let endpoints = composition.surface.tools
-      .compactMap { tool in tool as? any GraphQLEndpointTool }
-      .flatMap(\.graphQLEndpoints)
-    await composition.surface.shutdown()
-    return endpoints
+    try await withComposedSession(label: label) { composition in graphQLEndpoints(of: composition) }
   }
 
   /// Runs one document on the `skills` endpoint of one session that the
@@ -59,20 +95,12 @@ import Testing
   ///   composition or the run throws, or a failed requirement when the
   ///   session has no `skills` endpoint.
   private static func skillsReply(to document: String, label: String) async throws -> GraphQLReply {
-    let agent = try await AgentClientHarness.makeInitializedAgent(label: label)
-    let workingDirectory = makeResolvedDirectory(label: "\(label)-repo")
-    let loaded = try await LoadedSessionContext.load(
-      workingDirectory: workingDirectory, from: agent.settingsStore)
-    let composition = try await agent.composeSession(
-      from: loaded, workingDirectory: workingDirectory, additionalRoots: [], clientMCPServers: [],
-      userPresence: .headless)
-    let skills = composition.surface.tools
-      .compactMap { tool in tool as? any GraphQLEndpointTool }
-      .flatMap(\.graphQLEndpoints)
-      .first { endpoint in endpoint.name == SkillsGraph.endpointName }
-    let text = try await skills?.execute(
-      query: document, variables: [:], operationName: nil, viewer: nil)
-    await composition.surface.shutdown()
+    let text = try await withComposedSession(label: label) { composition in
+      let skills = graphQLEndpoints(of: composition)
+        .first { endpoint in endpoint.name == SkillsGraph.endpointName }
+      return try await skills?.execute(
+        query: document, variables: [:], operationName: nil, viewer: nil)
+    }
     return try GraphQLReply(try #require(text))
   }
 
@@ -83,27 +111,32 @@ import Testing
   ///   - defaultAgent: The `AGENT.md` text of a project `default` agent, or
   ///     `nil` for none.
   /// - Returns: The assembled instructions of the session.
-  /// - Throws: Whatever the agent start, the settings load or the session
-  ///   composition throws.
+  /// - Throws: Whatever the agent start, the write of the agent file, the
+  ///   settings load or the session composition throws.
   private static func composedInstructions(label: String, defaultAgent: String?) async throws
     -> String
   {
-    let agent = try await AgentClientHarness.makeInitializedAgent(label: label)
-    let workingDirectory = makeResolvedDirectory(label: "\(label)-repo")
-    if let defaultAgent {
-      let folder = workingDirectory.appendingPathComponent(
-        ".agents/agents/default", isDirectory: true)
-      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-      try defaultAgent.write(
-        to: folder.appendingPathComponent("AGENT.md"), atomically: true, encoding: .utf8)
-    }
-    let loaded = try await LoadedSessionContext.load(
-      workingDirectory: workingDirectory, from: agent.settingsStore)
-    let composition = try await agent.composeSession(
-      from: loaded, workingDirectory: workingDirectory, additionalRoots: [], clientMCPServers: [],
-      userPresence: .headless)
-    await composition.surface.shutdown()
-    return composition.instructions
+    try await withComposedSession(
+      label: label,
+      preparing: { workingDirectory in
+        if let defaultAgent { try writeDefaultAgent(defaultAgent, in: workingDirectory) }
+      }
+    ) { composition in composition.instructions }
+  }
+
+  /// Writes the `AGENT.md` of a project `default` agent in a working
+  /// directory.
+  ///
+  /// - Parameters:
+  ///   - text: The `AGENT.md` text.
+  ///   - workingDirectory: The working directory of the session.
+  /// - Throws: Whatever the folder creation or the file write throws.
+  private static func writeDefaultAgent(_ text: String, in workingDirectory: URL) throws {
+    let folder = workingDirectory.appendingPathComponent(
+      ".agents/agents/default", isDirectory: true)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try text.write(
+      to: folder.appendingPathComponent("AGENT.md"), atomically: true, encoding: .utf8)
   }
 
   /// The `default` agent of the layers is the base prompt of the root
