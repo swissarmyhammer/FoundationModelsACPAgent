@@ -98,8 +98,15 @@ comments:
     - evidence: swift build --build-tests gave "Build complete!" with no warning from this package. swift test --skip-build ran 3042 tests in 324 suites, all passed, 0 failed, 0 skipped. One known issue comes from withKnownIssue in HarnessSmokeTests (a test of the harness on purpose).
     - next: review or commit.
   timestamp: 2026-11-30T23:28:04.645750+00:00
-position_column: doing
-position_ordinal: '80'
+- actor: claude-code
+  id: 01m8qcn57s1q4gtk06yhtk5qck
+  text: |-
+    ### review — clean
+    - evidence: review sha HEAD~1..HEAD (8f0c34d): 0 findings, 0 confirmed, 0 refuted; 7 attempted, 0 failed. 6 files reviewed. The 2 prior findings are checked.
+    - next: The task is in done. Send the commit hash to the TestudoApp coordinator after the push.
+  timestamp: 2026-11-30T23:29:18.073912+00:00
+position_column: done
+position_ordinal: ffffffcd80
 title: Read profiles from MarketplaceLayer.profilesDirectory; move pins to Extras 9f6e536, Skills 1e4c5c7, Router 3d4d6b0, Multitool 65732d3
 ---
 Request from the TestudoApp coordinator (session testudoapp-4f), after D226.
