@@ -310,7 +310,7 @@ struct ConfigInitTests {
   ) async throws -> ConfigurationLoader {
     try AgentComposition.makeConfigurationLoader(
       workingDirectory: fixture.workspace, environment: fixture.environment,
-      fallbackProfileName: await AgentComposition.fallbackProfileName(
+      fallbackProfileName: try await AgentComposition.fallbackProfileName(
         workingDirectory: fixture.workspace, environment: fixture.environment,
         fitSource: fitSource))
   }

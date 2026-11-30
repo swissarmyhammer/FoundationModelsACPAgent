@@ -57,6 +57,33 @@ import Testing
       })
   }
 
+  /// The `requires` line of a profile file that needs a higher agent
+  /// version than this agent.
+  private static let futureRequires = "requires: \"99.0.0\"\n"
+
+  /// A settings fixture whose user layer has the profile file `future`,
+  /// which needs a higher agent version than this agent.
+  ///
+  /// - Parameter label: The label of the fixture folders.
+  /// - Returns: The fixture.
+  private static func futureProfileFixture(label: String) throws -> SettingsGraphFixture {
+    let fixture = try SettingsGraphFixture(label: label)
+    try writeProfileFile(named: "future", contents: futureRequires, in: fixture.userRoot)
+    return fixture
+  }
+
+  /// A settings fixture whose user layer has the profile `custom`, which
+  /// ``saveUserDocument`` saved through the endpoint.
+  ///
+  /// - Parameter label: The label of the fixture folders.
+  /// - Returns: The fixture.
+  private static func savedProfileFixture(label: String) async throws -> SettingsGraphFixture {
+    let fixture = try SettingsGraphFixture(label: label)
+    let reply = try await ModelsGraphTests.run(graph(fixture), saveUserDocument)
+    try #require(reply.codes.isEmpty, "\(reply.text)")
+    return fixture
+  }
+
   // MARK: - Query.profiles
 
   /// Each default profile of the marketplace has the layer MARKETPLACE.
@@ -72,9 +99,7 @@ import Testing
   /// A profile file that needs a higher agent version gives a note with
   /// its name, and no row.
   @Test func aProfileThatNeedsAHigherAgentGivesANote() async throws {
-    let fixture = try SettingsGraphFixture(label: "models-files-note")
-    try writeProfileFile(
-      named: "future", contents: "requires: \"99.0.0\"\n", in: fixture.userRoot)
+    let fixture = try Self.futureProfileFixture(label: "models-files-note")
 
     let reply = try await ModelsGraphTests.run(
       Self.graph(fixture), "{ profileNotes { name requires text } }")
@@ -85,9 +110,7 @@ import Testing
 
   /// A profile file that needs a higher agent version is not a row.
   @Test func aProfileThatNeedsAHigherAgentIsNotARow() async throws {
-    let fixture = try SettingsGraphFixture(label: "models-files-note-row")
-    try writeProfileFile(
-      named: "future", contents: "requires: \"99.0.0\"\n", in: fixture.userRoot)
+    let fixture = try Self.futureProfileFixture(label: "models-files-note-row")
 
     #expect(try await Self.rowLayers(Self.graph(fixture))["future"] == nil)
   }
@@ -108,11 +131,9 @@ import Testing
 
   /// A profile file of the user has no target memory.
   @Test func aUserProfileHasNoTargetMemory() async throws {
-    let fixture = try SettingsGraphFixture(label: "models-files-target-memory")
-    let graph = Self.graph(fixture)
-    _ = try await ModelsGraphTests.run(graph, Self.saveUserDocument)
+    let fixture = try await Self.savedProfileFixture(label: "models-files-target-memory")
 
-    let rows = try await ModelsGraphTests.windowRows(graph)
+    let rows = try await ModelsGraphTests.windowRows(Self.graph(fixture))
 
     #expect(rows["custom"]?["targetMemory"] is NSNull)
   }
@@ -168,11 +189,9 @@ import Testing
 
   /// A delete removes the user file.
   @Test func aDeleteRemovesTheUserProfile() async throws {
-    let fixture = try SettingsGraphFixture(label: "models-files-delete")
-    let graph = Self.graph(fixture)
-    _ = try await ModelsGraphTests.run(graph, Self.saveUserDocument)
+    let fixture = try await Self.savedProfileFixture(label: "models-files-delete")
 
-    let reply = try await ModelsGraphTests.run(graph, Self.deleteUserDocument)
+    let reply = try await ModelsGraphTests.run(Self.graph(fixture), Self.deleteUserDocument)
 
     #expect(reply.data?["deleteProfile"] as? Bool == true, "\(reply.text)")
     #expect(!Self.layers(fixture).names(cwd: nil).contains("custom"))
@@ -189,8 +208,7 @@ import Testing
 
   /// A delete in a child agent run is refused, and the file stays.
   @Test func aChildRunCannotDeleteAProfile() async throws {
-    let fixture = try SettingsGraphFixture(label: "models-files-child-delete")
-    _ = try await ModelsGraphTests.run(Self.graph(fixture), Self.saveUserDocument)
+    let fixture = try await Self.savedProfileFixture(label: "models-files-child-delete")
 
     let reply = try await ModelsGraphTests.run(
       Self.graph(fixture, isChildRun: true), Self.deleteUserDocument)

@@ -149,7 +149,7 @@ extension AcpAgentCommand {
         environment: [String: String], secretStore: (any SecretStore)? = nil,
         fitSource: (any ProfileFitEstimating)? = nil
       ) async throws -> CommandReport {
-        let fallbackProfileName = await AgentComposition.fallbackProfileName(
+        let fallbackProfileName = try await AgentComposition.fallbackProfileName(
           workingDirectory: workingDirectoryOptions.directoryURL, environment: environment,
           secretStore: secretStore, fitSource: fitSource)
         let loaded = try AgentComposition.makeConfigurationLoader(

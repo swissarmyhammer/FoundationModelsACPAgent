@@ -337,16 +337,15 @@ enum AgentComposition {
   ///     gives a stub.
   /// - Returns: The name of a default profile. `small` when no fit source
   ///   can be made, or when the section does not load.
+  /// - Throws: `DotfolderNameError` when ``dotfolderName`` is refused. The
+  ///   loader of the section cannot be made then, and the caller reports
+  ///   that reason.
   static func fallbackProfileName(
     workingDirectory: URL, environment: [String: String],
     secretStore: (any SecretStore)? = nil, fitSource: (any ProfileFitEstimating)? = nil
-  ) async -> String {
-    guard
-      let loader = try? makeConfigurationLoader(
-        workingDirectory: workingDirectory, environment: environment, secretStore: secretStore)
-    else {
-      return DefaultProfiles.smallestName
-    }
+  ) async throws -> String {
+    let loader = try makeConfigurationLoader(
+      workingDirectory: workingDirectory, environment: environment, secretStore: secretStore)
     let source =
       fitSource
       ?? ComposedAgent.makeProfileFitSource(

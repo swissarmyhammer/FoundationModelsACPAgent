@@ -63,6 +63,49 @@ comments:
     - evidence: 6262940 feat(profiles): read the model profiles from the marketplace layer (Testudo D226)
     - next: review
   timestamp: 2026-11-30T15:28:33.588990+00:00
+- actor: claude-code
+  id: 01m8phpq86ybwx12jxrxtes4df
+  text: |-
+    ### review — findings
+    - evidence: `review sha HEAD~1..HEAD` on eea8b45 (the amended commit; 6262940 is the old sha). 2 findings, 2 confirmed, 5 refuted, 49 attempted, 0 failed. Sources/acp-agent/AgentComposition.swift:345 (swift/error-handling), Tests/FoundationModelsACPAgentTests/ModelsGraphProfileFileTests.swift:89 (reuse/reuse). The two tests in the second finding are new in this commit, thus no written rule drops it.
+    - next: correct the two open items in the `## Review Findings (2026-11-30 09:28)` section, then review again.
+  timestamp: 2026-11-30T15:38:17.734052+00:00
+- actor: claude-code
+  id: 01m8phq8cwz072shfjwtcm8bz4
+  text: |-
+    ### finish iteration 1 — findings
+    - implement: changed — 72 files
+    - test: green — swift test --skip-build, 3034 passed, 0 failed
+    - commit: eea8b45 (local; amended from 6262940)
+    - review: findings — Sources/acp-agent/AgentComposition.swift:345, Tests/FoundationModelsACPAgentTests/ModelsGraphProfileFileTests.swift:89
+  timestamp: 2026-11-30T15:38:35.292816+00:00
+- actor: claude-code
+  id: 01m8pj0qx3mjtwsv7msce6h7ta
+  text: |-
+    Review findings corrected (2026-11-30).
+
+    1. `AgentComposition.fallbackProfileName` is now `async throws`. The `try?` is gone: the function lets the `DotfolderNameError` of `makeConfigurationLoader` go to the caller. It was the only `try?` in the file. Callers:
+       - `ConfigCommand` `report`: `try await` (its `Throws:` doc already names `DotfolderNameError`).
+       - `DoctorCommand`: new `Doctor.agentComponents(workingDirectory:environment:fitSource:)`. It catches the error and gives `LoaderFailureDoctor(error:)`, the same component that `components(...)` gives for a loader that cannot be made. Thus `doctor` names the reason and exits 1. `run()` calls it.
+       - `ConfigInitTests.loader`: `try await`.
+       - New test `DoctorRegistryTests.theAgentComponentsAreTheRegisteredComponents` (RED: build failed, no member `agentComponents`; GREEN after the function).
+       Note: the throw path is not reachable in a test, because `dotfolderName` is a compiled-in constant.
+    2. `ModelsGraphProfileFileTests`: new helper `futureProfileFixture(label:)` (fixture plus the `future` profile file, with the `requires` text in `futureRequires`), called from both "higher agent" tests. The same cause in the file: three tests (`aUserProfileHasNoTargetMemory`, `aDeleteRemovesTheUserProfile`, `aChildRunCannotDeleteAProfile`) repeated "make fixture, then save `custom`". New helper `savedProfileFixture(label:)` does that step one time, with `#require` on an empty error list.
+  timestamp: 2026-11-30T15:43:46.083488+00:00
+- actor: claude-code
+  id: 01m8pj0ttx4q9tc5bryz6khzk5
+  text: |-
+    ### implement — changed
+    - evidence: `swift build --build-tests` Build complete! (0 errors, 0 warnings); `swift test --skip-build` 3035 tests in 323 suites passed, 0 failed (1 known issue: the planned `withKnownIssue` in HarnessSmokeTests). 6 files: Sources/acp-agent/AgentComposition.swift, Sources/acp-agent/ConfigCommand.swift, Sources/acp-agent/DoctorCommand.swift, Tests/FoundationModelsACPAgentTests/ConfigInitTests.swift, Tests/FoundationModelsACPAgentTests/Doctor/DoctorRegistryTests.swift, Tests/FoundationModelsACPAgentTests/ModelsGraphProfileFileTests.swift. Both findings checked.
+    - next: /review
+  timestamp: 2026-11-30T15:43:49.085020+00:00
+- actor: claude-code
+  id: 01m8pj4gnd28jvfbvqp09m6qrr
+  text: |-
+    ### test — green
+    - evidence: `swift build --build-tests` printed "Build complete!"; `swift test --skip-build` ran 3035 tests in 323 suites, 0 failed, 0 skipped. 1 known issue: the test orderedSubsequenceAssertionChecksOrderWithGaps uses withKnownIssue on purpose to test the harness. The build printed no compiler warning. It printed one build-system line from the mlx-swift dependency: "missing creator for mutated node ... mlx-swift_Cmlx.bundle/Contents/MacOS". No source file of this package causes it.
+    - next: review, then commit.
+  timestamp: 2026-11-30T15:45:49.741787+00:00
 position_column: doing
 position_ordinal: '80'
 title: Read the model profiles from the marketplace, with no compiled profile (Testudo D226)
@@ -90,3 +133,40 @@ The Extras snapshot writer does not copy the root `profiles/` folder of a git ma
 
 ## After the push
 Send the commit hash to the TestudoApp coordinator (session testudoapp-4f).
+
+## Review Findings (2026-11-30 09:28)
+
+> Scope: `review sha HEAD~1..HEAD` — reviewed the diffs only — lines this change added or modified. 65 file(s) reviewed, 12 not reviewed.
+
+> 2 file(s) not reviewed — excluded by an ignore rule:
+> - `.kanban/ (from .reviewignore)` — 2 file(s)
+
+> 10 file(s) not reviewed — no validator matched:
+> - `ARCHITECTURE.md` — no validator matches this file
+> - `README.md` — no validator matches this file
+> - `Sources/FoundationModelsACPAgent/Resources/builtin.config.yaml` — no validator matches this file
+> - `Sources/FoundationModelsACPAgent/Resources/profiles/large.yaml` — no validator matches this file
+> - `Sources/FoundationModelsACPAgent/Resources/profiles/medium.yaml` — no validator matches this file
+> - `Sources/FoundationModelsACPAgent/Resources/profiles/small.yaml` — no validator matches this file
+> - `Tests/FoundationModelsACPAgentTestSupport/Resources/ProfileMarketplace/profiles/large.yaml` — no validator matches this file
+> - `Tests/FoundationModelsACPAgentTestSupport/Resources/ProfileMarketplace/profiles/medium.yaml` — no validator matches this file
+> - `Tests/FoundationModelsACPAgentTestSupport/Resources/ProfileMarketplace/profiles/small.yaml` — no validator matches this file
+> - `cli-plan.md` — no validator matches this file
+
+> ⚠️ tool rule 'code-hygiene/disallowed-constructs-swift' declined an item — it judged the rest of the code, and this it could not judge:
+> disallowed-constructs-swift found no file at Sources/FoundationModelsACPAgent/Configuration/BundledProfiles.swift, so its constructs are unread
+
+> ⚠️ tool rule 'code-hygiene/function-length-swift' declined an item — it judged the rest of the code, and this it could not judge:
+> function-length-swift found no file at Sources/FoundationModelsACPAgent/Configuration/BundledProfiles.swift, so its bodies are unread
+
+> ⚠️ tool rule 'code-hygiene/idioms-swift' declined an item — it judged the rest of the code, and this it could not judge:
+> idioms-swift found no file at Sources/FoundationModelsACPAgent/Configuration/BundledProfiles.swift, so its declarations are unread
+
+> ⚠️ tool rule 'code-hygiene/magic-numbers-swift' declined an item — it judged the rest of the code, and this it could not judge:
+> magic-numbers-swift found no file at Sources/FoundationModelsACPAgent/Configuration/BundledProfiles.swift, so its literals are unread
+
+> ⚠️ tool rule 'code-hygiene/missing-docs-swift' declined an item — it judged the rest of the code, and this it could not judge:
+> missing-docs-swift found no file at Sources/FoundationModelsACPAgent/Configuration/BundledProfiles.swift, so its declarations are unread
+
+- [x] `Sources/acp-agent/AgentComposition.swift:345` `swift/error-handling` — fallbackProfileName discards the reason a configuration load failed. The `try?` turns any load error into the default name `small`, and the caller cannot tell a failed load from a valid choice. Its doc says that is the intent, but no log or signal records the failure. Make the function `throws` so the caller learns why the load failed, or keep the fallback and log the caught error with the reason before returning `DefaultProfiles.smallestName`. If the silent fallback is intended, state that reason in the doc comment.
+- [x] `Tests/FoundationModelsACPAgentTests/ModelsGraphProfileFileTests.swift:89` `reuse/reuse` — The marked lines in aProfileThatNeedsAHigherAgentIsNotARow repeat the setup of aProfileThatNeedsAHigherAgentGivesANote: the same fixture label pattern, the same writeProfileFile(named: "future", contents: "requires: \"99.0.0\"\n", in: fixture.userRoot) call, and the same agent-version-too-high profile. Two copies of one fixture step drift apart when the requires value or the profile shape changes. A shared helper, or one test that asserts both the note and the absent row, would keep one definition. Extract a static helper that creates the fixture and writes the future profile file, and call it from both tests. Alternatively, merge the two assertions into one test, since they check the same loaded state.

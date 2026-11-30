@@ -64,6 +64,18 @@ struct DoctorRegistryTests {
       ])
   }
 
+  /// The components of `doctor` over the profile choice of the agent are
+  /// the registered components, not a loader failure.
+  @Test func theAgentComponentsAreTheRegisteredComponents() async {
+    let fixture = ConfigCommandFixture(label: "DoctorRegistryTests-agent")
+
+    let components = await AcpAgentCommand.Doctor.agentComponents(
+      workingDirectory: fixture.workspace, environment: fixture.environment,
+      fitSource: ProfileFitStub.allFit)
+
+    #expect(components.count == Self.registeredComponentCount)
+  }
+
   /// The registry states no tools component: the shell has no sandbox to
   /// probe (ACPA-19), so no component reports in the tools group.
   @Test func theRegistryHasNoToolsComponent() {

@@ -121,7 +121,7 @@ extension AcpAgentCommand {
     ///   - freeDiskBytes: The free disk of the model cache. A test
     ///     injects a figure, for the same reason.
     ///   - fallbackProfileName: The profile of the load where no layer
-    ///     sets `profile`. ``run()`` gives
+    ///     sets `profile`. ``agentComponents(workingDirectory:environment:)`` gives
     ///     ``AgentComposition/fallbackProfileName(workingDirectory:environment:secretStore:fitSource:)``,
     ///     the choice of the agent. The default is
     ///     ``DefaultProfiles/smallestName``, so a test reads no fit.
@@ -161,16 +161,44 @@ extension AcpAgentCommand {
       ]
     }
 
+    /// The components of ``components(workingDirectory:environment:resolver:memoryBytes:freeDiskBytes:fallbackProfileName:)``
+    /// over the profile choice of the agent:
+    /// ``AgentComposition/fallbackProfileName(workingDirectory:environment:secretStore:fitSource:)``.
+    ///
+    /// When that choice throws, the loader of the stack cannot be made.
+    /// The function then gives ``LoaderFailureDoctor`` with the error, the
+    /// same component that ``components(workingDirectory:environment:resolver:memoryBytes:freeDiskBytes:fallbackProfileName:)``
+    /// gives for a loader that cannot be made. Thus the report names the
+    /// reason, and `doctor` exits 1.
+    ///
+    /// - Parameters:
+    ///   - workingDirectory: The directory `--cwd` names.
+    ///   - environment: The environment the checks read.
+    ///   - fitSource: The fit source of the profile choice, or `nil` (the
+    ///     default) for the router of the model choice of the CLI. A test
+    ///     gives a stub.
+    /// - Returns: The components, in the order the report lists them.
+    static func agentComponents(
+      workingDirectory: URL, environment: [String: String],
+      fitSource: (any ProfileFitEstimating)? = nil
+    ) async -> [any Doctorable] {
+      do {
+        return components(
+          workingDirectory: workingDirectory, environment: environment,
+          fallbackProfileName: try await AgentComposition.fallbackProfileName(
+            workingDirectory: workingDirectory, environment: environment, fitSource: fitSource))
+      } catch {
+        return [LoaderFailureDoctor(error: error)]
+      }
+    }
+
     // MARK: - Running
 
     mutating func run() async throws {
       let environment = homeOptions.environment(over: ProcessInfo.processInfo.environment)
       let report = await DoctorRunner(
-        components: Self.components(
-          workingDirectory: workingDirectoryOptions.directoryURL,
-          environment: environment,
-          fallbackProfileName: await AgentComposition.fallbackProfileName(
-            workingDirectory: workingDirectoryOptions.directoryURL, environment: environment))
+        components: await Self.agentComponents(
+          workingDirectory: workingDirectoryOptions.directoryURL, environment: environment)
       ).run()
       try Self.write(
         report, asJSON: asJSON,
