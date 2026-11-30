@@ -3,6 +3,7 @@ import FoundationModels
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
 import FoundationModelsMultitool
+import FoundationModelsSkills
 import Testing
 
 @testable import FoundationModelsACPAgent
@@ -43,6 +44,36 @@ import Testing
       .flatMap(\.graphQLEndpoints)
     await composition.surface.shutdown()
     return endpoints
+  }
+
+  /// Runs one document on the `skills` endpoint of one session that the
+  /// agent composes. The marketplace list of the stub agent is the
+  /// ``ProfileMarketplaceFixture`` alone.
+  ///
+  /// - Parameters:
+  ///   - document: The GraphQL document.
+  ///   - label: The label of the temporary folders of the agent and of the
+  ///     session.
+  /// - Returns: The reply.
+  /// - Throws: Whatever the agent start, the settings load, the session
+  ///   composition or the run throws, or a failed requirement when the
+  ///   session has no `skills` endpoint.
+  private static func skillsReply(to document: String, label: String) async throws -> GraphQLReply {
+    let agent = try await AgentClientHarness.makeInitializedAgent(label: label)
+    let workingDirectory = makeResolvedDirectory(label: "\(label)-repo")
+    let loaded = try await LoadedSessionContext.load(
+      workingDirectory: workingDirectory, from: agent.settingsStore)
+    let composition = try await agent.composeSession(
+      from: loaded, workingDirectory: workingDirectory, additionalRoots: [], clientMCPServers: [],
+      userPresence: .headless)
+    let skills = composition.surface.tools
+      .compactMap { tool in tool as? any GraphQLEndpointTool }
+      .flatMap(\.graphQLEndpoints)
+      .first { endpoint in endpoint.name == SkillsGraph.endpointName }
+    let text = try await skills?.execute(
+      query: document, variables: [:], operationName: nil, viewer: nil)
+    await composition.surface.shutdown()
+    return try GraphQLReply(try #require(text))
   }
 
   /// The instructions of one composed session.
@@ -131,5 +162,23 @@ import Testing
       endpoints.first { endpoint in endpoint.name == SnapshotsGraph.endpointName })
     #expect(snapshots.version == Self.schemaVersion)
     #expect(snapshots.scope == .server)
+  }
+
+  /// The `skills` endpoint of a composed session gives the `description`
+  /// of each marketplace from its `MARKETPLACE.md`. The fixture is a
+  /// `file://` marketplace with no `path`: its document is at the root of
+  /// the folder, not in its `skills` layer root.
+  @Test func theSkillsEndpointGivesTheDescriptionOfAMarketplace() async throws {
+    let reply = try await Self.skillsReply(
+      to: "{ marketplaces { url description } }",
+      label: "ComposedSessionEndpointsTests-skills")
+
+    let marketplaces = try #require(reply.data?["marketplaces"] as? [[String: Any]], "\(reply.text)")
+    let fixture = marketplaces.first { marketplace in
+      marketplace["url"] as? String == ProfileMarketplaceFixture.source.url
+    }
+    #expect(
+      fixture?["description"] as? String == ProfileMarketplaceFixture.marketplaceDescription,
+      "\(reply.text)")
   }
 }

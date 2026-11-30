@@ -2,6 +2,7 @@ import Foundation
 import FoundationModelsExtras
 import FoundationModelsRouter
 import GraphQL
+import Marketplace
 
 /// A profile file that does not decode. Each case names the file.
 public enum ProfileFileError: Error, Equatable, Sendable, CustomStringConvertible {
@@ -73,9 +74,11 @@ enum ProfileFile {
   /// The extension of a profile file.
   static let fileExtension = "yaml"
 
-  /// The folder of the profile files in a dotfolder layer, and at the root
-  /// of a marketplace.
-  static let folderName = "profiles"
+  /// The folder of the profile files in a dotfolder layer. It has the name
+  /// of the profiles folder of a marketplace
+  /// (`MarketplaceLayer.profilesDirectoryName` of Extras), thus a layer and
+  /// a marketplace keep their profiles in a folder of one name.
+  static let folderName = MarketplaceLayer.profilesDirectoryName
 
   /// The key of the lowest version of the agent that can load the profile.
   static let requiresKey = "requires"

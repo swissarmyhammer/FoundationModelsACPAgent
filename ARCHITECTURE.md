@@ -332,7 +332,10 @@ A model profile is a file, `profiles/<name>.yaml`. `ProfileStore` (in
 layers and folders: the project layer of a working directory, then the user layer, then the
 marketplace layer (D226). The library has no compiled profile. The marketplace layer
 (`ProfileMarketplaces`) is the `profiles` folder at the root of each marketplace of the merged
-`tools.skills.marketplaces` list, read from the skills marketplace cache through the
+`tools.skills.marketplaces` list (`MarketplaceLayer.profilesDirectory` of Extras: the `profiles`
+folder of a git snapshot, or `<folder>/profiles` of a `file://` folder, `<folder>/<path>/profiles`
+when the source has a `path`; it is not the layer root, which is `<folder>/skills` for a `file://`
+folder with no `path`), read from the skills marketplace cache through the
 `MarketplaceStore` of Extras (the same store shape and cache as the skills of each session); it
 holds the default profiles `large`, `medium` and `small` of the skills repository, and it is
 read-only. The first layer that has a name wins, as a whole file. `ProfileFile` decodes one file as

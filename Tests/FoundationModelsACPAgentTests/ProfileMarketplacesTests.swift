@@ -19,6 +19,19 @@ import Testing
   /// The branch of the local git marketplace.
   static let branch = SkillsToolOptions.defaultMarketplaceRef
 
+  /// The scheme of a local marketplace URL.
+  static let fileScheme = "file://"
+
+  /// The skills folder of a marketplace repository: the layer root of a
+  /// local folder marketplace with no `path`.
+  static let skillsFolderName = "skills"
+
+  /// The subfolder that the `path` of a local folder marketplace names.
+  static let libraryFolderName = "library"
+
+  /// The profile file of the local git marketplace.
+  static let gitProfileFileName = "small.yaml"
+
   /// Makes settings folders whose user layer holds `configYAML`.
   ///
   /// - Parameter configYAML: The user-layer `config.yaml`.
@@ -45,13 +58,13 @@ import Testing
     try FileManager.default.createDirectory(at: repository, withIntermediateDirectories: true)
     try GitVerbSupport.makeRepository(in: repository, branch: branch)
     try GitVerbSupport.commitFile(
-      named: "profiles/small.yaml", text: "requires: \"0.1.0\"\n", message: "add a profile",
-      in: repository)
+      named: "\(ProfileFile.folderName)/\(gitProfileFileName)", text: "requires: \"0.1.0\"\n",
+      message: "add a profile", in: repository)
     return """
       tools:
         skills:
           marketplaces:
-            - url: file://\(repository.path)
+            - url: \(fileScheme)\(repository.path)
               ref: \(branch)
       """
   }
@@ -92,6 +105,42 @@ import Testing
       ])
   }
 
+  /// A local folder marketplace with no `path` in the layout of a
+  /// marketplace repository: its layer root is its `skills` folder, but its
+  /// `profiles` folder is at the root of the folder, beside `skills`.
+  @Test func aLocalMarketplaceWithNoPathHasItsProfilesBesideItsSkills() throws {
+    let folders = try Self.makeSettingsFolders(configYAML: "{}\n")
+    let marketplace = makeResolvedDirectory(label: "ProfileMarketplacesTests-layout")
+    try FileManager.default.createDirectory(
+      at: marketplace.appendingPathComponent(Self.skillsFolderName, isDirectory: true),
+      withIntermediateDirectories: true)
+
+    let found = ProfileMarketplaces(settingsFolders: folders).folders(
+      of: [MarketplaceSource(Self.fileScheme + marketplace.path)])
+
+    #expect(
+      found.map(\.standardizedFileURL.path) == [
+        marketplace.appendingPathComponent(ProfileFile.folderName).standardizedFileURL.path
+      ])
+  }
+
+  /// A local folder marketplace with a `path` has its `profiles` folder in
+  /// the folder that the `path` names.
+  @Test func aLocalMarketplaceWithAPathHasItsProfilesInThePathFolder() throws {
+    let folders = try Self.makeSettingsFolders(configYAML: "{}\n")
+    let marketplace = makeResolvedDirectory(label: "ProfileMarketplacesTests-path")
+    let library = marketplace.appendingPathComponent(Self.libraryFolderName, isDirectory: true)
+    try FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)
+
+    let found = ProfileMarketplaces(settingsFolders: folders).folders(
+      of: [MarketplaceSource(Self.fileScheme + marketplace.path, path: Self.libraryFolderName)])
+
+    #expect(
+      found.map(\.standardizedFileURL.path) == [
+        library.appendingPathComponent(ProfileFile.folderName).standardizedFileURL.path
+      ])
+  }
+
   /// The marketplace with the highest precedence, the last of the list,
   /// comes first.
   @Test func theLastMarketplaceComesFirst() throws {
@@ -99,7 +148,7 @@ import Testing
     let other = makeResolvedDirectory(label: "ProfileMarketplacesTests-other")
 
     let found = ProfileMarketplaces(settingsFolders: folders).folders(
-      of: [ProfileMarketplaceFixture.source, MarketplaceSource("file://" + other.path)])
+      of: [ProfileMarketplaceFixture.source, MarketplaceSource(Self.fileScheme + other.path)])
 
     #expect(found.first?.deletingLastPathComponent().lastPathComponent == other.lastPathComponent)
   }
@@ -133,6 +182,21 @@ import Testing
     #expect(steps.first.map { if case .cloning = $0 { true } else { false } } == true)
     #expect(
       steps.last.map { if case .finished(.updated) = $0 { true } else { false } } == true)
+  }
+
+  /// After the first clone, the `profiles` folder of a git marketplace is
+  /// the `profiles` folder of its snapshot, and it holds the profile file
+  /// of the repository.
+  @Test func aClonedGitMarketplaceGivesTheProfilesOfItsSnapshot() async throws {
+    let folders = try Self.makeSettingsFolders(configYAML: Self.makeGitMarketplaceConfig())
+    let marketplaces = ProfileMarketplaces(settingsFolders: folders)
+    _ = await Self.cloneSteps(of: marketplaces)
+
+    let found = try #require(marketplaces.folders(of: marketplaces.sources(cwd: nil)).first)
+
+    #expect(
+      FileManager.default.fileExists(
+        atPath: found.appendingPathComponent(Self.gitProfileFileName).path))
   }
 
   /// After the first clone, a second call makes no step: the snapshot is on

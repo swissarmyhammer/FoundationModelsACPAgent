@@ -119,7 +119,10 @@ the marketplace one back. The marketplace profiles are read-only.
 
 A git marketplace is a clone in the skills marketplace cache, the same clone
 that the skills of each session read. A local folder marketplace (a `file://`
-URL with no `.git`) is read directly. The first launch has no clone, thus no
+URL with no `.git`) is read directly. Its profiles are in `<folder>/profiles`,
+beside its `skills` folder, or in `<folder>/<path>/profiles` when the source
+has a `path`. The `MARKETPLACE.md` of a marketplace is beside its `profiles`
+folder, and the `skills` endpoint gives its `description`. The first launch has no clone, thus no
 profile: the first model choice of the agent waits for the first clone of each
 marketplace that has no snapshot yet, and the `acp-agent` CLI writes each step
 of that clone to stderr. A later launch reads the clone on the disk and makes

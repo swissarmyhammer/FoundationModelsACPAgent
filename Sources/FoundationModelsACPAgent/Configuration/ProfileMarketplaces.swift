@@ -66,37 +66,21 @@ public struct ProfileMarketplaces: Sendable {
   /// on this machine, the marketplace with the highest precedence (the
   /// last of the list) first. The read makes no network request.
   ///
+  /// Each folder is the `MarketplaceLayer.profilesDirectory` of Extras: the
+  /// `profiles` folder of the snapshot of a git marketplace, or the
+  /// `profiles` folder at the root of a local folder marketplace (in the
+  /// folder that its `path` names, when it has a `path`). The folder is not
+  /// always in the layer root: a local folder marketplace with no `path` has
+  /// the layer root `<folder>/skills`, but its profiles in
+  /// `<folder>/profiles`.
+  ///
   /// - Parameter sources: The marketplace list.
   /// - Returns: The folders. A folder can be missing on the disk.
   public func folders(of sources: [MarketplaceSource]) -> [URL] {
     guard !sources.isEmpty else {
       return []
     }
-    return makeStore(of: sources).marketplaceLayers().reversed().map {
-      Self.root(of: $0).appendingPathComponent(ProfileFile.folderName, isDirectory: true)
-    }
-  }
-
-  /// The prefix of the URL of a local folder marketplace.
-  private static let fileScheme = "file://"
-
-  /// The root folder of one marketplace: the folder that holds its
-  /// `profiles` folder.
-  ///
-  /// A git marketplace is a snapshot in the cache, and the root of its
-  /// layer is the root of the snapshot. A local folder marketplace is read
-  /// directly, and the root of its layer is its `skills` folder (or the
-  /// folder that the `path` field names), thus the root of the marketplace
-  /// is the folder that its `file://` URL names.
-  ///
-  /// - Parameter layer: The layer of the marketplace.
-  /// - Returns: The folder.
-  private static func root(of layer: MarketplaceLayer) -> URL {
-    let url = layer.provenance.url
-    guard layer.isWatchable, url.hasPrefix(fileScheme) else {
-      return layer.layer.root
-    }
-    return URL(fileURLWithPath: String(url.dropFirst(fileScheme.count)), isDirectory: true)
+    return makeStore(of: sources).marketplaceLayers().reversed().map(\.profilesDirectory)
   }
 
   /// Clones each git marketplace of the list of a working directory that

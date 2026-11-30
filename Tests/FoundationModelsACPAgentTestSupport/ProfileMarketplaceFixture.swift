@@ -17,9 +17,20 @@ import FoundationModelsSkills
 ///
 /// The folder name has no `.git` suffix, thus the marketplace store reads
 /// the folder directly: there is no fetch, no clone and no cache.
+///
+/// The source has no `path`, thus the folder has the layout of a
+/// marketplace repository that Extras reads: the layer root is the `skills`
+/// folder (absent here, so the fixture gives no skill), and the `profiles`
+/// folder and the `MARKETPLACE.md` document are at the root of the folder
+/// (`MarketplaceLayer.marketplaceRoot`).
 public enum ProfileMarketplaceFixture {
   /// The name of the folder in the resources of the test support.
   static let folderName = "ProfileMarketplace"
+
+  /// The `description` of the front matter of the `MARKETPLACE.md` of the
+  /// fixture.
+  public static let marketplaceDescription =
+    "The fixture marketplace of the default model profiles of the tests."
 
   /// The scheme of a local folder marketplace.
   static let fileScheme = "file://"
