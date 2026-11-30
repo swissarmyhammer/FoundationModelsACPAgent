@@ -106,8 +106,15 @@ comments:
     - evidence: `swift build --build-tests` printed "Build complete!"; `swift test --skip-build` ran 3035 tests in 323 suites, 0 failed, 0 skipped. 1 known issue: the test orderedSubsequenceAssertionChecksOrderWithGaps uses withKnownIssue on purpose to test the harness. The build printed no compiler warning. It printed one build-system line from the mlx-swift dependency: "missing creator for mutated node ... mlx-swift_Cmlx.bundle/Contents/MacOS". No source file of this package causes it.
     - next: review, then commit.
   timestamp: 2026-11-30T15:45:49.741787+00:00
-position_column: doing
-position_ordinal: '80'
+- actor: claude-code
+  id: 01m8pj6vw85zxpdj30cs36qcwe
+  text: |-
+    ### review — clean
+    - evidence: review sha HEAD~1..HEAD (508dd3e) — 0 findings, 0 confirmed, 0 refuted; 7 attempted, 0 failed; 6 files reviewed. The 2 prior findings (AgentComposition.swift:345, ModelsGraphProfileFileTests.swift:89) are checked.
+    - next: Push the commit, then send the hash to the TestudoApp coordinator (session testudoapp-4f).
+  timestamp: 2026-11-30T15:47:06.760210+00:00
+position_column: done
+position_ordinal: ffffffcb80
 title: Read the model profiles from the marketplace, with no compiled profile (Testudo D226)
 ---
 User order (Testudo D226): "our default profiles should be in our skills marketplace, not compiled into acp agent".
