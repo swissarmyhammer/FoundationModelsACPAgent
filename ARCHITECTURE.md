@@ -178,7 +178,8 @@ The transcript search (D207) finds the sessions and the turns that hold a text. 
 - **The changes for Spotlight (D207 (i)).** `TranscriptSearchIndex.changes()` gives each
   subscriber its own `AsyncStream` of `TranscriptSearchChange`, after the index applied the
   change: `.indexed` with each turn (`TranscriptSearchTurn`: the session, the turn index, the
-  date and the text of each chunk with its kind) of a session whose chunks changed, and
+  date and the text of each chunk with its kind, and the title of each tool call on each piece
+  of that tool call) of a session whose chunks changed, and
   `.removed` for a session that it removed. The index emits in `index(_:removing:)`, so a turn,
   a fork, a delete and the reconcile each give their changes. A new session item (a rename, an
   archive) gives no change. `turns(of:)` and `allTurns()` give the same turns from the items.

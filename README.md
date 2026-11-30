@@ -869,7 +869,11 @@ Spotlight, reads the changes of that index through
 
 The host cannot write to the index of the server. Each turn
 (`TranscriptSearchTurn`) gives the kind of each chunk, so the host selects the
-kinds that it shows.
+kinds that it shows. Each chunk of a tool call also gives the title of the tool
+call (`TranscriptSearchTurn.Chunk.title`). A long tool call becomes more than
+one chunk, and each of these chunks has the same title, but only the text of
+the first chunk starts with the title. Thus a host that must not show tool
+output (Q71 of Testudo) writes the title and not the text.
 
 ### The share of a session
 

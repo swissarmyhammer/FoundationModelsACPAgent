@@ -4,27 +4,51 @@ import FoundationModelsACP
 /// One turn of a session that the transcript search index holds (D207 (i)), for a host that
 /// writes the turns to an index of its own, for example Core Spotlight.
 ///
-/// The turn gives the text of each chunk with its kind. This package does not import Core
-/// Spotlight and applies no rule to the kinds: the host selects the kinds that it writes (Q71:
-/// no tool output and no thoughts).
+/// The turn gives the text of each chunk with its kind, and the title of each tool call. This
+/// package does not import Core Spotlight and applies no rule to the kinds: the host selects the
+/// kinds that it writes (Q71: no tool output and no thoughts). For a tool call, the host can
+/// write ``Chunk/title`` and not ``Chunk/text``.
 public struct TranscriptSearchTurn: Sendable, Hashable {
-  /// The text of one chunk of a turn, with its kind.
+  /// The text of one chunk of a turn, with its kind, and the title of its tool call.
   public struct Chunk: Sendable, Hashable {
     /// The kind of the chunk: a user prompt, agent text, a message between sessions, a tool
     /// call, a plan or a thought.
     public let kind: SessionSearchChunk.Kind
 
-    /// The text of the chunk.
+    /// The text of the chunk. For a tool call, the text holds the title and the tool output.
+    /// It can hold secrets and file content.
     public let text: String
 
-    /// Makes the text of a chunk with its kind.
+    /// The title of the tool call of the chunk (``SessionSearchChunk/title``), or `nil`.
+    ///
+    /// `SessionSearchChunker` cuts a long tool call into pieces of at most
+    /// `SessionSearchChunker.maximumChunkLength` characters. Each piece becomes one chunk, and
+    /// each of these chunks has the same title. Only the text of the first piece starts with the
+    /// title: the text of each other piece is tool output only. Thus a host that must not show
+    /// tool output uses this title and not ``text``. It writes the title one time for the
+    /// pieces of one tool call that follow one another.
+    ///
+    /// The title is `nil` for a chunk of another kind, and for a tool chunk with no title (for
+    /// example a terminal that no tool call names).
+    public let title: String?
+
+    /// Makes a chunk of a turn.
     ///
     /// - Parameters:
     ///   - kind: The kind of the chunk.
     ///   - text: The text of the chunk.
-    public init(kind: SessionSearchChunk.Kind, text: String) {
+    ///   - title: The title of the tool call of the chunk, or `nil`.
+    public init(kind: SessionSearchChunk.Kind, text: String, title: String? = nil) {
       self.kind = kind
       self.text = text
+      self.title = title
+    }
+
+    /// Makes the chunk of a turn from a chunk of the search index. An empty title becomes `nil`.
+    ///
+    /// - Parameter chunk: The chunk of the search index.
+    init(_ chunk: SessionSearchChunk) {
+      self.init(kind: chunk.kind, text: chunk.text, title: chunk.title.isEmpty ? nil : chunk.title)
     }
   }
 
@@ -64,7 +88,7 @@ public struct TranscriptSearchTurn: Sendable, Hashable {
     Dictionary(grouping: chunks, by: \.turn).sorted { $0.key < $1.key }.map { turn, chunks in
       TranscriptSearchTurn(
         sessionId: session, turn: turn, date: chunks.lazy.compactMap(\.date).first,
-        chunks: chunks.map { Chunk(kind: $0.kind, text: $0.text) })
+        chunks: chunks.map(Chunk.init))
     }
   }
 }
