@@ -44,8 +44,36 @@ public enum AgentFolderFixture {
   ///   - folder: The folder of the document, for example the working directory of a session.
   /// - Throws: The directory-creation or write error.
   public static func writeAgent(named name: String, in folder: URL) throws {
-    try TestFileFixture.write(
-      document(id: name, description: "The \(name) test agent."), named: documentName, in: folder)
+    try writeDocument(document(id: name, description: "The \(name) test agent."), in: folder)
+  }
+
+  /// Writes `text` as the `AGENT.md` of `folder`, and creates the folder first. Each writer of an
+  /// `AGENT.md` in the tests calls it, so the file is written the same way in each suite.
+  ///
+  /// - Parameters:
+  ///   - text: The document text.
+  ///   - folder: The folder of the document.
+  /// - Throws: The directory-creation or write error.
+  public static func writeDocument(_ text: String, in folder: URL) throws {
+    try TestFileFixture.write(text, named: documentName, in: folder)
+  }
+
+  /// The agent folder `<project>/.agents/agents/<id>` of a project agent.
+  ///
+  /// - Parameters:
+  ///   - id: The agent id, which is the folder name.
+  ///   - project: The project folder, or the working directory of the session.
+  /// - Returns: The URL of the agent folder.
+  public static func projectAgentFolder(id: String, in project: URL) -> URL {
+    projectLayer(of: project).appendingPathComponent(id, isDirectory: true)
+  }
+
+  /// The project layer `<project>/.agents/agents` that holds the agent folders.
+  ///
+  /// - Parameter project: The project folder, or the working directory of the session.
+  /// - Returns: The URL of the layer.
+  static func projectLayer(of project: URL) -> URL {
+    project.appendingPathComponent(projectLayerPath, isDirectory: true)
   }
 
   /// Writes the agent folder `<layer>/<id>/AGENT.md`.
@@ -61,9 +89,9 @@ public enum AgentFolderFixture {
     id: String, under layer: URL, description: String, extraKeys: [String] = [],
     body: String = defaultBody
   ) throws {
-    try TestFileFixture.write(
+    try writeDocument(
       document(id: id, description: description, extraKeys: extraKeys, body: body),
-      named: documentName, in: layer.appendingPathComponent(id, isDirectory: true))
+      in: layer.appendingPathComponent(id, isDirectory: true))
   }
 
   /// Writes the agent folder `<project>/.agents/agents/<id>/AGENT.md`.
@@ -80,8 +108,7 @@ public enum AgentFolderFixture {
     body: String = defaultBody
   ) throws {
     try write(
-      id: id,
-      under: project.appendingPathComponent(projectLayerPath, isDirectory: true),
+      id: id, under: projectLayer(of: project),
       description: description ?? "The \(id) test agent.", extraKeys: extraKeys, body: body)
   }
 }

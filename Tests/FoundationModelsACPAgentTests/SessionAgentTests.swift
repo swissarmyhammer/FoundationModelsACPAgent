@@ -43,10 +43,6 @@ import Testing
   /// The name of a catalog agent folder that is the working directory.
   private static let catalogFolderName = "writer"
 
-  /// The path of the project layer that holds agent folders, relative to a
-  /// working directory.
-  private static let projectAgentsPath = ".agents/agents"
-
   /// The name of the agent document.
   private static let documentName = AgentFolderFixture.documentName
 
@@ -59,33 +55,7 @@ import Testing
   ///   - body: The body of the document.
   /// - Returns: The document text.
   private static func document(id: String, body: String) -> String {
-    "---\nname: \(id)\ndescription: The \(id) test agent.\n---\n\n\(body)\n"
-  }
-
-  /// Writes `text` to `<folder>/AGENT.md`.
-  ///
-  /// - Parameters:
-  ///   - text: The document text.
-  ///   - folder: The folder of the document.
-  /// - Throws: The directory-creation or write error.
-  private static func writeDocument(_ text: String, in folder: URL) throws {
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    try text.write(
-      to: folder.appendingPathComponent(documentName), atomically: true, encoding: .utf8)
-  }
-
-  /// Writes the project agent `<cwd>/.agents/agents/<id>/AGENT.md`.
-  ///
-  /// - Parameters:
-  ///   - id: The agent id.
-  ///   - body: The body of the document.
-  ///   - cwd: The working directory.
-  /// - Throws: The directory-creation or write error.
-  private static func writeProjectAgent(id: String, body: String, in cwd: URL) throws {
-    try writeDocument(
-      document(id: id, body: body),
-      in: cwd.appendingPathComponent(projectAgentsPath, isDirectory: true)
-        .appendingPathComponent(id, isDirectory: true))
+    AgentFolderFixture.document(id: id, description: "The \(id) test agent.", body: body)
   }
 
   /// The `session/new` request for `cwd`, with the `agent` option in
@@ -154,7 +124,8 @@ import Testing
   /// With `agent: X`, the session instructions start with the body of X.
   @Test func theAgentOptionSelectsTheAgentOfTheSession() async throws {
     let cwd = makeResolvedDirectory(label: "\(Self.label)-option")
-    try Self.writeProjectAgent(id: Self.catalogAgentID, body: Self.catalogAgentBody, in: cwd)
+    try AgentFolderFixture.writeProjectAgent(
+      id: Self.catalogAgentID, in: cwd, body: Self.catalogAgentBody)
 
     let session = try await Self.openSession(in: cwd, agent: Self.catalogAgentID)
 
@@ -169,7 +140,8 @@ import Testing
   /// preamble. Only the assembler adds the style text to the main session.
   @Test func theMainSessionOfACatalogAgentHasTheStyleTextOneTime() async throws {
     let cwd = makeResolvedDirectory(label: "\(Self.label)-style-once")
-    try Self.writeProjectAgent(id: Self.catalogAgentID, body: Self.catalogAgentBody, in: cwd)
+    try AgentFolderFixture.writeProjectAgent(
+      id: Self.catalogAgentID, in: cwd, body: Self.catalogAgentBody)
 
     let session = try await Self.openSession(in: cwd, agent: Self.catalogAgentID)
 
@@ -179,7 +151,8 @@ import Testing
   /// The current value of the `agent` option is the selected agent.
   @Test func theCurrentValueOfTheAgentOptionIsTheSelectedAgent() async throws {
     let cwd = makeResolvedDirectory(label: "\(Self.label)-current")
-    try Self.writeProjectAgent(id: Self.catalogAgentID, body: Self.catalogAgentBody, in: cwd)
+    try AgentFolderFixture.writeProjectAgent(
+      id: Self.catalogAgentID, in: cwd, body: Self.catalogAgentBody)
 
     let session = try await Self.openSession(in: cwd, agent: Self.catalogAgentID)
 
@@ -190,7 +163,8 @@ import Testing
   /// a user can start.
   @Test func theAgentOptionListsTheDefaultAndTheCatalogAgents() async throws {
     let cwd = makeResolvedDirectory(label: "\(Self.label)-list")
-    try Self.writeProjectAgent(id: Self.catalogAgentID, body: Self.catalogAgentBody, in: cwd)
+    try AgentFolderFixture.writeProjectAgent(
+      id: Self.catalogAgentID, in: cwd, body: Self.catalogAgentBody)
 
     let session = try await Self.openSession(in: cwd)
 
@@ -204,8 +178,10 @@ import Testing
   /// instructions with its path header.
   @Test func withAnAgentTheAgentMdOfTheWorkingDirectoryIsProjectInstructions() async throws {
     let cwd = makeResolvedDirectory(label: "\(Self.label)-project")
-    try Self.writeProjectAgent(id: Self.catalogAgentID, body: Self.catalogAgentBody, in: cwd)
-    try Self.writeDocument(Self.document(id: "folder", body: Self.folderAgentBody), in: cwd)
+    try AgentFolderFixture.writeProjectAgent(
+      id: Self.catalogAgentID, in: cwd, body: Self.catalogAgentBody)
+    try AgentFolderFixture.writeDocument(
+      Self.document(id: "folder", body: Self.folderAgentBody), in: cwd)
 
     let session = try await Self.openSession(in: cwd, agent: Self.catalogAgentID)
 
@@ -227,7 +203,8 @@ import Testing
   /// A `session/set_config_option` for `agent` after the start is refused.
   @Test func theAgentCannotChangeAfterTheStart() async throws {
     let cwd = makeResolvedDirectory(label: "\(Self.label)-set")
-    try Self.writeProjectAgent(id: Self.catalogAgentID, body: Self.catalogAgentBody, in: cwd)
+    try AgentFolderFixture.writeProjectAgent(
+      id: Self.catalogAgentID, in: cwd, body: Self.catalogAgentBody)
     let session = try await Self.openSession(in: cwd)
 
     await #expect(throws: RequestError.agentFixedAtSessionStart(id: ConfigOptions.agentOptionId)) {
@@ -244,9 +221,10 @@ import Testing
   /// is the session agent.
   @Test func withNoAgentTheAgentMdOfTheWorkingDirectoryIsTheSessionAgent() async throws {
     let cwd = makeResolvedDirectory(label: "\(Self.label)-folder")
-    try Self.writeProjectAgent(
-      id: ConfigOptions.defaultAgentValue, body: Self.defaultAgentBody, in: cwd)
-    try Self.writeDocument(Self.document(id: "folder", body: Self.folderAgentBody), in: cwd)
+    try AgentFolderFixture.writeProjectAgent(
+      id: ConfigOptions.defaultAgentValue, in: cwd, body: Self.defaultAgentBody)
+    try AgentFolderFixture.writeDocument(
+      Self.document(id: "folder", body: Self.folderAgentBody), in: cwd)
 
     let session = try await Self.openSession(in: cwd)
 
@@ -259,7 +237,8 @@ import Testing
   /// not repeated as project instructions.
   @Test func theSessionAgentMdIsNotRepeatedAsProjectInstructions() async throws {
     let cwd = makeResolvedDirectory(label: "\(Self.label)-norepeat")
-    try Self.writeDocument(Self.document(id: "folder", body: Self.folderAgentBody), in: cwd)
+    try AgentFolderFixture.writeDocument(
+      Self.document(id: "folder", body: Self.folderAgentBody), in: cwd)
 
     let session = try await Self.openSession(in: cwd)
 
@@ -270,8 +249,8 @@ import Testing
   /// default agent is the session agent.
   @Test func withNoAgentAndNoAgentMdTheDefaultAgentIsTheSessionAgent() async throws {
     let cwd = makeResolvedDirectory(label: "\(Self.label)-default")
-    try Self.writeProjectAgent(
-      id: ConfigOptions.defaultAgentValue, body: Self.defaultAgentBody, in: cwd)
+    try AgentFolderFixture.writeProjectAgent(
+      id: ConfigOptions.defaultAgentValue, in: cwd, body: Self.defaultAgentBody)
 
     let session = try await Self.openSession(in: cwd)
 
@@ -317,8 +296,10 @@ import Testing
   /// Case 1: the `agent` option selects the catalog agent.
   @Test func theOptionResolvesToTheCatalogAgent() async throws {
     let cwd = makeResolvedDirectory(label: "\(Self.label)-case-option")
-    try Self.writeProjectAgent(id: Self.catalogAgentID, body: Self.catalogAgentBody, in: cwd)
-    try Self.writeDocument(Self.document(id: "folder", body: Self.folderAgentBody), in: cwd)
+    try AgentFolderFixture.writeProjectAgent(
+      id: Self.catalogAgentID, in: cwd, body: Self.catalogAgentBody)
+    try AgentFolderFixture.writeDocument(
+      Self.document(id: "folder", body: Self.folderAgentBody), in: cwd)
 
     let resolved = try await Self.resolve(in: cwd, requested: Self.catalogAgentID)
 
@@ -329,9 +310,10 @@ import Testing
   /// agent.
   @Test func noOptionResolvesToTheAgentMdOfTheWorkingDirectory() async throws {
     let cwd = makeResolvedDirectory(label: "\(Self.label)-case-folder")
-    try Self.writeProjectAgent(
-      id: ConfigOptions.defaultAgentValue, body: Self.defaultAgentBody, in: cwd)
-    try Self.writeDocument(Self.document(id: "folder", body: Self.folderAgentBody), in: cwd)
+    try AgentFolderFixture.writeProjectAgent(
+      id: ConfigOptions.defaultAgentValue, in: cwd, body: Self.defaultAgentBody)
+    try AgentFolderFixture.writeDocument(
+      Self.document(id: "folder", body: Self.folderAgentBody), in: cwd)
 
     let resolved = try await Self.resolve(in: cwd, requested: nil)
 
@@ -342,8 +324,8 @@ import Testing
   /// agent.
   @Test func noOptionAndNoAgentMdResolvesToTheDefaultAgent() async throws {
     let cwd = makeResolvedDirectory(label: "\(Self.label)-case-default")
-    try Self.writeProjectAgent(
-      id: ConfigOptions.defaultAgentValue, body: Self.defaultAgentBody, in: cwd)
+    try AgentFolderFixture.writeProjectAgent(
+      id: ConfigOptions.defaultAgentValue, in: cwd, body: Self.defaultAgentBody)
 
     let resolved = try await Self.resolve(in: cwd, requested: nil)
 
@@ -376,7 +358,8 @@ import Testing
   @Test func aFolderNameThatIsNotAValidIDGivesAValidAgentID() async throws {
     let cwd = makeResolvedDirectory(label: "\(Self.label)-invalid")
       .appendingPathComponent(Self.invalidFolderName, isDirectory: true)
-    try Self.writeDocument(Self.document(id: "folder", body: Self.folderAgentBody), in: cwd)
+    try AgentFolderFixture.writeDocument(
+      Self.document(id: "folder", body: Self.folderAgentBody), in: cwd)
 
     let session = try await Self.openSession(in: cwd)
 
@@ -391,7 +374,7 @@ import Testing
   @Test func aCatalogFolderGivesItsCatalogID() async throws {
     let synced = makeResolvedDirectory(label: "\(Self.label)-synced")
     let cwd = synced.appendingPathComponent(Self.catalogFolderName, isDirectory: true)
-    try Self.writeDocument(
+    try AgentFolderFixture.writeDocument(
       Self.document(id: Self.catalogFolderName, body: Self.folderAgentBody), in: cwd)
 
     let session = try await Self.openSession(in: cwd, userDirectory: synced)
@@ -403,7 +386,7 @@ import Testing
   /// `default`.
   @Test func theRootSettingsFolderGivesTheDefaultID() async throws {
     let synced = makeResolvedDirectory(label: "\(Self.label)-root")
-    try Self.writeDocument(
+    try AgentFolderFixture.writeDocument(
       Self.document(id: ConfigOptions.defaultAgentValue, body: Self.folderAgentBody), in: synced)
 
     let session = try await Self.openSession(in: synced, userDirectory: synced)
@@ -443,14 +426,15 @@ import Testing
   /// working directory got an `AGENT.md` after the start.
   @Test func aResumedSessionKeepsItsAgent() async throws {
     let cwd = makeResolvedDirectory(label: "\(Self.label)-resume")
-    try Self.writeProjectAgent(
-      id: ConfigOptions.defaultAgentValue, body: Self.defaultAgentBody, in: cwd)
+    try AgentFolderFixture.writeProjectAgent(
+      id: ConfigOptions.defaultAgentValue, in: cwd, body: Self.defaultAgentBody)
     var resume = try await ResumeSessionFixture.make(
       label: "\(Self.label)-resume", workingDirectory: cwd)
     try await resume.runPrompt("one prompt before the resume")
     _ = try await resume.fixture.harness.connection.closeSession(
       CloseSessionRequest(sessionId: resume.fixture.sessionId))
-    try Self.writeDocument(Self.document(id: "folder", body: Self.folderAgentBody), in: cwd)
+    try AgentFolderFixture.writeDocument(
+      Self.document(id: "folder", body: Self.folderAgentBody), in: cwd)
 
     _ = try await resume.fixture.harness.connection.resumeSession(resume.makeResumeRequest())
 

@@ -111,10 +111,6 @@ import Testing
   /// A catalog agent that the grant of the `agents` tool does not name.
   private static let otherAgentID = "writer"
 
-  /// The path of the project layer that holds agent folders, relative to a
-  /// working directory.
-  private static let projectAgentsPath = ".agents/agents"
-
   /// A `model:` value that names no slot.
   private static let unknownModel = "no-such-model"
 
@@ -179,11 +175,10 @@ import Testing
   private static func writeSessionAgent(
     keys: [String], body: String = AgentFolderFixture.defaultBody, in cwd: URL
   ) throws {
-    try AgentFolderFixture.document(
-      id: sessionAgentID, description: "The probe session agent.", extraKeys: keys, body: body
-    ).write(
-      to: cwd.appendingPathComponent(AgentFolderFixture.documentName), atomically: true,
-      encoding: .utf8)
+    try AgentFolderFixture.writeDocument(
+      AgentFolderFixture.document(
+        id: sessionAgentID, description: "The probe session agent.", extraKeys: keys, body: body),
+      in: cwd)
   }
 
   /// The session agent `<folder>/AGENT.md` with `keys`, as a definition.
@@ -452,9 +447,9 @@ import Testing
   @Test func anAgentGrantLimitsTheRootAgentsTool() async throws {
     let routed = try await AgentClientHarness.makeInitializedAgent(label: Self.label)
     let cwd = makeResolvedDirectory(label: "\(Self.label)-grant")
-    let layer = cwd.appendingPathComponent(Self.projectAgentsPath, isDirectory: true)
     for id in [Self.grantedAgentID, Self.otherAgentID] {
-      try AgentFolderFixture.write(id: id, under: layer, description: "The \(id) agent.")
+      try AgentFolderFixture.writeProjectAgent(
+        id: id, in: cwd, description: "The \(id) agent.")
     }
     try Self.writeSessionAgent(keys: ["tools: [web, \"Agent(\(Self.grantedAgentID))\"]"], in: cwd)
 

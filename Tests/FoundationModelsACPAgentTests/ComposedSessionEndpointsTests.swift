@@ -132,11 +132,10 @@ import Testing
   ///   - workingDirectory: The working directory of the session.
   /// - Throws: Whatever the folder creation or the file write throws.
   private static func writeDefaultAgent(_ text: String, in workingDirectory: URL) throws {
-    let folder = workingDirectory.appendingPathComponent(
-      ".agents/agents/default", isDirectory: true)
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    try text.write(
-      to: folder.appendingPathComponent("AGENT.md"), atomically: true, encoding: .utf8)
+    try AgentFolderFixture.writeDocument(
+      text,
+      in: AgentFolderFixture.projectAgentFolder(
+        id: ConfigOptions.defaultAgentValue, in: workingDirectory))
   }
 
   /// The `default` agent of the layers is the base prompt of the root

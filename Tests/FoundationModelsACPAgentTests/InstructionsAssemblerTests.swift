@@ -98,9 +98,8 @@ import Testing
     /// the intermediate directories.
     func write(_ text: String, to relativePath: String, under directory: URL) {
       let url = directory.appendingPathComponent(relativePath)
-      try! FileManager.default.createDirectory(
-        at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-      try! text.write(to: url, atomically: true, encoding: .utf8)
+      try! TestFileFixture.write(
+        text, named: url.lastPathComponent, in: url.deletingLastPathComponent())
     }
 
     /// Writes bytes that are not valid UTF-8 at `relativePath` under

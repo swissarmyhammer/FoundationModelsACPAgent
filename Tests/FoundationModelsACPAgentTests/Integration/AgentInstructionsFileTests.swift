@@ -18,9 +18,6 @@ import Testing
 @Suite(.closesHarnesses) struct AgentInstructionsFileTests {
   // MARK: - Constants
 
-  /// The alias file name of the agents.md specification.
-  private static let agentFileName = "AGENT.md"
-
   /// The marker text of the `AGENT.md` at the repository root.
   private static let rootAgentText = "ROOT-AGENT-MD-RULES"
 
@@ -55,18 +52,6 @@ import Testing
     try FileManager.default.createDirectory(
       at: root.appendingPathComponent(".git", isDirectory: true), withIntermediateDirectories: true)
     return root
-  }
-
-  /// Writes `text` to `name` in `directory`.
-  ///
-  /// - Parameters:
-  ///   - text: The file text.
-  ///   - name: The file name.
-  ///   - directory: The directory.
-  /// - Throws: Whatever the write throws.
-  private static func write(_ text: String, to name: String, in directory: URL) throws {
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    try text.write(to: directory.appendingPathComponent(name), atomically: true, encoding: .utf8)
   }
 
   /// Opens one session in `workingDirectory`, sends one prompt, waits for
@@ -118,12 +103,12 @@ import Testing
   /// the model with a header that names its absolute path.
   @Test func anAgentMdAtTheRootReachesTheModel() async throws {
     let root = try Self.makeRepository(label: "AgentInstructionsFileTests-root")
-    try Self.write(Self.rootAgentText, to: Self.agentFileName, in: root)
+    try AgentFolderFixture.writeDocument(Self.rootAgentText, in: root)
 
     let text = try await Self.instructionsText(in: root, label: "AgentInstructionsFileTests-root")
 
     #expect(text.contains(Self.rootAgentText))
-    #expect(text.contains(root.appendingPathComponent(Self.agentFileName).path))
+    #expect(text.contains(root.appendingPathComponent(AgentFolderFixture.documentName).path))
   }
 
   /// An `AGENT.md` at the root and one in the subfolder of the session
@@ -132,8 +117,8 @@ import Testing
   @Test func theAgentMdFilesFromTheRootDownReachTheModelInOrder() async throws {
     let root = try Self.makeRepository(label: "AgentInstructionsFileTests-nested")
     let subfolder = root.appendingPathComponent(Self.subfolderName, isDirectory: true)
-    try Self.write(Self.rootAgentText, to: Self.agentFileName, in: root)
-    try Self.write(Self.subfolderAgentText, to: Self.agentFileName, in: subfolder)
+    try AgentFolderFixture.writeDocument(Self.rootAgentText, in: root)
+    try AgentFolderFixture.writeDocument(Self.subfolderAgentText, in: subfolder)
 
     let text = try await Self.instructionsText(
       in: subfolder, label: "AgentInstructionsFileTests-nested")
@@ -148,7 +133,7 @@ import Testing
   @Test func anAgentsMdHidesTheAgentMdBesideIt() async throws {
     let root = try Self.makeRepository(label: "AgentInstructionsFileTests-precedence")
     try AgentsFileFixture.write(Self.agentsText, in: root)
-    try Self.write(Self.hiddenAgentText, to: Self.agentFileName, in: root)
+    try AgentFolderFixture.writeDocument(Self.hiddenAgentText, in: root)
 
     let text = try await Self.instructionsText(
       in: root, label: "AgentInstructionsFileTests-precedence")

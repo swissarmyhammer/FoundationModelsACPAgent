@@ -68,6 +68,36 @@ comments:
     - evidence: swift build --build-tests — Build complete!, 0 warnings (only the dependency note "missing creator for mutated node ... mlx-swift_Cmlx.bundle"); swift test --skip-build — 3042 tests in 324 suites passed, 0 failed, 0 skipped. The 1 known issue is the intended withKnownIssue in HarnessSmokeTests.orderedSubsequenceAssertionChecksOrderWithGaps.
     - next: review
   timestamp: 2026-11-30T23:19:09.174841+00:00
+- actor: claude-code
+  id: 01m8qc5kdrzkbg4tnxpstthkn5
+  text: |-
+    ### review — findings
+    - evidence: review sha HEAD~1..HEAD (6ed5df2); 1 finding (1 confirmed, 0 refuted) — Tests/FoundationModelsACPAgentTests/ComposedSessionEndpointsTests.swift:137 reuse/reuse. The prior finding (line 61) is checked.
+    - next: implement the open finding (one shared test helper that writes AGENT.md into a folder, used by writeDefaultAgent, SessionAgentTests.writeDocument and the other writers), then review again.
+  timestamp: 2026-11-30T23:20:48.312345+00:00
+- actor: claude-code
+  id: 01m8qcerd5dgdqk1bd7qezrkcg
+  text: |-
+    Finding fix (reuse/reuse, ComposedSessionEndpointsTests.swift:137):
+    - The test support already had the one file writer `TestFileFixture.write` and the agent fixture `AgentFolderFixture`. The new shared helper `AgentFolderFixture.writeDocument(_:in:)` writes text as the `AGENT.md` of a folder through `TestFileFixture.write`. New `AgentFolderFixture.projectAgentFolder(id:in:)` gives `<project>/.agents/agents/<id>` (one internal `projectLayer(of:)` holds the layer path). `writeAgent`, `write(id:under:)` and `writeProjectAgent` of the fixture call them.
+    - Writers of `AGENT.md` that now call the shared helper: `ComposedSessionEndpointsTests.writeDefaultAgent`; `SessionAgentTests` (the private `writeDocument`, `writeProjectAgent` and `projectAgentsPath` are removed; `document(id:body:)` calls `AgentFolderFixture.document`); `SessionAgentToolsTests.writeSessionAgent` and the grant test (its `projectAgentsPath` is removed); `Integration/AgentInstructionsFileTests` (its private `write` and `agentFileName` are removed); `InstructionsAssemblerTests.Fixture.write` calls `TestFileFixture.write`.
+    - Search: no other writer of `AGENT.md` in Tests/ or IntegrationTests/ (outside .build).
+    - swift build --build-tests: "Build complete!". swift test --skip-build: 3042 tests in 324 suites passed, 1 known issue (the old withKnownIssue of HarnessSmokeTests). Finding flipped to [x]. Nothing committed.
+  timestamp: 2026-11-30T23:25:48.325049+00:00
+- actor: claude-code
+  id: 01m8qcev9pyq33j0hs23xnchxb
+  text: |-
+    ### implement — changed
+    - evidence: 6 files — Tests/FoundationModelsACPAgentTestSupport/AgentFolderFixture.swift, Tests/FoundationModelsACPAgentTests/ComposedSessionEndpointsTests.swift, Tests/FoundationModelsACPAgentTests/SessionAgentTests.swift, Tests/FoundationModelsACPAgentTests/SessionAgentToolsTests.swift, Tests/FoundationModelsACPAgentTests/Integration/AgentInstructionsFileTests.swift, Tests/FoundationModelsACPAgentTests/InstructionsAssemblerTests.swift. swift build --build-tests: Build complete!; swift test --skip-build: 3042 tests passed, 0 failed, 1 known issue (old, intended).
+    - next: /review
+  timestamp: 2026-11-30T23:25:51.286457+00:00
+- actor: claude-code
+  id: 01m8qcjxh57k7v2fahrm7a56m1
+  text: |-
+    ### test — green
+    - evidence: swift build --build-tests gave "Build complete!" with no warning from this package. swift test --skip-build ran 3042 tests in 324 suites, all passed, 0 failed, 0 skipped. One known issue comes from withKnownIssue in HarnessSmokeTests (a test of the harness on purpose).
+    - next: review or commit.
+  timestamp: 2026-11-30T23:28:04.645750+00:00
 position_column: doing
 position_ordinal: '80'
 title: Read profiles from MarketplaceLayer.profilesDirectory; move pins to Extras 9f6e536, Skills 1e4c5c7, Router 3d4d6b0, Multitool 65732d3
@@ -103,3 +133,12 @@ Send the commit hash to the TestudoApp coordinator. Testudo then moves all its p
 > - `Tests/FoundationModelsACPAgentTestSupport/Resources/ProfileMarketplace/MARKETPLACE.md` — no validator matches this file
 
 - [x] `Tests/FoundationModelsACPAgentTests/ComposedSessionEndpointsTests.swift:61` `reuse/reuse` — skillsReply repeats the session setup of topLevelEndpoints: it starts the agent, makes the working directory, loads the session context, composes the session, and finds the GraphQL endpoints. Two copies of this sequence diverge as soon as one changes. The near-match should have been generalized, for example by letting topLevelEndpoints take a selection closure or by returning the composition, so that both tests share one composition path. Extract the shared setup from topLevelEndpoints into one helper that returns the composed surface's endpoints, or add a parameter that picks the endpoint and the document. Then skillsReply calls that helper and only adds the query execution.
+
+## Review Findings (2026-11-30 17:19)
+
+> Scope: `review sha HEAD~1..HEAD` — reviewed the diffs only — lines this change added or modified. 1 file(s) reviewed, 2 not reviewed.
+
+> 2 file(s) not reviewed — excluded by an ignore rule:
+> - `.kanban/ (from .reviewignore)` — 2 file(s)
+
+- [x] `Tests/FoundationModelsACPAgentTests/ComposedSessionEndpointsTests.swift:137` `reuse/reuse` — The new `writeDefaultAgent` reimplements the existing test helper that writes an `AGENT.md` into a folder: create the directory with intermediate directories, then write the text atomically as UTF-8 to `AGENT.md`. The same logic already lives in the test suite, so there are now two copies that can drift apart. Move the shared folder-and-file write into one internal test helper (for example, a `TestFolders` or `AgentFixtureFiles` enum in the test target) and call it from `writeDefaultAgent`, `SessionAgentTests.writeDocument`, and the other writers. Until then, call `SessionAgentTests`' helper if its visibility is widened from `private`.
