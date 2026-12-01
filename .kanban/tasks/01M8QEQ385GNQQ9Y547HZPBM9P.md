@@ -35,8 +35,15 @@ comments:
     - evidence: swift build --build-tests — "Build complete!", 0 warnings (only the dependency note "missing creator for mutated node ... mlx-swift_Cmlx.bundle"); swift test --skip-build — 3043 tests in 324 suites passed, 0 failed, 0 skipped. The 1 known issue is the on-purpose withKnownIssue in HarnessSmokeTests.orderedSubsequenceAssertionChecksOrderWithGaps, which proves the helper fails on a wrong order.
     - next: review
   timestamp: 2026-12-01T00:13:59.135871+00:00
-position_column: doing
-position_ordinal: '80'
+- actor: claude-code
+  id: 01m8qf98w374fb3mxhpgmn1dkm
+  text: |-
+    ### review — clean
+    - evidence: review sha HEAD~1..HEAD (1546b13): 0 findings, 0 confirmed, 0 refuted; 7 attempted, 0 failed; 3 files reviewed, 2 .kanban files not reviewed (.reviewignore).
+    - next: task moved to done. Push, then send the commit hash to the TestudoApp coordinator.
+  timestamp: 2026-12-01T00:15:14.307478+00:00
+position_column: done
+position_ordinal: ffffffce80
 title: Profile marketplaces call MarketplaceStore.start() at launch; Extras pin 8d8eb1d (D226 follow-up)
 ---
 Request from the TestudoApp coordinator (session testudoapp-4f). The Testudo real-profile check fails: "No row of Model > Profile has the checkmark".
