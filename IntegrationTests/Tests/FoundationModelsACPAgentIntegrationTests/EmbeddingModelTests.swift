@@ -86,10 +86,10 @@ struct EmbeddingModelTests {
 
   // MARK: - The tests
 
-  /// The embedding model of the default profile is the Core ML model, and
-  /// it embeds.
+  /// The embedding model a profile gets when it names none is the Core ML
+  /// model, and it embeds.
   @Test func theShippedDefaultCoreMLModelLoadsAndEmbeds() async throws {
-    #expect(ModelProfiles.named(ModelProfiles.defaultName)?.embedding.map(\.stringValue) == [Self.aneModel])
+    #expect(ProfileDefinition.defaultEmbeddingCandidates.map(\.stringValue) == [Self.aneModel])
 
     let vectors = try await Self.embed(with: Self.aneModel)
 
