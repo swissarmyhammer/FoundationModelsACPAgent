@@ -1,9 +1,10 @@
 # The profile of the Qwen 3.8 Flash cluster bench: Qwen3.8-Flash-Next 4-bit with the MTP head in its own checkpoint.
 # The drafter names the same repo: Extras treats a drafter equal to the target's checkpoint as in-checkpoint; with no drafter key, MTP is off.
-description: Qwen3.8-Flash-Next 4-bit with its built-in MTP head, for the 2-Mac cluster.
+description: Qwen3.8-Flash-Next 4-bit with its built-in MTP head and an 8-bit KV cache, for the 2-Mac cluster.
 standard:
   - repo: mlx-community/Qwen3.8-Flash-Next-4bit-mtp
     drafter: mlx-community/Qwen3.8-Flash-Next-4bit-mtp
 flash:
   - repo: mlx-community/Qwen3.8-Flash-Next-4bit-mtp
     drafter: mlx-community/Qwen3.8-Flash-Next-4bit-mtp
+kvBits: 8
