@@ -20,7 +20,8 @@ public indirect enum StatusLineSettingsSchema: Equatable, Sendable {
 }
 
 /// The top-level `statusline` section: the status line of the chat header
-/// of AgentViewKit (ACPA-22, D194).
+/// of AgentViewKit (ACPA-22, D194). The top-level `statusbar` section, the
+/// bottom bar of the composer (D228), has the same schema and rules.
 ///
 /// The agent does not use the value. It keeps the raw value and gives it to
 /// the clients through the `settings` endpoint (D193). AgentViewKit
@@ -53,8 +54,14 @@ public struct StatusLineConfiguration: Codable, Equatable, Sendable {
   /// The preset of the builtin configuration.
   public static let defaultPreset = "default"
 
-  /// The builtin presets of AgentViewKit.
+  /// The builtin presets of the status line of AgentViewKit (`StatusLines`).
   static let presets = ["default", "minimal", "full"]
+
+  /// The builtin presets of the status bar of AgentViewKit (`StatusBars`).
+  static let barPresets = ["default", "minimal"]
+
+  /// The YAML spelling of the section when the decoder has no coding path.
+  static let defaultSection = "statusline"
 
   /// The module names, in the order of the status line.
   static let moduleNames = [
@@ -154,7 +161,8 @@ public struct StatusLineConfiguration: Codable, Equatable, Sendable {
     "The `statusline` section sets the status line of the chat header: `preset` is "
     + presets.joined(separator: ", ")
     + "; `format` is the format string; and a module key changes one module of the preset: "
-    + moduleNames.joined(separator: ", ") + "."
+    + moduleNames.joined(separator: ", ") + ". The `statusbar` section sets the bottom bar of the "
+    + "composer with the same keys: `preset` is " + barPresets.joined(separator: ", ") + "."
 
   /// The raw value of the section.
   public var value: JSONValue
@@ -167,13 +175,16 @@ public struct StatusLineConfiguration: Codable, Equatable, Sendable {
   }
 
   /// Decodes the raw value, and checks it against ``settingsSchema``. A top
-  /// key whose value is `null` is not kept.
+  /// key whose value is `null` is not kept. The key path of a problem starts
+  /// with the key of the section in the coding path, `statusline` or
+  /// `statusbar`.
   ///
   /// - Parameter decoder: The decoder of the section.
   /// - Throws: `DecodingError.dataCorrupted` for the first problem.
   public init(from decoder: any Decoder) throws {
     let value = try JSONValue(from: decoder)
-    if let problem = Self.problem(in: value) {
+    let section = decoder.codingPath.last?.stringValue ?? Self.defaultSection
+    if let problem = Self.problem(in: value, section: section) {
       throw DecodingError.dataCorrupted(
         DecodingError.Context(codingPath: decoder.codingPath, debugDescription: problem))
     }
@@ -194,17 +205,20 @@ public struct StatusLineConfiguration: Codable, Equatable, Sendable {
 
   /// The first problem of a value, or `nil` when it passes.
   ///
-  /// - Parameter value: The raw value.
+  /// - Parameters:
+  ///   - value: The raw value.
+  ///   - section: The YAML spelling of the section, the first step of the
+  ///     key path of a problem.
   /// - Returns: The problem text, which names the key path.
-  static func problem(in value: JSONValue) -> String? {
+  static func problem(in value: JSONValue, section: String) -> String? {
     for key in [presetKey, formatKey] {
       if case .object(let fields) = value, let field = fields[key], field != .null {
         guard case .string = field else {
-          return "statusline.\(key) must be a string"
+          return "\(section).\(key) must be a string"
         }
       }
     }
-    return problem(in: value, schema: settingsSchema, path: ["statusline"])
+    return problem(in: value, schema: settingsSchema, path: [section])
   }
 
   /// The first problem of a value against one shape.

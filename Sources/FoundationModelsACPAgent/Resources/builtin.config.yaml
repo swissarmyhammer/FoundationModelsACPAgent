@@ -55,6 +55,15 @@ fonts: {}
 statusline:
   preset: default
 
+# The status bar, the bottom bar of the composer of a host. The agent does
+# not read it. It has the keys of statusline. preset selects a builtin bar:
+# default or minimal, for example:
+#
+#   statusbar:
+#     preset: minimal
+statusbar:
+  preset: default
+
 # The settings of the sessions.
 sessions:
   # When true, the agent writes a one-sentence recap of each session with

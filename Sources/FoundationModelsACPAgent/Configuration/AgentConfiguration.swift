@@ -61,6 +61,10 @@ public struct AgentConfiguration: Codable, Equatable, Sendable {
   /// The agent does not read it.
   public var statusline = StatusLineConfiguration()
 
+  /// The status bar, the bottom bar of the composer of a host (D228): the
+  /// schema of ``statusline``. The agent does not read it.
+  public var statusbar = StatusLineConfiguration()
+
   /// The settings of the sessions (``SessionsConfiguration``): the session
   /// recap of D206.
   public var sessions = SessionsConfiguration()
@@ -79,7 +83,8 @@ public struct AgentConfiguration: Codable, Equatable, Sendable {
 
   /// The YAML spelling of each top-level section.
   public enum CodingKeys: String, CodingKey, CaseIterable {
-    case profile, tools, compaction, repetition, theme, keymap, fonts, statusline, sessions
+    case profile, tools, compaction, repetition, theme, keymap, fonts, statusline, statusbar
+    case sessions
     case spotlight, cluster, profiles
   }
 
@@ -112,6 +117,9 @@ public struct AgentConfiguration: Codable, Equatable, Sendable {
     statusline =
       try container.decodeIfPresent(StatusLineConfiguration.self, forKey: .statusline)
       ?? statusline
+    statusbar =
+      try container.decodeIfPresent(StatusLineConfiguration.self, forKey: .statusbar)
+      ?? statusbar
     sessions =
       try container.decodeIfPresent(SessionsConfiguration.self, forKey: .sessions) ?? sessions
     spotlight =
@@ -161,6 +169,7 @@ extension AgentConfiguration {
     CodingKeys.keymap.stringValue: .scalar,
     CodingKeys.fonts.stringValue: .checked(FontsConfiguration.knownKeys),
     CodingKeys.statusline.stringValue: .checked(StatusLineConfiguration.topKeys),
+    CodingKeys.statusbar.stringValue: .checked(StatusLineConfiguration.topKeys),
     CodingKeys.sessions.stringValue: .checked(SessionsConfiguration.knownKeys),
     CodingKeys.spotlight.stringValue: .checked(SpotlightConfiguration.knownKeys),
     CodingKeys.cluster.stringValue: .checked(ClusterConfiguration.knownKeys),
