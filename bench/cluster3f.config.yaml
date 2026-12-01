@@ -1,5 +1,5 @@
 # The agent configuration of the cluster3f run: one task (django__django-13447), --timeout 9000, on the 2-Mac cluster (m5u1 head + m5u2), policy always, fast synch on. Verifies the MLX rebase onto upstream main.
-# Model: user-layer profile q38flash (bench/q38flash.profile.yaml), built-in MTP. Build: bench/bin/cluster-mlx582a060 (ACPAgent 7f5caf1d, Router 761fcead, Extras 8d8eb1dc, Cluster 58591ec worker, mlx-swift-lm stable 5a532f47, mlx-swift stable 7750cdb, MLX fork stable 582a060).
+# Model: user-layer profile q38flash (bench/q38flash.profile.yaml), built-in MTP. Build: bench/bin/cluster-mlxswift-d2e005b (Router 761fcead, Extras 8d8eb1dc, Cluster 9eceb50 worker, mlx-swift-lm stable 5a532f47, mlx-swift stable d2e005b with regenerated JIT sources, MLX fork stable 582a060).
 profile: q38flash
 tools:
   files:
