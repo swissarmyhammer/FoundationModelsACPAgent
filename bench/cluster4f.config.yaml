@@ -1,0 +1,28 @@
+# The agent configuration of the cluster4f run: one task (django__django-13447), --timeout 9000, on the 2-Mac cluster (m5u1 head + m5u2), policy always, fast synch on. Verifies the qwen4_exp speed chain with MTP and an 8-bit KV cache.
+# Model: user-layer profile q38flash (bench/q38flash.profile.yaml), built-in MTP, kvBits 8. Build: bench/bin/cluster-ec0ab75a (Router cd165b60, Extras 8d8eb1dc, Cluster 8e4e8f6 worker protocol v6, mlx-swift-lm stable ec0ab75a, mlx-swift stable e446eceb, MLX fork stable 582a060).
+profile: q38flash
+tools:
+  files:
+    readOnly: false
+    allowSymlinks: false
+    recordsChanges: false
+  shell:
+    storeDirectory: null
+  skills:
+    marketplaces:
+      - url: https://github.com/swissarmyhammer/skills.git
+        ref: main
+  agents:
+    enabled: true
+  codeContext:
+    autoInstall: true
+    semanticSearch: false
+  web:
+    enabled: true
+  git:
+    enabled: true
+  environment:
+    enabled: true
+  kanban:
+    enabled: true
+  mcp: []
