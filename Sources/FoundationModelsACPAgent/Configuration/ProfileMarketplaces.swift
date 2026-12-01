@@ -4,7 +4,7 @@ import FoundationModelsRouter
 import FoundationModelsSkills
 
 /// One step of the first clone of the marketplaces that give the default
-/// profiles (``ProfileMarketplaces/cloneMissing(cwd:reporting:)``).
+/// profiles (``ProfileMarketplaces/startAtLaunch(cwd:reporting:)``).
 public enum ProfileMarketplaceProgress: Sendable, Hashable {
   /// The first clone starts. The value is the display id of each
   /// marketplace that has no snapshot on this machine yet.
@@ -27,8 +27,9 @@ public enum ProfileMarketplaceProgress: Sendable, Hashable {
 /// read-only.
 ///
 /// A read reads the cache on the disk and makes no network request. Before
-/// the first clone there is no profile in the layer: the host calls
-/// ``cloneMissing(cwd:reporting:)`` before its first model choice.
+/// the first clone there is no profile in the layer, and a snapshot that an
+/// older writer of Extras wrote has no `profiles` folder: the host calls
+/// ``startAtLaunch(cwd:reporting:)`` before its first model choice.
 public struct ProfileMarketplaces: Sendable {
   /// The settings folders of the host: they give the stack of the list,
   /// the cache folder and the environment of the store.
@@ -83,24 +84,61 @@ public struct ProfileMarketplaces: Sendable {
     return makeStore(of: sources).marketplaceLayers().reversed().map(\.profilesDirectory)
   }
 
-  /// Clones each git marketplace of the list of a working directory that
-  /// has no snapshot on this machine yet, and waits for the end.
+  /// Starts the marketplace store of the list of a working directory one
+  /// time at launch, and waits for the end.
   ///
-  /// The first launch has no clone, thus no profile: the first model
-  /// choice calls this first. A marketplace that has a snapshot needs no
-  /// wait, thus a later launch makes no network request here; the skills
-  /// of each session keep the snapshot up to date. A clone that fails
-  /// keeps no snapshot, and the choice then has no default profile.
+  /// The call has three parts:
+  /// 1. It clones each git marketplace that has no snapshot on this
+  ///    machine yet. The first launch has no clone, thus no profile, and
+  ///    `progress` gets each step of this clone. A clone that fails keeps no
+  ///    snapshot, and the choice then has no default profile.
+  /// 2. `MarketplaceStore.start()` writes again each snapshot that an older
+  ///    writer of Extras wrote, from the cached repository, with no network.
+  ///    Such a snapshot has no `profiles` folder until then.
+  /// 3. `MarketplaceStore.start()` runs its update pass: it fetches each
+  ///    marketplace whose remote head differs from its snapshot. With no
+  ///    network the pass fails, and the store keeps the last good snapshot.
+  ///
+  /// Then the call stops the store. The skills of each session keep the
+  /// snapshots up to date after the launch.
+  ///
+  /// The skills of each session write the same cache folders. Each write of
+  /// a marketplace folder holds the writer lock of Extras on that folder,
+  /// also across processes, thus two stores never write one folder at the
+  /// same time. A store that finds the lock held does not wait: that pass
+  /// fails, and the folder keeps its last good snapshot. The first model
+  /// choice runs before the first session of the host, thus in this
+  /// process no session store writes at the same time.
   ///
   /// - Parameters:
   ///   - cwd: The working directory of the list, or `nil` for the list of
   ///     the user level.
-  ///   - progress: Gets each step of the clone. A log record tells of each
-  ///     step too.
-  public func cloneMissing(
+  ///   - progress: Gets each step of the first clone. A log record tells of
+  ///     each step too.
+  public func startAtLaunch(
     cwd: URL?, reporting progress: @Sendable (ProfileMarketplaceProgress) -> Void = { _ in }
   ) async {
     let sources = sources(cwd: cwd)
+    guard !sources.isEmpty else {
+      return
+    }
+    let store = makeStore(of: sources)
+    await cloneMissing(of: sources, with: store, reporting: progress)
+    await store.start()
+    await store.stop()
+  }
+
+  /// Clones each git marketplace of a list that has no snapshot on this
+  /// machine yet, and waits for the end.
+  ///
+  /// - Parameters:
+  ///   - sources: The list.
+  ///   - store: The store of the list.
+  ///   - progress: Gets each step of the clone.
+  private func cloneMissing(
+    of sources: [MarketplaceSource], with store: MarketplaceStore,
+    reporting progress: @Sendable (ProfileMarketplaceProgress) -> Void
+  ) async {
     let missing = MarketplaceStore.listings(
       of: sources, cacheDirectory: settingsFolders.home.skillsMarketplaceCacheDirectory
     ).filter { $0.key != nil && !$0.isLocalFolder && $0.currentSha == nil }
@@ -108,13 +146,15 @@ public struct ProfileMarketplaces: Sendable {
       return
     }
     Self.report(.cloning(ids: missing.map(\.id)), to: progress)
-    for event in await makeStore(of: sources).update() {
-      Self.report(.finished(event), to: progress)
+    for marketplace in missing {
+      for event in await store.update(marketplace.id) {
+        Self.report(.finished(event), to: progress)
+      }
     }
   }
 
-  /// The first model choice of a host: the first clone of the missing
-  /// marketplaces (``cloneMissing(cwd:reporting:)``), then
+  /// The first model choice of a host: the start of the marketplaces at
+  /// launch (``startAtLaunch(cwd:reporting:)``), then
   /// ``fallbackName(cwd:using:)``.
   ///
   /// - Parameters:
@@ -128,12 +168,13 @@ public struct ProfileMarketplaces: Sendable {
     cwd: URL?, using source: (any ProfileFitEstimating)?,
     reporting progress: @Sendable (ProfileMarketplaceProgress) -> Void = { _ in }
   ) async -> String {
-    await cloneMissing(cwd: cwd, reporting: progress)
+    await startAtLaunch(cwd: cwd, reporting: progress)
     return await fallbackName(cwd: cwd, using: source)
   }
 
   /// The choice of ``DefaultProfiles/fallbackName(using:from:)`` over the
-  /// profiles of the layers (``ProfileLayers/list(cwd:)``), with no clone.
+  /// profiles of the layers (``ProfileLayers/list(cwd:)``), with no start of
+  /// the marketplaces.
   /// Each default name is the file of the first layer that has it, thus
   /// the fit reads the profile that the load then reads: the marketplace
   /// file, unless a file of the user or of the project has the same name.

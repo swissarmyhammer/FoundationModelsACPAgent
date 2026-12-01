@@ -608,8 +608,8 @@ public actor RoutedACPAgent: Agent {
   ///     layer sets `profile`, or where the name is unknown
   ///     (``SettingsStore/fallbackProfileName``), or `nil` (the default)
   ///     for the choice of ``ProfileMarketplaces/firstModelChoice(cwd:using:reporting:)``
-  ///     with `router` as the fit source: the first clone of the
-  ///     marketplace of the default profiles, then the fit. A host that
+  ///     with `router` as the fit source: the start of the marketplace of
+  ///     the default profiles at launch, then the fit. A host that
   ///     loaded its start-up configuration with a choice gives that choice
   ///     here, so the agent makes no second choice.
   ///   - marketplaceProgress: Gets each step of the first clone of the

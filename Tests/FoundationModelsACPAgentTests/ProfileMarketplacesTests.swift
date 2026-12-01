@@ -46,13 +46,26 @@ import Testing
       environment: [:])
   }
 
+  /// The format file that Extras writes in each snapshot. Extras keeps
+  /// the name internal. A snapshot with no format file is in the old
+  /// format.
+  static let snapshotFormatFileName = ".snapshot-format"
+
+  /// A local git marketplace and the configuration that names it.
+  struct GitMarketplace {
+    /// The folder of the repository.
+    let repository: URL
+
+    /// The `config.yaml` text whose one marketplace is the repository.
+    let configYAML: String
+  }
+
   /// Makes a local git marketplace on ``branch`` that holds one profile
   /// file, `profiles/small.yaml`.
   ///
-  /// - Returns: The `config.yaml` text whose one marketplace is the
-  ///   repository.
+  /// - Returns: The repository and its configuration.
   /// - Throws: The folder creation, the write, or a git command error.
-  static func makeGitMarketplaceConfig() throws -> String {
+  static func makeGitMarketplace() throws -> GitMarketplace {
     let repository = makeResolvedDirectory(label: "ProfileMarketplacesTests-repo")
       .appendingPathComponent("skills.git", isDirectory: true)
     try FileManager.default.createDirectory(at: repository, withIntermediateDirectories: true)
@@ -60,22 +73,48 @@ import Testing
     try GitVerbSupport.commitFile(
       named: "\(ProfileFile.folderName)/\(gitProfileFileName)", text: "requires: \"0.1.0\"\n",
       message: "add a profile", in: repository)
-    return """
-      tools:
-        skills:
-          marketplaces:
-            - url: \(fileScheme)\(repository.path)
-              ref: \(branch)
-      """
+    return GitMarketplace(
+      repository: repository,
+      configYAML: """
+        tools:
+          skills:
+            marketplaces:
+              - url: \(fileScheme)\(repository.path)
+                ref: \(branch)
+        """)
   }
 
-  /// Runs the first clone of the user level and gives each step.
+  /// Makes a local git marketplace on ``branch`` that holds one profile
+  /// file, `profiles/small.yaml`.
+  ///
+  /// - Returns: The `config.yaml` text whose one marketplace is the
+  ///   repository.
+  /// - Throws: The folder creation, the write, or a git command error.
+  static func makeGitMarketplaceConfig() throws -> String {
+    try makeGitMarketplace().configYAML
+  }
+
+  /// Makes the snapshot of a `profiles` folder look as an older writer of
+  /// Extras wrote it: no format file and no `profiles` folder.
+  ///
+  /// - Parameter profilesFolder: The `profiles` folder of the layer: a
+  ///   path through the `current` link of the marketplace.
+  /// - Throws: The error of a delete.
+  static func makeOldFormat(profilesFolder: URL) throws {
+    let snapshot = profilesFolder.deletingLastPathComponent().resolvingSymlinksInPath()
+    for name in [snapshotFormatFileName, ProfileFile.folderName] {
+      try FileManager.default.removeItem(at: snapshot.appendingPathComponent(name))
+    }
+  }
+
+  /// Runs the start at launch of the user level and gives each step of
+  /// its first clone.
   ///
   /// - Parameter marketplaces: The layer.
   /// - Returns: The steps, in order.
   static func cloneSteps(of marketplaces: ProfileMarketplaces) async -> [ProfileMarketplaceProgress] {
     let steps = Mutex<[ProfileMarketplaceProgress]>([])
-    await marketplaces.cloneMissing(cwd: nil) { step in
+    await marketplaces.startAtLaunch(cwd: nil) { step in
       steps.withLock { $0.append(step) }
     }
     return steps.withLock { $0 }
@@ -207,6 +246,26 @@ import Testing
     _ = await Self.cloneSteps(of: marketplaces)
 
     #expect(await Self.cloneSteps(of: marketplaces).isEmpty)
+  }
+
+  /// An install whose snapshot an older writer of Extras wrote has no
+  /// `profiles` folder. The launch (the first model choice) writes the
+  /// snapshot again from the cached repository, with no network: the
+  /// remote is gone, and the profiles are there after the launch.
+  @Test func anOldFormatSnapshotGivesItsProfilesAfterTheLaunchWithNoNetwork() async throws {
+    let marketplace = try Self.makeGitMarketplace()
+    let folders = try Self.makeSettingsFolders(configYAML: marketplace.configYAML)
+    let marketplaces = ProfileMarketplaces(settingsFolders: folders)
+    _ = await Self.cloneSteps(of: marketplaces)
+    let profilesFolder = try #require(marketplaces.folders(of: marketplaces.sources(cwd: nil)).first)
+    try Self.makeOldFormat(profilesFolder: profilesFolder)
+    try FileManager.default.removeItem(at: marketplace.repository)
+
+    _ = await marketplaces.firstModelChoice(cwd: nil, using: ProfileFitStub.allFit)
+
+    #expect(
+      FileManager.default.fileExists(
+        atPath: profilesFolder.appendingPathComponent(Self.gitProfileFileName).path))
   }
 
   /// The first model choice of a host with no default profile in its
