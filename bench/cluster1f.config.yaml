@@ -1,0 +1,28 @@
+# The agent configuration of the cluster1f run: one task (django__django-13447), --timeout 9000, on the 2-Mac cluster (m5u1 head + m5u2), policy always, fast synch on.
+# Model: user-layer profile q38flash (bench/q38flash.profile.yaml), built-in MTP. Build: bench/bin/cluster-4b309c3 (ACPAgent bfdc12fd, Router 2f732caa, Extras 8d8eb1dc, Cluster 4b309c3 worker, mlx-swift-lm stable 1f39944c, mlx-swift e0150ab7).
+profile: q38flash
+tools:
+  files:
+    readOnly: false
+    allowSymlinks: false
+    recordsChanges: false
+  shell:
+    storeDirectory: null
+  skills:
+    marketplaces:
+      - url: https://github.com/swissarmyhammer/skills.git
+        ref: main
+  agents:
+    enabled: true
+  codeContext:
+    autoInstall: true
+    semanticSearch: false
+  web:
+    enabled: true
+  git:
+    enabled: true
+  environment:
+    enabled: true
+  kanban:
+    enabled: true
+  mcp: []
