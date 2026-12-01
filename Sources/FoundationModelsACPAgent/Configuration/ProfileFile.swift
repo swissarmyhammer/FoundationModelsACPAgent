@@ -27,6 +27,11 @@ public enum ProfileFileError: Error, Equatable, Sendable, CustomStringConvertibl
   /// list of models. `message` is the message of the decoder.
   case invalidValue(path: String, message: String)
 
+  /// The file has no `standard` key. A profile must name its standard
+  /// models: the agent has no compiled profile and Router has no default
+  /// standard model (D226).
+  case noStandardModel(path: String)
+
   /// A human-readable reason that names the file.
   public var description: String {
     switch self {
@@ -43,6 +48,9 @@ public enum ProfileFileError: Error, Equatable, Sendable, CustomStringConvertibl
       "the profile file \(path) has the name \"\(name)\", and the name of a profile is the name of its file"
     case .invalidValue(let path, let message):
       "the profile file \(path) has a value that is not valid: \(message)"
+    case .noStandardModel(let path):
+      "the profile file \(path) names no standard model: add a \"\(ProfileFile.standardKey)\" list of "
+        + "models to it, because the agent has no default standard model"
     }
   }
 }
@@ -61,10 +69,13 @@ struct ProfileFileContents: Sendable {
 /// One profile file, `<name>.yaml` in a `profiles` folder: Router's
 /// `ProfileDefinition` in YAML, with the name of the file as its name.
 ///
-/// Each key is optional. A key that the file leaves out takes the default of
-/// Router's `ProfileDefinition`, and never a key of an other profile, of the
-/// selected profile or of an other layer. A key that a profile does not have,
-/// and a value that does not decode, are errors that name the file.
+/// The `standard` key is required: the agent has no compiled profile and
+/// Router has no default standard model (D226). Each other key is optional.
+/// A key that the file leaves out takes the default of Router's
+/// `ProfileDefinition`, and never a key of an other profile, of the selected
+/// profile or of an other layer. A file with no `standard` key, a key that a
+/// profile does not have, and a value that does not decode, are errors that
+/// name the file.
 ///
 /// The `requires` key is not a key of Router's profile: it is the lowest
 /// version of the agent that can load the profile (D226), a version string
@@ -86,12 +97,15 @@ enum ProfileFile {
   /// The key of the name, which only the name of the file can have.
   static let nameKey = "name"
 
+  /// The key of the standard models, which each file must have.
+  static let standardKey = "standard"
+
   /// The keys of a profile file: the keys of Router's `ProfileDefinition`.
   /// `kvBits` is a key of the file before Router decodes it. `cluster: off`
   /// keeps the models of the profile on this Mac, whatever the `cluster:`
   /// section of `config.yaml` says.
   static let knownKeys: Set<String> = [
-    nameKey, "description", "standard", "flash", "embedding", "decision", "context",
+    nameKey, "description", standardKey, "flash", "embedding", "decision", "context",
     "decisionContext", "kvBits", clusterKey, requiresKey,
   ]
 
@@ -137,7 +151,8 @@ enum ProfileFile {
 
   /// Decodes the tree of a profile file as Router's `ProfileDefinition`,
   /// with the name of the file as its name. Router gives the default of
-  /// each key that the file leaves out.
+  /// each key that the file leaves out, except `standard`, which has no
+  /// default.
   ///
   /// - Parameters:
   ///   - tree: The tree of the file. `.null` is an empty file.
@@ -154,6 +169,11 @@ enum ProfileFile {
     // YAML reads a bare `off` as the Boolean false; the file means the word.
     if keys[clusterKey] == .bool(false) {
       keys[clusterKey] = .string(ProfileClusterSetting.off.rawValue)
+    }
+    // Router has no default standard model. The decode error of YAMLValue
+    // is text, so the check reads the key before the decode.
+    if keys[standardKey] == nil || keys[standardKey] == .null {
+      throw .noStandardModel(path: path)
     }
     do {
       return ProfileFileContents(

@@ -66,7 +66,7 @@ import Testing
     let cwd = makeResolvedDirectory(label: "\(Self.label)-load")
     try AgentFolderFixture.writeProjectAgent(id: Self.projectAgentID, in: cwd)
     let context = try await CatalogRegistryFixture.makeContext(
-      workingDirectory: cwd, configuration: AgentConfiguration(), agentConflictVersions: source)
+      workingDirectory: cwd, configuration: StubProfileConfiguration.configuration, agentConflictVersions: source)
 
     let registry = try await AgentsComposition.loadedAgentRegistry(
       context: context, marketplaces: nil)

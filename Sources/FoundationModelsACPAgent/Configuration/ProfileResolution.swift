@@ -33,8 +33,8 @@ extension ProfileConfiguration {
   ///
   /// Every failure — Router's internal `ResolutionFailure` and each
   /// download or load error alike — is caught as `any Error` and
-  /// reported as one readable ``ProfileResolutionError``. A profile that
-  /// no layer has (``isUnavailable``) does not resolve: the agent has no
+  /// reported as one readable ``ProfileResolutionError``. A profile with
+  /// no definition (``isUnavailable``) does not resolve: the agent has no
   /// compiled profile to use in its place (D226).
   ///
   /// - Parameters:
@@ -49,11 +49,10 @@ extension ProfileConfiguration {
     router: Router,
     reporting: ResolutionProgress
   ) async throws(ProfileResolutionError) -> LanguageModelProfile {
-    guard !isUnavailable else {
+    guard let definition else {
       throw ProfileResolutionError(
         profileName: name, underlyingMessage: ProfileResolutionError.unavailableMessage)
     }
-    let definition = definition
     do {
       return try await router.resolve(profile: definition, reporting: reporting)
     } catch {

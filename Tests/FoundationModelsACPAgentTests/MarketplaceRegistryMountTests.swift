@@ -214,7 +214,7 @@ import Testing
     let environment = SkillsMarketplaceTests.environment(cache: cache)
     let storage = InMemoryMarketplaceSourceStorage()
     let registry = MarketplaceRegistry(storage: storage)
-    var configuration = AgentConfiguration()
+    var configuration = StubProfileConfiguration.configuration
     configuration.tools.codeContext = .disabled
     configuration.tools.skills = SkillsToolOptions(marketplaces: [])
     let context = CatalogContext(

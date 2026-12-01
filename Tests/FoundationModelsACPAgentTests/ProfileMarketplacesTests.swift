@@ -71,7 +71,7 @@ import Testing
     try FileManager.default.createDirectory(at: repository, withIntermediateDirectories: true)
     try GitVerbSupport.makeRepository(in: repository, branch: branch)
     try GitVerbSupport.commitFile(
-      named: "\(ProfileFile.folderName)/\(gitProfileFileName)", text: "requires: \"0.1.0\"\n",
+      named: "\(ProfileFile.folderName)/\(gitProfileFileName)", text: "standard:\n  - mlx-community/Qwen3-4B-4bit\nrequires: \"0.1.0\"\n",
       message: "add a profile", in: repository)
     return GitMarketplace(
       repository: repository,

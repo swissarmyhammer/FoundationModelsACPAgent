@@ -272,7 +272,7 @@ import Testing
   /// - Throws: What the context or the load throws.
   private static func makeCatalog(workingDirectory cwd: URL) async throws -> AgentCatalog {
     let context = try await CatalogRegistryFixture.makeContext(
-      workingDirectory: cwd, configuration: AgentConfiguration())
+      workingDirectory: cwd, configuration: StubProfileConfiguration.configuration)
     return try await AgentRegistryFixture.loadedCatalog(
       of: AgentsComposition.makeAgentRegistry(context: context, marketplaces: nil))
   }

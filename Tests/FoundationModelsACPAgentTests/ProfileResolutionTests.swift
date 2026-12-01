@@ -70,9 +70,12 @@ struct FailingModelLoader: ModelLoader {
 
   // MARK: - The mapping
 
-  /// The definition has the name of the selected profile.
-  @Test func theDefinitionHasTheNameOfTheProfile() {
-    #expect(ProfileConfiguration().definition.name == DefaultProfiles.defaultName)
+  /// The definition of a loaded profile has the name of the selected
+  /// profile.
+  @Test func theDefinitionHasTheNameOfTheProfile() throws {
+    let loaded = try ConfigurationLoaderTests.Fixture().loadProjectConfig("profile: small\n")
+
+    #expect(loaded.configuration.profile.definition?.name == "small")
   }
 
   /// The definition is the profile that `profile` names: each slot, the
@@ -81,7 +84,7 @@ struct FailingModelLoader: ModelLoader {
     let fixture = ConfigurationLoaderTests.Fixture()
     let loaded = try fixture.loadProjectConfig("profile: small\n")
 
-    let definition = loaded.configuration.profile.definition
+    let definition = try #require(loaded.configuration.profile.definition)
 
     let small = try ProfileMarketplaceFixture.profile(named: "small")
     #expect(definition.description == small.description)
@@ -94,15 +97,38 @@ struct FailingModelLoader: ModelLoader {
 
   /// A default profile has no context key, because the context size comes
   /// from the model. So the definition has `nil`, and the ladder applies.
-  @Test func contextStaysNilSoTheLadderApplies() {
-    #expect(ProfileConfiguration().definition.context == nil)
+  @Test func contextStaysNilSoTheLadderApplies() throws {
+    let loaded = try ConfigurationLoaderTests.Fixture().loadProjectConfig("profile: small\n")
+
+    #expect(try #require(loaded.configuration.profile.definition).context == nil)
   }
 
-  /// The definition of a profile that the loader did not read is the
-  /// defaults of Router's `ProfileDefinition` under its name: the agent
-  /// has no compiled profile (D226).
-  @Test func anUnreadProfileHasTheDefaultsOfRouter() {
-    #expect(ProfileConfiguration().definition.standard == ProfileDefinition.defaultStandardCandidates)
+  /// A profile that the loader did not read has no definition: the agent
+  /// has no compiled profile and Router has no default standard model
+  /// (D226).
+  @Test func anUnreadProfileHasNoDefinition() {
+    #expect(ProfileConfiguration(name: "custom").definition == nil)
+  }
+
+  /// A profile that the loader did not read is not available.
+  @Test func anUnreadProfileIsUnavailable() {
+    #expect(ProfileConfiguration(name: "custom").isUnavailable)
+  }
+
+  /// A profile that the loader did not read does not resolve: the error
+  /// is the error of a profile that no layer has, and never a default
+  /// model.
+  @Test func anUnreadProfileDoesNotResolve() async {
+    let router = EchoModel.makeRouter(cacheDirectory: Self.makeCacheDirectory(role: "unread"))
+    let progress = await ResolutionProgress()
+
+    do {
+      _ = try await ProfileConfiguration(name: "custom").resolveResident(
+        router: router, reporting: progress)
+      Issue.record("expected a ProfileResolutionError")
+    } catch {
+      #expect(error.description.hasPrefix("profile \"custom\" did not resolve: no layer has a file"))
+    }
   }
 
   /// A profile that no layer has does not resolve, and the error names the

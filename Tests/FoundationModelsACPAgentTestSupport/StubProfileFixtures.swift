@@ -44,9 +44,9 @@ import Tracing
 ///     is its `skills` folder, and no stack reads the real home directory.
 ///   - loader: The loader the router loads through.
 ///   - configuration: The agent configuration whose `profile` section the
-///     agent resolves at construction. The in-code default by default, whose
-///     `standard` and `flash` slots name one model, so Router loads one
-///     container for both. A suite that must tell the two slots apart gives
+///     agent resolves at construction. ``StubProfileConfiguration/configuration``
+///     by default, whose `standard` and `flash` slots name one model, so
+///     Router loads one container for both. A suite that must tell the two slots apart gives
 ///     a configuration whose `flash` slot names a model of its own.
 ///   - tracer: The tracer of each Router session, or `nil` (the default) to
 ///     read `InstrumentationSystem.tracer` at call time. A suite that
@@ -94,7 +94,7 @@ public func makeStubAgent(
   recordingsDirectory: URL? = nil,
   userDirectory: URL? = nil,
   loader: any ModelLoader = StubModelLoader(),
-  configuration: AgentConfiguration = AgentConfiguration(),
+  configuration: AgentConfiguration = StubProfileConfiguration.configuration,
   tracer: (any Tracer)? = nil,
   inlineSettleGrace: TimeInterval = CatalogContext.defaultInlineSettleGrace,
   environment: [String: String] = [:],

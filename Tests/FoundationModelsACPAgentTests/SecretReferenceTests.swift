@@ -175,7 +175,7 @@ import Testing
       .tavily: ConfiguredSecret(reference: Self.referenceName),
       .exa: ConfiguredSecret(Self.literalValue),
     ])
-    var configuration = AgentConfiguration()
+    var configuration = StubProfileConfiguration.configuration
     configuration.tools.web = .enabled(options)
 
     let yaml = try ConfigurationYAML.documentText(for: configuration, secrets: .omitted)

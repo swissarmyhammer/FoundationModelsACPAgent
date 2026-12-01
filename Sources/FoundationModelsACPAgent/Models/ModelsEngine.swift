@@ -218,10 +218,10 @@ struct ModelsEngine: Sendable {
   ///   - candidates: The candidates in the settings now.
   /// - Returns: `true` when an agent runs and its candidates differ.
   func restartRequired(for slot: ModelSlot, candidates: [ModelRef]) -> Bool {
-    guard let launched else {
+    guard let launched = launched?.definition else {
       return false
     }
-    return slot.candidates(in: launched.definition) != candidates
+    return slot.candidates(in: launched) != candidates
   }
 
   /// The name of the profile that `profile` selects now, at the user
@@ -350,7 +350,7 @@ struct ModelsEngine: Sendable {
     let sizes = parts.map(\.sizeBytes)
     let present = parts.reduce(Int64(0)) { $0 + $1.presentBytes }
     let estimate = await fit(of: profile)
-    let launchedName = launched?.definition.name
+    let launchedName = launched?.definition?.name
     return ModelsGraphProfile(
       name: profile.name, layer: ModelsGraphProfileLayer(layer), description: profile.description,
       selected: profile.name == selected,

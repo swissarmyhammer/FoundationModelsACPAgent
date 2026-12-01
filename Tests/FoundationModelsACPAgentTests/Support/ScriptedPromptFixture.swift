@@ -290,7 +290,7 @@ struct ScriptedPromptFixture {
   /// - Throws: Whatever the construction or the handshake throws.
   static func make(
     loader: any ModelLoader,
-    configuration: AgentConfiguration = AgentConfiguration(),
+    configuration: AgentConfiguration = StubProfileConfiguration.configuration,
     label: String,
     capabilities: ClientCapabilities = ACPClient.advertisedCapabilities,
     workingDirectory: URL? = nil,
@@ -372,7 +372,7 @@ struct ScriptedPromptFixture {
   /// project layer cannot do it: the agent resolves its profile once, at
   /// construction, before any session reads its project layer.
   static let distinctFlashConfiguration: AgentConfiguration = {
-    var configuration = AgentConfiguration()
+    var configuration = StubProfileConfiguration.configuration
     configuration.setTestSlot(\.flash, ["mlx-community/Qwen3-4B-4bit"])
     return configuration
   }()

@@ -32,7 +32,7 @@ import Testing
     let source = ProbingConflictVersionSource()
     let context = try await CatalogRegistryFixture.makeContext(
       workingDirectory: makeResolvedDirectory(label: "\(Self.label)-agents"),
-      configuration: AgentConfiguration(), agentConflictVersions: source)
+      configuration: StubProfileConfiguration.configuration, agentConflictVersions: source)
     let registry = try await AgentsComposition.loadedAgentRegistry(
       context: context, marketplaces: nil)
 

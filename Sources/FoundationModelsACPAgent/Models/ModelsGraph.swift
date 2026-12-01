@@ -346,8 +346,9 @@ struct ModelsGraphAPI: API {
   /// the file leaves it out. The `saveProfile` argument and the `models`
   /// tool both use this one text.
   static let profileDefaultsText =
-    "Each key is optional; a key left out takes the default of Router's profile definition "
-    + "(standard: Qwen3.5 9B; flash: the standard list; kvBits: none, an unquantized KV cache)."
+    "The standard key is required, because the agent has no default standard model. Each other "
+    + "key is optional; a key left out takes the default of Router's profile definition "
+    + "(flash: the standard list; kvBits: none, an unquantized KV cache)."
 
   /// Builds the schema.
   private static func makeSchema() throws -> Schema<ModelsGraphResolver, ModelsGraphContext> {

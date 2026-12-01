@@ -127,7 +127,8 @@ import Testing
   @Test func aUserFileThatNeedsAHigherAgentGivesWayToTheMarketplace() throws {
     let fixture = try Fixture()
     try fixture.write(
-      "description: future\nrequires: \"99.0.0\"\n", named: "large", in: fixture.userProfiles)
+      Self.customText + "description: future\nrequires: \"99.0.0\"\n", named: "large",
+      in: fixture.userProfiles)
 
     #expect(fixture.layers.list(cwd: nil).first { $0.name == "large" }?.layer == .marketplace)
   }
@@ -169,8 +170,9 @@ import Testing
   /// same name, as a whole file.
   @Test func theProjectFileWinsOverTheUserAndMarketplaceFiles() throws {
     let fixture = try Fixture()
-    try fixture.write("description: user\n", named: "large", in: fixture.userProfiles)
-    try fixture.write("description: project\n", named: "large", in: fixture.projectProfiles)
+    try fixture.write(Self.customText + "description: user\n", named: "large", in: fixture.userProfiles)
+    try fixture.write(
+      Self.customText + "description: project\n", named: "large", in: fixture.projectProfiles)
 
     let entry = fixture.layers.list(cwd: fixture.cwd).first { $0.name == "large" }
 
@@ -262,7 +264,7 @@ import Testing
   @Test func aDeleteBringsTheMarketplaceProfileBack() async throws {
     let fixture = try Fixture()
     let store = ProfileStore(settingsFolders: fixture.settingsFolders)
-    try await store.save(text: "description: mine\n", as: "large", level: .user)
+    try await store.save(text: Self.customText + "description: mine\n", as: "large", level: .user)
 
     try await store.delete("large", level: .user)
 

@@ -269,8 +269,10 @@ import Testing
 
   /// A project profile file whose decision model is a GGUF file that the
   /// stub tree does not have, so the stub router cannot size it and the
-  /// profile does not resolve.
+  /// profile does not resolve. It names a standard model, which each
+  /// profile file must.
   private static let unresolvableProfileDocument = """
+    standard: ["\(StubProfileConfiguration.standardModel.repo)"]
     decision: ["stub-owner/no-such-gguf/no-such-model.gguf"]
     """
 

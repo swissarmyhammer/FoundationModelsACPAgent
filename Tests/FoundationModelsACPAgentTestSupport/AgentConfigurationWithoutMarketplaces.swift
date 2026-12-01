@@ -1,7 +1,9 @@
 import FoundationModelsACPAgent
 
 extension AgentConfiguration {
-  /// The in-code defaults with an empty `tools.skills.marketplaces` list.
+  /// The in-code defaults with the stub profile
+  /// (``StubProfileConfiguration/configuration``) and an empty
+  /// `tools.skills.marketplaces` list.
   ///
   /// The default list names the `swissarmyhammer/skills` repository on
   /// GitHub, and the tool catalog fetches each marketplace when it makes
@@ -10,7 +12,7 @@ extension AgentConfiguration {
   /// value. ``StubAgentDefaultsLayer`` gives the same empty list to each
   /// stub agent.
   public static var withoutMarketplaces: AgentConfiguration {
-    var configuration = AgentConfiguration()
+    var configuration = StubProfileConfiguration.configuration
     configuration.tools.skills = SkillsToolOptions(marketplaces: [])
     return configuration
   }

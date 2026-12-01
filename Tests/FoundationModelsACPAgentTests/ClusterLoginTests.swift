@@ -147,7 +147,7 @@ import Testing
 
   /// The document of a configuration shows the reference of a secret and never its value.
   @Test func theDocumentShowsTheReferenceAndNotTheValue() throws {
-    var configuration = AgentConfiguration()
+    var configuration = StubProfileConfiguration.configuration
     configuration.cluster = try Self.userSection([
       "user: \(Self.user)", "password: \(Self.reference)",
     ])

@@ -50,6 +50,6 @@ enum CLICompositionFixture {
       userDirectory: makeResolvedDirectory(label: "\(label)-user"),
       loader: loader)
     return AgentComposition.Composed(
-      agent: agent, modelSource: .stub, configuration: AgentConfiguration())
+      agent: agent, modelSource: .stub, configuration: StubProfileConfiguration.configuration)
   }
 }

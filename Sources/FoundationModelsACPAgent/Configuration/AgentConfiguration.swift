@@ -349,25 +349,39 @@ public struct ProfileConfiguration: Codable, Equatable, Sendable {
   public var name = DefaultProfiles.defaultName
 
   /// The profile that the loader read for ``name``, or a profile that a
-  /// test sets in code. It is not a key of the settings. `nil` gives the
-  /// defaults of Router's `ProfileDefinition` under the name, as an empty
-  /// profile file does.
+  /// test sets in code. It is not a key of the settings. `nil` when no
+  /// file of the profile was read: the profile has no models then, because
+  /// the agent has no compiled profile and Router has no default standard
+  /// model (D226).
   var resolved: ProfileDefinition?
 
-  /// `true` when the loader found no file of the name and no file of the
-  /// fallback profile in any layer, for example before the first clone of
-  /// the marketplace (D226). It is not a key of the settings. The agent
-  /// then does not start: ``resolveResident(router:reporting:)`` throws.
-  public internal(set) var isUnavailable = false
+  /// `true` when no file of the profile was read: the loader found no file
+  /// of the name and no file of the fallback profile in any layer, for
+  /// example before the first clone of the marketplace (D226), or the
+  /// configuration was not loaded. It is not a key of the settings. The
+  /// agent then does not start: ``resolveResident(router:reporting:)``
+  /// throws.
+  public var isUnavailable: Bool {
+    resolved == nil
+  }
 
-  /// The default profile.
+  /// The default profile, with no file read: it is not available.
   public init() {}
 
-  /// The profile of a name.
+  /// The profile of a name, with no file read: it is not available.
   ///
   /// - Parameter name: The name of the profile.
   public init(name: String) {
     self.name = name
+  }
+
+  /// The profile of a definition that a host read itself, under the name
+  /// of the definition.
+  ///
+  /// - Parameter definition: The profile.
+  public init(definition: ProfileDefinition) {
+    name = definition.name
+    resolved = definition
   }
 
   /// Decodes the name: a string, or the old map form, whose `preset` gives
@@ -417,19 +431,20 @@ public struct ProfileConfiguration: Codable, Equatable, Sendable {
     try container.encode(name)
   }
 
-  /// The selected profile: the profile that the loader read, else the
-  /// defaults of Router's `ProfileDefinition` under the name. The agent
-  /// has no compiled profile (D226).
-  public var definition: ProfileDefinition {
-    resolved ?? ProfileDefinition(name: name)
+  /// The selected profile: the profile that the loader read, or `nil` when
+  /// no file of it was read (``isUnavailable``). The agent has no compiled
+  /// profile (D226), thus a caller reports the missing profile with
+  /// ``ProfileResolutionError``, and never uses a default.
+  public var definition: ProfileDefinition? {
+    resolved
   }
 
-  /// Two sections are equal when their names are equal, their profiles
-  /// have the same encoding, and both are available or both are not.
-  /// `ProfileDefinition` is not `Equatable`.
+  /// Two sections are equal when their names are equal, both are available
+  /// or both are not, and their profiles, when present, have the same
+  /// encoding. `ProfileDefinition` is not `Equatable`.
   public static func == (lhs: ProfileConfiguration, rhs: ProfileConfiguration) -> Bool {
     lhs.name == rhs.name && lhs.isUnavailable == rhs.isUnavailable
-      && encoding(of: lhs.definition) == encoding(of: rhs.definition)
+      && lhs.definition.map(encoding(of:)) == rhs.definition.map(encoding(of:))
   }
 
   /// The JSON encoding of a profile, with sorted keys.

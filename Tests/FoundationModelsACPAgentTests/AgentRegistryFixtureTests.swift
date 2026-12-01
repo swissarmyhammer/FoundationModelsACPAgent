@@ -18,7 +18,7 @@ import Testing
     let source = ProbingConflictVersionSource()
     let context = try await CatalogRegistryFixture.makeContext(
       workingDirectory: makeResolvedDirectory(label: "AgentRegistryFixtureTests-stop"),
-      configuration: AgentConfiguration(), agentConflictVersions: source)
+      configuration: StubProfileConfiguration.configuration, agentConflictVersions: source)
     let registry = AgentsComposition.makeAgentRegistry(context: context, marketplaces: nil)
 
     _ = try await AgentRegistryFixture.loadedCatalog(of: registry)

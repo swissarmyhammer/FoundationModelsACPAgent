@@ -1,4 +1,5 @@
 import Foundation
+import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
 import FoundationModelsRouter
 import Testing
@@ -106,7 +107,7 @@ struct ProfileDoctorTests {
   ///   - timeoutSeconds: How long one lookup may take.
   /// - Returns: The component.
   private static func doctor(
-    configuration: AgentConfiguration = AgentConfiguration(),
+    configuration: AgentConfiguration = StubProfileConfiguration.configuration,
     resolver: StubModelResolver = StubModelResolver(),
     memoryBytes: Int64 = DoctorMachineFigures.generousMemoryBytes,
     freeDiskBytes: Int64 = DoctorMachineFigures.generousDiskBytes,
@@ -122,7 +123,7 @@ struct ProfileDoctorTests {
   /// - Parameter reference: The reference the slot names.
   /// - Returns: The configuration.
   private static func configuration(standard reference: ModelRef) -> AgentConfiguration {
-    var configuration = AgentConfiguration()
+    var configuration = StubProfileConfiguration.configuration
     configuration.setTestSlot(\.standard, [reference])
     return configuration
   }
@@ -137,6 +138,22 @@ struct ProfileDoctorTests {
 
     #expect(!checks.isEmpty)
     #expect(checks.allSatisfy { $0.status == .ok })
+  }
+
+  // MARK: - A profile with no file
+
+  /// A profile with no file read is one `.error` whose message is the
+  /// error of a profile that no layer has, and never a default model.
+  @Test func aProfileWithNoFileGivesTheUnavailableError() async throws {
+    let checks = await Self.doctor(configuration: AgentConfiguration()).runHealthChecks()
+
+    let failure = try checks.singleFinding(.error)
+    #expect(
+      failure.message
+        == ProfileResolutionError(
+          profileName: DefaultProfiles.defaultName,
+          underlyingMessage: ProfileResolutionError.unavailableMessage
+        ).description)
   }
 
   // MARK: - The shape check
@@ -160,8 +177,8 @@ struct ProfileDoctorTests {
   @Test func aMalformedReferenceIsNeverLookedUp() async {
     let resolver = StubModelResolver(
       namedLookups: StubModelResolver.foundLookups(
-        of: AgentConfiguration().profile.definition.flash + AgentConfiguration().profile.definition.embedding
-          + AgentConfiguration().profile.definition.decision),
+        of: StubProfileConfiguration.definition.flash + StubProfileConfiguration.definition.embedding
+          + StubProfileConfiguration.definition.decision),
       lookup: .notFound)
 
     let checks = await Self.doctor(
@@ -176,7 +193,7 @@ struct ProfileDoctorTests {
   /// The `standard` and `flash` defaults name the same model, and the
   /// next run downloads it one time.
   @Test func aModelThatTwoSlotsNameIsCheckedOnceUnderBothKeys() async throws {
-    let shared = AgentConfiguration().profile.definition.standard[0]
+    let shared = StubProfileConfiguration.definition.standard[0]
     let shapeName = "the shape of \(shared.stringValue)"
 
     let checks = await Self.doctor().runHealthChecks()
@@ -193,7 +210,7 @@ struct ProfileDoctorTests {
   /// A reference the resolver does not find is one `.error` that names
   /// the slot and the reference, and whose fix names `config edit`.
   @Test func aReferenceThatIsNotFoundGivesOneErrorWithTheEditFix() async throws {
-    let reference = AgentConfiguration().profile.definition.standard[0]
+    let reference = StubProfileConfiguration.definition.standard[0]
     let resolver = StubModelResolver(namedLookups: [reference.stringValue: .notFound])
 
     let checks = await Self.doctor(resolver: resolver).runHealthChecks()
@@ -209,7 +226,7 @@ struct ProfileDoctorTests {
   /// reference the resolver does not find is one `.error` that names the
   /// decision slot.
   @Test func aDecisionReferenceThatIsNotFoundGivesOneErrorThatNamesTheSlot() async throws {
-    let reference = AgentConfiguration().profile.definition.decision[0]
+    let reference = StubProfileConfiguration.definition.decision[0]
     let resolver = StubModelResolver(namedLookups: [reference.stringValue: .notFound])
 
     let checks = await Self.doctor(resolver: resolver).runHealthChecks()
@@ -221,7 +238,7 @@ struct ProfileDoctorTests {
   /// A network failure is one `.warning` and no `.error`: an offline
   /// machine with a warm cache still works.
   @Test func aNetworkFailureGivesOneWarningAndNoError() async throws {
-    let reference = AgentConfiguration().profile.definition.standard[0]
+    let reference = StubProfileConfiguration.definition.standard[0]
     let resolver = StubModelResolver(
       namedLookups: [
         reference.stringValue: .unreachable(reason: Self.unreachableReason)
@@ -244,7 +261,7 @@ struct ProfileDoctorTests {
   /// limit would fail the test.
   @Test
   func aResolverThatDoesNotAnswerInTimeWarnsInsideTheNamedTimeout() async throws {
-    let reference = AgentConfiguration().profile.definition.standard[0]
+    let reference = StubProfileConfiguration.definition.standard[0]
     let resolver = StubModelResolver(silentReferences: [reference.stringValue])
 
     let checks = await Self.doctor(
@@ -262,7 +279,7 @@ struct ProfileDoctorTests {
   /// named bound.
   @Test func theDefaultTimeoutIsTheNamedResolveTimeout() {
     let component = ProfileDoctor(
-      configuration: AgentConfiguration(), resolver: StubModelResolver(),
+      configuration: StubProfileConfiguration.configuration, resolver: StubModelResolver(),
       memoryBytes: DoctorMachineFigures.generousMemoryBytes,
       freeDiskBytes: DoctorMachineFigures.generousDiskBytes)
 
@@ -298,7 +315,7 @@ struct ProfileDoctorTests {
   @Test func aBadProfileFileGivesOneWarning() async throws {
     let error = ProfileFileError.unknownKey(path: "/tmp/profiles/custom.yaml", key: "slots")
     let doctor = ProfileDoctor(
-      configuration: AgentConfiguration(), resolver: StubModelResolver(),
+      configuration: StubProfileConfiguration.configuration, resolver: StubModelResolver(),
       memoryBytes: DoctorMachineFigures.generousMemoryBytes,
       freeDiskBytes: DoctorMachineFigures.generousDiskBytes, fileErrors: [error])
 
@@ -321,7 +338,7 @@ struct ProfileDoctorTests {
     #expect(failure.message.contains(Self.memoryFloorText))
     #expect(fix.contains(Self.presetKey))
     #expect(fix.contains(ProfileDoctor.smallerProfileName))
-    #expect(!fix.contains(AgentConfiguration().profile.definition.standard[0].repo))
+    #expect(!fix.contains(StubProfileConfiguration.definition.standard[0].repo))
   }
 
   /// A memory figure of 16 GB, the smallest Mac of decision D203, gives
@@ -355,7 +372,7 @@ struct ProfileDoctorTests {
   /// `.warning`: Router loads a drafter only when the reference names one,
   /// so the build decodes plain. The fix names the `drafter` key.
   @Test func anMTPSlotWithNoDrafterGivesExactlyOneWarning() async throws {
-    var configuration = AgentConfiguration()
+    var configuration = StubProfileConfiguration.configuration
     configuration.setTestSlot(\.flash, [Self.mtpReference])
 
     let checks = await Self.doctor(configuration: configuration).runHealthChecks()
@@ -382,7 +399,7 @@ struct ProfileDoctorTests {
   /// drafter the Hub does not have is one `.error` that names the drafter
   /// key of the slot and the drafter.
   @Test func aDrafterThatIsNotFoundGivesOneErrorThatNamesTheDrafterKey() async throws {
-    let target = AgentConfiguration().profile.definition.standard[0]
+    let target = StubProfileConfiguration.definition.standard[0]
     let resolver = StubModelResolver(
       namedLookups: [Self.missingDrafter.stringValue: .notFound])
 

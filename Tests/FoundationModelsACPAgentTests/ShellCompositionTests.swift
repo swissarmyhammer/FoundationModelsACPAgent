@@ -37,7 +37,7 @@ import Testing
   /// - Returns: The built registry.
   /// - Throws: Whatever the catalog build throws.
   private static func makeRegistry(workingDirectory: URL) async throws -> MultiTool.Registry {
-    var configuration = AgentConfiguration()
+    var configuration = StubProfileConfiguration.configuration
     configuration.tools.codeContext = .disabled
     configuration.tools.shell = .enabled(
       ShellToolOptions(storeDirectory: makeResolvedDirectory(named: "store")))

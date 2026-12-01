@@ -195,11 +195,11 @@ import Testing
 
   /// Every model of the defaults of Router's `ProfileDefinition`, and the
   /// MTP drafter of each reference that names one: the models of a key that
-  /// a profile file leaves out.
+  /// a profile file leaves out. `standard` has no default: a profile file
+  /// must name it.
   static var profileDefaultModels: [String] {
     modelIds(
-      of: ProfileDefinition.defaultStandardCandidates
-        + ProfileDefinition.defaultEmbeddingCandidates
+      of: ProfileDefinition.defaultEmbeddingCandidates
         + ProfileDefinition.defaultDecisionCandidates)
   }
 

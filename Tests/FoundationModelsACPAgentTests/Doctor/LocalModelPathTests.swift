@@ -35,14 +35,14 @@ struct LocalModelPathTests {
   /// `reference`. The resolver refuses every reference, so a lookup of the
   /// local path would show as an error.
   private static func findings(embedding reference: ModelRef) async -> [HealthCheck] {
-    var configuration = AgentConfiguration()
+    var configuration = StubProfileConfiguration.configuration
     configuration.setTestSlot(\.embedding, [reference])
     let resolver = StubModelResolver(
       namedLookups: StubModelResolver.foundLookups(
-        of: AgentConfiguration().profile.definition.standard
-          + AgentConfiguration().profile.definition.flash
-          + AgentConfiguration().profile.definition.decision
-          + AgentConfiguration().profile.definition.standard.compactMap(\.drafter)),
+        of: StubProfileConfiguration.definition.standard
+          + StubProfileConfiguration.definition.flash
+          + StubProfileConfiguration.definition.decision
+          + StubProfileConfiguration.definition.standard.compactMap(\.drafter)),
       lookup: .notFound)
     return await ProfileDoctor(
       configuration: configuration, resolver: resolver,

@@ -1,4 +1,5 @@
 import Foundation
+import FoundationModelsACPAgentTestSupport
 import FoundationModelsMultitool
 import Testing
 
@@ -191,7 +192,7 @@ import Testing
   /// The encoded configuration holds the redacted form, and never the
   /// key value.
   @Test func theEncodedConfigurationHoldsNoKeyValue() throws {
-    var configuration = AgentConfiguration()
+    var configuration = StubProfileConfiguration.configuration
     configuration.tools.web = .enabled(
       WebToolOptions(apiKeys: [.tavily: ConfiguredSecret(Self.configuredKey)]))
 
@@ -206,7 +207,7 @@ import Testing
   /// The text that a writer puts in a layer holds no key at all, so a
   /// layer below keeps its keys.
   @Test func theWrittenDocumentOmitsTheKeys() throws {
-    var configuration = AgentConfiguration()
+    var configuration = StubProfileConfiguration.configuration
     configuration.tools.web = .enabled(
       WebToolOptions(apiKeys: [.tavily: ConfiguredSecret(Self.configuredKey)]))
 

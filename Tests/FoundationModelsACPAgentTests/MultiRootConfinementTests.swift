@@ -230,7 +230,7 @@ import Testing
     // This case does not test the code context, and a build with the
     // section on starts a `CodeContext` that runs until the test
     // process ends.
-    var configuration = AgentConfiguration()
+    var configuration = StubProfileConfiguration.configuration
     configuration.tools.codeContext = .disabled
     configuration.tools.shell = .enabled(
       ShellToolOptions(storeDirectory: Self.makeResolvedDirectory(named: "shell-store")))

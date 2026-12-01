@@ -105,7 +105,8 @@ import Testing
     let name = await DefaultProfiles.fallbackName(
       using: router, from: try ProfileMarketplaceFixture.profiles())
 
-    let resident = try await ProfileConfiguration(name: name).resolveResident(
+    let profile = ProfileConfiguration(definition: try ProfileMarketplaceFixture.profile(named: name))
+    let resident = try await profile.resolveResident(
       router: router, reporting: await ResolutionProgress())
 
     #expect(resident.definitionName == name)

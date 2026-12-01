@@ -88,8 +88,8 @@ public struct ProfileDoctor: Doctorable {
   // MARK: - Stored state
 
   /// The profile whose models the checks read: the profile that
-  /// `profile` selects.
-  private let profile: ProfileDefinition
+  /// `profile` selects. It has no definition when no file of it was read.
+  private let profile: ProfileConfiguration
 
   /// How the checks reach the Hub and the model cache.
   private let resolver: any ModelResolver
@@ -133,7 +133,7 @@ public struct ProfileDoctor: Doctorable {
     fileErrors: [ProfileFileError] = []
   ) {
     self.init(
-      profile: configuration.profile.definition, resolver: resolver, memoryBytes: memoryBytes,
+      selected: configuration.profile, resolver: resolver, memoryBytes: memoryBytes,
       freeDiskBytes: freeDiskBytes, timeoutSeconds: timeoutSeconds, fileErrors: fileErrors)
   }
 
@@ -154,7 +154,28 @@ public struct ProfileDoctor: Doctorable {
     freeDiskBytes: Int64, timeoutSeconds: Double = ProfileDoctor.resolveTimeoutSeconds,
     fileErrors: [ProfileFileError] = []
   ) {
-    self.profile = profile
+    self.init(
+      selected: ProfileConfiguration(definition: profile), resolver: resolver,
+      memoryBytes: memoryBytes, freeDiskBytes: freeDiskBytes, timeoutSeconds: timeoutSeconds,
+      fileErrors: fileErrors)
+  }
+
+  /// Makes the component over one profile section, one resolver and the
+  /// two machine figures.
+  ///
+  /// - Parameters:
+  ///   - selected: The profile section, which has no definition when no
+  ///     file of the profile was read.
+  ///   - resolver: How the checks reach the Hub and the cache.
+  ///   - memoryBytes: The memory of the machine, in bytes.
+  ///   - freeDiskBytes: The free disk of the model cache, in bytes.
+  ///   - timeoutSeconds: How long one resolver call may take.
+  ///   - fileErrors: The error of each profile file that does not decode.
+  private init(
+    selected: ProfileConfiguration, resolver: any ModelResolver, memoryBytes: Int64,
+    freeDiskBytes: Int64, timeoutSeconds: Double, fileErrors: [ProfileFileError]
+  ) {
+    self.profile = selected
     self.resolver = resolver
     self.fileErrors = fileErrors
     self.memoryBytes = memoryBytes
@@ -162,9 +183,9 @@ public struct ProfileDoctor: Doctorable {
     self.timeoutSeconds = timeoutSeconds
   }
 
-  /// Reports the rows of each slot reference, in slot order, then the
-  /// memory row and the disk row, then one row for each profile file that
-  /// does not decode.
+  /// Reports the row of a profile with no file, or the rows of each slot
+  /// reference in slot order, then the memory row and the disk row, then
+  /// one row for each profile file that does not decode.
   ///
   /// - Returns: The findings, in that order.
   public func runHealthChecks() async -> [HealthCheck] {
@@ -173,7 +194,30 @@ public struct ProfileDoctor: Doctorable {
     let rows = references.enumerated().flatMap { position, entry in
       Self.checks(of: entry, lookup: lookups[position])
     }
-    return rows + [memoryCheck, diskCheck(lookups: lookups)] + fileErrors.map(Self.check(of:))
+    return availabilityChecks + rows + [memoryCheck, diskCheck(lookups: lookups)]
+      + fileErrors.map(Self.check(of:))
+  }
+
+  // MARK: - A profile with no file
+
+  /// The check that states a profile with no file.
+  private static let availabilityCheckName = "the selected profile"
+
+  /// The row of a profile with no file: one error with the message of
+  /// ``ProfileResolutionError``, the error the agent stops with at its
+  /// launch. The agent has no compiled profile to check in its place
+  /// (D226). A profile with a file has no such row.
+  private var availabilityChecks: [HealthCheck] {
+    guard profile.isUnavailable else {
+      return []
+    }
+    let error = ProfileResolutionError(
+      profileName: profile.name, underlyingMessage: ProfileResolutionError.unavailableMessage)
+    return [
+      .error(
+        name: Self.availabilityCheckName, message: error.description, fix: Self.selectFix,
+        category: Self.category)
+    ]
   }
 
   // MARK: - The profile files
@@ -227,6 +271,9 @@ public struct ProfileDoctor: Doctorable {
   /// under the keys of all those slots. The `standard` and `flash` defaults
   /// name one model: it is checked once, and its download counts once.
   private var slotReferences: [SlotReference] {
+    guard let profile = profile.definition else {
+      return []
+    }
     let slots = ModelSlot.allCases.map { slot in
       (Self.key(ofSlot: slot, in: profile.name), slot.candidates(in: profile))
     }

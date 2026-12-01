@@ -146,7 +146,7 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
   static func makeContext(
     repository: URL, home: AgentHome, environment: [String: String]
   ) async throws -> CatalogContext {
-    var configuration = AgentConfiguration()
+    var configuration = StubProfileConfiguration.configuration
     configuration.tools.codeContext = .disabled
     configuration.tools.skills = SkillsToolOptions(marketplaces: [
       MarketplaceSource(fileURLPrefix + repository.path, ref: marketplaceBranch)

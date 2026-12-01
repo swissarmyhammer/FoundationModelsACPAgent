@@ -804,7 +804,7 @@ private final class SnapshotSequence: Sendable {
   private static func makeBuiltRegistry(
     workingDirectory: URL
   ) async throws -> ToolCatalog.BuiltRegistry {
-    var configuration = AgentConfiguration()
+    var configuration = StubProfileConfiguration.configuration
     configuration.tools.codeContext = .disabled
     configuration.tools.shell = .enabled(
       ShellToolOptions(storeDirectory: makeResolvedDirectory(named: "store")))
@@ -819,7 +819,7 @@ private final class SnapshotSequence: Sendable {
       workingDirectory: Self.makeResolvedDirectory(named: "enabled"))
     #expect(enabled.shellOutput != nil)
 
-    var configuration = AgentConfiguration()
+    var configuration = StubProfileConfiguration.configuration
     configuration.tools.codeContext = .disabled
     configuration.tools.shell = .disabled
     let disabled = try await CatalogRegistryFixture.makeBuiltRegistry(

@@ -330,7 +330,7 @@ import Testing
   ) async throws -> (fixture: ScriptedPromptFixture, updates: [UpdateSessionNotification]) {
     let script = try makeToolPromptScript(code: code)
     var loader = makeScriptedModelLoader(script: script)
-    var configuration = AgentConfiguration()
+    var configuration = StubProfileConfiguration.configuration
     if let flashContainer {
       let scriptedContainer = loader.makeLLMContainer
       loader.makeLLMContainer = { slot in

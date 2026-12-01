@@ -339,9 +339,10 @@ folder with no `path`), read from the skills marketplace cache through the
 `MarketplaceStore` of Extras (the same store shape and cache as the skills of each session); it
 holds the default profiles `large`, `medium` and `small` of the skills repository, and it is
 read-only. The first layer that has a name wins, as a whole file. `ProfileFile` decodes one file as
-Router's `ProfileDefinition`, with the name of the file as its name. Each key that the file leaves
-out takes the default of Router's `ProfileDefinition` (only `name` has no default); no profile file
-is the base of another. The key `requires` is the lowest agent version that can load the file
+Router's `ProfileDefinition`, with the name of the file as its name. The file must have a `standard`
+key, because Router has no default standard model: a file without one is the error
+`ProfileFileError.noStandardModel`. Each other key that the file leaves out takes the default of
+Router's `ProfileDefinition`; no profile file is the base of another. The key `requires` is the lowest agent version that can load the file
 (`AgentVersion`, a semantic version compare with `RoutedACPAgent.buildVersion`); `ProfileLayers`
 does not list a file whose `requires` is higher, and the `models` endpoint gives a note for it
 (`profileNotes`).
@@ -365,8 +366,10 @@ when Extras copies `profiles/` into the snapshot (brief
   marketplace that has no snapshot yet (the first launch), and gives each step to the progress of
   the host. The `config show` and `doctor` commands of the CLI call
   `ProfileMarketplaces.fallbackName(cwd:using:)`, which makes no clone. When no layer has the
-  selected or the fallback profile, the load gives the warning `noProfile`, the profile is
-  `isUnavailable`, and the agent does not start.
+  selected or the fallback profile, the load gives the warning `noProfile`, the profile has no
+  definition (`ProfileConfiguration.definition` is `nil`, thus `isUnavailable`), and the agent does
+  not start: `resolveResident` throws `ProfileResolutionError`, and the doctor gives the same error.
+  No caller uses a default profile in its place.
   The commands read the fit from `ComposedAgent.makeProfileFitSource`, whose router has the cluster
   mode of the `cluster:` section of the user level, as the router of the agent has; it builds that
   router at the first fit, so making it reads no Keychain item.

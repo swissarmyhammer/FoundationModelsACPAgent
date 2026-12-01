@@ -43,7 +43,7 @@ import Testing
   @Test func theOldMapFormWithNoPresetSelectsTheFallback() throws {
     let loaded = try Self.load(Self.oldMapDocument)
 
-    #expect(loaded.configuration.profile.definition.name == Self.mediumName)
+    #expect(loaded.configuration.profile.definition?.name == Self.mediumName)
   }
 
   /// The old map form with no `preset` names the fallback profile.
@@ -69,7 +69,7 @@ import Testing
   @Test func aNullProfileSelectsTheFallback() throws {
     let loaded = try Self.load(Self.nullProfileDocument)
 
-    #expect(loaded.configuration.profile.definition.name == Self.mediumName)
+    #expect(loaded.configuration.profile.definition?.name == Self.mediumName)
   }
 
   /// The composition over a fit source where only `small` fits starts

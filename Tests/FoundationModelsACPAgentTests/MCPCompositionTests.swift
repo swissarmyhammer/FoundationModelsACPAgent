@@ -115,7 +115,7 @@ import Testing
     userPresence: UserPresence = .interactive,
     configure: (inout AgentConfiguration) -> Void = { _ in }
   ) async throws -> CatalogContext {
-    var configuration = AgentConfiguration()
+    var configuration = StubProfileConfiguration.configuration
     configuration.tools.codeContext = .disabled
     configure(&configuration)
     return CatalogContext(

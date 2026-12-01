@@ -57,9 +57,10 @@ import Testing
       })
   }
 
-  /// The `requires` line of a profile file that needs a higher agent
-  /// version than this agent.
-  private static let futureRequires = "requires: \"99.0.0\"\n"
+  /// The text of a profile file that needs a higher agent version than
+  /// this agent: its `standard` model and its `requires` line.
+  private static let futureRequires =
+    "standard:\n  - mlx-community/Qwen3-4B-4bit\nrequires: \"99.0.0\"\n"
 
   /// A settings fixture whose user layer has the profile file `future`,
   /// which needs a higher agent version than this agent.

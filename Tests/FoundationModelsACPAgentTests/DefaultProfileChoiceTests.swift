@@ -71,7 +71,7 @@ import Testing
   /// not a choice.
   @Test func aProfileWithAnOtherNameIsNotAChoice() async {
     let name = await DefaultProfiles.fallbackName(
-      using: ProfileFitStub.allFit, from: [ProfileDefinition(name: "custom")])
+      using: ProfileFitStub.allFit, from: [ProfileDefinition(name: "custom", standard: [StubProfileConfiguration.standardModel])])
 
     #expect(name == DefaultProfiles.smallestName)
   }
@@ -105,7 +105,7 @@ import Testing
 
     let loaded = try fixture.makeLoader(fallbackProfileName: Self.mediumName).load()
 
-    #expect(loaded.configuration.profile.definition.name == Self.mediumName)
+    #expect(loaded.configuration.profile.definition?.name == Self.mediumName)
   }
 
   /// A load of a name that no layer has uses the profile of the choice.
@@ -116,7 +116,7 @@ import Testing
 
     let loaded = try fixture.makeLoader(fallbackProfileName: Self.mediumName).load()
 
-    #expect(loaded.configuration.profile.definition.name == Self.mediumName)
+    #expect(loaded.configuration.profile.definition?.name == Self.mediumName)
   }
 
   /// A load where a layer sets `profile` keeps that profile.
@@ -126,7 +126,7 @@ import Testing
 
     let loaded = try fixture.makeLoader(fallbackProfileName: Self.mediumName).load()
 
-    #expect(loaded.configuration.profile.definition.name == DefaultProfiles.smallestName)
+    #expect(loaded.configuration.profile.definition?.name == DefaultProfiles.smallestName)
   }
 
   /// The merge of the settings store where no level sets `profile` uses
@@ -140,7 +140,7 @@ import Testing
     let merged = try await store.merged(
       for: makeResolvedDirectory(label: "DefaultProfileChoice-store-cwd"))
 
-    #expect(merged.configuration.profile.definition.name == Self.mediumName)
+    #expect(merged.configuration.profile.definition?.name == Self.mediumName)
   }
 
   /// The composition with a fit source where only `small` fits starts

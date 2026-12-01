@@ -20,7 +20,7 @@ import Testing
 
   /// The default `standard` slot candidate the stub profile resolves. The
   /// `/status` model line and the `/compact` summarizer line both name it.
-  private static let defaultStandardModel = AgentConfiguration().profile.definition.standard[0].stringValue
+  private static let defaultStandardModel = StubProfileConfiguration.definition.standard[0].stringValue
 
   // MARK: - Fixture
 
@@ -552,7 +552,7 @@ import Testing
   /// load puts the dotfolder default in for a list that no layer sets.
   @Test func configYAMLRoundTripsANonDefaultConfiguration() throws {
     let changedTrigger = 0.7
-    var configuration = AgentConfiguration()
+    var configuration = StubProfileConfiguration.configuration
     configuration.tools.files = .enabled(
       FilesToolOptions(readOnly: true, exclude: ["build/", "*.log"]))
     configuration.tools.mcp = .enabled(servers: [

@@ -154,8 +154,12 @@ flash:
 ```
 
 The keys are `description`, `standard`, `flash`, `embedding`, `decision`,
-`context`, `decisionContext`, `kvBits`, `cluster` and `requires`. Each key is
-optional.
+`context`, `decisionContext`, `kvBits`, `cluster` and `requires`. `standard`
+is required: the agent has no compiled profile and Router has no default
+standard model, so a file with no `standard` key is an error that names the
+file ("the profile file <path> names no standard model: add a "standard" list
+of models to it, because the agent has no default standard model"). Each other
+key is optional.
 `cluster: off` keeps the models of the profile on this Mac, whatever the
 `cluster` section of `config.yaml` says. A key that the
 file leaves out takes the default of Router's `ProfileDefinition` — not a key
@@ -165,7 +169,7 @@ and not of another layer:
 | Key | Default |
 |---|---|
 | `description` | an empty text |
-| `standard` | `mlx-community/Qwen3.5-9B-4bit` with its MTP drafter `mlx-community/Qwen3.5-9B-MTP-4bit` (`defaultStandardCandidates`) |
+| `standard` | none: the file must name it |
 | `flash` | the `standard` list of the same file |
 | `embedding` | `erjigit17/embeddinggemma-300m-ane-coreml` (`defaultEmbeddingCandidates`) |
 | `decision` | the `h2o-lightning-4b` GGUF (`defaultDecisionCandidates`) |
@@ -173,10 +177,9 @@ and not of another layer:
 | `decisionContext` | 16384 tokens (`defaultDecisionContext`) |
 | `kvBits` | none: an unquantized KV cache |
 
-Thus an empty file has the models of `small` with an unquantized KV cache, and
-a file with only `standard` uses that model in the `flash` slot too. Each
-default profile file names only the keys that differ from the defaults (and
-`small` names its `standard` model, so that the file shows it). A slot is a
+Thus a file with only `standard` uses that model in the `flash` slot too. Each
+default profile file names its `standard` models and only the other keys that
+differ from the defaults. A slot is a
 list of models, each a string `owner/name[/path][@revision]` or a mapping
 `{repo, drafter}`. `kvBits` quantizes the KV cache of each language model of
 the profile: `8` or `4`, and no key for an unquantized cache; any other value is
@@ -1224,8 +1227,7 @@ code gives the local detail.
 
 ## Documentation
 
-[`cli-plan.md`](cli-plan.md) is the design record of the `acp-agent` command
-line. `swift test` runs the hermetic suites;
+`swift test` runs the hermetic suites;
 `swift test --package-path IntegrationTests` runs the tiers that spawn a built
 binary or load a real model. `swift test --package-path Benchmarks` runs the
 measurements, only on demand (see [`Benchmarks/README.md`](Benchmarks/README.md)).

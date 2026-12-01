@@ -669,7 +669,6 @@ public struct ConfigurationLoader: Sendable {
     if !available.contains(name) {
       guard available.contains(fallbackProfileName) else {
         warnings.append(.noProfile(name: name, fallback: fallbackProfileName))
-        resolved.profile.isUnavailable = true
         return resolved
       }
       warnings.append(

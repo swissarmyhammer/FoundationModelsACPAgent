@@ -153,16 +153,15 @@ import Testing
   }
 
   /// The in-code default values: the theme follows the system, the keymap
-  /// is the standard one, and the profile is the default profile.
+  /// is the standard one, and the profile is the name of the default
+  /// profile with no definition, because no file of it was read (D226).
   @Test func inCodeDefaultsAreTheBuiltinValues() {
     let configuration = AgentConfiguration()
 
     #expect(configuration.theme == .system)
     #expect(configuration.keymap == .cua)
     #expect(configuration.profile.name == DefaultProfiles.defaultName)
-    #expect(!configuration.profile.definition.standard.isEmpty)
-    #expect(!configuration.profile.definition.flash.isEmpty)
-    #expect(!configuration.profile.definition.embedding.isEmpty)
+    #expect(configuration.profile.definition == nil)
   }
 
   /// A project-layer key overrides the same user-layer key. A user-layer
@@ -198,7 +197,7 @@ import Testing
 
     let configured = try fixture.makeLoader(fallbackProfileName: DefaultProfiles.defaultName)
       .load().configuration.profile
-    let profile = configured.definition
+    let profile = try #require(configured.definition)
 
     #expect(configured.name == "large")
     #expect(profile.standard.map(\.stringValue) == [Self.defaultStandardModel])
@@ -214,8 +213,9 @@ import Testing
   @Test func theStandardAndFlashDefaultsNameTheirMTPDrafter() throws {
     let fixture = Fixture()
 
-    let profile = try fixture.makeLoader(fallbackProfileName: DefaultProfiles.defaultName)
-      .load().configuration.profile.definition
+    let profile = try #require(
+      fixture.makeLoader(fallbackProfileName: DefaultProfiles.defaultName)
+        .load().configuration.profile.definition)
 
     #expect(profile.standard.map { $0.drafter?.stringValue } == [Self.defaultStandardDrafter])
     #expect(profile.flash.map { $0.drafter?.stringValue } == [Self.defaultStandardDrafter])
@@ -337,7 +337,7 @@ import Testing
 
   /// Every model reference the builtin defaults name, over the three slots.
   private static var defaultModelReferences: [ModelRef] {
-    let profile = AgentConfiguration().profile.definition
+    let profile = StubProfileConfiguration.definition
     return profile.standard + profile.flash + profile.embedding
   }
 
@@ -919,7 +919,7 @@ import Testing
     let defaults = AgentConfiguration()
 
     #expect(loaded.configuration.profile.name == "small")
-    #expect(loaded.configuration.profile.definition.name == "small")
+    #expect(loaded.configuration.profile.definition?.name == "small")
     #expect(loaded.configuration.compaction.trigger == Self.configuredTrigger)
     #expect(loaded.configuration.compaction.target == defaults.compaction.target)
     #expect(loaded.configuration.compaction.toolOutputLimit == Self.configuredToolOutputLimit)
@@ -1053,8 +1053,8 @@ import Testing
     let loaded = try fixture.loadProjectConfig("profile: small\n")
 
     let small = try ProfileMarketplaceFixture.profile(named: "small")
-    #expect(loaded.configuration.profile.definition.name == "small")
-    #expect(loaded.configuration.profile.definition.standard == small.standard)
+    #expect(loaded.configuration.profile.definition?.name == "small")
+    #expect(loaded.configuration.profile.definition?.standard == small.standard)
     #expect(loaded.warnings.isEmpty)
   }
 
@@ -1067,7 +1067,7 @@ import Testing
 
     let loaded = try fixture.loadProjectConfig("profile: custom\n")
 
-    #expect(loaded.configuration.profile.definition.standard == [ModelRef(Self.configuredStandardModel)])
+    #expect(loaded.configuration.profile.definition?.standard == [ModelRef(Self.configuredStandardModel)])
   }
 
   /// A selected profile file that does not decode is a load error.
@@ -1117,7 +1117,7 @@ import Testing
   @Test func anUnknownUserNameUsesTheFallbackProfile() throws {
     let loaded = try Self.loadUnknownUserProfile(in: Fixture())
 
-    #expect(loaded.configuration.profile.definition.name == DefaultProfiles.smallestName)
+    #expect(loaded.configuration.profile.definition?.name == DefaultProfiles.smallestName)
   }
 
   /// Loads the stack with an empty marketplace list at the project level:
@@ -1165,7 +1165,7 @@ import Testing
     let loader = try Fixture(userProfiles: false).makeLoader(
       environment: ProfileMarketplaceFixture.makeDefaultsEnvironment(name: Self.agentName))
 
-    #expect(try loader.load().configuration.profile.definition.standard
+    #expect(try loader.load().configuration.profile.definition?.standard
       == ProfileMarketplaceFixture.profile(named: DefaultProfiles.smallestName).standard)
   }
 
@@ -1245,7 +1245,7 @@ import Testing
   @Test func theEmptyStackGivesRouterDecisionCandidates() throws {
     let fixture = Fixture()
 
-    let profile = try fixture.makeLoader().load().configuration.profile.definition
+    let profile = try #require(fixture.makeLoader().load().configuration.profile.definition)
 
     #expect(profile.decision == ProfileDefinition.defaultDecisionCandidates)
   }
@@ -1254,7 +1254,7 @@ import Testing
   @Test func theEmptyStackGivesRouterDecisionContext() throws {
     let fixture = Fixture()
 
-    let profile = try fixture.makeLoader().load().configuration.profile.definition
+    let profile = try #require(fixture.makeLoader().load().configuration.profile.definition)
 
     #expect(profile.decisionContext == ProfileDefinition.defaultDecisionContext)
   }
