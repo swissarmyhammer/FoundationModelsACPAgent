@@ -38,6 +38,20 @@ import Testing
     callTokensIn + callTokensOut
   }
 
+  /// The known count of each part of the breakdown of ``measure``, in the
+  /// order of the wire: systemPrompt, toolDefinitions, agentInstructions,
+  /// messages, toolCalls, toolOutput, other.
+  ///
+  /// The measured transcript holds only the one prompt. Thus `messages` is
+  /// the length of the prompt text, each other measured part is zero, and
+  /// `other` is `used` minus `messages`. `other` is the remainder, so a
+  /// check of the sum alone is always true: a test must also check these
+  /// counts.
+  private static var expectedTokens: [Double] {
+    let messages = Double(promptText.count)
+    return [0, 0, 0, messages, 0, 0, Double(usedTokens) - messages]
+  }
+
   /// The events of one submission: the report of its one generation call
   /// and its end.
   private static var submission: [SessionEvent] {
@@ -122,11 +136,14 @@ import Testing
 
   // MARK: - The prompt
 
-  /// The parts of the breakdown of a prompt add up to its `used`.
-  @Test func thePartsOfThePromptBreakdownAddUpToUsed() async throws {
+  /// The breakdown of a prompt gives each part its known count
+  /// (``expectedTokens``), and the parts add up to its `used`.
+  @Test func thePartsOfThePromptBreakdownHaveTheirCountsAndAddUpToUsed() async throws {
     let usage = try #require(await Self.usageUpdates(of: Self.submission).first)
+    let tokens = try #require(Self.breakdownTokens(of: usage))
 
-    #expect(Self.breakdownTokens(of: usage)?.reduce(0, +) == Double(usage.used))
+    #expect(tokens == Self.expectedTokens)
+    #expect(tokens.reduce(0, +) == Double(usage.used))
   }
 
   /// A measure that gives no breakdown, as a count that throws, leaves the
@@ -152,11 +169,13 @@ import Testing
 
   // MARK: - The run
 
-  /// The parts of the breakdown of a run with no prompt add up to its
-  /// `used`.
-  @Test func thePartsOfTheRunBreakdownAddUpToUsed() async throws {
+  /// The breakdown of a run with no prompt gives each part its known
+  /// count, and the parts add up to its `used`.
+  @Test func thePartsOfTheRunBreakdownHaveTheirCountsAndAddUpToUsed() async throws {
     let usage = try #require(await Self.usageUpdatesOfARun(Self.submission).first)
+    let tokens = try #require(Self.breakdownTokens(of: usage))
 
-    #expect(Self.breakdownTokens(of: usage)?.reduce(0, +) == Double(usage.used))
+    #expect(tokens == Self.expectedTokens)
+    #expect(tokens.reduce(0, +) == Double(usage.used))
   }
 }

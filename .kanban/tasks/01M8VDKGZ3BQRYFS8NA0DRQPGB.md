@@ -32,8 +32,23 @@ comments:
     - note: the card says "Push when green"; the requester said do not push. Not pushed.
     - next: /review
   timestamp: 2026-12-02T13:21:58.075471+00:00
-position_column: doing
-position_ordinal: '8180'
+- actor: claude-code
+  id: 01m8vf424pgktg0j3xf21cpk5v
+  text: |-
+    ### review — findings
+    - evidence: review sha 7e71a17~1..7e71a17; 2 findings (2 confirmed, 2 refuted) — Tests/FoundationModelsACPAgentTests/ContextBreakdownProjectionTests.swift:129, Tests/FoundationModelsACPAgentTests/InstructionsAssemblerTests.swift:602
+    - next: Correct the two test findings. Then do a new review.
+  timestamp: 2026-12-02T13:29:21.302785+00:00
+- actor: claude-code
+  id: 01m8vfamr5z6atff180ecya669
+  text: |-
+    ### implement — changed
+    - evidence: ContextBreakdownProjectionTests: the prompt test and the run test now check the known count of each part (`expectedTokens`: messages = the prompt length, other = used − messages, the rest 0) and the sum. InstructionsAssemblerTests.eachAgentSectionIsAPartOfTheText: checks that there is 1 agent section. Focused: ContextBreakdownProjectionTests 4 passed, InstructionsAssemblerTests passed.
+    - note: the correct sha of the feature commit is 7e71a17 (3e1a512 was the sha before the amend).
+    - next: commit, full swift test, push.
+  timestamp: 2026-12-02T13:32:56.965873+00:00
+position_column: done
+position_ordinal: ffffffd080
 title: Context breakdown in the usage update (_meta.sah.contextBreakdown)
 ---
 Request from the Testudo coordinator (Testudo D228, bingo row "Context usage meter and breakdown").
@@ -57,3 +72,13 @@ Add to the ACP `usage_update` the token count of each part of the context, as `_
 ## Done
 Push when `swift test` is green. Send the sha and the final key names to the Testudo coordinator.
 #d228 #feature #acp
+
+## Review Findings (2026-12-02 07:22)
+
+> Scope: `review sha 7e71a17~1..7e71a17` — reviewed the diffs only — lines this change added or modified. 12 file(s) reviewed, 8 not reviewed.
+
+> 8 file(s) not reviewed — excluded by an ignore rule:
+> - `.kanban/ (from .reviewignore)` — 8 file(s)
+
+- [x] `Tests/FoundationModelsACPAgentTests/ContextBreakdownProjectionTests.swift:129` `test-integrity/no-test-cheating` — The test thePartsOfThePromptBreakdownAddUpToUsed asserts a sum that holds by construction. The part `other` is defined as used minus transcriptTokens, so the parts always add up to used, even when a measured count is wrong. A broken breakdown cannot make this assertion fail. The test therefore proves nothing about the counts it claims to check. Keep the sum check, but add assertions on the values. For example, use a counter with known per-entry counts (as ContextBreakdownTests does with a fixed counter) and assert the `messages`, `toolOutput`, and `systemPrompt` tokens equal the expected counts. Assert `other` separately as the signed difference. The test should fail if one part is miscounted.
+- [x] `Tests/FoundationModelsACPAgentTests/InstructionsAssemblerTests.swift:602` `test-integrity/no-test-cheating` — The assertion uses allSatisfy on assembled.agentSections. For an empty array, allSatisfy returns true, so the test passes when no agent section is produced. The test writes a root AGENTS.md, so at least one section must exist. The test does not check that. This is a weakened assertion, and it can pass when the feature is broken. The sibling test theAgentSectionsAreTheSkillBodiesAndTheAgentsDocuments checks the count, but this one does not. Add a non-empty check before the containment check, for example `#expect(!assembled.agentSections.isEmpty)` together with the allSatisfy assertion, or assert the expected count as theAgentSectionsAreTheSkillBodiesAndTheAgentsDocuments does.

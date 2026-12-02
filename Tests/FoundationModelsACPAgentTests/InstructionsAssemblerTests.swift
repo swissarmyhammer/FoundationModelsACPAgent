@@ -599,6 +599,7 @@ import Testing
 
     let assembled = try await fixture.assembler().assemble()
 
+    #expect(assembled.agentSections.count == 1)
     #expect(assembled.agentSections.allSatisfy { assembled.text.contains($0) })
   }
 
