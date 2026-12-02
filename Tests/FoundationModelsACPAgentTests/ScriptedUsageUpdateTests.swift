@@ -132,19 +132,36 @@ import Testing
     #expect(usage.used > 0)
   }
 
-  /// The parts of the breakdown of a scripted turn add up to its `used`.
-  @Test func thePartsOfTheBreakdownOfAScriptedTurnAddUpToUsed() async throws {
+  /// The parts of the transcript alone make up the `used` of a scripted turn.
+  ///
+  /// The `other` part is the remainder `used` minus the transcript count, so a check of the
+  /// sum alone is always true. The scripted backend counts the context with the counter of
+  /// the breakdown, thus `other` must be zero, and the messages must have tokens.
+  @Test func theTranscriptPartsOfAScriptedTurnMakeUpUsed() async throws {
     let usage = try await Self.usageUpdate(ofTurn: Self.textScript)
+    let parts = try #require(Self.breakdown(of: usage))
 
-    #expect(Self.breakdown(of: usage)?.values.reduce(0, +) == Double(usage.used))
+    #expect(parts[ContextBreakdown.Part.other.rawValue] == 0)
+    #expect((parts[ContextBreakdown.Part.messages.rawValue] ?? 0) > 0)
+    #expect(parts.values.reduce(0, +) == Double(usage.used))
   }
 
   /// The `used` of a turn with a tool call is the context after the last generation call, not
-  /// the sum of the two calls: the breakdown counts all of it in the transcript, and its
-  /// `other` part is zero.
+  /// the sum of the two calls.
+  ///
+  /// The transcript of the tool turn is the transcript of the text turn plus the tool call and
+  /// the tool output. Thus its `used` is the `used` of the text turn plus those two parts. A
+  /// `used` that summed the two calls would count the prompt two times and be larger.
   @Test func theUsedOfAToolTurnIsTheContextOfItsLastCall() async throws {
-    let usage = try await Self.usageUpdate(ofTurn: Self.toolScript)
+    let textUsage = try await Self.usageUpdate(ofTurn: Self.textScript)
+    let toolUsage = try await Self.usageUpdate(ofTurn: Self.toolScript)
+    let parts = try #require(Self.breakdown(of: toolUsage))
+    let toolCalls = try #require(parts[ContextBreakdown.Part.toolCalls.rawValue])
+    let toolOutput = try #require(parts[ContextBreakdown.Part.toolOutput.rawValue])
 
-    #expect(Self.breakdown(of: usage)?[ContextBreakdown.Part.other.rawValue] == 0)
+    #expect(toolCalls > 0)
+    #expect(toolOutput > 0)
+    #expect(Double(toolUsage.used) == Double(textUsage.used) + toolCalls + toolOutput)
+    #expect(parts[ContextBreakdown.Part.other.rawValue] == 0)
   }
 }

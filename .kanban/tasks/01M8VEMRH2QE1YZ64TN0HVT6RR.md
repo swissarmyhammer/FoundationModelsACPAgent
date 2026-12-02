@@ -31,10 +31,25 @@ comments:
     - breakdown: goes out for a scripted turn; parts add up to used; `other` = 0 for a tool turn.
     - next: /review.
   timestamp: 2026-12-02T13:41:11.912024+00:00
+- actor: claude-code
+  id: 01m8vg39v6qramd15e6910qevf
+  text: |-
+    ### review — findings
+    - evidence: review sha 3103084~1..3103084: engine counts findings 1, confirmed 1, refuted 1. The caller-requested check added 1 item. Open items: ScriptedUsageUpdateTests.swift:148, ScriptedUsageUpdateTests.swift:141.
+    - checked: The new `.usageUpdate` in CancellationTests.swift, PromptExecutionTests.swift and PromptFollowUpTests.swift is correct. SessionProjector sends the turn-usage `agent_message`, then the `usage_update`, then the `idle` state. These expectations do not hide a defect.
+    - next: Correct the two test items. Then run `swift test` and review again.
+  timestamp: 2026-12-02T13:46:24.998048+00:00
+- actor: claude-code
+  id: 01m8vg67wga4mz84djb9ffa02p
+  text: |-
+    ### implement — changed
+    - evidence: ScriptedUsageUpdateTests: the text turn test requires the breakdown, and checks other == 0, messages > 0 and the sum. The tool turn test checks used(tool) == used(text) + toolCalls + toolOutput, with toolCalls > 0 and toolOutput > 0, and other == 0. A used that summed the two calls would fail it. Focused: 5 passed, 0 failed.
+    - next: commit, full swift test, push.
+  timestamp: 2026-12-02T13:48:01.296875+00:00
 depends_on:
 - 01M8VDKGZ3BQRYFS8NA0DRQPGB
-position_column: doing
-position_ordinal: '8280'
+position_column: done
+position_ordinal: ffffffd180
 title: The scripted backend sends a usage_update (stub context use for Testudo D228)
 ---
 Request from the Testudo coordinator. It blocks a Testudo UI test of the context use (D228).
@@ -53,3 +68,13 @@ The stub model sends no `usage_update`. `PromptTally.usageUpdate` needs `PromptC
 ## Done
 Push when `swift test` is green. Send the sha to the Testudo coordinator.
 #d228 #scripted #feature
+
+## Review Findings (2026-12-02 07:41)
+
+> Scope: `review sha 3103084~1..3103084` — reviewed the diffs only — lines this change added or modified. 5 file(s) reviewed, 2 not reviewed.
+
+> 2 file(s) not reviewed — excluded by an ignore rule:
+> - `.kanban/ (from .reviewignore)` — 2 file(s)
+
+- [x] `Tests/FoundationModelsACPAgentTests/ScriptedUsageUpdateTests.swift:148` `test-integrity/no-test-cheating` — The test `theUsedOfAToolTurnIsTheContextOfItsLastCall` does not check its name's property. It asserts only that the breakdown's `other` part is zero, and never compares `used` to the context after the last generation call. A wrong `used` (for example, the sum of both calls) would still pass, so the test proves less than its name and doc comment claim. Assert the property the name states. Compare `Double(usage.used)` with the character count of the transcript after the last call, or with the `used` of a text-only turn of the same content. Keep the `other == 0` check as a second assertion, or move it into its own test.
+- [x] `Tests/FoundationModelsACPAgentTests/ScriptedUsageUpdateTests.swift:141` `test-integrity/no-test-cheating` (the caller asked for this check; the same cause as the item above) — The test `thePartsOfTheBreakdownOfAScriptedTurnAddUpToUsed` is always true when the update has a breakdown. `ContextBreakdown` sets the `other` part to `used - transcriptTokens` and does not clamp it, so the parts always add up to `used`. The test fails only when the breakdown is missing. Assert that the `other` part of the text turn is zero, so that the parts of the transcript alone add up to `used`. Keep a separate `#require` that the breakdown is present.
