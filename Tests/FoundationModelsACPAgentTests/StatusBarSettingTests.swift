@@ -19,6 +19,17 @@ import Testing
   /// The preset that the tests set.
   private static let minimalPreset = "minimal"
 
+  /// The fields of `value` when it is an object, else `nil`. A test gives
+  /// the result to `#require`, so a value that is not an object stops the
+  /// test with a failure.
+  ///
+  /// - Parameter value: The value to read, or `nil`.
+  /// - Returns: The fields of the object, or `nil`.
+  private static func object(_ value: JSONValue?) -> [String: JSONValue]? {
+    guard case .object(let fields) = value else { return nil }
+    return fields
+  }
+
   /// The settings engine knows the section.
   @Test func theEngineKnowsTheSection() {
     #expect(SettingsEngine.sections.contains(Self.section))
@@ -61,12 +72,8 @@ import Testing
       level: .session(fixture.firstDirectory))
     let configuration = try await fixture.store.merged(for: fixture.firstDirectory).configuration
 
-    guard case .object(let fields) = configuration.statusbar.value,
-      case .object(let directory) = fields["directory"]
-    else {
-      Issue.record("statusbar has no directory module")
-      return
-    }
+    let fields = try #require(Self.object(configuration.statusbar.value))
+    let directory = try #require(Self.object(fields["directory"]))
     #expect(fields["preset"] == .string(StatusLineConfiguration.defaultPreset))
     #expect(directory["truncation_length"] == .number(3))
   }
