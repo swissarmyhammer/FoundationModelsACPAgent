@@ -17,6 +17,10 @@ struct SessionBuild {
   /// The assembled instructions text.
   let instructions: String
 
+  /// The agent sections of the instructions
+  /// (``ActiveSession/agentInstructionSections``).
+  let agentInstructionSections: [String]
+
   /// The session working directory.
   let workingDirectory: URL
 
@@ -80,6 +84,7 @@ struct SessionBuild {
   ) {
     configuration = composition.configuration
     instructions = composition.instructions
+    agentInstructionSections = composition.agentInstructionSections
     workingDirectory = placement.workingDirectory
     additionalRoots = placement.additionalRoots
     clientMCPServers = placement.clientMCPServers
@@ -115,6 +120,9 @@ struct SessionBuild {
   init(borrowingFrom parent: ActiveSession, history: SessionMergeEngine = SessionMergeEngine()) {
     configuration = parent.configuration
     instructions = parent.instructions
+    // The instructions of a sub-agent run are its own preamble and agent
+    // body, not the assembly of the parent. So it has no agent section.
+    agentInstructionSections = []
     workingDirectory = parent.workingDirectory
     additionalRoots = parent.additionalRoots
     clientMCPServers = parent.clientMCPServers
@@ -238,7 +246,8 @@ extension RoutedACPAgent {
       liftMailDeliveryPause: { [weak self] in await self?.liftMailDeliveryPause(of: sessionId) },
       mailTurnEnded: { [weak self] in await self?.turnEnded(sessionId) },
       recordDelivery: { [weak self] in await self?.recordInHistory($0, of: sessionId) },
-      entryRecorded: { [weak self] in await self?.writeHistory(of: sessionId, indexesSearch: false) })
+      entryRecorded: { [weak self] in await self?.writeHistory(of: sessionId, indexesSearch: false) },
+      contextBreakdown: { [weak self] in await self?.contextBreakdown(of: sessionId) })
     if let events {
       await projector.attach(
         events, from: SessionProjector.Source(id: session.id, session: session))
@@ -257,6 +266,7 @@ extension RoutedACPAgent {
       session: session,
       configuration: build.configuration,
       instructions: build.instructions,
+      agentInstructionSections: build.agentInstructionSections,
       workingDirectory: build.workingDirectory,
       additionalRoots: build.additionalRoots,
       clientMCPServers: build.clientMCPServers,

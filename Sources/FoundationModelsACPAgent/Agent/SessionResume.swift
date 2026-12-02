@@ -862,6 +862,7 @@ extension SessionComposition {
     SessionComposition(
       configuration: context.loaded.configuration,
       instructions: "",
+      agentInstructionSections: [],
       surface: .makeEmpty(),
       commandProviders: [],
       userLayerRoot: context.userLayerRoot,

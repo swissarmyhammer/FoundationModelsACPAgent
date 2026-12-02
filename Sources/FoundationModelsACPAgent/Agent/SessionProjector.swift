@@ -164,6 +164,13 @@ actor SessionProjector {
   ///     retained history of the session, and sends it to no client. The projector calls it at
   ///     each `mailDelivered` event and at the end of each answer, after the translation of the
   ///     event (``MailDeliveryTrack``). Nothing by default.
+  ///   - entryRecorded: The work after the record of each transcript entry, or `nil` for none.
+  ///   - contextBreakdown: Measures the token count of each part of the context of the session
+  ///     (Testudo D228). The projector calls it once for each `usage_update` of the end of a
+  ///     prompt or of a run, and puts the breakdown in the `_meta` of that update
+  ///     (``ContextBreakdown/meta(used:)``). A `nil` breakdown, as a count that failed, leaves
+  ///     the update with no breakdown. The `usage_update` of a compaction has no breakdown.
+  ///     Nothing by default.
   init(
     sessionId: SessionId,
     parentSessionId: SessionId? = nil,
@@ -176,7 +183,8 @@ actor SessionProjector {
     liftMailDeliveryPause: @escaping @Sendable () async -> Void = {},
     mailTurnEnded: @escaping @Sendable () async -> Void = {},
     recordDelivery: @escaping @Sendable (SessionUpdate) async -> Void = { _ in },
-    entryRecorded: (@Sendable () async -> Void)? = nil
+    entryRecorded: (@Sendable () async -> Void)? = nil,
+    contextBreakdown: @escaping @Sendable () async -> ContextBreakdown? = { nil }
   ) {
     self.relay = relay
     self.runCallJoins = runCallJoins
@@ -212,7 +220,8 @@ actor SessionProjector {
         settlements: settlements,
         liftMailDeliveryPause: liftMailDeliveryPause,
         mailTurnEnded: mailTurnEnded,
-        recordDelivery: recordDelivery)
+        recordDelivery: recordDelivery,
+        contextBreakdown: contextBreakdown)
       state.translator.entryRecorded = entryRecorded
       if let relay {
         let endElicitation: ElicitationEndHandler = { end in await relay.end(end) }
@@ -483,6 +492,10 @@ private struct ProjectionState {
   /// Keeps one record of the mail delivery in the retained history of the session.
   let recordDelivery: @Sendable (SessionUpdate) async -> Void
 
+  /// Measures the token count of each part of the context of the session, for the `usage_update`
+  /// of the end of a prompt or of a run (``contextUsage(of:)``).
+  let contextBreakdown: @Sendable () async -> ContextBreakdown?
+
   /// The track of the mail delivery of each source, by the id of the source.
   var deliveryTracks: [ULID: MailDeliveryTrack] = [:]
 
@@ -679,11 +692,26 @@ private struct ProjectionState {
   ///
   /// - Parameter idle: The `idle` that tells how the run ended.
   private mutating func endRun(with idle: IdleStateUpdate) async {
-    if let usage = runTally.usageUpdate {
+    if let usage = await contextUsage(of: runTally) {
       await send(.usageUpdate(usage))
     }
     runTally = PromptTally()
     await stateLedger?.promptEnded(idle, started: false)
+  }
+
+  /// The one `usage_update` of a prompt or of a run, with the token count of each part of the
+  /// context in its `_meta` (Testudo D228), or `nil` when no meter goes on the wire.
+  ///
+  /// The measure runs only when a meter goes on the wire, once for each end of a prompt or of a
+  /// run. A measure that gives no breakdown leaves the update with no `_meta`, so the client
+  /// clears the breakdown that it shows.
+  ///
+  /// - Parameter tally: The counts of the prompt or of the run.
+  /// - Returns: The update, or `nil`.
+  private func contextUsage(of tally: PromptTally) async -> UsageUpdate? {
+    guard var usage = tally.usageUpdate else { return nil }
+    usage.meta = await contextBreakdown()?.meta(used: usage.used)
+    return usage
   }
 
   /// Ends each prompt that a `session/cancel` reached when the `signalDone`
@@ -882,7 +910,7 @@ private struct ProjectionState {
       await closeUnfinishedCalls(of: ending, status: status, answerStopped: answerStopped)
     }
     await send(.agentMessage(Self.turnUsageMessage(of: ending)))
-    if let usage = ending.tally.usageUpdate {
+    if let usage = await contextUsage(of: ending.tally) {
       await send(.usageUpdate(usage))
     }
     let reason = await ending.prompt.owner.promptDidEnd(stop: stop)

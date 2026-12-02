@@ -39,6 +39,14 @@ public struct AssembledInstructions: Equatable, Sendable {
 
   /// Each warning the assembly logged, in assembly order.
   public let warnings: [InstructionsWarning]
+
+  /// The agent sections of ``text``, in assembly order: the preloaded skill
+  /// bodies, the user-level `AGENTS.md` and the project-level documents.
+  /// The style text, the name section, the tool mode section and the base
+  /// prompt are not agent sections. The usage update of a session counts
+  /// these sections as the agent instructions of its context
+  /// (``ContextBreakdown``, Testudo D228).
+  public let agentSections: [String]
 }
 
 /// Assembles the per-session instructions, in this order:
@@ -156,7 +164,8 @@ public struct InstructionsAssembler: Sendable {
   ///     `Instructions.md` of a layer still wins over it.
   ///   - workingDirectoryAgent: The role of the `AGENT.md` of the working
   ///     directory. The default is ``WorkingDirectoryAgent/alias``.
-  /// - Returns: The assembled text and the warnings, also logged.
+  /// - Returns: The assembled text, the warnings, also logged, and the
+  ///   agent sections of the text.
   /// - Throws: `TemplateEngineError` when a document does not render,
   ///   e.g. an untrusted file that uses a disallowed tag.
   public func assemble(
@@ -174,19 +183,20 @@ public struct InstructionsAssembler: Sendable {
     }
     sections.append(try basePrompt(renderer: renderer, agent: agent, warnings: &warnings))
 
+    var agentSections: [String] = []
     // Already ONE rendered string, joined with blank lines — never
     // rendered again and never iterated.
     if let preloadedBodies = await registry?.preloadedBodies(), !preloadedBodies.isEmpty {
-      sections.append(preloadedBodies)
+      agentSections.append(preloadedBodies)
     }
 
     if let userAgents = try renderedStackFile(
       Self.agentsFileName, renderer: renderer, warnings: &warnings)
     {
-      sections.append(userAgents)
+      agentSections.append(userAgents)
     }
 
-    sections.append(
+    agentSections.append(
       contentsOf: try renderedProjectDocuments(
         renderer: renderer, workingDirectoryAgent: workingDirectoryAgent, warnings: &warnings))
 
@@ -194,7 +204,8 @@ public struct InstructionsAssembler: Sendable {
       warning.log()
     }
     return AssembledInstructions(
-      text: sections.joined(separator: Self.sectionSeparator), warnings: warnings)
+      text: (sections + agentSections).joined(separator: Self.sectionSeparator),
+      warnings: warnings, agentSections: agentSections)
   }
 
   // MARK: - The tool mode

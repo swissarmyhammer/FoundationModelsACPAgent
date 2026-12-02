@@ -572,6 +572,44 @@ import Testing
     #expect(!after.text.contains("PRELOADED-BODY-V1"))
   }
 
+  // MARK: - The agent sections (Testudo D228)
+
+  /// The agent sections are the preloaded skill bodies, the user
+  /// `AGENTS.md` and the project documents, in the order of the text.
+  @Test func theAgentSectionsAreTheSkillBodiesAndTheAgentsDocuments() async throws {
+    let fixture = Fixture()
+    fixture.writeSkill(
+      id: "alpha", frontmatter: Self.preloadedFrontmatter, body: "PRELOADED-ALPHA-BODY")
+    fixture.write("USER-AGENTS-TEXT", to: "AGENTS.md", under: fixture.userDirectory)
+    fixture.write("ROOT-AGENTS-TEXT", to: "AGENTS.md", under: fixture.workingDirectory)
+    let registry = SkillsRegistry(roots: [fixture.skillsDirectory], mode: .open)
+
+    let assembled = try await fixture.assembler().assemble(skills: registry)
+
+    let markers = ["PRELOADED-ALPHA-BODY", "USER-AGENTS-TEXT", "ROOT-AGENTS-TEXT"]
+    #expect(
+      zip(assembled.agentSections, markers).allSatisfy { $0.contains($1) }
+        && assembled.agentSections.count == markers.count)
+  }
+
+  /// Each agent section is a part of the assembled text.
+  @Test func eachAgentSectionIsAPartOfTheText() async throws {
+    let fixture = Fixture()
+    fixture.write("ROOT-AGENTS-TEXT", to: "AGENTS.md", under: fixture.workingDirectory)
+
+    let assembled = try await fixture.assembler().assemble()
+
+    #expect(assembled.agentSections.allSatisfy { assembled.text.contains($0) })
+  }
+
+  /// With no skill and no agents document, the assembly has no agent
+  /// section: the style text and the base prompt are not agent sections.
+  @Test func theStyleAndTheBasePromptAreNotAgentSections() async throws {
+    let assembled = try await Fixture().assembler().assemble()
+
+    #expect(assembled.agentSections.isEmpty)
+  }
+
   // MARK: - AGENTS.md assembly
 
   @Test func agentsDocumentsAssembleRootToCwdWithPathHeaders() async throws {

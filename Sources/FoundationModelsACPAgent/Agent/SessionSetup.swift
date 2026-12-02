@@ -61,6 +61,14 @@ struct ActiveSession: Sendable {
   /// compaction fold; only a new session re-assembles.
   let instructions: String
 
+  /// The agent sections of ``instructions``: the preloaded skill bodies,
+  /// the user `AGENTS.md` and the project documents
+  /// (``AssembledInstructions/agentSections``). The usage update counts
+  /// them as the agent instructions of the context (``ContextBreakdown``,
+  /// Testudo D228). A nested session has none: the assembler did not make
+  /// its instructions.
+  let agentInstructionSections: [String]
+
   /// The session working directory — the base for relative paths and
   /// the root set's first member.
   let workingDirectory: URL
@@ -589,6 +597,11 @@ struct SessionComposition {
 
   /// The assembled instructions text.
   let instructions: String
+
+  /// The agent sections of ``instructions``
+  /// (``AssembledInstructions/agentSections``). The usage update counts
+  /// them as the agent instructions of the context (Testudo D228).
+  let agentInstructionSections: [String]
 
   /// The mounted tool surface.
   let surface: SessionSurface
@@ -1334,6 +1347,7 @@ extension RoutedACPAgent {
     return SessionComposition(
       configuration: context.loaded.configuration,
       instructions: instructions.text,
+      agentInstructionSections: instructions.agentSections,
       surface: surface,
       commandProviders: makeCommandProviders(surface: surface, skills: skills.registry),
       userLayerRoot: context.userLayerRoot,

@@ -144,6 +144,11 @@ struct SyntheticExecution: Sendable {
   /// the start of the drive and closes it at the end, as a session does.
   var runCallJoins = RunCallJoinTable()
 
+  /// The measure of the parts of the context that the projector puts on the
+  /// `usage_update` of the prompt. The default measures nothing, so the
+  /// update has no breakdown.
+  var contextBreakdown: @Sendable () async -> ContextBreakdown? = { nil }
+
   /// Makes a synthetic prompt over `send`.
   ///
   /// - Parameters:
@@ -175,7 +180,8 @@ struct SyntheticExecution: Sendable {
     let projector = SessionProjector(
       sessionId: SessionId(rawValue: syntheticSessionIdValue), modelName: syntheticModelName,
       send: send,
-      shellSnapshot: shellSnapshot, relay: nil, runCallJoins: runCallJoins)
+      shellSnapshot: shellSnapshot, relay: nil, runCallJoins: runCallJoins,
+      contextBreakdown: contextBreakdown)
     let (outputs, input) = AsyncStream.makeStream(of: SessionOutput.self)
     let source = SessionProjector.Source(id: ULID.generate(), session: nil)
     await projector.attach(outputs, from: source)
