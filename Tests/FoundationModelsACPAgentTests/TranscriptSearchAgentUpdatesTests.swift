@@ -172,6 +172,10 @@ import Testing
         lastSummary: nil))
 
     await updates.reconcile(folders: [fixture.cwd], recordingRoot: { _ in entry.transcriptRoot })
+    // The wait raises the task that applies the queue to the priority of this test
+    // (^6yqbvx6). That task has a low priority, and a full parallel run can hold it back past
+    // the timeout of the read.
+    await updates.waitUntilApplied()
     try await Self.waitUntil { await Self.holdsTheAnswer(fixture.sessionId, in: index) }
 
     let written = try #require(try SessionHistoryFile.read(from: entry.transcriptDirectory))
@@ -257,6 +261,7 @@ import Testing
     let updates = TranscriptSearchUpdates(index: index) { _ in nil }
 
     await updates.reconcile(folders: [fixture.cwd], recordingRoot: { _ in recordingRoot })
+    await updates.waitUntilApplied()
     try await waitUntil { await holdsTheAnswer(fixture.sessionId, in: index) }
     return await index.items(of: fixture.sessionId).first
   }

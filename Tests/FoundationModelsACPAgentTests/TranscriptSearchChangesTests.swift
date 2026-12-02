@@ -311,6 +311,10 @@ import Testing
 
     let changes = try await Self.firstChanges(1, of: index) {
       updates.indexHistory(history, of: Self.sessionId)
+      // The wait raises the task that applies the queue to the priority of this test
+      // (^6yqbvx6). That task has a low priority, and a full parallel run can hold it back
+      // past the timeout of the read.
+      await updates.waitUntilApplied()
     }
 
     #expect(
@@ -335,6 +339,7 @@ import Testing
 
     let changes = try await Self.firstChanges(1, of: index) {
       await updates.reconcile(folders: [Self.folder], recordingRoot: { _ in emptyRoot })
+      await updates.waitUntilApplied()
     }
 
     #expect(changes == [.removed(session: Self.sessionId)])

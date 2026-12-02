@@ -137,6 +137,10 @@ import ULID
     let updates = TranscriptSearchUpdates(index: index) { _ in summary }
 
     updates.indexHistory(history, of: Self.sessionId)
+    // The wait raises the task that applies the queue to the priority of this test
+    // (^6yqbvx6). That task has a low priority, and a full parallel run can hold it back past
+    // the timeout of the read.
+    await updates.waitUntilApplied()
     try await Self.waitUntil { await !index.items(of: Self.sessionId).isEmpty }
 
     #expect(
@@ -158,6 +162,7 @@ import ULID
 
     updates.indexHistory(Self.history(answer: "No answer."), of: Self.otherSessionId)
     updates.indexHistory(Self.history(answer: "The quokka."), of: Self.sessionId)
+    await updates.waitUntilApplied()
     try await Self.waitUntil { await !index.items(of: Self.sessionId).isEmpty }
 
     #expect(await !index.items(of: Self.sessionId).isEmpty)
@@ -175,6 +180,7 @@ import ULID
 
     await updates.directoryEventArrived(
       .started(summary, requestedByClient: nil), liveHistory: { _ in history })
+    await updates.waitUntilApplied()
     try await Self.waitUntil { await !index.items(of: Self.sessionId).isEmpty }
 
     #expect(
@@ -190,10 +196,12 @@ import ULID
     let index = await Self.makeIndex(label: "rename")
     let updates = TranscriptSearchUpdates(index: index) { _ in summary }
     updates.indexHistory(history, of: Self.sessionId)
+    await updates.waitUntilApplied()
     try await Self.waitUntil { await !index.items(of: Self.sessionId).isEmpty }
 
     await updates.directoryEventArrived(.factsChanged(renamed), liveHistory: { _ in nil })
     let expected = Self.expectedItems(of: Self.sessionId, history: history, summary: renamed)
+    await updates.waitUntilApplied()
     try await Self.waitUntil { await index.items(of: Self.sessionId) == expected }
 
     #expect(await index.items(of: Self.sessionId) == expected)
@@ -208,12 +216,14 @@ import ULID
     let index = await Self.makeIndex(label: "archive")
     let updates = TranscriptSearchUpdates(index: index) { _ in current.withLock { $0 } }
     updates.indexHistory(history, of: Self.sessionId)
+    await updates.waitUntilApplied()
     try await Self.waitUntil { await !index.items(of: Self.sessionId).isEmpty }
 
     current.withLock { $0 = archived }
     await updates.directoryEventArrived(
       .archived(id: try Self.sessionId.ulid()), liveHistory: { _ in nil })
     let expected = Self.expectedItems(of: Self.sessionId, history: history, summary: archived)
+    await updates.waitUntilApplied()
     try await Self.waitUntil { await index.items(of: Self.sessionId) == expected }
 
     #expect(await index.items(of: Self.sessionId) == expected)
@@ -229,6 +239,7 @@ import ULID
     await Self.indexStale(Self.sessionId, folder: Self.folder, in: index)
 
     await updates.reconcile(folders: [Self.folder], recordingRoot: { _ in emptyRoot })
+    await updates.waitUntilApplied()
     try await Self.waitUntil { await index.items(of: Self.sessionId).isEmpty }
 
     #expect(await index.items(of: Self.sessionId).isEmpty)
@@ -309,6 +320,7 @@ import ULID
     await updates.reconcile(folders: [Self.badRecordFolder, Self.folder]) { folder in
       folder == Self.badRecordFolder ? badRoot : emptyRoot
     }
+    await updates.waitUntilApplied()
     try await Self.waitUntil { await index.items(of: Self.sessionId).isEmpty }
 
     #expect(await index.items(of: Self.otherSessionId) == stale)
@@ -366,6 +378,7 @@ import ULID
       asked.withLock { $0.append(folder) }
       return emptyRoot
     }
+    await updates.waitUntilApplied()
     try await waitUntil { await index.items(of: sessionId).isEmpty }
     return asked.withLock { $0 }
   }
