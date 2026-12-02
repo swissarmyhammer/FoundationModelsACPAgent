@@ -1,10 +1,40 @@
 ---
 assignees:
 - claude-code
+comments:
+- actor: claude-code
+  id: 01m8vf04kyj5sn90bq3dvq3cpv
+  text: |-
+    Research:
+    - Router (RoutedSessionActorGenerationCalls) sends `.generationCall` itself. It reads the CUMULATIVE `usageTokenCounts()` of the backend at each tool-call open and at the end of the attempt. The difference to the ledger is the usage of one call. `ScriptedSessionBackend` gives a constant (1, 1), so the difference is always zero: no `.generationCall`, and the submission usage is (0, 0).
+    - Thus `SubmissionEnd.usage` of a scripted turn is present, but its `contextFill` is 0 (usageState = measured(0, 0)). `PromptContextUsage.tokens(atFill: 0)` gives nil, and no window is known: no `usage_update`.
+    - The window is not a value of the backend. Router computes fill = (tokensIn + tokensOut) / contextTokens of the session. For a stub slot, contextTokens comes from `StubMetadata.window` = 32768 (EchoModel.swift).
+    - Plan: the backend keeps a cumulative usage. Each generation call (a call that ends at a tool call, and the last call of a pass) adds input = the character count of the transcript when the call starts, output = the count that the call added. The count is `CharacterCountTokenCounter.content(of:)`, the same counter as the scripted slot, so the breakdown parts match `used`.
+    - The breakdown (7e71a17) reads `ConfigOptions.handle(...).tokenCounter` and the Router transcript. That works for any session, so a scripted turn gets it when a meter goes out.
+  timestamp: 2026-12-02T13:27:12.766613+00:00
+- actor: claude-code
+  id: 01m8vfbvmhzc4a0sj3t0kwj0ng
+  text: |-
+    Implementation landed (not committed yet):
+    - ScriptedSessionBackend keeps a summed usage. The `.prompt` entry and each `.toolOutput` entry start a generation call (input = the character count of the transcript then). Each `.toolCalls` entry and the `.response` entry end a call (output = what the call added). `usageTokenCounts()` reports the sum, so Router sends one `.generationCall` for each call.
+    - The window is the stub window, `StubMetadata.window` = 32768 tokens. The fill is a real count: the characters that the model reads, the counter of the scripted slot.
+    - New tests: ScriptedUsageUpdateTests (5). RED: all 5 failed (no usage_update; constant usage). GREEN: all 5 pass. The tool turn has `other` = 0 in the breakdown, so `used` is the context of the last call, not the sum of two calls.
+    - The breakdown goes out for a scripted turn: HookLayeredLLMContainer forwards the CharacterCountTokenCounter of the scripted container.
+  timestamp: 2026-12-02T13:33:36.785511+00:00
+- actor: claude-code
+  id: 01m8vfsr38rrqzh75q470j0t4a
+  text: |-
+    ### implement — changed
+    - evidence: commit c1618d3 (not pushed). Files: Sources/FoundationModelsACPAgent/Configuration/ScriptedSessionBackend.swift, Tests/FoundationModelsACPAgentTests/ScriptedUsageUpdateTests.swift (new, 5 tests), CancellationTests.swift, PromptExecutionTests.swift, PromptFollowUpTests.swift (the update order now has `usageUpdate` between the turn-usage `agentMessage` and the `idle` `stateUpdate`).
+    - full `swift test`: 3082 tests in 329 suites passed, 1 known issue (the intentional withKnownIssue in HarnessSmokeTests).
+    - window: StubMetadata.window = 32768 tokens. fill: the real character count of the transcript after the last call.
+    - breakdown: goes out for a scripted turn; parts add up to used; `other` = 0 for a tool turn.
+    - next: /review.
+  timestamp: 2026-12-02T13:41:11.912024+00:00
 depends_on:
 - 01M8VDKGZ3BQRYFS8NA0DRQPGB
-position_column: todo
-position_ordinal: '80'
+position_column: doing
+position_ordinal: '8280'
 title: The scripted backend sends a usage_update (stub context use for Testudo D228)
 ---
 Request from the Testudo coordinator. It blocks a Testudo UI test of the context use (D228).

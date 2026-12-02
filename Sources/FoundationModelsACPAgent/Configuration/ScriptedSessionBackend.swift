@@ -39,11 +39,6 @@ import Synchronization
 /// requires `AnyObject`. The one mutable member is guarded by a
 /// `Mutex`, so its `Sendable` conformance stays compiler-checked.
 public final class ScriptedSessionBackend: LanguageModelSessionBackend {
-  /// The token usage every scripted backend reports, in the pattern
-  /// of `EchoSessionBackend`: a constant one/one, so a usage consumer
-  /// observes a report.
-  private static let scriptedUsage = (input: 1, output: 1)
-
   /// The prefix of every synthesized SDK tool-call id. The suffix is
   /// the one-based ordinal of the call, so a test addresses the first
   /// scripted call as `scripted-call-1`. A backend that starts from
@@ -75,6 +70,43 @@ public final class ScriptedSessionBackend: LanguageModelSessionBackend {
 
     /// The key of the next ``transcriptUpdates()`` stream.
     var nextObserverKey = 0
+
+    /// The token usage of all generation calls that ended, summed: what
+    /// ``usageTokenCounts()`` reports.
+    var usage = (input: 0, output: 0)
+
+    /// The context that the generation call in flight was fed, in tokens:
+    /// the transcript when the call started.
+    var callInputTokens = 0
+
+    /// The context that the entries hold now, in tokens.
+    ///
+    /// The count is the count of the scripted slot: one token for each
+    /// character that the model reads (``CharacterCountTokenCounter``). The
+    /// context breakdown of a scripted session counts with the same counter,
+    /// so its parts give the same total. The window that Router divides this
+    /// count by is the window of the stub model, ``StubMetadata/window``
+    /// (32768 tokens).
+    var contextTokens: Int {
+      entries.reduce(0) { $0 + CharacterCountTokenCounter.content(of: $1).count }
+    }
+
+    /// Starts a generation call: the call is fed the whole transcript now.
+    mutating func startCall() {
+      callInputTokens = contextTokens
+    }
+
+    /// Ends the generation call in flight, and adds its usage: the context
+    /// that it was fed, and the context that it added.
+    ///
+    /// Router reads the change of the summed usage at the open of a tool
+    /// call and at the end of an attempt, and reports it as one
+    /// `generationCall`. Each call thus gives one report, as a live model
+    /// call does.
+    mutating func endCall() {
+      usage.input += callInputTokens
+      usage.output += max(contextTokens - callInputTokens, 0)
+    }
   }
 
   /// The `.reasoning` entry that the reasoning steps of one pass make
@@ -402,11 +434,18 @@ public final class ScriptedSessionBackend: LanguageModelSessionBackend {
     return stream
   }
 
-  /// The token counts of the last answer.
+  /// The token usage of all generation calls of this backend that ended,
+  /// summed, as a live backend reports it.
   ///
-  /// - Returns: The fixed counts of a scripted pass.
+  /// A pass makes one generation call for each tool call that it plays, and
+  /// one more call that ends the pass. Each call adds the context that it
+  /// was fed and the context that it added (task ^0hvt6rr). Router reads the
+  /// change at each call end, so a scripted turn has a measured context and
+  /// sends a `usage_update`.
+  ///
+  /// - Returns: The summed input and output tokens.
   public func usageTokenCounts() -> (input: Int, output: Int)? {
-    Self.scriptedUsage
+    synthesized.withLock { $0.usage }
   }
 
   /// Plays one whole pass: records the prompt, appends the pass's
@@ -462,7 +501,8 @@ public final class ScriptedSessionBackend: LanguageModelSessionBackend {
         toolDefinitions: tools.map { Transcript.ToolDefinition(tool: $0) }))
   }
 
-  /// Appends the `.prompt` entry of one pass.
+  /// Appends the `.prompt` entry of one pass, and starts the first
+  /// generation call of the pass.
   ///
   /// - Parameter prompt: The prompt the pass answers.
   private func appendPromptEntry(prompt: String) {
@@ -471,6 +511,7 @@ public final class ScriptedSessionBackend: LanguageModelSessionBackend {
     changeTranscript { state in
       state.entries.append(entry)
       state.liveReasoning = nil
+      state.startCall()
     }
   }
 
@@ -527,13 +568,17 @@ public final class ScriptedSessionBackend: LanguageModelSessionBackend {
     }
   }
 
-  /// Appends the `.response` entry that closes one pass.
+  /// Appends the `.response` entry that closes one pass, and ends the last
+  /// generation call of the pass.
   ///
   /// - Parameter text: The answer text the play produced.
   private func appendResponseEntry(text: String) {
     let entry = Transcript.Entry.response(
       Transcript.Response(segments: [.text(Transcript.TextSegment(content: text))]))
-    changeTranscript { $0.entries.append(entry) }
+    changeTranscript { state in
+      state.entries.append(entry)
+      state.endCall()
+    }
   }
 
   /// Plays `steps`: yields each delta, invokes each scripted tool call,
@@ -716,7 +761,9 @@ public final class ScriptedSessionBackend: LanguageModelSessionBackend {
   }
 
   /// Appends the `.toolCalls` entry of one played call and mints the
-  /// call's deterministic id.
+  /// call's deterministic id. The entry ends the generation call that asked
+  /// for the tool, before the tool body runs, as Router reads the usage at
+  /// the open of the tool call.
   ///
   /// - Parameters:
   ///   - name: The invoked tool's name.
@@ -731,11 +778,13 @@ public final class ScriptedSessionBackend: LanguageModelSessionBackend {
           Transcript.ToolCalls(
             id: callId + "-batch",
             [Transcript.ToolCall(id: callId, toolName: name, arguments: arguments)])))
+      state.endCall()
       return callId
     }
   }
 
-  /// Appends the `.toolOutput` entry that answers one played call.
+  /// Appends the `.toolOutput` entry that answers one played call, and
+  /// starts the generation call that reads the output.
   ///
   /// The output rides as a structured segment when the value converts
   /// to `GeneratedContent` — every session-tool output is a `String`,
@@ -761,6 +810,7 @@ public final class ScriptedSessionBackend: LanguageModelSessionBackend {
       state.entries.append(
         .toolOutput(
           Transcript.ToolOutput(id: callId, toolName: name, segments: [segment])))
+      state.startCall()
     }
   }
 }

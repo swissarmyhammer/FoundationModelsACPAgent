@@ -87,7 +87,7 @@ import ULID
 
   /// A scripted prompt streams the acknowledge-then-notify order: the
   /// `{}` response returns first, then the echo, `running`, the
-  /// chunks, and one `idle` with
+  /// chunks, the `usage_update` of the context, and one `idle` with
   /// `end_turn`. The echo owns the message identity: the agent
   /// chunks ride one different id.
   @Test
@@ -103,7 +103,7 @@ import ULID
     #expect(
       updates.map(\.update.kind) == [
         .userMessage, .stateUpdate,
-        .agentMessageChunk, .agentMessageChunk, .agentMessage, .stateUpdate,
+        .agentMessageChunk, .agentMessageChunk, .agentMessage, .usageUpdate, .stateUpdate,
       ])
     let echo = try #require(
       userMessageEcho(of: updates.first?.update),

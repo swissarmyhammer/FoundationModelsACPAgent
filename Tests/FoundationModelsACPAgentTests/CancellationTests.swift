@@ -25,12 +25,12 @@ import Testing
   private static let toolCallId = "call-1"
 
   /// The kind sequence of one uncancelled scripted prompt: the echo,
-  /// `running`, one chunk, and the `idle` terminator. The no-op cancel
-  /// tests compare against it, so a cancel that leaks an update or a
-  /// state change is visible.
+  /// `running`, one chunk, the `usage_update` of the context, and the
+  /// `idle` terminator. The no-op cancel tests compare against it, so a
+  /// cancel that leaks an update or a state change is visible.
   private static let uncancelledPromptKinds: [SessionUpdateKind] = [
     .userMessage, .stateUpdate,
-    .agentMessageChunk, .agentMessage, .stateUpdate,
+    .agentMessageChunk, .agentMessage, .usageUpdate, .stateUpdate,
   ]
 
   // MARK: - Harness

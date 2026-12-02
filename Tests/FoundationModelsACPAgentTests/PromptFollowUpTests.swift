@@ -337,8 +337,8 @@ import Tracing
   }
 
   /// A prompt that starts no background run ends as before: the echo,
-  /// `running`, the text and one `idle` with
-  /// `end_turn`.
+  /// `running`, the text, the `usage_update` of the context and one `idle`
+  /// with `end_turn`.
   @Test
   func aPromptWithNoBackgroundRunEndsAsBefore() async throws {
     let fixture = try await ScriptedPromptFixture.make(
@@ -350,7 +350,8 @@ import Tracing
 
     #expect(
       promptUpdates(in: updates).map(\.update.kind) == [
-        .userMessage, .stateUpdate, .agentMessageChunk, .agentMessage, .stateUpdate,
+        .userMessage, .stateUpdate, .agentMessageChunk, .agentMessage, .usageUpdate,
+        .stateUpdate,
       ])
     #expect(ScriptedPromptFixture.idleStopReason(in: updates) == .endTurn)
   }
