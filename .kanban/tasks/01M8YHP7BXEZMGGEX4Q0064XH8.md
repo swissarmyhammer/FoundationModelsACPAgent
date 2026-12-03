@@ -1,8 +1,8 @@
 ---
 assignees:
 - claude-code
-position_column: todo
-position_ordinal: '8380'
+position_column: done
+position_ordinal: ffffffd980
 title: The restored context starts with the live transcript (after the Router run-event change)
 ---
 ## Context
