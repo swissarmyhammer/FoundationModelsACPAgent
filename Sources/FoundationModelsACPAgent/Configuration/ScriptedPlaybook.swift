@@ -244,6 +244,21 @@ public protocol ScriptedBackendObserver: Sendable {
   ///   pass waits for the model.
   func passWillStart(prompt: String) async throws -> (any ScriptedPassTurn)?
 
+  /// A pass is about to play, with the transcript that the pass reads: the entries before the
+  /// pass. The prompt of the pass is not in it yet. A real model renders these entries and the
+  /// prompt with its chat template before it answers, so an observer can check that render
+  /// here, and throw the error of the template as a real model does.
+  ///
+  /// The default calls ``passWillStart(prompt:)``.
+  ///
+  /// - Parameters:
+  ///   - prompt: The prompt the pass answers.
+  ///   - transcript: The entries of the backend before the pass.
+  /// - Returns: The turn that holds the model for the pass, or `nil`.
+  /// - Throws: What ``passWillStart(prompt:)`` throws, or the error of a check.
+  func passWillStart(prompt: String, transcript: [Transcript.Entry]) async throws
+    -> (any ScriptedPassTurn)?
+
   /// The transcript changed. The open update streams do not have the
   /// change yet.
   func transcriptWillDeliver()
@@ -264,6 +279,20 @@ extension ScriptedBackendObserver {
   ///
   /// - Parameter level: The level of the session. Unread.
   public func reasoningEffortWillApply(_ level: String?) {}
+
+  /// Default ``passWillStart(prompt:transcript:)``: an observer that does not read the
+  /// transcript gives ``passWillStart(prompt:)``.
+  ///
+  /// - Parameters:
+  ///   - prompt: The prompt the pass answers.
+  ///   - transcript: The entries of the backend before the pass. Unread.
+  /// - Returns: The turn of ``passWillStart(prompt:)``.
+  /// - Throws: What ``passWillStart(prompt:)`` throws.
+  public func passWillStart(prompt: String, transcript: [Transcript.Entry]) async throws
+    -> (any ScriptedPassTurn)?
+  {
+    try await passWillStart(prompt: prompt)
+  }
 }
 
 /// The hold of the model by one pass. The pass leaves the model for each

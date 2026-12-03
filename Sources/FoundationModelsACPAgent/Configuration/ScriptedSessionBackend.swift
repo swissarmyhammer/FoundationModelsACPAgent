@@ -468,7 +468,7 @@ public final class ScriptedSessionBackend: LanguageModelSessionBackend {
   ///   pass waits for the model, or whatever
   ///   ``play(_:prompt:turn:yield:)`` throws.
   private func playPass(prompt: String, yield: (String) -> Void) async throws -> String {
-    let turn = try await observer?.passWillStart(prompt: prompt)
+    let turn = try await observer?.passWillStart(prompt: prompt, transcript: transcriptEntries())
     defer { turn?.end() }
     appendPromptEntry(prompt: prompt)
     var text = ""

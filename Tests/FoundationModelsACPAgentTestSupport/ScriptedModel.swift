@@ -114,6 +114,9 @@ struct ScriptedTestObserver: ScriptedBackendObserver {
   /// `nil`.
   var effortRecorder: ReasoningEffortRecorder?
 
+  /// The check of the render of each pass with real chat templates, or `nil` for no check.
+  var templateCheck: ChatTemplateCheck?
+
   func backendMade() {
     lifetimes?.backendMade()
   }
@@ -126,6 +129,13 @@ struct ScriptedTestObserver: ScriptedBackendObserver {
     let turn = try await passCounter?.startPass()
     await recorder?.record(prompt: prompt)
     return turn
+  }
+
+  func passWillStart(prompt: String, transcript: [Transcript.Entry]) async throws
+    -> (any ScriptedPassTurn)?
+  {
+    try templateCheck?.check(passOf: prompt, after: transcript)
+    return try await passWillStart(prompt: prompt)
   }
 
   func transcriptWillDeliver() {
@@ -175,15 +185,19 @@ extension ScriptedLLMContainer {
   ///     counter.
   ///   - lifetimes: The count of the alive backends, or `nil` (the
   ///     default) to count nothing.
+  ///   - templateCheck: The check of the render of each pass with real chat templates, or
+  ///     `nil` (the default) for no check. With a check, a pass whose input a template refuses
+  ///     throws the error of the template, as a real model does.
   public init(
     script: [ScriptedPassStep], recorder: PromptRecorder? = nil,
-    passCounter: ScriptedPassCounter? = nil, lifetimes: BackendLifetimes? = nil
+    passCounter: ScriptedPassCounter? = nil, lifetimes: BackendLifetimes? = nil,
+    templateCheck: ChatTemplateCheck? = nil
   ) {
-    self.init(
-      playbook: .everyPass(script),
-      observer: ScriptedTestObserver(
-        recorder: recorder, passCounter: passCounter, lifetimes: lifetimes,
-        deliveryHooks: TranscriptDeliveryHooks()))
+    var observer = ScriptedTestObserver(
+      recorder: recorder, passCounter: passCounter, lifetimes: lifetimes,
+      deliveryHooks: TranscriptDeliveryHooks())
+    observer.templateCheck = templateCheck
+    self.init(playbook: .everyPass(script), observer: observer)
   }
 }
 
@@ -217,13 +231,17 @@ extension ScriptedSessionBackend {
 ///     to record nothing.
 ///   - lifetimes: The count of the alive backends of each container, or
 ///     `nil` to count nothing.
+///   - templateCheck: The check of the render of each pass with real chat templates, or `nil`
+///     (the default) for no check. See ``ChatTemplateCheck``.
 /// - Returns: The loader to inject.
 public func makeScriptedModelLoader(
-  script: [ScriptedPassStep], recorder: PromptRecorder? = nil, lifetimes: BackendLifetimes? = nil
+  script: [ScriptedPassStep], recorder: PromptRecorder? = nil, lifetimes: BackendLifetimes? = nil,
+  templateCheck: ChatTemplateCheck? = nil
 ) -> StubModelLoader {
   var loader = StubModelLoader()
   loader.makeLLMContainer = { _ in
-    ScriptedLLMContainer(script: script, recorder: recorder, lifetimes: lifetimes)
+    ScriptedLLMContainer(
+      script: script, recorder: recorder, lifetimes: lifetimes, templateCheck: templateCheck)
   }
   return loader
 }

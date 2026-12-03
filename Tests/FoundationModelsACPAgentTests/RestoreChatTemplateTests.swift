@@ -18,7 +18,9 @@ import Testing
 /// (`ContextRenderer.context`), the render put the instructions after the run events, and the
 /// restore put a second instructions entry at index 0.
 ///
-/// The real agent records the session through Router. The scripted model plays the turns.
+/// The real agent records the session through Router. The scripted model plays the turns, and
+/// it renders the input of each pass with each template (``ChatTemplateCheck``), as a real
+/// model does, so a refused input fails the pass.
 /// ``ChatTemplateRenderer`` renders the model transcript with the real chat template of each
 /// MLX family through swift-jinja, and ``LlamaCppChatTemplateRenderer`` renders it with the jinja
 /// engine of llama.cpp and a vocab-only GGUF. No weights load, and no network is used.
@@ -89,7 +91,9 @@ import Testing
     -> ScriptedPromptFixture
   {
     let fixture = try await ScriptedPromptFixture.make(
-      script: try script(answer: answer), label: "\(label)-\(name)")
+      loader: makeScriptedModelLoader(
+        script: try script(answer: answer), templateCheck: try .allFamilies()),
+      label: "\(label)-\(name)")
     _ = try await fixture.harness.connection.prompt(
       AgentClientHarness.makePromptRequest(sessionId: fixture.sessionId, text: startMarker))
     _ = try await ScriptedPromptFixture.waitForIdle(fixture.collector)
@@ -270,8 +274,9 @@ import Testing
   @Test func eachRestoredSubAgentSessionIsAcceptedByEachTemplate() async throws {
     let recording = try await ResumeNestedSessionsTests.recordShutDownChain()
     let fixture = try await ScriptedPromptFixture.make(
-      script: [.textDelta(Self.reply), .endPass], label: "\(Self.label)-subagents-second",
-      workingDirectory: recording.cwd)
+      loader: makeScriptedModelLoader(
+        script: [.textDelta(Self.reply), .endPass], templateCheck: try .allFamilies()),
+      label: "\(Self.label)-subagents-second", workingDirectory: recording.cwd)
     try await ResumeNestedSessionsTests.resumeRoot(of: recording, on: fixture)
     // The restore re-drives the run of each child, and a child that ends its run leaves the
     // table. So the test takes each session before it renders one.
