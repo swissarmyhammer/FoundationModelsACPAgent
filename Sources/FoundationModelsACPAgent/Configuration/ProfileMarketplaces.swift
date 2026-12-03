@@ -1,17 +1,20 @@
+import CGitConfigIsolation
 import Foundation
 import FoundationModelsExtras
 import FoundationModelsRouter
 import FoundationModelsSkills
 
-/// One step of the first clone of the marketplaces that give the default
-/// profiles (``ProfileMarketplaces/startAtLaunch(cwd:reporting:)``).
+/// One step of the sync of the marketplaces that give the default profiles
+/// at launch (``ProfileMarketplaces/startAtLaunch(cwd:reporting:)``).
 public enum ProfileMarketplaceProgress: Sendable, Hashable {
   /// The first clone starts. The value is the display id of each
   /// marketplace that has no snapshot on this machine yet.
   case cloning(ids: [String])
 
   /// The store is done with one marketplace: it installed a snapshot
-  /// (`updated`), or it could not (`failed`).
+  /// (`updated`), or it could not (`failed`). A `failed` event of the update
+  /// pass tells that the launch uses the snapshot that the machine has, which
+  /// is not current, or no snapshot.
   case finished(MarketplaceEvent)
 }
 
@@ -84,23 +87,34 @@ public struct ProfileMarketplaces: Sendable {
     return makeStore(of: sources).marketplaceLayers().reversed().map(\.profilesDirectory)
   }
 
-  /// Starts the marketplace store of the list of a working directory one
-  /// time at launch, and waits for the end.
+  /// Syncs each marketplace of the list of a working directory to its remote
+  /// head one time at launch, and waits for the end.
   ///
-  /// The call has three parts:
-  /// 1. It clones each git marketplace that has no snapshot on this
-  ///    machine yet. The first launch has no clone, thus no profile, and
-  ///    `progress` gets each step of this clone. A clone that fails keeps no
-  ///    snapshot, and the choice then has no default profile.
-  /// 2. `MarketplaceStore.start()` writes again each snapshot that an older
+  /// The router reads the profiles after this call, thus the profiles are
+  /// the profiles of the remote head when the network lets the store read
+  /// it. The call has three parts:
+  /// 1. `progress` gets ``ProfileMarketplaceProgress/cloning(ids:)`` with
+  ///    each git marketplace that has no snapshot on this machine yet. The
+  ///    first launch has no clone, thus no profile.
+  /// 2. `MarketplaceStore.update()` brings each git marketplace to its
+  ///    remote head: the first clone, and the fetch of a clone whose remote
+  ///    head differs from its snapshot. `progress` gets each event as
+  ///    ``ProfileMarketplaceProgress/finished(_:)``. A marketplace that is
+  ///    already at its head gives no event. A failed update keeps the
+  ///    snapshot that the machine has, which is not current, or no snapshot
+  ///    after a failed first clone. A log record tells of each failure with
+  ///    its error text, thus the host can tell why a profile is missing.
+  /// 3. `MarketplaceStore.start()` writes again each snapshot that an older
   ///    writer of Extras wrote, from the cached repository, with no network.
-  ///    Such a snapshot has no `profiles` folder until then.
-  /// 3. `MarketplaceStore.start()` runs its update pass: it fetches each
-  ///    marketplace whose remote head differs from its snapshot. With no
-  ///    network the pass fails, and the store keeps the last good snapshot.
+  ///    Such a snapshot has no `profiles` folder until then. Its pass reads
+  ///    the remote head again and fetches nothing after a good update.
   ///
   /// Then the call stops the store. The skills of each session keep the
   /// snapshots up to date after the launch.
+  ///
+  /// Each store of the process reads no git config file of the user or of
+  /// the system (``gitConfigIsolation``). In the App Sandbox such a read
+  /// failed each remote read, thus no clone moved to its remote head.
   ///
   /// The skills of each session write the same cache folders. Each write of
   /// a marketplace folder holds the writer lock of Extras on that folder,
@@ -113,8 +127,8 @@ public struct ProfileMarketplaces: Sendable {
   /// - Parameters:
   ///   - cwd: The working directory of the list, or `nil` for the list of
   ///     the user level.
-  ///   - progress: Gets each step of the first clone. A log record tells of
-  ///     each step too.
+  ///   - progress: Gets the marketplaces of the first clone and each event
+  ///     of the update. A log record tells of each step too.
   public func startAtLaunch(
     cwd: URL?, reporting progress: @Sendable (ProfileMarketplaceProgress) -> Void = { _ in }
   ) async {
@@ -123,34 +137,17 @@ public struct ProfileMarketplaces: Sendable {
       return
     }
     let store = makeStore(of: sources)
-    await cloneMissing(of: sources, with: store, reporting: progress)
-    await store.start()
-    await store.stop()
-  }
-
-  /// Clones each git marketplace of a list that has no snapshot on this
-  /// machine yet, and waits for the end.
-  ///
-  /// - Parameters:
-  ///   - sources: The list.
-  ///   - store: The store of the list.
-  ///   - progress: Gets each step of the clone.
-  private func cloneMissing(
-    of sources: [MarketplaceSource], with store: MarketplaceStore,
-    reporting progress: @Sendable (ProfileMarketplaceProgress) -> Void
-  ) async {
     let missing = MarketplaceStore.listings(
       of: sources, cacheDirectory: settingsFolders.home.skillsMarketplaceCacheDirectory
     ).filter { $0.key != nil && !$0.isLocalFolder && $0.currentSha == nil }
-    guard !missing.isEmpty else {
-      return
+    if !missing.isEmpty {
+      Self.report(.cloning(ids: missing.map(\.id)), to: progress)
     }
-    Self.report(.cloning(ids: missing.map(\.id)), to: progress)
-    for marketplace in missing {
-      for event in await store.update(marketplace.id) {
-        Self.report(.finished(event), to: progress)
-      }
+    for event in await store.update() {
+      Self.report(.finished(event), to: progress)
     }
+    await store.start()
+    await store.stop()
   }
 
   /// The first model choice of a host: the start of the marketplaces at
@@ -219,12 +216,34 @@ public struct ProfileMarketplaces: Sendable {
   static func makeStore(
     of sources: [MarketplaceSource], cacheDirectory: URL, environment: [String: String]
   ) -> MarketplaceStore {
-    MarketplaceStore(
+    _ = gitConfigIsolation
+    return MarketplaceStore(
       sources: sources, layout: SkillMarketplaceLayout.skills, cacheDirectory: cacheDirectory,
       policy: MarketplacePolicy(), transport: LibGit2Transport(), environment: environment)
   }
 
-  /// Gives one step of the clone to the progress and to the log.
+  /// The status of the isolation of libgit2 from the git config files of
+  /// the user and of the system (`fmacp_git_isolate_config`): 0, or a
+  /// negative libgit2 error code. The first store of the process sets it,
+  /// before its first git call, and the setting stays for the life of the
+  /// process.
+  ///
+  /// A marketplace needs no setting of a git config file. In the App
+  /// Sandbox, libgit2 looks for the global config in the home of the passwd
+  /// entry, and the sandbox cannot read it there: each remote read then
+  /// fails with `GIT_ENOTFOUND`, and no clone moves to its remote head.
+  static let gitConfigIsolation: Int32 = {
+    let status = fmacp_git_isolate_config()
+    if status < 0 {
+      ACPAgentTelemetry.logger(.configuration).warning(
+        "libgit2 did not take the empty git config search path. A git config file can stop the marketplace sync.",
+        metadata: [ACPAgentTelemetry.LogMetadataKey.eventKind: "\(status)"])
+    }
+    return status
+  }()
+
+  /// Gives one step of the sync to the progress and to the log. A failure is
+  /// a warning, with its error text and the snapshot that the launch keeps.
   ///
   /// - Parameters:
   ///   - step: The step.
@@ -232,9 +251,18 @@ public struct ProfileMarketplaces: Sendable {
   private static func report(
     _ step: ProfileMarketplaceProgress, to progress: @Sendable (ProfileMarketplaceProgress) -> Void
   ) {
-    ACPAgentTelemetry.logger(.configuration).info(
-      "The first clone of the profile marketplaces made a step.",
-      metadata: [ACPAgentTelemetry.LogMetadataKey.eventKind: "\(step)"])
+    // A marketplace event carries no URL and no credential, thus the log
+    // shows it whole: the id, the error text and the kept version.
+    let logger = ACPAgentTelemetry.logger(.configuration)
+    if case .finished(.failed) = step {
+      logger.warning(
+        "A profile marketplace is not current. The launch uses the snapshot that the machine has.",
+        metadata: [ACPAgentTelemetry.LogMetadataKey.eventKind: "\(step)"])
+    } else {
+      logger.info(
+        "The sync of the profile marketplaces made a step.",
+        metadata: [ACPAgentTelemetry.LogMetadataKey.eventKind: "\(step)"])
+    }
     progress(step)
   }
 }

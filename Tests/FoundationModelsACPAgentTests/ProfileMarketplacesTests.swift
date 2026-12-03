@@ -1,3 +1,4 @@
+import CGitConfigIsolation
 import Foundation
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsSkills
@@ -267,6 +268,91 @@ import Testing
       FileManager.default.fileExists(
         atPath: profilesFolder.appendingPathComponent(Self.gitProfileFileName).path))
   }
+
+  /// A clone of a commit with no `profiles` folder moves to the remote head
+  /// at the next launch, and gives the profiles of the head. The update is a
+  /// step of the launch.
+  @Test func aStaleCloneMovesToTheRemoteHeadAtLaunch() async throws {
+    let repository = makeResolvedDirectory(label: "ProfileMarketplacesTests-stale")
+      .appendingPathComponent("skills.git", isDirectory: true)
+    try FileManager.default.createDirectory(at: repository, withIntermediateDirectories: true)
+    try GitVerbSupport.makeRepository(in: repository, branch: Self.branch)
+    try GitVerbSupport.commitFile(
+      named: "README.md", text: "No profiles yet.\n", message: "start", in: repository)
+    let folders = try Self.makeSettingsFolders(
+      configYAML: """
+        tools:
+          skills:
+            marketplaces:
+              - url: \(Self.fileScheme)\(repository.path)
+                ref: \(Self.branch)
+        """)
+    let marketplaces = ProfileMarketplaces(settingsFolders: folders)
+    _ = await Self.cloneSteps(of: marketplaces)
+    let profilesFolder = try #require(
+      marketplaces.folders(of: marketplaces.sources(cwd: nil)).first)
+    let profileFile = profilesFolder.appendingPathComponent(Self.gitProfileFileName)
+    #expect(!FileManager.default.fileExists(atPath: profileFile.path))
+    try GitVerbSupport.commitFile(
+      named: "\(ProfileFile.folderName)/\(Self.gitProfileFileName)",
+      text: "standard:\n  - mlx-community/Qwen3-4B-4bit\nrequires: \"0.1.0\"\n",
+      message: "add a profile", in: repository)
+
+    let steps = await Self.cloneSteps(of: marketplaces)
+
+    #expect(steps.count == 1)
+    #expect(steps.first.map { if case .finished(.updated) = $0 { true } else { false } } == true)
+    #expect(FileManager.default.fileExists(atPath: profileFile.path))
+  }
+
+  /// When the remote is gone, the launch keeps the clone that the machine
+  /// has, and reports the failure with the kept version: the host can tell
+  /// why the profiles are not current.
+  @Test func aLaunchWithNoRemoteKeepsTheCloneAndReportsTheFailure() async throws {
+    let marketplace = try Self.makeGitMarketplace()
+    let folders = try Self.makeSettingsFolders(configYAML: marketplace.configYAML)
+    let marketplaces = ProfileMarketplaces(settingsFolders: folders)
+    _ = await Self.cloneSteps(of: marketplaces)
+    let profilesFolder = try #require(
+      marketplaces.folders(of: marketplaces.sources(cwd: nil)).first)
+    try FileManager.default.removeItem(at: marketplace.repository)
+
+    let steps = await Self.cloneSteps(of: marketplaces)
+
+    #expect(steps.count == 1)
+    guard case .finished(.failed(_, let error, let keptVersion)) = steps.first else {
+      Issue.record("The launch gave no failure: \(steps)")
+      return
+    }
+    #expect(!error.isEmpty)
+    #expect(keptVersion != nil)
+    #expect(
+      FileManager.default.fileExists(
+        atPath: profilesFolder.appendingPathComponent(Self.gitProfileFileName).path))
+  }
+
+  /// A store of the agent reads no git config file of the user or of the
+  /// system: the search path of each config level is empty. In the App
+  /// Sandbox, the read of `~/.gitconfig` failed each remote read.
+  @Test func theStoreReadsNoGitConfigFile() throws {
+    let folders = try Self.makeSettingsFolders(configYAML: Self.makeGitMarketplaceConfig())
+    let marketplaces = ProfileMarketplaces(settingsFolders: folders)
+    _ = marketplaces.folders(of: marketplaces.sources(cwd: nil))
+
+    #expect(ProfileMarketplaces.gitConfigIsolation == 0)
+    for level in Self.gitConfigLevels {
+      var buffer = [CChar](repeating: 1, count: Self.searchPathBufferSize)
+      let length = fmacp_git_config_search_path(level, &buffer, UInt(buffer.count))
+      #expect(length == 0, "level \(level)")
+    }
+  }
+
+  /// The `git_config_level_t` values of libgit2 that have a search path:
+  /// program data, system, XDG and global.
+  static let gitConfigLevels: [Int32] = [1, 2, 3, 4]
+
+  /// The size of the buffer of a read of a search path.
+  static let searchPathBufferSize = 4096
 
   /// The first model choice of a host with no default profile in its
   /// marketplace layer is `small` (D203 (d)).

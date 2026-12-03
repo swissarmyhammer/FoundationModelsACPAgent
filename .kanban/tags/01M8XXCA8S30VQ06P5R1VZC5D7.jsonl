@@ -1,0 +1,1 @@
+{"id":"01M8XXCA8SS3J52DGJAYT6117C","timestamp":"2026-12-03T12:17:00.697915Z","op":"create","item_id":"01M8XXCA8S30VQ06P5R1VZC5D7","forward_patch":"--- original\n+++ modified\n@@ -0,0 +1,2 @@\n+color: d73a4a\n+tag_name: marketplace\n","reverse_patch":"--- original\n+++ modified\n@@ -1,2 +0,0 @@\n-color: d73a4a\n-tag_name: marketplace\n","transaction_id":null}

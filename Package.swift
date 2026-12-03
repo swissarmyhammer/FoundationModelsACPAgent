@@ -79,6 +79,20 @@ private let routerDependencyName = "FoundationModelsRouter"
 /// vocabulary (`OperationEvent`, `OperationOutcome`), which Router re-exports.
 private let extrasDependencyName = "FoundationModelsExtras"
 
+/// libgit2, the C library under the git marketplaces of Extras. The agent
+/// links it for one call only: the C shim target
+/// `gitConfigIsolationTargetName` stops libgit2 from reading the git config
+/// of the user and of the system. The version is the exact pin of Extras,
+/// thus the build has one copy of libgit2.
+private let libgit2PackageURL = "https://github.com/danielctull-forks/swift-libgit2.git"
+
+/// The exact version of `libgit2PackageURL`: the pin of Extras.
+private let libgit2Version: Version = "1.9.7"
+
+/// The C shim that calls the variadic `git_libgit2_opts` of libgit2, which
+/// Swift cannot call.
+private let gitConfigIsolationTargetName = "CGitConfigIsolation"
+
 /// The consolidated tool surface: the files, shell and mcp
 /// capabilities behind one code-mode tool. The former FileTool, Shelltool
 /// and MCP packages dissolved into it, so none of the three is declared here.
@@ -499,14 +513,21 @@ let package = Package(
         // The terminal design system of the agent CLI — see
         // `nooraPackage` and `nooraVersion`.
         .package(url: "https://github.com/tuist/\(nooraPackage).git", exact: nooraVersion),
+        .package(url: libgit2PackageURL, exact: libgit2Version),
     ],
     targets: [
         .target(
             name: packageName,
             dependencies: familyProducts + [mcpSDKProduct, huggingFaceProduct, markdownProduct, importProduct]
-                + telemetryAPIProducts + graphQLProducts,
+                + telemetryAPIProducts + graphQLProducts + [.target(name: gitConfigIsolationTargetName)],
             // The builtin configuration — see `builtinConfigurationResource`.
             resources: [.copy(builtinConfigurationResource)]
+        ),
+        // The git config isolation of libgit2 — see `gitConfigIsolationTargetName`.
+        .target(
+            name: gitConfigIsolationTargetName,
+            dependencies: [.product(name: "libgit2", package: "swift-libgit2")],
+            path: "Sources/\(gitConfigIsolationTargetName)"
         ),
         // The agent CLI (cli-plan.md §5, §8): the ArgumentParser subcommand
         // tree over `AgentComposition`. A library target, so the entry point
