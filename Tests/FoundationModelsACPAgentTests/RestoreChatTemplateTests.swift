@@ -18,9 +18,10 @@ import Testing
 /// (`ContextRenderer.context`), the render put the instructions after the run events, and the
 /// restore put a second instructions entry at index 0.
 ///
-/// The real agent records the session through Router. The scripted model plays the turns, and
+/// The real agent records the session through Router. The scripted model plays the turns.
 /// ``ChatTemplateRenderer`` renders the model transcript with the real chat template of each
-/// family through the real Jinja renderer. No weights load, and no network is used.
+/// MLX family through swift-jinja, and ``LlamaCppChatTemplateRenderer`` renders it with the jinja
+/// engine of llama.cpp and a vocab-only GGUF. No weights load, and no network is used.
 @Suite(.closesHarnesses) struct RestoreChatTemplateTests {
   // MARK: - Constants
 
@@ -37,21 +38,41 @@ import Testing
   /// once, so the run goes on in the background and posts its events to the journal.
   private static let snippet = #"return await tools.shell.execute({ command: "echo journal" });"#
 
+  /// A long answer: the scripted counter counts one token for each character, so four turns of
+  /// it fill more of the stub window than the compaction target, and `/compact` has turns to
+  /// fold.
+  private static let longReply = String(
+    repeating: "The stocks of the list went up, and the market closed high. ", count: 80)
+
+  /// A text that only the prompt of the compaction summarizer contains: the first words of the
+  /// default compaction prompt of Router (`CompactionPrompt.default`). That prompt also holds
+  /// the transcript, with ``startMarker``, so its branch comes first and ends the pass.
+  private static let summarizerMarker = "Summarize the conversation above."
+
+  /// The summary that the scripted summarizer gives.
+  private static let summary = "Values: none.\nThe user started a journal run, and the run ended."
+
+  /// The count of the turns with ``longReply`` before the compaction.
+  private static let turnsBeforeCompaction = 4
+
   /// The directory label of the suite.
   private static let label = "RestoreChatTemplateTests"
 
   // MARK: - Fixtures
 
-  /// The script: the first prompt calls `runCode`, and each other pass answers with text.
+  /// The script: the summarizer prompt gets ``summary``, the first prompt calls `runCode`, and
+  /// each other pass answers with text.
   ///
+  /// - Parameter answer: The text of each other pass.
   /// - Returns: The script.
   /// - Throws: When the arguments of the `runCode` call cannot be encoded.
-  private static func script() throws -> [ScriptedPassStep] {
+  private static func script(answer: String = reply) throws -> [ScriptedPassStep] {
     [
+      .onPrompt(containing: summarizerMarker, play: [.textDelta(summary), .endPass]),
       .onPrompt(
         containing: startMarker,
         play: try ScriptedPromptFixture.makeToolPromptScript(code: snippet)),
-      .textDelta(reply),
+      .textDelta(answer),
       .endPass,
     ]
   }
@@ -59,12 +80,16 @@ import Testing
   /// Runs the first prompt of a new session, which starts a background run, and waits until
   /// the session is idle and its journal holds the turn.
   ///
-  /// - Parameter name: The name of the test, for the directories.
+  /// - Parameters:
+  ///   - name: The name of the test, for the directories.
+  ///   - answer: The text of each pass that does not call `runCode`.
   /// - Returns: The fixture.
   /// - Throws: Whatever the wiring or the prompt throws.
-  private static func recordedSession(_ name: String) async throws -> ScriptedPromptFixture {
+  private static func recordedSession(_ name: String, answer: String = reply) async throws
+    -> ScriptedPromptFixture
+  {
     let fixture = try await ScriptedPromptFixture.make(
-      script: try script(), label: "\(label)-\(name)")
+      script: try script(answer: answer), label: "\(label)-\(name)")
     _ = try await fixture.harness.connection.prompt(
       AgentClientHarness.makePromptRequest(sessionId: fixture.sessionId, text: startMarker))
     _ = try await ScriptedPromptFixture.waitForIdle(fixture.collector)
@@ -151,6 +176,42 @@ import Testing
         try ChatTemplateRenderer(family: family).render(transcript)
       }
     }
+    for family in LlamaCppChatTemplateRenderer.Family.allCases {
+      #expect(
+        throws: Never.self, "the llama.cpp \(family.rawValue) template",
+        sourceLocation: sourceLocation
+      ) {
+        try LlamaCppChatTemplateRenderer(family: family).render(transcript)
+      }
+    }
+  }
+
+  // MARK: - The renderers
+
+  /// Each renderer refuses the input of the bug: a tool output, then the instructions. This
+  /// proves that a test with these renderers sees the error that the user saw.
+  @Test func eachRendererRefusesInstructionsThatAreNotFirst() throws {
+    let transcript = Transcript(entries: [
+      .toolOutput(
+        Transcript.ToolOutput(
+          id: "run-event", toolName: "runCode",
+          segments: [.text(Transcript.TextSegment(content: "stdout: journal"))])),
+      .instructions(
+        Transcript.Instructions(
+          segments: [.text(Transcript.TextSegment(content: "Be brief."))], toolDefinitions: [])),
+      .prompt(Transcript.Prompt(segments: [.text(Transcript.TextSegment(content: Self.nextPrompt))])),
+    ])
+
+    for family in ChatTemplateRenderer.Family.allCases {
+      #expect(throws: (any Error).self, "the \(family.rawValue) template") {
+        try ChatTemplateRenderer(family: family).render(transcript)
+      }
+    }
+    for family in LlamaCppChatTemplateRenderer.Family.allCases {
+      #expect(throws: (any Error).self, "the llama.cpp \(family.rawValue) template") {
+        try LlamaCppChatTemplateRenderer(family: family).render(transcript)
+      }
+    }
   }
 
   // MARK: - The live session
@@ -175,6 +236,84 @@ import Testing
     try Self.expectAcceptedByEachTemplate(await restored.transcript)
     try await Self.runNextPrompt(in: fixture.sessionId, restored, of: fixture)
     try Self.expectAcceptedByEachTemplate(await restored.transcript)
+  }
+
+  /// A session restored after a compaction gives an input that each template accepts, before
+  /// and after a new prompt. The compaction folds the first turns, with the run of the first
+  /// turn, into a summary, and the restore renders the recording from the newest compaction.
+  @Test func aRestoreAfterACompactionIsAcceptedByEachTemplate() async throws {
+    let fixture = try await Self.recordedSession("compaction", answer: Self.longReply)
+    let live = try #require(await fixture.harness.agent.sessions[fixture.sessionId]?.session)
+    for _ in 0..<Self.turnsBeforeCompaction {
+      try await Self.runNextPrompt(in: fixture.sessionId, live, of: fixture)
+    }
+    let beforeCompaction = ChatTemplateRenderer.roles(of: await live.transcript).count
+    try await Self.compact(fixture)
+    let afterCompaction = ChatTemplateRenderer.roles(of: await live.transcript).count
+    try #require(
+      afterCompaction < beforeCompaction,
+      "the compaction folded nothing: \(beforeCompaction) messages before, \(afterCompaction) after")
+    let restored = try await Self.restore(fixture)
+
+    try Self.expectAcceptedByEachTemplate(await restored.transcript)
+    try await Self.runNextPrompt(in: fixture.sessionId, restored, of: fixture)
+    try Self.expectAcceptedByEachTemplate(await restored.transcript)
+  }
+
+  // MARK: - The sub-agent sessions
+
+  /// Each session of a chain of sub-agent sessions, restored by a new agent, gives an input that
+  /// each template accepts. The root starts a child with the `agents` tool, and the child starts
+  /// a leaf. A child run is a background run of its parent, so the journal of each parent holds
+  /// run events. The first agent shuts down, and a second agent (a new process for the
+  /// recording) resumes the root, which restores the child and the leaf.
+  @Test func eachRestoredSubAgentSessionIsAcceptedByEachTemplate() async throws {
+    let recording = try await ResumeNestedSessionsTests.recordShutDownChain()
+    let fixture = try await ScriptedPromptFixture.make(
+      script: [.textDelta(Self.reply), .endPass], label: "\(Self.label)-subagents-second",
+      workingDirectory: recording.cwd)
+    try await ResumeNestedSessionsTests.resumeRoot(of: recording, on: fixture)
+    // The restore re-drives the run of each child, and a child that ends its run leaves the
+    // table. So the test takes each session before it renders one.
+    let table = await fixture.harness.agent.sessions
+    var sessions: [(name: String, session: any RoutedSession)] = []
+    for (name, id) in [
+      ("root", recording.root), ("child", recording.child), ("leaf", recording.leaf),
+    ] {
+      sessions.append((name, try #require(table[id]?.session, "the \(name) is not restored")))
+    }
+
+    for (name, session) in sessions {
+      let transcript = await session.transcript
+      #expect(!Array(transcript).isEmpty, "the \(name) has no transcript")
+      try Self.expectAcceptedByEachTemplate(transcript)
+    }
+    await fixture.close()
+  }
+
+  /// Runs `/compact` in the session of `fixture` and waits for the end of the compaction.
+  ///
+  /// - Parameter fixture: The fixture.
+  /// - Throws: Whatever the prompt or the wait throws, or a failed requirement when the
+  ///   compaction did not complete.
+  private static func compact(_ fixture: ScriptedPromptFixture) async throws {
+    _ = try await fixture.harness.connection.prompt(
+      AgentClientHarness.makePromptRequest(sessionId: fixture.sessionId, text: "/compact"))
+    let updates = try await ScriptedPromptFixture.waitForUpdates(
+      of: fixture.collector, toReach: "the end of the compaction"
+    ) { updates in
+      updates.contains { notification in
+        guard case .compactionUpdate(let compaction) = notification.update else { return false }
+        return compaction.status != .inProgress
+      }
+    }
+    let ended = updates.compactMap { notification -> CompactionUpdate? in
+      guard case .compactionUpdate(let compaction) = notification.update else { return nil }
+      return compaction.status == .inProgress ? nil : compaction
+    }
+    try #require(
+      ended.first?.status == .completed, "the compaction ended: \(String(describing: ended.first))")
+    try await ResumeSessionFixture.waitForJournal(of: fixture.sessionId, in: fixture.harness.agent)
   }
 
   // MARK: - The fork

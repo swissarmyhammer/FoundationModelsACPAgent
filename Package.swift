@@ -103,6 +103,19 @@ private let jinjaVersionFloor: Version = "3.2.0"
 /// The `Jinja` product of `jinjaPackageURL`.
 private let jinjaProduct: Target.Dependency = .product(name: "Jinja", package: "swift-jinja")
 
+/// The llama.cpp backend of a GGUF model. Router reaches it on the same
+/// branch. The test support renders a transcript with the jinja engine of
+/// llama.cpp through its tokenizer (`LlamaCppChatTemplateRenderer`).
+private let llamaCppDependencyName = "FoundationModelsLlamaCpp"
+
+/// The package of the vocab-only GGUF files and the real chat templates of
+/// llama.cpp (`LlamaCppTestFixtures`). Router reaches it on the same branch.
+private let llamaCppSwiftPackageName = "llama-cpp-swift"
+
+/// The fixtures product of `llamaCppSwiftPackageName`.
+private let llamaCppFixturesProduct: Target.Dependency = .product(
+    name: "LlamaCppTestFixtures", package: llamaCppSwiftPackageName)
+
 /// The folder of the real chat templates in the test support target: one
 /// `.jinja` file for each model family (`ChatTemplateRenderer.Family`).
 private let chatTemplatesResource = "Resources/ChatTemplates"
@@ -533,6 +546,8 @@ let package = Package(
         .package(url: "https://github.com/tuist/\(nooraPackage).git", exact: nooraVersion),
         .package(url: libgit2PackageURL, exact: libgit2Version),
         .package(url: jinjaPackageURL, from: jinjaVersionFloor),
+        makeFamilyPackage(name: llamaCppDependencyName),
+        makeFamilyPackage(name: llamaCppSwiftPackageName),
     ],
     targets: [
         .target(
@@ -633,6 +648,8 @@ let package = Package(
                 tracingProduct,
                 importProduct,
                 jinjaProduct,
+                makeFamilyProduct(name: llamaCppDependencyName),
+                llamaCppFixturesProduct,
             ] + familyProducts,
             path: "Tests/\(testSupportTargetName)",
             // The fixture marketplace of the profiles — see
