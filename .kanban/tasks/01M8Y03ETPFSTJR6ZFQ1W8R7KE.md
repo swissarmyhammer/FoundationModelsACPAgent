@@ -12,8 +12,17 @@ comments:
     - Evidence: on Router 3d4d6b04 the restore, the fork and the Fork from Here fail with `TemplateException("System message must be at the beginning.")`, roles `tool, tool, tool, system, user, …`. On Router main f073e992 the full `swift test` passed: 3089 tests in 330 suites (1 expected known issue). No source change was necessary for cd165b60.
     - Still to do: restore after a compaction, restore of a sub-agent session, llama.cpp templates, and a template-checking model for the Testudo IntegrationTests.
   timestamp: 2026-12-03T13:47:36.678298+00:00
-position_column: todo
-position_ordinal: '80'
+- actor: claude-code
+  id: 01m8yhp3cgh4181qh9cf6qs6m8
+  text: |-
+    ### implement — changed (part 2, done)
+    - e04f5cf: a restore after a real /compact, the restore of a sub-agent chain (root, child, leaf) by a second agent, the llama.cpp renderer (vocab-only Qwen 3.5 GGUF and the Qwen3.5-4B template of llama.cpp), and a control test that each renderer refuses instructions after a tool output.
+    - d4ab1c1: `ChatTemplateCheck` and `makeScriptedModelLoader(script:templateCheck:)`. The scripted model renders each pass with the real templates and fails as a real model fails.
+    - On Router 3d4d6b04 the restore, the fork, the Fork from Here and the sub-agent cases fail. On e233cb20 all pass. The full `swift test` passed: 3097 tests, 1 expected known issue.
+    - Follow-up: Router will remove the duplicated run events of a restore. A separate card adds the check that the live roles are a prefix of the restored roles.
+  timestamp: 2026-12-03T18:11:52.848336+00:00
+position_column: done
+position_ordinal: ffffffd680
 title: 'Restore and fork: the model transcript has a system message that is not first (Qwen TemplateException)'
 ---
 ## Problem
