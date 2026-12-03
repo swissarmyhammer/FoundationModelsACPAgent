@@ -150,6 +150,50 @@ import Testing
     #expect(await session.awaitIdle(), "the session closed before it was idle")
   }
 
+  /// Expects that the restored transcript starts with the live transcript, and that each other
+  /// entry is a run event that no run mail delivered: a tool output of the run journal, after
+  /// the live entries (card 01M8YHP7BXEZMGGEX4Q0064XH8, Router 1e44588d). The prompt cache of the
+  /// live session then stays valid, and the model reads each delivered run event one time.
+  ///
+  /// The check is not an equality: a run event whose mail the session did not deliver before the
+  /// close stays in the context, at its end.
+  ///
+  /// - Parameters:
+  ///   - live: The transcript of the live session before the close.
+  ///   - restored: The transcript of the restored session.
+  ///   - sourceLocation: The location of the caller.
+  /// - Throws: A failed requirement when the restored transcript is shorter than the live one.
+  private static func expectLivePrefix(
+    _ live: Transcript, of restored: Transcript, sourceLocation: SourceLocation = #_sourceLocation
+  ) throws {
+    let liveRoles = ChatTemplateRenderer.roles(of: live)
+    let restoredRoles = ChatTemplateRenderer.roles(of: restored)
+    try #require(
+      restoredRoles.count >= liveRoles.count,
+      "restored \(restoredRoles), live \(liveRoles)", sourceLocation: sourceLocation)
+    #expect(
+      Array(restoredRoles.prefix(liveRoles.count)) == liveRoles,
+      "restored \(restoredRoles), live \(liveRoles)", sourceLocation: sourceLocation)
+    let rest = Array(restored).filter { entry in
+      if case .reasoning = entry { return false }
+      return true
+    }.dropFirst(liveRoles.count)
+    for entry in rest {
+      guard case .toolOutput(let output) = entry else {
+        Issue.record("a restored entry after the live entries is not a run event: \(entry)",
+          sourceLocation: sourceLocation)
+        continue
+      }
+      let holdsRunEvent = output.segments.contains { segment in
+        guard case .structure(let structure) = segment else { return false }
+        return structure.source == RecordedHistoryRebuild.operationEventSchemaName
+      }
+      #expect(
+        holdsRunEvent, "a restored tool output after the live entries has no run event: \(output)",
+        sourceLocation: sourceLocation)
+    }
+  }
+
   /// The index of each system message of the model input of a transcript.
   ///
   /// - Parameter transcript: The transcript.
@@ -235,8 +279,11 @@ import Testing
   /// and after a new prompt.
   @Test func aRestoredSessionIsAcceptedByEachTemplate() async throws {
     let fixture = try await Self.recordedSession("restore")
+    let live = try #require(await fixture.harness.agent.sessions[fixture.sessionId]?.session)
+    let liveTranscript = await live.transcript
     let restored = try await Self.restore(fixture)
 
+    try Self.expectLivePrefix(liveTranscript, of: await restored.transcript)
     try Self.expectAcceptedByEachTemplate(await restored.transcript)
     try await Self.runNextPrompt(in: fixture.sessionId, restored, of: fixture)
     try Self.expectAcceptedByEachTemplate(await restored.transcript)
