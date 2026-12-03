@@ -1,8 +1,8 @@
 ---
 assignees:
 - claude-code
-position_column: todo
-position_ordinal: '80'
+position_column: done
+position_ordinal: ffffffda80
 title: A restore of a run that its call settled inline gives the live transcript (after Router card 01M8YQ9S7RBKV3W12742XN8S8Y)
 ---
 ## Context

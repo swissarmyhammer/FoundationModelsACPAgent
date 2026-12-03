@@ -57,6 +57,18 @@ import Testing
   /// The count of the turns with ``longReply`` before the compaction.
   private static let turnsBeforeCompaction = 4
 
+  /// The name of the named pipe that the background run of
+  /// ``aRestoreWithAnUndeliveredBackgroundRunKeepsItsRunEventsAtTheEnd()`` reads.
+  private static let releasePipeName = "release.fifo"
+
+  /// The text that the test writes into the named pipe at its end, so the run ends.
+  private static let releaseText = "the run can end"
+
+  /// The snippet of a background run: one shell read of the named pipe. The read waits for a
+  /// writer, so the run goes to the background.
+  private static let pipeReadingSnippet =
+    #"return await tools.shell.execute({ command: "cat \#(releasePipeName)" });"#
+
   /// The directory label of the suite.
   private static let label = "RestoreChatTemplateTests"
 
@@ -283,6 +295,12 @@ import Testing
     let liveTranscript = await live.transcript
     let restored = try await Self.restore(fixture)
 
+    // The shell run of the snippet ends inside the settle grace of its call, so the call gives
+    // its result inline, and the model reads no run event in mail. The restore drops the run
+    // events of that run (Router b2095852, `runSettledInline`): it gives the live transcript.
+    #expect(
+      ChatTemplateRenderer.roles(of: await restored.transcript)
+        == ChatTemplateRenderer.roles(of: liveTranscript))
     try Self.expectLivePrefix(liveTranscript, of: await restored.transcript)
     try Self.expectAcceptedByEachTemplate(await restored.transcript)
     try await Self.runNextPrompt(in: fixture.sessionId, restored, of: fixture)
@@ -366,6 +384,50 @@ import Testing
     try #require(
       ended.first?.status == .completed, "the compaction ended: \(String(describing: ended.first))")
     try await ResumeSessionFixture.waitForJournal(of: fixture.sessionId, in: fixture.harness.agent)
+  }
+
+  /// A session restored while its background run still waits gives the live transcript, then
+  /// the run events that no mail delivered, and each template accepts it. The run reads a named
+  /// pipe, so it is still in the background at the restore, and its mail never came.
+  @Test(.timeLimit(.minutes(1)))
+  func aRestoreWithAnUndeliveredBackgroundRunKeepsItsRunEventsAtTheEnd() async throws {
+    let directory = try NamedPipe.makeDirectory(
+      holding: Self.releasePipeName, label: "\(Self.label)-background-repo")
+    let script: [ScriptedPassStep] = [
+      .onPrompt(
+        containing: Self.startMarker,
+        play: try ScriptedPromptFixture.makeToolPromptScript(code: Self.pipeReadingSnippet)),
+      .textDelta(Self.reply),
+      .endPass,
+    ]
+    let fixture = try await ScriptedPromptFixture.make(
+      loader: makeScriptedModelLoader(script: script, templateCheck: try .allFamilies()),
+      label: "\(Self.label)-background", workingDirectory: directory)
+    _ = try await fixture.harness.connection.prompt(
+      AgentClientHarness.makePromptRequest(sessionId: fixture.sessionId, text: Self.startMarker))
+    _ = try await ScriptedPromptFixture.waitForUpdatesBeforeSettle(
+      of: fixture.collector, toReach: "the runCode call that returned its pending answer"
+    ) { updates in
+      updates.contains { notification in
+        guard case .toolCallUpdate(let update) = notification.update else { return false }
+        return update.marksBackgroundRun
+      }
+    }
+    // The session stays busy while the run works, so the test waits for the end of the prompt,
+    // and not for an idle session. The submission of the prompt is recorded at its end.
+    await ScriptedPromptFixture.waitForPromptsFinished(fixture.harness.agent, fixture.sessionId)
+    let live = try #require(await fixture.harness.agent.sessions[fixture.sessionId]?.session)
+    let liveTranscript = await live.transcript
+
+    let restored = try await Self.restore(fixture)
+    let restoredTranscript = await restored.transcript
+
+    try Self.expectLivePrefix(liveTranscript, of: restoredTranscript)
+    #expect(
+      ChatTemplateRenderer.roles(of: restoredTranscript).count
+        > ChatTemplateRenderer.roles(of: liveTranscript).count,
+      "the restore dropped the run events that no mail delivered")
+    try Self.expectAcceptedByEachTemplate(restoredTranscript)
   }
 
   // MARK: - The fork

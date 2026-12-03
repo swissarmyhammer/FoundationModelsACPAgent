@@ -79,7 +79,8 @@ import Testing
     switch kind {
     case .session, .instructions, .prompt, .toolCalls, .toolOutput, .response, .reasoning,
       .embedding, .divergence, .modelChanged, .generationCall, .repeatedPartRemoval, .watchStop,
-      .mail, .toolCallStarted, .promptStarted, .commandExchange, .toolCall, .unknown:
+      .mail, .toolCallStarted, .promptStarted, .commandExchange, .toolCall, .runSettledInline,
+      .unknown:
       return allKindNames.contains(kind.rawValue)
     }
   }
@@ -89,7 +90,7 @@ import Testing
     "session", "instructions", "prompt", "toolCalls", "toolOutput", "response", "reasoning",
     "embedding", "divergence", "modelChanged", "generationCall", "repeatedPartRemoval",
     "watchStop", "mail", "toolCallStarted", "promptStarted", "commandExchange", "toolCall",
-    "unknown",
+    "runSettledInline", "unknown",
   ]
 
   @Test("the list of kind names holds every kind", arguments: allKindNames)
