@@ -49,6 +49,9 @@ public let openTestudoDownloadURL = URL(string: "https://example.test/opentestud
 ///     composition.
 ///   - marketplaceProgress: Gets each step of the first clone of the
 ///     marketplaces of the default profiles. It does nothing by default.
+///   - modelLoader: The loader of the models of the router, or `nil` (the default) for the
+///     echo model of the stub path. Give `makeScriptedModelLoader(script:templateCheck:)` to
+///     compose over the scripted model.
 /// - Returns: The composition.
 /// - Throws: `DotfolderNameError` when `name` is refused, the write error of
 ///   the defaults layer, or whatever the composition throws.
@@ -66,7 +69,8 @@ public func composeStubAgent(
   agentName: String? = nil,
   modelStorage: (any ModelStorageSource)? = nil,
   profileFitSource: (any ProfileFitEstimating)? = nil,
-  marketplaceProgress: @Sendable (ProfileMarketplaceProgress) -> Void = { _ in }
+  marketplaceProgress: @Sendable (ProfileMarketplaceProgress) -> Void = { _ in },
+  modelLoader: (any ModelLoader)? = nil
 ) async throws -> ComposedAgent {
   let workspace = workspace ?? makeResolvedDirectory(label: "\(label)-repo")
   let home = home ?? AgentHomeFixture.make(label: label)
@@ -84,7 +88,8 @@ public func composeStubAgent(
     userDeviceTokens: userDeviceTokens,
     modelStorage: modelStorage ?? offlineModelStorage(of: home),
     marketplaceProgress: marketplaceProgress,
-    profileFitSource: profileFitSource)
+    profileFitSource: profileFitSource,
+    modelLoader: modelLoader)
 }
 
 /// The model storage of a test: a `ModelStorage` over the model cache of

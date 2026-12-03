@@ -219,6 +219,11 @@ public struct ComposedAgent: Sendable {
   ///     folders in Testudo. None by default. The composition gives them to the initializer of
   ///     ``RoutedACPAgent``: the `list external sessions` operation of the `sessions` tool then
   ///     lists the sessions of these folders, and names each source with no folder.
+  ///   - modelLoader: The loader of the models of the router, or `nil` (the default) for the
+  ///     loader of `modelSource`. The router keeps the metadata source of `modelSource`. A host
+  ///     test gives `.stub` and a scripted loader, for example
+  ///     `makeScriptedModelLoader(script:templateCheck:)` of the test support, so the whole
+  ///     composition runs over the scripted model.
   /// - Returns: The composed agent, the model path it was built over, and
   ///   the configuration the load resolved.
   /// - Throws: `ToolModeError.openModeInSandbox` when `mode` is `.open` in
@@ -249,7 +254,8 @@ public struct ComposedAgent: Sendable {
     profileFitSource: (any ProfileFitEstimating)? = nil,
     readableFolder: @escaping @Sendable (URL) -> Bool = RoutedACPAgent.everyFolderIsReadable,
     sessionShareHost: SessionShareHost? = nil,
-    importRoots: [ImportSourceAgent: URL] = [:]
+    importRoots: [ImportSourceAgent: URL] = [:],
+    modelLoader: (any ModelLoader)? = nil
   ) async throws -> ComposedAgent {
     // The check comes first, so a wrong mode fails before the router
     // builds and before any tool registers.
@@ -266,7 +272,8 @@ public struct ComposedAgent: Sendable {
       huggingFaceTokenProvider: huggingFaceTokenProvider,
       userLevelOf: ConfigurationLoader(
         settingsFolders: settingsFolders, workingDirectory: workingDirectory,
-        secretStore: secretStore))
+        secretStore: secretStore),
+      modelLoader: modelLoader)
     let fallbackProfileName = await ProfileMarketplaces(settingsFolders: settingsFolders)
       .firstModelChoice(
         cwd: workingDirectory, using: profileFitSource ?? router, reporting: marketplaceProgress)
@@ -457,6 +464,8 @@ public struct ComposedAgent: Sendable {
   ///     (``ClusterConfiguration``). The live path gives its mode and its
   ///     options to the router and to the live loader. The stub path ignores
   ///     it. The default is the cluster off.
+  ///   - modelLoader: The loader of the models of the router, or `nil` (the
+  ///     default) for the loader of `modelSource`.
   /// - Returns: A router over `LiveModelLoader` for ``ModelSource/live``,
   ///   or the library's `EchoModel` router — stub machine, stub
   ///   metadata, echo loader — for ``ModelSource/stub``.
@@ -471,25 +480,27 @@ public struct ComposedAgent: Sendable {
     hooks: HookDispatcher? = nil,
     home: AgentHome,
     huggingFaceTokenProvider: TokenProvider,
-    cluster: ClusterConfiguration = ClusterConfiguration()
+    cluster: ClusterConfiguration = ClusterConfiguration(),
+    modelLoader: (any ModelLoader)? = nil
   ) throws -> Router {
     switch modelSource {
     case .live:
       try makeLiveRouter(
         recordingInto: recordingsDirectory, hooks: hooks, home: home,
-        huggingFaceTokenProvider: huggingFaceTokenProvider, cluster: cluster)
+        huggingFaceTokenProvider: huggingFaceTokenProvider, cluster: cluster,
+        modelLoader: modelLoader)
     case .stub:
       EchoModel.makeRouter(
         cacheDirectory: try makeStubCacheDirectory(),
         recordingsDirectory: recordingsDirectory,
-        loader: try makeStubLoader(gatedBy: chunkGate, scriptedBy: stubScript),
+        loader: try modelLoader ?? makeStubLoader(gatedBy: chunkGate, scriptedBy: stubScript),
         hooks: hooks)
     }
   }
 
   /// Makes the router of one model path with the `cluster:` section of the
   /// user level that `loader` reads (``ConfigurationLoader/loadUserCluster()``):
-  /// the router of ``compose(name:workingDirectory:home:mode:sandboxProbe:openTestudoDownloadURL:agentName:environment:modelSource:stubChunkGate:stubScript:secretStore:userDeviceTokens:huggingFaceTokenProvider:modelStorage:sessionToolFactories:reporting:marketplaceProgress:profileFitSource:readableFolder:sessionShareHost:importRoots:)``.
+  /// the router of ``compose(name:workingDirectory:home:mode:sandboxProbe:openTestudoDownloadURL:agentName:environment:modelSource:stubChunkGate:stubScript:secretStore:userDeviceTokens:huggingFaceTokenProvider:modelStorage:sessionToolFactories:reporting:marketplaceProgress:profileFitSource:readableFolder:sessionShareHost:importRoots:modelLoader:)``.
   ///
   /// There is one router for each process, and the composition builds it
   /// before the load of the configuration, thus it reads the section of the
@@ -507,8 +518,10 @@ public struct ComposedAgent: Sendable {
   ///     the host.
   ///   - loader: The configuration loader whose user level gives the
   ///     section.
+  ///   - modelLoader: The loader of the models of the router, or `nil` (the
+  ///     default) for the loader of `modelSource`.
   /// - Returns: The router of
-  ///   ``makeRouter(for:gatedBy:scriptedBy:recordingInto:hooks:home:huggingFaceTokenProvider:cluster:)``
+  ///   ``makeRouter(for:gatedBy:scriptedBy:recordingInto:hooks:home:huggingFaceTokenProvider:cluster:modelLoader:)``
   ///   with the section.
   /// - Throws: What ``ConfigurationLoader/loadUserCluster()`` throws, and
   ///   what the router construction throws.
@@ -520,12 +533,14 @@ public struct ComposedAgent: Sendable {
     hooks: HookDispatcher? = nil,
     home: AgentHome,
     huggingFaceTokenProvider: TokenProvider,
-    userLevelOf loader: ConfigurationLoader
+    userLevelOf loader: ConfigurationLoader,
+    modelLoader: (any ModelLoader)? = nil
   ) throws -> Router {
     try makeRouter(
       for: modelSource, gatedBy: chunkGate, scriptedBy: stubScript,
       recordingInto: recordingsDirectory, hooks: hooks, home: home,
-      huggingFaceTokenProvider: huggingFaceTokenProvider, cluster: loader.loadUserCluster())
+      huggingFaceTokenProvider: huggingFaceTokenProvider, cluster: loader.loadUserCluster(),
+      modelLoader: modelLoader)
   }
 
   /// Makes the router of the live path: the metadata cache and the model
@@ -542,13 +557,16 @@ public struct ComposedAgent: Sendable {
   ///   - huggingFaceTokenProvider: The provider of the Hugging Face token of
   ///     each download and each sizing request.
   ///   - cluster: The `cluster:` section of the user level.
+  ///   - modelLoader: The loader of the models of the router, or `nil` (the
+  ///     default) for the live loader.
   /// - Returns: The router. Its construction loads no model and asks no
   ///   network endpoint.
   /// - Throws: ``ConfigurationError/unresolvedSecret(keyPath:reference:)``
   ///   for a login secret of `cluster` with no value.
   static func makeLiveRouter(
     recordingInto recordingsDirectory: URL? = nil, hooks: HookDispatcher? = nil,
-    home: AgentHome, huggingFaceTokenProvider: TokenProvider, cluster: ClusterConfiguration
+    home: AgentHome, huggingFaceTokenProvider: TokenProvider, cluster: ClusterConfiguration,
+    modelLoader: (any ModelLoader)? = nil
   ) throws -> Router {
     let mode = try cluster.mode
     let options = cluster.options
@@ -556,9 +574,10 @@ public struct ComposedAgent: Sendable {
       cacheDir: home.routerCacheDirectory,
       recordingsDir: recordingsDirectory,
       metadataSource: HuggingFaceMetadataSource(tokenProvider: huggingFaceTokenProvider),
-      loader: makeLiveModelLoader(
-        modelCacheDirectory: home.modelCacheDirectory, tokenProvider: huggingFaceTokenProvider,
-        cluster: mode, clusterOptions: options),
+      loader: modelLoader
+        ?? makeLiveModelLoader(
+          modelCacheDirectory: home.modelCacheDirectory, tokenProvider: huggingFaceTokenProvider,
+          cluster: mode, clusterOptions: options),
       cluster: mode,
       clusterOptions: options,
       hooks: hooks)
@@ -567,9 +586,9 @@ public struct ComposedAgent: Sendable {
   /// Makes the fit source of the choice of the default profile for a host
   /// that has no agent, such as the `config show` and `doctor` commands of
   /// the `acp-agent` CLI. It gives the same fit as the router of
-  /// ``compose(name:workingDirectory:home:mode:sandboxProbe:openTestudoDownloadURL:agentName:environment:modelSource:stubChunkGate:stubScript:secretStore:userDeviceTokens:huggingFaceTokenProvider:modelStorage:sessionToolFactories:reporting:marketplaceProgress:profileFitSource:readableFolder:sessionShareHost:importRoots:)``:
+  /// ``compose(name:workingDirectory:home:mode:sandboxProbe:openTestudoDownloadURL:agentName:environment:modelSource:stubChunkGate:stubScript:secretStore:userDeviceTokens:huggingFaceTokenProvider:modelStorage:sessionToolFactories:reporting:marketplaceProgress:profileFitSource:readableFolder:sessionShareHost:importRoots:modelLoader:)``:
   /// its router is the router of
-  /// ``makeRouter(for:gatedBy:scriptedBy:recordingInto:hooks:home:huggingFaceTokenProvider:userLevelOf:)``,
+  /// ``makeRouter(for:gatedBy:scriptedBy:recordingInto:hooks:home:huggingFaceTokenProvider:userLevelOf:modelLoader:)``,
   /// with the cluster mode of the `cluster:` section of the user level, and
   /// it loads no model.
   ///
