@@ -125,8 +125,24 @@ comments:
     - full output of each run is in the scratchpad: build.txt, full.txt, rel1.txt to rel15.txt.
     - next: review.
   timestamp: 2026-12-03T21:56:04.430915+00:00
-position_column: doing
-position_ordinal: '80'
+- actor: claude-code
+  id: 01m8yyk9pntvqrkc4gqc17wjrm
+  text: |-
+    ### review — clean
+    - evidence: review sha HEAD~1..HEAD (commit 8b49bc68). 0 findings, 0 confirmed, 0 refuted. 7 checks ran, 0 failed. 4 files reviewed. The 2 findings of the section "Review Findings (2026-12-03 15:39)" are checked and the engine found no new findings.
+    - next: none. The card moved to done.
+  timestamp: 2026-12-03T21:57:32.501621+00:00
+- actor: claude-code
+  id: 01m8yykpd7j8k1a1cz7gf737gd
+  text: |-
+    ### finish iteration 3 — clean
+    - implement: changed — 4 files (NamedPipe, NamedPipeTests, PromptFollowUpTests, CancellationTests)
+    - test: green — swift test, 3107 tests, 1 expected known issue; related suites 15 of 15 runs passed; no `cat release.fifo` stays alive
+    - commit: 8b49bc68
+    - review: clean — 0 findings; card moved to done
+  timestamp: 2026-12-03T21:57:45.511290+00:00
+position_column: done
+position_ordinal: ffffffdb80
 title: PromptFollowUpTests and CancellationTests leave `cat release.fifo` processes after the run
 ---
 ## Fault
