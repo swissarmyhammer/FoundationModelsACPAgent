@@ -291,11 +291,8 @@ import Testing
     try await counter.wait(for: "the pass of session A is held") {
       $0.started >= 2 && $0.running == 1
     }
-    let waitingChildren = try await NamedPipe.write(
-      Self.releaseText, toPipeAt: directory.appendingPathComponent(Self.releasePipeName)
-    ) {
-      try ProcessesInDirectory.pids(workingIn: directory)
-    }
+    let waitingChildren = try await NamedPipe.release(
+      Self.releaseText, throughPipeNamed: Self.releasePipeName, in: directory)
     // The mail-started answer of session B waits for the model.
     try await fixture.waitForPassesThatWaitForTheModel()
 

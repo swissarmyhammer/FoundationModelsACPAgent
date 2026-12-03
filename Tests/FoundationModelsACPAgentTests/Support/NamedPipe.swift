@@ -89,6 +89,28 @@ enum NamedPipe {
     try handle.close()
     return value
   }
+
+  /// Writes `text` into the pipe `name` in `directory`, so the shell run
+  /// that waits on the pipe settles. While the reader of the pipe waits for
+  /// `text`, it reads the processes in `directory`.
+  ///
+  /// A read after the write is not correct: the reader can exit at once.
+  ///
+  /// - Parameters:
+  ///   - text: The release text.
+  ///   - name: The file name of the pipe.
+  ///   - directory: The working directory that holds the pipe.
+  /// - Returns: The processes in `directory`, read while the reader waits. A
+  ///   test expects this list not to be empty, thus a later check that each
+  ///   process exited cannot pass with no process to check.
+  /// - Throws: Whatever the write or the read of the process list throws.
+  static func release(
+    _ text: String, throughPipeNamed name: String, in directory: URL
+  ) async throws -> [pid_t] {
+    try await write(text, toPipeAt: directory.appendingPathComponent(name)) {
+      try ProcessesInDirectory.pids(workingIn: directory)
+    }
+  }
 }
 
 /// A signal from inside a scripted pass: the pass writes a named pipe with a

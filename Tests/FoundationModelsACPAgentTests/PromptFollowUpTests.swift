@@ -122,11 +122,7 @@ import Tracing
   ///   exited cannot pass with no process to check.
   /// - Throws: Whatever the write or the read of the process list throws.
   private static func release(_ fixture: ScriptedPromptFixture) async throws -> [pid_t] {
-    try await NamedPipe.write(
-      releaseText, toPipeAt: fixture.cwd.appendingPathComponent(releasePipeName)
-    ) {
-      try ProcessesInDirectory.pids(workingIn: fixture.cwd)
-    }
+    try await NamedPipe.release(releaseText, throughPipeNamed: releasePipeName, in: fixture.cwd)
   }
 
   /// A prompt whose snippet goes to the background ends at the answer of

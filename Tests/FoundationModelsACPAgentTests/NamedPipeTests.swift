@@ -45,8 +45,27 @@ import Testing
       .appendingPathComponent(Self.pipeName)
     let write = Task { try await NamedPipe.write("text", toPipeAt: pipe) }
     write.cancel()
-    _ = await write.result
+    await #expect(throws: CancellationError.self) { try await write.value }
 
     #expect(try Self.readErrorWithNoWait(at: pipe) == 0)
+  }
+
+  /// A release of a pipe lists the reader of the pipe: the release reads the
+  /// processes in the directory while the reader waits for the text.
+  @Test
+  func aReleaseListsTheReaderThatWaitsOnThePipe() async throws {
+    let directory = try NamedPipe.makeDirectory(holding: Self.pipeName, label: "NamedPipeTests-release")
+    let reader = Process()
+    reader.executableURL = URL(fileURLWithPath: "/bin/cat")
+    reader.arguments = [Self.pipeName]
+    reader.currentDirectoryURL = directory
+    reader.standardOutput = FileHandle.nullDevice
+    try reader.run()
+    defer { reader.waitUntilExit() }
+
+    let waitingProcesses = try await NamedPipe.release(
+      "text", throughPipeNamed: Self.pipeName, in: directory)
+
+    #expect(waitingProcesses.contains(reader.processIdentifier))
   }
 }

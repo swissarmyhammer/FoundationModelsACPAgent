@@ -82,6 +82,49 @@ comments:
     - evidence: swift build --build-tests gave "Build complete!" with 0 code warnings. swift test --skip-build ran 3106 tests in 335 suites: 0 failures, 1 known issue (the expected withKnownIssue). pgrep -lf 'cat release.fifo' gave no output.
     - next: review (iteration 2).
   timestamp: 2026-12-03T21:39:31.371963+00:00
+- actor: claude-code
+  id: 01m8yxpbqzgc2g23sbhfy4dhcv
+  text: |-
+    ### review — findings
+    - evidence: review sha HEAD~1..HEAD (1e5f6f64). The 2 findings of 15:29 are fixed: NamedPipe.write sets the defer before the open; ProcessesInDirectory throws ProcessListError.unreadable when the list fails. 2 new findings: Tests/FoundationModelsACPAgentTests/CancellationTests.swift:294 (reuse/reuse), Tests/FoundationModelsACPAgentTests/NamedPipeTests.swift:48 (test-integrity/no-test-cheating). Counts: 2 confirmed, 4 refuted.
+    - next: fix the 2 open items of the section "Review Findings (2026-12-03 15:39)", commit, and review again.
+  timestamp: 2026-12-03T21:41:44.319531+00:00
+- actor: claude-code
+  id: 01m8yxq1mnf8tyrf5zyqgs64e2
+  text: |-
+    ### finish iteration 2 — findings
+    - implement: changed — 6 files (NamedPipe, ProcessesInDirectory, ProcessesInDirectoryTests new, NamedPipeTests, PromptFollowUpTests, CancellationTests)
+    - test: green — swift test, 3106 tests, 1 expected known issue; no `cat release.fifo` stays alive
+    - commit: 1e5f6f64
+    - review: findings — Tests/FoundationModelsACPAgentTests/CancellationTests.swift:294, Tests/FoundationModelsACPAgentTests/NamedPipeTests.swift:48
+  timestamp: 2026-12-03T21:42:06.741653+00:00
+- actor: claude-code
+  id: 01m8yy4tspp6qsyz1xrpxbp1py
+  text: |-
+    Findings of review 2026-12-03 15:39 (TDD):
+    - New shared function NamedPipe.release(_:throughPipeNamed:in:) in Support/NamedPipe.swift. It writes the release text and reads ProcessesInDirectory.pids while the reader waits. PromptFollowUpTests.release(_:) and the CancellationTests mail test now call it. No other caller has the write-and-list shape (AgentsToolTests and MailDeliveryPauseFixture only write).
+    - New test NamedPipeTests.aReleaseListsTheReaderThatWaitsOnThePipe: a /bin/cat in the directory reads the pipe, and the release lists its pid. RED: compile error (no member release). GREEN after the add.
+    - NamedPipeTests.aFailedOpenOfAWriteClosesTheHeldWriteEnd: `_ = await write.result` is now `await #expect(throws: CancellationError.self) { try await write.value }`. The open of a cancelled task throws CancellationError (Task.checkCancellation or Task.sleep). No other discard is in that file.
+    - Discovery: the first run of the related suites after the change gave 32 tests, 1 issue. The output that named the issue was cut, and 20 runs after it all passed. Thus the cause is not known.
+  timestamp: 2026-12-03T21:49:38.486961+00:00
+- actor: claude-code
+  id: 01m8yy5smz8cchkncbej3vbh6g
+  text: |-
+    ### implement — changed
+    - evidence: 4 files — Tests/FoundationModelsACPAgentTests/Support/NamedPipe.swift, Tests/FoundationModelsACPAgentTests/NamedPipeTests.swift, Tests/FoundationModelsACPAgentTests/PromptFollowUpTests.swift, Tests/FoundationModelsACPAgentTests/CancellationTests.swift. `swift build --build-tests` gave "Build complete!" with 0 warnings. Related suites (NamedPipeTests, ProcessesInDirectoryTests, BlockingFIFOTests, PromptFollowUpTests, CancellationTests): 32 tests in 6 suites. The first run gave 1 issue (the output that named it was cut). The next 20 runs passed with 0 issues. No `cat release.fifo` process stays alive. Both findings of 15:39 are checked.
+    - next: test (full swift test; look for the cause of the 1 issue of the first run), then review again.
+  timestamp: 2026-12-03T21:50:10.079727+00:00
+- actor: claude-code
+  id: 01m8yygkpetnfrvbdey21nep6f
+  text: |-
+    ### test - green (iteration 3)
+    - build: swift build --build-tests gave "Build complete!". The only warning is the mlx-swift bundle line "missing creator for mutated node". It is a dependency build-system line. 0 code warnings.
+    - full run: swift test --skip-build gave 3107 tests in 335 suites passed, 0 failures, 1 known issue (the expected withKnownIssue). The output has 0 lines with "recorded an issue".
+    - repeat runs: the 5 related suites (NamedPipeTests, ProcessesInDirectoryTests, BlockingFIFOTests, PromptFollowUpTests, CancellationTests) ran 15 times. Each run: 32 tests in 6 suites passed. 0 lines with "recorded an issue" in all 15 files. The issue from the implement step did not show again.
+    - pgrep -lf 'cat release.fifo' after the runs: empty. No process was killed.
+    - full output of each run is in the scratchpad: build.txt, full.txt, rel1.txt to rel15.txt.
+    - next: review.
+  timestamp: 2026-12-03T21:56:04.430915+00:00
 position_column: doing
 position_ordinal: '80'
 title: PromptFollowUpTests and CancellationTests leave `cat release.fifo` processes after the run
@@ -110,3 +153,13 @@ Each process waits for a writer on a named pipe that the test made. They stay un
 
 - [x] `Tests/FoundationModelsACPAgentTests/Support/NamedPipe.swift:65` `completeness/invariant-propagation` — The `defer { closeHeldWriteEnd(at: pipe) }` is registered only after `BlockingFIFO.openWriteEnd` returns. If that open throws (for example `BlockingFIFOError.noReader` after the time limit, or a cancel), the write end that `makeDirectory` holds for this pipe is never closed. The reader then stays blocked until the test process exits, which is the hang this change is meant to prevent. Move the `defer { closeHeldWriteEnd(at: pipe) }` line above the `let handle = try await BlockingFIFO.openWriteEnd(at: pipe)` line, so the held write end is closed on every exit path, including an open failure. Consider adding a test where the open of `NamedPipe.write` fails and asserting that the reader gets end of file.
 - [x] `Tests/FoundationModelsACPAgentTests/Support/ProcessesInDirectory.swift:91` `test-integrity/no-test-cheating` — When the process list cannot be read, allPids returns an empty list. pids(workingIn:) then returns no pid, and eachExited returns true. A test that calls eachExited after a close passes even when the list failed and no exit was proven. The same applies to the guard at line 88. This is a swallowed failure: the test passes whether or not the shell child exited. Make allPids throw, or return an optional, when proc_listallpids fails. Then eachExited must fail (return false or throw) when the list cannot be read. Do the same for the count check at line 88. Also consider asserting a non-empty process list in each caller, as the new close test does, so an empty list cannot pass silently.
+
+## Review Findings (2026-12-03 15:39)
+
+> Scope: `review sha HEAD~1..HEAD` — reviewed the diffs only — lines this change added or modified. 6 file(s) reviewed, 2 not reviewed.
+
+> 2 file(s) not reviewed — excluded by an ignore rule:
+> - `.kanban/ (from .reviewignore)` — 2 file(s)
+
+- [x] `Tests/FoundationModelsACPAgentTests/CancellationTests.swift:294` `reuse/reuse` — The new block writes the release text into the named pipe and reads the pids of the working directory in one `NamedPipe.write(...) { try ProcessesInDirectory.pids(...) }` call. The same call pattern already exists as the private helper `release(_:)` in PromptFollowUpTests, which PromptFollowUpTests calls three times. This copy re-spells the pattern instead of calling a shared helper, so a later change to the release protocol has to be made in two places. Move the release-and-list step into one shared test support function (for example beside `NamedPipe` or `ProcessesInDirectory` in Tests/FoundationModelsACPAgentTests/Support/). Let `release(_:)` in PromptFollowUpTests and the new block in CancellationTests both call it. Keep the pipe name and release text as parameters so each suite still owns its own data.
+- [x] `Tests/FoundationModelsACPAgentTests/NamedPipeTests.swift:48` `test-integrity/no-test-cheating` — The test discards the result of the write it starts (`_ = await write.result`). The error that the write throws is swallowed, and the test never asserts that the write failed. The test would pass if the write succeeded, and its name says the open must fail. Assert the outcome of the write explicitly, for example `#expect(throws: CancellationError.self) { try await write.value }` or check that `write.result` is a failure, so the test proves the open failed and does not discard the error.
