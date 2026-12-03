@@ -41,6 +41,47 @@ comments:
     - warnings: the Swift code of the test and source targets has 0 warnings. The build system prints one line, "missing creator for mutated node ... mlx-swift_Cmlx.bundle". It comes from the mlx-swift dependency bundle, not from the code of this package.
     - next: review and commit.
   timestamp: 2026-12-03T21:29:06.386465+00:00
+- actor: claude-code
+  id: 01m8yx3m3xe0mc3yrsrycxdjyd
+  text: |-
+    ### review — findings
+    - evidence: review sha HEAD~1..HEAD (f8766cdf), 2 findings — Tests/FoundationModelsACPAgentTests/Support/NamedPipe.swift:65, Tests/FoundationModelsACPAgentTests/Support/ProcessesInDirectory.swift:91
+    - next: Do the 2 findings in the section "Review Findings (2026-12-03 15:29)". Then do the review again.
+  timestamp: 2026-12-03T21:31:30.301674+00:00
+- actor: claude-code
+  id: 01m8yx45rejspjzcfcwvs8q0mw
+  text: |-
+    ### finish iteration 1 — findings
+    - implement: changed — 7 files (BlockingFIFO, NamedPipe, ProcessesInDirectory, NamedPipeTests, BlockingFIFOTests, PromptFollowUpTests, CancellationTests)
+    - test: green — swift test, 3102 tests, 1 expected known issue; no `cat release.fifo` stays alive
+    - commit: f8766cdf
+    - review: findings — Tests/FoundationModelsACPAgentTests/Support/NamedPipe.swift:65, Tests/FoundationModelsACPAgentTests/Support/ProcessesInDirectory.swift:91
+  timestamp: 2026-12-03T21:31:48.366201+00:00
+- actor: claude-code
+  id: 01m8yxdjgjs76f1v0q08ye5ay7
+  text: |-
+    Findings of review 2026-12-03 15:29 done (TDD):
+    - NamedPipe.swift: the `defer { closeHeldWriteEnd(at: pipe) }` is now the first line, before the open. A new overload `write(_:toPipeAt:whileTheReaderWaits:)` calls a body after a reader opened the pipe and before the write, and gives its value. `write(_:toPipeAt:)` calls it with an empty body. The held write end closes on each exit: a failed open, a failed body, a failed write.
+    - New test NamedPipeTests.aFailedOpenOfAWriteClosesTheHeldWriteEnd: a cancelled write (its open fails), then a reader reads the end of the pipe. RED: the read gave EAGAIN (the held writer stayed). GREEN after the defer move.
+    - ProcessesInDirectory.swift: allPids, pids(workingIn:), waitForExitOfEach and eachExited now throw ProcessListError.unreadable(errno:) when the count or the list of proc_listallpids fails. A seam `PidLister` (default proc_listallpids) lets a test give a failing lister. The unused `pidSize` is gone (the buffer size now comes from withUnsafeMutableBytes).
+    - New suite ProcessesInDirectoryTests (3 tests): a failed count is an error, a failed list is an error, eachExited fails with an error. RED: each gave [] or true with no error.
+    - Each caller now asserts a non-empty process list: own-mail, after-idle and traced-wake (PromptFollowUpTests, through a new helper `release(_:)`) and CancellationTests mail read the pids of the test folder in the body of the write, while the cat waits, and expect `!waitingChildren.isEmpty`. The close test reads with `try`. A read after the write would be a race (the cat can exit at once), thus the read is in the write.
+    - Not changed: workingDirectory(of:) still gives nil for a process that this user cannot read (root processes give EPERM). This is per process and documented; a throw there would fail each scan.
+  timestamp: 2026-12-03T21:36:56.338386+00:00
+- actor: claude-code
+  id: 01m8yxdtvwydchkrwt8a1neq6a
+  text: |-
+    ### implement — changed
+    - evidence: 6 files — Tests/FoundationModelsACPAgentTests/Support/NamedPipe.swift, Tests/FoundationModelsACPAgentTests/Support/ProcessesInDirectory.swift, Tests/FoundationModelsACPAgentTests/ProcessesInDirectoryTests.swift (new), Tests/FoundationModelsACPAgentTests/NamedPipeTests.swift, Tests/FoundationModelsACPAgentTests/PromptFollowUpTests.swift, Tests/FoundationModelsACPAgentTests/CancellationTests.swift. `swift build --build-tests` gave "Build complete!" with 0 warnings. Related suites (NamedPipeTests, ProcessesInDirectoryTests, BlockingFIFOTests, PromptFollowUpTests, CancellationTests): 31 tests in 6 suites passed. Other NamedPipe.write callers (AgentsToolTests, MailDeliveryPauseTests, MailPauseResumeTests): 30 tests in 3 suites passed. `pgrep -lf 'cat release.fifo'` after each run gave nothing.
+    - next: test, then review again.
+  timestamp: 2026-12-03T21:37:04.892924+00:00
+- actor: claude-code
+  id: 01m8yxj9xbcj33vvrsem08pyha
+  text: |-
+    ### test - green
+    - evidence: swift build --build-tests gave "Build complete!" with 0 code warnings. swift test --skip-build ran 3106 tests in 335 suites: 0 failures, 1 known issue (the expected withKnownIssue). pgrep -lf 'cat release.fifo' gave no output.
+    - next: review (iteration 2).
+  timestamp: 2026-12-03T21:39:31.371963+00:00
 position_column: doing
 position_ordinal: '80'
 title: PromptFollowUpTests and CancellationTests leave `cat release.fifo` processes after the run
@@ -59,3 +100,13 @@ Each process waits for a writer on a named pipe that the test made. They stay un
 - [x] Fix it in the product if a closed agent leaves a shell child alive. Otherwise, the test writes to the pipe or ends the run before its end.
 - [x] Add a check: after these suites, no shell child with a working folder of the test stays alive.
 - [x] The full `swift test` passes, and `pgrep -f 'cat release.fifo'` finds nothing.
+
+## Review Findings (2026-12-03 15:29)
+
+> Scope: `review sha HEAD~1..HEAD` — reviewed the diffs only — lines this change added or modified. 8 file(s) reviewed, 2 not reviewed.
+
+> 2 file(s) not reviewed — excluded by an ignore rule:
+> - `.kanban/ (from .reviewignore)` — 2 file(s)
+
+- [x] `Tests/FoundationModelsACPAgentTests/Support/NamedPipe.swift:65` `completeness/invariant-propagation` — The `defer { closeHeldWriteEnd(at: pipe) }` is registered only after `BlockingFIFO.openWriteEnd` returns. If that open throws (for example `BlockingFIFOError.noReader` after the time limit, or a cancel), the write end that `makeDirectory` holds for this pipe is never closed. The reader then stays blocked until the test process exits, which is the hang this change is meant to prevent. Move the `defer { closeHeldWriteEnd(at: pipe) }` line above the `let handle = try await BlockingFIFO.openWriteEnd(at: pipe)` line, so the held write end is closed on every exit path, including an open failure. Consider adding a test where the open of `NamedPipe.write` fails and asserting that the reader gets end of file.
+- [x] `Tests/FoundationModelsACPAgentTests/Support/ProcessesInDirectory.swift:91` `test-integrity/no-test-cheating` — When the process list cannot be read, allPids returns an empty list. pids(workingIn:) then returns no pid, and eachExited returns true. A test that calls eachExited after a close passes even when the list failed and no exit was proven. The same applies to the guard at line 88. This is a swallowed failure: the test passes whether or not the shell child exited. Make allPids throw, or return an optional, when proc_listallpids fails. Then eachExited must fail (return false or throw) when the list cannot be read. Do the same for the count check at line 88. Also consider asserting a non-empty process list in each caller, as the new close test does, so an empty list cannot pass silently.

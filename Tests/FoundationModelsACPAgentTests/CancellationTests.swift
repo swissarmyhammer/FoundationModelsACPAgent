@@ -291,8 +291,11 @@ import Testing
     try await counter.wait(for: "the pass of session A is held") {
       $0.started >= 2 && $0.running == 1
     }
-    try await NamedPipe.write(
-      Self.releaseText, toPipeAt: directory.appendingPathComponent(Self.releasePipeName))
+    let waitingChildren = try await NamedPipe.write(
+      Self.releaseText, toPipeAt: directory.appendingPathComponent(Self.releasePipeName)
+    ) {
+      try ProcessesInDirectory.pids(workingIn: directory)
+    }
     // The mail-started answer of session B waits for the model.
     try await fixture.waitForPassesThatWaitForTheModel()
 
@@ -305,6 +308,7 @@ import Testing
     let updatesOfA = try await fixture.waitForIdle(of: sessionA)
     await fixture.close()
 
+    #expect(!waitingChildren.isEmpty)
     #expect(try await ProcessesInDirectory.eachExited(workingIn: directory))
     #expect(ScriptedPromptFixture.idleCount(in: updatesOfB) == 1)
     #expect(ScriptedPromptFixture.idleStopReason(in: updatesOfB) == .endTurn)

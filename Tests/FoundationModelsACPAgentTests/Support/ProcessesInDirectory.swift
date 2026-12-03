@@ -8,8 +8,11 @@ import FoundationModelsACPAgentTestSupport
 /// is a new directory for each test. Thus the processes in that directory are
 /// the shell children of that test.
 enum ProcessesInDirectory {
-  /// The size of one pid, in bytes, for the buffer of `proc_listallpids`.
-  private static let pidSize = Int32(MemoryLayout<pid_t>.stride)
+  /// A function that writes the pids of this machine into a buffer, with
+  /// the contract of `proc_listallpids`: with no buffer it gives the count of
+  /// pids, with a buffer it gives the count that it wrote, and it gives a
+  /// value below `1` when it fails.
+  typealias PidLister = @Sendable (UnsafeMutableRawPointer?, Int32) -> Int32
 
   /// The size of the working directory record of `proc_pidinfo`, in bytes.
   private static let pathInfoSize = Int32(MemoryLayout<proc_vnodepathinfo>.stride)
@@ -33,12 +36,18 @@ enum ProcessesInDirectory {
   /// `/tmp/...`. Thus both paths are compared with their symbolic links
   /// resolved.
   ///
-  /// - Parameter directory: The working directory.
+  /// - Parameters:
+  ///   - directory: The working directory.
+  ///   - lister: The function that lists the pids of this machine.
   /// - Returns: The pids. A process that this user cannot read is not in the
   ///   list.
-  static func pids(workingIn directory: URL) -> [pid_t] {
+  /// - Throws: ``ProcessListError/unreadable(errno:)`` when the pids of this
+  ///   machine cannot be read.
+  static func pids(
+    workingIn directory: URL, listingWith lister: PidLister = proc_listallpids
+  ) throws -> [pid_t] {
     let path = resolvedPath(of: directory.path)
-    return allPids().filter { pid in
+    return try allPids(listingWith: lister).filter { pid in
       workingDirectory(of: pid).map(resolvedPath(of:)) == path
     }
   }
@@ -58,22 +67,33 @@ enum ProcessesInDirectory {
   /// close did not end then makes the test fail, and does not stay alive
   /// after the test run unseen.
   ///
-  /// - Parameter directory: The working directory of the test.
+  /// - Parameters:
+  ///   - directory: The working directory of the test.
+  ///   - lister: The function that lists the pids of this machine.
   /// - Returns: `true` when each process exited in the time limit.
-  /// - Throws: The error of `bounded(by:_:)`.
-  static func eachExited(workingIn directory: URL) async throws -> Bool {
+  /// - Throws: ``ProcessListError/unreadable(errno:)`` when the pids of this
+  ///   machine cannot be read, or the error of `bounded(by:_:)`.
+  static func eachExited(
+    workingIn directory: URL, listingWith lister: @escaping PidLister = proc_listallpids
+  ) async throws -> Bool {
     try await bounded(by: exitLimit) {
-      await waitForExitOfEach(workingIn: directory)
+      try await waitForExitOfEach(workingIn: directory, listingWith: lister)
     }
   }
 
   /// Waits until each process whose working directory is `directory` exited.
   ///
-  /// - Parameter directory: The working directory of the test.
+  /// - Parameters:
+  ///   - directory: The working directory of the test.
+  ///   - lister: The function that lists the pids of this machine.
   /// - Returns: `true` when each process exited, or `false` when the task was
   ///   cancelled first.
-  private static func waitForExitOfEach(workingIn directory: URL) async -> Bool {
-    for pid in pids(workingIn: directory) {
+  /// - Throws: ``ProcessListError/unreadable(errno:)`` when the pids of this
+  ///   machine cannot be read.
+  private static func waitForExitOfEach(
+    workingIn directory: URL, listingWith lister: PidLister
+  ) async throws -> Bool {
+    for pid in try pids(workingIn: directory, listingWith: lister) {
       guard await ProcessExitWatch.waitForExit(of: pid, isGone: { ProcessState.hasExited(pid) })
       else { return false }
     }
@@ -82,13 +102,22 @@ enum ProcessesInDirectory {
 
   /// Gives each pid of this machine.
   ///
-  /// - Returns: The pids, or no pid when the list cannot be read.
-  private static func allPids() -> [pid_t] {
-    let count = proc_listallpids(nil, 0)
-    guard count > 0 else { return [] }
+  /// A failed count and a failed list are both errors, and not an empty
+  /// list. An empty list would tell that no process runs, and a check that
+  /// each process exited would then pass with no proof.
+  ///
+  /// - Parameter lister: The function that lists the pids of this machine.
+  /// - Returns: The pids.
+  /// - Throws: ``ProcessListError/unreadable(errno:)`` when the count or the
+  ///   list of the pids cannot be read.
+  private static func allPids(listingWith lister: PidLister) throws -> [pid_t] {
+    let count = lister(nil, 0)
+    guard count > 0 else { throw ProcessListError.unreadable(errno: errno) }
     var pids = [pid_t](repeating: 0, count: Int(count) + pidBufferSlack)
-    let listed = proc_listallpids(&pids, Int32(pids.count) * pidSize)
-    guard listed > 0 else { return [] }
+    let listed = pids.withUnsafeMutableBytes { buffer in
+      lister(buffer.baseAddress, Int32(buffer.count))
+    }
+    guard listed > 0 else { throw ProcessListError.unreadable(errno: errno) }
     return Array(pids.prefix(Int(listed)))
   }
 
@@ -105,4 +134,11 @@ enum ProcessesInDirectory {
       String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
     }
   }
+}
+
+/// An error of ``ProcessesInDirectory``.
+enum ProcessListError: Error, Equatable {
+  /// The list of the pids of this machine cannot be read. `errno` is the
+  /// error of the read.
+  case unreadable(errno: Int32)
 }

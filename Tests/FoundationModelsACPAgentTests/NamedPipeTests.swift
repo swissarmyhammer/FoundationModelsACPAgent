@@ -33,4 +33,20 @@ import Testing
 
     #expect(try Self.readErrorWithNoWait(at: pipe) == EAGAIN)
   }
+
+  /// A write whose open fails closes the write end that the test process
+  /// held. A reader of the pipe then reads the end of the pipe (a read of
+  /// `0` bytes), and does not wait for ever.
+  ///
+  /// The write is cancelled before a reader comes, thus its open fails.
+  @Test
+  func aFailedOpenOfAWriteClosesTheHeldWriteEnd() async throws {
+    let pipe = try NamedPipe.makeDirectory(holding: Self.pipeName, label: "NamedPipeTests-failed-open")
+      .appendingPathComponent(Self.pipeName)
+    let write = Task { try await NamedPipe.write("text", toPipeAt: pipe) }
+    write.cancel()
+    _ = await write.result
+
+    #expect(try Self.readErrorWithNoWait(at: pipe) == 0)
+  }
 }

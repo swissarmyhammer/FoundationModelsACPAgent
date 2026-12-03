@@ -112,6 +112,23 @@ import Tracing
     return fixture
   }
 
+  /// Writes the release text into the named pipe of `fixture`, so the
+  /// background run settles.
+  ///
+  /// - Parameter fixture: The fixture whose run waits on the pipe.
+  /// - Returns: The processes in the working directory of `fixture`, read
+  ///   while the shell child of the run waits for the text. A test expects
+  ///   this list not to be empty, thus a later check that each process
+  ///   exited cannot pass with no process to check.
+  /// - Throws: Whatever the write or the read of the process list throws.
+  private static func release(_ fixture: ScriptedPromptFixture) async throws -> [pid_t] {
+    try await NamedPipe.write(
+      releaseText, toPipeAt: fixture.cwd.appendingPathComponent(releasePipeName)
+    ) {
+      try ProcessesInDirectory.pids(workingIn: fixture.cwd)
+    }
+  }
+
   /// A prompt whose snippet goes to the background ends at the answer of
   /// its own mail, while the run still waits. The run is Router work, so
   /// no `idle` goes out at the end of the prompt: the session stays
@@ -123,13 +140,13 @@ import Tracing
 
     await ScriptedPromptFixture.waitForPromptsFinished(fixture.harness.agent, fixture.sessionId)
     let atPromptEnd = await fixture.collector.updates
-    try await NamedPipe.write(
-      Self.releaseText, toPipeAt: fixture.cwd.appendingPathComponent(Self.releasePipeName))
+    let waitingChildren = try await Self.release(fixture)
     let updates = try await ScriptedPromptFixture.waitForIdle(fixture.collector)
     _ = try await fixture.harness.connection.closeSession(
       CloseSessionRequest(sessionId: fixture.sessionId))
     await fixture.close()
 
+    #expect(!waitingChildren.isEmpty)
     #expect(try await ProcessesInDirectory.eachExited(workingIn: fixture.cwd))
     #expect(ScriptedPromptFixture.idleCount(in: atPromptEnd) == 0)
     #expect(!ScriptedPromptFixture.agentChunkTexts(in: atPromptEnd).contains(Self.mailReply))
@@ -146,13 +163,13 @@ import Tracing
     let fixture = try await Self.startPromptWithABackgroundRun(label: label)
     await ScriptedPromptFixture.waitForPromptsFinished(fixture.harness.agent, fixture.sessionId)
 
-    try await NamedPipe.write(
-      Self.releaseText, toPipeAt: fixture.cwd.appendingPathComponent(Self.releasePipeName))
+    let waitingChildren = try await Self.release(fixture)
     let updates = try await ScriptedPromptFixture.waitForIdle(fixture.collector)
     _ = try await fixture.harness.connection.closeSession(
       CloseSessionRequest(sessionId: fixture.sessionId))
     await fixture.close()
 
+    #expect(!waitingChildren.isEmpty)
     #expect(try await ProcessesInDirectory.eachExited(workingIn: fixture.cwd))
     let idle = try #require(updates.firstIndex { isIdleState($0.update) })
     let mailChunk = try #require(
@@ -170,7 +187,7 @@ import Tracing
     let fixture = try await Self.startPromptWithABackgroundRun(
       label: "PromptFollowUpTests-close-ends-child")
     await ScriptedPromptFixture.waitForPromptsFinished(fixture.harness.agent, fixture.sessionId)
-    let childrenBeforeClose = ProcessesInDirectory.pids(workingIn: fixture.cwd)
+    let childrenBeforeClose = try ProcessesInDirectory.pids(workingIn: fixture.cwd)
 
     await fixture.close()
 
@@ -191,8 +208,7 @@ import Tracing
       let fixture = try await startPromptWithABackgroundRun(
         label: "PromptFollowUpTests-traced-wake", tracer: context.tracer)
       await ScriptedPromptFixture.waitForPromptsFinished(fixture.harness.agent, fixture.sessionId)
-      try await NamedPipe.write(
-        releaseText, toPipeAt: fixture.cwd.appendingPathComponent(releasePipeName))
+      let waitingChildren = try await release(fixture)
       _ = try await ScriptedPromptFixture.waitForIdle(fixture.collector)
       await context.wait { capture in
         capture.spans.contains(where: RunMailWakeTrace.isRunMailSubmission)
@@ -200,6 +216,7 @@ import Tracing
       _ = try await fixture.harness.connection.closeSession(
         CloseSessionRequest(sessionId: fixture.sessionId))
       await fixture.close()
+      #expect(!waitingChildren.isEmpty)
       #expect(try await ProcessesInDirectory.eachExited(workingIn: fixture.cwd))
       return context.spans
     }

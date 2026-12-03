@@ -61,10 +61,33 @@ enum NamedPipe {
   /// - Throws: When the open or the write fails, or when no reader opened the
   ///   pipe in the time limit.
   static func write(_ text: String, toPipeAt pipe: URL) async throws {
-    let handle = try await BlockingFIFO.openWriteEnd(at: pipe)
+    try await write(text, toPipeAt: pipe, whileTheReaderWaits: {})
+  }
+
+  /// Writes `text` into the pipe at `pipe` as ``write(_:toPipeAt:)`` does,
+  /// and calls `body` after a reader opened the pipe and before the write.
+  /// Thus `body` runs while the reader is alive and waits for `text`.
+  ///
+  /// The write end that the test process held is closed on each exit, also
+  /// when the open, `body` or the write fails. A reader that comes later thus
+  /// reads the end of the pipe, and does not wait for ever.
+  ///
+  /// - Parameters:
+  ///   - text: The text to write.
+  ///   - pipe: The named pipe.
+  ///   - body: The work to do while the reader waits.
+  /// - Returns: The value of `body`.
+  /// - Throws: When the open, `body` or the write fails, or when no reader
+  ///   opened the pipe in the time limit.
+  static func write<Value>(
+    _ text: String, toPipeAt pipe: URL, whileTheReaderWaits body: () throws -> Value
+  ) async throws -> Value {
     defer { closeHeldWriteEnd(at: pipe) }
+    let handle = try await BlockingFIFO.openWriteEnd(at: pipe)
+    let value = try body()
     try handle.write(contentsOf: Data(text.utf8))
     try handle.close()
+    return value
   }
 }
 
