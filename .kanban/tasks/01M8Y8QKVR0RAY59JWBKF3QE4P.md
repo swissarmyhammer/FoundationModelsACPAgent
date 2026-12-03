@@ -1,8 +1,8 @@
 ---
 assignees:
 - claude-code
-position_column: todo
-position_ordinal: '8180'
+position_column: done
+position_ordinal: ffffffd580
 title: A restore and a fork send the context use before the first new turn
 ---
 ## Bug
