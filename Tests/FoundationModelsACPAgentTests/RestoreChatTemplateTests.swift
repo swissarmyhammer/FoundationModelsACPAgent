@@ -157,10 +157,29 @@ import Testing
   private static func runNextPrompt(
     in sessionId: SessionId, _ session: any RoutedSession, of fixture: ScriptedPromptFixture
   ) async throws {
+    let before = await fixture.collector.updates.count
     _ = try await fixture.harness.connection.prompt(
       AgentClientHarness.makePromptRequest(sessionId: sessionId, text: nextPrompt))
+    // The prompt request returns when the agent accepts the prompt, not at the end of the turn.
+    // Thus the test waits for the `running` update of the turn and the `idle` update after it.
+    _ = try await ScriptedPromptFixture.waitForUpdates(
+      of: fixture.collector, toReach: "the idle update of the turn of \(sessionId.rawValue)"
+    ) { updates in
+      let turn = updates.dropFirst(before).filter { $0.sessionId == sessionId }
+      guard
+        let running = turn.firstIndex(where: { notification in
+          if case .stateUpdate(.running) = notification.update { return true }
+          return false
+        })
+      else { return false }
+      return turn[running...].contains { notification in
+        if case .stateUpdate(.idle) = notification.update { return true }
+        return false
+      }
+    }
     #expect(await session.awaitIdle(), "the session closed before it was idle")
   }
+
 
   /// Expects that the restored transcript starts with the live transcript, and that each other
   /// entry is a run event that no run mail delivered: a tool output of the run journal, after
