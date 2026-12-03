@@ -1,0 +1,28 @@
+# The agent configuration of the cluster24r run: the 24 mtp24 ids, --timeout 9000, on the 2-Mac cluster (m5u1 head + m5u2), policy always, fast synch on.
+# Model: user-layer profile q38flash (bench/q38flash.profile.yaml), built-in MTP, kvBits 8. Build: bench/bin/cluster-981f8265 (Router e233cb20 worker-loss recovery, Extras a9b20082, Cluster b3420d39 worker protocol v7, mlx-swift-lm stable 981f8265 indexer-cache leak fix ^gkq2rq4, mlx-swift stable 4256565).
+profile: q38flash
+tools:
+  files:
+    readOnly: false
+    allowSymlinks: false
+    recordsChanges: false
+  shell:
+    storeDirectory: null
+  skills:
+    marketplaces:
+      - url: https://github.com/swissarmyhammer/skills.git
+        ref: main
+  agents:
+    enabled: true
+  codeContext:
+    autoInstall: true
+    semanticSearch: false
+  web:
+    enabled: true
+  git:
+    enabled: true
+  environment:
+    enabled: true
+  kanban:
+    enabled: true
+  mcp: []
