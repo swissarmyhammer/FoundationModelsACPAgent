@@ -427,6 +427,10 @@ import Testing
       /// A `state_update` that lists the call.
       case listingState
 
+      /// The `usage_update` of the transcript of the session, which each sync sends before its
+      /// state update (card 01M8Y8QKVR0RAY59JWBKF3QE4P).
+      case usage
+
       /// Another update.
       case other
     }
@@ -441,6 +445,9 @@ import Testing
       }
       if BackgroundListTests.list(of: update) == [BackgroundListTests.callEntry] {
         return .listingState
+      }
+      if case .usageUpdate = update {
+        return .usage
       }
       return .other
     }
@@ -492,19 +499,19 @@ import Testing
     @Test func theItemUpdateComesBeforeTheSnapshotThatListsIt() async throws {
       let resume = try await Self.makeSessionWithAListedCall()
 
-      let kinds = try await Self.syncKinds(of: resume, replayed: false, count: 2)
+      let kinds = try await Self.syncKinds(of: resume, replayed: false, count: 3)
       await resume.fixture.close()
 
-      #expect(kinds == [.call, .listingState])
+      #expect(kinds == [.call, .usage, .listingState])
     }
 
     @Test func aReplayAlreadySentTheItemSoTheSyncSendsTheSnapshotAlone() async throws {
       let resume = try await Self.makeSessionWithAListedCall()
 
-      let kinds = try await Self.syncKinds(of: resume, replayed: true, count: 1)
+      let kinds = try await Self.syncKinds(of: resume, replayed: true, count: 2)
       await resume.fixture.close()
 
-      #expect(kinds == [.listingState])
+      #expect(kinds == [.usage, .listingState])
     }
   }
 

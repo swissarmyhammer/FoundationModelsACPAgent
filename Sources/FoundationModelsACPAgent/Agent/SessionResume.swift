@@ -778,6 +778,13 @@ extension RoutedACPAgent {
     if !replayed {
       await syncListedWork(in: entry, to: send)
     }
+    // The context use of the restored transcript, so the gauge of the client shows the context
+    // before the first new turn ends (``transcriptUsageUpdate(of:)``). It comes before the
+    // current state update: after that update, the resume order of ACP allows only a
+    // `session_info_update`.
+    if let usage = await transcriptUsageUpdate(of: sessionId) {
+      await send(.usageUpdate(usage))
+    }
     if connection == nil {
       await entry.stateLedger.announceCurrentState()
     } else {

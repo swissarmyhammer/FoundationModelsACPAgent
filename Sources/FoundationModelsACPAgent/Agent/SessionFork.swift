@@ -193,6 +193,7 @@ extension RoutedACPAgent {
         sessionId: forkId, availableCommands: response.availableCommands,
         configOptions: response.configOptions))
     announceName(of: fork, sessionId: forkId)
+    await announceUsage(of: forkId)
     await recordUse(of: forkId)
     ACPAgentTelemetry.logger(.session).info(
       "A session forked.", metadata: ACPAgentTelemetry.sessionMetadata(forkId))
@@ -210,6 +211,22 @@ extension RoutedACPAgent {
   /// The record of the fork stays on disk, as for each closed session.
   ///
   /// - Parameter forkId: The id of the fork.
+  /// Sends the context use of the copied transcript of a fork after the response of the fork,
+  /// so the gauge of the client shows the context before the first turn of the fork ends
+  /// (``transcriptUsageUpdate(of:)``).
+  ///
+  /// - Parameter forkId: The fork.
+  private func announceUsage(of forkId: SessionId) async {
+    guard let connection = connections.path(forSession: forkId)?.connection,
+      let usage = await transcriptUsageUpdate(of: forkId)
+    else {
+      return
+    }
+    connection.afterRespondingInCurrentInstrumentationContext { [weak connection] in
+      await connection?.post(.usageUpdate(usage), in: forkId)
+    }
+  }
+
   private func discardUnopenedFork(_ forkId: ULID) async {
     let sessionId = SessionId(rawValue: forkId.description)
     if let entry = sessions[sessionId] {
