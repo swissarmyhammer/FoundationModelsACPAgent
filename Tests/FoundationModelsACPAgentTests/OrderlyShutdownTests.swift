@@ -175,15 +175,20 @@ import Testing
     await working.fixture.harness.agent.shutdown()
     working.hold.release()
     try await working.finishPrompt()
-    let updates = try await working.fixture.collector.wait(for: "the idle of the root") { updates in
-      updates.contains { $0.sessionId == root && $0.update.isStateUpdate }
-    }
-    let stopReasons = updates.compactMap { notification -> StopReason? in
-      if notification.sessionId == root, case .stateUpdate(.idle(let idle)) = notification.update {
-        return idle.stopReason
+    let rootStopReasons: @Sendable ([UpdateSessionNotification]) -> [StopReason?] = { updates in
+      updates.compactMap { notification -> StopReason?? in
+        if notification.sessionId == root, case .stateUpdate(.idle(let idle)) = notification.update {
+          return .some(idle.stopReason)
+        }
+        return nil
       }
-      return nil
     }
+    // The wait ends at the idle of the root. A `running` state update of the root comes before
+    // the shutdown, so a wait for any state update can end before the idle.
+    let updates = try await working.fixture.collector.wait(for: "the idle of the root") { updates in
+      !rootStopReasons(updates).isEmpty
+    }
+    let stopReasons = rootStopReasons(updates)
 
     #expect(stopReasons == [.unknown(PromptExecution.interruptedStopReasonValue)])
   }

@@ -886,8 +886,14 @@ private struct ProjectionState {
     // The recorded request still ends the prompt as cancelled.
     if await ending.prompt.owner.cancelRequested {
       stop = .cancelled
-    } else if stop == .cancelled, await ending.prompt.owner.interruptRequested {
+    } else if stop == .cancelled || stop == .completed,
+      await ending.prompt.owner.interruptRequested
+    {
       // The shutdown of the process closed the session under the prompt. Nobody cancelled it.
+      // The prompt was open when the shutdown started, so it is interrupted also when it
+      // completed: the stop of the agent runs ends the wait of an open `agents` call, and the
+      // model can then end its pass before the close cancels it. That end is the work of the
+      // shutdown, not the end of the turn.
       stop = .interrupted
     }
     // A completed prompt must not read as a normal `end_turn` in one case.
