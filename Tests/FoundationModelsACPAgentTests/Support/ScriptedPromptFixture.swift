@@ -510,9 +510,28 @@ struct ScriptedPromptFixture {
       condition(updates) || idleCount(in: updates) > baseline
     }
     guard condition(updates) else {
-      throw WaitEndedOnFailure(condition: label, event: "the run settled")
+      throw WaitEndedOnFailure(
+        condition: label, event: "the run settled", trace: stateTrace(of: updates))
     }
     return updates
+  }
+
+  /// One line for each state update and each tool call update of `updates`, in order, with its
+  /// position: the trace of a wait that ended at the settle of the run (card
+  /// 01M8YAYP7JW877Q3ZKA6FTMAY7). A failure that does not come again then shows which idle
+  /// ended the wait.
+  ///
+  /// - Parameter updates: The collected updates.
+  /// - Returns: The trace.
+  static func stateTrace(of updates: [UpdateSessionNotification]) -> String {
+    updates.enumerated().compactMap { index, notification -> String? in
+      switch notification.update {
+      case .stateUpdate, .toolCallUpdate:
+        return "  \(index) \(notification.sessionId.rawValue): \(notification.update)"
+      default:
+        return nil
+      }
+    }.joined(separator: "\n")
   }
 
   /// Waits until the collector holds `count` idle state updates.

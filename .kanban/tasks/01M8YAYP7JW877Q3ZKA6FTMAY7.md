@@ -1,8 +1,19 @@
 ---
 assignees:
 - claude-code
-position_column: todo
-position_ordinal: '8180'
+comments:
+- actor: claude-code
+  id: 01m8ymfmhrgxvkv557pmk98m1z
+  text: |-
+    ### implement — changed (diagnostics only)
+    - Not reproduced: 48 runs of PromptFollowUpTests in 4 parallel loops, 0 failures (Router e233cb20, ACPAgent a140727e). The one failure was on Router cc83c752.
+    - Ruled out: `session/new` sends no `idle` state update, so a late first idle cannot end the wait.
+    - Possible cause, not proved: a short `idle` from the state ledger while the call goes to the background.
+    - Change: `waitForUpdatesBeforeSettle` now throws `WaitEndedOnFailure` with a trace of each state update and tool call update. A next failure shows which idle ended the wait. Then make a new card with that trace.
+    - The full `swift test` passed: 3097 tests, 1 expected known issue.
+  timestamp: 2026-12-03T19:00:46.776636+00:00
+position_column: done
+position_ordinal: ffffffd880
 title: 'Timing flake: PromptFollowUpTests.aPromptEndsAtTheAnswerOfItsOwnMailWhileItsRunWaits'
 ---
 ## Observation

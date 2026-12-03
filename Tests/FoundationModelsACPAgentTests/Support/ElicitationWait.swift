@@ -19,9 +19,14 @@ struct WaitEndedOnFailure: Error, CustomStringConvertible {
   /// The name of the failure event that ended the wait.
   let event: String
 
-  /// The failure message. It names the condition and the event.
+  /// What the wait saw, for the diagnosis of a failure that does not come again, or the empty
+  /// text for no record.
+  var trace: String = ""
+
+  /// The failure message. It names the condition and the event, and it gives the trace.
   var description: String {
-    "the wait for \(condition) ended at \(event) before the condition came"
+    let base = "the wait for \(condition) ended at \(event) before the condition came"
+    return trace.isEmpty ? base : base + "\n" + trace
   }
 }
 
