@@ -89,6 +89,24 @@ private let libgit2PackageURL = "https://github.com/danielctull-forks/swift-libg
 /// The exact version of `libgit2PackageURL`: the pin of Extras.
 private let libgit2Version: Version = "1.9.7"
 
+/// The Jinja renderer of the chat templates: the renderer that the MLX
+/// path of the models uses (through swift-transformers). The test support
+/// renders the model input of a session with the real chat template of a
+/// model family (`ChatTemplateRenderer`), so a test sees the errors of the
+/// template, such as "System message must be at the beginning.".
+private let jinjaPackageURL = "https://github.com/huggingface/swift-jinja.git"
+
+/// The lowest version of `jinjaPackageURL`: the version that the graph
+/// resolves now.
+private let jinjaVersionFloor: Version = "3.2.0"
+
+/// The `Jinja` product of `jinjaPackageURL`.
+private let jinjaProduct: Target.Dependency = .product(name: "Jinja", package: "swift-jinja")
+
+/// The folder of the real chat templates in the test support target: one
+/// `.jinja` file for each model family (`ChatTemplateRenderer.Family`).
+private let chatTemplatesResource = "Resources/ChatTemplates"
+
 /// The C shim that calls the variadic `git_libgit2_opts` of libgit2, which
 /// Swift cannot call.
 private let gitConfigIsolationTargetName = "CGitConfigIsolation"
@@ -514,6 +532,7 @@ let package = Package(
         // `nooraPackage` and `nooraVersion`.
         .package(url: "https://github.com/tuist/\(nooraPackage).git", exact: nooraVersion),
         .package(url: libgit2PackageURL, exact: libgit2Version),
+        .package(url: jinjaPackageURL, from: jinjaVersionFloor),
     ],
     targets: [
         .target(
@@ -613,11 +632,13 @@ let package = Package(
                 makeFamilyProduct(name: clientDependencyName),
                 tracingProduct,
                 importProduct,
+                jinjaProduct,
             ] + familyProducts,
             path: "Tests/\(testSupportTargetName)",
             // The fixture marketplace of the profiles — see
-            // `profileMarketplaceFixtureResource`.
-            resources: [.copy(profileMarketplaceFixtureResource)]
+            // `profileMarketplaceFixtureResource` — and the real chat
+            // templates — see `chatTemplatesResource`.
+            resources: [.copy(profileMarketplaceFixtureResource), .copy(chatTemplatesResource)]
         ),
         // The unit suites. They link the shared test support — see
         // `testSupportTargetName` — the client driver — see
