@@ -62,6 +62,8 @@ public enum BlockingFIFO {
   /// The handle that the open returns has no `O_NONBLOCK`, so a write blocks
   /// while the pipe is full. A write after the reader ended fails with
   /// `EPIPE` and raises no `SIGPIPE`, which would end the whole test process.
+  /// The handle has `O_CLOEXEC`, thus no child process gets a copy of it and
+  /// keeps a reader waiting for the end of the pipe.
   ///
   /// - Parameters:
   ///   - path: The path of the pipe.
@@ -112,6 +114,30 @@ public enum BlockingFIFO {
     }
   }
 
+  /// Opens a write end of the pipe at `path` with no wait for a reader.
+  ///
+  /// An open of the write end alone waits for a reader, or fails with
+  /// `ENXIO` when it must not wait. Thus this open first opens the pipe for
+  /// reading and writing, opens the write end while that reader is there,
+  /// and then closes the first descriptor. The caller then holds a writer and
+  /// no reader: a reader that opens the pipe later does not wait in its open,
+  /// and it reads the end of the pipe only when each writer closed.
+  ///
+  /// Each descriptor has `O_CLOEXEC`, thus no child process gets a copy of
+  /// the write end and keeps a reader waiting.
+  ///
+  /// - Parameter path: The path of the pipe.
+  /// - Returns: The descriptor of the write end. The caller closes it.
+  /// - Throws: The open error, as a `POSIXError`.
+  public static func openWriteEndWithNoReader(at path: URL) throws -> Int32 {
+    let bothEnds = Darwin.open(path.path, O_RDWR | O_CLOEXEC)
+    guard bothEnds >= 0 else { throw currentPOSIXError() }
+    defer { close(bothEnds) }
+    let writeEnd = Darwin.open(path.path, O_WRONLY | O_NONBLOCK | O_CLOEXEC)
+    guard writeEnd >= 0 else { throw currentPOSIXError() }
+    return writeEnd
+  }
+
   /// Makes one attempt to open the write end of the pipe at `path`. The
   /// attempt does not wait.
   ///
@@ -120,7 +146,7 @@ public enum BlockingFIFO {
   /// - Throws: An open error other than the errors in
   ///   ``retryableOpenErrors``, or a `fcntl` error, as a `POSIXError`.
   private static func openWriteEndIfAReaderHoldsThePipe(at path: URL) throws -> FileHandle? {
-    let descriptor = Darwin.open(path.path, O_WRONLY | O_NONBLOCK)
+    let descriptor = Darwin.open(path.path, O_WRONLY | O_NONBLOCK | O_CLOEXEC)
     guard descriptor >= 0 else {
       guard retryableOpenErrors.contains(errno) else { throw currentPOSIXError() }
       return nil

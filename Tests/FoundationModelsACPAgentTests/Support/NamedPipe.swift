@@ -1,5 +1,7 @@
+import Darwin
 import Foundation
 import FoundationModelsACPAgentTestSupport
+import Synchronization
 import Testing
 
 /// A named pipe in a working directory, that a shell read of a test waits on.
@@ -7,24 +9,49 @@ import Testing
 /// A shell command `cat <name>` waits until a writer writes the pipe and
 /// closes it. The test is that writer, thus the test decides when the shell
 /// run settles.
+///
+/// The test process holds a write end of each pipe from its start until
+/// ``write(_:toPipeAt:)`` (task ^jfwhwex). A shell child leads its own
+/// process group, thus a kill of the test process does not reach it. When the
+/// test process ends with no teardown, for example a killed test run, the
+/// kernel closes that write end. The shell read then gets the end of the
+/// pipe, and the shell child does not stay alive.
 enum NamedPipe {
-  /// Makes a new working directory that holds one named pipe.
+  /// The write end that the test process holds for each pipe that it did not
+  /// write yet, by the path of the pipe.
+  private static let heldWriteEnds = Mutex<[String: Int32]>([:])
+
+  /// Makes a new working directory that holds one named pipe. The test
+  /// process holds a write end of the pipe until ``write(_:toPipeAt:)``.
   ///
   /// - Parameters:
   ///   - name: The file name of the pipe.
   ///   - label: The directory label of the calling suite.
   /// - Returns: The directory.
-  /// - Throws: When the named pipe cannot be made.
+  /// - Throws: When the named pipe cannot be made or opened.
   static func makeDirectory(holding name: String, label: String) throws -> URL {
     let directory = makeResolvedDirectory(label: label)
     let pipe = directory.appendingPathComponent(name)
     try BlockingFIFO.makePipe(at: pipe)
+    let writeEnd = try BlockingFIFO.openWriteEndWithNoReader(at: pipe)
+    heldWriteEnds.withLock { $0[pipe.path] = writeEnd }
     return directory
   }
 
+  /// Closes the write end that the test process holds for the pipe at
+  /// `pipe`. A second call does nothing.
+  ///
+  /// - Parameter pipe: The named pipe.
+  private static func closeHeldWriteEnd(at pipe: URL) {
+    guard let writeEnd = heldWriteEnds.withLock({ $0.removeValue(forKey: pipe.path) }) else {
+      return
+    }
+    close(writeEnd)
+  }
+
   /// Writes `text` into the pipe at `pipe` after a reader opened it, and
-  /// then closes the write end. The reader thus reads `text` and then the
-  /// end of the stream. The open is
+  /// then closes the write end and the write end that the test process held.
+  /// The reader thus reads `text` and then the end of the stream. The open is
   /// ``BlockingFIFO/openWriteEnd(at:waitingAtMost:)``, with its default time
   /// limit.
   ///
@@ -35,6 +62,7 @@ enum NamedPipe {
   ///   pipe in the time limit.
   static func write(_ text: String, toPipeAt pipe: URL) async throws {
     let handle = try await BlockingFIFO.openWriteEnd(at: pipe)
+    defer { closeHeldWriteEnd(at: pipe) }
     try handle.write(contentsOf: Data(text.utf8))
     try handle.close()
   }

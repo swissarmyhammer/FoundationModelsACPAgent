@@ -198,7 +198,7 @@ import Testing
       }
       let holdsRunEvent = output.segments.contains { segment in
         guard case .structure(let structure) = segment else { return false }
-        return structure.source == RecordedHistoryRebuild.operationEventSchemaName
+        return structure.schemaName == RecordedHistoryRebuild.operationEventSchemaName
       }
       #expect(
         holdsRunEvent, "a restored tool output after the live entries has no run event: \(output)",

@@ -26,14 +26,18 @@ import Testing
   /// The text that goes through the pipe.
   private static let text = "go"
 
-  /// Makes a new named pipe in a new directory.
+  /// Makes a new named pipe in a new directory. No process holds the pipe
+  /// open. A pipe of ``NamedPipe`` has a write end that the test process
+  /// holds, and the read of the reader test would then not end.
   ///
   /// - Parameter label: The directory label of the calling test.
   /// - Returns: The path of the pipe.
   /// - Throws: When the named pipe cannot be made.
   private static func makePipe(label: String) throws -> URL {
-    try NamedPipe.makeDirectory(holding: pipeName, label: "BlockingFIFOTests-\(label)")
+    let pipe = makeResolvedDirectory(label: "BlockingFIFOTests-\(label)")
       .appendingPathComponent(pipeName)
+    try BlockingFIFO.makePipe(at: pipe)
+    return pipe
   }
 
   /// Opens the read end of the pipe at `pipe`. The open does not wait for a

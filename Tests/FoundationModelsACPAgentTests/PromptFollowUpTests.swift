@@ -130,6 +130,7 @@ import Tracing
       CloseSessionRequest(sessionId: fixture.sessionId))
     await fixture.close()
 
+    #expect(try await ProcessesInDirectory.eachExited(workingIn: fixture.cwd))
     #expect(ScriptedPromptFixture.idleCount(in: atPromptEnd) == 0)
     #expect(!ScriptedPromptFixture.agentChunkTexts(in: atPromptEnd).contains(Self.mailReply))
     #expect(ScriptedPromptFixture.idleStopReason(in: updates) == .endTurn)
@@ -152,12 +153,29 @@ import Tracing
       CloseSessionRequest(sessionId: fixture.sessionId))
     await fixture.close()
 
+    #expect(try await ProcessesInDirectory.eachExited(workingIn: fixture.cwd))
     let idle = try #require(updates.firstIndex { isIdleState($0.update) })
     let mailChunk = try #require(
       updates.firstIndex { ScriptedPromptFixture.agentChunkTexts(in: [$0]) == [Self.mailReply] })
     #expect(mailChunk < idle)
     #expect(ScriptedPromptFixture.idleCount(in: updates) == 1)
     #expect(ScriptedPromptFixture.idleStopReason(in: updates) == .endTurn)
+  }
+
+  /// A close of the harness while the run still waits on the named pipe
+  /// ends the shell child of the run. No process with the working directory
+  /// of the test stays alive (task ^jfwhwex).
+  @Test
+  func aCloseOfTheHarnessEndsTheShellChildOfAWaitingRun() async throws {
+    let fixture = try await Self.startPromptWithABackgroundRun(
+      label: "PromptFollowUpTests-close-ends-child")
+    await ScriptedPromptFixture.waitForPromptsFinished(fixture.harness.agent, fixture.sessionId)
+    let childrenBeforeClose = ProcessesInDirectory.pids(workingIn: fixture.cwd)
+
+    await fixture.close()
+
+    #expect(!childrenBeforeClose.isEmpty)
+    #expect(try await ProcessesInDirectory.eachExited(workingIn: fixture.cwd))
   }
 
   // MARK: - The trace of the wake on run mail (task ^3p03s3r)
@@ -182,6 +200,7 @@ import Tracing
       _ = try await fixture.harness.connection.closeSession(
         CloseSessionRequest(sessionId: fixture.sessionId))
       await fixture.close()
+      #expect(try await ProcessesInDirectory.eachExited(workingIn: fixture.cwd))
       return context.spans
     }
   }

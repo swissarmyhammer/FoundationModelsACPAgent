@@ -305,6 +305,7 @@ import Testing
     let updatesOfA = try await fixture.waitForIdle(of: sessionA)
     await fixture.close()
 
+    #expect(try await ProcessesInDirectory.eachExited(workingIn: directory))
     #expect(ScriptedPromptFixture.idleCount(in: updatesOfB) == 1)
     #expect(ScriptedPromptFixture.idleStopReason(in: updatesOfB) == .endTurn)
     #expect(ScriptedPromptFixture.idleCount(in: updatesOfAWhileHeld) == 0)
