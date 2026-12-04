@@ -91,7 +91,8 @@ struct AgentSessionImporter: Sendable {
   /// is gone. A source agent whose root is the same keeps its entries.
   ///
   /// - Parameter newRoots: The root of each source agent that the host can read now. A source
-  ///   with no root is in the `unreadableSources` of each page of the external sessions.
+  ///   with no root, or whose root has a folder with no access, is in the `unreadableSources`
+  ///   of each page of the external sessions.
   func replaceRoots(_ newRoots: [ImportSourceAgent: URL]) async {
     await index.replaceRoots(newRoots)
   }

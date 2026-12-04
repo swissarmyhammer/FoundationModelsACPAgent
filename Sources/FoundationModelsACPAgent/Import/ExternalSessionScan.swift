@@ -102,6 +102,17 @@ enum ExternalSessionReadOutcome: Sendable {
   case gone
 }
 
+/// The result of one find (Step A): the session files, and the folders that the process has
+/// no access to.
+struct ExternalSessionFindResult: Sendable, Equatable {
+  /// The session files that the find found.
+  var files: [ExternalSessionFoundFile] = []
+
+  /// The paths of the folders that the find cannot read, because the process has no access to
+  /// them (`EPERM` or `EACCES`).
+  var noAccessFolders: [String] = []
+}
+
 /// The two steps of a build of the index (D212, section 4.3): Step A finds the session files
 /// with directory reads, and Step B reads the metadata windows of one file. Each function runs
 /// in a worker task, never in the isolation of ``ExternalSessionIndex``.
@@ -123,19 +134,24 @@ enum ExternalSessionScan {
   ///   - fileSystem: The file system.
   ///   - cancel: The cancel of the finds of the root, checked before each folder read. After
   ///     the cancel, the find reads no more folders and its result is not complete.
-  /// - Returns: The files. A folder that the read cannot read gives a warning and no file.
+  /// - Returns: The files, and the folders with no access. A folder that the read cannot read
+  ///   gives a warning and no file.
   static func find(
     _ agent: ImportSourceAgent, under root: URL, scope: ExternalSessionFindScope,
     fileSystem: any ExternalSessionFileSystem, cancel: ExternalSessionFindCancel? = nil
-  ) -> [ExternalSessionFoundFile] {
+  ) -> ExternalSessionFindResult {
     let starts: [[String]] =
       switch scope {
       case .root: agent.layout.folders.map { [$0] }
       case .project(let key): agent.layout.folders.map { [$0, key] }
       }
-    return starts.flatMap { components in
-      files(of: agent, under: root, at: components, fileSystem: fileSystem, cancel: cancel)
+    var result = ExternalSessionFindResult()
+    for components in starts {
+      files(
+        of: agent, under: root, at: components, fileSystem: fileSystem, cancel: cancel,
+        into: &result)
     }
+    return result
   }
 
   /// The session files under one folder of a root, at each depth that the layout allows.
@@ -146,36 +162,42 @@ enum ExternalSessionScan {
   ///   - components: The path components of the folder, relative to the root.
   ///   - fileSystem: The file system.
   ///   - cancel: The cancel of the finds of the root.
-  /// - Returns: The files.
+  ///   - result: The result that gets the files and the folders with no access.
   private static func files(
     of agent: ImportSourceAgent, under root: URL, at components: [String],
-    fileSystem: any ExternalSessionFileSystem, cancel: ExternalSessionFindCancel?
-  ) -> [ExternalSessionFoundFile] {
-    guard cancel?.isCancelled != true else { return [] }
+    fileSystem: any ExternalSessionFileSystem, cancel: ExternalSessionFindCancel?,
+    into result: inout ExternalSessionFindResult
+  ) {
+    guard cancel?.isCancelled != true else { return }
     let folder = components.reduce(root) { $0.appendingPathComponent($1, isDirectory: true) }
     let items: [ExternalSessionDirectoryItem]
     do {
       items = try fileSystem.items(in: folder)
+    } catch let error as ExternalSessionNoAccessError {
+      // The file system wrote the warning with the path and the error number.
+      result.noAccessFolders.append(error.path)
+      return
     } catch {
       ACPAgentTelemetry.logger(.session).warning(
         "The index of external sessions cannot read a folder of a root. It skips the folder.",
         metadata: ["path": "\(folder.path)", "error": "\(error)"])
-      return []
+      return
     }
-    return items.flatMap { item in
+    for item in items {
       let itemComponents = components + [item.name]
       switch item.kind {
       case .directory where descends(agent, into: itemComponents):
-        return files(of: agent, under: root, at: itemComponents, fileSystem: fileSystem, cancel: cancel)
+        files(
+          of: agent, under: root, at: itemComponents, fileSystem: fileSystem, cancel: cancel,
+          into: &result)
       case .file where agent.layout.holds(itemComponents):
-        return [
+        result.files.append(
           ExternalSessionFoundFile(
             path: itemComponents.joined(separator: "/"),
             projectKey: agent.projectKey(ofFile: itemComponents), size: item.size,
-            modified: item.modified)
-        ]
+            modified: item.modified))
       default:
-        return []
+        break
       }
     }
   }

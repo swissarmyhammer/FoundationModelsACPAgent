@@ -23,25 +23,52 @@ struct LocalExternalSessionFileSystem: ExternalSessionFileSystem {
   /// folder: a root such as `~/.claude/projects` in a synced home gave no file.
   /// FoundationModelsRouter 2e74f703 fixed the same defect in its transcript discovery.
   ///
+  /// The read gets the state of the folder with `stat`, not with `FileManager.fileExists`. In
+  /// the sandbox, `fileExists` is false for a folder with no access, thus a folder with no
+  /// access looked the same as a folder that does not exist, and the find gave no file and no
+  /// log line.
+  ///
   /// - Parameter folder: The folder.
   /// - Returns: The items. No item when the folder does not exist.
-  /// - Throws: The error of a folder that exists and that the read cannot read.
+  /// - Throws: ``ExternalSessionNoAccessError`` when the process has no access to the folder
+  ///   (`EPERM` or `EACCES`), after a warning with the path and the error number. The error
+  ///   of a different folder that exists and that the read cannot read.
   func items(in folder: URL) throws -> [ExternalSessionDirectoryItem] {
-    guard PathKind.of(folder) != .missing else { return [] }
-    return try FileManager.default.contentsOfDirectory(
-      at: folder, includingPropertiesForKeys: Self.resourceKeys, options: []
-    )
-    .filter { !$0.lastPathComponent.hasPrefix(".") }
-    .compactMap(Self.item(of:))
+    switch Self.pathState(of: folder) {
+    case .missing:
+      ACPAgentTelemetry.logger(.session).debug(
+        "A folder of a root of external sessions does not exist. It has no session files.",
+        metadata: ["path": "\(folder.path)"])
+      return []
+    case .noAccess(let code):
+      throw Self.noAccess(to: folder, code: code)
+    case .failed(let code):
+      throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
+    case .directory, .other:
+      break
+    }
+    do {
+      return try FileManager.default.contentsOfDirectory(
+        at: folder, includingPropertiesForKeys: Self.resourceKeys, options: []
+      )
+      .filter { !$0.lastPathComponent.hasPrefix(".") }
+      .compactMap(Self.item(of:))
+    } catch {
+      guard let code = Self.noAccessCode(of: error) else { throw error }
+      throw Self.noAccess(to: folder, code: code)
+    }
   }
 
   /// The item at one URL.
   ///
   /// - Parameter url: The URL.
-  /// - Returns: The item, or `nil` when no item is at the URL.
+  /// - Returns: The item, or `nil` when no item is at the URL, or when the process has no
+  ///   access to the URL.
   func item(at url: URL) -> ExternalSessionDirectoryItem? {
-    guard PathKind.of(url) != .missing else { return nil }
-    return Self.item(of: url)
+    switch Self.pathState(of: url) {
+    case .directory, .other: Self.item(of: url)
+    case .missing, .noAccess, .failed: nil
+    }
   }
 
   /// Opens one file for `pread` reads.
@@ -97,9 +124,61 @@ struct LocalExternalSessionFileSystem: ExternalSessionFileSystem {
   func watch(
     _ folders: [URL], latency: Duration, onChange: @escaping @Sendable ([URL]) -> Void
   ) -> (any ExternalSessionWatch)? {
-    let existing = folders.filter { PathKind.of($0) == .directory }
+    let existing = folders.filter { Self.pathState(of: $0) == .directory }
     guard !existing.isEmpty else { return nil }
     return FSEventsExternalSessionWatch.start(existing, latency: latency, onChange: onChange)
+  }
+
+  /// The state of the item at one path, from `stat`. `ENOENT` and `ENOTDIR` are
+  /// ``ExternalSessionPathState/missing``; `EPERM` and `EACCES` are
+  /// ``ExternalSessionPathState/noAccess(_:)``.
+  ///
+  /// - Parameter url: The URL of the path.
+  /// - Returns: The state of the path.
+  static func pathState(of url: URL) -> ExternalSessionPathState {
+    var info = stat()
+    guard stat(url.path, &info) != 0 else {
+      return info.st_mode & S_IFMT == S_IFDIR ? .directory : .other
+    }
+    let code = errno
+    switch code {
+    case ENOENT, ENOTDIR: return .missing
+    case EPERM, EACCES: return .noAccess(code)
+    default: return .failed(code)
+    }
+  }
+
+  /// The error number of no access in an error of a directory read, or `nil` for a different
+  /// error.
+  ///
+  /// - Parameter error: The error of the read.
+  /// - Returns: `EPERM` or `EACCES`, or `nil`.
+  static func noAccessCode(of error: any Error) -> Int32? {
+    let nsError = error as NSError
+    let posix =
+      nsError.domain == NSPOSIXErrorDomain
+      ? nsError : nsError.userInfo[NSUnderlyingErrorKey] as? NSError
+    if let posix, posix.domain == NSPOSIXErrorDomain {
+      let code = Int32(posix.code)
+      return code == EPERM || code == EACCES ? code : nil
+    }
+    let isNoPermission =
+      nsError.domain == NSCocoaErrorDomain && nsError.code == CocoaError.fileReadNoPermission.rawValue
+    return isNoPermission ? EACCES : nil
+  }
+
+  /// The error of a folder with no access, after a warning with its path and its error number.
+  ///
+  /// - Parameters:
+  ///   - folder: The folder.
+  ///   - code: The error number, `EPERM` or `EACCES`.
+  /// - Returns: The error.
+  private static func noAccess(to folder: URL, code: Int32) -> ExternalSessionNoAccessError {
+    let error = ExternalSessionNoAccessError(path: folder.path, code: code)
+    ACPAgentTelemetry.logger(.session).warning(
+      "The index of external sessions has no access to a folder of a root. The find skips the folder.",
+      metadata: ["path": "\(folder.path)", "errno": "\(code)", "error": "\(error)"])
+    return error
   }
 
   /// The item of a URL from its resource values. An item whose values the read cannot get

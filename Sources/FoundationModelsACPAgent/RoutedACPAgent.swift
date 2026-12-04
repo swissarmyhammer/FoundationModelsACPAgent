@@ -89,9 +89,11 @@ public actor RoutedACPAgent: Agent {
   /// is gone loses its entries and its index file (D212).
   ///
   /// - Parameter roots: The folder of each source agent whose sessions the host can read now.
-  ///   A source agent with no folder is in the `unreadableSources` of
-  ///   `list external sessions`, and a continue of a session of it gives
-  ///   `ExternalSessionError.sourceUnreadable`.
+  ///   A source agent with no folder, or whose folder has a folder that the process has no
+  ///   access to (`EPERM` or `EACCES`), is in the `unreadableSources` of
+  ///   `list external sessions`. A continue of a session of a source agent with no folder
+  ///   gives `ExternalSessionError.sourceUnreadable`. With no folder, the `indexState` is not
+  ///   complete.
   public nonisolated func setImportRoots(_ roots: [ImportSourceAgent: URL]) async {
     await sessionImporter.replaceRoots(roots)
   }

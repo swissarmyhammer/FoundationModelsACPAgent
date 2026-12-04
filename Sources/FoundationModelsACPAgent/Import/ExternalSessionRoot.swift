@@ -72,6 +72,20 @@ struct ExternalSessionRoot: Sendable {
   /// The number of entries that changed after the last write of the index file.
   var unsavedCount = 0
 
+  /// The paths of the folders of the root that the last find of the whole root cannot read,
+  /// because the process has no access to them (`EPERM` or `EACCES`). A one-folder find adds
+  /// the folders that it cannot read.
+  var noAccessFolders: Set<String> = []
+
+  /// True when a find cannot read a folder of the root, because the process has no access to
+  /// it. The source of the root is then in the `unreadableSources` of each page.
+  var hasNoAccess: Bool { !noAccessFolders.isEmpty }
+
+  /// True after the info line of the end of the reads of the build of the root. The line is
+  /// written one time for each root: a later read, for example of a changed file, writes no
+  /// line.
+  var hasLoggedReadEnd = false
+
   /// Makes the state of a new root.
   ///
   /// - Parameters:

@@ -62,6 +62,10 @@ actor ExternalSessionIndex {
   /// The clock of the 30 s limits.
   private let clock: any ExternalSessionClock
 
+  /// The logger of the info lines of the progress of each root: the start of a root, the end
+  /// of its find and the end of its reads. Each line holds the source name and counts only.
+  private let logger: Logger
+
   /// The state of each root, by its source agent.
   private var roots: [ImportSourceAgent: ExternalSessionRoot] = [:]
 
@@ -139,14 +143,18 @@ actor ExternalSessionIndex {
   ///   - indexFolder: The folder of the index files (``AgentHome/externalSessionIndexDirectory``),
   ///     or `nil` for an index that writes no index file.
   ///   - clock: The clock of the 30 s limits. The continuous clock by default.
+  ///   - logger: The logger of the info lines of the progress of each root. The session
+  ///     logger of the agent by default.
   init(
     fileSystem: any ExternalSessionFileSystem = LocalExternalSessionFileSystem(),
     indexFolder: URL?,
-    clock: any ExternalSessionClock = ContinuousExternalSessionClock()
+    clock: any ExternalSessionClock = ContinuousExternalSessionClock(),
+    logger: Logger = ACPAgentTelemetry.logger(.session)
   ) {
     self.fileSystem = fileSystem
     self.indexFolder = indexFolder
     self.clock = clock
+    self.logger = logger
   }
 
   // MARK: - The roots
@@ -206,6 +214,9 @@ actor ExternalSessionIndex {
   private func startRoot(_ agent: ImportSourceAgent, url: URL, prefixes: [String]) {
     nextGeneration += 1
     let generation = nextGeneration
+    logger.info(
+      "A root of external sessions starts. The index loads its index file, then finds its files.",
+      metadata: ["source": "\(agent.rawValue)", "generation": "\(generation)"])
     let (events, input) = AsyncStream.makeStream(of: [URL].self)
     roots[agent] = ExternalSessionRoot(
       url: url, prefixes: prefixes, generation: generation, eventInput: input)
@@ -312,14 +323,23 @@ actor ExternalSessionIndex {
     guard !isStopped, let start = findStart(of: agent, scope: scope, generation: generation)
     else { return }
     markFinding(agent, scope: scope, generation: generation, isFinding: true)
-    let found = await Task.detached(priority: .utility) { [fileSystem] in
+    let (found, noAccessFolders) = await Task.detached(priority: .utility) { [fileSystem] in
       Self.foundEntries(of: agent, under: start.url, scope: scope, fileSystem, cancel: start.cancel)
     }.value
     markFinding(agent, scope: scope, generation: generation, isFinding: false)
     // A cancelled find is not complete: it applies nothing, so it removes no entry.
     guard !isStopped, !start.cancel.isCancelled else { return }
+    if scope == .root {
+      logger.info(
+        "The find of a root of external sessions ended.",
+        metadata: [
+          "source": "\(agent.rawValue)", "filesFound": "\(found.count)",
+          "foldersWithNoAccess": "\(noAccessFolders.count)",
+        ])
+    }
     applyFind(
-      found, of: agent, generation: generation, scope: scope, level: level, before: start.entries)
+      found, noAccessFolders: noAccessFolders, of: agent, generation: generation, scope: scope,
+      level: level, before: start.entries)
   }
 
   /// The root of a find and the summary of each entry of the scope when the directory read
@@ -336,19 +356,21 @@ actor ExternalSessionIndex {
     return (root.url, entries, root.findCancel)
   }
 
-  /// The found files of a scope, each with its entry in the state `found`. The entries are
-  /// made in the task of the find, so the actor encodes nothing.
+  /// The found files of a scope, each with its entry in the state `found`, and the paths of
+  /// the folders with no access. The entries are made in the task of the find, so the actor
+  /// encodes nothing.
   private nonisolated static func foundEntries(
     of agent: ImportSourceAgent, under root: URL, scope: ExternalSessionFindScope,
     _ fileSystem: any ExternalSessionFileSystem, cancel: ExternalSessionFindCancel
-  ) -> [ExternalSessionFoundFile: ExternalSessionIndexEntry] {
-    Dictionary(
-      ExternalSessionScan.find(
-        agent, under: root, scope: scope, fileSystem: fileSystem, cancel: cancel
-      ).map {
+  ) -> (entries: [ExternalSessionFoundFile: ExternalSessionIndexEntry], noAccessFolders: [String]) {
+    let result = ExternalSessionScan.find(
+      agent, under: root, scope: scope, fileSystem: fileSystem, cancel: cancel)
+    let entries = Dictionary(
+      result.files.map {
         ($0, ExternalSessionIndexEntry(summary: ExternalSessionScan.foundSummary(of: agent, file: $0)))
       }
     ) { first, _ in first }
+    return (entries, result.noAccessFolders)
   }
 
   /// Marks the start or the end of a find of a root. A find of an older generation of the root
@@ -371,11 +393,16 @@ actor ExternalSessionIndex {
   /// with a new stamp is queued, and each entry that the find saw at its start, whose file is
   /// gone and that did not change after the start, is removed.
   private func applyFind(
-    _ found: [ExternalSessionFoundFile: ExternalSessionIndexEntry], of agent: ImportSourceAgent,
-    generation: Int, scope: ExternalSessionFindScope, level: ExternalSessionReadLevel,
-    before: [String: ExternalSessionSummary]
+    _ found: [ExternalSessionFoundFile: ExternalSessionIndexEntry], noAccessFolders: [String],
+    of agent: ImportSourceAgent, generation: Int, scope: ExternalSessionFindScope,
+    level: ExternalSessionReadLevel, before: [String: ExternalSessionSummary]
   ) {
     guard roots[agent]?.generation == generation else { return }
+    if scope == .root {
+      roots[agent]?.noAccessFolders = Set(noAccessFolders)
+    } else {
+      roots[agent]?.noAccessFolders.formUnion(noAccessFolders)
+    }
     for (file, entry) in found {
       noteFound(
         file, entry: entry, of: agent, existing: roots[agent]?.entries[file.path]?.summary,
@@ -394,6 +421,7 @@ actor ExternalSessionIndex {
     publish()
     startWorkers()
     saveIfDue(agent)
+    logReadEndIfDue(agent)
     resumeIdleWaiters()
   }
 
@@ -701,6 +729,31 @@ actor ExternalSessionIndex {
       remove([job.key.path], of: agent)
     }
     saveIfDue(agent)
+    logReadEndIfDue(agent)
+  }
+
+  /// Writes one info line when the reads of the first build of a root end: the find of the
+  /// whole root ended, and no file waits for a read. The line gives the counts of the files
+  /// that the index read and that it cannot read. It is written one time for each root.
+  private func logReadEndIfDue(_ agent: ImportSourceAgent) {
+    guard let root = roots[agent], !root.hasLoggedReadEnd, isSettled(root, of: agent) else {
+      return
+    }
+    roots[agent]?.hasLoggedReadEnd = true
+    let unreadable = root.entries.values.count(where: { $0.summary.state == .unreadable })
+    logger.info(
+      "The reads of a root of external sessions ended.",
+      metadata: [
+        "source": "\(agent.rawValue)", "filesRead": "\(root.entries.count - unreadable)",
+        "filesUnreadable": "\(unreadable)", "foldersWithNoAccess": "\(root.noAccessFolders.count)",
+      ])
+  }
+
+  /// True when the find of the whole root ended, and no file of the root waits for a read or
+  /// is read now.
+  private func isSettled(_ root: ExternalSessionRoot, of agent: ImportSourceAgent) -> Bool {
+    root.isFound && root.foundCount == 0 && queue.count(of: agent) == 0
+      && !inFlight.contains { $0.agent == agent }
   }
 
   // MARK: - The index file
@@ -709,10 +762,7 @@ actor ExternalSessionIndex {
   /// build.
   private func saveIfDue(_ agent: ImportSourceAgent) {
     guard !isStopped, let root = roots[agent], root.unsavedCount > 0 else { return }
-    let isSettled =
-      root.isFound && root.foundCount == 0 && queue.count(of: agent) == 0
-      && !inFlight.contains { $0.agent == agent }
-    guard root.unsavedCount >= Self.entriesPerSave || isSettled else { return }
+    guard root.unsavedCount >= Self.entriesPerSave || isSettled(root, of: agent) else { return }
     save(agent)
   }
 
@@ -888,12 +938,30 @@ actor ExternalSessionIndex {
 extension ExternalSessionIndex {
   /// The progress of the index: the files that it found, the files that it read or cannot
   /// read, and true when it read each file that it found after a find of each root.
+  ///
+  /// An index with no root is not complete: no find ran, thus 0 files is not a result. A
+  /// client that subscribes before the host gives the roots sees "not complete", not a
+  /// complete index with no files.
   var indexState: ExternalSessionIndexState {
-    let found = roots.values.reduce(0) { $0 + $1.entries.count }
-    let notRead = roots.values.reduce(0) { $0 + $1.foundCount }
+    Self.indexState(of: Array(roots.values))
+  }
+
+  /// The progress of some roots. No root gives a state that is not complete.
+  ///
+  /// - Parameter roots: The roots.
+  /// - Returns: The progress of the roots.
+  private static func indexState(of roots: [ExternalSessionRoot]) -> ExternalSessionIndexState {
+    let found = roots.reduce(0) { $0 + $1.entries.count }
+    let notRead = roots.reduce(0) { $0 + $1.foundCount }
     return ExternalSessionIndexState(
       filesFound: found, filesRead: found - notRead,
-      isComplete: notRead == 0 && roots.values.allSatisfy(\.isFound))
+      isComplete: !roots.isEmpty && notRead == 0 && roots.allSatisfy(\.isFound))
+  }
+
+  /// The source agents whose root has a folder that a find cannot read, because the process
+  /// has no access to it (`EPERM` or `EACCES`).
+  var noAccessSources: Set<ImportSourceAgent> {
+    Set(roots.filter { $0.value.hasNoAccess }.keys)
   }
 
   /// The progress of the index for the files of one folder: the files of the project folder of
@@ -926,7 +994,8 @@ extension ExternalSessionIndex {
   ) -> ExternalSessionIndexState {
     var found = 0
     var notRead = 0
-    var isComplete = true
+    // With no root in the scope, no find ran: the state is not complete.
+    var isComplete = roots.keys.contains { agents?.contains($0) ?? true }
     for (agent, root) in roots where agents?.contains(agent) ?? true {
       if agent.layout.hasProjectFolders {
         for key in match.projectKeys {
@@ -1015,14 +1084,10 @@ extension ExternalSessionIndex {
     requestFinds(of: agents)
     let scoped = agents.compactMap { roots[$0] }
     guard let match else {
-      let found = scoped.reduce(0) { $0 + $1.entries.count }
-      let notRead = scoped.reduce(0) { $0 + $1.foundCount }
       return ExternalSessionCounts(
         typedCount: scoped.reduce(0) { $0 + $1.typedCount },
         automatedCount: scoped.reduce(0) { $0 + $1.automatedCount },
-        indexState: ExternalSessionIndexState(
-          filesFound: found, filesRead: found - notRead,
-          isComplete: notRead == 0 && scoped.allSatisfy(\.isFound)))
+        indexState: Self.indexState(of: scoped))
     }
     var typed = 0
     var automated = 0
@@ -1070,7 +1135,7 @@ extension ExternalSessionIndex {
     }
     return ExternalSessionPage(
       sessions: page.rows.map(\.summary), indexState: indexState, nextCursor: page.nextCursor,
-      unreadableSources: agents.filter { roots[$0] == nil }.map(\.rawValue),
+      unreadableSources: agents.filter { roots[$0]?.hasNoAccess ?? true }.map(\.rawValue),
       folderIndexState: match.map(folderIndexState(of:)))
   }
 

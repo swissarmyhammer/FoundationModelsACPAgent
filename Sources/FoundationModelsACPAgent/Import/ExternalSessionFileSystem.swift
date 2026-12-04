@@ -32,6 +32,41 @@ struct ExternalSessionDirectoryItem: Sendable, Equatable {
   var name: String { url.lastPathComponent }
 }
 
+/// The state of the item at one path, from `stat`.
+enum ExternalSessionPathState: Sendable, Equatable {
+  /// No item is at the path (`ENOENT` or `ENOTDIR`).
+  case missing
+
+  /// A directory is at the path.
+  case directory
+
+  /// A different item is at the path, for example a regular file.
+  case other
+
+  /// The process has no access to the path (`EPERM` or `EACCES`). In the sandbox, this is a
+  /// folder that the user did not give access to. The value is the error number.
+  case noAccess(Int32)
+
+  /// `stat` failed with a different error. The value is the error number.
+  case failed(Int32)
+}
+
+/// The error of a directory read of a folder that the process has no access to (`EPERM` or
+/// `EACCES`). A find records the folder, and the index then puts its source in the
+/// `unreadableSources` of each page.
+struct ExternalSessionNoAccessError: Error, Sendable, Equatable, CustomStringConvertible {
+  /// The path of the folder.
+  let path: String
+
+  /// The error number: `EPERM` or `EACCES`.
+  let code: Int32
+
+  /// The text of the error, with the path and the error number.
+  var description: String {
+    "No access to \(path) (errno \(code): \(String(cString: strerror(code))))"
+  }
+}
+
 /// A watch of some folders. The watch calls its change action until ``stop()``.
 protocol ExternalSessionWatch: Sendable {
   /// Stops the watch. The change action gets no call after the stop.
@@ -49,7 +84,8 @@ protocol ExternalSessionFileSystem: Sendable {
   ///
   /// - Parameter folder: The folder.
   /// - Returns: The items, in no order. No item when the folder does not exist.
-  /// - Throws: The error of a folder that exists and that the read cannot read.
+  /// - Throws: ``ExternalSessionNoAccessError`` when the process has no access to the folder.
+  ///   The error of a different folder that exists and that the read cannot read.
   func items(in folder: URL) throws -> [ExternalSessionDirectoryItem]
 
   /// The item at one URL.
