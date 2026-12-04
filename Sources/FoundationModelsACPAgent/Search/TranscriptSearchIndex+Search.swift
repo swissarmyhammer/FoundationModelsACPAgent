@@ -189,9 +189,10 @@ extension TranscriptSearchIndex {
   /// sessions of the preferred folder first. A session that the page does not need can be
   /// missing.
   ///
-  /// A match of the registry whose block has no word that matches a query term is no hit: a
-  /// match of the cosine signal only, or of the trigram signal on a part of a word, would give a
-  /// snippet with no matched word.
+  /// A match of the registry with no cosine signal is a hit only when its block has a word that
+  /// matches a query term: a match of the trigram signal on a part of a word would give a
+  /// snippet with no matched word. A match of the cosine signal is a hit also with no matched
+  /// word, because a word with the same meaning finds it. Its snippet is the start of its entry.
   ///
   /// - Parameters:
   ///   - rankingText: The ranking text of the query.
@@ -210,12 +211,18 @@ extension TranscriptSearchIndex {
       for match in matches {
         guard !match.item.isExternal, let slot = collector.slot(of: match.item.sessionId),
           collector.wants(slot: slot), filter.admitsFacts(of: match.item),
-          filter.admitsText(of: match.item),
-          TranscriptSnippet.hasMatch(queryTerms, in: match.item.renderBlock())
+          filter.admitsText(of: match.item)
         else {
           continue
         }
-        collector.collect(TranscriptSearchCandidate(match: match), at: slot)
+        let candidate = TranscriptSearchCandidate(match: match)
+        guard
+          candidate.hasCosineSignal
+            || TranscriptSnippet.hasMatch(queryTerms, in: match.item.renderBlock())
+        else {
+          continue
+        }
+        collector.collect(candidate, at: slot)
       }
       return collector.sessions
     }

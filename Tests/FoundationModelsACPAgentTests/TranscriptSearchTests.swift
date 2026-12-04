@@ -78,6 +78,11 @@ import Testing
   /// The word of the thought of ``zooSession``.
   private static let wombatWord = "wombat"
 
+  /// A word with the same meaning as "island" for ``WordBucketEmbedding``: the two words go
+  /// into the same bucket. No chunk and no session of the tests holds the word or one of its
+  /// trigrams, and no other word of the tests goes into its bucket.
+  private static let abodeWord = "abode"
+
   /// The word of the four agent messages of ``orchardSession``.
   private static let kiwiWord = "kiwi"
 
@@ -522,6 +527,55 @@ import Testing
         == SessionSearchHit(
           entryID: Self.zooAgentEntry, kind: .agent, author: nil, date: Self.zooDate,
           snippet: chunk.text, ranges: [4..<10], terms: [Self.quokkaWord]))
+  }
+
+  /// A match with only the cosine signal and no matched word gives the start of its entry and
+  /// no range. The snippet does not start at the title of the tool call before the entry.
+  @Test func aMatchWithOnlyCosineGivesTheStartOfItsEntry() {
+    let text = "The \(Self.quokkaWord) lives on an island."
+    let chunk = SessionSearchChunk(
+      turn: 0, ordinal: 1, kind: .tool, author: nil, date: Self.zooDate, title: "Read map",
+      text: text,
+      entries: [
+        SessionSearchChunk.EntryRange(
+          id: .toolCall(ToolCallId(rawValue: "zoo-tool")), range: 0..<text.count)
+      ])
+    let item = TranscriptSearchItem(chunk: chunk, session: Self.zooSession)
+    let match = Match(
+      id: item.id, block: item.renderBlock(), score: 1,
+      signals: Signals(bm25: 0, trigram: 0, cosine: 1), item: item)
+
+    let hit = TranscriptSearchCandidate(match: match).hit(queryTerms: [Self.abodeWord])
+
+    #expect(
+      hit
+        == SessionSearchHit(
+          entryID: SessionEntry.ID.toolCall(ToolCallId(rawValue: "zoo-tool")).searchHitID,
+          kind: .tool, author: nil, date: Self.zooDate, snippet: text, ranges: [], terms: []))
+  }
+
+  /// A word with the same meaning as a word of a chunk, and none of the words of the chunk,
+  /// finds the session of the chunk through the cosine signal. Its hit is the start of the
+  /// entry with no range. With no embedder, the word finds no session.
+  @Test(arguments: Embedder.allCases) func aWordWithTheSameMeaningFindsTheSession(
+    embedder: Embedder
+  ) async throws {
+    let index = await Self.makeIndex(label: "meaning", embedder: embedder)
+
+    let page = try await index.search(
+      Self.request(Self.abodeWord), visibleSessions: Self.visibleSessions())
+
+    switch embedder {
+    case .none:
+      #expect(page.sessions.isEmpty)
+    case .wordBuckets:
+      #expect(page.sessions.map(\.session) == (try Self.ulids([Self.zooSession])))
+      #expect(
+        page.sessions.first?.hits.first
+          == SessionSearchHit(
+            entryID: Self.zooAgentEntry, kind: .agent, author: nil, date: Self.zooDate,
+            snippet: "The \(Self.quokkaWord) lives on an island.", ranges: [], terms: []))
+    }
   }
 
   // MARK: - Hits and pages

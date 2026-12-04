@@ -223,14 +223,28 @@ import Testing
     }
   }
 
-  /// A JSON key does not match a query: the readable text holds no key.
+  /// A JSON key does not match a query: the readable text holds no key. With no embedder, a key
+  /// gives no hit. With an embedder, the cosine signal can find a text with a word of the same
+  /// meaning, but its hit has no matched word and its snippet does not hold the key.
   @Test(arguments: TranscriptSearchTests.Embedder.allCases) func aJSONKeyDoesNotMatch(
     embedder: TranscriptSearchTests.Embedder
   ) async throws {
     let index = try await Self.makeIndex(label: "key", embedder: embedder)
 
-    #expect(try await Self.hits(of: "url", in: index).isEmpty)
-    #expect(try await Self.hits(of: "title", in: index).isEmpty)
+    for key in ["url", "title"] {
+      let hits = try await Self.hits(of: key, in: index)
+      switch embedder {
+      case .none:
+        #expect(hits.isEmpty, "key \(key)")
+      case .wordBuckets:
+        for hit in hits {
+          #expect(hit.ranges.isEmpty && hit.terms.isEmpty, "key \(key) matches in \(hit.snippet)")
+          #expect(
+            !Set(hit.snippet.lowercased().split { !$0.isLetter }.map(String.init)).contains(key),
+            "snippet \(hit.snippet) holds \(key)")
+        }
+      }
+    }
   }
 
   /// A word in a value of a long JSON output that the chunker cut finds that tool call first,

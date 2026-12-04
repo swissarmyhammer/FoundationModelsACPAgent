@@ -16,12 +16,17 @@ struct TranscriptSearchCandidate: Sendable {
   /// The score of the item in `[0, 1]`.
   let score: Double
 
+  /// True when the cosine signal of the registry scored the item. A match with the cosine
+  /// signal can have no word that matches a query term: a word with the same meaning finds it.
+  let hasCosineSignal: Bool
+
   /// Makes the candidate of a match of the registry.
   ///
   /// - Parameter match: The match.
   init(match: Match<TranscriptSearchItem>) {
     item = match.item
     score = match.score
+    hasCosineSignal = match.signals.map { $0.cosine > .zero } ?? false
   }
 
   /// Makes the candidate of an item of a query with only tokens: no score and no matched word.
@@ -30,15 +35,17 @@ struct TranscriptSearchCandidate: Sendable {
   init(listed item: TranscriptSearchItem) {
     self.item = item
     score = Self.unrankedScore
+    hasCosineSignal = false
   }
 
   /// The hit of the candidate (D207 (c) (3)).
   ///
   /// A chunk gives about 200 characters of its block around the part with the most query terms,
-  /// with the wire id of the entry that holds the snippet. A chunk of a query with no terms
-  /// gives the start of the first entry of the chunk and no range. A session item gives a hit of
-  /// the kind `session` with the recap of the session, or its name when it has no recap. A
-  /// session item holds no entry, so the entry id of its hit is empty. An external item is never
+  /// with the wire id of the entry that holds the snippet. A chunk with no matched word (a match
+  /// of the cosine signal only, or a chunk of a query with no terms) gives the start of the
+  /// first entry of the chunk and no range. A session item gives a hit of the kind `session`
+  /// with the recap of the session, or its name when it has no recap. A session item holds no
+  /// entry, so the entry id of its hit is empty. An external item is never
   /// the hit of a session result, because its id is the id of no session of the directory. Its
   /// hit is of the kind `session`, with the display text of the session of the other agent.
   ///
@@ -80,20 +87,19 @@ struct TranscriptSearchCandidate: Sendable {
       snippet: snippet.text, ranges: snippet.ranges, terms: snippet.terms)
   }
 
-  /// The snippet of a text: around the query terms when the query has terms, else the text
-  /// from an offset with no range. The search keeps a match of the registry only when its block
-  /// has a matched word (``TranscriptSearchIndex/search(_:visibleSessions:)``), so the snippet of
-  /// each hit of a query with terms has a matched word.
+  /// The snippet of a text: around the query terms when a word of the text matches a query
+  /// term, else the text from an offset with no range. A match of the cosine signal only has no
+  /// matched word, so its snippet is the start of its entry.
   ///
   /// - Parameters:
   ///   - text: The text.
-  ///   - offset: The offset of the start of a snippet of a query with no terms.
+  ///   - offset: The offset of the start of a snippet with no matched word.
   ///   - queryTerms: The query terms.
   /// - Returns: The snippet.
   private func snippet(of text: String, from offset: Int, queryTerms: Set<String>)
     -> TranscriptSnippet
   {
-    guard !queryTerms.isEmpty else {
+    guard TranscriptSnippet.hasMatch(queryTerms, in: text) else {
       return TranscriptSnippet.leading(text, from: offset)
     }
     return TranscriptSnippet.around(queryTerms, in: text)
