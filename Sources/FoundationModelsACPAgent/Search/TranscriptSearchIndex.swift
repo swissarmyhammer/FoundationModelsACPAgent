@@ -39,7 +39,8 @@ public actor TranscriptSearchIndex {
   /// The content of one session that the host gives to the index: the chunks of its transcript
   /// and its facts.
   public struct SessionContent: Sendable {
-    /// The chunks of the transcript of the session, from `SessionSearchChunker.chunks(of:dates:)`.
+    /// The chunks of the transcript of the session, with readable text
+    /// (``TranscriptReadableChunks``): the index and the snippets read only this text.
     public let chunks: [SessionSearchChunk]
 
     /// The facts of the session.
@@ -48,10 +49,11 @@ public actor TranscriptSearchIndex {
     /// Makes the content of a session.
     ///
     /// - Parameters:
-    ///   - chunks: The chunks of the transcript of the session.
+    ///   - chunks: The chunks of the transcript of the session, from
+    ///     `SessionSearchChunker.chunks(of:dates:)`. The content keeps their readable text.
     ///   - metadata: The facts of the session.
     public init(chunks: [SessionSearchChunk], metadata: TranscriptSessionMetadata) {
-      self.chunks = chunks
+      self.chunks = TranscriptReadableChunks.readable(chunks)
       self.metadata = metadata
     }
   }
@@ -129,6 +131,12 @@ public actor TranscriptSearchIndex {
   /// registry drops it at the load (`.storedCatalogDropped(reason: .embeddingModel)`), and the
   /// next changes build it again. Change the form here when the form of the ids changes.
   static let itemIDForm = "+item-ids-2"
+
+  /// The form of the text of the chunk items of the stored catalog, at the end of its key: the
+  /// readable text of ``TranscriptReadableChunks``. A stored catalog of another form holds the
+  /// raw text of the chunks, so the registry drops it at the load, and the next changes build it
+  /// again. Change the form here when the rules of the readable text change.
+  static let itemTextForm = "+readable-text-1"
 
   /// The id of the embedding model of the embedder, or `nil` with no embedder. A change of the
   /// model makes the stored vectors of a catalog of no use, so the registry drops the stored
@@ -483,7 +491,7 @@ public actor TranscriptSearchIndex {
     let onDiagnostic = onDiagnostic
     let searcher = await Searcher(
       persistence: CatalogPersistence(
-        folder: folder, embeddingModelID: (modelID ?? Self.keywordOnlyModelID) + Self.itemIDForm),
+        folder: folder, embeddingModelID: (modelID ?? Self.keywordOnlyModelID) + Self.itemIDForm + Self.itemTextForm),
       mode: .retrieval, embedder: embedder,
       onDiagnostic: { diagnostic in
         TranscriptSearchDiagnostics.log(diagnostic)

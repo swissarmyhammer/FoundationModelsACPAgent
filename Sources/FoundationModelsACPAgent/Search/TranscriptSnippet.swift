@@ -62,6 +62,23 @@ struct TranscriptSnippet: Equatable, Sendable {
     return snippet(of: characters, words: words, window: window)
   }
 
+  /// Tells whether a text has a word that matches a query term: the snippet of the text around
+  /// the query terms (``around(_:in:)``) then has a matched word.
+  ///
+  /// - Parameters:
+  ///   - queryTerms: The query terms, as `Tokenizer.tokenize(text:)` gives them.
+  ///   - source: The text.
+  /// - Returns: True when a word of the text matches.
+  static func hasMatch(_ queryTerms: Set<String>, in source: String) -> Bool {
+    guard !queryTerms.isEmpty else {
+      return false
+    }
+    return source.split(whereSeparator: \.isWhitespace).contains { word in
+      let text = String(word)
+      return mayHold(queryTerms, text) && !queryTerms.isDisjoint(with: Tokenizer.tokenize(text: text))
+    }
+  }
+
   /// The snippet of a text from an offset, with no range: the start of an entry.
   ///
   /// - Parameters:

@@ -503,8 +503,10 @@ import Testing
     #expect(page.sessions.first?.hits.first?.terms == [Self.quokkaWord])
   }
 
-  /// A match with only the cosine signal gives the start of its entry and no range.
-  @Test func aMatchWithOnlyCosineGivesTheStartOfItsEntry() {
+  /// The snippet of a match marks a query word also when only the cosine signal scored it: the
+  /// search keeps a match only when its block holds a query word, so each snippet of a query
+  /// with words has a matched word.
+  @Test func aMatchWithOnlyCosineMarksTheQueryWord() {
     let chunk = Self.chunk(
       1, .agent, entry: .agentMessage(MessageId(rawValue: "zoo-agent")), date: Self.zooDate,
       text: "The \(Self.quokkaWord) lives on an island.")
@@ -519,7 +521,7 @@ import Testing
       hit
         == SessionSearchHit(
           entryID: Self.zooAgentEntry, kind: .agent, author: nil, date: Self.zooDate,
-          snippet: chunk.text, ranges: [], terms: []))
+          snippet: chunk.text, ranges: [4..<10], terms: [Self.quokkaWord]))
   }
 
   // MARK: - Hits and pages

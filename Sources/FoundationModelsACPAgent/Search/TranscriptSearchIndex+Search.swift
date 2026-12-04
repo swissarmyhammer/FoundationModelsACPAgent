@@ -189,6 +189,10 @@ extension TranscriptSearchIndex {
   /// sessions of the preferred folder first. A session that the page does not need can be
   /// missing.
   ///
+  /// A match of the registry whose block has no word that matches a query term is no hit: a
+  /// match of the cosine signal only, or of the trigram signal on a part of a word, would give a
+  /// snippet with no matched word.
+  ///
   /// - Parameters:
   ///   - rankingText: The ranking text of the query.
   ///   - matches: The matches of the registry for the ranking text.
@@ -202,10 +206,12 @@ extension TranscriptSearchIndex {
     filter: TranscriptSearchFilter, into collector: inout TranscriptSearchSessionCollector
   ) -> [TranscriptSearchSession] {
     guard rankingText.isEmpty else {
+      let queryTerms = Set(Tokenizer.tokenize(text: rankingText))
       for match in matches {
         guard !match.item.isExternal, let slot = collector.slot(of: match.item.sessionId),
           collector.wants(slot: slot), filter.admitsFacts(of: match.item),
-          filter.admitsText(of: match.item)
+          filter.admitsText(of: match.item),
+          TranscriptSnippet.hasMatch(queryTerms, in: match.item.renderBlock())
         else {
           continue
         }

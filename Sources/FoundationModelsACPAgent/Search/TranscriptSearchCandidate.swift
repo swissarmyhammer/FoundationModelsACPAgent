@@ -16,17 +16,12 @@ struct TranscriptSearchCandidate: Sendable {
   /// The score of the item in `[0, 1]`.
   let score: Double
 
-  /// True when the BM25 signal or the trigram signal of the registry scored the item. A match
-  /// with only the cosine signal has no matched word.
-  let hasKeywordSignal: Bool
-
   /// Makes the candidate of a match of the registry.
   ///
   /// - Parameter match: The match.
   init(match: Match<TranscriptSearchItem>) {
     item = match.item
     score = match.score
-    hasKeywordSignal = match.signals.map { $0.bm25 > .zero || $0.trigram > .zero } ?? false
   }
 
   /// Makes the candidate of an item of a query with only tokens: no score and no matched word.
@@ -35,13 +30,12 @@ struct TranscriptSearchCandidate: Sendable {
   init(listed item: TranscriptSearchItem) {
     self.item = item
     score = Self.unrankedScore
-    hasKeywordSignal = false
   }
 
   /// The hit of the candidate (D207 (c) (3)).
   ///
   /// A chunk gives about 200 characters of its block around the part with the most query terms,
-  /// with the wire id of the entry that holds the snippet. A match with only the cosine signal
+  /// with the wire id of the entry that holds the snippet. A chunk of a query with no terms
   /// gives the start of the first entry of the chunk and no range. A session item gives a hit of
   /// the kind `session` with the recap of the session, or its name when it has no recap. A
   /// session item holds no entry, so the entry id of its hit is empty. An external item is never
@@ -86,18 +80,20 @@ struct TranscriptSearchCandidate: Sendable {
       snippet: snippet.text, ranges: snippet.ranges, terms: snippet.terms)
   }
 
-  /// The snippet of a text: around the query terms when a keyword signal scored the item, else
-  /// the text from an offset with no range.
+  /// The snippet of a text: around the query terms when the query has terms, else the text
+  /// from an offset with no range. The search keeps a match of the registry only when its block
+  /// has a matched word (``TranscriptSearchIndex/search(_:visibleSessions:)``), so the snippet of
+  /// each hit of a query with terms has a matched word.
   ///
   /// - Parameters:
   ///   - text: The text.
-  ///   - offset: The offset of the start of a snippet with no matched word.
+  ///   - offset: The offset of the start of a snippet of a query with no terms.
   ///   - queryTerms: The query terms.
   /// - Returns: The snippet.
   private func snippet(of text: String, from offset: Int, queryTerms: Set<String>)
     -> TranscriptSnippet
   {
-    guard hasKeywordSignal else {
+    guard !queryTerms.isEmpty else {
       return TranscriptSnippet.leading(text, from: offset)
     }
     return TranscriptSnippet.around(queryTerms, in: text)

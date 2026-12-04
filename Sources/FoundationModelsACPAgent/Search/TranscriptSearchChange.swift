@@ -15,7 +15,8 @@ public struct TranscriptSearchTurn: Sendable, Hashable {
     /// call, a plan or a thought.
     public let kind: SessionSearchChunk.Kind
 
-    /// The text of the chunk. For a tool call, the text holds the title and the tool output.
+    /// The readable text of the chunk (``TranscriptReadableChunks``). For a tool call, the text
+    /// holds the title and the readable text of the tool output.
     /// It can hold secrets and file content.
     public let text: String
 

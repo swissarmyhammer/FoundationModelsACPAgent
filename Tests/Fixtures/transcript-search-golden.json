@@ -2371,7 +2371,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90E"
         },
         {
-          "hitCount": 4,
+          "hitCount": 3,
           "hits": [
             {
               "date": 794455200,
@@ -5336,7 +5336,7 @@
       "nextCursor": "dHJhbnNjcmlwdC1zZWFyY2g6Mg==",
       "sessions": [
         {
-          "hitCount": 6,
+          "hitCount": 5,
           "hits": [
             {
               "author": "helper",
@@ -5390,7 +5390,7 @@
       "nextCursor": "dHJhbnNjcmlwdC1zZWFyY2g6NA==",
       "sessions": [
         {
-          "hitCount": 6,
+          "hitCount": 5,
           "hits": [
             {
               "date": 794188800,
@@ -5436,7 +5436,7 @@
     {
       "sessions": [
         {
-          "hitCount": 6,
+          "hitCount": 5,
           "hits": [
             {
               "date": 794192400,
@@ -5456,14 +5456,6 @@
               "terms": [
                 "amber"
               ]
-            },
-            {
-              "date": 794192400,
-              "entryID": "agent:s4-c3-a",
-              "kind": "agent",
-              "ranges": [],
-              "snippet": "indigo indigo cobalt fjord ember garnet delta cobalt ember cobalt harbor delta cobalt juniper",
-              "terms": []
             }
           ],
           "score": 0.450671910848902,
@@ -6174,7 +6166,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V908"
         },
         {
-          "hitCount": 12,
+          "hitCount": 9,
           "hits": [
             {
               "date": 794552400,
@@ -6250,7 +6242,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V903"
         },
         {
-          "hitCount": 8,
+          "hitCount": 7,
           "hits": [
             {
               "date": 794023200,
@@ -6327,7 +6319,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V909"
         },
         {
-          "hitCount": 5,
+          "hitCount": 4,
           "hits": [
             {
               "date": 794538000,
@@ -6396,7 +6388,7 @@
       "nextCursor": "dHJhbnNjcmlwdC1zZWFyY2g6OA==",
       "sessions": [
         {
-          "hitCount": 11,
+          "hitCount": 9,
           "hits": [
             {
               "date": 794106000,
@@ -6533,7 +6525,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V901"
         },
         {
-          "hitCount": 8,
+          "hitCount": 6,
           "hits": [
             {
               "date": 794368800,
@@ -6601,7 +6593,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90H"
         },
         {
-          "hitCount": 10,
+          "hitCount": 9,
           "hits": [
             {
               "date": 794192400,
@@ -6688,7 +6680,7 @@
       "nextCursor": "dHJhbnNjcmlwdC1zZWFyY2g6MTI=",
       "sessions": [
         {
-          "hitCount": 13,
+          "hitCount": 12,
           "hits": [
             {
               "author": "helper",
@@ -6826,7 +6818,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90B"
         },
         {
-          "hitCount": 6,
+          "hitCount": 5,
           "hits": [
             {
               "date": 794714400,
@@ -6893,7 +6885,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90G"
         },
         {
-          "hitCount": 10,
+          "hitCount": 8,
           "hits": [
             {
               "author": "helper",
@@ -7360,7 +7352,7 @@
       "nextCursor": "dHJhbnNjcmlwdC1zZWFyY2g6OA==",
       "sessions": [
         {
-          "hitCount": 11,
+          "hitCount": 10,
           "hits": [
             {
               "author": "helper",
@@ -7459,7 +7451,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90E"
         },
         {
-          "hitCount": 8,
+          "hitCount": 7,
           "hits": [
             {
               "date": 794368800,
@@ -7742,7 +7734,7 @@
       "nextCursor": "dHJhbnNjcmlwdC1zZWFyY2g6MTI=",
       "sessions": [
         {
-          "hitCount": 8,
+          "hitCount": 7,
           "hits": [
             {
               "date": 794023200,
@@ -7848,7 +7840,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V909"
         },
         {
-          "hitCount": 11,
+          "hitCount": 8,
           "hits": [
             {
               "author": "helper",
@@ -8110,7 +8102,7 @@
       "nextCursor": "dHJhbnNjcmlwdC1zZWFyY2g6NA==",
       "sessions": [
         {
-          "hitCount": 11,
+          "hitCount": 10,
           "hits": [
             {
               "date": 794286000,
@@ -8190,7 +8182,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V906"
         },
         {
-          "hitCount": 6,
+          "hitCount": 5,
           "hits": [
             {
               "date": 794368800,
@@ -8421,7 +8413,7 @@
       "nextCursor": "dHJhbnNjcmlwdC1zZWFyY2g6OA==",
       "sessions": [
         {
-          "hitCount": 13,
+          "hitCount": 11,
           "hits": [
             {
               "date": 794278800,
@@ -8501,7 +8493,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90F"
         },
         {
-          "hitCount": 11,
+          "hitCount": 10,
           "hits": [
             {
               "author": "helper",
@@ -8579,7 +8571,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90P"
         },
         {
-          "hitCount": 13,
+          "hitCount": 12,
           "hits": [
             {
               "date": 794462400,
@@ -8660,7 +8652,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90K"
         },
         {
-          "hitCount": 8,
+          "hitCount": 7,
           "hits": [
             {
               "date": 794534400,
@@ -8736,7 +8728,7 @@
       "nextCursor": "dHJhbnNjcmlwdC1zZWFyY2g6MTI=",
       "sessions": [
         {
-          "hitCount": 8,
+          "hitCount": 7,
           "hits": [
             {
               "date": 794019600,
@@ -8809,7 +8801,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V909"
         },
         {
-          "hitCount": 11,
+          "hitCount": 7,
           "hits": [
             {
               "date": 794624400,
@@ -8882,7 +8874,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90E"
         },
         {
-          "hitCount": 6,
+          "hitCount": 5,
           "hits": [
             {
               "author": "helper",
@@ -8947,7 +8939,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90C"
         },
         {
-          "hitCount": 13,
+          "hitCount": 9,
           "hits": [
             {
               "author": "helper",
@@ -9030,7 +9022,7 @@
       "nextCursor": "dHJhbnNjcmlwdC1zZWFyY2g6NA==",
       "sessions": [
         {
-          "hitCount": 7,
+          "hitCount": 4,
           "hits": [
             {
               "date": 794541600,
@@ -9102,7 +9094,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90N"
         },
         {
-          "hitCount": 12,
+          "hitCount": 8,
           "hits": [
             {
               "date": 794534400,
@@ -9175,7 +9167,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V903"
         },
         {
-          "hitCount": 10,
+          "hitCount": 9,
           "hits": [
             {
               "date": 794196000,
@@ -9335,7 +9327,7 @@
       "nextCursor": "dHJhbnNjcmlwdC1zZWFyY2g6OA==",
       "sessions": [
         {
-          "hitCount": 11,
+          "hitCount": 7,
           "hits": [
             {
               "date": 794458800,
@@ -9404,7 +9396,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90K"
         },
         {
-          "hitCount": 5,
+          "hitCount": 4,
           "hits": [
             {
               "date": 794365200,
@@ -9541,7 +9533,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V904"
         },
         {
-          "hitCount": 10,
+          "hitCount": 9,
           "hits": [
             {
               "date": 794462400,
@@ -9615,7 +9607,7 @@
     {
       "sessions": [
         {
-          "hitCount": 7,
+          "hitCount": 5,
           "hits": [
             {
               "date": 794458800,
@@ -9675,7 +9667,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V901"
         },
         {
-          "hitCount": 12,
+          "hitCount": 5,
           "hits": [
             {
               "date": 794296800,
@@ -9806,7 +9798,7 @@
     {
       "sessions": [
         {
-          "hitCount": 11,
+          "hitCount": 10,
           "hits": [
             {
               "date": 794106000,
@@ -9882,7 +9874,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V902"
         },
         {
-          "hitCount": 8,
+          "hitCount": 6,
           "hits": [
             {
               "author": "helper",
@@ -9951,7 +9943,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V901"
         },
         {
-          "hitCount": 13,
+          "hitCount": 6,
           "hits": [
             {
               "date": 794541600,
@@ -10019,7 +10011,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V903"
         },
         {
-          "hitCount": 8,
+          "hitCount": 6,
           "hits": [
             {
               "author": "helper",
@@ -10607,7 +10599,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90K"
         },
         {
-          "hitCount": 4,
+          "hitCount": 3,
           "hits": [
             {
               "date": 794455200,
@@ -11084,7 +11076,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V900"
         },
         {
-          "hitCount": 2,
+          "hitCount": 1,
           "hits": [
             {
               "date": 794458800,
@@ -11104,14 +11096,6 @@
               "terms": [
                 "garnet"
               ]
-            },
-            {
-              "date": 794448000,
-              "entryID": "thought:s10-c1-a",
-              "kind": "thought",
-              "ranges": [],
-              "snippet": "kelp juniper indigo delta juniper juniper amber kelp ember indigo cobalt juniper indigo cobalt",
-              "terms": []
             }
           ],
           "score": 0.4897917969564311,
@@ -11159,7 +11143,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90H"
         },
         {
-          "hitCount": 3,
+          "hitCount": 2,
           "hits": [
             {
               "date": 794296800,
@@ -11194,14 +11178,6 @@
               "terms": [
                 "garnet"
               ]
-            },
-            {
-              "date": 794286000,
-              "entryID": "thought:s15-c7-a",
-              "kind": "thought",
-              "ranges": [],
-              "snippet": "cobalt kelp kelp cobalt kelp harbor fjord fjord ember fjord cobalt kelp cobalt kelp",
-              "terms": []
             }
           ],
           "score": 0.46287906753023034,
@@ -11361,7 +11337,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V907"
         },
         {
-          "hitCount": 2,
+          "hitCount": 1,
           "hits": [
             {
               "date": 794462400,
@@ -11385,14 +11361,6 @@
               "terms": [
                 "garnet"
               ]
-            },
-            {
-              "date": 794451600,
-              "entryID": "tool:s1-c2-a",
-              "kind": "tool",
-              "ranges": [],
-              "snippet": "amber cobalt fjord fjord juniper ember kelp juniper fjord indigo amber ember harbor delta",
-              "terms": []
             }
           ],
           "score": 0.5528984733639372,
@@ -11452,7 +11420,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90J"
         },
         {
-          "hitCount": 2,
+          "hitCount": 1,
           "hits": [
             {
               "date": 794203200,
@@ -11472,14 +11440,6 @@
               "terms": [
                 "garnet"
               ]
-            },
-            {
-              "date": 794192400,
-              "entryID": "tool:s22-c2-a",
-              "kind": "tool",
-              "ranges": [],
-              "snippet": "cobalt kelp fjord kelp harbor kelp fjord cobalt indigo harbor amber fjord fjord ember",
-              "terms": []
             }
           ],
           "score": 0.3885668856288835,
@@ -12499,7 +12459,7 @@
       "nextCursor": "dHJhbnNjcmlwdC1zZWFyY2g6NA==",
       "sessions": [
         {
-          "hitCount": 13,
+          "hitCount": 7,
           "hits": [
             {
               "date": 794556000,
@@ -12583,7 +12543,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V903"
         },
         {
-          "hitCount": 13,
+          "hitCount": 11,
           "hits": [
             {
               "date": 794293200,
@@ -12659,7 +12619,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90F"
         },
         {
-          "hitCount": 11,
+          "hitCount": 9,
           "hits": [
             {
               "date": 794030400,
@@ -12740,7 +12700,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90J"
         },
         {
-          "hitCount": 8,
+          "hitCount": 5,
           "hits": [
             {
               "date": 794541600,
@@ -12867,7 +12827,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90C"
         },
         {
-          "hitCount": 6,
+          "hitCount": 3,
           "hits": [
             {
               "date": 794016000,
@@ -12926,7 +12886,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V900"
         },
         {
-          "hitCount": 8,
+          "hitCount": 7,
           "hits": [
             {
               "date": 794016000,
@@ -12983,7 +12943,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V909"
         },
         {
-          "hitCount": 13,
+          "hitCount": 10,
           "hits": [
             {
               "date": 794106000,
@@ -13063,7 +13023,7 @@
       "nextCursor": "dHJhbnNjcmlwdC1zZWFyY2g6MTI=",
       "sessions": [
         {
-          "hitCount": 13,
+          "hitCount": 11,
           "hits": [
             {
               "date": 794624400,
@@ -13224,7 +13184,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V907"
         },
         {
-          "hitCount": 8,
+          "hitCount": 7,
           "hits": [
             {
               "date": 794451600,
@@ -13297,7 +13257,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V901"
         },
         {
-          "hitCount": 6,
+          "hitCount": 5,
           "hits": [
             {
               "author": "helper",
@@ -13374,7 +13334,7 @@
       "nextCursor": "dHJhbnNjcmlwdC1zZWFyY2g6NA==",
       "sessions": [
         {
-          "hitCount": 11,
+          "hitCount": 1,
           "hits": [
             {
               "entryID": "",
@@ -13382,29 +13342,13 @@
               "ranges": [],
               "snippet": "indigo juniper fjord cobalt delta indigo ember ember fjord juniper kelp kelp fjord cobalt",
               "terms": []
-            },
-            {
-              "date": 794102400,
-              "entryID": "user:s2-c0-a",
-              "kind": "user",
-              "ranges": [],
-              "snippet": "harbor amber fjord fjord amber indigo indigo delta cobalt amber fjord cobalt garnet juniper",
-              "terms": []
-            },
-            {
-              "date": 794106000,
-              "entryID": "tool:s2-c2-a",
-              "kind": "tool",
-              "ranges": [],
-              "snippet": "kelp amber ember delta juniper garnet cobalt harbor delta ember fjord cobalt indigo amber",
-              "terms": []
             }
           ],
           "score": 0.9436687530091478,
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V902"
         },
         {
-          "hitCount": 6,
+          "hitCount": 1,
           "hits": [
             {
               "entryID": "",
@@ -13412,29 +13356,13 @@
               "ranges": [],
               "snippet": "juniper delta harbor delta harbor cobalt juniper indigo kelp indigo juniper amber delta harbor",
               "terms": []
-            },
-            {
-              "date": 794016000,
-              "entryID": "user:s0-c0-a",
-              "kind": "user",
-              "ranges": [],
-              "snippet": "indigo fjord indigo harbor garnet cobalt fjord garnet fjord kelp ember delta delta garnet",
-              "terms": []
-            },
-            {
-              "date": 794019600,
-              "entryID": "tool:s0-c2-a",
-              "kind": "tool",
-              "ranges": [],
-              "snippet": "amber delta harbor fjord garnet kelp juniper juniper garnet delta ember delta fjord fjord",
-              "terms": []
             }
           ],
           "score": 0.921063921063921,
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V900"
         },
         {
-          "hitCount": 6,
+          "hitCount": 1,
           "hits": [
             {
               "entryID": "",
@@ -13442,51 +13370,19 @@
               "ranges": [],
               "snippet": "harbor indigo delta kelp indigo ember harbor amber amber kelp cobalt amber indigo garnet",
               "terms": []
-            },
-            {
-              "date": 794188800,
-              "entryID": "user:s4-c0-a",
-              "kind": "user",
-              "ranges": [],
-              "snippet": "garnet harbor delta delta ember garnet cobalt amber juniper kelp harbor amber indigo fjord",
-              "terms": []
-            },
-            {
-              "date": 794192400,
-              "entryID": "tool:s4-c2-a",
-              "kind": "tool",
-              "ranges": [],
-              "snippet": "kelp harbor cobalt amber fjord ember harbor ember indigo fjord harbor amber kelp ember",
-              "terms": []
             }
           ],
           "score": 0.9090532479010163,
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V904"
         },
         {
-          "hitCount": 8,
+          "hitCount": 1,
           "hits": [
             {
               "entryID": "",
               "kind": "session",
               "ranges": [],
               "snippet": "indigo cobalt garnet cobalt kelp ember amber garnet garnet ember fjord cobalt ember fjord",
-              "terms": []
-            },
-            {
-              "date": 794448000,
-              "entryID": "user:s1-c0-a",
-              "kind": "user",
-              "ranges": [],
-              "snippet": "indigo cobalt harbor harbor indigo garnet fjord delta ember garnet amber amber fjord cobalt",
-              "terms": []
-            },
-            {
-              "date": 794451600,
-              "entryID": "tool:s1-c2-a",
-              "kind": "tool",
-              "ranges": [],
-              "snippet": "amber cobalt fjord fjord juniper ember kelp juniper fjord indigo amber ember harbor delta",
               "terms": []
             }
           ],
@@ -13502,7 +13398,7 @@
       "nextCursor": "dHJhbnNjcmlwdC1zZWFyY2g6OA==",
       "sessions": [
         {
-          "hitCount": 13,
+          "hitCount": 1,
           "hits": [
             {
               "entryID": "",
@@ -13510,29 +13406,13 @@
               "ranges": [],
               "snippet": "garnet delta kelp indigo ember delta ember juniper harbor fjord kelp indigo cobalt harbor",
               "terms": []
-            },
-            {
-              "date": 794707200,
-              "entryID": "user:s7-c0-a",
-              "kind": "user",
-              "ranges": [],
-              "snippet": "fjord fjord kelp amber cobalt fjord indigo harbor fjord harbor delta kelp cobalt garnet",
-              "terms": []
-            },
-            {
-              "date": 794710800,
-              "entryID": "tool:s7-c2-a",
-              "kind": "tool",
-              "ranges": [],
-              "snippet": "indigo delta juniper juniper amber delta cobalt kelp delta juniper fjord kelp ember garnet",
-              "terms": []
             }
           ],
           "score": 0.878754376266814,
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V907"
         },
         {
-          "hitCount": 13,
+          "hitCount": 1,
           "hits": [
             {
               "entryID": "",
@@ -13540,29 +13420,13 @@
               "ranges": [],
               "snippet": "indigo indigo ember cobalt fjord cobalt ember delta delta fjord harbor amber garnet indigo",
               "terms": []
-            },
-            {
-              "date": 794534400,
-              "entryID": "user:s3-c0-a",
-              "kind": "user",
-              "ranges": [],
-              "snippet": "harbor kelp ember fjord cobalt cobalt kelp amber amber harbor cobalt cobalt harbor harbor",
-              "terms": []
-            },
-            {
-              "date": 794538000,
-              "entryID": "tool:s3-c2-a",
-              "kind": "tool",
-              "ranges": [],
-              "snippet": "kelp kelp delta delta cobalt kelp fjord garnet juniper juniper cobalt cobalt juniper harbor",
-              "terms": []
             }
           ],
           "score": 0.8619047619047618,
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V903"
         },
         {
-          "hitCount": 8,
+          "hitCount": 1,
           "hits": [
             {
               "entryID": "",
@@ -13570,51 +13434,19 @@
               "ranges": [],
               "snippet": "fjord juniper indigo garnet juniper amber harbor harbor ember garnet cobalt harbor ember delta",
               "terms": []
-            },
-            {
-              "date": 794016000,
-              "entryID": "user:s9-c0-a",
-              "kind": "user",
-              "ranges": [],
-              "snippet": "ember amber indigo cobalt garnet amber delta ember kelp indigo fjord juniper fjord kelp",
-              "terms": []
-            },
-            {
-              "date": 794019600,
-              "entryID": "tool:s9-c2-a",
-              "kind": "tool",
-              "ranges": [],
-              "snippet": "harbor amber juniper juniper garnet juniper harbor indigo kelp kelp harbor juniper harbor amber",
-              "terms": []
             }
           ],
           "score": 0.8616263639471746,
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V909"
         },
         {
-          "hitCount": 13,
+          "hitCount": 1,
           "hits": [
             {
               "entryID": "",
               "kind": "session",
               "ranges": [],
               "snippet": "ember harbor fjord garnet cobalt harbor cobalt cobalt amber harbor delta garnet harbor garnet",
-              "terms": []
-            },
-            {
-              "date": 794102400,
-              "entryID": "user:s11-c0-a",
-              "kind": "user",
-              "ranges": [],
-              "snippet": "delta harbor indigo kelp amber harbor harbor cobalt garnet harbor garnet indigo harbor fjord",
-              "terms": []
-            },
-            {
-              "date": 794106000,
-              "entryID": "tool:s11-c2-a",
-              "kind": "tool",
-              "ranges": [],
-              "snippet": "harbor harbor harbor harbor amber fjord cobalt fjord harbor amber garnet indigo juniper fjord",
               "terms": []
             }
           ],
@@ -13630,7 +13462,7 @@
       "nextCursor": "dHJhbnNjcmlwdC1zZWFyY2g6MTI=",
       "sessions": [
         {
-          "hitCount": 11,
+          "hitCount": 1,
           "hits": [
             {
               "entryID": "",
@@ -13638,29 +13470,13 @@
               "ranges": [],
               "snippet": "fjord indigo garnet garnet cobalt delta juniper fjord cobalt amber garnet indigo fjord kelp",
               "terms": []
-            },
-            {
-              "date": 794448000,
-              "entryID": "user:s10-c0-a",
-              "kind": "user",
-              "ranges": [],
-              "snippet": "ember kelp harbor kelp indigo fjord fjord cobalt indigo delta cobalt juniper garnet harbor",
-              "terms": []
-            },
-            {
-              "date": 794451600,
-              "entryID": "tool:s10-c2-a",
-              "kind": "tool",
-              "ranges": [],
-              "snippet": "harbor kelp indigo harbor juniper amber kelp indigo juniper garnet cobalt juniper indigo harbor",
-              "terms": []
             }
           ],
           "score": 0.8501022030433794,
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90A"
         },
         {
-          "hitCount": 11,
+          "hitCount": 1,
           "hits": [
             {
               "entryID": "",
@@ -13668,29 +13484,13 @@
               "ranges": [],
               "snippet": "amber garnet kelp kelp juniper amber harbor garnet indigo delta delta delta indigo harbor",
               "terms": []
-            },
-            {
-              "date": 794016000,
-              "entryID": "user:s18-c0-a",
-              "kind": "user",
-              "ranges": [],
-              "snippet": "kelp garnet amber garnet indigo amber kelp delta garnet delta garnet fjord garnet garnet",
-              "terms": []
-            },
-            {
-              "date": 794019600,
-              "entryID": "tool:s18-c2-a",
-              "kind": "tool",
-              "ranges": [],
-              "snippet": "ember garnet juniper delta indigo juniper fjord harbor ember indigo indigo fjord kelp fjord",
-              "terms": []
             }
           ],
           "score": 0.840382975932848,
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90J"
         },
         {
-          "hitCount": 11,
+          "hitCount": 1,
           "hits": [
             {
               "entryID": "",
@@ -13698,51 +13498,19 @@
               "ranges": [],
               "snippet": "delta cobalt ember ember kelp harbor harbor kelp garnet amber juniper fjord kelp juniper",
               "terms": []
-            },
-            {
-              "date": 794620800,
-              "entryID": "user:s14-c0-a",
-              "kind": "user",
-              "ranges": [],
-              "snippet": "cobalt ember fjord indigo harbor harbor delta indigo cobalt delta fjord harbor amber harbor",
-              "terms": []
-            },
-            {
-              "date": 794624400,
-              "entryID": "tool:s14-c2-a",
-              "kind": "tool",
-              "ranges": [],
-              "snippet": "fjord cobalt ember fjord harbor fjord harbor amber cobalt indigo fjord harbor fjord garnet",
-              "terms": []
             }
           ],
           "score": 0.8343728343728343,
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90E"
         },
         {
-          "hitCount": 6,
+          "hitCount": 1,
           "hits": [
             {
               "entryID": "",
               "kind": "session",
               "ranges": [],
               "snippet": "cobalt indigo cobalt cobalt ember delta cobalt indigo amber cobalt amber ember fjord delta",
-              "terms": []
-            },
-            {
-              "date": 794707200,
-              "entryID": "user:s16-c0-a",
-              "kind": "user",
-              "ranges": [],
-              "snippet": "amber kelp delta garnet cobalt delta indigo garnet juniper ember garnet garnet ember kelp",
-              "terms": []
-            },
-            {
-              "date": 794710800,
-              "entryID": "tool:s16-c2-a",
-              "kind": "tool",
-              "ranges": [],
-              "snippet": "fjord kelp cobalt delta delta amber cobalt juniper juniper harbor garnet garnet indigo cobalt",
               "terms": []
             }
           ],
@@ -13760,7 +13528,7 @@
       "nextCursor": "dHJhbnNjcmlwdC1zZWFyY2g6Mg==",
       "sessions": [
         {
-          "hitCount": 6,
+          "hitCount": 5,
           "hits": [
             {
               "entryID": "",
@@ -13814,7 +13582,7 @@
       "nextCursor": "dHJhbnNjcmlwdC1zZWFyY2g6NA==",
       "sessions": [
         {
-          "hitCount": 6,
+          "hitCount": 5,
           "hits": [
             {
               "author": "helper",
@@ -13864,7 +13632,7 @@
     {
       "sessions": [
         {
-          "hitCount": 6,
+          "hitCount": 5,
           "hits": [
             {
               "date": 794196000,
@@ -13880,14 +13648,6 @@
               "terms": [
                 "amber"
               ]
-            },
-            {
-              "date": 794192400,
-              "entryID": "agent:s4-c3-a",
-              "kind": "agent",
-              "ranges": [],
-              "snippet": "indigo indigo cobalt fjord ember garnet delta cobalt ember cobalt harbor delta cobalt juniper",
-              "terms": []
             }
           ],
           "score": 0.47038904633957823,
@@ -14529,7 +14289,7 @@
       "nextCursor": "dHJhbnNjcmlwdC1zZWFyY2g6NA==",
       "sessions": [
         {
-          "hitCount": 13,
+          "hitCount": 9,
           "hits": [
             {
               "date": 794552400,
@@ -14609,7 +14369,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V903"
         },
         {
-          "hitCount": 6,
+          "hitCount": 5,
           "hits": [
             {
               "author": "helper",
@@ -14678,7 +14438,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V908"
         },
         {
-          "hitCount": 8,
+          "hitCount": 7,
           "hits": [
             {
               "date": 794023200,
@@ -14755,7 +14515,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V909"
         },
         {
-          "hitCount": 11,
+          "hitCount": 9,
           "hits": [
             {
               "date": 794192400,
@@ -14844,7 +14604,7 @@
       "nextCursor": "dHJhbnNjcmlwdC1zZWFyY2g6OA==",
       "sessions": [
         {
-          "hitCount": 6,
+          "hitCount": 5,
           "hits": [
             {
               "date": 794714400,
@@ -14911,7 +14671,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90G"
         },
         {
-          "hitCount": 6,
+          "hitCount": 4,
           "hits": [
             {
               "date": 794538000,
@@ -14972,7 +14732,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90C"
         },
         {
-          "hitCount": 11,
+          "hitCount": 9,
           "hits": [
             {
               "date": 794113200,
@@ -15120,7 +14880,7 @@
       "nextCursor": "dHJhbnNjcmlwdC1zZWFyY2g6MTI=",
       "sessions": [
         {
-          "hitCount": 8,
+          "hitCount": 6,
           "hits": [
             {
               "date": 794368800,
@@ -15268,7 +15028,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90B"
         },
         {
-          "hitCount": 13,
+          "hitCount": 12,
           "hits": [
             {
               "date": 794278800,
@@ -15726,7 +15486,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V907"
         },
         {
-          "hitCount": 11,
+          "hitCount": 10,
           "hits": [
             {
               "author": "helper",
@@ -15833,7 +15593,7 @@
       "nextCursor": "dHJhbnNjcmlwdC1zZWFyY2g6OA==",
       "sessions": [
         {
-          "hitCount": 8,
+          "hitCount": 7,
           "hits": [
             {
               "entryID": "tool:s9-c8-a",
@@ -16235,7 +15995,7 @@
       "nextCursor": "dHJhbnNjcmlwdC1zZWFyY2g6MTI=",
       "sessions": [
         {
-          "hitCount": 11,
+          "hitCount": 8,
           "hits": [
             {
               "author": "helper",
@@ -16513,7 +16273,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90P"
         },
         {
-          "hitCount": 8,
+          "hitCount": 7,
           "hits": [
             {
               "date": 794368800,

@@ -9,9 +9,9 @@ import Testing
 
 /// The pages of the transcript search for a fixed catalog and a fixed set of requests are the
 /// pages in the golden file (D207, ^w0dheny). The golden file holds the pages that the search
-/// gave before the change for speed. Thus a change of the search that keeps its results keeps
-/// this suite green: the same sessions, the same order, the same hits and snippets, and the
-/// same cursors.
+/// gave before the change for speed, with no hit whose snippet has no matched word (the rule of
+/// the readable snippets). Thus a change of the search that keeps its results keeps this suite
+/// green: the same sessions, the same order, the same hits and snippets, and the same cursors.
 ///
 /// The catalog has sessions in two folders, an archived session, a session that the directory
 /// does not show, chunks of each kind, dates that the sessions share, and chunks with no date.
