@@ -23,7 +23,8 @@ import FoundationModelsMetadataRegistry
 /// sessions from the stored items, so a new process searches at once. `RoutedACPAgent` loads
 /// the index of the agent. The Mac app loads the index of its client folder. Each other method
 /// waits for the load, and starts it when no call started it, so a call before ``load()`` is
-/// safe. A stored catalog of an old format, of an old form of the item ids, of another embedding
+/// safe. An index with no folder (`folder: nil`) keeps its catalog in memory only: it reads no
+/// stored catalog and writes no file, and its search is the same (^3t28k95). A stored catalog of an old format, of an old form of the item ids, of another embedding
 /// model or that is damaged is dropped by the registry: the index then starts empty, and the next change of each session
 /// builds it again. Only one index may use a folder at a time.
 ///
@@ -120,7 +121,8 @@ public actor TranscriptSearchIndex {
   }
 
   /// The folder of the index: the server folder or the client folder of the session search.
-  public nonisolated let folder: URL
+  /// `nil` gives an index in memory only, with no file.
+  public nonisolated let folder: URL?
 
   /// The id of the embedding model of the stored catalog of an index with no embedder. Such a
   /// catalog has no vector, and an index with an embedder drops it.
@@ -195,14 +197,15 @@ public actor TranscriptSearchIndex {
   /// catalog, a failed save), and then goes to `onDiagnostic`.
   ///
   /// - Parameters:
-  ///   - folder: The folder of the index. The searcher keeps its catalog in it.
+  ///   - folder: The folder of the index. The searcher keeps its catalog in it. `nil` keeps
+  ///     the catalog in memory only: the index reads no file and writes no file.
   ///   - embedder: The embedder of the items and the queries: the `embedding` slot of the
   ///     profile, or `nil` for the keyword signals only.
   ///   - modelID: The id of the embedding model of `embedder`, or `nil` with no embedder.
   ///   - readableFolder: Tells whether the process can read a folder now with no prompt.
   ///   - onDiagnostic: Gets each diagnostic of the registry after the log, or `nil` for none.
   public init(
-    folder: URL,
+    folder: URL?,
     embedder: (any PooledEmbedding)?,
     modelID: String?,
     readableFolder: @escaping @Sendable (URL) -> Bool,
@@ -229,9 +232,10 @@ public actor TranscriptSearchIndex {
 
   /// Returns when each change that the index got before this call is written to its folder, or
   /// the write failed. The shutdown of the agent calls it, so a quit keeps the last change. An
-  /// index that did not start its load has no change to write, so the call reads nothing.
+  /// index that did not start its load has no change to write, so the call reads nothing. An
+  /// index with no folder writes no file, so the call returns at once.
   public func waitForSaves() async {
-    guard case .loading(let load) = loadState else {
+    guard persistence != nil, case .loading(let load) = loadState else {
       return
     }
     let searcher = await load.value
@@ -482,21 +486,35 @@ public actor TranscriptSearchIndex {
     return await load.value
   }
 
-  /// Makes the searcher over the stored catalog of the folder, makes the list of sessions and
-  /// the external items from the stored items, and removes the stray ids from the searcher.
+  /// The persistence of the searcher: the folder of the index and the key of its stored
+  /// catalog, or `nil` for an index with no folder.
+  nonisolated var persistence: CatalogPersistence? {
+    folder.map {
+      CatalogPersistence(
+        folder: $0,
+        embeddingModelID: (modelID ?? Self.keywordOnlyModelID) + Self.itemIDForm + Self.itemTextForm)
+    }
+  }
+
+  /// Makes the searcher over the stored catalog of the folder, or over no item with no folder,
+  /// makes the list of sessions and the external items from the stored items, and removes the
+  /// stray ids from the searcher.
   /// Only ``loadedSearcher()`` calls it, one time.
   ///
   /// - Returns: The searcher.
   private func openStoredCatalog() async -> Searcher {
     let onDiagnostic = onDiagnostic
-    let searcher = await Searcher(
-      persistence: CatalogPersistence(
-        folder: folder, embeddingModelID: (modelID ?? Self.keywordOnlyModelID) + Self.itemIDForm + Self.itemTextForm),
-      mode: .retrieval, embedder: embedder,
-      onDiagnostic: { diagnostic in
-        TranscriptSearchDiagnostics.log(diagnostic)
-        onDiagnostic?(diagnostic)
-      })
+    let logged: @Sendable (MetadataDiagnostic) -> Void = { diagnostic in
+      TranscriptSearchDiagnostics.log(diagnostic)
+      onDiagnostic?(diagnostic)
+    }
+    let searcher: Searcher
+    if let persistence {
+      searcher = await Searcher(
+        persistence: persistence, mode: .retrieval, embedder: embedder, onDiagnostic: logged)
+    } else {
+      searcher = Searcher(items: [], mode: .retrieval, embedder: embedder, onDiagnostic: logged)
+    }
     let storedItems = await searcher.items()
     let restored = Self.restoredSessions(from: storedItems.filter { !$0.isExternal })
     externalItems = Dictionary(
