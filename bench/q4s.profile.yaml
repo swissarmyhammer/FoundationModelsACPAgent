@@ -1,0 +1,10 @@
+# The profile of the Qwen4-35B-A3B oQ3e check: the skills small profile (oQ3e with its MTP head in its own checkpoint).
+# The drafter names the same repo: Extras treats a drafter equal to the target's checkpoint as in-checkpoint; with no drafter key, MTP is off.
+description: Qwen4-35B-A3B oQ3e (3-bit) with its built-in MTP head and an 8-bit KV cache.
+standard:
+  - repo: mlx-community/Qwen4-35B-A3B-oQ3e-mtp
+    drafter: mlx-community/Qwen4-35B-A3B-oQ3e-mtp
+flash:
+  - repo: mlx-community/Qwen4-35B-A3B-oQ3e-mtp
+    drafter: mlx-community/Qwen4-35B-A3B-oQ3e-mtp
+kvBits: 8

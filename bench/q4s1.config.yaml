@@ -1,0 +1,28 @@
+# The agent configuration of the q4s1 run: django-13447 only, --timeout 9000, on one Mac (m5u1): cluster policy whenNeeded.
+# Model: user-layer profile q4s (bench/q4s.profile.yaml), Qwen4-35B-A3B-oQ3e-mtp, built-in MTP, kvBits 8. Build: bench/bin/q4s-3bfa0467 (all packages at main/stable heads 2026-12-05: Router 7bc06f96, Extras 43c8e11e, Multitool 1f558b74 no default runCode/MCP timeout, Cluster aa4c0bf, mlx-swift-lm stable 3bfa0467 oQ3e registration + mixed-bit merge, mlx-swift stable 4256565).
+profile: q4s
+tools:
+  files:
+    readOnly: false
+    allowSymlinks: false
+    recordsChanges: false
+  shell:
+    storeDirectory: null
+  skills:
+    marketplaces:
+      - url: https://github.com/swissarmyhammer/skills.git
+        ref: main
+  agents:
+    enabled: true
+  codeContext:
+    autoInstall: true
+    semanticSearch: false
+  web:
+    enabled: true
+  git:
+    enabled: true
+  environment:
+    enabled: true
+  kanban:
+    enabled: true
+  mcp: []
