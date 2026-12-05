@@ -140,6 +140,14 @@ private let hooksDependencyName = "FoundationModelsHooks"
 /// in one request/response and not through the async code-mode lane.
 private let skillsDependencyName = "FoundationModelsSkills"
 
+/// The rules package: the rule files of the user, the agent and the
+/// project, and their `rules` GraphQL endpoint (`RulesGraph`). The agent
+/// holds one `RuleRegistry` for the process, and each session surface gives
+/// the endpoint of its `RuleBook` to the GraphQL tunnel, so a client can
+/// list, add, change, disable and remove the rule files. Nothing checks an
+/// action against the rules yet: the check point of `runCode` is ACPA-2.
+private let rulesDependencyName = "FoundationModelsRules"
+
 /// The sub-agents package: the agent registry over `agents/<name>/AGENT.md`
 /// folders, the runner, and the `agents` tool. The tool is a plain
 /// `FoundationModels.Tool`. It is NOT a Multitool capability, the same as the
@@ -457,6 +465,7 @@ private let familyDependencyNames = [
     multitoolDependencyName,
     hooksDependencyName,
     skillsDependencyName,
+    rulesDependencyName,
     agentsDependencyName,
     codeContextDependencyName,
     rankerDependencyName,

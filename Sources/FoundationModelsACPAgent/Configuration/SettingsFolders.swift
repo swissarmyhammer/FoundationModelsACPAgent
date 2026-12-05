@@ -53,8 +53,8 @@ public struct SettingsFolders: Sendable {
 
     /// The rules, in the folders of D63: ``rulesUserFolderName`` next to
     /// the synced root, or `agents/rules/` in the XDG config home, and
-    /// `<cwd>/.agents/rules/`. FoundationModelsRules reads no stack yet,
-    /// thus only the folders are set here.
+    /// `<cwd>/.agents/rules/`. The `RuleRegistry` of the agent reads this
+    /// stack (``RoutedACPAgent/makeRuleRegistry(settingsFolders:)``).
     case rules
   }
 

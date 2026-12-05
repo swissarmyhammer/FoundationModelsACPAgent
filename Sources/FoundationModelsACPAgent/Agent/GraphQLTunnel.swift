@@ -2,6 +2,7 @@ import Foundation
 import FoundationModelsACP
 import FoundationModelsExtras
 import FoundationModelsMultitool
+import FoundationModelsRules
 
 /// The host of the GraphQL tunnel (ACPA-13, ACP-5, D55): the
 /// `_sah/graphql/*` extension methods of each connection.
@@ -213,9 +214,11 @@ extension SessionSurface {
   /// The GraphQL endpoints of the top-level tools of the session, in tool
   /// order: each tool that is a `GraphQLEndpointTool` gives its endpoints
   /// (EXTRAS-7, D76). The endpoints of the tools that the registry holds
-  /// under a noun follow (``registryEndpoints``).
+  /// under a noun follow (``registryEndpoints``), then the `rules` endpoint
+  /// of the session (``rulesEndpoint``), which no tool gives.
   var graphQLEndpoints: [any GraphQLEndpoint] {
-    tools.flatMap { tool in (tool as? any GraphQLEndpointTool)?.graphQLEndpoints ?? [] }
-      + registryEndpoints
+    let rules: [any GraphQLEndpoint] = rulesEndpoint.map { [$0] } ?? []
+    return tools.flatMap { tool in (tool as? any GraphQLEndpointTool)?.graphQLEndpoints ?? [] }
+      + registryEndpoints + rules
   }
 }

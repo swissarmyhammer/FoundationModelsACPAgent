@@ -1332,7 +1332,11 @@ extension RoutedACPAgent {
         templateContext: ToolCatalog.skillsTemplateContext(
           catalogContext.configuration.tools, mode: catalogContext.toolMode,
           sessionAgent: resolvedAgent.definition))
-      surface = try await fullSurface.applying(agent: agent.definition)
+      // The rule file editor of the session: the `rules` endpoint of its
+      // rule book. Nothing checks an action against the rules (ACPA-2).
+      surface = try await fullSurface.applying(agent: agent.definition).mounting(
+        rules: makeRulesEndpoint(
+          workingDirectory: workingDirectory, sessionTag: sessionTag, agent: agent.definition))
       instructions = try await InstructionsAssembler(
         stack: context.loader.stack, workingDirectory: workingDirectory, toolMode: toolMode,
         openTestudoDownloadURL: openTestudoDownloadURL, agentName: agentName

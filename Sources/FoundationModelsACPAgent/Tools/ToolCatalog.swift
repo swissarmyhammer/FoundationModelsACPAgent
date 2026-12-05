@@ -6,6 +6,7 @@ import FoundationModelsExtras
 import FoundationModelsMultitool
 import FoundationModelsRanker
 import FoundationModelsRouter
+import FoundationModelsRules
 import FoundationModelsSkills
 
 /// The surface one session mounts: the composed
@@ -85,6 +86,12 @@ public struct SessionSurface: Sendable {
   /// when the session closes.
   let registryEndpoints: [any GraphQLEndpoint]
 
+  /// The `rules` endpoint of the rule book of the session: the rule file
+  /// editor (``RoutedACPAgent/makeRulesEndpoint(workingDirectory:sessionTag:agent:)``),
+  /// or `nil` for a surface that the session composition did not give one,
+  /// such as the empty surface of a replay-only session.
+  let rulesEndpoint: RulesGraph?
+
   /// The staging of the root `runCode`, which applies the selection of the
   /// session agent to each staged registry (``SessionRegistryStaging``), or
   /// `nil` for a surface that the catalog did not compose.
@@ -143,6 +150,8 @@ public struct SessionSurface: Sendable {
   ///     a noun holds. Empty by default.
   ///   - registryStaging: The staging of the root `runCode`, or `nil` for
   ///     none. `nil` by default.
+  ///   - rulesEndpoint: The `rules` endpoint of the session, or `nil` for
+  ///     none. `nil` by default.
   init(
     tools: [any FoundationModels.Tool],
     serverPool: MCPServerPool,
@@ -156,8 +165,10 @@ public struct SessionSurface: Sendable {
     agents: AgentsMount?,
     runCallJoins: RunCallJoinTable,
     registryEndpoints: [any GraphQLEndpoint] = [],
-    registryStaging: SessionRegistryStaging? = nil
+    registryStaging: SessionRegistryStaging? = nil,
+    rulesEndpoint: RulesGraph? = nil
   ) {
+    self.rulesEndpoint = rulesEndpoint
     self.registryEndpoints = registryEndpoints
     self.registryStaging = registryStaging
     self.tools = tools
@@ -192,6 +203,29 @@ public struct SessionSurface: Sendable {
   ///   - agents: The `agents` mount of the new surface.
   /// - Returns: The new surface.
   func replacing(tools: [any FoundationModels.Tool], agents: AgentsMount?) -> SessionSurface {
+    rebuilt(tools: tools, agents: agents, rulesEndpoint: rulesEndpoint)
+  }
+
+  /// This surface with `endpoint` as its `rules` endpoint. Each other part
+  /// does not change.
+  ///
+  /// - Parameter endpoint: The `rules` endpoint of the session.
+  /// - Returns: The surface with the endpoint.
+  func mounting(rules endpoint: RulesGraph) -> SessionSurface {
+    rebuilt(tools: tools, agents: agents, rulesEndpoint: endpoint)
+  }
+
+  /// This surface with `tools`, `agents` and `rulesEndpoint` in place of
+  /// its own. Each other part does not change.
+  ///
+  /// - Parameters:
+  ///   - tools: The tools of the new surface, in mount order.
+  ///   - agents: The `agents` mount of the new surface.
+  ///   - rulesEndpoint: The `rules` endpoint of the new surface.
+  /// - Returns: The new surface.
+  private func rebuilt(
+    tools: [any FoundationModels.Tool], agents: AgentsMount?, rulesEndpoint: RulesGraph?
+  ) -> SessionSurface {
     SessionSurface(
       tools: tools,
       serverPool: serverPool,
@@ -205,7 +239,8 @@ public struct SessionSurface: Sendable {
       agents: agents,
       runCallJoins: runCallJoins,
       registryEndpoints: registryEndpoints,
-      registryStaging: registryStaging)
+      registryStaging: registryStaging,
+      rulesEndpoint: rulesEndpoint)
   }
 
   /// Makes a surface that mounts nothing: no tool, no MCP server, no

@@ -8,6 +8,7 @@ import FoundationModelsSkills
 import FoundationModelsHooks
 import FoundationModelsMultitool
 import FoundationModelsRouter
+import FoundationModelsRules
 import Logging
 import Synchronization
 
@@ -292,6 +293,13 @@ public actor RoutedACPAgent: Agent {
   /// with the same session-key maps, and one store has one change log, so
   /// each gives the same cursor (EXTRAS-9 rule 1).
   nonisolated let snapshotsEndpoint: SnapshotsGraph
+
+  /// The one rule registry of the agent (FoundationModelsRules): the
+  /// built-in rules and the user rules of the rules stack of
+  /// ``settingsFolders`` (D63). It watches its folders. Each session makes
+  /// its rule book and its `rules` endpoint over it
+  /// (``makeRulesEndpoint(workingDirectory:sessionTag:agent:)``).
+  nonisolated let ruleRegistry: RuleRegistry
 
   /// The open `_sah/graphql/subscribe` subscriptions of each connection
   /// (ACPA-13). The close of a connection cancels its subscriptions.
@@ -629,7 +637,9 @@ public actor RoutedACPAgent: Agent {
   /// - Throws: `ToolModeError.openModeInSandbox` when `mode` is `open`
   ///   and `sandboxProbe` tells that the process is sandboxed, before any
   ///   other work; `ProfileResolutionError` when the profile does not
-  ///   resolve; an error of the schema builder of ``settingsEndpoint``.
+  ///   resolve; an error of the schema builder of ``settingsEndpoint``;
+  ///   `CancellationError` when the task is cancelled while
+  ///   ``ruleRegistry`` loads.
   public init(
     name: DotfolderName,
     router: Router,
@@ -697,6 +707,8 @@ public actor RoutedACPAgent: Agent {
     // Router session that owns the store, from the one map that the
     // `snapshots` capability of each session reads too.
     self.snapshotsEndpoint = SnapshotSessionKeys.shared.makeEndpoint(over: hooks.snapshotStore)
+    self.ruleRegistry = Self.makeRuleRegistry(settingsFolders: settingsFolders)
+    try await ruleRegistry.load()
     let progress: ResolutionProgress
     if let reporting {
       progress = reporting
