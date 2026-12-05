@@ -540,6 +540,11 @@ struct ACPEventTranslator {
       // nothing.
       await receiveReadMessage(of: mail)
       reportUnsentEvent(event)
+    case .ruleDenied:
+      // A rule denial of the run plane. It is not a terminal event, and it
+      // does not change the state of the session (never `needsInput`, D64).
+      // The relay to the client comes later (ACPA-2).
+      reportUnsentEvent(event)
     case .submissionStarted, .signalDone, .lost:
       // Mail and signal bookkeeping with no ACP counterpart.
       reportUnsentEvent(event)
