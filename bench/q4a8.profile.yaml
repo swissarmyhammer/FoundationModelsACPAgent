@@ -1,0 +1,10 @@
+# The profile of the Qwen4-35B-A3B affine8 bench: the plain 8-bit affine checkpoint with the MTP head in its own checkpoint.
+# The drafter names the same repo: Extras treats a drafter equal to the target's checkpoint as in-checkpoint; with no drafter key, MTP is off.
+description: Qwen4-35B-A3B affine 8-bit with its built-in MTP head and an 8-bit KV cache.
+standard:
+  - repo: mlx-community/Qwen4-35B-A3B-affine8-mtp
+    drafter: mlx-community/Qwen4-35B-A3B-affine8-mtp
+flash:
+  - repo: mlx-community/Qwen4-35B-A3B-affine8-mtp
+    drafter: mlx-community/Qwen4-35B-A3B-affine8-mtp
+kvBits: 8
