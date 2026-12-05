@@ -1,0 +1,28 @@
+# The agent configuration of the q4cluster24 run: the 24 mtp24 ids, --timeout 9000, on the 2-Mac cluster (m5u1 head + m5u2), policy always, fast synch on.
+# Model: user-layer profile q4moe (bench/q4moe.profile.yaml), Qwen4-35B-A3B-oQ4e-mtp, built-in MTP, kvBits 8. Build: bench/bin/q4cluster-aa4c0bf (Router 795284a6, Extras 46825b4 clustered borrowed tokenizer, Cluster aa4c0bf qwen4_moe drafter family, mlx-swift-lm stable bab4b3ec qwen4_moe sharding ^yb8paf4, mlx-swift stable 4256565).
+profile: q4moe
+tools:
+  files:
+    readOnly: false
+    allowSymlinks: false
+    recordsChanges: false
+  shell:
+    storeDirectory: null
+  skills:
+    marketplaces:
+      - url: https://github.com/swissarmyhammer/skills.git
+        ref: main
+  agents:
+    enabled: true
+  codeContext:
+    autoInstall: true
+    semanticSearch: false
+  web:
+    enabled: true
+  git:
+    enabled: true
+  environment:
+    enabled: true
+  kanban:
+    enabled: true
+  mcp: []
