@@ -55,6 +55,15 @@ comments:
     - The caller reported the full `swift test --skip-build` at 371be25c as green: 3185 tests in 346 suites, 0 failures, 2 known issues on purpose. The loop under load is in the implement record (30 of 30 runs). The last subtask is now checked.
     - next: none.
   timestamp: 2026-12-06T18:01:30.051892+00:00
+- actor: claude-code
+  id: 01m968fjmq5y5hjnhfrxfatv1k
+  text: |-
+    ### finish iteration 1 — clean
+    - implement: changed — 5 files; a cancel stays in the ledger until the next idle
+    - test: green — full swift test at 371be25c, 3185 tests, 0 failures (an earlier run at a load of 81 to 276 was red in other suites)
+    - commit: fd8ac974 (pushed)
+    - review: clean — 0 findings; task in done
+  timestamp: 2026-12-06T18:04:57.367514+00:00
 position_column: done
 position_ordinal: ffffffe780
 title: A cancel test of a background child run hung one time in a full swift test

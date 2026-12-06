@@ -14,7 +14,9 @@ import Graphiti
 ///   layer (the default profiles of the marketplace, D226), the first layer
 ///   of a name winning (``ProfileLayers``). A file whose `requires` is
 ///   higher than the version of the agent is not a row:
-///   `Query.profileNotes(cwd:)` gives one note with its name for it. A row shows the
+///   `Query.diagnostics(cwd:)` gives a finding for it, as for each file that
+///   does not load, and the older `Query.profileNotes(cwd:)` gives one note
+///   with its name for it only. A row shows the
 ///   name, the layer, the description, if the profile is selected and if it
 ///   is active, the model of each slot, the download size and the bytes on
 ///   disk of its different models (each counted one time), its disk state,
@@ -74,7 +76,9 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
 
   /// The version of the schema. In version 2, `ModelProfile.layer` is the
   /// object `ProfileLayer { name root }`: the old selection `{ layer }`
-  /// becomes `{ layer { name } }`. In version 1 it was an enum value.
+  /// becomes `{ layer { name } }`. In version 1 it was an enum value. Version
+  /// 2 also has the error codes of the catalog contract: `READ_ONLY`,
+  /// `INVALID_NAME` and `NO_PROFILE_FILE` of version 1 are gone.
   public let version = "2"
 
   /// The scope of the endpoint: the server.
@@ -387,6 +391,9 @@ struct ModelsGraphAPI: API {
     try SchemaBuilder(ModelsGraphResolver.self, ModelsGraphContext.self)
       .addToolkitScalars()
       .addToolkitIDScalar()
+      // Adds the shared types. The later field of diagnosticsField() replaces
+      // the root field, because Graphiti keeps the last field of a name.
+      .addDiagnostics { _ in { context, _ in context.engine.diagnostics(cwd: nil) } }
       .add {
         Enum(ModelsGraphSlot.self, as: "ModelSlot") {
           Value(.standard).description("The model of the main work.")
@@ -445,7 +452,7 @@ struct ModelsGraphAPI: API {
         .description(
           "One row for each profile file that reads: the PROJECT layer of cwd, the USER layer, then the "
             + "MARKETPLACE layer; the first layer of a name wins. A file that needs a higher agent version is "
-            + "not a row: profileNotes gives a note for it. To select one, give its name to the settings "
+            + "not a row: diagnostics gives a finding for it. To select one, give its name to the settings "
             + "endpoint: updateSetting(keyPath: [\"profile\"], value: \"<name>\", level: USER). "
             + "No read downloads or loads a model.")
         Field("profile", at: ModelsGraphResolver.profile) {
@@ -457,8 +464,10 @@ struct ModelsGraphAPI: API {
           Argument("cwd", at: \.cwd).description(cwdDescription)
         }
         .description(
-          "One note for each profile file that this agent cannot load: its requires key names an agent "
+          "An older field: use diagnostics, which also gives each other file that does not load. "
+            + "One note for each profile file that this agent cannot load: its requires key names an agent "
             + "version that is higher than this agent. The profiles query does not list such a file.")
+        diagnosticsField()
         Field("models", at: ModelsGraphResolver.models)
           .description(
             "One row for each slot of the profile that profile selects at the USER level: the first "
@@ -623,6 +632,10 @@ struct ModelsGraphAPI: API {
         .description(
           "The full YAML text of the file that path names. To change it, give the new text as "
             + "content to updateProfile.")
+      Field("diagnostics", at: ModelsGraphProfile.diagnostics)
+        .description(
+          "The findings of the id of the profile in each layer, for example of a file of a higher layer that does "
+            + "not load, so that this profile applies.")
       Field("description", at: \.description).description("One sentence about the profile.")
       Field("selected", at: \.selected).description("True when profile at the USER level names the profile.")
       Field("active", at: \.active)

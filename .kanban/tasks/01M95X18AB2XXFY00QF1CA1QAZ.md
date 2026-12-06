@@ -48,15 +48,42 @@ comments:
     4. ^1ca1qaz and ^007cmva are one change; mark both tasks.
     The conformance check of Extras sends each mutation as an external client, so `saveProfile` and `deleteProfile` must refuse it too.
   timestamp: 2026-12-06T16:08:24.256381+00:00
-position_column: doing
-position_ordinal: '8880'
+- actor: claude-code
+  id: 01m96923w9xz5kk6vgt47x93ez
+  text: |-
+    ### implement — changed
+    - evidence: commit 6275ec22 on the branch worktree-agent-a4ba749310e5f9ca7, one change with ^007cmva. `ModelsNouns` has the tables of `profile` and `model`; `ModelsGraph.rules` reads them, and the `models` tool runs through the endpoint. Each alias has a test in the endpoint and in the tool. 310 tests in 30 suites pass (filter `ModelsGraph|Profile|GraphQLTunnel|ToolCatalog`). No warning from Sources or Tests.
+    - note: `saveProfile`, `deleteProfile` and `profileNotes` are kept as their own fields, not as aliases, as the coordinator answered. The full `swift test` did not run in the worktree.
+    - next: merge, full test, review.
+  timestamp: 2026-12-06T18:15:04.841559+00:00
+- actor: claude-code
+  id: 01m969vtwj28cb3cq40srg7srp
+  text: |-
+    ### review — findings
+    - evidence: `review sha 49de9301~1..49de9301`: 1 finding, 1 confirmed, 0 refuted, 14 validator runs attempted, 0 failed. 11 files reviewed. No validator matches ARCHITECTURE.md, README.md and Tests/Fixtures/models.graphql.
+    - finding: Sources/FoundationModelsACPAgent/Models/ModelsGraphProfileMutations.swift:30 `code-hygiene/dead-code-swift` — generic_type_param `Mutation` is unused.
+    - note: the commit is one change for this task and ^007cmva. The finding is recorded only here. The doc comment of the type says that `Mutation` is a mark that makes one Swift type for each GraphQL input type; a fix must keep the two GraphQL types `AddProfileInput` and `UpdateProfileInput`. The full `swift test --skip-build` at 49de9301 was green, as the caller reported (3215 tests in 347 suites).
+    - next: implement removes the cause of the finding. Then review again.
+  timestamp: 2026-12-06T18:29:07.602509+00:00
+- actor: claude-code
+  id: 01m969xfvxj8vvzdsc52rz3dc5
+  text: |-
+    ### finish iteration 1 — findings
+    - implement: changed — alias tables and the profile catalog, one change with ^007cmva
+    - test: green — full swift test at 49de9301, 3215 tests, 0 failures
+    - commit: 49de9301 (local, not pushed yet)
+    - review: findings — Sources/FoundationModelsACPAgent/Models/ModelsGraphProfileMutations.swift:30 (`code-hygiene/dead-code-swift`: generic_type_param `Mutation` is unused)
+    - next: correct the finding after the work of ^f9z0jf1 in the main tree ends, because the two can change the same files. `AddProfileInput` and `UpdateProfileInput` must stay two GraphQL types.
+  timestamp: 2026-12-06T18:30:01.853105+00:00
+position_column: review
+position_ordinal: '80'
 title: The alias tables of the nouns `profile` and `model`
 ---
-- [ ] Do this task after FoundationModelsExtras has the alias table type and the standard table.
-- [ ] Write the names and the aliases of `profile` and of `model` one time. The `models` tool and the `models` endpoint read these tables.
-- [ ] Keep each name that callers use today as an alias: `slots`, `modelProfiles`, `presets`, `modelChanges`, `saveProfile`, `deleteProfile`, `profileNotes`, and `name` for `id`.
-- [ ] New from the contract: `listProfiles`, `allProfiles`, `getProfile`, `showProfile`, `profileChanges`, `profilesChanges`, `since`.
-- [ ] Tests: each alias resolves in the tool and in the endpoint.
+- [x] Do this task after FoundationModelsExtras has the alias table type and the standard table.
+- [x] Write the names and the aliases of `profile` and of `model` one time. The `models` tool and the `models` endpoint read these tables.
+- [x] Keep each name that callers use today as an alias: `slots`, `modelProfiles`, `presets`, `modelChanges`, `saveProfile`, `deleteProfile`, `profileNotes`, and `name` for `id`.
+- [x] New from the contract: `listProfiles`, `allProfiles`, `getProfile`, `showProfile`, `profileChanges`, `profilesChanges`, `since`.
+- [x] Tests: each alias resolves in the tool and in the endpoint.
 
 ## Context
 
@@ -183,3 +210,14 @@ One package at a time, in the dependency order:
 9. FoundationModelsExtras again: remove the `Marketplace` targets and libgit2.
 
 #tool-consistency
+
+## Review Findings (2026-12-06 12:21)
+
+> Scope: `review sha 49de9301~1..49de9301` — reviewed the diffs only — lines this change added or modified. 11 file(s) reviewed, 3 not reviewed.
+
+> 3 file(s) not reviewed — no validator matched:
+> - `ARCHITECTURE.md` — no validator matches this file
+> - `README.md` — no validator matches this file
+> - `Tests/Fixtures/models.graphql` — no validator matches this file
+
+- [ ] `Sources/FoundationModelsACPAgent/Models/ModelsGraphProfileMutations.swift:30` `code-hygiene/dead-code-swift` — generic_type_param `Mutation` is unused.

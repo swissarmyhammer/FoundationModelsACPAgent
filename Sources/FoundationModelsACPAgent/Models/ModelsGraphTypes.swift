@@ -379,6 +379,10 @@ struct ModelsGraphProfile: Sendable {
   /// load on this machine probed that model.
   let reasoningEffort: ModelsGraphReasoningEffort?
 
+  /// The working directory of the project layer of the read, or `nil`. The
+  /// findings of the profile are of this directory.
+  let cwd: URL?
+
   /// The id of the profile: its name.
   var id: ToolkitID { ToolkitID(name) }
 
@@ -423,7 +427,8 @@ struct ModelsGraphProfileNote: Sendable, Equatable {
   }
 }
 
-/// The arguments of `Query.profiles` and `Query.profileNotes`.
+/// The arguments of `Query.profiles`, `Query.profileNotes` and
+/// `Query.diagnostics`.
 struct ModelsGraphProfilesArguments: Codable, Sendable {
   /// The absolute path of the working directory whose project layer the
   /// list reads, or `nil` for the user layer and the marketplace layer.

@@ -1,16 +1,45 @@
 ---
+comments:
+- actor: claude-code
+  id: 01m969teghnhtgdjwme9cyt01h
+  text: |-
+    Research and open questions for the TestudoApp coordinator (base 5c3e9f3a, Extras 5292621):
+    1. The contract gives no diagnostic `code` for a profile file whose `requires` is higher than the agent version. The base set does not cover it, and Agents, Skills and Rules have no such code. What is the code? (The severity is ERROR: the item does not load.)
+    2. A profile file that cannot be read or does not decode gives no finding today, and `ProfileNote.requires` is not null, so `profileNotes` cannot give one. The answer "both give the same findings" thus limits `diagnostics` to the `requires` findings. Must `diagnostics` also give `FAILED_READ` and `DECODE_FAILURE`?
+    Discoveries:
+    - `addDiagnostics(at:)` of Extras takes no arguments. The project layer needs `cwd`, as `profiles(cwd:)` and `profileNotes(cwd:)` have it. Graphiti keeps the last root field of a name, so a later `addQuery` gives `diagnostics` its `cwd` argument and keeps the shared types.
+    - Each `requires` finding has a file, so the `path` that is not null in Extras 5292621 is no problem.
+    - Contract: an id that only a read-only layer holds gives `PROFILE_READ_ONLY`; an id that no layer holds gives `NOT_FOUND`. Thus `NO_PROFILE_FILE` has two new codes.
+  timestamp: 2026-12-06T18:28:22.161991+00:00
+- actor: claude-code
+  id: 01m969tyn1ywacag7z2kvg2n8j
+  text: |-
+    Coordinator answers (2026-12-06), which win over the rule "both give the same findings":
+    1. The code of a profile file whose `requires` is higher than the agent version is `REQUIRES_NEWER_VERSION`, with the severity `ERROR`. It is a new shared code of the contract.
+    2. `diagnostics` also gives `FAILED_READ` and `DECODE_FAILURE` for a profile file, so it gives more than `profileNotes`. `profileNotes` keeps only its old findings. The rule: each finding of `profileNotes` is also in `diagnostics`.
+  timestamp: 2026-12-06T18:28:38.689391+00:00
+- actor: claude-code
+  id: 01m96a7tmxq4tr0h108zs7m4ds
+  text: |-
+    ### implement — changed
+    - evidence: 15 files (README.md, ARCHITECTURE.md, 8 files of Sources, 4 test files, Tests/Fixtures/models.graphql). RED: 42 issues before the code. GREEN: 326 tests in 32 suites pass (filter `ModelsGraph|Profile|GraphQLTunnel|ToolCatalog`). `swift build --build-tests` completes with no warning from Sources or Tests. The full suite did not run. Nothing is committed.
+    - codes: `READ_ONLY` -> `PROFILE_READ_ONLY`; `INVALID_NAME` -> `INVALID_PROFILE`; `NO_PROFILE_FILE` -> `NOT_FOUND`, or `PROFILE_READ_ONLY` when only the marketplace layer has the id, also when the call names `USER` or `PROJECT`.
+    - findings: one list, `ModelsEngine.diagnostics(cwd:)`. `diagnostics` of a profile gives the findings of its id in each layer, as `Agent.diagnostics` does.
+    - open question for the TestudoApp coordinator: a profile file with an unknown key, or with a `name` that is not the file name, does not load. This change gives `DECODE_FAILURE` (`ERROR`) for the two, because the answer names only three codes. The base set also has `UNKNOWN_KEY` and `MISMATCHED_NAME`; in Agents the item loads with these. Does `DECODE_FAILURE` stay? The answer is a change in `ProfileDiagnosticCode.init(_:)` only.
+    - next: commit, full test, review.
+  timestamp: 2026-12-06T18:35:40.573770+00:00
 depends_on:
 - 01M95X191WXNVQ3WRA0007CMVA
-position_column: todo
-position_ordinal: 8f80
+position_column: doing
+position_ordinal: 8b80
 title: The error codes and the diagnostics of the profiles
 ---
-- [ ] Do this task after FoundationModelsExtras has the shared diagnostic type.
-- [ ] The codes are `NOT_FOUND`, `PROFILE_EXISTS`, `PROFILE_READ_ONLY`, `INVALID_PROFILE`, `EXTERNAL_CLIENT_READ_ONLY`. `READ_ONLY`, `INVALID_NAME` and `NO_PROFILE_FILE` go; the docs of the change list the old and the new code.
-- [ ] `MISSING_CWD`, `INVALID_CWD` and `NO_LEVEL` stay: the standard codes do not cover them.
-- [ ] The `diagnostics` query and the `diagnostics` field on a profile, with the shared type. A profile file that needs a higher agent version is a diagnostic.
-- [ ] `profileNotes` stays as an alias of `diagnostics`.
-- [ ] Tests, docs and the schema fixture.
+- [x] Do this task after FoundationModelsExtras has the shared diagnostic type.
+- [x] The codes are `NOT_FOUND`, `PROFILE_EXISTS`, `PROFILE_READ_ONLY`, `INVALID_PROFILE`, `EXTERNAL_CLIENT_READ_ONLY`. `READ_ONLY`, `INVALID_NAME` and `NO_PROFILE_FILE` go; the docs of the change list the old and the new code.
+- [x] `MISSING_CWD`, `INVALID_CWD` and `NO_LEVEL` stay: the standard codes do not cover them.
+- [x] The `diagnostics` query and the `diagnostics` field on a profile, with the shared type. A profile file that needs a higher agent version is a diagnostic.
+- [x] `profileNotes` stays as its own field, not as an alias of `diagnostics` (coordinator answer). Each of its findings is also in `diagnostics`.
+- [x] Tests, docs and the schema fixture.
 
 ## Context
 

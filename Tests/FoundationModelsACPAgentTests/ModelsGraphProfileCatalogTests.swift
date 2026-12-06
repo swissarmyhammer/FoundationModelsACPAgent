@@ -25,16 +25,16 @@ import Testing
   private static let contextTokens = 8_192
 
   /// The text of a profile file with a comment and two keys.
-  private static let fileText = "# Mine.\ndescription: mine\nstandard:\n  - \(model)\n"
+  static let fileText = "# Mine.\ndescription: mine\nstandard:\n  - \(model)\n"
 
   /// The text of a profile file that is not YAML.
-  private static let brokenText = "standard: ["
+  static let brokenText = "standard: ["
 
   /// The name of the golden file of the schema, under `Tests/Fixtures`.
   private static let goldenFileName = "models.graphql"
 
   /// The folders and the endpoint of one test.
-  private struct Catalog {
+  struct Catalog {
     /// The settings folders.
     let fixture: SettingsGraphFixture
 
@@ -117,7 +117,7 @@ import Testing
   ///
   /// - Parameter profile: The row, with the selection `layer { name }`.
   /// - Returns: The name, or `nil` when the row has no such object.
-  private static func layerName(_ profile: [String: Any]) -> String? {
+  static func layerName(_ profile: [String: Any]) -> String? {
     (profile["layer"] as? [String: Any])?["name"] as? String
   }
 
@@ -318,14 +318,15 @@ import Testing
     #expect(try catalog.userText() == Self.brokenText)
   }
 
-  /// An update of a profile that the layer has no file of is refused.
-  @Test func anUpdateWithNoFileIsRefused() async throws {
+  /// An update of a profile that only the marketplace layer has is refused,
+  /// and writes no user file.
+  @Test func anUpdateOfAMarketplaceProfileWritesNoFile() async throws {
     let catalog = try Catalog("update-absent")
 
     let reply = try await catalog.run(
       #"mutation { updateProfile(input: {id: "large", description: "x"}) { id } }"#)
 
-    #expect(reply.codes == ["NO_PROFILE_FILE"])
+    #expect(reply.codes == ["PROFILE_READ_ONLY"])
     #expect(try !FileManager.default.fileExists(atPath: catalog.userFile("large").path))
   }
 
@@ -506,6 +507,7 @@ import Testing
     Alias(from: "presets", to: "profiles", document: "{ presets { name } }"),
     Alias(from: "listProfiles", to: "profiles", document: "{ listProfiles { name } }"),
     Alias(from: "allProfiles", to: "profiles", document: "{ allProfiles { name } }"),
+    Alias(from: "listDiagnostics", to: "diagnostics", document: "{ listDiagnostics { code } }"),
     Alias(from: "getProfile", to: "profile", document: #"{ getProfile(id: "custom") { name } }"#),
     Alias(from: "showProfile", to: "profile", document: #"{ showProfile(id: "custom") { name } }"#),
     Alias(from: "name", to: "id", document: #"{ profile(name: "custom") { name } }"#),
@@ -587,8 +589,7 @@ import Testing
   /// and each mutation refuses it.
   ///
   /// The check also compares the operations of the tool, which the GraphQL
-  /// tool does not have, and the diagnostics, which the endpoint does not
-  /// have. Thus the test reads only the problems of a refusal.
+  /// tool does not have. Thus the test reads only the problems of a refusal.
   @Test func eachMutationRefusesAnExternalClientInTheCatalogCheck() async throws {
     let problems = await GraphQLCatalogConformance.problems(
       tool: try NoOperationTool(), endpoint: try Catalog("conformance").graph,

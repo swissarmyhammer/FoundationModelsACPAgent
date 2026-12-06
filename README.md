@@ -138,8 +138,8 @@ that can load the profile, a quoted version string such as `requires: "0.1.0"`.
 The compare is a semantic version compare with the version that the agent
 reports in `initialize` (`RoutedACPAgent.buildVersion`). The agent does not list
 a profile whose `requires` is higher than its version, and a lower layer with
-the name applies. The `models` endpoint gives a note with the name of each such
-file (`profileNotes`). A file of any layer can have the key.
+the name applies. The `models` endpoint gives a finding for each such file
+(`diagnostics`, with the code `REQUIRES_NEWER_VERSION`). A file of any layer can have the key.
 
 A file is Router's `ProfileDefinition` in YAML. The name of the file is the
 name of the profile:
@@ -206,8 +206,8 @@ profile files. The `models` tool and the `models` GraphQL endpoint list each
 profile with its layer, its fit, its context window (`contextTokens`, null
 when the profile does not fit) and the memory of the Mac that a default
 profile is for (`targetMemory`, null for a profile file of the user or the
-project), give a note for each file that needs a higher agent version
-(`profileNotes`), and change a profile file; the `settings` tool selects one
+project), give a finding for each profile file that does not load
+(`diagnostics`), and change a profile file; the `settings` tool selects one
 with the key path `["profile"]`. A child agent run and an external client cannot
 change a profile.
 
@@ -217,13 +217,14 @@ The catalog fields of a profile on the `models` endpoint:
 |---|---|---|
 | `profiles(cwd:)` | `listProfiles`, `allProfiles`, `modelProfiles`, `presets` | Each profile. |
 | `profile(id:cwd:)` | `getProfile`, `showProfile` | One profile, or null. |
+| `diagnostics(cwd:)` | `listDiagnostics` | One finding for each profile file that does not load. |
 | `addProfile(input:)` | `createProfile` | Writes a new file. `PROFILE_EXISTS` when the layer has the id. |
 | `updateProfile(input:)` | `editProfile` | Changes the given keys of a file. Each other key stays. |
 | `removeProfile(input:)` | none | Removes a file. Gives `id`, `layer` and the `profile` that applies after it, or null. |
 | `changes(after:)` | `profileChanges`, `profilesChanges`, `modelChanges`; `since` for `after` | Each change. |
 
 A profile has `id`, `name`, `description`, `layer { name root }`, `path` and
-`content`, and the fields of its models, its fit and its selection. `content` is
+`content`, `diagnostics`, and the fields of its models, its fit and its selection. `content` is
 the full YAML text of the file that `path` names, in each layer. The endpoint
 reads that text only for a query that selects `content`.
 
@@ -232,11 +233,41 @@ the keys of the profile file, or `content` for the full text of the file. An add
 with no `layer` writes `USER`. An update or a remove with no `layer` changes the
 first of `PROJECT` (with `cwd`) and `USER` that has a file of the profile.
 
+A finding is the shared type `Diagnostic` of FoundationModelsExtras: `code`,
+`severity`, `id`, `path` and `message`. The severity is `ERROR`, because the file
+does not load. `diagnostics(cwd:)` gives the findings of each layer, and
+`diagnostics` of a profile gives the findings of its id in each layer.
+
+| Code of a finding | Cause |
+|---|---|
+| `FAILED_READ` | The file cannot be read as UTF-8 text. |
+| `DECODE_FAILURE` | The text does not decode as a profile. |
+| `REQUIRES_NEWER_VERSION` | The `requires` value is higher than the agent version. |
+
+The older field `profileNotes(cwd:)` stays, with its own type `ProfileNote`. It
+gives only the files that need a higher agent version. Each of its notes is also
+in `diagnostics`.
+
+A refused change has one of these codes in `extensions.code`:
+
+| Code of an error | Cause |
+|---|---|
+| `NOT_FOUND` | No layer, or not the layer of the call, has a file of the id. |
+| `PROFILE_EXISTS` | An add of an id that the layer has. |
+| `PROFILE_READ_ONLY` | A change of `MARKETPLACE`, or of an id that only `MARKETPLACE` has. |
+| `INVALID_PROFILE` | The profile does not decode, or the id is not a plain file name. |
+| `EXTERNAL_CLIENT_READ_ONLY` | An external client sent the change. |
+| `CHILD_RUN` | A child agent run sent the change. |
+| `MISSING_CWD` | A change of `PROJECT` has no `cwd`. |
+| `INVALID_CWD` | `cwd` is not an absolute path. |
+| `NO_LEVEL` | The settings folders give no folder for the layer. |
+
 `id` is also `name`, `profileName` or `profileId`; `layer` is also `source` or
 `target`; `content` is also `text`. The older fields `saveProfile` (adds or
 replaces) and `deleteProfile` stay with their own arguments.
 
-**Version 2 of the `models` schema breaks one selection.** `layer` of a profile
+**Version 2 of the `models` schema breaks one selection and three error codes.**
+`layer` of a profile
 is now the object `ProfileLayer { name root }`, and not an enum value. Change the
 old selection `{ layer }` to `{ layer { name } }`. `root` is the folder that
 holds the `profiles` folder of the layer, or null. The enum has the new name
@@ -244,6 +275,15 @@ holds the `profiles` folder of the layer, or null. The enum has the new name
 `layer` of each input, of `saveProfile`, of `deleteProfile`, of a profile note
 and of the payload of `removeProfile` is still an enum value. A document that
 declares a variable of the type `ProfileLayer` must use `ProfileLayerName`.
+
+Version 2 replaces these error codes of the profile mutations. Each other code
+stays.
+
+| Old code | New code |
+|---|---|
+| `READ_ONLY` | `PROFILE_READ_ONLY` |
+| `INVALID_NAME` | `INVALID_PROFILE` |
+| `NO_PROFILE_FILE` | `NOT_FOUND`, or `PROFILE_READ_ONLY` when only `MARKETPLACE` has the id |
 
 The `decision` model is Router's `ProfileDefinition.defaultDecisionCandidates`:
 one GGUF file of a Hub repository, at a pinned revision, which loads with

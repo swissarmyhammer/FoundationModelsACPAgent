@@ -35,6 +35,30 @@ comments:
   id: 01m963seftsjax2z5e6hegyb2q
   text: 'Coordinator answer (swissarmyhammer-92, 2026-12-06): the `layer` of `RemoveProfilePayload` is the enum `ProfileLayerName`, as the written code has it. The rule is now in the contract: the `layer` of an item is the object `<Noun>Layer`; the `layer` of an input and of a remove payload is the enum `<Noun>LayerName`. No question is open on this task. The build hold is still active.'
   timestamp: 2026-12-06T16:42:57.914392+00:00
+- actor: claude-code
+  id: 01m96927h99za3ymvve1v5dnet
+  text: |-
+    ### implement — changed
+    - evidence: commit 6275ec22 on the branch worktree-agent-a4ba749310e5f9ca7, one change with ^1ca1qaz, 14 files. Tests/Fixtures/models.graphql is recorded, read and compared with the contract. 310 tests in 30 suites pass (filter `ModelsGraph|Profile|GraphQLTunnel|ToolCatalog`). No warning from Sources or Tests.
+    - discovery: a subscription test must require that the mutation had no error before it waits for the event. The first RED run waited with no end, because the mutation failed and no event came.
+    - not in this change, because other cards own them: `diagnostics`, `NOT_FOUND` and `PROFILE_READ_ONLY` (^f9z0jf1), and `marketplaceId` (01M964NXVNNH5693Q1PBEHDC79).
+    - open question for the TestudoApp coordinator: the contract gives each item and each input the field `body`, the Markdown body of the file, and the `content` column of `profile` says yes. A profile file is YAML and has no Markdown body. Does a profile have no `body`? This change has none.
+    - next: merge, full test, review.
+  timestamp: 2026-12-06T18:15:08.585376+00:00
+- actor: claude-code
+  id: 01m96935kr0weqnj67vqpt4xfx
+  text: 'Coordinator answer (swissarmyhammer-92, 2026-12-06): a profile has no `body`. `body` is the Markdown body of a file with frontmatter; a noun whose file has none does not have the field. A profile has `content` (the full YAML text) in the add, in the edit and on the item. The contract has this rule now. No question is open on this task.'
+  timestamp: 2026-12-06T18:15:39.384928+00:00
+- actor: claude-code
+  id: 01m969pt942efc7krgjwrc90sq
+  text: |-
+    ### implement — changed (commit C: `content` on the item)
+    - evidence: commit a06538e7 on the branch worktree-agent-a4ba749310e5f9ca7 (base 49de9301), 6 files. RED: the new cases failed, because `ModelProfile` had no field `content`. GREEN: 312 tests in 30 suites pass (filter `ModelsGraph|Profile|GraphQLTunnel|ToolCatalog`). No warning from Sources or Tests. The difference of Tests/Fixtures/models.graphql is only the field `content: String!`.
+    - nullability: the contract does not say it. On origin/main, no item of Rules, Skills or Agents has `content`; Rules and Skills have it only in the inputs. The file text of their items is `body: String!`, so `content` is `String!` too.
+    - fields of the item against the contract: `id`, `name`, `description`, `path`, `layer { name root }` and `content` are there. `enabled` and `body` do not apply to a profile. Missing: `diagnostics` (^f9z0jf1) and `marketplaceId` (^behdc79).
+    - the list still reads each file one time to decode it, as before. The read for `content` occurs only when the query selects it; a test proves it.
+    - next: merge, full test in the main tree, review.
+  timestamp: 2026-12-06T18:26:23.140727+00:00
 depends_on:
 - 01M95X17H2T93NQQR8T0DDKFW9
 - 01M95X18AB2XXFY00QF1CA1QAZ
@@ -42,12 +66,12 @@ position_column: doing
 position_ordinal: 8a80
 title: '`profile(id:)`, `addProfile`, `updateProfile` and `removeProfile` in the `models` endpoint'
 ---
-- [ ] Query `profile(id:cwd:)` gives one profile, or null.
-- [ ] Mutations with one `input`: `addProfile`, `updateProfile`, `removeProfile`. The input has `id`, `layer`, `cwd` and the keys of the profile file, or `content` for the full file text.
-- [ ] `addProfile` of an id that the layer has gives `PROFILE_EXISTS`. `saveProfile` stays as an alias that adds or updates, as it does today.
-- [ ] The payload of `removeProfile` has `id`, `layer` and the profile that applies after the remove. `deleteProfile` stays as an alias.
-- [ ] A profile has no `enabled`: the user selects one profile with the `settings` endpoint.
-- [ ] Tests, docs and the schema fixture.
+- [x] Query `profile(id:cwd:)` gives one profile, or null.
+- [x] Mutations with one `input`: `addProfile`, `updateProfile`, `removeProfile`. The input has `id`, `layer`, `cwd` and the keys of the profile file, or `content` for the full file text.
+- [x] `addProfile` of an id that the layer has gives `PROFILE_EXISTS`. `saveProfile` stays as an alias that adds or updates, as it does today.
+- [x] The payload of `removeProfile` has `id`, `layer` and the profile that applies after the remove. `deleteProfile` stays as an alias.
+- [x] A profile has no `enabled`: the user selects one profile with the `settings` endpoint.
+- [x] Tests, docs and the schema fixture.
 
 ## Context
 

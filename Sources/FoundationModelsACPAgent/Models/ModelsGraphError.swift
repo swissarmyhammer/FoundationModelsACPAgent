@@ -7,8 +7,8 @@ import FoundationModelsExtras
 /// ``code`` in `extensions.code`. The ``message`` tells how to correct the
 /// call.
 public enum ModelsGraphError: StoreCodedError, Equatable {
-  /// `READ_ONLY`: the call names the marketplace layer, which no call
-  /// changes.
+  /// `PROFILE_READ_ONLY`: the call names the marketplace layer, which no call
+  /// changes, or a profile that only the marketplace layer has.
   case readOnlyLayer
 
   /// `MISSING_CWD`: a change of the project layer gives no working
@@ -23,10 +23,11 @@ public enum ModelsGraphError: StoreCodedError, Equatable {
   /// detail is the reason of the decode.
   case invalidProfile(detail: String)
 
-  /// `INVALID_NAME`: the name is not a plain file name.
+  /// `INVALID_PROFILE`: the name is not a plain file name.
   case invalidName(String)
 
-  /// `NO_PROFILE_FILE`: the layer has no file of the profile.
+  /// `NOT_FOUND`: no layer, or not the layer of the call, has a file of the
+  /// profile.
   case noProfileFile(name: String)
 
   /// `PROFILE_EXISTS`: an add of a profile that the layer has a file of.
@@ -39,15 +40,14 @@ public enum ModelsGraphError: StoreCodedError, Equatable {
   /// `CHILD_RUN`: a child agent run tried to change a profile (D193).
   case childRun
 
-  /// The code of the error, for example `READ_ONLY`.
+  /// The code of the error, for example `PROFILE_READ_ONLY`.
   public var code: String {
     switch self {
-    case .readOnlyLayer: "READ_ONLY"
+    case .readOnlyLayer: "PROFILE_READ_ONLY"
     case .missingWorkingDirectory: "MISSING_CWD"
     case .relativeWorkingDirectory: "INVALID_CWD"
-    case .invalidProfile: "INVALID_PROFILE"
-    case .invalidName: "INVALID_NAME"
-    case .noProfileFile: "NO_PROFILE_FILE"
+    case .invalidProfile, .invalidName: "INVALID_PROFILE"
+    case .noProfileFile: "NOT_FOUND"
     case .profileExists: "PROFILE_EXISTS"
     case .noLevel: "NO_LEVEL"
     case .childRun: ChildAgentRun.refusalCode

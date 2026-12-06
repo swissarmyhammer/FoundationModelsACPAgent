@@ -40,6 +40,16 @@ comments:
     - The caller reported the full `swift test --skip-build` at 371be25c as green: 3185 tests in 346 suites, 0 failures, 2 known issues on purpose.
     - next: none on this card. The items under "Dependency needs" are for other repositories.
   timestamp: 2026-12-06T18:04:23.916426+00:00
+- actor: claude-code
+  id: 01m968fmaw8e0dse7xewtfxy3n
+  text: |-
+    ### finish iteration 1 — clean
+    - implement: changed — 3 files; acp-agent bounds its soft open file limit to 10240
+    - test: green — full swift test at 371be25c, 3185 tests, 0 failures
+    - commit: e2ce750d and 00d478b4 (pushed)
+    - review: clean — 0 findings; task in done
+    - The need of Multitool is its card ^2jfp1wk.
+  timestamp: 2026-12-06T18:04:59.100583+00:00
 position_column: done
 position_ordinal: ffffffe880
 title: A shell or MCP spawn fails with EBADF when the agent holds more than 10240 file descriptors

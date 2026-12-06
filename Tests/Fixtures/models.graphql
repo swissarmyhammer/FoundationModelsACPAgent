@@ -6,6 +6,36 @@ scalar DateTime
 """Any JSON value. The keys of each object are in sorted order."""
 scalar JSON
 
+"""How serious a diagnostic is."""
+enum DiagnosticSeverity {
+  """The item does not load."""
+  ERROR
+
+  """The item loads, with a problem to fix."""
+  WARNING
+
+  """The item loads; the finding is advice."""
+  ADVISORY
+}
+
+"""One finding of the load of the catalog."""
+type Diagnostic {
+  """The code of the finding in UPPER_SNAKE, for example DECODE."""
+  code: String!
+
+  """How serious the finding is."""
+  severity: DiagnosticSeverity!
+
+  """The id of the item of the finding, or null when it names no item."""
+  id: ID
+
+  """The path of the file of the finding."""
+  path: String!
+
+  """The text of the finding, for a person."""
+  message: String!
+}
+
 """A model slot of the profile."""
 enum ModelSlot {
   """The model of the main work."""
@@ -228,6 +258,11 @@ type ModelProfile {
   The full YAML text of the file that path names. To change it, give the new text as content to updateProfile.
   """
   content: String!
+
+  """
+  The findings of the id of the profile in each layer, for example of a file of a higher layer that does not load, so that this profile applies.
+  """
+  diagnostics: [Diagnostic!]!
 
   """One sentence about the profile."""
   description: String!
@@ -494,7 +529,17 @@ type RemoveProfilePayload {
 
 type Query {
   """
-  One row for each profile file that reads: the PROJECT layer of cwd, the USER layer, then the MARKETPLACE layer; the first layer of a name wins. A file that needs a higher agent version is not a row: profileNotes gives a note for it. To select one, give its name to the settings endpoint: updateSetting(keyPath: ["profile"], value: "<name>", level: USER). No read downloads or loads a model.
+  One finding for each profile file that does not load, in each layer. FAILED_READ: the file cannot be read. DECODE_FAILURE: the text does not decode as a profile. REQUIRES_NEWER_VERSION: the requires key names an agent version that is higher than this agent.
+  """
+  diagnostics(
+    """
+    The absolute path of the working directory whose PROJECT layer applies, or null for none.
+    """
+    cwd: String
+  ): [Diagnostic!]!
+
+  """
+  One row for each profile file that reads: the PROJECT layer of cwd, the USER layer, then the MARKETPLACE layer; the first layer of a name wins. A file that needs a higher agent version is not a row: diagnostics gives a finding for it. To select one, give its name to the settings endpoint: updateSetting(keyPath: ["profile"], value: "<name>", level: USER). No read downloads or loads a model.
   """
   profiles(
     """
@@ -517,7 +562,7 @@ type Query {
   ): ModelProfile
 
   """
-  One note for each profile file that this agent cannot load: its requires key names an agent version that is higher than this agent. The profiles query does not list such a file.
+  An older field: use diagnostics, which also gives each other file that does not load. One note for each profile file that this agent cannot load: its requires key names an agent version that is higher than this agent. The profiles query does not list such a file.
   """
   profileNotes(
     """
@@ -547,7 +592,7 @@ type Mutation {
   ): ModelProfile!
 
   """
-  Changes the file of a profile of the layer after a check that it decodes, and gives the profile. To change a MARKETPLACE profile, add a profile of the same id to USER or PROJECT. A profile change applies at the next launch of the agent: the agent resolves its profile when it starts, and each session of the running agent keeps the models of that launch.
+  Changes the file of a profile of the layer after a check that it decodes, and gives the profile. NOT_FOUND when the layer has no file of the id, or PROFILE_READ_ONLY when only MARKETPLACE has one. To change a MARKETPLACE profile, add a profile of the same id to USER or PROJECT. A profile change applies at the next launch of the agent: the agent resolves its profile when it starts, and each session of the running agent keeps the models of that launch.
   """
   updateProfile(
     """The profile and its changes."""
@@ -555,7 +600,7 @@ type Mutation {
   ): ModelProfile!
 
   """
-  Removes the file of a profile from a layer; a lower layer with the id applies again. A profile change applies at the next launch of the agent: the agent resolves its profile when it starts, and each session of the running agent keeps the models of that launch.
+  Removes the file of a profile from a layer; a lower layer with the id applies again. NOT_FOUND when the layer has no file of the id, or PROFILE_READ_ONLY when only MARKETPLACE has one. A profile change applies at the next launch of the agent: the agent resolves its profile when it starts, and each session of the running agent keeps the models of that launch.
   """
   removeProfile(
     """The profile to remove."""

@@ -1,4 +1,9 @@
 ---
+comments:
+- actor: wballard
+  id: 01m968fncfc739e9jzt8qhvvqm
+  text: 'Coordinator, from the Marketplaces session: the package has the new type `LiveMarketplaceStore`, which follows the registry, so a sync directly after an add is correct. The host makes ONE `LiveMarketplaceStore` and gives it to the `marketplaces` endpoint, to the tool and to each reader of the layers (skills, agents, profiles). Use it in this task.'
+  timestamp: 2026-12-06T18:05:00.175631+00:00
 depends_on:
 - 01M95X1572FNVVGV350CMWZ24J
 position_column: todo

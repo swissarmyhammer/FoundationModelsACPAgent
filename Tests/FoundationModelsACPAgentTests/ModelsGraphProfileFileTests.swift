@@ -170,7 +170,7 @@ import Testing
       Self.graph(fixture),
       #"mutation { saveProfile(name: "large", profile: {}, layer: MARKETPLACE) { name } }"#)
 
-    #expect(reply.codes == ["READ_ONLY"])
+    #expect(reply.codes == ["PROFILE_READ_ONLY"])
   }
 
   /// A save to the project layer with no working directory is refused.
@@ -236,7 +236,7 @@ import Testing
 
     let reply = try await ModelsGraphTests.run(Self.graph(fixture), Self.deleteUserDocument)
 
-    #expect(reply.codes == ["NO_PROFILE_FILE"])
+    #expect(reply.codes == ["NOT_FOUND"])
   }
 
   /// A delete in a child agent run is refused, and the file stays.

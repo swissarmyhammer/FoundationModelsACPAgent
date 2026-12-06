@@ -178,6 +178,11 @@ extension ModelsGraphAPI {
     "USER or PROJECT, which must have a file of the profile. Omit it for the first of PROJECT (with cwd) and USER "
     + "that has one. MARKETPLACE is read-only."
 
+  /// The text of the description of the codes of an update or a remove of a
+  /// file that the layer does not have.
+  private static let missingFileText =
+    "NOT_FOUND when the layer has no file of the id, or PROFILE_READ_ONLY when only MARKETPLACE has one. "
+
   /// The text of the description of the value of a slot.
   static let slotValueText =
     "A slot is a list of models: a string owner/name[/path][@revision], or an object {repo, drafter}."
@@ -279,6 +284,7 @@ extension ModelsGraphAPI {
     }
     .description(
       "Changes the file of a profile of the layer after a check that it decodes, and gives the profile. "
+        + missingFileText
         + "To change a MARKETPLACE profile, add a profile of the same id to USER or PROJECT. "
         + appliesText)
   }
@@ -290,6 +296,6 @@ extension ModelsGraphAPI {
     }
     .description(
       "Removes the file of a profile from a layer; a lower layer with the id applies again. "
-        + appliesText)
+        + missingFileText + appliesText)
   }
 }

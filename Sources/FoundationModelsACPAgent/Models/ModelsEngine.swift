@@ -247,7 +247,8 @@ struct ModelsEngine: Sendable {
     var rows: [ModelsGraphProfile] = []
     for entry in profileLayers.list(cwd: cwd) {
       guard let profile = entry.profile else { continue }
-      rows.append(await row(of: profile, in: entry, selected: selected, effortLevels: effort))
+      rows.append(
+        await row(of: profile, in: entry, cwd: cwd, selected: selected, effortLevels: effort))
     }
     return rows
   }
@@ -267,7 +268,7 @@ struct ModelsEngine: Sendable {
     else {
       return nil
     }
-    return try await row(of: profile, in: entry)
+    return try await row(of: profile, in: entry, cwd: cwd)
   }
 
   /// One note for each profile file that this agent cannot load: its
@@ -278,12 +279,19 @@ struct ModelsEngine: Sendable {
   ///   for the user layer and the marketplace layer.
   /// - Returns: The notes, in layer order.
   func profileNotes(cwd: URL?) -> [ModelsGraphProfileNote] {
-    profileLayers.unsupported(cwd: cwd).compactMap { entry in
-      entry.requires.map { requires in
-        ModelsGraphProfileNote(
-          name: entry.name, layer: ModelsGraphProfileLayerName(entry.layer), path: entry.path,
-          requires: requires.description, agentVersion: profileLayers.agentVersion.description)
-      }
+    profileLayers.unsupported(cwd: cwd).compactMap(note)
+  }
+
+  /// The note of a profile file that this agent cannot load.
+  ///
+  /// - Parameter entry: The entry of the file, whose `requires` is higher than
+  ///   the version of the agent.
+  /// - Returns: The note, or `nil` when the entry has no `requires`.
+  func note(of entry: ProfileEntry) -> ModelsGraphProfileNote? {
+    entry.requires.map { requires in
+      ModelsGraphProfileNote(
+        name: entry.name, layer: ModelsGraphProfileLayerName(entry.layer), path: entry.path,
+        requires: requires.description, agentVersion: profileLayers.agentVersion.description)
     }
   }
 
@@ -338,7 +346,31 @@ struct ModelsEngine: Sendable {
     name: String, change: ProfileFileChange, layer: ModelsGraphProfileLayerName, cwd: URL?
   ) async throws -> ModelsGraphProfile {
     try await write(to: layer, cwd: cwd) { level in
-      try await profileStore.update(name, with: change, level: level)
+      try await changeHeldFile(of: name, cwd: cwd) {
+        try await profileStore.update(name, with: change, level: level)
+      }
+    }
+  }
+
+  /// Runs one change of a profile file that the layer of the call must have.
+  ///
+  /// - Parameters:
+  ///   - name: The name of the profile.
+  ///   - cwd: The working directory of the project layer, or `nil`.
+  ///   - storeChange: The change of the store.
+  /// - Returns: What `storeChange` returns.
+  /// - Throws: ``ModelsGraphError/readOnlyLayer`` when the layer has no file
+  ///   and only the marketplace layer has one (D251), or what `storeChange`
+  ///   throws.
+  private func changeHeldFile<Value>(
+    of name: String, cwd: URL?, _ storeChange: () async throws -> Value
+  ) async throws -> Value {
+    do {
+      return try await storeChange()
+    } catch ProfileStoreError.noProfileFile
+      where profileLayers.layers(holding: name, cwd: cwd) == [.marketplace]
+    {
+      throw ModelsGraphError.readOnlyLayer
     }
   }
 
@@ -361,7 +393,7 @@ struct ModelsEngine: Sendable {
       let entry = try await storeWrite(level)
       return (entry, try entry.result.get())
     }
-    return try await row(of: profile, in: entry)
+    return try await row(of: profile, in: entry, cwd: cwd)
   }
 
   /// The layer that an update or a remove with no layer changes: the
@@ -390,7 +422,9 @@ struct ModelsEngine: Sendable {
     try refuseChildRun()
     let level = try layer.level(cwd: cwd)
     try await ModelsGraphError.withCodedErrors {
-      try await profileStore.delete(name, level: level)
+      try await changeHeldFile(of: name, cwd: cwd) {
+        try await profileStore.delete(name, level: level)
+      }
     }
   }
 
@@ -409,13 +443,14 @@ struct ModelsEngine: Sendable {
   /// - Parameters:
   ///   - profile: The profile.
   ///   - entry: The entry of its file.
+  ///   - cwd: The working directory of the project layer, or `nil`.
   /// - Returns: The row.
   /// - Throws: What the store throws for a level file.
-  private func row(of profile: ProfileDefinition, in entry: ProfileEntry) async throws
+  private func row(of profile: ProfileDefinition, in entry: ProfileEntry, cwd: URL?) async throws
     -> ModelsGraphProfile
   {
     await row(
-      of: profile, in: entry, selected: try await selectedName(),
+      of: profile, in: entry, cwd: cwd, selected: try await selectedName(),
       effortLevels: recordedEffortLevels())
   }
 
@@ -424,12 +459,13 @@ struct ModelsEngine: Sendable {
   /// - Parameters:
   ///   - profile: The profile.
   ///   - entry: The entry of its file.
+  ///   - cwd: The working directory of the project layer, or `nil`.
   ///   - selected: The name of the selected profile.
   ///   - effortLevels: The reasoning effort levels of each recorded model,
   ///     by the text form of its reference.
   /// - Returns: The row.
   private func row(
-    of profile: ProfileDefinition, in entry: ProfileEntry, selected: String,
+    of profile: ProfileDefinition, in entry: ProfileEntry, cwd: URL?, selected: String,
     effortLevels: [String: ReasoningEffortLevels]
   ) async -> ModelsGraphProfile {
     var models: [ModelsGraphProfileModel] = []
@@ -468,7 +504,8 @@ struct ModelsEngine: Sendable {
       targetMemory: entry.layer == .marketplace ? DefaultProfiles.targetMemory(of: profile.name) : nil,
       reasoningEffort: profile.standard.first.flatMap {
         ModelsGraphReasoningEffort.of($0, in: effortLevels)
-      })
+      },
+      cwd: cwd)
   }
 
   /// The disk state of a profile: complete when each model is complete,

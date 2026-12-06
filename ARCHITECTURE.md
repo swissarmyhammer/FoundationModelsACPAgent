@@ -344,8 +344,8 @@ key, because Router has no default standard model: a file without one is the err
 `ProfileFileError.noStandardModel`. Each other key that the file leaves out takes the default of
 Router's `ProfileDefinition`; no profile file is the base of another. The key `requires` is the lowest agent version that can load the file
 (`AgentVersion`, a semantic version compare with `RoutedACPAgent.buildVersion`); `ProfileLayers`
-does not list a file whose `requires` is higher, and the `models` endpoint gives a note for it
-(`profileNotes`).
+does not list a file whose `requires` is higher, and the `models` endpoint gives a finding for it
+(`diagnostics`).
 
 Known gap: the snapshot writer of Extras copies the skills, `agents/` and the partials of a git
 marketplace, and not its `profiles/` folder. A local folder marketplace (`file://` with no `.git`,
@@ -380,6 +380,11 @@ when Extras copies `profiles/` into the snapshot (brief
   `models` endpoint and `acp-agent profiles` write through it. A child agent run cannot change or
   select a profile (D193, `ChildAgentRun`), and an external client cannot change one
   (`EXTERNAL_CLIENT_READ_ONLY`).
+- **The findings.** `ModelsEngine.diagnostics(cwd:)` is the one list of the findings of the profile
+  files, as `CatalogDiagnostic` values of Extras. `ProfileDiagnosticCode` holds the codes
+  `FAILED_READ`, `DECODE_FAILURE` and `REQUIRES_NEWER_VERSION`. The query `diagnostics(cwd:)` and the
+  `diagnostics` field of a profile read that list. `profileNotes` gives only the files that need a
+  higher agent version, and the list has each of them.
 - **The names.** `ModelsNouns` holds the one alias table of the noun `profile` and of the noun
   `model` (`NounAliasTable` of Extras, D251). The `models` endpoint reads its name rules from it,
   and the `models` tool runs each document through the endpoint. `saveProfile`, `deleteProfile` and

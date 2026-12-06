@@ -223,6 +223,28 @@ public struct ProfileLayers: Sendable {
     allEntries(cwd: cwd).filter { !isSupported($0) }
   }
 
+  /// Each profile file that does not load: the file has an error, or its
+  /// `requires` is higher than ``agentVersion``. The models endpoint gives a
+  /// diagnostic for each one.
+  ///
+  /// - Parameter cwd: The working directory, or `nil`.
+  /// - Returns: The entries, in layer order. Each entry of
+  ///   ``unsupported(cwd:)`` is one of them.
+  func notLoaded(cwd: URL?) -> [ProfileEntry] {
+    allEntries(cwd: cwd).filter { $0.error != nil || !isSupported($0) }
+  }
+
+  /// The layers that have a file of a profile, also when the file does not
+  /// load.
+  ///
+  /// - Parameters:
+  ///   - name: The name of the profile.
+  ///   - cwd: The working directory, or `nil`.
+  /// - Returns: The layers.
+  func layers(holding name: String, cwd: URL?) -> Set<ProfileLayer> {
+    Set(allEntries(cwd: cwd).filter { $0.name == name }.map(\.layer))
+  }
+
   /// The names of every available profile, in the order of ``list(cwd:)``.
   ///
   /// - Parameter cwd: The working directory of the project layer, or `nil`.
