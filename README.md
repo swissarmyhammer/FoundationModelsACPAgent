@@ -206,10 +206,11 @@ profile files. The `models` tool and the `models` GraphQL endpoint list each
 profile with its layer, its fit, its context window (`contextTokens`, null
 when the profile does not fit) and the memory of the Mac that a default
 profile is for (`targetMemory`, null for a profile file of the user or the
-project), give a finding for each profile file that does not load
-(`diagnostics`), and change a profile file; the `settings` tool selects one
-with the key path `["profile"]`. A child agent run and an external client cannot
-change a profile.
+project), give the id of the marketplace of the profile (`marketplaceId`, null
+for a profile file of the user or the project), give a finding for each profile
+file that does not load (`diagnostics`), and change a profile file; the
+`settings` tool selects one with the key path `["profile"]`. A child agent run
+and an external client cannot change a profile.
 
 The `models` tool has these operations. It takes no GraphQL document.
 
@@ -245,10 +246,13 @@ The catalog fields of a profile on the `models` endpoint:
 | `removeProfile(input:)` | none | Removes a file. Gives `id`, `layer` and the `profile` that applies after it, or null. |
 | `changes(after:)` | `profileChanges`, `profilesChanges`, `modelChanges`; `since` for `after` | Each change. |
 
-A profile has `id`, `name`, `description`, `layer { name root }`, `path` and
-`content`, `diagnostics`, and the fields of its models, its fit and its selection. `content` is
+A profile has `id`, `name`, `description`, `layer { name root }`,
+`marketplaceId`, `path` and `content`, `diagnostics`, and the fields of its
+models, its fit and its selection. `content` is
 the full YAML text of the file that `path` names, in each layer. The endpoint
-reads that text only for a query that selects `content`.
+reads that text only for a query that selects `content`. `marketplaceId` is the
+`id` of the marketplace in the marketplace list: its alias, or else its
+repository name.
 
 The input of an add and of an update has `id`, `layer`, `cwd` for `PROJECT`, and
 the keys of the profile file, or `content` for the full text of the file. An add

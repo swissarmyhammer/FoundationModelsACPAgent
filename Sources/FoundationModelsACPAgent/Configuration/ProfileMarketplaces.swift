@@ -81,10 +81,24 @@ public struct ProfileMarketplaces: Sendable {
   /// - Parameter sources: The marketplace list.
   /// - Returns: The folders. A folder can be missing on the disk.
   public func folders(of sources: [MarketplaceSource]) -> [URL] {
+    layers(of: sources).map(\.profilesDirectory)
+  }
+
+  /// The layer of each marketplace of a list that has a layer on this
+  /// machine, in the order of ``folders(of:)``. The read makes no network
+  /// request.
+  ///
+  /// The `provenance.id` of a layer is the id of the marketplace: the alias
+  /// of its source, or else the repository name. It is the same value as the
+  /// `MarketplaceEntry.id` of the marketplace registry.
+  ///
+  /// - Parameter sources: The marketplace list.
+  /// - Returns: The layers.
+  func layers(of sources: [MarketplaceSource]) -> [MarketplaceLayer] {
     guard !sources.isEmpty else {
       return []
     }
-    return makeStore(of: sources).marketplaceLayers().reversed().map(\.profilesDirectory)
+    return makeStore(of: sources).marketplaceLayers().reversed()
   }
 
   /// Syncs each marketplace of the list of a working directory to its remote

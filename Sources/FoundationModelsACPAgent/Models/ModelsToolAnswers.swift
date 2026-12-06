@@ -10,6 +10,7 @@ import FoundationModelsExtras
 struct ModelsToolProfile: Encodable, Sendable {
   let id: String
   let layer: String
+  let marketplaceId: String?
   let description: String
   let selected: Bool
   let active: Bool
@@ -27,6 +28,7 @@ struct ModelsToolProfile: Encodable, Sendable {
   init(_ profile: ModelsGraphProfile) {
     id = profile.id.text
     layer = profile.layer.name.toolText
+    marketplaceId = profile.marketplaceId?.text
     description = profile.description
     selected = profile.selected
     active = profile.active

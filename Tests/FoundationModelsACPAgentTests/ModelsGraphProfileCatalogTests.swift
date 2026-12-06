@@ -155,6 +155,26 @@ import Testing
     #expect(reply.data?["none"] is NSNull)
   }
 
+  /// `marketplaceId` of a profile is the id of its marketplace, and null for
+  /// a profile of the user layer or the project layer.
+  @Test func onlyAMarketplaceProfileHasAMarketplaceId() async throws {
+    let catalog = try Catalog("marketplace-id")
+    try writeProfileFile(named: "mine", contents: Self.fileText, in: catalog.fixture.userRoot)
+    let cwd = try await catalog.addProjectProfile()
+
+    let reply = try await catalog.run(
+      #"""
+      { marketplace: profile(id: "large", cwd: "\#(cwd)") { marketplaceId }
+        user: profile(id: "mine", cwd: "\#(cwd)") { marketplaceId }
+        project: profile(id: "custom", cwd: "\#(cwd)") { marketplaceId } }
+      """#)
+
+    let marketplaceId = try reply.object("marketplace")["marketplaceId"] as? String
+    #expect(marketplaceId == ProfileMarketplaceFixture.marketplaceId)
+    #expect(try reply.object("user")["marketplaceId"] is NSNull)
+    #expect(try reply.object("project")["marketplaceId"] is NSNull)
+  }
+
   /// `content` of a profile is the full text of the file that `path` names,
   /// in each layer.
   @Test func theContentIsTheTextOfTheFileInEachLayer() async throws {

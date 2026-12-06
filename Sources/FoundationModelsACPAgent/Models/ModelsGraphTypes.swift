@@ -324,6 +324,10 @@ struct ModelsGraphProfile: Sendable {
   /// The layer of the file of the profile.
   let layer: ModelsGraphProfileLayer
 
+  /// The id of the marketplace that gives the profile, or `nil` for a profile
+  /// file of the user or the project.
+  let marketplaceId: ToolkitID?
+
   /// The path of the file of the profile.
   let path: String
 

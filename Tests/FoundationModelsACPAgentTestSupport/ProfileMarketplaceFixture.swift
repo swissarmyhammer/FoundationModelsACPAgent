@@ -47,6 +47,10 @@ public enum ProfileMarketplaceFixture {
     return url
   }
 
+  /// The id of the fixture marketplace: its source has no alias, thus the id
+  /// is the name of the repository, here the name of the folder.
+  public static let marketplaceId = folderName
+
   /// The marketplace source of the fixture folder.
   public static var source: MarketplaceSource {
     MarketplaceSource(fileScheme + folder.path)

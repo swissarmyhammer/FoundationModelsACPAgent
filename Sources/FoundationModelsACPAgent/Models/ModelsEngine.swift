@@ -510,7 +510,8 @@ struct ModelsEngine: Sendable {
     let estimate = await fit(of: profile)
     let launchedName = launched?.definition?.name
     return ModelsGraphProfile(
-      name: profile.name, layer: ModelsGraphProfileLayer(entry), path: entry.path,
+      name: profile.name, layer: ModelsGraphProfileLayer(entry),
+      marketplaceId: entry.marketplaceId.map { ToolkitID($0) }, path: entry.path,
       description: profile.description,
       selected: profile.name == selected,
       active: profile.name == launchedName,

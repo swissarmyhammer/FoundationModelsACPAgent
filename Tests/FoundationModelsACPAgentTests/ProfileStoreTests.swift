@@ -2,6 +2,7 @@ import Foundation
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
 import FoundationModelsRouter
+import FoundationModelsSkills
 import Testing
 
 @testable import FoundationModelsACPAgent
@@ -89,6 +90,47 @@ import Testing
     let entries = try Fixture().layers.list(cwd: nil)
 
     #expect(entries.map(\.layer) == [.marketplace, .marketplace, .marketplace])
+  }
+
+  /// A marketplace profile has the id of its marketplace, as the marketplace
+  /// registry gives it: the alias of the source, or else the repository name.
+  /// Each profile has the id of the marketplace that gives its file.
+  @Test func aMarketplaceProfileHasTheIdOfItsMarketplace() async throws {
+    let fixture = try Fixture()
+    let alias = "other-profiles"
+    let other = makeResolvedDirectory(label: "ProfileStoreTests-other")
+    try writeProfileFile(named: "small", contents: Self.customText, in: other)
+    fixture.folders.writeConfig(
+      """
+      tools:
+        skills:
+          marketplaces:
+            - url: "\(ProfileMarketplaceFixture.source.url)"
+            - url: "file://\(other.path)"
+              alias: \(alias)
+      """, in: fixture.folders.userDirectory)
+
+    let entries = fixture.layers.list(cwd: nil)
+
+    let repositoryName = ProfileMarketplaceFixture.marketplaceId
+    #expect(entries.map(\.marketplaceId) == [repositoryName, repositoryName, alias])
+    let registry = MarketplaceRegistry(
+      storage: SettingsMarketplaceSourceStorage(
+        store: SettingsStore(
+          settingsFolders: fixture.settingsFolders, secretStore: InMemorySecretStore())))
+    #expect(try await registry.marketplaces().map(\.id) == [repositoryName, alias])
+  }
+
+  /// The entry of a saved file has no marketplace id, also when the file
+  /// overrides a marketplace profile.
+  @Test func anOverrideHasNoMarketplaceId() async throws {
+    let fixture = try Fixture()
+
+    let saved = try await ProfileStore(settingsFolders: fixture.settingsFolders).save(
+      text: Self.customText, as: "small", level: .user)
+
+    #expect(saved.marketplaceId == nil)
+    #expect(fixture.layers.entry(named: "small", cwd: nil)?.marketplaceId == nil)
   }
 
   /// An empty marketplace list gives no profile: the agent has no compiled

@@ -251,6 +251,11 @@ type ModelProfile {
   """The layer of the file of the profile."""
   layer: ProfileLayer!
 
+  """
+  The id of the marketplace that gives the profile: its alias, or else its repository name. Null for a profile file of the user or the project.
+  """
+  marketplaceId: ID
+
   """The absolute path of the file of the profile."""
   path: String!
 

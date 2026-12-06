@@ -22,11 +22,30 @@ comments:
     - The tool can no longer do: read an other project folder (`cwd`), add or change in one call (`saveProfile`), read `profileNotes` or `cursor`, select fields, or do more than one read or change in one call.
     - next: commit and review. No question is open.
   timestamp: 2026-12-06T19:01:42.083549+00:00
+- actor: claude-code
+  id: 01m96c5vvxqx1r8k9gh69safbf
+  text: |-
+    ### review — findings
+    - evidence: `review sha a508b880~1..a508b880`: 2 findings (2 confirmed, 3 refuted; 14 validator tasks attempted, 0 failed, 0 tool errors) — Tests/FoundationModelsACPAgentTests/ModelsToolTests.swift:248, Tests/FoundationModelsACPAgentTests/ModelsToolTests.swift:427. The two lines are in the commit.
+    - note: `dead-code-swift` completed its build and its periphery scan with 0 findings. It read the working tree at that time, which had work of other tasks, and not the exact tree of a508b880.
+    - next: correct the two findings, then review again.
+  timestamp: 2026-12-06T19:09:33.437525+00:00
+- actor: claude-code
+  id: 01m96c6hdx8kj0h60jp6bbdwg9
+  text: |-
+    ### finish iteration 1 — findings
+    - implement: changed — the `models` operation tool, 20 files
+    - test: green — a filter that also matched the module name: 3258 tests in 350 suites, 0 failures
+    - commit: a508b880 (local, not pushed yet)
+    - review: findings — Tests/FoundationModelsACPAgentTests/ModelsToolTests.swift:248, Tests/FoundationModelsACPAgentTests/ModelsToolTests.swift:427 (`test-integrity/no-test-cheating`)
+    - note: the dead-code check of the review reads the working tree, which had uncommitted work of ^behdc79. The next review needs a quiet tree.
+    - next: correct the two findings after ^behdc79 is committed, because both change ModelsToolTests.swift
+  timestamp: 2026-12-06T19:09:55.517974+00:00
 depends_on:
 - 01M95X191WXNVQ3WRA0007CMVA
 - 01M95X19SBHGF8NKFXEF9Z0JF1
-position_column: doing
-position_ordinal: 8c80
+position_column: review
+position_ordinal: '8180'
 title: The `models` tool becomes an operation tool
 ---
 Today the `models` tool is a `GraphQLTool`.
@@ -163,3 +182,18 @@ One package at a time, in the dependency order:
 9. FoundationModelsExtras again: remove the `Marketplace` targets and libgit2.
 
 #tool-consistency
+
+## Review Findings (2026-12-06 13:02)
+
+> Scope: `review sha a508b880~1..a508b880` — reviewed the diffs only — lines this change added or modified. 17 file(s) reviewed, 13 not reviewed.
+
+> 10 file(s) not reviewed — excluded by an ignore rule:
+> - `.kanban/ (from .reviewignore)` — 10 file(s)
+
+> 3 file(s) not reviewed — no validator matched:
+> - `ARCHITECTURE.md` — no validator matches this file
+> - `README.md` — no validator matches this file
+> - `Sources/FoundationModelsACPAgent/Resources/builtin.config.yaml` — no validator matches this file
+
+- [ ] `Tests/FoundationModelsACPAgentTests/ModelsToolTests.swift:248` `test-integrity/no-test-cheating` — The test `addProfileWritesTheKeysToTheUserLayer` checks only that `written.kvCacheQuantization` is not nil. The input sets `kvBits: 8`, but the assertion does not compare the stored value to 8. A wrong quantization value, or a value dropped by the writer, still passes. This is a weakened assertion that cannot detect the defect it names. Assert the exact stored value, for example `#expect(written.kvCacheQuantization == <the value for kvBits 8>)`, so the test fails when the written value is wrong.
+- [ ] `Tests/FoundationModelsACPAgentTests/ModelsToolTests.swift:427` `test-integrity/no-test-cheating` — The test `aVerbAliasRunsItsOperation` asserts only that the call returns no error code. It does not check which operation ran. An alias mapped to a different read operation, such as `all models` mapped to `list diagnostics`, still returns nil and passes. The test proves nothing about the alias target. For each alias, assert the answer shape or content that only its target operation produces, for example the `layer` or row keys of `list models` versus `list diagnostics`.

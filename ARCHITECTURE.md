@@ -345,7 +345,9 @@ key, because Router has no default standard model: a file without one is the err
 Router's `ProfileDefinition`; no profile file is the base of another. The key `requires` is the lowest agent version that can load the file
 (`AgentVersion`, a semantic version compare with `RoutedACPAgent.buildVersion`); `ProfileLayers`
 does not list a file whose `requires` is higher, and the `models` endpoint gives a finding for it
-(`diagnostics`).
+(`diagnostics`). Each entry of the marketplace layer has the id of its marketplace
+(`ProfileEntry.marketplaceId`): the `provenance.id` of the `MarketplaceLayer`, which is the `id` of
+the marketplace in the marketplace registry. The endpoint and the tool give it as `marketplaceId`.
 
 Known gap: the snapshot writer of Extras copies the skills, `agents/` and the partials of a git
 marketplace, and not its `profiles/` folder. A local folder marketplace (`file://` with no `.git`,

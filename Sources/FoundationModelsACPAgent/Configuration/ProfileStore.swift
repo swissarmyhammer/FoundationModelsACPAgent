@@ -38,6 +38,11 @@ public struct ProfileEntry: Sendable {
   /// The layer of the file.
   public let layer: ProfileLayer
 
+  /// The id of the marketplace that gives the file, as the marketplace
+  /// registry has it (`MarketplaceEntry.id`), or `nil` for a file of the
+  /// project layer or the user layer.
+  public let marketplaceId: String?
+
   /// The path of the file.
   public let path: String
 
@@ -353,7 +358,11 @@ public struct ProfileLayers: Sendable {
   private func marketplaceEntries(cwd: URL?) -> [ProfileEntry] {
     let marketplaces = ProfileMarketplaces(settingsFolders: settingsFolders)
     let sources = marketplaceSources ?? marketplaces.sources(cwd: cwd)
-    return marketplaces.folders(of: sources).flatMap { entries(in: $0, layer: .marketplace) }
+    return marketplaces.layers(of: sources).flatMap { marketplace in
+      entries(
+        in: marketplace.profilesDirectory, layer: .marketplace,
+        marketplaceId: marketplace.provenance.id)
+    }
   }
 
   /// The entries of the profile files of one folder.
@@ -361,12 +370,16 @@ public struct ProfileLayers: Sendable {
   /// - Parameters:
   ///   - folder: The `profiles` folder.
   ///   - layer: The layer of the folder.
+  ///   - marketplaceId: The id of the marketplace of the folder, or `nil`
+  ///     (the default) for a folder of no marketplace.
   /// - Returns: The entries in name order; none when there is no folder.
   ///
   /// A dotfile is left out by its name, not by `.skipsHiddenFiles`: that
   /// option also leaves out each file with the hidden flag of macOS, and
   /// iCloud sets that flag on each file of a synced `~/.config`.
-  private func entries(in folder: URL, layer: ProfileLayer) -> [ProfileEntry] {
+  private func entries(
+    in folder: URL, layer: ProfileLayer, marketplaceId: String? = nil
+  ) -> [ProfileEntry] {
     let files =
       (try? FileManager.default.contentsOfDirectory(
         at: folder, includingPropertiesForKeys: nil)) ?? []
@@ -374,7 +387,9 @@ public struct ProfileLayers: Sendable {
       .filter { $0.pathExtension == ProfileFile.fileExtension }
       .sorted { $0.lastPathComponent < $1.lastPathComponent }
       .map { file in
-        Self.entry(of: file, name: file.deletingPathExtension().lastPathComponent, layer: layer)
+        Self.entry(
+          of: file, name: file.deletingPathExtension().lastPathComponent, layer: layer,
+          marketplaceId: marketplaceId)
       }
   }
 
@@ -384,14 +399,18 @@ public struct ProfileLayers: Sendable {
   ///   - file: The file.
   ///   - name: The name of the profile.
   ///   - layer: The layer of the file.
+  ///   - marketplaceId: The id of the marketplace of the file, or `nil` (the
+  ///     default) for a file of no marketplace.
   /// - Returns: The entry, with the error of a file that does not decode.
-  static func entry(of file: URL, name: String, layer: ProfileLayer) -> ProfileEntry {
+  static func entry(
+    of file: URL, name: String, layer: ProfileLayer, marketplaceId: String? = nil
+  ) -> ProfileEntry {
     let contents = Result { () throws(ProfileFileError) in
       try ProfileFile.contents(ofText: text(of: file), name: name, path: file.path)
     }
     return ProfileEntry(
-      name: name, layer: layer, path: file.path, result: contents.map(\.definition),
-      requires: try? contents.get().requires)
+      name: name, layer: layer, marketplaceId: marketplaceId, path: file.path,
+      result: contents.map(\.definition), requires: try? contents.get().requires)
   }
 
   /// The text of a profile file.
@@ -546,7 +565,7 @@ public actor ProfileStore {
     try text.write(to: file, atomically: true, encoding: .utf8)
     send(ProfileChange(level: level, name: name))
     return ProfileEntry(
-      name: name, layer: ProfileLayer(level), path: file.path,
+      name: name, layer: ProfileLayer(level), marketplaceId: nil, path: file.path,
       result: .success(contents.definition), requires: contents.requires)
   }
 

@@ -155,6 +155,28 @@ import Testing
     #expect(rows.first { $0["id"] as? String == "large" }?["selected"] as? Bool == true)
   }
 
+  /// `list profiles` and `show profile` give the marketplace id of a
+  /// marketplace profile. The field is absent for a profile of the user layer
+  /// or the project layer.
+  @Test(arguments: [
+    ("large", ProfileMarketplaceFixture.marketplaceId), ("custom", nil), ("here", nil),
+  ])
+  func theReadsGiveTheMarketplaceId(id: String, marketplaceId: String?) async throws {
+    let catalog = try Self.catalog("marketplace-id")
+    try writeProfileFile(
+      named: "here", contents: ModelsGraphProfileCatalogTests.fileText,
+      in: catalog.fixture.sessionRoot(of: catalog.fixture.firstDirectory))
+
+    let rows = try await Self.list(catalog, ["op": "list profiles"])
+    let listed = try #require(rows.first { $0["id"] as? String == id })
+    let shown = try await Self.object(catalog, ["op": "show profile", "id": id])
+
+    for profile in [listed, shown] {
+      #expect(profile["marketplaceId"] as? String == marketplaceId)
+      #expect(profile.keys.contains("marketplaceId") == (marketplaceId != nil))
+    }
+  }
+
   /// `show profile` gives the full text of the file, the models and the
   /// findings of the profile.
   @Test func showProfileGivesTheWholeProfile() async throws {

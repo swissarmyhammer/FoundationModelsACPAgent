@@ -612,6 +612,10 @@ struct ModelsGraphAPI: API {
       Field("id", at: \.id).description("The id of the profile: the same text as the name.")
       Field("name", at: \.name).description("The name: the value of profile that selects the profile.")
       Field("layer", at: \.layer).description("The layer of the file of the profile.")
+      Field("marketplaceId", at: \.marketplaceId)
+        .description(
+          "The id of the marketplace that gives the profile: its alias, or else its repository name. Null for a "
+            + "profile file of the user or the project.")
       Field("path", at: \.path).description("The absolute path of the file of the profile.")
       Field("content", at: ModelsGraphProfile.content)
         .description(
