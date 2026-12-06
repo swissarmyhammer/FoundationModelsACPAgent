@@ -21,8 +21,24 @@ comments:
     - The other six suites of the card did not hang: they were open only because the run never ended. ExternalSessionIndexScaleTests is slow under load (17 s with a low load, 70 s at load 114), but a sample shows its workers busy, not deadlocked.
     - next: test step. The full run is not green yet because of the ^wt1ads5 failures under load.
   timestamp: 2026-12-06T12:27:32.803899+00:00
-position_column: doing
-position_ordinal: '8380'
+- actor: claude-code
+  id: 01m95nrzgtw1hnb19gsk4tcb06
+  text: |-
+    ### review — clean
+    - evidence: review sha b4432e11~1..b4432e11 — 0 findings (confirmed 0, refuted 0, attempted 7, failed 0). 1 file reviewed. 4 .kanban/ files are excluded by .reviewignore.
+    - next: none. The task is in done.
+  timestamp: 2026-12-06T12:38:02.522278+00:00
+- actor: claude-code
+  id: 01m95nse6fdw7kw5kgy0hgf5s6
+  text: |-
+    ### finish iteration 1 — clean
+    - implement: changed — Tests/FoundationModelsACPAgentTests/PromptFollowUpTests.swift (cause: Multitool cdebdcc9)
+    - test: green — swift test --skip-build, 3154 tests, 0 failed
+    - commit: b4432e11
+    - review: clean — 0 findings; task in done
+  timestamp: 2026-12-06T12:38:17.551693+00:00
+position_column: done
+position_ordinal: ffffffdd80
 title: Seven external session suites hang in swift test on main fbb4e37f
 ---
 ## Problem
