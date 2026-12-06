@@ -965,9 +965,10 @@ extension RoutedACPAgent {
     // the background work goes on, and so does the next `idle` of each nested session that
     // works. A session with no work gets no new `idle`: with no prompt open and no work, no
     // state update goes out (task ^9xs24pn, decisions Q2 and G6). An open prompt ends
-    // `cancelled` through its own owner.
-    await noteCancelledWork(
-      of: entry.openPrompts.isEmpty ? [params.sessionId] : entry.children)
+    // `cancelled` through its own owner. The session is marked also when a prompt is open:
+    // a prompt gives its `idle` to the ledger before its end work takes it out of the open
+    // prompts, so an open prompt can be one that already ended (task ^4332fjs).
+    await noteCancelledWork(of: [params.sessionId])
     // `cancelAll()` stops all the work of the session, also with no prompt open:
     // queued mail, the answer in flight, and each run, inline or in the background,
     // with its pending requests (elicitation-plan task 3, task ^n8pcmtd). Router ends

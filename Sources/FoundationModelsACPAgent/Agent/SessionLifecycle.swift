@@ -452,10 +452,7 @@ extension RoutedACPAgent {
   func noteCancelledWork(of sessionIds: [SessionId]) async {
     for sessionId in sessionIds {
       guard let nested = sessions[sessionId] else { continue }
-      if !(await nested.stateLedger.isIdle) {
-        await nested.stateLedger.promptEnded(
-          IdleStateUpdate(stopReason: .cancelled), started: false)
-      }
+      await nested.stateLedger.workCancelled()
       await noteCancelledWork(of: nested.children)
     }
   }

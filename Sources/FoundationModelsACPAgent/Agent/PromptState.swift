@@ -47,6 +47,9 @@ extension AgentSideConnection {
 /// ended since the last `running`. When only background work ran since the
 /// last `running`, the `idle` has no stop reason. A prompt that ends while
 /// Router still works sends no `idle`. The `idle` comes when the work ends.
+/// When a cancel stopped the work since the last `running`
+/// (``workCancelled()``), the `idle` says `cancelled`, also when a prompt or a
+/// run ended after the cancel.
 ///
 /// Every `state_update` carries the `background` list: the work that runs apart from the
 /// foreground work (``BackgroundBook``). The list is `[]` when nothing runs apart. The sources of
@@ -107,6 +110,10 @@ actor SessionStateLedger {
   /// The `idle` of the last prompt that ended since the last `running`,
   /// or `nil` when no prompt ended since then.
   private var lastPromptEnd: IdleStateUpdate?
+
+  /// Whether a cancel stopped the work since the last `running` (``workCancelled()``). The next
+  /// `idle` then says `cancelled`, whatever ``lastPromptEnd`` holds.
+  private var isWorkCancelled = false
 
   /// The work that runs apart from the foreground work.
   private var book = BackgroundBook()
@@ -180,6 +187,7 @@ actor SessionStateLedger {
   /// was not busy.
   func promptStarted() async {
     openCount += 1
+    isWorkCancelled = false
     await sendChange()
   }
 
@@ -202,6 +210,19 @@ actor SessionStateLedger {
       return
     }
     await sendChange()
+  }
+
+  /// Records that a cancel stops the work of the session: the close of a parent, or a
+  /// `session/cancel` of the session or of a parent. The next `idle` of the session then says
+  /// `cancelled`. A session that is idle gets no new `idle`.
+  ///
+  /// The end of a prompt or of a run that comes after the cancel does not take the place of the
+  /// cancel: such an end can be on its way when the cancel comes, and the work stopped because
+  /// of the cancel. Only a prompt that starts after the cancel (``promptStarted()``) gives the
+  /// next `idle` its own stop reason.
+  func workCancelled() {
+    guard !isIdle else { return }
+    isWorkCancelled = true
   }
 
   /// Records that the Router session `source` has work now
@@ -471,8 +492,11 @@ actor SessionStateLedger {
     case .running:
       return .running(RunningStateUpdate())
     case .idle:
-      let idle = lastPromptEnd ?? IdleStateUpdate()
+      let idle =
+        isWorkCancelled
+        ? IdleStateUpdate(stopReason: .cancelled) : lastPromptEnd ?? IdleStateUpdate()
       lastPromptEnd = nil
+      isWorkCancelled = false
       return .idle(idle.sayingNoWork())
     }
   }
@@ -487,6 +511,7 @@ actor SessionStateLedger {
   private func forgetPromptEnd(leaving previous: Reported, entering next: Reported) {
     if previous == .idle, next != .idle {
       lastPromptEnd = nil
+      isWorkCancelled = false
     }
   }
 

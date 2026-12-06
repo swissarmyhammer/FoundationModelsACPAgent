@@ -118,12 +118,19 @@ import Testing
     return (Family(fixture: fixture, hold: hold, command: command, child: child), leaf)
   }
 
+  /// The `idle` of `sessionId` that a notification carries, or `nil` for each other notification.
+  private static func idle(
+    in notification: UpdateSessionNotification, of sessionId: SessionId
+  ) -> IdleStateUpdate? {
+    guard notification.sessionId == sessionId else { return nil }
+    return idleState(of: notification.update)
+  }
+
   /// Whether a notification is the `idle` of `sessionId` with the stop reason `cancelled`.
   private static func isCancelledIdle(
     _ notification: UpdateSessionNotification, of sessionId: SessionId
   ) -> Bool {
-    guard notification.sessionId == sessionId else { return false }
-    return idleState(of: notification.update)?.stopReason == .cancelled
+    idle(in: notification, of: sessionId)?.stopReason == .cancelled
   }
 
   /// Sends `session/cancel` for `sessionId`, and gives the time until its `cancelled` idle.
@@ -149,6 +156,38 @@ import Testing
     let elapsed = try await Self.cancel(family.fixture.sessionId, in: family)
 
     #expect(elapsed < Self.cancelBound)
+    family.hold.release()
+    await family.fixture.close()
+  }
+
+  /// The `idle` of a prompt goes to the ledger before the end work of the prompt removes it from
+  /// the open prompts of the session (``FoundationModelsACPAgent/promptFinished(_:sessionId:)``).
+  /// A cancel that comes between the two finds an open prompt that already ended. The cancel
+  /// must still make the next `idle` of the root say `cancelled`.
+  ///
+  /// The test makes that state with no race: it waits for the end work of the root prompt, then
+  /// opens a second prompt and ends it with no end work.
+  @Test
+  func aCancelOfTheRootBetweenThePromptEndAndItsEndWorkSendsTheCancelledIdle() async throws {
+    let (family, _) = try await Self.makeFamily()
+    let root = family.fixture.sessionId
+    let agent = family.fixture.harness.agent
+    await agent.awaitPromptsFinished(of: root)
+    let ended = await agent.beginPrompt(
+      params: AgentClientHarness.makePromptRequest(sessionId: root, text: Self.rootPrompt))
+    await ended.promptDidEnd(stop: .completed)
+    let countBefore = await family.fixture.collector.updates.count
+
+    try await family.fixture.harness.connection.sessionCancel(
+      CancelSessionNotification(sessionId: root))
+    let updates = try await family.fixture.collector.wait(for: "the next idle of the root") {
+      updates in
+      updates.dropFirst(countBefore).contains { Self.idle(in: $0, of: root) != nil }
+    }
+
+    let idle = updates.dropFirst(countBefore).lazy.compactMap { Self.idle(in: $0, of: root) }.first
+    #expect(idle?.stopReason == .cancelled)
+    await agent.promptFinished(ended, sessionId: root)
     family.hold.release()
     await family.fixture.close()
   }
