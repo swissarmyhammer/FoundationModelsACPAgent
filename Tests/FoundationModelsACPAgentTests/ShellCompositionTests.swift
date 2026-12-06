@@ -106,7 +106,8 @@ import Testing
   ///
   /// The fixture opens a session with `session/new` on the harness
   /// connection, and the prompt goes through `session/prompt` on the same
-  /// connection. The file of the command is on disk afterwards, so the
+  /// connection. The test waits until the session has no work, so the
+  /// command ended. The file of the command is on disk afterwards, so the
   /// prompt ran. The client recorded no permission request, and the open
   /// session has no pending permission request. The session must be open,
   /// so the zero count cannot come from an empty session list.
@@ -117,6 +118,13 @@ import Testing
     let recorder = try #require(fixture.harness.elicitations)
 
     try await ScriptedPromptFixture.runPrompt(on: fixture, text: Self.promptMarker)
+    // A `runCode` call goes to the background when its snippet takes longer
+    // than the settle period, and then the prompt ends before the command
+    // does. Router has no work after the command ended, so the file is on
+    // disk when the wait returns.
+    let routedSession = try #require(
+      await fixture.harness.agent.sessions[fixture.sessionId]?.session)
+    #expect(await routedSession.awaitIdle(), "the session closed before it was idle")
 
     let permissionRequests = await recorder.permissions
     let pendingPermissionCounts = await MainActor.run {
