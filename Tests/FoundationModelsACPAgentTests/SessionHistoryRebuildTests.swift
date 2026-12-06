@@ -858,7 +858,7 @@ import Testing
     mutating func add(kind: TranscriptEvent.Kind, text: String?, entry: TranscriptEntryPayload) {
       events.append(
         TranscriptEvent(
-          routerId: routerId, sessionId: sessionId, seq: events.count,
+          routerId: routerId, sessionId: sessionId, id: ULID(),
           ts: Date(timeIntervalSinceReferenceDate: Double(events.count)), kind: kind, text: text,
           entry: entry))
     }

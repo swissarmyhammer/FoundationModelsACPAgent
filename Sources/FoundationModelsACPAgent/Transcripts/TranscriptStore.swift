@@ -204,13 +204,13 @@ public struct TranscriptStore: Sendable {
   /// - Parameters:
   ///   - sessionID: The session whose events to return.
   ///   - workingDirectory: The project the session recorded in.
-  /// - Returns: The session's events in the merged `(ts, seq)` order, or
-  ///   an empty array for an unknown session or project.
-  /// - Throws: Whatever the merged event read throws.
+  /// - Returns: The session's events in the order that the recorder wrote
+  ///   them, or an empty array for an unknown session or project.
+  /// - Throws: Whatever the Router event read throws.
   public func transcript(
     for sessionID: ULID, inProject workingDirectory: URL
   ) throws -> [TranscriptEvent] {
-    try mergedEvents(inProject: workingDirectory).filter { $0.sessionId == sessionID }
+    try recordedEvents(inProject: workingDirectory).filter { $0.sessionId == sessionID }
   }
 
   // MARK: - The listing internals
@@ -225,14 +225,17 @@ public struct TranscriptStore: Sendable {
     TranscriptRoot.recordingRoot(workingDirectory: workingDirectory, name: name)
   }
 
-  /// Every recorded event under the project's root, in `(ts, seq)`
-  /// order. A missing root gives an empty stream.
-  private func mergedEvents(inProject workingDirectory: URL) throws -> [TranscriptEvent] {
+  /// Every recorded event under the project's root, in the order of
+  /// ``TranscriptEvent/read(under:)``: each session folder in turn, and the
+  /// events of each folder in file order. The order is not a time order
+  /// across sessions. The events of one session are in recorded order.
+  /// A missing root gives an empty array.
+  private func recordedEvents(inProject workingDirectory: URL) throws -> [TranscriptEvent] {
     let root = recordingRoot(inProject: workingDirectory)
     guard FileManager.default.fileExists(atPath: root.path) else {
       return []
     }
-    return try TranscriptEvent.merged(under: root)
+    return try TranscriptEvent.read(under: root)
   }
 
   /// Whether a record lists: the session had a prompt, and it is a root —

@@ -199,8 +199,8 @@ import Testing
 
     #expect(run.eventsAfterSecondPrompt.count > run.eventsAfterFirstPrompt.count)
     #expect(
-      run.eventsAfterSecondPrompt.prefix(run.eventsAfterFirstPrompt.count).map(\.seq)
-        == run.eventsAfterFirstPrompt.map(\.seq))
+      run.eventsAfterSecondPrompt.prefix(run.eventsAfterFirstPrompt.count).map(\.id)
+        == run.eventsAfterFirstPrompt.map(\.id))
   }
 
   /// The byte-identity proof of the `instructions` entry.

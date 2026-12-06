@@ -88,7 +88,7 @@ struct RecordedSessionTranscriptReader: SessionTranscriptReader {
   /// Gives the transcript of a session from its folder.
   ///
   /// - Parameter sessionID: The session to read.
-  /// - Returns: One entry for each recorded event, in the `(ts, seq)` order of the recorder.
+  /// - Returns: One entry for each recorded event, in the order that the recorder wrote them.
   /// - Throws: ``SessionTranscriptError/notFound(_:)`` when no recording root holds a folder for
   ///   `sessionID`, when the folder holds no `transcript.jsonl`, or when the folder is deleted
   ///   during the read. It also throws the error of the read of the folder: a recording from a newer

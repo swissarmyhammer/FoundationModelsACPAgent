@@ -328,20 +328,20 @@ struct ResumeSessionFixture {
     return SessionId(rawValue: recorded.id.description)
   }
 
-  /// The recorded events of one session under `root`, in merged order.
+  /// The recorded events of one session under `root`, in the order that the recorder wrote them.
   ///
   /// - Parameters:
   ///   - root: The recording root to read.
   ///   - sessionId: The session whose events to keep.
   /// - Returns: The session's events.
-  /// - Throws: Whatever the merged read throws.
+  /// - Throws: Whatever the Router event read throws.
   static func recordedEvents(
     under root: URL, sessionId: SessionId
   ) throws -> [TranscriptEvent] {
     guard let id = ULID(ulidString: sessionId.rawValue) else {
       return []
     }
-    return try TranscriptEvent.merged(under: root).filter { $0.sessionId == id }
+    return try TranscriptEvent.read(under: root).filter { $0.sessionId == id }
   }
 
   /// Waits until the Router session of `sessionId` is idle, and then

@@ -32,10 +32,10 @@ import Testing
   ///
   /// - Parameters:
   ///   - kind: The kind name.
-  ///   - sequence: The `seq` of the event.
+  ///   - id: The `id` of the event.
   ///   - extra: More JSON members, as text that starts with a comma, or empty.
-  private static func line(kind: String, sequence: Int = 0, extra: String = "") -> String {
-    #"{"routerId":"\#(routerID)","sessionId":"\#(sessionID)","seq":\#(sequence),"ts":"\#(instantText)","kind":"\#(kind)"\#(extra)}"#
+  private static func line(kind: String, id: ULID = ULID(), extra: String = "") -> String {
+    #"{"routerId":"\#(routerID)","sessionId":"\#(sessionID)","id":"\#(id)","ts":"\#(instantText)","kind":"\#(kind)"\#(extra)}"#
   }
 
   /// Reads the events of the lines through Router, from a folder.
@@ -107,12 +107,13 @@ import Testing
     #expect(entry.kind == name)
   }
 
-  @Test("each kind keeps the session and the sequence in the payload", arguments: allKindNames)
-  func eachKindKeepsSessionAndSequence(name: String) throws {
-    let entry = try Self.entry(of: Self.line(kind: name, sequence: 7))
+  @Test("each kind keeps the session and the event id in the payload", arguments: allKindNames)
+  func eachKindKeepsSessionAndEventID(name: String) throws {
+    let eventID = ULID()
+    let entry = try Self.entry(of: Self.line(kind: name, id: eventID))
 
     #expect(Self.value(["sessionId"], in: entry) == .string(Self.sessionID.description))
-    #expect(Self.value(["seq"], in: entry) == .int(7))
+    #expect(Self.value(["id"], in: entry) == .string(eventID.description))
   }
 
   @Test("the payload of a model change keeps the text and the model")

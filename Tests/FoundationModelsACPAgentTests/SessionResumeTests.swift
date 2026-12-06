@@ -62,7 +62,7 @@ import Testing
   ///   - root: The recording root to read.
   ///   - sessionId: The session whose events to keep.
   /// - Returns: The divergence events, in order.
-  /// - Throws: Whatever the merged read throws.
+  /// - Throws: Whatever the Router event read throws.
   private static func divergenceEvents(
     under root: URL, sessionId: SessionId
   ) throws -> [TranscriptEvent] {

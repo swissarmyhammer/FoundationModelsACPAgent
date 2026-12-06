@@ -14,7 +14,7 @@ import Testing
 /// The first prompt of each session runs a background shell command through `runCode`, as the
 /// session of the bug did. The journal of the run records each run event as a `.toolOutput`
 /// entry when the run posts it, before the first submission records its `.instructions`
-/// entry. A restore and a fork render the recording in `seq` order. Before the fix of Router
+/// entry. A restore and a fork render the recording in recorded order. Before the fix of Router
 /// (`ContextRenderer.context`), the render put the instructions after the run events, and the
 /// restore put a second instructions entry at index 0.
 ///

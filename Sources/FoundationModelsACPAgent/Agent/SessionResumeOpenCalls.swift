@@ -181,7 +181,7 @@ extension RoutedACPAgent {
   ///   read. A journal that cannot be read is logged.
   private func openCall(of token: String, in directory: URL, caller: ULID) -> RecordedOpenCall? {
     do {
-      for event in try TranscriptEvent.merged(under: directory)
+      for event in try TranscriptEvent.read(under: directory)
       where event.sessionId == caller && event.kind == .toolCallStarted {
         let calls = try JSONDecoder().decode(
           RecordedToolCalls.self, from: JSONEncoder().encode(event.entry))

@@ -463,10 +463,10 @@ import Testing
     // `.promptStarted` markers that open each prompt.
     #expect(Self.conversationKinds(of: firstEvents) == [.session, .prompt, .response])
     #expect(Self.conversationKinds(of: secondEvents) == [.session, .prompt, .response])
-    // Both recorder runs start `seq` at zero, so the merged stream holds
-    // colliding sequence numbers and only `ts` keeps the groups apart.
-    #expect(firstEvents.first?.seq == 0)
-    #expect(secondEvents.first?.seq == 0)
+    // Each event of the two recorder runs has its own id. No event of one
+    // run comes back in the transcript of the other run.
+    let allEvents = firstEvents + secondEvents
+    #expect(Set(allEvents.compactMap(\.id)).count == allEvents.count)
   }
 
   // MARK: - The project store

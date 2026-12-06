@@ -836,7 +836,7 @@ extension RoutedACPAgent {
       return []
     }
     do {
-      return try TranscriptEvent.merged(under: directory).filter { $0.sessionId == rootId }
+      return try TranscriptEvent.read(under: directory).filter { $0.sessionId == rootId }
     } catch {
       ACPAgentTelemetry.logger(.sessionResume).error(
         "The Router journal of a session did not read. The resume rebuilds no history.",
@@ -893,7 +893,7 @@ extension RoutedACPAgent {
     -> [PlanSnapshot]
   {
     do {
-      return try TranscriptEvent.merged(under: directory)
+      return try TranscriptEvent.read(under: directory)
         .filter { $0.sessionId == rootId }
         .flatMap(\.operationEvents)
         .compactMap(\.plan)

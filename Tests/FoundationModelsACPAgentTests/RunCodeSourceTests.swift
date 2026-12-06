@@ -106,8 +106,8 @@ import Testing
     /// The session's recorded lines, read from disk.
     let lines: [RecordedTranscriptLine]
 
-    /// The session's recorded events, read through Router's public
-    /// merged read. The operation events ride on these.
+    /// The session's recorded events, read through the public Router
+    /// event read. The operation events ride on these.
     let events: [TranscriptEvent]
   }
 

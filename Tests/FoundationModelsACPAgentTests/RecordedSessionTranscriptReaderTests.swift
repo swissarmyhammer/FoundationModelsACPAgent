@@ -148,9 +148,9 @@ import Testing
   private static func handWrittenLines(sessionID: ULID, routerID: ULID) -> String {
     let common = #""routerId":"\#(routerID)","sessionId":"\#(sessionID)""#
     return [
-      #"{\#(common),"seq":0,"ts":"2026-11-03T10:00:00.000Z","kind":"promptStarted","text":"started"}"#,
-      #"{\#(common),"seq":1,"ts":"2026-11-03T10:00:01.000Z","kind":"toolCallStarted","text":null,"tokensIn":3,"ms":1}"#,
-      #"{\#(common),"seq":2,"ts":"2026-11-03T10:00:02.500Z","kind":"response","text":"done","decodeMs":1}"#,
+      #"{\#(common),"id":"\#(ULID())","ts":"2026-11-03T10:00:00.000Z","kind":"promptStarted","text":"started"}"#,
+      #"{\#(common),"id":"\#(ULID())","ts":"2026-11-03T10:00:01.000Z","kind":"toolCallStarted","text":null,"tokensIn":3,"ms":1}"#,
+      #"{\#(common),"id":"\#(ULID())","ts":"2026-11-03T10:00:02.500Z","kind":"response","text":"done","decodeMs":1}"#,
     ].joined(separator: "\n") + "\n"
   }
 

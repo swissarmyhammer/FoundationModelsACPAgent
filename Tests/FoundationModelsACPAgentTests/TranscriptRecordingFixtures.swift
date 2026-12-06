@@ -117,7 +117,7 @@ func makeRecordingStubRouter(cacheDirectory: URL, recordingsDirectory: URL) -> R
 /// Resolves a profile whose sessions record real transcript events.
 ///
 /// Each call stands up its own router, so two calls give two recorder
-/// runs — each with its own `seq` numbering that restarts at zero.
+/// runs. Each run records its sessions in their own session folders.
 ///
 /// - Parameters:
 ///   - cacheDirectory: Where the router caches. A fresh temporary
