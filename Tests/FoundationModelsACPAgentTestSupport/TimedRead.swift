@@ -5,9 +5,14 @@ public enum TimedRead {
   /// did not end before. The read gets a cancel on each exit path, also when `request` throws.
   /// So no read stays after the call.
   ///
+  /// The clock starts when `request` ends. A request can wait for a task of a low priority, and
+  /// a full parallel test run can hold that task back for longer than `timeout`. The values that
+  /// the request made are then in the stream before the clock starts, so the timeout bounds
+  /// only a read that never gets the values it needs.
+  ///
   /// - Parameters:
   ///   - read: The read. A cancel of its task must end it.
-  ///   - timeout: The longest time that the read waits. The clock starts before `request`.
+  ///   - timeout: The longest time that the read waits after the end of `request`.
   ///   - request: The steps that make what the read reads, for example a resume call.
   /// - Returns: The value of `read`.
   /// - Throws: The error of `request`. The read gets a cancel then.
@@ -18,12 +23,12 @@ public enum TimedRead {
   ) async throws -> Value {
     let reader = Task { await read() }
     defer { reader.cancel() }
+    try await request()
     let limit = Task {
       try? await Task.sleep(for: timeout)
       reader.cancel()
     }
     defer { limit.cancel() }
-    try await request()
     return await reader.value
   }
 }

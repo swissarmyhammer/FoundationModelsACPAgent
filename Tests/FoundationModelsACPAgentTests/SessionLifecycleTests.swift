@@ -193,7 +193,7 @@ import Testing
   /// is idle again.
   @Test
   func afterCloseResumeStillWorks() async throws {
-    var resume = try await ResumeSessionFixture.make(label: "SessionLifecycleTests-resume")
+    let resume = try await ResumeSessionFixture.make(label: "SessionLifecycleTests-resume")
     let root = try resume.recordingRoot
     try await resume.runPrompt("first")
     try await ResumeSessionFixture.waitForRecordedResponses(
@@ -223,7 +223,7 @@ import Testing
   /// does the work.
   @Test
   func deleteRemovesTheSessionFolderAndItsRecordAndResumeThenFails() async throws {
-    var resume = try await ResumeSessionFixture.make(label: "SessionLifecycleTests-delete")
+    let resume = try await ResumeSessionFixture.make(label: "SessionLifecycleTests-delete")
     let root = try resume.recordingRoot
     try await resume.runPrompt("first")
     try await ResumeSessionFixture.waitForRecordedResponses(

@@ -261,7 +261,7 @@ import Testing
   @Test
   func transcriptsStayUnderTheCwdDotfolderWhenAnAdditionalRootIsSupplied() async throws {
     let additionalRoot = Self.makeResolvedDirectory(named: "transcripts-extra")
-    var fixture = try await Self.makeFixture(
+    let fixture = try await Self.makeFixture(
       label: "transcripts", additionalRoots: [additionalRoot])
 
     try await fixture.runPrompt("one recorded prompt")
@@ -289,7 +289,7 @@ import Testing
   func sessionListReportsTheOrderedListFromTheActivation() async throws {
     let firstRoot = Self.makeResolvedDirectory(named: "list-first")
     let secondRoot = Self.makeResolvedDirectory(named: "list-second")
-    var fixture = try await Self.makeFixture(
+    let fixture = try await Self.makeFixture(
       label: "list", additionalRoots: [firstRoot, secondRoot])
 
     try await fixture.runPrompt("write the index record")

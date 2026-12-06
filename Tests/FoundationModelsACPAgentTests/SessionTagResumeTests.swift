@@ -16,7 +16,7 @@ import Testing
   /// `undoChange(input: {})` in the resumed session reverses the write.
   @Test
   func anUndoAfterAResumeReversesTheWriteFromBeforeTheResume() async throws {
-    var resume = try await ResumeSessionFixture.make(label: "SessionTagResumeTests-undo")
+    let resume = try await ResumeSessionFixture.make(label: "SessionTagResumeTests-undo")
     let harness = resume.fixture.harness
     let sessionId = resume.fixture.sessionId
     let root = try resume.recordingRoot

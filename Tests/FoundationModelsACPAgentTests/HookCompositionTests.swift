@@ -225,7 +225,7 @@ import Testing
   /// timeline of its folder.
   @Test
   func aResumedSessionStartsWithTheOriginResumedAndTheKeyOfItsWorkingDirectory() async throws {
-    var resume = try await ResumeSessionFixture.make(label: "HookCompositionTests-resume")
+    let resume = try await ResumeSessionFixture.make(label: "HookCompositionTests-resume")
     try await resume.runPrompt("one prompt before the resume")
     _ = try await resume.fixture.harness.connection.closeSession(
       CloseSessionRequest(sessionId: resume.fixture.sessionId))

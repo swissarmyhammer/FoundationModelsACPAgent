@@ -130,7 +130,7 @@ import Testing
   private static func wireOfAResumeAfterAPrompt(label: String, replayFrom: ReplayFrom?) async throws
     -> [WireItem]
   {
-    var resume = try await ResumeSessionFixture.make(label: label, tapsWire: true)
+    let resume = try await ResumeSessionFixture.make(label: label, tapsWire: true)
     try await resume.runPrompt("a question before the resume")
     await resume.fixture.harness.agent.markSessionClosed(resume.fixture.sessionId)
     let kinds = try await wireKindsOfAResume(resume, replayFrom: replayFrom)
@@ -314,7 +314,7 @@ import Testing
   /// or `running` of the past is not sent.
   @Test
   func aResumeSendsIdleWhenNoPromptIsOpen() async throws {
-    var resume = try await ResumeSessionFixture.make(label: "ResumeSyncTests-idle")
+    let resume = try await ResumeSessionFixture.make(label: "ResumeSyncTests-idle")
     try await resume.runPrompt("a question before the idle resume")
     await resume.fixture.harness.agent.markSessionClosed(resume.fixture.sessionId)
 
@@ -361,7 +361,7 @@ import Testing
   /// still holds the `idle` with the stop reason of the last prompt.
   @Test
   func aResumeKeepsTheRetainedIdleWithItsStopReason() async throws {
-    var resume = try await ResumeSessionFixture.make(label: "ResumeSyncTests-retained-state")
+    let resume = try await ResumeSessionFixture.make(label: "ResumeSyncTests-retained-state")
     try await resume.runPrompt("a question before the resume")
     await ScriptedPromptFixture.waitForPromptsFinished(
       resume.fixture.harness.agent, resume.fixture.sessionId)

@@ -24,13 +24,6 @@ import Testing
     .textDelta("The \(answerWord) lives on an island."), .endPass,
   ]
 
-  /// The most polls of a wait for the index. The updates run with a low priority, so a full
-  /// parallel test run can keep them back for many seconds.
-  private static let pollLimit = 3600
-
-  /// The time between two polls of a wait for the index.
-  private static let pollInterval = Duration.milliseconds(25)
-
   // MARK: - Fixtures
 
   /// A fixture that ran one prompt with the answer of ``script``.
@@ -62,12 +55,14 @@ import Testing
     }
   }
 
-  /// Waits until a condition over the index holds, or until the poll limit.
+  /// Waits until the index applied each change that the agent queued. The agent queues the
+  /// change of a turn, of a fork, and of a delete before its call returns, so no poll and no
+  /// timeout is needed. The wait also raises the task that applies the queue to the priority of
+  /// the test (^6yqbvx6).
   ///
-  /// - Parameter condition: Tells whether the wait is over.
-  /// - Throws: The cancel of the wait.
-  private static func waitUntil(_ condition: () async -> Bool) async throws {
-    try await pollUntil(limit: pollLimit, interval: pollInterval) { await condition() }
+  /// - Parameter fixture: The fixture of the agent.
+  private static func waitUntilApplied(on fixture: ScriptedPromptFixture) async {
+    await fixture.harness.agent.transcriptSearchUpdates.waitUntilApplied()
   }
 
   // MARK: - The turn
@@ -77,7 +72,7 @@ import Testing
     let fixture = try await Self.fixtureAfterOnePrompt(label: "turn")
     let index = fixture.harness.agent.transcriptSearchIndex
 
-    try await Self.waitUntil { await Self.holdsTheAnswer(fixture.sessionId, in: index) }
+    await Self.waitUntilApplied(on: fixture)
     await fixture.close()
 
     #expect(await Self.holdsTheAnswer(fixture.sessionId, in: index))
@@ -129,7 +124,7 @@ import Testing
       ForkSessionRequest(
         cwd: AbsolutePath(rawValue: fixture.cwd.path), sessionId: fixture.sessionId)
     ).sessionId
-    try await Self.waitUntil { await Self.holdsTheAnswer(fork, in: index) }
+    await Self.waitUntilApplied(on: fixture)
     await fixture.close()
 
     #expect(await Self.holdsTheAnswer(fork, in: index))
@@ -141,12 +136,12 @@ import Testing
   @Test func aDeleteRemovesTheItemsOfTheSession() async throws {
     let fixture = try await Self.fixtureAfterOnePrompt(label: "delete")
     let index = fixture.harness.agent.transcriptSearchIndex
-    try await Self.waitUntil { await Self.holdsTheAnswer(fixture.sessionId, in: index) }
+    await Self.waitUntilApplied(on: fixture)
     try #require(await Self.holdsTheAnswer(fixture.sessionId, in: index))
 
     _ = try await fixture.harness.connection.deleteSession(
       DeleteSessionRequest(sessionId: fixture.sessionId))
-    try await Self.waitUntil { await index.items(of: fixture.sessionId).isEmpty }
+    await Self.waitUntilApplied(on: fixture)
     await fixture.close()
 
     #expect(await index.items(of: fixture.sessionId).isEmpty)
@@ -176,7 +171,6 @@ import Testing
     // (^6yqbvx6). That task has a low priority, and a full parallel run can hold it back past
     // the timeout of the read.
     await updates.waitUntilApplied()
-    try await Self.waitUntil { await Self.holdsTheAnswer(fixture.sessionId, in: index) }
 
     let written = try #require(try SessionHistoryFile.read(from: entry.transcriptDirectory))
     #expect(
@@ -193,7 +187,7 @@ import Testing
       try await fixture.harness.agent.sessionDirectory.summary(of: try fixture.sessionId.ulid()))
     await fixture.close()
 
-    let item = try await Self.reconciledSessionItem(
+    let item = await Self.reconciledSessionItem(
       of: fixture, recordingRoot: entry.transcriptRoot, label: "reconcile-facts")
 
     #expect(
@@ -223,7 +217,7 @@ import Testing
       try RouterSessionDirectory.recordedSummary(inSessionFolder: sessionFolder))
     try #require(recorded.title == nil)
 
-    let item = try await Self.reconciledSessionItem(
+    let item = await Self.reconciledSessionItem(
       of: fixture, recordingRoot: root, label: label)
 
     #expect(item?.sessionMetadata?.slug == recorded.shortID)
@@ -250,10 +244,9 @@ import Testing
   ///   - recordingRoot: The recording root of the session of the fixture.
   ///   - label: The label of the folder of the index.
   /// - Returns: The session item, or `nil` when the index holds no item of the session.
-  /// - Throws: The cancel of the wait.
   private static func reconciledSessionItem(
     of fixture: ScriptedPromptFixture, recordingRoot: URL, label: String
-  ) async throws -> TranscriptSearchItem? {
+  ) async -> TranscriptSearchItem? {
     let index = TranscriptSearchIndex(
       folder: makeResolvedDirectory(label: "\(Self.label)-\(label)-index"), embedder: nil,
       modelID: nil, readableFolder: { _ in true })
@@ -262,7 +255,6 @@ import Testing
 
     await updates.reconcile(folders: [fixture.cwd], recordingRoot: { _ in recordingRoot })
     await updates.waitUntilApplied()
-    try await waitUntil { await holdsTheAnswer(fixture.sessionId, in: index) }
     return await index.items(of: fixture.sessionId).first
   }
 

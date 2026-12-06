@@ -212,10 +212,6 @@ struct ResumeSessionFixture {
   /// The start of the text Router records on a `repeatedPartRemoval` event.
   static let repeatedPartRemovalText = "Repeated part removed from the render: "
 
-  /// The number of idle updates the fixture has waited for so far.
-  /// Each ``runPrompt(_:)`` waits for one more.
-  private var completedPromptCount = 0
-
   /// The default project recording root of the fixture's cwd:
   /// `<cwd>/.<name>/transcripts/`.
   var recordingRoot: URL {
@@ -277,16 +273,20 @@ struct ResumeSessionFixture {
 
   /// Drives one prompt over the wire with
   /// ``ScriptedPromptFixture/runPrompt(on:text:count:whileRunning:)``, and
-  /// waits until the session accepts the next prompt.
+  /// waits until the idle update of this prompt, and until the session accepts the next
+  /// prompt.
   ///
   /// - Parameter text: The prompt text.
   /// - Returns: The prompt response, which names the user message.
   /// - Throws: Whatever the wire call or the waits throw.
   @discardableResult
-  mutating func runPrompt(_ text: String) async throws -> PromptResponse {
-    completedPromptCount += 1
+  func runPrompt(_ text: String) async throws -> PromptResponse {
+    // A resume sends the current idle state of the session too. So the wait counts one idle
+    // update more than the collector holds before the prompt, not one more than the earlier
+    // prompts, and it does not end at the idle update of the resume.
+    let before = ScriptedPromptFixture.idleCount(in: await fixture.collector.updates)
     return try await ScriptedPromptFixture.runPrompt(
-      on: fixture, text: text, count: completedPromptCount
+      on: fixture, text: text, count: before + 1
     ).response
   }
 

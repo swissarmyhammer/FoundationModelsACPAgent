@@ -109,7 +109,7 @@ import Testing
   /// would narrow the confinement and never say so.
   @Test
   func resumeWithARelativeAdditionalDirectoryAnswersInvalidParamsNamingTheField() async throws {
-    var resume = try await ResumeSessionFixture.make(
+    let resume = try await ResumeSessionFixture.make(
       label: "SessionResumeTests-relative-extra")
     try await resume.runPrompt("one prompt before the resume")
     let root = try resume.recordingRoot
@@ -171,7 +171,7 @@ import Testing
 
   @Test
   func resumeAfterTheSessionDirectoryIsDeletedAnswersInvalidParams() async throws {
-    var resume = try await ResumeSessionFixture.make(label: "SessionResumeTests-deleted")
+    let resume = try await ResumeSessionFixture.make(label: "SessionResumeTests-deleted")
     try await resume.runPrompt("one prompt before the delete")
     let root = try resume.recordingRoot
     try await ResumeSessionFixture.waitForRecordedResponses(
@@ -201,7 +201,7 @@ import Testing
   /// refused before any session is built.
   @Test
   func resumeWithADifferentCwdErrorsBeforeAnySessionIsBuilt() async throws {
-    var resume = try await ResumeSessionFixture.make(label: "SessionResumeTests-cwd")
+    let resume = try await ResumeSessionFixture.make(label: "SessionResumeTests-cwd")
     try await resume.runPrompt("one prompt before the mismatch")
     let recordingRoot = try resume.recordingRoot
     try await ResumeSessionFixture.waitForRecordedResponses(
@@ -272,7 +272,7 @@ import Testing
   @Test
   func aResumeWithAMissingAdditionalDirectoryRefusesAPrompt() async throws {
     let extra = makeResolvedDirectory(label: "SessionResumeTests-missing-extra")
-    var resume = try await ResumeSessionFixture.make(
+    let resume = try await ResumeSessionFixture.make(
       label: "SessionResumeTests-missing-extra",
       additionalDirectories: [AbsolutePath(rawValue: extra.path)])
     try await resume.runPrompt("one prompt before the delete")
@@ -297,7 +297,7 @@ import Testing
   /// that the prompt response named.
   @Test
   func replayFromStartSendsWholeMessageUpsertsWithTheLiveIds() async throws {
-    var resume = try await ResumeSessionFixture.make(label: "SessionResumeTests-replay")
+    let resume = try await ResumeSessionFixture.make(label: "SessionResumeTests-replay")
     let firstPrompt = try await resume.runPrompt("first question")
     let secondPrompt = try await resume.runPrompt("second question")
     await resume.fixture.harness.agent.markSessionClosed(resume.fixture.sessionId)
@@ -338,7 +338,7 @@ import Testing
   /// does not fail with "Internal error". The session moves to the resident model.
   @Test
   func aSessionRecordedOnAnotherModelOpensAndReplays() async throws {
-    var first = try await ResumeSessionFixture.make(label: "SessionResumeTests-other-model")
+    let first = try await ResumeSessionFixture.make(label: "SessionResumeTests-other-model")
     try await first.runPrompt("first question")
     try await first.runPrompt("second question")
     let expected = ReplayedMessage.live(in: await first.fixture.collector.updates.map(\.update))
@@ -484,7 +484,7 @@ import Testing
   /// the transcript, so the ids do not come from the Router journal.
   @Test
   func aNewAgentReplaysTheMessagesWithTheIdsOfTheEarlierAgent() async throws {
-    var first = try await ResumeSessionFixture.make(label: "SessionResumeTests-new-agent")
+    let first = try await ResumeSessionFixture.make(label: "SessionResumeTests-new-agent")
     try await first.runPrompt("first question")
     try await first.runPrompt("second question")
     let expected = ReplayedMessage.live(in: await first.fixture.collector.updates.map(\.update))
@@ -542,7 +542,7 @@ import Testing
   /// (ACP schema-v2.0.0-alpha.7), as the `session/new` response does.
   @Test
   func theResumeResponseHoldsTheCommandList() async throws {
-    var resume = try await ResumeSessionFixture.make(label: "SessionResumeTests-commands")
+    let resume = try await ResumeSessionFixture.make(label: "SessionResumeTests-commands")
     try await resume.runPrompt("one prompt before the resume")
     await resume.fixture.harness.agent.markSessionClosed(resume.fixture.sessionId)
 
@@ -557,7 +557,7 @@ import Testing
 
   @Test
   func resumeWithoutReplayFromSendsNoMessageUpserts() async throws {
-    var resume = try await ResumeSessionFixture.make(label: "SessionResumeTests-noreplay")
+    let resume = try await ResumeSessionFixture.make(label: "SessionResumeTests-noreplay")
     try await resume.runPrompt("one prompt before the quiet resume")
     let root = try resume.recordingRoot
     try await ResumeSessionFixture.waitForRecordedResponses(
@@ -576,7 +576,7 @@ import Testing
 
   @Test
   func resumeWithAnUnknownReplayCursorAnswersInvalidParams() async throws {
-    var resume = try await ResumeSessionFixture.make(label: "SessionResumeTests-cursor")
+    let resume = try await ResumeSessionFixture.make(label: "SessionResumeTests-cursor")
     try await resume.runPrompt("one prompt before the unknown cursor")
     let root = try resume.recordingRoot
     try await ResumeSessionFixture.waitForRecordedResponses(
@@ -600,7 +600,7 @@ import Testing
 
   @Test
   func aResumedSessionContinuesTheConversationWithTheEarlierContext() async throws {
-    var resume = try await ResumeSessionFixture.make(label: "SessionResumeTests-continue")
+    let resume = try await ResumeSessionFixture.make(label: "SessionResumeTests-continue")
     try await resume.runPrompt("first question")
     let root = try resume.recordingRoot
     try await ResumeSessionFixture.waitForRecordedResponses(
@@ -641,7 +641,7 @@ import Testing
     let outside = makeResolvedDirectory(label: "SessionResumeTests-roots-outside")
     let outsideFile = outside.appendingPathComponent("outside.txt")
     try "outside the resumed roots".write(to: outsideFile, atomically: true, encoding: .utf8)
-    var resume = try await ResumeSessionFixture.make(
+    let resume = try await ResumeSessionFixture.make(
       label: "SessionResumeTests-roots",
       additionalDirectories: [AbsolutePath(rawValue: outside.path)])
     let insideFile = resume.fixture.cwd.appendingPathComponent("inside.txt")
@@ -688,7 +688,7 @@ import Testing
   /// cannot connect does not stop the resume.
   @Test
   func resumeKeepsTheOutcomeOfEachMCPServerOfTheRequest() async throws {
-    var resume = try await ResumeSessionFixture.make(label: "SessionResumeTests-mcp-outcomes")
+    let resume = try await ResumeSessionFixture.make(label: "SessionResumeTests-mcp-outcomes")
     try await resume.runPrompt("one prompt before the resume")
     try await ResumeSessionFixture.waitForRecordedResponses(
       under: try resume.recordingRoot, sessionId: resume.fixture.sessionId, count: 1,
@@ -749,7 +749,7 @@ import Testing
 
   @Test
   func resumingWithAnUnchangedRosterReportsNoMissingTools() async throws {
-    var resume = try await ResumeSessionFixture.make(label: "SessionResumeTests-complete")
+    let resume = try await ResumeSessionFixture.make(label: "SessionResumeTests-complete")
     try await resume.runPrompt("one prompt before the clean resume")
     let root = try resume.recordingRoot
     try await ResumeSessionFixture.waitForRecordedResponses(
@@ -769,7 +769,7 @@ import Testing
   @Test
   func resumingWithChangedInstructionsReachesTheModelAndWritesOneDivergenceEvent() async throws {
     let marker = "Always answer in iambic pentameter."
-    var resume = try await ResumeSessionFixture.make(label: "SessionResumeTests-diverge")
+    let resume = try await ResumeSessionFixture.make(label: "SessionResumeTests-diverge")
     try await resume.runPrompt("one prompt before the instructions change")
     let root = try resume.recordingRoot
     try await ResumeSessionFixture.waitForRecordedResponses(
@@ -798,7 +798,7 @@ import Testing
 
   @Test
   func resumingWithUnchangedInstructionsWritesNoDivergenceEvent() async throws {
-    var resume = try await ResumeSessionFixture.make(label: "SessionResumeTests-samewords")
+    let resume = try await ResumeSessionFixture.make(label: "SessionResumeTests-samewords")
     try await resume.runPrompt("one prompt before the unchanged resume")
     let root = try resume.recordingRoot
     try await ResumeSessionFixture.waitForRecordedResponses(

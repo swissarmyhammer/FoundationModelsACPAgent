@@ -428,7 +428,7 @@ import Testing
     let cwd = makeResolvedDirectory(label: "\(Self.label)-resume")
     try AgentFolderFixture.writeProjectAgent(
       id: ConfigOptions.defaultAgentValue, in: cwd, body: Self.defaultAgentBody)
-    var resume = try await ResumeSessionFixture.make(
+    let resume = try await ResumeSessionFixture.make(
       label: "\(Self.label)-resume", workingDirectory: cwd)
     try await resume.runPrompt("one prompt before the resume")
     _ = try await resume.fixture.harness.connection.closeSession(

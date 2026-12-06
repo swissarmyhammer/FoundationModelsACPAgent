@@ -371,7 +371,7 @@ import Testing
   /// holds no old status update, and the retained history holds none.
   @Test
   func sessionResumeSendsANewReportAndTheReplayHoldsNoStatusUpdate() async throws {
-    var resume = try await ResumeSessionFixture.make(
+    let resume = try await ResumeSessionFixture.make(
       label: "\(Self.fixtureLabel)-resume",
       mcpServers: [Self.relativeServer(named: Self.brokenServerName)],
       tapsWire: true)
