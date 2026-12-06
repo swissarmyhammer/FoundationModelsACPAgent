@@ -92,7 +92,8 @@ struct ModelsEngine: Sendable {
   /// not known.
   let fitEstimator: (any ProfileFitEstimating)?
 
-  /// The fit estimates that the engine read, by the name of the profile.
+  /// The fit estimates that the engine read, by the name and the keys of the
+  /// profile.
   let fitCache = ProfileFitCache()
 
   /// The record of the reasoning effort levels of each loaded model
@@ -246,10 +247,27 @@ struct ModelsEngine: Sendable {
     var rows: [ModelsGraphProfile] = []
     for entry in profileLayers.list(cwd: cwd) {
       guard let profile = entry.profile else { continue }
-      rows.append(
-        await row(of: profile, layer: entry.layer, selected: selected, effortLevels: effort))
+      rows.append(await row(of: profile, in: entry, selected: selected, effortLevels: effort))
     }
     return rows
+  }
+
+  /// The row of one available profile: the file of the first layer that has
+  /// the name.
+  ///
+  /// - Parameters:
+  ///   - name: The name of the profile.
+  ///   - cwd: The working directory of the project layer, or `nil`.
+  /// - Returns: The row, or `nil` when ``profiles(cwd:)`` has no row of the
+  ///   name.
+  /// - Throws: What the store throws for a level file.
+  func profile(named name: String, cwd: URL?) async throws -> ModelsGraphProfile? {
+    guard let entry = profileLayers.list(cwd: cwd).first(where: { $0.name == name }),
+      let profile = entry.profile
+    else {
+      return nil
+    }
+    return try await row(of: profile, in: entry)
   }
 
   /// One note for each profile file that this agent cannot load: its
@@ -263,13 +281,14 @@ struct ModelsEngine: Sendable {
     profileLayers.unsupported(cwd: cwd).compactMap { entry in
       entry.requires.map { requires in
         ModelsGraphProfileNote(
-          name: entry.name, layer: ModelsGraphProfileLayer(entry.layer), path: entry.path,
+          name: entry.name, layer: ModelsGraphProfileLayerName(entry.layer), path: entry.path,
           requires: requires.description, agentVersion: profileLayers.agentVersion.description)
       }
     }
   }
 
-  /// Saves a profile file through the profile store, and gives its row.
+  /// Saves a profile file through the profile store, as a new file or in
+  /// place of the file that the layer has, and gives its row.
   ///
   /// - Parameters:
   ///   - name: The name of the profile.
@@ -278,22 +297,86 @@ struct ModelsEngine: Sendable {
   ///   - cwd: The working directory of the project layer, or `nil`.
   /// - Returns: The row of the saved profile.
   /// - Throws: ``ModelsGraphError``, or what the store throws.
-  func saveProfile(name: String, keys: YAMLValue, layer: ModelsGraphProfileLayer, cwd: URL?)
+  func saveProfile(name: String, keys: YAMLValue, layer: ModelsGraphProfileLayerName, cwd: URL?)
     async throws -> ModelsGraphProfile
   {
+    try await write(to: layer, cwd: cwd) { level in
+      guard case .dictionary(let fields) = keys else {
+        throw ModelsGraphError.invalidProfile(detail: "the profile must be an object of keys")
+      }
+      return try await profileStore.save(.keys(fields), as: name, level: level)
+    }
+  }
+
+  /// Adds a profile file through the profile store, and gives its row.
+  ///
+  /// - Parameters:
+  ///   - name: The name of the profile.
+  ///   - change: The text or the keys of the file.
+  ///   - layer: The layer of the file.
+  ///   - cwd: The working directory of the project layer, or `nil`.
+  /// - Returns: The row of the new profile.
+  /// - Throws: ``ModelsGraphError``, or what the store throws.
+  func addProfile(
+    name: String, change: ProfileFileChange, layer: ModelsGraphProfileLayerName, cwd: URL?
+  ) async throws -> ModelsGraphProfile {
+    try await write(to: layer, cwd: cwd) { level in
+      try await profileStore.add(change, as: name, level: level)
+    }
+  }
+
+  /// Changes a profile file through the profile store, and gives its row.
+  ///
+  /// - Parameters:
+  ///   - name: The name of the profile.
+  ///   - change: The new text of the file, or the keys to set in it.
+  ///   - layer: The layer of the file.
+  ///   - cwd: The working directory of the project layer, or `nil`.
+  /// - Returns: The row of the changed profile.
+  /// - Throws: ``ModelsGraphError``, or what the store throws.
+  func updateProfile(
+    name: String, change: ProfileFileChange, layer: ModelsGraphProfileLayerName, cwd: URL?
+  ) async throws -> ModelsGraphProfile {
+    try await write(to: layer, cwd: cwd) { level in
+      try await profileStore.update(name, with: change, level: level)
+    }
+  }
+
+  /// Runs one write of a profile file, and gives the row of the file that it
+  /// wrote. The row is of that file also when a higher layer has the name.
+  ///
+  /// - Parameters:
+  ///   - layer: The layer of the file.
+  ///   - cwd: The working directory of the project layer, or `nil`.
+  ///   - storeWrite: The write of the store at the level of the layer.
+  /// - Returns: The row of the written profile.
+  /// - Throws: ``ModelsGraphError``, or what the store throws.
+  private func write(
+    to layer: ModelsGraphProfileLayerName, cwd: URL?,
+    _ storeWrite: (SettingsLevel) async throws -> ProfileEntry
+  ) async throws -> ModelsGraphProfile {
     try refuseChildRun()
     let level = try layer.level(cwd: cwd)
-    guard case .dictionary = keys else {
-      throw ModelsGraphError.invalidProfile(detail: "the profile must be an object of keys")
+    let (entry, profile) = try await ModelsGraphError.withCodedErrors {
+      let entry = try await storeWrite(level)
+      return (entry, try entry.result.get())
     }
-    let text = try ConfigurationYAML.levelText(of: keys)
-    try await ModelsGraphError.withCodedErrors {
-      try await profileStore.save(text: text, as: name, level: level)
-    }
-    let profile = try await ModelsGraphError.withCodedErrors { try profileLayers.read(name, cwd: cwd) }
-    return await row(
-      of: profile, layer: ProfileLayer(level), selected: try await selectedName(),
-      effortLevels: recordedEffortLevels())
+    return try await row(of: profile, in: entry)
+  }
+
+  /// The layer that an update or a remove with no layer changes: the
+  /// writable layer of the highest precedence that has a file of the profile
+  /// (D251).
+  ///
+  /// - Parameters:
+  ///   - name: The name of the profile.
+  ///   - cwd: The working directory of the project layer, or `nil`.
+  /// - Returns: The layer, or the user layer when no writable layer has a
+  ///   file. Then the write gives the error of a layer with no file.
+  func heldLayer(of name: String, cwd: URL?) -> ModelsGraphProfileLayerName {
+    let held = SettingsLevel.watched(cwd: cwd).reversed()
+      .first { profileLayers.hasFile(of: name, level: $0) }
+    return ModelsGraphProfileLayerName(ProfileLayer(held ?? .user))
   }
 
   /// Deletes a profile file through the profile store.
@@ -303,7 +386,7 @@ struct ModelsEngine: Sendable {
   ///   - layer: The layer of the file.
   ///   - cwd: The working directory of the project layer, or `nil`.
   /// - Throws: ``ModelsGraphError``, or what the store throws.
-  func deleteProfile(name: String, layer: ModelsGraphProfileLayer, cwd: URL?) async throws {
+  func deleteProfile(name: String, layer: ModelsGraphProfileLayerName, cwd: URL?) async throws {
     try refuseChildRun()
     let level = try layer.level(cwd: cwd)
     try await ModelsGraphError.withCodedErrors {
@@ -320,17 +403,33 @@ struct ModelsEngine: Sendable {
     }
   }
 
+  /// The row of one profile, with the selected profile and the recorded
+  /// effort levels of now.
+  ///
+  /// - Parameters:
+  ///   - profile: The profile.
+  ///   - entry: The entry of its file.
+  /// - Returns: The row.
+  /// - Throws: What the store throws for a level file.
+  private func row(of profile: ProfileDefinition, in entry: ProfileEntry) async throws
+    -> ModelsGraphProfile
+  {
+    await row(
+      of: profile, in: entry, selected: try await selectedName(),
+      effortLevels: recordedEffortLevels())
+  }
+
   /// The row of one profile.
   ///
   /// - Parameters:
   ///   - profile: The profile.
-  ///   - layer: The layer of its file.
+  ///   - entry: The entry of its file.
   ///   - selected: The name of the selected profile.
   ///   - effortLevels: The reasoning effort levels of each recorded model,
   ///     by the text form of its reference.
   /// - Returns: The row.
   private func row(
-    of profile: ProfileDefinition, layer: ProfileLayer, selected: String,
+    of profile: ProfileDefinition, in entry: ProfileEntry, selected: String,
     effortLevels: [String: ReasoningEffortLevels]
   ) async -> ModelsGraphProfile {
     var models: [ModelsGraphProfileModel] = []
@@ -352,7 +451,8 @@ struct ModelsEngine: Sendable {
     let estimate = await fit(of: profile)
     let launchedName = launched?.definition?.name
     return ModelsGraphProfile(
-      name: profile.name, layer: ModelsGraphProfileLayer(layer), description: profile.description,
+      name: profile.name, layer: ModelsGraphProfileLayer(entry), path: entry.path,
+      description: profile.description,
       selected: profile.name == selected,
       active: profile.name == launchedName,
       restartRequired: launchedName != nil && profile.name == selected && selected != launchedName,
@@ -365,7 +465,7 @@ struct ModelsEngine: Sendable {
       budgetBytes: estimate.map { Double($0.budgetBytes) },
       fitError: estimate?.failure,
       contextTokens: estimate?.contextTokens,
-      targetMemory: layer == .marketplace ? DefaultProfiles.targetMemory(of: profile.name) : nil,
+      targetMemory: entry.layer == .marketplace ? DefaultProfiles.targetMemory(of: profile.name) : nil,
       reasoningEffort: profile.standard.first.flatMap {
         ModelsGraphReasoningEffort.of($0, in: effortLevels)
       })
@@ -386,7 +486,8 @@ struct ModelsEngine: Sendable {
   }
 
   /// The fit estimate of a profile, from the cache when the engine read it
-  /// before.
+  /// before. The key of the cache has the name and each key of the profile,
+  /// thus a changed profile gets its own estimate.
   ///
   /// - Parameter profile: The profile.
   /// - Returns: The estimate, or `nil` when the engine has no estimator.
@@ -394,11 +495,15 @@ struct ModelsEngine: Sendable {
     guard let fitEstimator else {
       return nil
     }
-    if let cached = await fitCache.value(of: profile.name) {
+    guard let text = try? ProfileFile.text(of: profile) else {
+      return await fitEstimator.fitReport(of: profile)
+    }
+    let key = "\(profile.name)\n\(text)"
+    if let cached = await fitCache.value(of: key) {
       return cached
     }
     let estimate = await fitEstimator.fitReport(of: profile)
-    await fitCache.set(estimate, of: profile.name)
+    await fitCache.set(estimate, of: key)
     return estimate
   }
 
@@ -464,27 +569,27 @@ struct ModelsEngine: Sendable {
   }
 }
 
-/// The fit estimates that a `models` endpoint read, by the name of the
-/// profile. A change of the settings or of the disk clears it.
+/// The fit estimates that a `models` endpoint read, by the name and the keys
+/// of the profile. A change of the settings or of the disk clears it.
 actor ProfileFitCache {
   /// The estimates.
   private var estimates: [String: ProfileFitReport] = [:]
 
   /// The estimate of a profile.
   ///
-  /// - Parameter name: The name of the profile.
+  /// - Parameter key: The name and the keys of the profile, as one text.
   /// - Returns: The estimate, or `nil` when the cache has none.
-  func value(of name: String) -> ProfileFitReport? {
-    estimates[name]
+  func value(of key: String) -> ProfileFitReport? {
+    estimates[key]
   }
 
   /// Keeps the estimate of a profile.
   ///
   /// - Parameters:
   ///   - estimate: The estimate.
-  ///   - name: The name of the profile.
-  func set(_ estimate: ProfileFitReport, of name: String) {
-    estimates[name] = estimate
+  ///   - key: The name and the keys of the profile, as one text.
+  func set(_ estimate: ProfileFitReport, of key: String) {
+    estimates[key] = estimate
   }
 
   /// Forgets each estimate.

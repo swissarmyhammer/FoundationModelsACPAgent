@@ -140,13 +140,39 @@ enum ProfileFile {
   static func contents(ofText text: String, name: String, path: String) throws(ProfileFileError)
     -> ProfileFileContents
   {
-    let tree: YAMLValue
+    try contents(of: tree(ofText: text, path: path), name: name, path: path)
+  }
+
+  /// The keys of the text of a profile file, after the checks of the keys. No
+  /// value is decoded.
+  ///
+  /// - Parameters:
+  ///   - text: The text of the file.
+  ///   - name: The name of the profile.
+  ///   - path: The path of the file, for the errors.
+  /// - Returns: The keys and their values; none for an empty file.
+  /// - Throws: ``ProfileFileError``.
+  static func keys(ofText text: String, name: String, path: String) throws(ProfileFileError)
+    -> [String: YAMLValue]
+  {
+    try checkedKeys(of: tree(ofText: text, path: path), name: name, path: path)
+  }
+
+  /// Parses the text of a profile file.
+  ///
+  /// - Parameters:
+  ///   - text: The text of the file.
+  ///   - path: The path of the file, for the errors.
+  /// - Returns: The tree of the file. `.null` is an empty file.
+  /// - Throws: ``ProfileFileError/malformed(path:message:)``.
+  private static func tree(ofText text: String, path: String) throws(ProfileFileError)
+    -> YAMLValue
+  {
     do {
-      tree = try YAMLValue.parse(text)
+      return try YAMLValue.parse(text)
     } catch {
       throw .malformed(path: path, message: String(describing: error))
     }
-    return try contents(of: tree, name: name, path: path)
   }
 
   /// Decodes the tree of a profile file as Router's `ProfileDefinition`,
@@ -264,12 +290,13 @@ enum ProfileFile {
     return try ConfigurationYAML.levelText(of: .dictionary(keys))
   }
 
-  /// The tree of a profile, from its `Codable` encoding.
+  /// The tree of a value, for example of a profile, from its `Codable`
+  /// encoding.
   ///
-  /// - Parameter profile: The profile.
+  /// - Parameter value: The value.
   /// - Returns: The tree.
   /// - Throws: The encoding error.
-  static func tree(of profile: ProfileDefinition) throws -> YAMLValue {
-    YAMLValue(graphQLMap: try JSONDecoder().decode(Map.self, from: JSONEncoder().encode(profile)))
+  static func tree(of value: some Encodable) throws -> YAMLValue {
+    YAMLValue(graphQLMap: try JSONDecoder().decode(Map.self, from: JSONEncoder().encode(value)))
   }
 }

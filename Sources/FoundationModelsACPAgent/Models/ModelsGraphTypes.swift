@@ -98,8 +98,9 @@ enum ModelsGraphChangeReason: String, Codable, CaseIterable, Sendable {
   case disk = "DISK"
 }
 
-/// The `ProfileLayer` enum of the schema: the layer of a profile file.
-enum ModelsGraphProfileLayer: String, Codable, CaseIterable, Sendable {
+/// The `ProfileLayerName` enum of the schema: the kind of the layer of a
+/// profile file.
+enum ModelsGraphProfileLayerName: String, Codable, CaseIterable, Sendable {
   /// The project layer of a working directory.
   case project = "PROJECT"
 
@@ -138,6 +139,25 @@ enum ModelsGraphProfileLayer: String, Codable, CaseIterable, Sendable {
       guard let cwd else { throw ModelsGraphError.missingWorkingDirectory }
       return .session(cwd)
     }
+  }
+}
+
+/// The `ProfileLayer` object: the layer of the file of a profile.
+struct ModelsGraphProfileLayer: Sendable {
+  /// The kind of the layer.
+  let name: ModelsGraphProfileLayerName
+
+  /// The absolute path of the folder that holds the `profiles` folder of the
+  /// layer, or `nil` for a layer with no folder. Each layer of today has one.
+  let root: String?
+
+  /// The layer of an entry.
+  ///
+  /// - Parameter entry: The entry of the profile file.
+  init(_ entry: ProfileEntry) {
+    name = ModelsGraphProfileLayerName(entry.layer)
+    let profilesFolder = URL(fileURLWithPath: entry.path).deletingLastPathComponent()
+    root = profilesFolder.deletingLastPathComponent().path
   }
 }
 
@@ -303,6 +323,9 @@ struct ModelsGraphProfile: Sendable {
   /// The layer of the file of the profile.
   let layer: ModelsGraphProfileLayer
 
+  /// The path of the file of the profile.
+  let path: String
+
   /// The description of the profile.
   let description: String
 
@@ -354,6 +377,9 @@ struct ModelsGraphProfile: Sendable {
   /// which the `profiles.<name>.effort` setting takes, or `nil` when no
   /// load on this machine probed that model.
   let reasoningEffort: ModelsGraphReasoningEffort?
+
+  /// The id of the profile: its name.
+  var id: ToolkitID { ToolkitID(name) }
 }
 
 /// The `ProfileNote` object: one profile file that this agent cannot load,
@@ -363,7 +389,7 @@ struct ModelsGraphProfileNote: Sendable, Equatable {
   let name: String
 
   /// The layer of the file.
-  let layer: ModelsGraphProfileLayer
+  let layer: ModelsGraphProfileLayerName
 
   /// The path of the file.
   let path: String
@@ -389,6 +415,16 @@ struct ModelsGraphProfilesArguments: Codable, Sendable {
   let cwd: String?
 }
 
+/// The arguments of `Query.profile`.
+struct ModelsGraphProfileArguments: Codable, Sendable {
+  /// The id of the profile: the name of its file.
+  let id: ToolkitID
+
+  /// The absolute path of the working directory whose project layer
+  /// applies, or `nil` for the user layer and the marketplace layer.
+  let cwd: String?
+}
+
 /// The arguments of `Mutation.saveProfile`.
 struct ModelsGraphSaveProfileArguments: Codable, Sendable {
   /// The name of the profile: the name of its file.
@@ -398,7 +434,7 @@ struct ModelsGraphSaveProfileArguments: Codable, Sendable {
   let profile: Map
 
   /// The layer of the file.
-  let layer: ModelsGraphProfileLayer
+  let layer: ModelsGraphProfileLayerName
 
   /// The working directory of the project layer, or `nil`.
   let cwd: String?
@@ -410,7 +446,7 @@ struct ModelsGraphDeleteProfileArguments: Codable, Sendable {
   let name: String
 
   /// The layer of the file.
-  let layer: ModelsGraphProfileLayer
+  let layer: ModelsGraphProfileLayerName
 
   /// The working directory of the project layer, or `nil`.
   let cwd: String?

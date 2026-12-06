@@ -14,7 +14,7 @@ import Testing
   /// The text of a `saveProfile` mutation of a user profile `custom`.
   private static let saveUserDocument = """
     mutation { saveProfile(name: "custom", profile: {standard: ["mlx-community/Qwen3-4B-4bit"]}, \
-    layer: USER) { name layer } }
+    layer: USER) { name layer { name } } }
     """
 
   /// The text of a `deleteProfile` mutation of the user profile `custom`.
@@ -57,11 +57,12 @@ import Testing
   /// - Parameter graph: The endpoint.
   /// - Returns: The layers.
   private static func rowLayers(_ graph: ModelsGraph) async throws -> [String: String] {
-    let reply = try await ModelsGraphTests.run(graph, "{ profiles { name layer } }")
+    let reply = try await ModelsGraphTests.run(graph, "{ profiles { name layer { name } } }")
     let rows = try #require(reply.data?["profiles"] as? [[String: Any]], "\(reply.text)")
     return Dictionary(
       uniqueKeysWithValues: rows.compactMap { row in
-        (row["name"] as? String).map { ($0, row["layer"] as? String ?? "") }
+        let layer = row["layer"] as? [String: Any]
+        return (row["name"] as? String).map { ($0, layer?["name"] as? String ?? "") }
       })
   }
 

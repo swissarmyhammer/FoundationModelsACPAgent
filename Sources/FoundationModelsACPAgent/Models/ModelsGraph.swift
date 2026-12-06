@@ -19,11 +19,15 @@ import Graphiti
 ///   is active, the model of each slot, the download size and the bytes on
 ///   disk of its different models (each counted one time), its disk state,
 ///   and its fit against the memory budget of the machine.
-/// - `Mutation.saveProfile(name:profile:layer:cwd:)` and
-///   `Mutation.deleteProfile(name:layer:cwd:)` change a profile file of the
-///   user layer or of a project layer through the profile store. A child
-///   agent run cannot call them (D193). A client with the trust `external`
-///   cannot call them: each one gives `EXTERNAL_CLIENT_READ_ONLY`.
+/// - `Query.profile(id:cwd:)` gives one such row, or `null`.
+/// - `Mutation.addProfile(input:)`, `Mutation.updateProfile(input:)` and
+///   `Mutation.removeProfile(input:)` change a profile file of the user layer
+///   or of a project layer through the profile store (D251). The older
+///   `Mutation.saveProfile(name:profile:layer:cwd:)`, which adds or replaces,
+///   and `Mutation.deleteProfile(name:layer:cwd:)` stay as their own fields,
+///   and write through the same code. A child agent run cannot call a
+///   mutation (D193). A client with the trust `external` cannot call one:
+///   each one gives `EXTERNAL_CLIENT_READ_ONLY`.
 /// - `Query.models` gives one row for each slot of the selected profile:
 ///   `STANDARD`, `FLASH`, `EMBEDDING` and `DECISION`. It is read-only.
 /// - Each model of a row, and each profile (its `standard` model), gives
@@ -61,19 +65,17 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
   /// open.
   public static let defaultDiskPollInterval: Duration = .seconds(30)
 
-  /// The other names that a call can write.
-  static let rules = GraphQLNameRules(
-    aliases: GraphQLAliasTable(
-      byType: [
-        "Query": ["models": ["slots"], "profiles": ["modelProfiles", "presets"]],
-        "Subscription": ["changes": ["modelChanges"]],
-      ]))
+  /// The other names that a call can write: the aliases of each noun of the
+  /// endpoint (``ModelsNouns``).
+  static let rules = GraphQLNameRules(nouns: ModelsNouns.all)
 
   /// The name of the endpoint.
   public let name = endpointName
 
-  /// The version of the schema.
-  public let version = "1"
+  /// The version of the schema. In version 2, `ModelProfile.layer` is the
+  /// object `ProfileLayer { name root }`: the old selection `{ layer }`
+  /// becomes `{ layer { name } }`. In version 1 it was an enum value.
+  public let version = "2"
 
   /// The scope of the endpoint: the server.
   public let scope = GraphQLEndpointScope.server
@@ -253,6 +255,14 @@ struct ModelsGraphResolver: Sendable {
     try await context.engine.profiles(cwd: Self.workingDirectory(arguments.cwd))
   }
 
+  /// `Query.profile`.
+  func profile(context: ModelsGraphContext, arguments: ModelsGraphProfileArguments) async throws
+    -> ModelsGraphProfile?
+  {
+    try await context.engine.profile(
+      named: arguments.id.text, cwd: Self.workingDirectory(arguments.cwd))
+  }
+
   /// `Query.profileNotes`.
   func profileNotes(context: ModelsGraphContext, arguments: ModelsGraphProfilesArguments) throws
     -> [ModelsGraphProfileNote]
@@ -285,7 +295,7 @@ struct ModelsGraphResolver: Sendable {
   /// - Parameter context: The context of the call.
   /// - Throws: `GraphQLToolkitError.externalClientReadOnly` for a viewer with
   ///   the trust `external`.
-  private static func refuseExternal(_ context: ModelsGraphContext) throws {
+  static func refuseExternal(_ context: ModelsGraphContext) throws {
     guard context.viewer?.trust != .external else {
       throw GraphQLToolkitError.externalClientReadOnly
     }
@@ -297,7 +307,7 @@ struct ModelsGraphResolver: Sendable {
   /// - Returns: The directory URL, or `nil` when the call gave none.
   /// - Throws: ``ModelsGraphError/relativeWorkingDirectory(path:)`` for a
   ///   path that is not absolute.
-  private static func workingDirectory(_ path: String?) throws -> URL? {
+  static func workingDirectory(_ path: String?) throws -> URL? {
     guard let path else { return nil }
     guard SessionSetup.isAbsolute(path) else {
       throw ModelsGraphError.relativeWorkingDirectory(path: path)
@@ -365,8 +375,8 @@ struct ModelsGraphAPI: API {
     + "and each session of the running agent keeps the models of that launch."
 
   /// The text that tells which default a key of a profile file takes when
-  /// the file leaves it out. The `saveProfile` argument and the `models`
-  /// tool both use this one text.
+  /// the file leaves it out. The `saveProfile` argument, the
+  /// `AddProfileInput` object and the `models` tool use this one text.
   static let profileDefaultsText =
     "The standard key is required, because the agent has no default standard model. Each other "
     + "key is optional; a key left out takes the default of Router's profile definition "
@@ -402,14 +412,15 @@ struct ModelsGraphAPI: API {
           Value(.disk).description("The files of a model on disk changed, for example a download ended.")
         }
         .description("Why the slots of a change changed.")
-        Enum(ModelsGraphProfileLayer.self, as: "ProfileLayer") {
+        Enum(ModelsGraphProfileLayerName.self, as: "ProfileLayerName") {
           Value(.project).description("The project layer of a working directory: <cwd>/.<name>/profiles/.")
           Value(.user).description("The user layer: the profiles folder of the user settings.")
           Value(.marketplace)
             .description(
               "The profiles folder of each skills marketplace: the default profiles. They are read-only.")
         }
-        .description("The layer of a profile file. The first layer that has a name wins, as a whole file.")
+        .description(
+          "The kind of a layer of profile files. The first layer that has a name wins, as a whole file.")
         Enum(ModelsGraphChangeApplies.self, as: "ModelChangeApplies") {
           Value(.nextLaunch).description(appliesText)
           Value(.now).description("Now: the change is a fact of the disk.")
@@ -418,9 +429,14 @@ struct ModelsGraphAPI: API {
         reasoningEffortType()
         slotModelType()
         profileModelType()
+        profileLayerType()
         profileType()
         profileNoteType()
         changeType()
+        addProfileInput()
+        updateProfileInput()
+        removeProfileInput()
+        removeProfilePayloadType()
       }
       .addQuery {
         Field("profiles", at: ModelsGraphResolver.profiles) {
@@ -432,6 +448,11 @@ struct ModelsGraphAPI: API {
             + "not a row: profileNotes gives a note for it. To select one, give its name to the settings "
             + "endpoint: updateSetting(keyPath: [\"profile\"], value: \"<name>\", level: USER). "
             + "No read downloads or loads a model.")
+        Field("profile", at: ModelsGraphResolver.profile) {
+          Argument("id", at: \.id).description("The id of the profile: the name of its file.")
+          Argument("cwd", at: \.cwd).description(cwdDescription)
+        }
+        .description("One row of the profiles query, or null when that query has no row of the id.")
         Field("profileNotes", at: ModelsGraphResolver.profileNotes) {
           Argument("cwd", at: \.cwd).description(cwdDescription)
         }
@@ -446,25 +467,31 @@ struct ModelsGraphAPI: API {
           .description("The cursor of the newest change. Read the models, then subscribe after this cursor.")
       }
       .addMutation {
+        addProfileField()
+        updateProfileField()
+        removeProfileField()
         Field("saveProfile", at: ModelsGraphResolver.saveProfile) {
           Argument("name", at: \.name).description("The name of the profile: the name of its file.")
           Argument("profile", at: \.profile)
             .description(
               "The keys of the profile file: description, standard, flash, embedding, decision, context, "
                 + "decisionContext, kvBits. " + profileDefaultsText
-                + " A slot is a list of models: a string owner/name[/path][@revision], or an object {repo, drafter}.")
+                + " " + slotValueText)
           Argument("layer", at: \.layer).description("USER or PROJECT. MARKETPLACE is read-only.")
           Argument("cwd", at: \.cwd).description(cwdDescription)
         }
         .description(
-          "Writes the file of a profile after a check that it decodes, and gives its row. " + appliesText)
+          "An older field: use addProfile for a new profile, or updateProfile for a change. Writes the whole "
+            + "file of a profile, new or in place of the old file, after a check that it decodes, and gives its "
+            + "row. " + appliesText)
         Field("deleteProfile", at: ModelsGraphResolver.deleteProfile) {
           Argument("name", at: \.name).description("The name of the profile.")
           Argument("layer", at: \.layer).description("USER or PROJECT. MARKETPLACE is read-only.")
           Argument("cwd", at: \.cwd).description(cwdDescription)
         }
         .description(
-          "Deletes the file of a profile from a layer; a lower layer with the name applies again. True "
+          "An older field: use removeProfile. "
+            + "Deletes the file of a profile from a layer; a lower layer with the name applies again. True "
             + "when the file went. " + appliesText)
       }
       .addSubscription {
@@ -573,11 +600,25 @@ struct ModelsGraphAPI: API {
     .description("A profile file that this agent cannot load, because it needs a higher agent version.")
   }
 
+  /// The `ProfileLayer` type.
+  private static func profileLayerType() -> SchemaType {
+    Type(ModelsGraphProfileLayer.self, as: "ProfileLayer") {
+      Field("name", at: \.name).description("The kind of the layer.")
+      Field("root", at: \.root)
+        .description(
+          "The absolute path of the folder that holds the profiles folder of the layer, or null for a "
+            + "layer with no folder.")
+    }
+    .description("The layer of the file of a profile.")
+  }
+
   /// The `ModelProfile` type.
   private static func profileType() -> SchemaType {
     Type(ModelsGraphProfile.self, as: "ModelProfile") {
+      Field("id", at: \.id).description("The id of the profile: the same text as the name.")
       Field("name", at: \.name).description("The name: the value of profile that selects the profile.")
       Field("layer", at: \.layer).description("The layer of the file of the profile.")
+      Field("path", at: \.path).description("The absolute path of the file of the profile.")
       Field("description", at: \.description).description("One sentence about the profile.")
       Field("selected", at: \.selected).description("True when profile at the USER level names the profile.")
       Field("active", at: \.active)

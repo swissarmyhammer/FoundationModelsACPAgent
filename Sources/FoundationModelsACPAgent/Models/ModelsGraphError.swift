@@ -29,6 +29,9 @@ public enum ModelsGraphError: StoreCodedError, Equatable {
   /// `NO_PROFILE_FILE`: the layer has no file of the profile.
   case noProfileFile(name: String)
 
+  /// `PROFILE_EXISTS`: an add of a profile that the layer has a file of.
+  case profileExists(name: String)
+
   /// `NO_LEVEL`: the settings folders give no folder for the layer. The
   /// detail is the reason of the store.
   case noLevel(detail: String)
@@ -45,6 +48,7 @@ public enum ModelsGraphError: StoreCodedError, Equatable {
     case .invalidProfile: "INVALID_PROFILE"
     case .invalidName: "INVALID_NAME"
     case .noProfileFile: "NO_PROFILE_FILE"
+    case .profileExists: "PROFILE_EXISTS"
     case .noLevel: "NO_LEVEL"
     case .childRun: ChildAgentRun.refusalCode
     }
@@ -66,6 +70,9 @@ public enum ModelsGraphError: StoreCodedError, Equatable {
       ProfileStoreError.invalidName(name).description + "."
     case .noProfileFile(let name):
       "The layer has no file of the profile \"\(name)\". Read the profiles to see the layer of each one."
+    case .profileExists(let name):
+      "The layer has a file of the profile \"\(name)\". Use updateProfile to change it, or add the profile with an "
+        + "other id."
     case .noLevel(let detail):
       "The layer has no folder: \(detail)."
     case .childRun:
@@ -85,6 +92,8 @@ public enum ModelsGraphError: StoreCodedError, Equatable {
       ModelsGraphError.invalidName(name)
     case ProfileStoreError.noProfileFile(let name, _):
       ModelsGraphError.noProfileFile(name: name)
+    case ProfileStoreError.profileExists(let name, _):
+      ModelsGraphError.profileExists(name: name)
     case let error as ProfileStoreError:
       ModelsGraphError.noLevel(detail: error.description)
     default:

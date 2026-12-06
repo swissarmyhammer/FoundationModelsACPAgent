@@ -61,6 +61,16 @@ public struct ProfileEntry: Sendable {
   }
 }
 
+/// A change of the file of a profile.
+enum ProfileFileChange: Sendable {
+  /// The full new text of the file. The file keeps the text as it is.
+  case text(String)
+
+  /// The keys to set. An update keeps each other key of the file, and writes
+  /// the file again with no comment.
+  case keys([String: YAMLValue])
+}
+
 /// A call of the profile store that it cannot do.
 public enum ProfileStoreError: Error, Equatable, Sendable, CustomStringConvertible {
   /// No layer has a profile with the name. `available` is each name that a
@@ -71,8 +81,12 @@ public enum ProfileStoreError: Error, Equatable, Sendable, CustomStringConvertib
   /// holds a `/`.
   case invalidName(String)
 
-  /// The layer has no file of the profile, thus there is nothing to delete.
+  /// The layer has no file of the profile, thus there is nothing to update
+  /// or to delete.
   case noProfileFile(name: String, layer: ProfileLayer)
+
+  /// The layer has a file of the profile, thus an add cannot make it.
+  case profileExists(name: String, layer: ProfileLayer)
 
   /// The settings folders give no folder for the level.
   case noLayer(SettingsLevel)
@@ -86,6 +100,8 @@ public enum ProfileStoreError: Error, Equatable, Sendable, CustomStringConvertib
       "\"\(name)\" is not a profile name: a name is a file name, with no \"/\" and no leading \".\""
     case .noProfileFile(let name, let layer):
       "the \(layer.rawValue) layer has no file of the profile \"\(name)\""
+    case .profileExists(let name, let layer):
+      "the \(layer.rawValue) layer has a file of the profile \"\(name)\""
     case .noLayer(let level):
       SettingsStoreError.noLayer(level).description
     }
@@ -255,6 +271,16 @@ public struct ProfileLayers: Sendable {
       "\(name).\(ProfileFile.fileExtension)", isDirectory: false)
   }
 
+  /// Tells if a level has a file of a profile.
+  ///
+  /// - Parameters:
+  ///   - name: The name of the profile.
+  ///   - level: The level.
+  /// - Returns: `true` when the file exists, also when it does not decode.
+  func hasFile(of name: String, level: SettingsLevel) -> Bool {
+    file(of: name, level: level).map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+  }
+
   /// Tells if this agent can load the file of an entry: the file has no
   /// `requires`, or its `requires` is not higher than ``agentVersion``.
   ///
@@ -313,14 +339,24 @@ public struct ProfileLayers: Sendable {
       .filter { $0.pathExtension == ProfileFile.fileExtension }
       .sorted { $0.lastPathComponent < $1.lastPathComponent }
       .map { file in
-        let name = file.deletingPathExtension().lastPathComponent
-        let contents = Result { () throws(ProfileFileError) in
-          try ProfileFile.contents(ofText: Self.text(of: file), name: name, path: file.path)
-        }
-        return ProfileEntry(
-          name: name, layer: layer, path: file.path, result: contents.map(\.definition),
-          requires: try? contents.get().requires)
+        Self.entry(of: file, name: file.deletingPathExtension().lastPathComponent, layer: layer)
       }
+  }
+
+  /// The entry of one profile file.
+  ///
+  /// - Parameters:
+  ///   - file: The file.
+  ///   - name: The name of the profile.
+  ///   - layer: The layer of the file.
+  /// - Returns: The entry, with the error of a file that does not decode.
+  static func entry(of file: URL, name: String, layer: ProfileLayer) -> ProfileEntry {
+    let contents = Result { () throws(ProfileFileError) in
+      try ProfileFile.contents(ofText: text(of: file), name: name, path: file.path)
+    }
+    return ProfileEntry(
+      name: name, layer: layer, path: file.path, result: contents.map(\.definition),
+      requires: try? contents.get().requires)
   }
 
   /// The text of a profile file.
@@ -328,7 +364,7 @@ public struct ProfileLayers: Sendable {
   /// - Parameter file: The file.
   /// - Returns: The text.
   /// - Throws: ``ProfileFileError/unreadable(path:reason:)``.
-  private static func text(of file: URL) throws(ProfileFileError) -> String {
+  static func text(of file: URL) throws(ProfileFileError) -> String {
     do {
       return try String(contentsOf: file, encoding: .utf8)
     } catch {
@@ -378,17 +414,105 @@ public actor ProfileStore {
   ///   - name: The name of the profile.
   ///   - level: The level of the file: the user layer, or the project
   ///     layer of a working directory.
+  /// - Returns: The entry of the saved file.
   /// - Throws: ``ProfileStoreError/invalidName(_:)``,
   ///   ``ProfileStoreError/noLayer(_:)``, ``ProfileFileError`` for a text
   ///   that does not decode, or the error of the write. After an error, no
   ///   file changes.
-  public func save(text: String, as name: String, level: SettingsLevel) throws {
+  @discardableResult
+  public func save(text: String, as name: String, level: SettingsLevel) throws -> ProfileEntry {
+    try write(.text(text), to: writableFile(of: name, level: level), as: name, level: level)
+  }
+
+  /// Saves a change to a level as the whole file: no key of an earlier file
+  /// stays.
+  ///
+  /// - Parameters:
+  ///   - change: The text or the keys of the file.
+  ///   - name: The name of the profile.
+  ///   - level: The level of the file.
+  /// - Returns: The entry of the saved file.
+  /// - Throws: What ``save(text:as:level:)`` throws.
+  func save(_ change: ProfileFileChange, as name: String, level: SettingsLevel) throws
+    -> ProfileEntry
+  {
+    try write(change, to: writableFile(of: name, level: level), as: name, level: level)
+  }
+
+  /// Adds the file of a new profile to a level.
+  ///
+  /// - Parameters:
+  ///   - change: The text or the keys of the file.
+  ///   - name: The name of the profile.
+  ///   - level: The level of the file.
+  /// - Returns: The entry of the new file.
+  /// - Throws: ``ProfileStoreError/profileExists(name:layer:)`` when the
+  ///   level has a file of the profile, or what ``save(text:as:level:)``
+  ///   throws.
+  func add(_ change: ProfileFileChange, as name: String, level: SettingsLevel) throws
+    -> ProfileEntry
+  {
     let file = try writableFile(of: name, level: level)
-    _ = try ProfileFile.definition(ofText: text, name: name, path: file.path)
+    guard !FileManager.default.fileExists(atPath: file.path) else {
+      throw ProfileStoreError.profileExists(name: name, layer: ProfileLayer(level))
+    }
+    return try write(change, to: file, as: name, level: level)
+  }
+
+  /// Changes the file of a profile that a level has. A change with no key
+  /// writes nothing.
+  ///
+  /// - Parameters:
+  ///   - name: The name of the profile.
+  ///   - change: The new text of the file, or the keys to set in it.
+  ///   - level: The level of the file.
+  /// - Returns: The entry of the changed file.
+  /// - Throws: ``ProfileStoreError/noProfileFile(name:layer:)`` when the
+  ///   level has no file of the profile, ``ProfileFileError`` when a change
+  ///   of keys cannot read the file, or what ``save(text:as:level:)`` throws.
+  func update(_ name: String, with change: ProfileFileChange, level: SettingsLevel) throws
+    -> ProfileEntry
+  {
+    let file = try existingFile(of: name, level: level)
+    guard case .keys(let keys) = change else {
+      return try write(change, to: file, as: name, level: level)
+    }
+    guard !keys.isEmpty else {
+      return ProfileLayers.entry(of: file, name: name, layer: ProfileLayer(level))
+    }
+    let current = try ProfileFile.keys(
+      ofText: ProfileLayers.text(of: file), name: name, path: file.path)
+    return try write(
+      .keys(current.merging(keys) { _, new in new }), to: file, as: name, level: level)
+  }
+
+  /// Writes the file of a profile after a decode checks its text, and sends
+  /// the change. Each save, add and update writes through this function.
+  ///
+  /// - Parameters:
+  ///   - change: The text of the file, or each key of the file.
+  ///   - file: The file.
+  ///   - name: The name of the profile.
+  ///   - level: The level of the file.
+  /// - Returns: The entry of the written file.
+  /// - Throws: ``ProfileFileError`` for a text that does not decode, or the
+  ///   error of the write. After an error, no file changes.
+  private func write(
+    _ change: ProfileFileChange, to file: URL, as name: String, level: SettingsLevel
+  ) throws -> ProfileEntry {
+    let text =
+      switch change {
+      case .text(let text): text
+      case .keys(let keys): try ConfigurationYAML.levelText(of: .dictionary(keys))
+      }
+    let contents = try ProfileFile.contents(ofText: text, name: name, path: file.path)
     try FileManager.default.createDirectory(
       at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
     try text.write(to: file, atomically: true, encoding: .utf8)
     send(ProfileChange(level: level, name: name))
+    return ProfileEntry(
+      name: name, layer: ProfileLayer(level), path: file.path,
+      result: .success(contents.definition), requires: contents.requires)
   }
 
   /// Saves a profile to a level, as the text of ``ProfileFile/text(of:)``.
@@ -414,12 +538,25 @@ public actor ProfileStore {
   ///   ``ProfileStoreError/noProfileFile(name:layer:)`` when the level has
   ///   no file of the profile, or the error of the remove.
   public func delete(_ name: String, level: SettingsLevel) throws {
+    try FileManager.default.removeItem(at: existingFile(of: name, level: level))
+    send(ProfileChange(level: level, name: name))
+  }
+
+  /// The file of a profile that a level has.
+  ///
+  /// - Parameters:
+  ///   - name: The name of the profile.
+  ///   - level: The level.
+  /// - Returns: The file, which exists.
+  /// - Throws: What ``writableFile(of:level:)`` throws, or
+  ///   ``ProfileStoreError/noProfileFile(name:layer:)`` when the level has no
+  ///   file of the profile.
+  private func existingFile(of name: String, level: SettingsLevel) throws -> URL {
     let file = try writableFile(of: name, level: level)
     guard FileManager.default.fileExists(atPath: file.path) else {
       throw ProfileStoreError.noProfileFile(name: name, layer: ProfileLayer(level))
     }
-    try FileManager.default.removeItem(at: file)
-    send(ProfileChange(level: level, name: name))
+    return file
   }
 
   /// The file of a profile at a level, after the check of the name.

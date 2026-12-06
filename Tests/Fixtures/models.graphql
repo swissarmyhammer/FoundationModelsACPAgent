@@ -1,0 +1,606 @@
+"""
+A point in time: RFC 3339 text in UTC with milliseconds, like 2026-10-06T14:49:10.690Z.
+"""
+scalar DateTime
+
+"""Any JSON value. The keys of each object are in sorted order."""
+scalar JSON
+
+"""A model slot of the profile."""
+enum ModelSlot {
+  """The model of the main work."""
+  STANDARD
+
+  """The fast model."""
+  FLASH
+
+  """The embedding model."""
+  EMBEDDING
+
+  """The model of the decisions of the router."""
+  DECISION
+}
+
+"""The disk state of a model and its drafter."""
+enum ModelDiskState {
+  """Each file of the model and of its drafter is on disk."""
+  COMPLETE
+
+  """Some bytes are on disk, but not all of them."""
+  PARTIAL
+
+  """No byte is on disk. The first use downloads the model."""
+  MISSING
+}
+
+"""The fit of a profile against the memory budget of the machine."""
+enum ProfileFit {
+  """The profile fits the memory budget of this machine."""
+  FITS
+
+  """The profile does not fit the memory budget of this machine."""
+  DOES_NOT_FIT
+
+  """The fit is not known: the endpoint has no fit estimate."""
+  UNKNOWN
+}
+
+"""Why the slots of a change changed."""
+enum ModelChangeReason {
+  """The value of profile in the settings changed."""
+  PROFILE
+
+  """The files of a model on disk changed, for example a download ended."""
+  DISK
+}
+
+"""
+The kind of a layer of profile files. The first layer that has a name wins, as a whole file.
+"""
+enum ProfileLayerName {
+  """The project layer of a working directory: <cwd>/.<name>/profiles/."""
+  PROJECT
+
+  """The user layer: the profiles folder of the user settings."""
+  USER
+
+  """
+  The profiles folder of each skills marketplace: the default profiles. They are read-only.
+  """
+  MARKETPLACE
+}
+
+"""When a change takes effect."""
+enum ModelChangeApplies {
+  """
+  A profile change applies at the next launch of the agent: the agent resolves its profile when it starts, and each session of the running agent keeps the models of that launch.
+  """
+  NEXT_LAUNCH
+
+  """Now: the change is a fact of the disk."""
+  NOW
+}
+
+"""
+The reasoning effort levels of one model, which the probe of its chat template found when it loaded.
+"""
+type ReasoningEffort {
+  """
+  The levels of the model in the order of the probe, with the names of the model. Empty when the model has no levels.
+  """
+  levels: [String!]!
+
+  """
+  The level that the model uses when no level is given, or null when the model has no levels.
+  """
+  defaultLevel: String
+
+  """True when the model can turn its reasoning off."""
+  hasOff: Boolean!
+
+  """
+  The values that the effort of a session and the setting profiles.<name>.effort take: each level of the model. Empty when the model has no levels.
+  """
+  sessionLevels: [String!]!
+}
+
+"""The model of one slot of the selected profile."""
+type SlotModel {
+  """The slot."""
+  slot: ModelSlot!
+
+  """
+  The repository of the first candidate, or the location of a local model.
+  """
+  repo: String!
+
+  """The path inside the repository, or null."""
+  path: String
+
+  """The pinned revision, or null."""
+  revision: String
+
+  """The GGUF file of the model, or null for a model that is not GGUF."""
+  file: String
+
+  """The MTP drafter, or null."""
+  drafter: String
+
+  """
+  The download size of the model and its drafter in bytes, or null when it is not known.
+  """
+  sizeBytes: Float
+
+  """The bytes of the model and its drafter on disk."""
+  presentBytes: Float!
+
+  """The disk state of the model and its drafter."""
+  state: ModelDiskState!
+
+  """Each candidate of the slot in the profile, in order."""
+  candidates: [JSON!]!
+
+  """The model that runs in the slot now, or null when no agent runs."""
+  active: String
+
+  """
+  True when the model of the slot differs from the launch of the running agent. A profile change applies at the next launch of the agent: the agent resolves its profile when it starts, and each session of the running agent keeps the models of that launch.
+  """
+  restartRequired: Boolean!
+
+  """The error of a storage read, or null. Then the size is null."""
+  storageError: String
+
+  """
+  The reasoning effort levels of the model, or null when no load on this machine probed the model. A model gives its levels after its first load.
+  """
+  reasoningEffort: ReasoningEffort
+}
+
+"""The model of one slot of a profile: the first candidate of the slot."""
+type ProfileModel {
+  """The slot."""
+  slot: ModelSlot!
+
+  """The repository, or the location of a local model."""
+  repo: String!
+
+  """The path inside the repository, or null."""
+  path: String
+
+  """The pinned revision, or null."""
+  revision: String
+
+  """The GGUF file of the model, or null for a model that is not GGUF."""
+  file: String
+
+  """The MTP drafter, or null."""
+  drafter: String
+
+  """
+  The download size of the model and its drafter in bytes, or null when it is not known.
+  """
+  sizeBytes: Float
+
+  """The bytes of the model and its drafter on disk."""
+  presentBytes: Float!
+
+  """The disk state of the model and its drafter."""
+  state: ModelDiskState!
+
+  """The error of a storage read, or null. Then the size is null."""
+  storageError: String
+
+  """
+  The reasoning effort levels of the model, or null when no load on this machine probed the model. A model gives its levels after its first load.
+  """
+  reasoningEffort: ReasoningEffort
+}
+
+"""The layer of the file of a profile."""
+type ProfileLayer {
+  """The kind of the layer."""
+  name: ProfileLayerName!
+
+  """
+  The absolute path of the folder that holds the profiles folder of the layer, or null for a layer with no folder.
+  """
+  root: String
+}
+
+"""
+One profile: the models of the four slots, which the user selects together.
+"""
+type ModelProfile {
+  """The id of the profile: the same text as the name."""
+  id: ID!
+
+  """The name: the value of profile that selects the profile."""
+  name: String!
+
+  """The layer of the file of the profile."""
+  layer: ProfileLayer!
+
+  """The absolute path of the file of the profile."""
+  path: String!
+
+  """One sentence about the profile."""
+  description: String!
+
+  """True when profile at the USER level names the profile."""
+  selected: Boolean!
+
+  """
+  True when the running agent launched with the profile. False when no agent runs.
+  """
+  active: Boolean!
+
+  """
+  True when the profile is selected and the running agent launched with a different one. A profile change applies at the next launch of the agent: the agent resolves its profile when it starts, and each session of the running agent keeps the models of that launch.
+  """
+  restartRequired: Boolean!
+
+  """The model of each slot."""
+  models: [ProfileModel!]!
+
+  """
+  The download size of the different models and drafters of the profile in bytes, each model counted one time, or null when a size is not known.
+  """
+  downloadBytes: Float
+
+  """The bytes of the different models and drafters of the profile on disk."""
+  presentBytes: Float!
+
+  """
+  COMPLETE when each model is complete, MISSING when no byte is on disk, else PARTIAL.
+  """
+  state: ModelDiskState!
+
+  """The fit of the profile against the memory budget of this machine."""
+  fit: ProfileFit!
+
+  """
+  The memory that the profile needs in bytes, or null when the profile does not fit.
+  """
+  requiredBytes: Float
+
+  """
+  The memory budget of this machine in bytes, or null when no estimate ran.
+  """
+  budgetBytes: Float
+
+  """
+  Why the profile does not fit: the budget is too small, or a model could not be sized. Null when it fits.
+  """
+  fitError: String
+
+  """
+  The context window of the fit in tokens, or null when the profile does not fit or no estimate ran.
+  """
+  contextTokens: Int
+
+  """
+  The memory of the Mac that a default profile of the marketplace is for, such as "32 GB". Null for a profile file of the user or the project.
+  """
+  targetMemory: String
+
+  """
+  The reasoning effort levels of the standard model of the profile: the values of the setting profiles.<name>.effort. Null when no load on this machine probed that model.
+  """
+  reasoningEffort: ReasoningEffort
+}
+
+"""
+A profile file that this agent cannot load, because it needs a higher agent version.
+"""
+type ProfileNote {
+  """The name of the profile."""
+  name: String!
+
+  """The layer of the file of the profile."""
+  layer: ProfileLayerName!
+
+  """The path of the file of the profile."""
+  path: String!
+
+  """The lowest agent version that can load the profile."""
+  requires: String!
+
+  """The version of this agent."""
+  agentVersion: String!
+
+  """The note for a person: the name, the two versions, and what to do."""
+  text: String!
+}
+
+"""One change of the models of the slots."""
+type ModelChange {
+  """The cursor that resumes the subscription after this change."""
+  cursor: String!
+
+  """The time of the change."""
+  at: DateTime!
+
+  """None: the four slots are always there. Read the profiles again."""
+  added: [ID!]!
+
+  """
+  The slots of the selected profile that changed, by their key: standard, flash, embedding or decision. A DISK change of a model of an other profile names no slot.
+  """
+  changed: [ID!]!
+
+  """None."""
+  removed: [ID!]!
+
+  """Why the slots changed."""
+  reason: ModelChangeReason!
+
+  """When the change takes effect."""
+  appliesAt: ModelChangeApplies!
+}
+
+"""
+A new profile: the keys of its file, or content. The standard key is required, because the agent has no default standard model. Each other key is optional; a key left out takes the default of Router's profile definition (flash: the standard list; kvBits: none, an unquantized KV cache).
+"""
+input AddProfileInput {
+  """The id of the profile: the name of its file."""
+  id: ID!
+
+  """
+  USER or PROJECT. Omit it for USER. PROJECT needs cwd. MARKETPLACE is read-only.
+  """
+  layer: ProfileLayerName
+
+  """
+  The absolute path of the working directory whose PROJECT layer applies, or null for none.
+  """
+  cwd: String
+
+  """The full YAML text of the file. Give it in place of the separate keys."""
+  content: String
+
+  """One sentence about the profile. Omit it for no key."""
+  description: String
+
+  """
+  The models of the main work. A slot is a list of models: a string owner/name[/path][@revision], or an object {repo, drafter}. Omit it for no key.
+  """
+  standard: [JSON!]
+
+  """The fast models. Omit it for no key."""
+  flash: [JSON!]
+
+  """The embedding models. Omit it for no key."""
+  embedding: [JSON!]
+
+  """The models of the decisions of the router. Omit it for no key."""
+  decision: [JSON!]
+
+  """The context window in tokens. Omit it for no key."""
+  context: Int
+
+  """
+  The context window of the decision model in tokens. Omit it for no key.
+  """
+  decisionContext: Int
+
+  """The bits of each element of the KV cache: 8 or 4. Omit it for no key."""
+  kvBits: Int
+
+  """"off" keeps the models of the profile on this Mac. Omit it for no key."""
+  cluster: String
+
+  """
+  The lowest agent version that can load the profile, such as "0.1.0". Omit it for no key.
+  """
+  requires: String
+}
+
+"""
+The changes of a profile: the keys to change, or content. A key that you omit stays. To remove a key, give content. A change of a key writes the file again with no comment.
+"""
+input UpdateProfileInput {
+  """The id of the profile: the name of its file."""
+  id: ID!
+
+  """
+  USER or PROJECT, which must have a file of the profile. Omit it for the first of PROJECT (with cwd) and USER that has one. MARKETPLACE is read-only.
+  """
+  layer: ProfileLayerName
+
+  """
+  The absolute path of the working directory whose PROJECT layer applies, or null for none.
+  """
+  cwd: String
+
+  """The full YAML text of the file. Give it in place of the separate keys."""
+  content: String
+
+  """One sentence about the profile. Omit it for no change."""
+  description: String
+
+  """
+  The models of the main work. A slot is a list of models: a string owner/name[/path][@revision], or an object {repo, drafter}. Omit it for no change.
+  """
+  standard: [JSON!]
+
+  """The fast models. Omit it for no change."""
+  flash: [JSON!]
+
+  """The embedding models. Omit it for no change."""
+  embedding: [JSON!]
+
+  """The models of the decisions of the router. Omit it for no change."""
+  decision: [JSON!]
+
+  """The context window in tokens. Omit it for no change."""
+  context: Int
+
+  """
+  The context window of the decision model in tokens. Omit it for no change.
+  """
+  decisionContext: Int
+
+  """
+  The bits of each element of the KV cache: 8 or 4. Omit it for no change.
+  """
+  kvBits: Int
+
+  """
+  "off" keeps the models of the profile on this Mac. Omit it for no change.
+  """
+  cluster: String
+
+  """
+  The lowest agent version that can load the profile, such as "0.1.0". Omit it for no change.
+  """
+  requires: String
+}
+
+"""The profile to remove, and its layer."""
+input RemoveProfileInput {
+  """The id of the profile to remove."""
+  id: ID!
+
+  """
+  USER or PROJECT, which must have a file of the profile. Omit it for the first of PROJECT (with cwd) and USER that has one. MARKETPLACE is read-only.
+  """
+  layer: ProfileLayerName
+
+  """
+  The absolute path of the working directory whose PROJECT layer applies, or null for none.
+  """
+  cwd: String
+}
+
+"""What removeProfile removed."""
+type RemoveProfilePayload {
+  """The id of the removed profile."""
+  id: ID!
+
+  """The layer that lost the file of the profile."""
+  layer: ProfileLayerName!
+
+  """
+  The profile of the id that applies after the remove, or null when no layer has one.
+  """
+  profile: ModelProfile
+}
+
+type Query {
+  """
+  One row for each profile file that reads: the PROJECT layer of cwd, the USER layer, then the MARKETPLACE layer; the first layer of a name wins. A file that needs a higher agent version is not a row: profileNotes gives a note for it. To select one, give its name to the settings endpoint: updateSetting(keyPath: ["profile"], value: "<name>", level: USER). No read downloads or loads a model.
+  """
+  profiles(
+    """
+    The absolute path of the working directory whose PROJECT layer applies, or null for none.
+    """
+    cwd: String
+  ): [ModelProfile!]!
+
+  """
+  One row of the profiles query, or null when that query has no row of the id.
+  """
+  profile(
+    """The id of the profile: the name of its file."""
+    id: ID!
+
+    """
+    The absolute path of the working directory whose PROJECT layer applies, or null for none.
+    """
+    cwd: String
+  ): ModelProfile
+
+  """
+  One note for each profile file that this agent cannot load: its requires key names an agent version that is higher than this agent. The profiles query does not list such a file.
+  """
+  profileNotes(
+    """
+    The absolute path of the working directory whose PROJECT layer applies, or null for none.
+    """
+    cwd: String
+  ): [ProfileNote!]!
+
+  """
+  One row for each slot of the profile that profile selects at the USER level: the first candidate of the slot, and its storage. Read-only. No read downloads or loads a model.
+  """
+  models: [SlotModel!]!
+
+  """
+  The cursor of the newest change. Read the models, then subscribe after this cursor.
+  """
+  cursor: String!
+}
+
+type Mutation {
+  """
+  Writes the file of a new profile after a check that it decodes, and gives the profile. PROFILE_EXISTS when the layer has a file of the id: use updateProfile. A profile change applies at the next launch of the agent: the agent resolves its profile when it starts, and each session of the running agent keeps the models of that launch.
+  """
+  addProfile(
+    """The new profile."""
+    input: AddProfileInput!
+  ): ModelProfile!
+
+  """
+  Changes the file of a profile of the layer after a check that it decodes, and gives the profile. To change a MARKETPLACE profile, add a profile of the same id to USER or PROJECT. A profile change applies at the next launch of the agent: the agent resolves its profile when it starts, and each session of the running agent keeps the models of that launch.
+  """
+  updateProfile(
+    """The profile and its changes."""
+    input: UpdateProfileInput!
+  ): ModelProfile!
+
+  """
+  Removes the file of a profile from a layer; a lower layer with the id applies again. A profile change applies at the next launch of the agent: the agent resolves its profile when it starts, and each session of the running agent keeps the models of that launch.
+  """
+  removeProfile(
+    """The profile to remove."""
+    input: RemoveProfileInput!
+  ): RemoveProfilePayload!
+
+  """
+  An older field: use addProfile for a new profile, or updateProfile for a change. Writes the whole file of a profile, new or in place of the old file, after a check that it decodes, and gives its row. A profile change applies at the next launch of the agent: the agent resolves its profile when it starts, and each session of the running agent keeps the models of that launch.
+  """
+  saveProfile(
+    """The name of the profile: the name of its file."""
+    name: String!
+
+    """
+    The keys of the profile file: description, standard, flash, embedding, decision, context, decisionContext, kvBits. The standard key is required, because the agent has no default standard model. Each other key is optional; a key left out takes the default of Router's profile definition (flash: the standard list; kvBits: none, an unquantized KV cache). A slot is a list of models: a string owner/name[/path][@revision], or an object {repo, drafter}.
+    """
+    profile: JSON!
+
+    """USER or PROJECT. MARKETPLACE is read-only."""
+    layer: ProfileLayerName!
+
+    """
+    The absolute path of the working directory whose PROJECT layer applies, or null for none.
+    """
+    cwd: String
+  ): ModelProfile!
+
+  """
+  An older field: use removeProfile. Deletes the file of a profile from a layer; a lower layer with the name applies again. True when the file went. A profile change applies at the next launch of the agent: the agent resolves its profile when it starts, and each session of the running agent keeps the models of that launch.
+  """
+  deleteProfile(
+    """The name of the profile."""
+    name: String!
+
+    """USER or PROJECT. MARKETPLACE is read-only."""
+    layer: ProfileLayerName!
+
+    """
+    The absolute path of the working directory whose PROJECT layer applies, or null for none.
+    """
+    cwd: String
+  ): Boolean!
+}
+
+type Subscription {
+  """
+  A change when profile changes at the USER level or a profile file changes (reason PROFILE, appliesAt NEXT_LAUNCH), or when the disk state of a model of a profile changes (reason DISK, appliesAt NOW). Read the profiles and the models again. RESYNC_REQUIRED ends it when a change after the cursor is lost: read the models and the cursor again.
+  """
+  changes(
+    """The cursor to resume after. None: the changes from now."""
+    after: String
+  ): ModelChange!
+}

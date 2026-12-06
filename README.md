@@ -207,10 +207,39 @@ profile with its layer, its fit, its context window (`contextTokens`, null
 when the profile does not fit) and the memory of the Mac that a default
 profile is for (`targetMemory`, null for a profile file of the user or the
 project), give a note for each file that needs a higher agent version
-(`profileNotes`), and save and delete a profile file
-(`saveProfile`, `deleteProfile`); the `settings` tool selects one with the
-key path `["profile"]`. A child agent run cannot save, delete or select a
-profile.
+(`profileNotes`), and change a profile file; the `settings` tool selects one
+with the key path `["profile"]`. A child agent run and an external client cannot
+change a profile.
+
+The catalog fields of a profile on the `models` endpoint:
+
+| Field | Other names | Effect |
+|---|---|---|
+| `profiles(cwd:)` | `listProfiles`, `allProfiles`, `modelProfiles`, `presets` | Each profile. |
+| `profile(id:cwd:)` | `getProfile`, `showProfile` | One profile, or null. |
+| `addProfile(input:)` | `createProfile` | Writes a new file. `PROFILE_EXISTS` when the layer has the id. |
+| `updateProfile(input:)` | `editProfile` | Changes the given keys of a file. Each other key stays. |
+| `removeProfile(input:)` | none | Removes a file. Gives `id`, `layer` and the `profile` that applies after it, or null. |
+| `changes(after:)` | `profileChanges`, `profilesChanges`, `modelChanges`; `since` for `after` | Each change. |
+
+The input of an add and of an update has `id`, `layer`, `cwd` for `PROJECT`, and
+the keys of the profile file, or `content` for the full text of the file. An add
+with no `layer` writes `USER`. An update or a remove with no `layer` changes the
+first of `PROJECT` (with `cwd`) and `USER` that has a file of the profile.
+
+`id` is also `name`, `profileName` or `profileId`; `layer` is also `source` or
+`target`; `content` is also `text`. The older fields `saveProfile` (adds or
+replaces) and `deleteProfile` stay with their own
+arguments.
+
+**Version 2 of the `models` schema breaks one selection.** `layer` of a profile
+is now the object `ProfileLayer { name root }`, and not an enum value. Change the
+old selection `{ layer }` to `{ layer { name } }`. `root` is the folder that
+holds the `profiles` folder of the layer, or null. The enum has the new name
+`ProfileLayerName` and the same values: `PROJECT`, `USER` and `MARKETPLACE`. The
+`layer` of each input, of `saveProfile`, of `deleteProfile`, of a profile note
+and of the payload of `removeProfile` is still an enum value. A document that
+declares a variable of the type `ProfileLayer` must use `ProfileLayerName`.
 
 The `decision` model is Router's `ProfileDefinition.defaultDecisionCandidates`:
 one GGUF file of a Hub repository, at a pinned revision, which loads with

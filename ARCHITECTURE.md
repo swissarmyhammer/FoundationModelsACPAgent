@@ -375,10 +375,15 @@ when Extras copies `profiles/` into the snapshot (brief
   router at the first fit, so making it reads no Keychain item.
 - **The reads.** `ProfileLayers` reads the disk at each call, and needs no cache. The loader, the
   `models` engine, the doctor and the CLI read through it.
-- **The writes.** `ProfileStore` saves and deletes the file of the user layer or of a project
-  layer, after a decode checks it, and sends a change on its `changes()` stream. The `models`
-  endpoint and `acp-agent profiles` write through it. A child agent run cannot save, delete or
-  select a profile (D193, `ChildAgentRun`).
+- **The writes.** `ProfileStore` adds, updates, saves and deletes the file of the user layer or of
+  a project layer, after a decode checks it, and sends a change on its `changes()` stream. The
+  `models` endpoint and `acp-agent profiles` write through it. A child agent run cannot change or
+  select a profile (D193, `ChildAgentRun`), and an external client cannot change one
+  (`EXTERNAL_CLIENT_READ_ONLY`).
+- **The names.** `ModelsNouns` holds the one alias table of the noun `profile` and of the noun
+  `model` (`NounAliasTable` of Extras, D251). The `models` endpoint reads its name rules from it,
+  and the `models` tool runs each document through the endpoint. `saveProfile`, `deleteProfile` and
+  `profileNotes` are their own fields, not aliases.
 
 The dependency direction is one way: the `models` endpoint and the CLI depend on the store, and the
 store depends on the settings folders. The store does not depend on an endpoint.
