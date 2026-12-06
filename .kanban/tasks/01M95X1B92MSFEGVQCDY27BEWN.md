@@ -1,8 +1,18 @@
 ---
+comments:
+- actor: claude-code
+  id: 01m96jsweb8dws58n6zzvrcj7f
+  text: |-
+    This card waits for the coordinator (message of swissarmyhammer-92, 2026-12-06).
+    - Extras `main` is f246351: it has no `Marketplace` targets, and the conformance check has `columns:` and `oneSided:`. Do not move the Extras pin yet.
+    - The coordinator sends the commit ids after the pushes of Marketplaces, Skills and Agents. Then do ^d7ty0p4, ^cmwz24j, ^jwb3qxw and ^y27bewn in one group.
+    - ^zq7zaf4 goes with the profile layer push of Marketplaces, on a later word of the coordinator.
+    - A sub agent started this card for some minutes and stopped. It changed no file.
+  timestamp: 2026-12-06T21:05:20.843500+00:00
 depends_on:
 - 01M95X1AHHJ45KKZ8PN3S0WQMM
 position_column: todo
-position_ordinal: '9180'
+position_ordinal: 8c80
 title: Conformance of the `models` tool and endpoint
 ---
 - [ ] Do this task after FoundationModelsExtras has the conformance checks.

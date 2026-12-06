@@ -90,11 +90,28 @@ comments:
     - other direct reads: two stay in `ModelsGraphProfileCatalogTests.swift`, in `aProfileQueryGivesTheProfileThatWins` and `theContentIsTheTextOfTheFileInEachLayer`. They read the file at the `path` that the endpoint gives, and that path is a part of the test. The second one also reads the project and the marketplace layers. `userText` makes its own path, thus it cannot replace them.
     - next: the full test suite, commit, then review again.
   timestamp: 2026-12-06T20:52:47.734030+00:00
+- actor: claude-code
+  id: 01m96j8h6gzd7mcqz0hsv66y00
+  text: |-
+    ### review — clean
+    - evidence: `review sha 7d5ea39b~1..7d5ea39b`: 0 findings, 0 confirmed, 0 refuted; 7 parts attempted, 0 failed, 0 skipped; 2 files reviewed.
+    - earlier findings: the three earlier findings are checked on the card. The `reuse/reuse` finding is corrected in the code: `Catalog.userText` takes the name of the profile, and `anAddAliasWritesANewFile` uses it.
+    - next: none. The card moves to `done`.
+  timestamp: 2026-12-06T20:55:52.272887+00:00
+- actor: claude-code
+  id: 01m96j8w0scytxhwcq7zr12k0t
+  text: |-
+    ### finish iteration 3 — clean
+    - implement: changed — the helper `Catalog.userText(_:)` and its use, 2 test files
+    - test: green — full swift test, 3264 tests in 350 suites, 0 failures
+    - commit: 7d5ea39b (local, not pushed)
+    - review: clean — 0 findings; task in done
+  timestamp: 2026-12-06T20:56:03.353096+00:00
 depends_on:
 - 01M95X191WXNVQ3WRA0007CMVA
 - 01M95X19SBHGF8NKFXEF9Z0JF1
-position_column: doing
-position_ordinal: '8180'
+position_column: done
+position_ordinal: ffffffee80
 title: The `models` tool becomes an operation tool
 ---
 Today the `models` tool is a `GraphQLTool`.

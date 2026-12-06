@@ -8,6 +8,29 @@ comments:
   id: 01m96bmw6b8b6a5fy7prqby5aa
   text: 'Coordinator, from the Marketplaces session (its task ^6v9djff): (1) Use `MarketplacesGraph(store:)` for a host with a storage and `MarketplacesGraph(defaultSources:)` for a host with none; the `registry` of the other `init` is not optional. (2) Each tool call must run in its `ToolContext`, as `ToolMounting` does; without it the package cannot see a child run and cannot give `CHILD_RUN`. (3) The refusal in `SettingsMarketplaceSourceStorage` can stay as a second protection; the package refuses first. (4) When the storage refuses a write as read-only, its message goes to the caller as it is: put no URL, no absolute path and no credential in that message.'
   timestamp: 2026-12-06T19:00:16.715648+00:00
+- actor: claude-code
+  id: 01m96m3mv2zmmgcsaeqrga8yh6
+  text: |-
+    Changed design (message of the coordinator, 2026-12-06; contract section "The scope of the marketplaces", TestudoApp 97641ac9). This replaces "the host makes ONE `LiveMarketplaceStore`" in the older comment.
+    - A project list stays: it replaces the server list for its folder, and an empty list turns the marketplaces off.
+    - The host keeps one `LiveMarketplaceStore` for each DIFFERENT list. Sessions with the same list share it. The snapshot cache on the disk is shared.
+    - The endpoint, the tool, the skills, the agents and the profiles of a session use the store of the list of its folder.
+    - A marketplace has the field `layer` (`USER` or `PROJECT`). A write with no `layer` changes the list in force. An add with `layer: PROJECT` and no project list starts the project list as a copy of the list in force plus the new item.
+    - The read part (a store for each list) can start. The write part waits for the storage port of Marketplaces; the coordinator sends the design.
+  timestamp: 2026-12-06T21:28:09.314582+00:00
+- actor: claude-code
+  id: 01m96m7zzx79bd4xycawhszkwv
+  text: |-
+    The port shape (message of the coordinator, 2026-12-06; task ^08zmrc0 of Marketplaces, not pushed yet). It replaces "one store for each different list" in the comment before this one.
+    - `MarketplaceSourceStorage` stays the storage of ONE list. Make two values: the present one for the user level, and one for the project level of a folder. The project storage reads and writes ONLY the project file, not the merged settings.
+    - New requirement with a default: `func storedSources() async throws -> [MarketplaceSource]?`. It gives nil when the layer has no list, and [] for an empty list. `resetSources()` of the project storage removes the key.
+    - Make ONE `LiveMarketplaceStore` for the user list, and one `FolderMarketplaceStore(user:project:projectRoot:)` for each folder. Do not key the stores by the content of the list.
+    - `FolderMarketplaceStore` is a `MarketplaceLayerProviding`: the skills, the agents and the profiles of the session read it, and `MarketplacesGraph(store:)` accepts it. Call its `load()` when a settings file changes.
+    - The package selects the list in force and does the copy for a project write. Write no such rule here.
+    - The scope of the `marketplaces` endpoint is `sessionFolder`, not `server`.
+    - Do NOT mount two different lists over one cache folder before Marketplaces has pushed its cache correction. The coordinator sends the commit id.
+    - The build, the tests and the push of this card wait for that commit.
+  timestamp: 2026-12-06T21:30:31.805828+00:00
 depends_on:
 - 01M95X1572FNVVGV350CMWZ24J
 position_column: todo
