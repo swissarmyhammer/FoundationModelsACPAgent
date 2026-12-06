@@ -367,18 +367,11 @@ private struct WatchFixture {
   /// - Throws: Whatever the agent start or the wire throws.
   static func make(label: String) async throws -> WatchFixture {
     let rootSettingsFolder = makeResolvedDirectory(label: "\(label)-root")
-    let workingDirectory = makeResolvedDirectory(label: "\(label)-repo")
-    let agent = try await makeStubAgent(
-      name: AgentClientHarness.dotfolderName,
-      cacheDirectory: makeResolvedDirectory(label: "\(label)-cache"),
-      userDirectory: rootSettingsFolder)
-    let harness = await AgentClientHarness.makeRecording(agent: agent)
-    _ = try await harness.connection.initialize(AgentClientHarness.makeInitializeRequest())
-    let session = try await harness.connection.newSession(
-      AgentClientHarness.makeNewSessionRequest(cwd: workingDirectory))
+    let session = try await DeviceSessionFixture.make(
+      label: label, userDirectory: rootSettingsFolder)
     return WatchFixture(
-      agent: agent, harness: harness, sessionId: session.sessionId,
-      rootSettingsFolder: rootSettingsFolder, workingDirectory: workingDirectory)
+      agent: session.agent, harness: session.harness, sessionId: session.sessionId,
+      rootSettingsFolder: rootSettingsFolder, workingDirectory: session.workingDirectory)
   }
 
   /// Opens one more session in the working directory of the fixture.

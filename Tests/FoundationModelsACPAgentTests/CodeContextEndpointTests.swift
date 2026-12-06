@@ -98,13 +98,16 @@ import Testing
 }
 
 /// One agent in one tool mode, with one `userDevice` connection and one
-/// session on it.
+/// session on it, and the calls of the `codeContext` endpoint of that session.
 private struct CodeContextFixture {
+  /// The agent, the connection and the session.
+  let session: DeviceSessionFixture
+
   /// The `userDevice` connection.
-  let harness: AgentClientHarness
+  var harness: AgentClientHarness { session.harness }
 
   /// The session that ``harness`` opened.
-  let sessionId: SessionId
+  var sessionId: SessionId { session.sessionId }
 
   /// Makes the agent, writes the project layer and the files of the working
   /// folder, binds one connection and opens one session.
@@ -120,24 +123,9 @@ private struct CodeContextFixture {
   static func make(
     label: String, mode: ToolMode, projectYAML: String?, files: [String: String] = [:]
   ) async throws -> CodeContextFixture {
-    let cwd = makeResolvedDirectory(label: "\(label)-cwd")
-    if let projectYAML {
-      try ConfigFileFixture.write(
-        projectYAML,
-        in: cwd.appendingPathComponent(".\(AgentClientHarness.dotfolderName)", isDirectory: true))
-    }
-    for (name, text) in files {
-      try TestFileFixture.write(text, named: name, in: cwd)
-    }
-    let agent = try await makeStubAgent(
-      name: AgentClientHarness.dotfolderName,
-      cacheDirectory: makeResolvedDirectory(label: "\(label)-cache"),
-      mode: mode, sandboxProbe: .fixed(mode == .sandboxed))
-    let harness = await AgentClientHarness.makeRecording(agent: agent)
-    _ = try await harness.connection.initialize(AgentClientHarness.makeInitializeRequest())
-    let response = try await harness.connection.newSession(
-      AgentClientHarness.makeNewSessionRequest(cwd: cwd))
-    return CodeContextFixture(harness: harness, sessionId: response.sessionId)
+    CodeContextFixture(
+      session: try await DeviceSessionFixture.make(
+        label: label, mode: mode, projectYAML: projectYAML, files: files))
   }
 
   /// The names of the endpoints that `_sah/graphql/endpoints` lists.
@@ -155,7 +143,7 @@ private struct CodeContextFixture {
   ///
   /// - Throws: When the session has no code context lease.
   func waitForFirstIndexPass() async throws {
-    let entry = try #require(await harness.agent.sessions[sessionId])
+    let entry = try #require(await session.agent.sessions[sessionId])
     let lease = try #require(entry.surface.codeContextLease)
     await lease.context.waitForFirstIndexPass()
   }

@@ -135,16 +135,9 @@ private struct RulesFixture {
     let root = makeResolvedDirectory(label: label)
     let synced = root.appendingPathComponent(syncedFolderName, isDirectory: true)
     try FileManager.default.createDirectory(at: synced, withIntermediateDirectories: true)
-    let agent = try await makeStubAgent(
-      name: AgentClientHarness.dotfolderName,
-      cacheDirectory: makeResolvedDirectory(label: "\(label)-cache"),
-      userDirectory: synced)
-    let harness = await AgentClientHarness.makeRecording(agent: agent)
-    _ = try await harness.connection.initialize(AgentClientHarness.makeInitializeRequest())
-    let response = try await harness.connection.newSession(
-      AgentClientHarness.makeNewSessionRequest(cwd: makeResolvedDirectory(label: "\(label)-cwd")))
+    let session = try await DeviceSessionFixture.make(label: label, userDirectory: synced)
     return RulesFixture(
-      harness: harness, sessionId: response.sessionId,
+      harness: session.harness, sessionId: session.sessionId,
       userRulesFolder: root.appendingPathComponent(
         SettingsFolders.rulesUserFolderName, isDirectory: true))
   }
