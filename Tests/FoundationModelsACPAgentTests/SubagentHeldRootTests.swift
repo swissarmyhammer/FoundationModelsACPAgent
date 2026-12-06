@@ -20,7 +20,7 @@ import Testing
   private static let heldText = "ROOT-UPDATE-THAT-THE-WIRE-HOLDS"
 
   /// One step of the child stream that the order rule is about.
-  private enum ChildStep: Equatable {
+  enum ChildStep: Equatable {
     /// An outgoing view with this text.
     case outgoing(String)
 
@@ -64,24 +64,48 @@ import Testing
     /// The steps of the child stream on the wire now, in wire order.
     var childSteps: [ChildStep] {
       get async {
-        await fixture.collector.updates.filter { $0.sessionId == child }
-          .compactMap { ChildStep($0.update) }
+        SubagentHeldRootTests.childSteps(of: child, in: await fixture.collector.updates)
       }
     }
 
     /// The steps that the child stream must have: each view, and then the last state.
     var expectedSteps: [ChildStep] {
       get async throws {
-        let incoming = try #require(
-          await fixture.collector.updates.filter { $0.sessionId == fixture.sessionId }
-            .compactMap(\.update.sessionMessagePayload)
-            .first { $0.firstText == SubagentMessageWireTests.message })
-        return [
-          .outgoing(SubagentMessageWireTests.message), .link(incoming.messageId),
-          .outgoing(SubagentMessageWireTests.finalText), .lastState,
-        ]
+        try SubagentHeldRootTests.expectedSteps(
+          on: fixture.sessionId, in: await fixture.collector.updates)
       }
     }
+  }
+
+  /// The steps of the child stream, in wire order.
+  ///
+  /// - Parameters:
+  ///   - child: The child.
+  ///   - updates: The updates on the wire.
+  /// - Returns: The steps.
+  static func childSteps(of child: SessionId, in updates: [UpdateSessionNotification])
+    -> [ChildStep]
+  {
+    updates.filter { $0.sessionId == child }.compactMap { ChildStep($0.update) }
+  }
+
+  /// The steps that the stream of a messenger child must have: each view, and then the last state.
+  ///
+  /// - Parameters:
+  ///   - root: The root session, which has the incoming view of the message.
+  ///   - updates: The updates on the wire.
+  /// - Returns: The steps.
+  /// - Throws: The failure of the requirement that the root session has the incoming view.
+  static func expectedSteps(on root: SessionId, in updates: [UpdateSessionNotification]) throws
+    -> [ChildStep]
+  {
+    let incoming = try #require(
+      updates.filter { $0.sessionId == root }.compactMap(\.update.sessionMessagePayload)
+        .first { $0.firstText == SubagentMessageWireTests.message })
+    return [
+      .outgoing(SubagentMessageWireTests.message), .link(incoming.messageId),
+      .outgoing(SubagentMessageWireTests.finalText), .lastState,
+    ]
   }
 
   /// Starts a root session and its child, holds the projector of the root session at the gate, and

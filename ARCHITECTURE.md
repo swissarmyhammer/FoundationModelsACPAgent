@@ -34,7 +34,8 @@ lives. All of it is in `Sources/FoundationModelsACPAgent/Agent/`.
   between a caller and a child. All sessions of one surface share it. The end of a child waits
   until the projector of its parent handled each message that the run posted
   (`SessionProjector.handleSentOutputs()`). So each view of the child comes before its final
-  `idle`. The projector of a parent never waits for the end of a child. It also reads the
+  `idle`. A close, a shutdown or a cancel does not wait behind a compaction of the parent: it ends
+  that wait. The projector of a parent never waits for the end of a child. It also reads the
   `messageDelivered` events of the session directory (`DirectoryMessageFeed`,
   `DirectoryMessageSource`), and gives the target of a directory message one incoming view with
   `SAH.SessionMessage` in `_meta` when the target takes the mail (ACPA-6).

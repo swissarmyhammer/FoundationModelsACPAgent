@@ -103,6 +103,7 @@ extension SubagentAnnouncerTests {
           return await answer(report)
         },
         session: { _ in nil },
+        handleMessages: { _ in },
         settle: { report in settlements?.update { $0.append(report) } },
         parentReport: { id in parents.first { $0.runID == id } })
     }

@@ -83,6 +83,9 @@ extension RoutedACPAgent {
       session: { [weak self] runID in
         self?.sessionDirectory.session(id: runID)
       },
+      handleMessages: { [weak self] report in
+        await self?.handleSentMessages(of: report, root: root)
+      },
       settle: { [weak self] report in
         await self?.settleSubagent(report, root: root, holds: holds)
       },
@@ -255,11 +258,12 @@ extension RoutedACPAgent {
     return .toolCallUpdate(update)
   }
 
-  /// Ends the child of a run that ended, in the order that the wire rules ask for. First the parent
-  /// handles each message that the run posted (``handleSentMessages(of:root:)``). Then the child
-  /// session sends its last updates and its final `idle` with the stop reason. The session
-  /// retires. Then the hold on the `agents` call ends. The final status of the call goes out on
-  /// the session of the parent. So the final status comes after each update of the child.
+  /// Ends the child of a run that ended, in the order that the wire rules ask for. The announcer
+  /// calls it after the parent handled each message that the run posted
+  /// (``handleSentMessages(of:root:)``). The child session sends its last updates and
+  /// its final `idle` with the stop reason. The session retires. Then the hold on the `agents` call
+  /// ends. The final status of the call goes out on the session of the parent. So the final status
+  /// comes after each update of the child.
   ///
   /// - Parameters:
   ///   - report: The final report of the run.
@@ -267,7 +271,6 @@ extension RoutedACPAgent {
   ///   - holds: The holds on the final status of the `agents` calls.
   func settleSubagent(_ report: SubagentReport, root: SessionId, holds: AgentCallHolds) async {
     let child = SessionId(rawValue: report.runID.description)
-    await handleSentMessages(of: report, root: root)
     if let entry = sessions[child] {
       sendFinalReply(of: report, through: entry)
       await endChild(entry, with: report)
@@ -291,13 +294,17 @@ extension RoutedACPAgent {
   /// of the child waits for the projector of the parent (``SessionProjector/handleSentOutputs()``).
   ///
   /// The projector of a parent never waits for the end of a child, so the two cannot wait for each
-  /// other. A run that no call started posts no message to a parent. A child that the client does
+  /// other. The wait can stand behind a compaction of the parent. So the announcer cancels the task
+  /// of this call at a close, a shutdown or a cancel, and the wait does not hold them
+  /// (``SubagentAnnouncer/hurryEnd(of:)``, ``SubagentAnnouncer/stop()``).
+  ///
+  /// A run that no call started posts no message to a parent. A child that the client does
   /// not know sends no update. Both get no wait.
   ///
   /// - Parameters:
   ///   - report: The final report of the run.
   ///   - root: The ACP id of the root session of the surface.
-  private func handleSentMessages(of report: SubagentReport, root: SessionId) async {
+  func handleSentMessages(of report: SubagentReport, root: SessionId) async {
     let child = SessionId(rawValue: report.runID.description)
     guard report.completionToken != nil, sessions[child]?.announcement.isOpen == true else {
       return

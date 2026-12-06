@@ -57,12 +57,14 @@ extension SubagentAnnouncerTests {
     ///   - holds: The holds that a settlement releases, as the real outlet does.
     ///   - session: What the directory finds for a run.
     ///   - link: What the outlet finds as the link of a run.
+    ///   - handleMessages: The wait for the messages of a run.
     ///   - willSettle: The work of a settlement before the outlet records it.
     /// - Returns: The outlet.
     private static func makeOutlet(
       sources: Sources, settlements: Settlements = Settlements([]), holds: AgentCallHolds? = nil,
       session: @escaping @Sendable (ULID) -> (any RoutedSession)? = { _ in nil },
       link: @escaping @Sendable (SubagentReport) async -> SubagentLink = { _ in .none },
+      handleMessages: @escaping @Sendable (SubagentReport) async -> Void = { _ in },
       willSettle: @escaping @Sendable (SubagentReport) async -> Void = { _ in }
     ) -> SubagentOutlet {
       SubagentOutlet(
@@ -75,6 +77,7 @@ extension SubagentAnnouncerTests {
           return .sent(SubagentAnnouncerTests.makeSnapshot(of: report))
         },
         session: session,
+        handleMessages: handleMessages,
         settle: { report in
           await willSettle(report)
           if let token = report.completionToken {
@@ -332,6 +335,65 @@ extension SubagentAnnouncerTests {
       #expect(started.value == [child.runID, parent.runID])
       #expect(settlements.value.map(\.runID) == [child.runID, parent.runID])
       await session.close()
+    }
+
+    /// What ends the wait for the messages of a run.
+    enum MessageWaitEnd: CaseIterable {
+      /// The stop of the announcer.
+      case stop
+
+      /// A cancel of the session, while the settlement waits.
+      case cancelOfTheSession
+
+      /// A cancel of the session, before the settlement starts.
+      case cancelBeforeTheEnd
+
+      /// The final report of a cancelled run.
+      case cancelledReport
+    }
+
+    @Test(
+      "a stop or a cancel ends the wait for the messages, and does not cancel the settlement",
+      arguments: MessageWaitEnd.allCases)
+    func theMessageWaitEndsAndTheSettlementRuns(end: MessageWaitEnd) async throws {
+      let announcer = SubagentAnnouncer()
+      let settlements = Settlements([])
+      let sources = Sources([])
+      let waits = WatchedValue<[ULID]>([])
+      let settledCancelled = WatchedValue<[Bool]>([])
+      // No one releases this hold, so only a cancel of the task ends the wait.
+      let hold = ScriptedHold()
+      let run = SubagentAnnouncerTests.makeReport()
+      announcer.bind(
+        Self.makeOutlet(
+          sources: sources, settlements: settlements,
+          handleMessages: { report in
+            waits.update { $0.append(report.runID) }
+            try? await hold.waitForRelease()
+          },
+          willSettle: { _ in settledCancelled.update { $0.append(Task.isCancelled) } }))
+      Self.observe(announcer, run, "work")
+      if end == .cancelBeforeTheEnd {
+        announcer.hurryEnd(of: run.runID)
+      }
+      let state =
+        end == .cancelledReport
+        ? StateUpdate.idle(PromptExecution.idleState(for: .cancelled))
+        : SubagentAnnouncerTests.endedState
+      let final = SubagentAnnouncerTests.makeReport(runID: run.runID, state: state)
+      announcer.observe(final, isFinal: true)
+      _ = try await waits.wait(for: "the wait for the messages") { !$0.isEmpty }
+      if end == .cancelOfTheSession {
+        announcer.hurryEnd(of: run.runID)
+      }
+      if end != .stop {
+        _ = try await settlements.wait(for: "the settlement") { !$0.isEmpty }
+      }
+      await announcer.stop()
+
+      #expect(waits.value == [run.runID])
+      #expect(settledCancelled.value == [false])
+      #expect(settlements.value == [final])
     }
 
     // MARK: The order of the hold and the end

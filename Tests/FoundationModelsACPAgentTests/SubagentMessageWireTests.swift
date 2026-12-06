@@ -100,11 +100,15 @@ import Testing
   /// - Parameters:
   ///   - hold: The hold that the child waits on before it sends its message, or `nil` for a child
   ///     that does not wait.
+  ///   - leadingSteps: The steps of the script that come before the steps of the child and the root.
+  ///   - inlineSettleGrace: How long the `agents` call waits for the child.
   ///   - wire: The transport pair of the connection.
   /// - Returns: The open fixture, and the prompt of the root session.
   /// - Throws: Whatever the fixture throws.
   static func openMessengerChild(
-    holdingOn hold: ScriptedHold? = nil, wire: HarnessWire = .makeInMemory()
+    holdingOn hold: ScriptedHold? = nil, leadingSteps: [ScriptedPassStep] = [],
+    inlineSettleGrace: TimeInterval = CatalogContext.defaultInlineSettleGrace,
+    wire: HarnessWire = .makeInMemory()
   ) async throws -> (fixture: ScriptedPromptFixture, prompt: Task<PromptResponse, any Error>) {
     let cwd = makeResolvedDirectory(label: "\(label)-repo")
     try AgentsToolTests.writeAgent(named: childAgent, in: cwd)
@@ -121,7 +125,8 @@ import Testing
       .endPass,
     ]
     let fixture = try await ScriptedPromptFixture.make(
-      script: script, label: label, workingDirectory: cwd, wire: wire)
+      script: leadingSteps + script, label: label, workingDirectory: cwd,
+      inlineSettleGrace: inlineSettleGrace, wire: wire)
     let root = fixture.sessionId
     let prompt = Task {
       try await fixture.harness.connection.prompt(

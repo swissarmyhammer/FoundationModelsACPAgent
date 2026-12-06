@@ -38,6 +38,12 @@ struct SubagentReport: Equatable, Sendable {
   /// of the run (``SubagentMessageProjector/finalReply(ofRun:text:)``).
   let finalReply: String?
 
+  /// Whether the run was cancelled.
+  var isCancelled: Bool {
+    guard case .idle(let idle) = state else { return false }
+    return idle.stopReason == .cancelled
+  }
+
   /// Makes a report from its parts.
   ///
   /// - Parameters:
@@ -183,6 +189,11 @@ struct SubagentOutlet: Sendable {
   /// The live Router session of a run, or `nil` when the directory has none. The announcer asks
   /// at the first event of the run, while the run still holds its session.
   let session: @Sendable (_ runID: ULID) -> (any RoutedSession)?
+
+  /// Waits until the parent of a run that ended handled each message that the run posted. The
+  /// announcer calls it before ``settle``. It cancels the task of the call when the end must not
+  /// wait for the parent (``SubagentAnnouncer/hurryEnd(of:)``).
+  let handleMessages: @Sendable (_ report: SubagentReport) async -> Void
 
   /// Ends the child of a run that ended. The announcer calls it once, after it handled the final
   /// report and finished the outputs of the run. The outlet sends the last updates of the child
@@ -393,6 +404,13 @@ final class SubagentAnnouncer: Sendable {
     /// The session that started the run, or `nil` for a run of the host.
     let caller: ULID?
 
+    /// The id of the run.
+    let runID: ULID
+
+    /// The task that waits until the parent handled the messages of the run. It is the only task of
+    /// a settlement that a cancel reaches.
+    let messages: Task<Void, Never>
+
     /// The task that settles the run.
     let task: Task<Void, Never>
   }
@@ -417,6 +435,10 @@ final class SubagentAnnouncer: Sendable {
 
     /// Where the announcements go, from the bind.
     var outlet: SubagentOutlet?
+
+    /// The ids of the runs whose end must not wait for the parent, because a client cancelled
+    /// them. An id can come before the settlement of its run.
+    var hurried = RecentIDSet<ULID>(limit: SubagentAnnouncer.finishedRunLimit)
 
     /// The settlements of the runs that ended, by their ticket.
     var settlements: [Int: Settlement] = [:]
@@ -729,6 +751,10 @@ final class SubagentAnnouncer: Sendable {
   /// it sent its last state. The nested child waits only for the projector of its parent, and the
   /// outputs of the parent ended, so that wait ends.
   ///
+  /// The wait for the messages of the run is a task of its own. A cancelled run, a hurried run
+  /// (``hurryEnd(of:)``) and a stop (``stop()``) cancel only that task, so the last updates of the
+  /// child still go out.
+  ///
   /// - Parameter report: The final report of the run.
   private func settle(_ report: SubagentReport) {
     state.withLock { locked in
@@ -738,14 +764,35 @@ final class SubagentAnnouncer: Sendable {
       let ticket = locked.nextSettlement
       locked.nextSettlement += 1
       let nested = locked.settlements.values.filter { $0.caller == report.runID }
-      let task = Task { [self] in
+      let messages = Task {
         for settlement in nested {
           await settlement.task.value
         }
+        await outlet.handleMessages(report)
+      }
+      if locked.isStopped || report.isCancelled || locked.hurried.contains(report.runID) {
+        messages.cancel()
+      }
+      let task = Task { [self] in
+        await messages.value
         await outlet.settle(report)
         state.withLock { _ = $0.settlements.removeValue(forKey: ticket) }
       }
-      locked.settlements[ticket] = Settlement(caller: report.caller, task: task)
+      locked.settlements[ticket] = Settlement(
+        caller: report.caller, runID: report.runID, messages: messages, task: task)
+    }
+  }
+
+  /// Lets the end of a run not wait for a parent that compacts. A client cancelled the session of
+  /// the run. The call is for a settlement in progress and for a settlement that comes later.
+  ///
+  /// - Parameter runID: The id of the run.
+  func hurryEnd(of runID: ULID) {
+    state.withLock { state in
+      state.hurried.insert(runID)
+      for settlement in state.settlements.values where settlement.runID == runID {
+        settlement.messages.cancel()
+      }
     }
   }
 
@@ -784,11 +831,18 @@ final class SubagentAnnouncer: Sendable {
   ///
   /// Each run that is live settles. Its outputs end. Its gate drops the kept sends. Its child
   /// retires. The hold on the final status of its call ends. So the held status goes out.
+  ///
+  /// The stop comes before the close of the parent, and only that close cancels a compaction of the
+  /// parent. So no settlement waits behind a compaction: the stop cancels each wait for the messages
+  /// of a run.
   func stop() async {
     let (consumer, linkTasks, live) = state.withLock {
       state -> (Task<Void, Never>?, [Task<Void, Never>], [(runID: ULID, run: RunState)]) in
       let wasStopped = state.isStopped
       state.isStopped = true
+      for settlement in state.settlements.values {
+        settlement.messages.cancel()
+      }
       let live = wasStopped ? [] : state.runs.map { (runID: $0.key, run: $0.value) }
       return (state.consumer, state.runs.values.compactMap(\.linkTask), live)
     }

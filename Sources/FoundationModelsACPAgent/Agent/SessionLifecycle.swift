@@ -449,12 +449,14 @@ extension RoutedACPAgent {
   /// Records, for each session of `sessionIds` that works, and for the sessions nested in them,
   /// that a cancel stops that work: the close of a parent, or a `session/cancel` of the session
   /// or of a parent. The stop reason of the next `idle` of such a session is cancelled. A
-  /// session that is idle gets no new `idle`.
+  /// session that is idle gets no new `idle`. The end of a nested session does not wait for a
+  /// parent that compacts (``SubagentAnnouncer/hurryEnd(of:)``).
   ///
   /// - Parameter sessionIds: The sessions whose work the cancel stops.
   func noteCancelledWork(of sessionIds: [SessionId]) async {
     for sessionId in sessionIds {
       guard let nested = sessions[sessionId] else { continue }
+      nested.surface.agents?.announcer.hurryEnd(of: nested.session.id)
       await nested.stateLedger.workCancelled()
       await noteCancelledWork(of: nested.children)
     }

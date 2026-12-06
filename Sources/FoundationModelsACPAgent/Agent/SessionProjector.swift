@@ -107,6 +107,10 @@ actor SessionProjector {
     /// (``SessionProjector/handleSentOutputs()``).
     case signalAwaited(SignalID, from: ULID, handled: CheckedContinuation<Void, Never>)
 
+    /// The sender that waits for this signal does not wait behind a compaction any more: its task
+    /// was cancelled.
+    case signalWaitHurried(SignalID)
+
     /// One update of a slash command, which sends no Router event, and
     /// the wait of the sender for its send.
     case update(SessionUpdate, sent: CheckedContinuation<Void, Never>?)
@@ -317,6 +321,14 @@ actor SessionProjector {
   /// stops, because a closed session sends no `signalDone`. A source with no Router session gets no
   /// wait.
   ///
+  /// Router runs the signals of a session one at a time, and a compaction is a signal too. So the
+  /// mark waits behind a compaction that runs, and only the close of the session cancels a
+  /// compaction. A caller that must not wait for that cancels the task of this call. The wait then
+  /// ends at once while the session compacts, after the items that are in the inbox. With no
+  /// compaction, the mark is on its way, and the wait still ends with it. Router sends
+  /// `compactionStarted` before the work of a compaction, so a compaction never hides.
+  /// A message that the projector did not get before the end of a cancelled wait can have no view.
+  ///
   /// The signal and its item in the inbox have no suspension between them, and each step reads the
   /// table of the readers again. So ``replace(with:)`` cannot put a new session of the same id
   /// between the two, and no wait is for a signal of a session that is gone.
@@ -326,7 +338,11 @@ actor SessionProjector {
         continue
       }
       let signal = session.cancel(MailID())
-      await Self.yieldAndWait(to: inbox) { .signalAwaited(signal, from: sourceId, handled: $0) }
+      await withTaskCancellationHandler {
+        await Self.yieldAndWait(to: inbox) { .signalAwaited(signal, from: sourceId, handled: $0) }
+      } onCancel: {
+        inbox.yield(.signalWaitHurried(signal))
+      }
     }
   }
 
@@ -565,6 +581,13 @@ private struct ProjectionState {
   /// The senders that wait for the `signalDone` of a signal, and the source of the signal.
   var signalWaits: [SignalID: (sourceId: ULID, handled: CheckedContinuation<Void, Never>)] = [:]
 
+  /// The signals whose wait ends when the source compacts
+  /// (``SessionProjector/Input/signalWaitHurried(_:)``). An id can come before its wait.
+  var hurriedSignals: Set<SignalID> = []
+
+  /// The ids of the sources that compact now.
+  var compactingSources: Set<ULID> = []
+
   /// The number of ids that ``recentSignalsDone`` keeps.
   static let recentSignalsDoneLimit = 64
 
@@ -579,6 +602,7 @@ private struct ProjectionState {
       await project(output, from: source)
     case .sourceEnded(let sourceId):
       liveSources.remove(sourceId)
+      compactingSources.remove(sourceId)
       endSignalWaits { $0 == sourceId }
       // A closed Router session sends no terminal for the mail of a
       // prompt that is still open on it. The end of the reader of a
@@ -612,9 +636,16 @@ private struct ProjectionState {
       }
     case .signalAwaited(let signal, let sourceId, let handled):
       if recentSignalsDone.contains(signal) || !liveSources.contains(sourceId) {
+        hurriedSignals.remove(signal)
         handled.resume()
       } else {
         signalWaits[signal] = (sourceId, handled)
+        endHurriedWaits()
+      }
+    case .signalWaitHurried(let signal):
+      if !recentSignalsDone.contains(signal) {
+        hurriedSignals.insert(signal)
+        endHurriedWaits()
       }
     case .update(let update, let sent):
       await send(update)
@@ -681,6 +712,11 @@ private struct ProjectionState {
     case .mailDelivered:
       // The session took a mail, so Router does not hold its run mail now.
       await liftMailDeliveryPause()
+    case .compactionStarted:
+      compactingSources.insert(source.id)
+      endHurriedWaits()
+    case .compaction, .compactionFailed:
+      compactingSources.remove(source.id)
     default:
       break
     }
@@ -774,9 +810,25 @@ private struct ProjectionState {
   /// - Parameter isEnded: Whether the source with this id sends no more output.
   mutating func endSignalWaits(where isEnded: (ULID) -> Bool) {
     for (signal, wait) in signalWaits where isEnded(wait.sourceId) {
-      signalWaits.removeValue(forKey: signal)
-      wait.handled.resume()
+      endSignalWait(signal)
     }
+  }
+
+  /// Ends each hurried wait whose source compacts now: its signal waits behind the compaction.
+  private mutating func endHurriedWaits() {
+    for signal in hurriedSignals {
+      if let wait = signalWaits[signal], compactingSources.contains(wait.sourceId) {
+        endSignalWait(signal)
+      }
+    }
+  }
+
+  /// Ends the wait for a signal, if a sender waits for it.
+  ///
+  /// - Parameter signal: The id of the signal.
+  private mutating func endSignalWait(_ signal: SignalID) {
+    hurriedSignals.remove(signal)
+    signalWaits.removeValue(forKey: signal)?.handled.resume()
   }
 
   /// Ends each prompt that a `session/cancel` reached when the `signalDone`
@@ -787,10 +839,7 @@ private struct ProjectionState {
   ///
   /// - Parameter signal: The id of the signal that ended.
   private mutating func signalDone(_ signal: SignalID) async {
-    if let wait = signalWaits.removeValue(forKey: signal) {
-      wait.handled.resume()
-      return
-    }
+    endSignalWait(signal)
     if pendingCancels.remove(signal) != nil {
       await endCancelledPrompts()
       return

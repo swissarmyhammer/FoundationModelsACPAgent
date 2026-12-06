@@ -139,4 +139,52 @@ import Testing
 
     #expect(fixture.sink.updates.isEmpty)
   }
+
+  /// The start of a compaction of the session.
+  private static let compactionStarted = SessionOutput(
+    origin: .system,
+    event: .compactionStarted(CompactionStart(id: "compaction", reason: .requested)))
+
+  @Test("a cancelled wait ends when the session compacts", arguments: [false, true])
+  func aCancelledWaitEndsDuringACompaction(isCancelledFirst: Bool) async throws {
+    let fixture = try await Self.makeFixture()
+    let wait = try await fixture.startWait()
+
+    if isCancelledFirst {
+      wait.updateCount.cancel()
+      fixture.input.yield(Self.compactionStarted)
+    } else {
+      fixture.input.yield(Self.compactionStarted)
+      wait.updateCount.cancel()
+    }
+
+    #expect(await wait.updateCount.value == 1)
+    await fixture.close()
+  }
+
+  @Test("a cancelled wait with no compaction still ends after the sent outputs")
+  func aCancelledWaitWithNoCompactionKeepsTheOrder() async throws {
+    let fixture = try await Self.makeFixture()
+    let wait = try await fixture.startWait()
+
+    wait.updateCount.cancel()
+    fixture.input.yield(SessionOutput(origin: .system, event: .textDelta("sent before")))
+    fixture.input.yield(wait.signalDone)
+
+    #expect(await wait.updateCount.value == 1)
+    await fixture.close()
+  }
+
+  @Test("a wait that is not cancelled goes on through a compaction")
+  func aWaitGoesOnThroughACompaction() async throws {
+    let fixture = try await Self.makeFixture()
+    let wait = try await fixture.startWait()
+
+    fixture.input.yield(Self.compactionStarted)
+    fixture.input.yield(SessionOutput(origin: .system, event: .textDelta("sent before")))
+    fixture.input.yield(wait.signalDone)
+
+    #expect(await wait.updateCount.value == 2)
+    await fixture.close()
+  }
 }
