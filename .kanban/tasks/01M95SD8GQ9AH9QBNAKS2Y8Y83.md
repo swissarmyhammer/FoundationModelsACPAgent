@@ -25,6 +25,13 @@ comments:
     - dependency needs: written on the card under "## Dependency needs" (Multitool StdioServerProcess.swift:531/:538/:620, BackoffPolicy.swift:134/:146; swift-subprocess Subprocess+Darwin.swift:245). The most serious one: above OPEN_MAX a stdio MCP child starts on the stdin and stdout of the agent (probe-verified); the bound here prevents it in `acp-agent`, but an app that embeds the library and does not bound its own limit still has the defect.
     - next: /review. ARCHITECTURE.md needs no change (it does not list the CLI bootstrap steps).
   timestamp: 2026-12-06T16:03:26.941031+00:00
+- actor: claude-code
+  id: 01m963g3q2w78hzk2m4y8wcttt
+  text: |-
+    ### test — red
+    - evidence: commits e2ce750d and 00d478b4 (format fix), local. The two full runs are the same runs as on ^4332fjs: run 1 passed (3183 tests), run 2 had 6 failures at a load of 81 to 276. DescriptorLimitBootstrapTests passed in both runs.
+    - next: one full run after the coordinator releases the build hold, then review and push. Not pushed.
+  timestamp: 2026-12-06T16:37:51.970352+00:00
 position_column: doing
 position_ordinal: '8780'
 title: A shell or MCP spawn fails with EBADF when the agent holds more than 10240 file descriptors

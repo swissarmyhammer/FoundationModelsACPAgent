@@ -1,6 +1,55 @@
 ---
-position_column: todo
-position_ordinal: 8d80
+comments:
+- actor: claude-code
+  id: 01m961kxhg8k69h3mbd9yk0nc1
+  text: |-
+    Research (implement step, base origin/main 8ad0a787):
+    - Extras origin/main has the table type: `NounAliasTable` (Sources/FoundationModelsExtras/Aliases/NounAliasTable.swift, commit 6eec128) with `makeCatalog(singular:plural:)`, and `GraphQLNameRules(nouns:)` reads it. The first subtask condition is true.
+    - The `models` tool is a `GraphQLTool` over the `models` endpoint (`ToolCatalog.makeModelsTool`). Thus the tool reads the same `ModelsGraph.rules` as the endpoint. It becomes an operation tool only in ^3s0wqmm.
+    - Today `ModelsGraph.rules` has `Query.models: [slots]`, `Query.profiles: [modelProfiles, presets]`, `Subscription.changes: [modelChanges]`.
+    - Today the schema has `saveProfile(name:profile:layer:cwd:)`, `deleteProfile(name:layer:cwd:)`, `profileNotes(cwd:)` (type `ProfileNote`). There is no `profile(id:)`, no `addProfile`, no `updateProfile`, no `removeProfile`, no `diagnostics`. ^007cmva adds them, and ^007cmva depends on this task.
+    - `ModelsEngine.saveProfile` -> `ProfileStore.save(text:as:level:)` writes the file also when it exists. It is an upsert: it is not only an add and not only an update.
+    - No sibling package (Skills, Marketplaces) uses `NounAliasTable` yet. There is no precedent.
+  timestamp: 2026-12-06T16:04:59.568638+00:00
+- actor: claude-code
+  id: 01m961m9bwkjym5461q25fd1fb
+  text: |-
+    Blocker. The contract and the task do not cover these cases. I did not choose names, and I wrote no code.
+    1. `saveProfile`: D251 (g) says that it stays as an alias, but not of which field. It is an upsert today. As an alias of `addProfile` it fails for an existing profile. As an alias of `updateProfile` it fails for a new profile. An alias cannot have two targets (AMBIGUOUS_NAME).
+    2. `profileNotes`: the task keeps it as an alias, but the contract does not name it or its target. The probable target `diagnostics` has a different type (`Diagnostic` has `message`, `ProfileNote` has `text`), so an old selection breaks (D86).
+    3. Order: the test subtask needs `getProfile` and `showProfile` to resolve, but `profile(id:)` comes only in ^007cmva, which depends on this task. The same is true for `deleteProfile` -> `removeProfile` and `name` -> `id`: before ^007cmva these aliases have no canonical field to resolve to.
+    4. The argument shape: `saveProfile(name:profile:layer:cwd:)` and `deleteProfile(name:layer:cwd:)` are not `addProfile(input:)` and `removeProfile(input:)`. A root field alias alone does not keep an old call working.
+    The question for the TestudoApp coordinator is in the step record below. The other cases wait for the answer of that question.
+  timestamp: 2026-12-06T16:05:11.676115+00:00
+- actor: claude-code
+  id: 01m961mc3p0d3qpqjj35ww1xjg
+  text: |-
+    ### implement — stuck
+    - evidence: no files changed. Extras `NounAliasTable` is on main (6eec128). The contract does not give the target of the old name `saveProfile` (an upsert today), and the other gaps are in the blocker comment above.
+    - question for the TestudoApp coordinator: `saveProfile` is an upsert today. Is it an alias of `addProfile`, an alias of `updateProfile`, or a separate mutation that stays?
+    - next: the coordinator answers. Then the next open case of the blocker comment.
+  timestamp: 2026-12-06T16:05:14.486587+00:00
+- actor: claude-code
+  id: 01m961nsaa55dhkppdrsxn682k
+  text: |-
+    ### implement — stuck (after the coordinator update)
+    - evidence: I read the current contract file TestudoApp/features/catalog-contract.md (250a598b, no local changes). It does not name `saveProfile`, `deleteProfile` or `profileNotes`, and it does not say which mutation an upsert becomes. Its changes against the task copy (the `Diagnostic` and `DiagnosticSeverity` names, a null `path`, "a field name of an input is never an alias of another field there") do not answer the question. No files changed. The worktree was removed because it had no change.
+    - note for the next run: the main tree Package.resolved pins FoundationModelsExtras at 615882f. That revision does not have `NounAliasTable` (6eec128). The next run must resolve Extras to 5292621 or newer in its own worktree.
+    - question for the TestudoApp coordinator: `saveProfile` is an upsert today. Is it an alias of `addProfile`, an alias of `updateProfile`, or a separate mutation that stays?
+    - next: the coordinator answers. Then the other open cases of the blocker comment (`profileNotes`, the order against ^007cmva, the argument shape).
+  timestamp: 2026-12-06T16:06:00.778655+00:00
+- actor: claude-code
+  id: 01m961t5e0vxn3ad9dqpxfxpdx
+  text: |-
+    Coordinator answers (swissarmyhammer-92, 2026-12-06; contract file commit 12515145, rule 3: an alias has one target with the same arguments and the same result type; an old field that does not agree stays as its own field). These answers win over the text of ^1ca1qaz, ^007cmva and ^f9z0jf1:
+    1. `saveProfile` stays a separate mutation (adds or replaces) with its arguments of today. Not an alias. Its description tells the caller to use `addProfile` or `updateProfile`. It writes through the same code as the two new mutations.
+    2. `profileNotes` stays its own field (`ProfileNote`, field `text`). `diagnostics` is the new field with the shared `Diagnostic` type. Both give the same findings. Not an alias.
+    3. The old argument shapes stay: `saveProfile(name:profile:layer:cwd:)` and `deleteProfile(name:layer:cwd:)` are their own fields. `removeProfile(input:)` is new; `deleteProfile` is not its alias. In the tool, `delete profile` is the verb alias of `remove profile`.
+    4. ^1ca1qaz and ^007cmva are one change; mark both tasks.
+    The conformance check of Extras sends each mutation as an external client, so `saveProfile` and `deleteProfile` must refuse it too.
+  timestamp: 2026-12-06T16:08:24.256381+00:00
+position_column: doing
+position_ordinal: '8880'
 title: The alias tables of the nouns `profile` and `model`
 ---
 - [ ] Do this task after FoundationModelsExtras has the alias table type and the standard table.

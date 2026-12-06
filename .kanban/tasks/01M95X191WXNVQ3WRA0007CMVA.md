@@ -1,9 +1,45 @@
 ---
+comments:
+- actor: claude-code
+  id: 01m961t6vn0hfpa68cze2b0g9n
+  text: The coordinator answers for this task are in the newest comment of ^1ca1qaz (2026-12-06). ^1ca1qaz and this task are one change. `saveProfile`, `deleteProfile` and `profileNotes` stay as their own fields with their old arguments and types; they are not aliases.
+  timestamp: 2026-12-06T16:08:25.717164+00:00
+- actor: claude-code
+  id: 01m962dsvscw2az727wv6k5wsa
+  text: 'Research (contract at TestudoApp 7f8b6b93): `diagnostics`, the `diagnostics` field of a profile, and the new codes (`NOT_FOUND`, `PROFILE_READ_ONLY`) are tasks of ^f9z0jf1, so they stay there. This change adds only `PROFILE_EXISTS`. Until ^f9z0jf1, an update or a remove with no file gives `NO_PROFILE_FILE`, as `deleteProfile` does today. The precedent of Skills and Agents: `add` and `update` give the item type, and the payload of `remove` is `Remove<Noun>Payload { id layer <noun> }`. The fit cache has the name of the profile as its key, so an update can give the fit of the old models; the key must include the content of the profile.'
+  timestamp: 2026-12-06T16:19:07.769659+00:00
+- actor: claude-code
+  id: 01m96301xktdp09cjq4vnssv9h
+  text: 'Open question for the TestudoApp coordinator: the contract gives the item `layer { name root }`. `ModelProfile.layer` is the enum `ProfileLayer` today, and an object type breaks each old selection `{ layer }`. Does `layer` of a profile stay the enum, or does it get the object type? This change keeps the enum. It adds the contract fields `id` and `path`. It does not add `body` (a profile file is YAML and has no Markdown body) or `marketplaceId`.'
+  timestamp: 2026-12-06T16:29:05.843396+00:00
+- actor: claude-code
+  id: 01m963my9j890z25644e286maf
+  text: |-
+    Coordinator answer (swissarmyhammer-92, 2026-12-06) to the question about `layer`:
+    - `layer` of a profile becomes the object `ProfileLayer { name root }`. `name` has the enum type `ProfileLayerName`. `root` is nullable.
+    - The `layer` of the inputs stays the enum (`ProfileLayerName`), with the same values.
+    - The `models` endpoint increases its `version` in the same change.
+    - The docs of the change tell the break: an old selection `{ layer }` becomes `{ layer { name } }`.
+    - Extras will give the helper `addLayer` (its task ^5bg5pvd, not on main yet). Until then, write the type here with these names.
+    - Do not change TestudoApp. Its task ^zf5qqnc has the change of its Models pane.
+    The build hold is still active.
+  timestamp: 2026-12-06T16:40:30.258119+00:00
+- actor: claude-code
+  id: 01m963rnqta7dvvcqd3cr9vydn
+  text: |-
+    The written code now has the `layer` answer: `ProfileLayer { name root }`, the enum `ProfileLayerName`, the schema version "2", and the README text about the break. `root` is the folder that holds the `profiles` folder of the layer. Also, as the contract says, an update or a remove with no `layer` now changes the writable layer of the highest precedence that has the file. Nothing is compiled, tested or committed, because the build hold is active.
+
+    Open question for the TestudoApp coordinator: the contract gives the payload of `remove<Noun>` a `layer`, but not its type. Is the `layer` of `RemoveProfilePayload` the enum `ProfileLayerName`, or the object `ProfileLayer`? This change uses the enum, as `RemoveAgentPayload` of Agents does.
+  timestamp: 2026-12-06T16:42:32.570069+00:00
+- actor: claude-code
+  id: 01m963seftsjax2z5e6hegyb2q
+  text: 'Coordinator answer (swissarmyhammer-92, 2026-12-06): the `layer` of `RemoveProfilePayload` is the enum `ProfileLayerName`, as the written code has it. The rule is now in the contract: the `layer` of an item is the object `<Noun>Layer`; the `layer` of an input and of a remove payload is the enum `<Noun>LayerName`. No question is open on this task. The build hold is still active.'
+  timestamp: 2026-12-06T16:42:57.914392+00:00
 depends_on:
 - 01M95X17H2T93NQQR8T0DDKFW9
 - 01M95X18AB2XXFY00QF1CA1QAZ
-position_column: todo
-position_ordinal: '8e80'
+position_column: doing
+position_ordinal: 8a80
 title: '`profile(id:)`, `addProfile`, `updateProfile` and `removeProfile` in the `models` endpoint'
 ---
 - [ ] Query `profile(id:cwd:)` gives one profile, or null.

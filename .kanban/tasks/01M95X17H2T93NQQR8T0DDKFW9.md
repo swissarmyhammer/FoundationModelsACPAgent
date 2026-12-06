@@ -18,8 +18,24 @@ comments:
     - Extras has no shared helper for the refusal (Extras main 615882f), so the code follows the pattern of Rules (`refuseExternal`) and Agents.
     - next: review
   timestamp: 2026-12-06T15:51:35.951295+00:00
-position_column: doing
-position_ordinal: '8780'
+- actor: claude-code
+  id: 01m9613frse1aspqwmwe25t7qn
+  text: |-
+    ### review — clean
+    - evidence: review sha 8ad0a787~1..8ad0a787: 0 findings (7 attempted, 0 confirmed, 0 refuted, 0 failed). 4 source files reviewed; 2 .kanban files excluded by .reviewignore.
+    - next: none. The task is in done.
+  timestamp: 2026-12-06T15:56:01.177265+00:00
+- actor: claude-code
+  id: 01m9614b8xj15xsmpt7bqc7mga
+  text: |-
+    ### finish iteration 1 — clean
+    - implement: changed — ModelsGraphContext holds the viewer; saveProfile/deleteProfile refuse an external viewer (EXTERNAL_CLIENT_READ_ONLY)
+    - test: green — full swift test --skip-build, 3172 tests
+    - commit: 8ad0a787 (pushed)
+    - review: clean — 0 findings; task in done
+  timestamp: 2026-12-06T15:56:29.341265+00:00
+position_column: done
+position_ordinal: ffffffe480
 title: The profile mutations refuse an external client
 ---
 This task does not wait for another package. It closes a gap in the access control.
