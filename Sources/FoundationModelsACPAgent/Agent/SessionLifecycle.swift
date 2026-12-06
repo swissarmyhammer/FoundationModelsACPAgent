@@ -191,6 +191,12 @@ extension RoutedACPAgent {
   /// session back.
   public func closeOpenSessions() async {
     await closeSessions { _ in true }
+    await stopStores()
+  }
+
+  /// Stops the two stores of the agent: the ``marketplaceStore``, and the watch of the
+  /// ``settingsStore``, which the marketplace store reads.
+  private func stopStores() async {
     await marketplaceStore.stop()
     await settingsStore.stopWatching()
   }
@@ -226,8 +232,7 @@ extension RoutedACPAgent {
   public func shutdown() async {
     sessionDirectory.suspendLiveSessions()
     await closeSessions(where: { _ in true }, isShutdown: true)
-    await marketplaceStore.stop()
-    await settingsStore.stopWatching()
+    await stopStores()
     await transcriptSearchUpdates.waitUntilApplied()
     await transcriptSearchUpdates.stopFollowingExternalSessions()
     await transcriptSearchIndex.waitForSaves()

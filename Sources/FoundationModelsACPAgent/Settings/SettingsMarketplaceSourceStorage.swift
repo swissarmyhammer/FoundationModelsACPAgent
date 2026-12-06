@@ -124,11 +124,8 @@ extension MarketplaceSource {
     if case .skills(let names) = select {
       fields["select"] = .dictionary(["skills": .array(names.map(YAMLValue.string))])
     }
-    if !autoUpdate {
-      fields["autoUpdate"] = .bool(false)
-    }
-    if !enabled {
-      fields["enabled"] = .bool(false)
+    for (key, isOn) in [("autoUpdate", autoUpdate), ("enabled", enabled)] where !isOn {
+      fields[key] = .bool(false)
     }
     return .dictionary(fields)
   }
