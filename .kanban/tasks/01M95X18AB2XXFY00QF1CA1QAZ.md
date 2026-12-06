@@ -75,8 +75,17 @@ comments:
     - review: findings — Sources/FoundationModelsACPAgent/Models/ModelsGraphProfileMutations.swift:30 (`code-hygiene/dead-code-swift`: generic_type_param `Mutation` is unused)
     - next: correct the finding after the work of ^f9z0jf1 in the main tree ends, because the two can change the same files. `AddProfileInput` and `UpdateProfileInput` must stay two GraphQL types.
   timestamp: 2026-12-06T18:30:01.853105+00:00
-position_column: review
-position_ordinal: '80'
+- actor: claude-code
+  id: 01m96aergr2mrkgabjh18yd7ca
+  text: |-
+    ### implement — changed
+    - evidence: 1 file, Sources/FoundationModelsACPAgent/Models/ModelsGraphProfileMutations.swift. The generic parameter `Mutation` and the two mark types are removed. `ModelsGraphProfileInputFields` has the shared fields one time. `ModelsGraphAddProfileInput` and `ModelsGraphUpdateProfileInput` each hold it and decode it from the same decoder. The protocol `ModelsGraphProfileInput` lets the one schema function read the fields of the two types. `ModelsGraphInputArguments` is now only `Decodable`, because no code encodes it.
+    - evidence: Tests/Fixtures/models.graphql did not change. `swift build --build-tests` is complete with no warning from Sources or Tests. 326 tests in 32 suites pass (filter `ModelsGraph|Profile|GraphQLTunnel|ToolCatalog`). `swift format lint -s` is clean on the file.
+    - evidence: a `periphery` scan with the flags of the rule gives no finding in the Swift files of 49de9301, 5c3e9f3a and 7cfbe8f0, and no unused generic parameter in the package.
+    - next: full test, commit, review.
+  timestamp: 2026-12-06T18:39:27.768535+00:00
+position_column: doing
+position_ordinal: 8c80
 title: The alias tables of the nouns `profile` and `model`
 ---
 - [x] Do this task after FoundationModelsExtras has the alias table type and the standard table.
@@ -220,4 +229,4 @@ One package at a time, in the dependency order:
 > - `README.md` — no validator matches this file
 > - `Tests/Fixtures/models.graphql` — no validator matches this file
 
-- [ ] `Sources/FoundationModelsACPAgent/Models/ModelsGraphProfileMutations.swift:30` `code-hygiene/dead-code-swift` — generic_type_param `Mutation` is unused.
+- [x] `Sources/FoundationModelsACPAgent/Models/ModelsGraphProfileMutations.swift:30` `code-hygiene/dead-code-swift` — generic_type_param `Mutation` is unused.

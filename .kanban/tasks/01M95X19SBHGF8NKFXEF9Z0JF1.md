@@ -28,6 +28,16 @@ comments:
     - open question for the TestudoApp coordinator: a profile file with an unknown key, or with a `name` that is not the file name, does not load. This change gives `DECODE_FAILURE` (`ERROR`) for the two, because the answer names only three codes. The base set also has `UNKNOWN_KEY` and `MISMATCHED_NAME`; in Agents the item loads with these. Does `DECODE_FAILURE` stay? The answer is a change in `ProfileDiagnosticCode.init(_:)` only.
     - next: commit, full test, review.
   timestamp: 2026-12-06T18:35:40.573770+00:00
+- actor: claude-code
+  id: 01m96a92706cxwv8w74wp08b7n
+  text: |-
+    Coordinator answer (swissarmyhammer-92, 2026-12-06), which replaces the `DECODE_FAILURE` of these two cases in commit 7cfbe8f0:
+    - [ ] A profile file with an unknown key gives `UNKNOWN_KEY` with the severity `ERROR`. The message names the key.
+    - [ ] A profile file whose `name` is not the file name gives `MISMATCHED_NAME` with the severity `ERROR`. The message names the two names.
+    - [ ] `DECODE_FAILURE` is for a file that does not decode for another cause.
+    - [ ] Tests, README, ARCHITECTURE and the schema fixture (if a description names the codes).
+    The rule for each noun: the same finding has the same code, and `ERROR` means that the item does not load.
+  timestamp: 2026-12-06T18:36:21.088126+00:00
 depends_on:
 - 01M95X191WXNVQ3WRA0007CMVA
 position_column: doing

@@ -11,23 +11,15 @@ import Graphiti
 // MARK: - Inputs and payload
 
 /// The one `input` argument of a mutation (rule 7 of EXTRAS-9).
-struct ModelsGraphInputArguments<Input: Codable & Sendable>: Codable, Sendable {
+struct ModelsGraphInputArguments<Input: Decodable & Sendable>: Decodable, Sendable {
   /// The `input` object of the mutation.
   let input: Input
 }
 
-/// The mark of the `AddProfileInput` input object.
-enum ModelsGraphAddProfile {}
-
-/// The mark of the `UpdateProfileInput` input object.
-enum ModelsGraphUpdateProfile {}
-
-/// The `input` object of `addProfile` and of `updateProfile`: the key of the
-/// profile, and the keys of its file or the full text of the file.
-///
-/// The two mutations have the same fields. `Mutation` is the mark that makes
-/// one Swift type, thus one GraphQL type, for each of them.
-struct ModelsGraphProfileInput<Mutation>: Codable, Sendable {
+/// The fields of the `input` object of `addProfile` and of `updateProfile`:
+/// the key of the profile, and the keys of its file or the full text of the
+/// file.
+struct ModelsGraphProfileInputFields: Codable, Sendable {
   /// The id of the profile: the name of its file.
   let id: ToolkitID
 
@@ -93,6 +85,34 @@ struct ModelsGraphProfileInput<Mutation>: Codable, Sendable {
   }
 }
 
+/// An input object that has the fields of ``ModelsGraphProfileInputFields``.
+///
+/// Graphiti needs one Swift type for each GraphQL input type. Each such type
+/// decodes `fields` from its own decoder, so the fields are written one time
+/// and the GraphQL object stays flat.
+protocol ModelsGraphProfileInput: Decodable, Sendable {
+  /// The fields of the input object.
+  var fields: ModelsGraphProfileInputFields { get }
+}
+
+/// The `AddProfileInput` input object of `addProfile`.
+struct ModelsGraphAddProfileInput: ModelsGraphProfileInput {
+  let fields: ModelsGraphProfileInputFields
+
+  init(from decoder: any Decoder) throws {
+    fields = try ModelsGraphProfileInputFields(from: decoder)
+  }
+}
+
+/// The `UpdateProfileInput` input object of `updateProfile`.
+struct ModelsGraphUpdateProfileInput: ModelsGraphProfileInput {
+  let fields: ModelsGraphProfileInputFields
+
+  init(from decoder: any Decoder) throws {
+    fields = try ModelsGraphProfileInputFields(from: decoder)
+  }
+}
+
 /// The `RemoveProfileInput` input object of `removeProfile`.
 struct ModelsGraphRemoveProfileInput: Codable, Sendable {
   /// The id of the profile.
@@ -125,10 +145,10 @@ extension ModelsGraphResolver {
   /// `Mutation.addProfile`.
   func addProfile(
     context: ModelsGraphContext,
-    arguments: ModelsGraphInputArguments<ModelsGraphProfileInput<ModelsGraphAddProfile>>
+    arguments: ModelsGraphInputArguments<ModelsGraphAddProfileInput>
   ) async throws -> ModelsGraphProfile {
     try Self.refuseExternal(context)
-    let input = arguments.input
+    let input = arguments.input.fields
     return try await context.engine.addProfile(
       name: input.id.text, change: input.fileChange(), layer: input.layer ?? .user,
       cwd: Self.workingDirectory(input.cwd))
@@ -137,10 +157,10 @@ extension ModelsGraphResolver {
   /// `Mutation.updateProfile`.
   func updateProfile(
     context: ModelsGraphContext,
-    arguments: ModelsGraphInputArguments<ModelsGraphProfileInput<ModelsGraphUpdateProfile>>
+    arguments: ModelsGraphInputArguments<ModelsGraphUpdateProfileInput>
   ) async throws -> ModelsGraphProfile {
     try Self.refuseExternal(context)
-    let input = arguments.input
+    let input = arguments.input.fields
     let cwd = try Self.workingDirectory(input.cwd)
     return try await context.engine.updateProfile(
       name: input.id.text, change: input.fileChange(),
@@ -190,37 +210,39 @@ extension ModelsGraphAPI {
   /// The input object of `addProfile` or of `updateProfile`.
   ///
   /// - Parameters:
-  ///   - mutation: The mark of the mutation.
+  ///   - type: The Swift type of the input object.
   ///   - name: The GraphQL name of the input object.
   ///   - layerText: The description of the layer.
   ///   - omitted: What a key that the call leaves out does, as a sentence.
   ///   - text: The description of the input object.
   /// - Returns: The input object.
-  static func profileInput<Mutation>(
-    of mutation: Mutation.Type, as name: String, layerText: String, omitted: String, text: String
+  static func profileInput<Object: ModelsGraphProfileInput>(
+    _ type: Object.Type, as name: String, layerText: String, omitted: String, text: String
   ) -> SchemaType {
-    Input(ModelsGraphProfileInput<Mutation>.self, as: name) {
-      InputField("id", at: \.id).description("The id of the profile: the name of its file.")
-      InputField("layer", at: \.layer).description(layerText)
-      InputField("cwd", at: \.cwd).description(cwdDescription)
-      InputField("content", at: \.content)
+    Input(type, as: name) {
+      InputField("id", at: \.fields.id).description("The id of the profile: the name of its file.")
+      InputField("layer", at: \.fields.layer).description(layerText)
+      InputField("cwd", at: \.fields.cwd).description(cwdDescription)
+      InputField("content", at: \.fields.content)
         .description("The full YAML text of the file. Give it in place of the separate keys.")
-      InputField("description", at: \.description).description(
+      InputField("description", at: \.fields.description).description(
         "One sentence about the profile. " + omitted)
-      InputField("standard", at: \.standard)
+      InputField("standard", at: \.fields.standard)
         .description("The models of the main work. " + slotValueText + " " + omitted)
-      InputField("flash", at: \.flash).description("The fast models. " + omitted)
-      InputField("embedding", at: \.embedding).description("The embedding models. " + omitted)
-      InputField("decision", at: \.decision)
+      InputField("flash", at: \.fields.flash).description("The fast models. " + omitted)
+      InputField("embedding", at: \.fields.embedding)
+        .description("The embedding models. " + omitted)
+      InputField("decision", at: \.fields.decision)
         .description("The models of the decisions of the router. " + omitted)
-      InputField("context", at: \.context).description("The context window in tokens. " + omitted)
-      InputField("decisionContext", at: \.decisionContext)
+      InputField("context", at: \.fields.context)
+        .description("The context window in tokens. " + omitted)
+      InputField("decisionContext", at: \.fields.decisionContext)
         .description("The context window of the decision model in tokens. " + omitted)
-      InputField("kvBits", at: \.kvBits)
+      InputField("kvBits", at: \.fields.kvBits)
         .description("The bits of each element of the KV cache: 8 or 4. " + omitted)
-      InputField("cluster", at: \.cluster)
+      InputField("cluster", at: \.fields.cluster)
         .description("\"off\" keeps the models of the profile on this Mac. " + omitted)
-      InputField("requires", at: \.requires)
+      InputField("requires", at: \.fields.requires)
         .description(
           "The lowest agent version that can load the profile, such as \"0.1.0\". " + omitted)
     }
@@ -230,7 +252,7 @@ extension ModelsGraphAPI {
   /// The `AddProfileInput` input object.
   static func addProfileInput() -> SchemaType {
     profileInput(
-      of: ModelsGraphAddProfile.self, as: "AddProfileInput", layerText: addLayerText,
+      ModelsGraphAddProfileInput.self, as: "AddProfileInput", layerText: addLayerText,
       omitted: "Omit it for no key.",
       text: "A new profile: the keys of its file, or content. " + profileDefaultsText)
   }
@@ -238,7 +260,7 @@ extension ModelsGraphAPI {
   /// The `UpdateProfileInput` input object.
   static func updateProfileInput() -> SchemaType {
     profileInput(
-      of: ModelsGraphUpdateProfile.self, as: "UpdateProfileInput", layerText: heldLayerText,
+      ModelsGraphUpdateProfileInput.self, as: "UpdateProfileInput", layerText: heldLayerText,
       omitted: "Omit it for no change.",
       text:
         "The changes of a profile: the keys to change, or content. A key that you omit stays. To remove a key, "
