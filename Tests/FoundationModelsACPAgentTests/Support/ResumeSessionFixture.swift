@@ -341,7 +341,7 @@ struct ResumeSessionFixture {
     guard let id = ULID(ulidString: sessionId.rawValue) else {
       return []
     }
-    return try TranscriptEvent.read(under: root).filter { $0.sessionId == id }
+    return try TranscriptEvent.recorded(by: id, under: root)
   }
 
   /// Waits until the Router session of `sessionId` is idle, and then

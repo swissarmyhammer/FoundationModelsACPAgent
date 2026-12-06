@@ -2,6 +2,7 @@ import Foundation
 import FoundationModelsACP
 import FoundationModelsExtras
 import FoundationModelsRouter
+import Logging
 import Synchronization
 
 // The retained history of a session (ACP schema-v2.0.0-alpha.7).
@@ -835,12 +836,32 @@ extension RoutedACPAgent {
     guard let rootId = ULID(ulidString: sessionId.rawValue) else {
       return []
     }
+    return recordedEvents(
+      of: rootId, in: directory, sessionId: sessionId,
+      unreadMessage:
+        "The Router journal of a session did not read. The resume rebuilds no history."
+    )
+  }
+
+  /// The recorded events of one session in its transcript directory, in journal order
+  /// (``TranscriptEvent/recorded(by:under:)``).
+  /// A journal that does not read is logged with `unreadMessage`, and the read gives no event.
+  ///
+  /// - Parameters:
+  ///   - rootId: The recorded id of the session.
+  ///   - directory: The transcript directory of the session.
+  ///   - sessionId: The session, for the log.
+  ///   - unreadMessage: The log message for a journal that does not read. It tells what the
+  ///     resume does without the events.
+  /// - Returns: The events.
+  private func recordedEvents(
+    of rootId: ULID, in directory: URL, sessionId: SessionId, unreadMessage: Logger.Message
+  ) -> [TranscriptEvent] {
     do {
-      return try TranscriptEvent.read(under: directory).filter { $0.sessionId == rootId }
+      return try TranscriptEvent.recorded(by: rootId, under: directory)
     } catch {
       ACPAgentTelemetry.logger(.sessionResume).error(
-        "The Router journal of a session did not read. The resume rebuilds no history.",
-        metadata: ACPAgentTelemetry.errorMetadata(error, sessionId: sessionId))
+        unreadMessage, metadata: ACPAgentTelemetry.errorMetadata(error, sessionId: sessionId))
       return []
     }
   }
@@ -892,17 +913,13 @@ extension RoutedACPAgent {
   private func recordedPlans(of rootId: ULID, in directory: URL, sessionId: SessionId)
     -> [PlanSnapshot]
   {
-    do {
-      return try TranscriptEvent.read(under: directory)
-        .filter { $0.sessionId == rootId }
-        .flatMap(\.operationEvents)
-        .compactMap(\.plan)
-    } catch {
-      ACPAgentTelemetry.logger(.sessionResume).error(
-        "The Router journal of a session did not read. The resume replays no recorded plan.",
-        metadata: ACPAgentTelemetry.errorMetadata(error, sessionId: sessionId))
-      return []
-    }
+    recordedEvents(
+      of: rootId, in: directory, sessionId: sessionId,
+      unreadMessage:
+        "The Router journal of a session did not read. The resume replays no recorded plan."
+    )
+    .flatMap(\.operationEvents)
+    .compactMap(\.plan)
   }
 }
 

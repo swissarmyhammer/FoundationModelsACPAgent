@@ -51,8 +51,35 @@ comments:
     - open: the subtask "full `swift test` is green" stays unchecked; the full suite runs in the main tree after the merge. Notify testudoapp-4e after the merge.
     - next: review.
   timestamp: 2026-12-06T14:56:13.630678+00:00
+- actor: claude-code
+  id: 01m95zv3x4mpxpj59cbkk0gapz
+  text: |-
+    ### review — findings
+    - evidence: review sha a6ceafb9~1..a6ceafb9; 2 findings (2 confirmed, 0 refuted, 14 files); Sources/FoundationModelsACPAgent/Agent/SessionHistory.swift:896, Sources/FoundationModelsACPAgent/Agent/SessionResumeOpenCalls.swift:184
+    - next: implement the 2 reuse findings in the dated section "Review Findings (2026-12-06 09:28)"; then test, commit and review again.
+  timestamp: 2026-12-06T15:33:58.308574+00:00
+- actor: claude-code
+  id: 01m95zvpz3zzj5y6kzkg79e5bh
+  text: |-
+    ### finish iteration 1 — findings
+    - implement: changed — 14 files, TranscriptEvent.read(under:) and the event id (worktree commit 7a913561)
+    - test: green — full swift test --skip-build two times, 3167 tests each, Router 7d6f637a
+    - commit: a6ceafb9 (cherry-pick of 7a913561 on local main)
+    - review: findings — Sources/FoundationModelsACPAgent/Agent/SessionHistory.swift:896, Sources/FoundationModelsACPAgent/Agent/SessionResumeOpenCalls.swift:184 (reuse/reuse)
+  timestamp: 2026-12-06T15:34:17.827552+00:00
+- actor: claude-code
+  id: 01m9600m3p2byvthz3ry21gdky
+  text: 'Research for the 2 reuse findings (2026-12-06 09:28). The read `TranscriptEvent.read(under:)` filtered to one session id is written at 5 places: SessionHistory.recordedEvents(in:sessionId:), SessionHistory.recordedPlans(of:in:sessionId:), SessionResumeOpenCalls.openCall(of:in:caller:), TranscriptStore.transcript(for:inProject:) (through the private recordedEvents(inProject:) plus a filter), and the test helper ResumeSessionFixture.recordedEvents(under:sessionId:). Plan: one internal throwing helper `TranscriptEvent.recorded(by:under:)` in a new file Transcripts/TranscriptEvent+SessionRead.swift (a function belongs to a type). Each caller keeps its own catch and log message. In SessionHistory, one private helper reads and logs with a message that the caller gives, so recordedEvents and recordedPlans do not repeat the catch block. The test target reads the internal helper through @testable import.'
+  timestamp: 2026-12-06T15:36:58.742652+00:00
+- actor: claude-code
+  id: 01m9606p06yn3mk5rfnj2yyvh0
+  text: |-
+    ### implement — changed
+    - evidence: 7 files, not committed, main tree (HEAD 276eb562, Router 7d6f637a). New Sources/FoundationModelsACPAgent/Transcripts/TranscriptEvent+SessionRead.swift: internal `TranscriptEvent.recorded(by:under:)`, the one read of `TranscriptEvent.read(under:)` filtered to one session id. Callers: Agent/SessionHistory.swift (recordedEvents(in:sessionId:) and recordedPlans(of:in:sessionId:) both call one private recordedEvents(of:in:sessionId:unreadMessage:); each keeps its own log message), Agent/SessionResumeOpenCalls.swift (openCall keeps the kind check and its log message), Transcripts/TranscriptStore.swift (transcript(for:inProject:) calls the helper; the private recordedEvents(inProject:) is deleted), Tests Support/ResumeSessionFixture.swift. New test Tests/FoundationModelsACPAgentTests/TranscriptEventSessionReadTests.swift (RED seen with a stub that gave [], then GREEN). `swift build --build-tests`: "Build complete!", zero warnings from Sources/Tests. `swift test --skip-build --filter 'TranscriptEventSessionReadTests|SessionHistory|SessionResume|Transcript|RecordedSessionTranscriptReaderTests'`: 332 tests in 51 suites passed. Both findings of "Review Findings (2026-12-06 09:28)" are `- [x]`. The subtask "zero warnings, full swift test green" stays unchecked until the full run of the orchestrator.
+    - next: test (full suite), commit, review.
+  timestamp: 2026-12-06T15:40:17.286340+00:00
 position_column: doing
-position_ordinal: '8480'
+position_ordinal: '8780'
 title: 'Adapt to Router 23787cfa: TranscriptEvent.merged and seq are gone (build fault on main)'
 ---
 ## Fault
@@ -72,3 +99,10 @@ FoundationModelsRouter 23787cfa (`feat(recording)!: give each transcript event a
 
 ## Notify
 Send the sha on main to the session testudoapp-4e. #bug
+
+## Review Findings (2026-12-06 09:28)
+
+> Scope: `review sha a6ceafb9~1..a6ceafb9` — reviewed the diffs only — lines this change added or modified. 14 file(s) reviewed, 0 not reviewed.
+
+- [x] `Sources/FoundationModelsACPAgent/Agent/SessionHistory.swift:896` `reuse/reuse` — recordedPlans(of:in:sessionId:) repeats the read and filter of recordedEvents(in:sessionId:). The same call, TranscriptEvent.read(under:) filtered by the session id, is written again here. A later change to the read must then be made in two places. Call recordedEvents(in:sessionId:) from recordedPlans and apply `.flatMap(\.operationEvents).compactMap(\.plan)` to its result. Keep the plan-specific log message in the catch block, or pass a message in, because the two catch blocks log different text.
+- [x] `Sources/FoundationModelsACPAgent/Agent/SessionResumeOpenCalls.swift:184` `reuse/reuse` — openCall(of:in:caller:) repeats the read of all events under a directory and the filter to one session. recordedEvents(in:sessionId:) in SessionHistory.swift already does that read and filter, but it is private, so this file cannot call it. The read and filter are written twice. Change recordedEvents(in:sessionId:) to internal access, or move it to a shared place. Then call it from openCall and keep the kind check in the loop. Keep the caller's log message in the catch block.

@@ -210,7 +210,11 @@ public struct TranscriptStore: Sendable {
   public func transcript(
     for sessionID: ULID, inProject workingDirectory: URL
   ) throws -> [TranscriptEvent] {
-    try recordedEvents(inProject: workingDirectory).filter { $0.sessionId == sessionID }
+    let root = recordingRoot(inProject: workingDirectory)
+    guard FileManager.default.fileExists(atPath: root.path) else {
+      return []
+    }
+    return try TranscriptEvent.recorded(by: sessionID, under: root)
   }
 
   // MARK: - The listing internals
@@ -223,19 +227,6 @@ public struct TranscriptStore: Sendable {
   /// The project's resolved recording root.
   private func recordingRoot(inProject workingDirectory: URL) -> URL {
     TranscriptRoot.recordingRoot(workingDirectory: workingDirectory, name: name)
-  }
-
-  /// Every recorded event under the project's root, in the order of
-  /// ``TranscriptEvent/read(under:)``: each session folder in turn, and the
-  /// events of each folder in file order. The order is not a time order
-  /// across sessions. The events of one session are in recorded order.
-  /// A missing root gives an empty array.
-  private func recordedEvents(inProject workingDirectory: URL) throws -> [TranscriptEvent] {
-    let root = recordingRoot(inProject: workingDirectory)
-    guard FileManager.default.fileExists(atPath: root.path) else {
-      return []
-    }
-    return try TranscriptEvent.read(under: root)
   }
 
   /// Whether a record lists: the session had a prompt, and it is a root —
