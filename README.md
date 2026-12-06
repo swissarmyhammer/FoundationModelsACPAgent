@@ -222,6 +222,11 @@ The catalog fields of a profile on the `models` endpoint:
 | `removeProfile(input:)` | none | Removes a file. Gives `id`, `layer` and the `profile` that applies after it, or null. |
 | `changes(after:)` | `profileChanges`, `profilesChanges`, `modelChanges`; `since` for `after` | Each change. |
 
+A profile has `id`, `name`, `description`, `layer { name root }`, `path` and
+`content`, and the fields of its models, its fit and its selection. `content` is
+the full YAML text of the file that `path` names, in each layer. The endpoint
+reads that text only for a query that selects `content`.
+
 The input of an add and of an update has `id`, `layer`, `cwd` for `PROJECT`, and
 the keys of the profile file, or `content` for the full text of the file. An add
 with no `layer` writes `USER`. An update or a remove with no `layer` changes the
@@ -229,8 +234,7 @@ first of `PROJECT` (with `cwd`) and `USER` that has a file of the profile.
 
 `id` is also `name`, `profileName` or `profileId`; `layer` is also `source` or
 `target`; `content` is also `text`. The older fields `saveProfile` (adds or
-replaces) and `deleteProfile` stay with their own
-arguments.
+replaces) and `deleteProfile` stay with their own arguments.
 
 **Version 2 of the `models` schema breaks one selection.** `layer` of a profile
 is now the object `ProfileLayer { name root }`, and not an enum value. Change the

@@ -155,6 +155,42 @@ import Testing
     #expect(reply.data?["none"] is NSNull)
   }
 
+  /// `content` of a profile is the full text of the file that `path` names,
+  /// in each layer.
+  @Test func theContentIsTheTextOfTheFileInEachLayer() async throws {
+    let catalog = try Catalog("content")
+    try writeProfileFile(named: "mine", contents: Self.fileText, in: catalog.fixture.userRoot)
+    let cwd = try await catalog.addProjectProfile()
+
+    let reply = try await catalog.run(
+      #"{ profiles(cwd: "\#(cwd)") { path content layer { name } } }"#)
+
+    let rows = try #require(reply.data?["profiles"] as? [[String: Any]], "\(reply.text)")
+    #expect(Set(rows.compactMap(Self.layerName)) == ["PROJECT", "USER", "MARKETPLACE"])
+    for row in rows {
+      let path = try #require(row["path"] as? String)
+      #expect(try row["content"] as? String == String(contentsOfFile: path, encoding: .utf8))
+    }
+  }
+
+  /// The list reads the content of a file only when the query selects
+  /// `content`: a file that goes after its row is made fails only such a
+  /// query.
+  @Test(arguments: [("name", []), ("name content", ["INVALID_PROFILE"])])
+  func theListReadsTheContentOnlyWhenTheQuerySelectsIt(fields: String, codes: [String]) async throws
+  {
+    let catalog = try Catalog("content-late", userFile: Self.fileText)
+    let file = try catalog.userFile()
+    let graph = ModelsGraph(
+      store: catalog.fixture.store, storage: ModelsGraphTests.builtinStorage(),
+      fitEstimator: FileRemovingFit(file: file))
+
+    let reply = try await ModelsGraphTests.run(graph, "{ profiles { \(fields) } }")
+
+    #expect(!FileManager.default.fileExists(atPath: file.path))
+    #expect(reply.codes == codes, "\(reply.text)")
+  }
+
   /// `profile(id:)` of an id that no layer has gives null and no error.
   @Test func aProfileQueryOfAnUnknownIdGivesNull() async throws {
     let reply = try await Catalog("show-none").run(#"{ profile(id: "none") { name } }"#)
@@ -577,6 +613,18 @@ import Testing
     let schema = try Catalog("golden").graph.schema
 
     #expect(GraphQLSchemaGolden.problems(of: schema, against: goldenFile) == [])
+  }
+}
+
+/// A fit estimate that removes a file. The endpoint asks for the fit of a
+/// profile after it decodes the file of the profile.
+private struct FileRemovingFit: ProfileFitEstimating {
+  /// The file to remove.
+  let file: URL
+
+  func fitReport(of _: ProfileDefinition) async -> ProfileFitReport {
+    try? FileManager.default.removeItem(at: file)
+    return ProfileFitReport(fits: true, requiredBytes: 1, contextTokens: 1, budgetBytes: 1)
   }
 }
 

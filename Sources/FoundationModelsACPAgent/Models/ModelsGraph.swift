@@ -619,6 +619,10 @@ struct ModelsGraphAPI: API {
       Field("name", at: \.name).description("The name: the value of profile that selects the profile.")
       Field("layer", at: \.layer).description("The layer of the file of the profile.")
       Field("path", at: \.path).description("The absolute path of the file of the profile.")
+      Field("content", at: ModelsGraphProfile.content)
+        .description(
+          "The full YAML text of the file that path names. To change it, give the new text as "
+            + "content to updateProfile.")
       Field("description", at: \.description).description("One sentence about the profile.")
       Field("selected", at: \.selected).description("True when profile at the USER level names the profile.")
       Field("active", at: \.active)

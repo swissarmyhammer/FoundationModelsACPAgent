@@ -224,6 +224,11 @@ type ModelProfile {
   """The absolute path of the file of the profile."""
   path: String!
 
+  """
+  The full YAML text of the file that path names. To change it, give the new text as content to updateProfile.
+  """
+  content: String!
+
   """One sentence about the profile."""
   description: String!
 

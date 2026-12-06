@@ -2,6 +2,7 @@ import Foundation
 import FoundationModelsExtras
 import FoundationModelsRouter
 import GraphQL
+import Graphiti
 
 // The GraphQL types of the `models` endpoint (ModelsGraph).
 
@@ -380,6 +381,20 @@ struct ModelsGraphProfile: Sendable {
 
   /// The id of the profile: its name.
   var id: ToolkitID { ToolkitID(name) }
+
+  /// `ModelProfile.content`: the full text of the file that ``path`` names.
+  ///
+  /// The row does not hold the text. This function reads the file, thus a
+  /// query that does not select `content` makes no such read.
+  ///
+  /// - Returns: The text.
+  /// - Throws: ``ModelsGraphError/invalidProfile(detail:)`` when the file
+  ///   cannot be read, for example because it went after the row was made.
+  func content(context _: ModelsGraphContext, arguments _: NoArguments) async throws -> String {
+    try await ModelsGraphError.withCodedErrors {
+      try ProfileLayers.text(of: URL(fileURLWithPath: path))
+    }
+  }
 }
 
 /// The `ProfileNote` object: one profile file that this agent cannot load,
