@@ -70,8 +70,8 @@ public struct SettingsTool: GraphQLEndpointTool, OperationDescribing {
     where level is USER or SESSION. SESSION changes the settings of the session folder only. In a \
     session, do not give `cwd`: the session folder applies. A secret key takes only a keychain:<name> \
     reference. Select a model profile with the key path ["profile"] and the name of a profile, \
-    such as "large" or "small"; the models tool lists the profiles, and a change applies at the next \
-    launch. The key path ["sessions", "recap"] takes true or false: \(SessionsConfiguration.recapDescription) \
+    such as "large" or "small"; the operation list profiles of the models tool gives the profiles, and \
+    a change applies at the next launch. The key path ["sessions", "recap"] takes true or false: \(SessionsConfiguration.recapDescription) \
     \(SpotlightConfiguration.help) \
     \(ClusterConfiguration.help) \
     \(StatusLineConfiguration.help) \

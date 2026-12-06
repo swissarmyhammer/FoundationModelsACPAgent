@@ -1,17 +1,17 @@
 import Foundation
-import FoundationModels
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
 import FoundationModelsRouter
 import GraphQL
+import Operations
 import Synchronization
 import Testing
 
 @testable import FoundationModelsACPAgent
 
-/// The catalog shape of the noun `profile` on the `models` endpoint and the
-/// `models` tool (TestudoApp D250, D251): `profile(id:cwd:)`, `addProfile`,
-/// `updateProfile`, `removeProfile`, and the aliases of the one name table.
+/// The catalog shape of the noun `profile` on the `models` endpoint (TestudoApp
+/// D250, D251): `profile(id:cwd:)`, `addProfile`, `updateProfile`,
+/// `removeProfile`, and the aliases of the one name table.
 @Suite struct ModelsGraphProfileCatalogTests {
   // MARK: - Fixture
 
@@ -542,19 +542,6 @@ import Testing
     #expect(reply.rewrites == [[alias.from, alias.to]])
   }
 
-  /// Each other name resolves in the `models` tool.
-  @Test(arguments: aliases) func anAliasResolvesInTheTool(alias: Alias) async throws {
-    let tool = GraphQLTool(
-      description: ToolCatalog.modelsToolDescription,
-      endpoint: try Catalog("alias-tool", userFile: Self.fileText).graph)
-
-    let reply = try GraphQLReply(
-      try await tool.call(arguments: GraphQLArguments(query: alias.document)))
-
-    #expect(reply.codes.isEmpty, "\(reply.text)")
-    #expect(reply.rewrites == [[alias.from, alias.to]])
-  }
-
   /// Each other name of the subscription, with `since` for `after`, resumes
   /// after a cursor.
   @Test(arguments: ["modelChanges", "profileChanges", "profilesChanges"])
@@ -588,12 +575,16 @@ import Testing
   /// The catalog check of Extras sends each mutation as an external client,
   /// and each mutation refuses it.
   ///
-  /// The check also compares the operations of the tool, which the GraphQL
-  /// tool does not have. Thus the test reads only the problems of a refusal.
+  /// The check also compares the operations of the tool with the endpoint. The
+  /// test reads only the problems of a refusal.
   @Test func eachMutationRefusesAnExternalClientInTheCatalogCheck() async throws {
+    let catalog = try Catalog("conformance")
+    let tool = try ModelsTool(
+      endpoint: catalog.graph, sessionDirectory: catalog.fixture.firstDirectory)
+
     let problems = await GraphQLCatalogConformance.problems(
-      tool: try NoOperationTool(), endpoint: try Catalog("conformance").graph,
-      rules: ModelsGraph.rules, noun: ModelsNouns.profile)
+      tool: tool.operationTool, endpoint: catalog.graph, rules: ModelsGraph.rules,
+      noun: ModelsNouns.profile)
 
     #expect(problems.filter { $0.hasPrefix("The mutation ") } == [])
   }
@@ -626,33 +617,5 @@ private struct FileRemovingFit: ProfileFitEstimating {
   func fitReport(of _: ProfileDefinition) async -> ProfileFitReport {
     try? FileManager.default.removeItem(at: file)
     return ProfileFitReport(fits: true, requiredBytes: 1, contextTokens: 1, budgetBytes: 1)
-  }
-}
-
-/// A tool that describes no operation, for the catalog check of an endpoint.
-private struct NoOperationTool: OperationDescribing {
-  /// The error of each call: the tool has no operation.
-  struct NoOperation: Error {}
-
-  let name = ModelsGraph.endpointName
-  let description = "A tool with no operation."
-  let parameters: GenerationSchema
-  let operationDescriptors: [OperationDescriptor] = []
-
-  /// Makes the tool.
-  ///
-  /// - Throws: The error of the schema of the arguments.
-  init() throws {
-    parameters = try GenerationSchema(
-      root: DynamicGenerationSchema(name: ModelsGraph.endpointName, properties: []),
-      dependencies: [])
-  }
-
-  func perform(_ arguments: GeneratedContent) async throws -> String {
-    throw NoOperation()
-  }
-
-  func call(arguments: GeneratedContent) async throws -> String {
-    throw NoOperation()
   }
 }

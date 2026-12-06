@@ -4,6 +4,10 @@ comments:
   id: 01m968fncfc739e9jzt8qhvvqm
   text: 'Coordinator, from the Marketplaces session: the package has the new type `LiveMarketplaceStore`, which follows the registry, so a sync directly after an add is correct. The host makes ONE `LiveMarketplaceStore` and gives it to the `marketplaces` endpoint, to the tool and to each reader of the layers (skills, agents, profiles). Use it in this task.'
   timestamp: 2026-12-06T18:05:00.175631+00:00
+- actor: wballard
+  id: 01m96bmw6b8b6a5fy7prqby5aa
+  text: 'Coordinator, from the Marketplaces session (its task ^6v9djff): (1) Use `MarketplacesGraph(store:)` for a host with a storage and `MarketplacesGraph(defaultSources:)` for a host with none; the `registry` of the other `init` is not optional. (2) Each tool call must run in its `ToolContext`, as `ToolMounting` does; without it the package cannot see a child run and cannot give `CHILD_RUN`. (3) The refusal in `SettingsMarketplaceSourceStorage` can stay as a second protection; the package refuses first. (4) When the storage refuses a write as read-only, its message goes to the caller as it is: put no URL, no absolute path and no credential in that message.'
+  timestamp: 2026-12-06T19:00:16.715648+00:00
 depends_on:
 - 01M95X1572FNVVGV350CMWZ24J
 position_column: todo

@@ -211,6 +211,28 @@ project), give a finding for each profile file that does not load
 with the key path `["profile"]`. A child agent run and an external client cannot
 change a profile.
 
+The `models` tool has these operations. It takes no GraphQL document.
+
+| Operation | Other verbs | Parameters | Answer |
+|---|---|---|---|
+| `list profiles` | `all` | none | Each profile. |
+| `show profile` | `get` | `id` | One profile with its `path`, `content`, `models`, fit, reasoning effort levels and `diagnostics`. With no `id`, the list. |
+| `add profile` | `create`, `new` | `id`, `layer`, the keys of the file, `content` | The new profile. |
+| `edit profile` | `update`, `change` | `id`, `layer`, the keys of the file, `content` | The changed profile. |
+| `remove profile` | `delete`, `rm`, `del` | `id`, `layer` | `id`, `layer`, and the `profile` that applies after it. |
+| `list models` | `all` | none | The model of each slot of the selected profile. |
+| `list diagnostics` | `all` | none | One finding for each profile file that does not load. |
+
+The keys of the file are `description`, `standard`, `flash`, `embedding`,
+`decision`, `context`, `decisionContext`, `kvBits`, `cluster` and `requires`. A
+model of a slot is the text of its reference, or the JSON text of an object for a
+model with a drafter: `{"repo": "owner/name", "drafter": "owner/name"}`. `layer`
+is `user` or `project` in lower case. The tool also accepts the upper case, and
+`everywhere` for `user`. The project layer is the folder of the session: the tool
+has no `cwd`. The tool has the rules, the codes and the parameter names of the
+endpoint below. A refused change gives the code and the message of the error. A
+field with no value is absent from an answer.
+
 The catalog fields of a profile on the `models` endpoint:
 
 | Field | Other names | Effect |

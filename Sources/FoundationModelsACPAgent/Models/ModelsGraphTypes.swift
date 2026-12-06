@@ -174,7 +174,7 @@ enum ModelsGraphChangeApplies: String, Codable, CaseIterable, Sendable {
 }
 
 /// The fields of one model and its drafter that a row and a choice share.
-struct ModelsGraphModelFields: Sendable {
+struct ModelsGraphModelFields: Encodable, Sendable {
   /// The repository, or the location of a local model.
   let repo: String
 
@@ -221,7 +221,7 @@ struct ModelsGraphModelFields: Sendable {
 /// The `ReasoningEffort` object: the reasoning effort levels of one model
 /// (D218), which the probe of its chat template found at its first load on
 /// this machine (``ReasoningEffortLevelsRecord``).
-struct ModelsGraphReasoningEffort: Sendable {
+struct ModelsGraphReasoningEffort: Encodable, Sendable {
   /// The levels of the model, in the order of the probe, with the names of
   /// the model. Empty for a model with no levels.
   let levels: [String]
@@ -388,13 +388,21 @@ struct ModelsGraphProfile: Sendable {
 
   /// `ModelProfile.content`: the full text of the file that ``path`` names.
   ///
+  /// - Returns: The text.
+  /// - Throws: The error of ``readContent()``.
+  func content(context _: ModelsGraphContext, arguments _: NoArguments) async throws -> String {
+    try await readContent()
+  }
+
+  /// Reads the full text of the file that ``path`` names.
+  ///
   /// The row does not hold the text. This function reads the file, thus a
   /// query that does not select `content` makes no such read.
   ///
   /// - Returns: The text.
   /// - Throws: ``ModelsGraphError/invalidProfile(detail:)`` when the file
   ///   cannot be read, for example because it went after the row was made.
-  func content(context _: ModelsGraphContext, arguments _: NoArguments) async throws -> String {
+  func readContent() async throws -> String {
     try await ModelsGraphError.withCodedErrors {
       try ProfileLayers.text(of: URL(fileURLWithPath: path))
     }

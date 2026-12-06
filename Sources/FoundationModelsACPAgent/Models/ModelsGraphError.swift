@@ -1,12 +1,13 @@
 import Foundation
 import FoundationModelsExtras
 
-/// A profile change that the `models` endpoint refuses.
+/// A call that the `models` endpoint or the `models` tool refuses.
 ///
 /// The endpoint gives each case in the `errors` list of a response, with its
-/// ``code`` in `extensions.code`. The ``message`` tells how to correct the
+/// ``code`` in `extensions.code`. The tool throws the case, and the host gives
+/// its ``description`` to the model. The ``message`` tells how to correct the
 /// call.
-public enum ModelsGraphError: StoreCodedError, Equatable {
+public enum ModelsGraphError: StoreCodedError, Equatable, CustomStringConvertible {
   /// `PROFILE_READ_ONLY`: the call names the marketplace layer, which no call
   /// changes, or a profile that only the marketplace layer has.
   case readOnlyLayer
@@ -30,6 +31,9 @@ public enum ModelsGraphError: StoreCodedError, Equatable {
   /// profile.
   case noProfileFile(name: String)
 
+  /// `NOT_FOUND`: no layer has a profile of the id that loads.
+  case unknownProfile(id: String)
+
   /// `PROFILE_EXISTS`: an add of a profile that the layer has a file of.
   case profileExists(name: String)
 
@@ -47,7 +51,7 @@ public enum ModelsGraphError: StoreCodedError, Equatable {
     case .missingWorkingDirectory: "MISSING_CWD"
     case .relativeWorkingDirectory: "INVALID_CWD"
     case .invalidProfile, .invalidName: "INVALID_PROFILE"
-    case .noProfileFile: "NOT_FOUND"
+    case .noProfileFile, .unknownProfile: "NOT_FOUND"
     case .profileExists: "PROFILE_EXISTS"
     case .noLevel: "NO_LEVEL"
     case .childRun: ChildAgentRun.refusalCode
@@ -70,14 +74,21 @@ public enum ModelsGraphError: StoreCodedError, Equatable {
       ProfileStoreError.invalidName(name).description + "."
     case .noProfileFile(let name):
       "The layer has no file of the profile \"\(name)\". Read the profiles to see the layer of each one."
+    case .unknownProfile(let id):
+      "No profile has the id \"\(id)\". List the profiles to see each id, and the diagnostics to see each file that "
+        + "does not load."
     case .profileExists(let name):
-      "The layer has a file of the profile \"\(name)\". Use updateProfile to change it, or add the profile with an "
-        + "other id."
+      "The layer has a file of the profile \"\(name)\". Edit that profile, or add the profile with an other id."
     case .noLevel(let detail):
       "The layer has no folder: \(detail)."
     case .childRun:
       ChildAgentRun.profileRefusal
     }
+  }
+
+  /// The code and the message, as the model reads them.
+  public var description: String {
+    "\(code): \(message)"
   }
 
   /// Gives the coded error of a known error of the profile store.

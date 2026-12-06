@@ -492,8 +492,8 @@ public enum ToolCatalog {
   ///   - started: The parts that the surface composition started.
   /// - Returns: The surface.
   /// - Throws: Whatever the session tools, the agents composition, the
-  ///   `sessions` tool, the `mcpServers` tool or the schema build of the
-  ///   `codeContext` endpoint throws.
+  ///   `sessions` tool, the `models` tool, the `mcpServers` tool or the schema
+  ///   build of the `codeContext` endpoint throws.
   private static func composeSurface(
     context: CatalogContext, built: BuiltRegistry, skills: SkillsSource?,
     agentRegistry: AgentRegistry?, started: inout StartedSessionParts
@@ -528,7 +528,7 @@ public enum ToolCatalog {
       mounted.tools
       + makeStandaloneTools(
         agents: agents, sessions: try makeSessionsTool(context: context),
-        models: makeModelsTool(context: context),
+        models: try makeModelsTool(context: context),
         mcpServers: try makeMCPServersTool(context: context))
     // The `codeContext` endpoint reads the context of the lease of the
     // `tools.code_context` verbs, thus both use one index.
@@ -569,42 +569,25 @@ public enum ToolCatalog {
   ///   - mcpServers: The `mcpServers` tool of the session, or `nil` for none.
   /// - Returns: The standalone tools, in mount order.
   static func makeStandaloneTools(
-    agents: AgentsMount, sessions: SessionsTool? = nil, models: GraphQLTool? = nil,
+    agents: AgentsMount, sessions: SessionsTool? = nil, models: ModelsTool? = nil,
     mcpServers: MCPServersTool? = nil
   ) -> [any FoundationModels.Tool] {
     let optional: [(any FoundationModels.Tool)?] = [sessions, models, mcpServers]
     return [agents.environment.skillsTool, agents.tool] + optional.compactMap { $0 }
   }
 
-  /// The description of the `models` tool for the model.
-  static let modelsToolDescription =
-    "Read and change the model profiles with GraphQL. A profile is a file profiles/<name>.yaml in the "
-    + "PROJECT layer, the USER layer or the MARKETPLACE layer (the default profiles large, medium, small of the "
-    + "skills marketplace); the first layer of a name wins. "
-    + "`{ profiles(cwd:) { name layer { name } description selected active downloadBytes state fit } }` gives each "
-    + "profile, its layer, its download size, its disk state and if it fits this Mac; "
-    + "`{ profile(id:, cwd:) { name layer { name root } path content } }` gives one profile with "
-    + "the full text of its file, or null; "
-    + "`{ diagnostics(cwd:) { code id path message } }` gives a finding for each profile file that does not load, "
-    + "for example one that needs a higher agent version; "
-    + "`{ models { slot repo drafter sizeBytes state active } }` gives the model of each slot of the "
-    + "selected profile. `mutation { addProfile(input: {id:, layer: USER, standard: [...]}) { name } }` "
-    + "writes a new profile file. " + ModelsGraphAPI.profileDefaultsText + " "
-    + "`mutation { updateProfile(input: {id:, ...}) { name } }` changes the keys that you give, and "
-    + "`mutation { removeProfile(input: {id:}) { id } }` removes one. An add and an update also take "
-    + "content, the full text of the file, in place of the keys. To select a profile, use the settings "
-    + "tool with the key path [\"profile\"] and the name of the profile. A change of a profile, or of the "
-    + "selected profile, applies at the next launch of the agent."
-
-  /// The `models` tool of a session: a GraphQL tool over the one `models`
-  /// endpoint of the agent (``CatalogContext/modelsEndpoint``). It is a
-  /// top-level tool, thus the session gives the `models` endpoint to its
-  /// clients, and the model can read it too.
+  /// The `models` tool of a session: a ``ModelsTool`` over the one `models`
+  /// endpoint of the agent (``CatalogContext/modelsEndpoint``) and the working
+  /// directory of the session. It is a top-level tool, thus the session gives
+  /// the `models` endpoint to its clients.
   ///
   /// - Parameter context: The catalog context of the session.
   /// - Returns: The tool, or `nil` when the context has no endpoint.
-  static func makeModelsTool(context: CatalogContext) -> GraphQLTool? {
-    context.modelsEndpoint.map { GraphQLTool(description: modelsToolDescription, endpoint: $0) }
+  /// - Throws: The error of the operation table of ``ModelsTool``.
+  static func makeModelsTool(context: CatalogContext) throws -> ModelsTool? {
+    try context.modelsEndpoint.map {
+      try ModelsTool(endpoint: $0, sessionDirectory: context.workingDirectory)
+    }
   }
 
   /// The `mcpServers` tool of a session: a Multitool `MCPServersTool` over

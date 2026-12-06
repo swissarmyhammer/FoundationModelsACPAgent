@@ -84,8 +84,9 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
   /// The scope of the endpoint: the server.
   public let scope = GraphQLEndpointScope.server
 
-  /// The reads of the endpoint.
-  private let engine: ModelsEngine
+  /// The reads and the changes of the endpoint. The `models` tool
+  /// (``ModelsTool``) uses the same engine.
+  let engine: ModelsEngine
 
   /// The change feed.
   private let feed: ModelsGraphChangeFeed
@@ -233,23 +234,7 @@ struct ModelsGraphResolver: Sendable {
   func models(context: ModelsGraphContext, arguments _: NoArguments) async throws
     -> [ModelsGraphSlotModel]
   {
-    var rows: [ModelsGraphSlotModel] = []
-    let effortLevels = context.engine.recordedEffortLevels()
-    for slot in ModelSlot.allCases {
-      let candidates = try await context.engine.candidates(of: slot)
-      guard let first = candidates.first else {
-        continue
-      }
-      rows.append(
-        ModelsGraphSlotModel(
-          slot: ModelsGraphSlot(slot),
-          model: ModelsGraphModelFields(await context.engine.report(of: first)),
-          candidates: candidates.map(\.graphQLMap),
-          active: context.engine.active[slot]?.stringValue,
-          restartRequired: context.engine.restartRequired(for: slot, candidates: candidates),
-          reasoningEffort: ModelsGraphReasoningEffort.of(first, in: effortLevels)))
-    }
-    return rows
+    try await context.engine.slotModels()
   }
 
   /// `Query.profiles`.

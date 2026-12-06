@@ -377,9 +377,9 @@ when Extras copies `profiles/` into the snapshot (brief
   `models` engine, the doctor and the CLI read through it.
 - **The writes.** `ProfileStore` adds, updates, saves and deletes the file of the user layer or of
   a project layer, after a decode checks it, and sends a change on its `changes()` stream. The
-  `models` endpoint and `acp-agent profiles` write through it. A child agent run cannot change or
-  select a profile (D193, `ChildAgentRun`), and an external client cannot change one
-  (`EXTERNAL_CLIENT_READ_ONLY`).
+  `models` endpoint, the `models` tool and `acp-agent profiles` write through it. A child agent run
+  cannot change or select a profile (D193, `ChildAgentRun`), and an external client cannot change
+  one (`EXTERNAL_CLIENT_READ_ONLY`).
 - **The findings.** `ModelsEngine.diagnostics(cwd:)` is the one list of the findings of the profile
   files, as `CatalogDiagnostic` values of Extras. `ProfileDiagnosticCode` holds the codes
   `FAILED_READ`, `UNKNOWN_KEY`, `MISMATCHED_NAME`, `DECODE_FAILURE` and `REQUIRES_NEWER_VERSION`, and
@@ -388,8 +388,13 @@ when Extras copies `profiles/` into the snapshot (brief
   higher agent version, and the list has each of them.
 - **The names.** `ModelsNouns` holds the one alias table of the noun `profile` and of the noun
   `model` (`NounAliasTable` of Extras, D251). The `models` endpoint reads its name rules from it,
-  and the `models` tool runs each document through the endpoint. `saveProfile`, `deleteProfile` and
-  `profileNotes` are their own fields, not aliases.
+  and the `models` tool reads the aliases of its operations and parameters from it. `saveProfile`,
+  `deleteProfile` and `profileNotes` are their own fields, not aliases.
+- **The tool.** `ModelsTool` is an operation tool of the `Operations` product of Extras, and gives
+  the `models` endpoint of the agent as a `GraphQLEndpointTool`. Its operations do not run a GraphQL
+  document: they call the `ModelsEngine` of the endpoint, with the same input types as the
+  mutations. The project layer of an operation is the folder of the session.
 
-The dependency direction is one way: the `models` endpoint and the CLI depend on the store, and the
-store depends on the settings folders. The store does not depend on an endpoint.
+The dependency direction is one way: the `models` tool depends on the endpoint and its engine, the
+engine and the CLI depend on the store, and the store depends on the settings folders. The store does
+not depend on an endpoint.

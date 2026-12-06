@@ -79,6 +79,13 @@ private let routerDependencyName = "FoundationModelsRouter"
 /// vocabulary (`OperationEvent`, `OperationOutcome`), which Router re-exports.
 private let extrasDependencyName = "FoundationModelsExtras"
 
+/// The operation tools of Extras: `OperationTool` and the `@Operation` macro.
+/// The library target makes the `models` tool (`ModelsTool`) with it, and the
+/// unit test target reads its operations. Each tool package of the family
+/// links the same product.
+private let operationsProduct = Target.Dependency.product(
+    name: "Operations", package: extrasDependencyName)
+
 /// libgit2, the C library under the git marketplaces of Extras. The agent
 /// links it for one call only: the C shim target
 /// `gitConfigIsolationTargetName` stops libgit2 from reading the git config
@@ -561,7 +568,8 @@ let package = Package(
     targets: [
         .target(
             name: packageName,
-            dependencies: familyProducts + [mcpSDKProduct, huggingFaceProduct, markdownProduct, importProduct]
+            dependencies: familyProducts
+                + [operationsProduct, mcpSDKProduct, huggingFaceProduct, markdownProduct, importProduct]
                 + telemetryAPIProducts + graphQLProducts + [.target(name: gitConfigIsolationTargetName)],
             // The builtin configuration — see `builtinConfigurationResource`.
             resources: [.copy(builtinConfigurationResource)]
@@ -707,6 +715,7 @@ let package = Package(
                 inMemoryTracingProduct,
                 metricsTestKitProduct,
                 huggingFaceProduct,
+                operationsProduct,
             ]
                 + familyProducts + multitoolTestProducts + [mcpSDKProduct, markdownProduct, importProduct]
                 + graphQLProducts

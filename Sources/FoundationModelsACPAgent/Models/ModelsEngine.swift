@@ -57,8 +57,8 @@ struct ModelsReport: Sendable {
   var state: ModelDiskState { summary?.state ?? .missing }
 }
 
-/// The reads of the `models` endpoint: the profile that `profile` selects at
-/// the user level, the profile that the agent launched with, the model that
+/// The reads and the changes of the `models` endpoint and the `models` tool:
+/// the profile that `profile` selects at the user level, the profile that the agent launched with, the model that
 /// runs in each slot, the storage of each model, the reasoning effort levels
 /// of each model that a load probed, and the fit of each profile of the user
 /// layer and the marketplace layer.
@@ -223,6 +223,31 @@ struct ModelsEngine: Sendable {
       return false
     }
     return slot.candidates(in: launched) != candidates
+  }
+
+  /// One row for each slot of the selected profile that has a candidate, in
+  /// the order of the slots: the first candidate and its storage.
+  ///
+  /// - Returns: The rows.
+  /// - Throws: What the store throws for a level file.
+  func slotModels() async throws -> [ModelsGraphSlotModel] {
+    var rows: [ModelsGraphSlotModel] = []
+    let effortLevels = recordedEffortLevels()
+    for slot in ModelSlot.allCases {
+      let candidates = try await candidates(of: slot)
+      guard let first = candidates.first else {
+        continue
+      }
+      rows.append(
+        ModelsGraphSlotModel(
+          slot: ModelsGraphSlot(slot),
+          model: ModelsGraphModelFields(await report(of: first)),
+          candidates: candidates.map(\.graphQLMap),
+          active: active[slot]?.stringValue,
+          restartRequired: restartRequired(for: slot, candidates: candidates),
+          reasoningEffort: ModelsGraphReasoningEffort.of(first, in: effortLevels)))
+    }
+    return rows
   }
 
   /// The name of the profile that `profile` selects now, at the user

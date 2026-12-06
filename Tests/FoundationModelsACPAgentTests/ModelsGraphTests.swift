@@ -1,4 +1,5 @@
 import Foundation
+import FoundationModels
 import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
@@ -663,7 +664,8 @@ import Testing
   }
 
   /// Each session of the agent has the top-level `models` tool, which gives
-  /// the one `models` endpoint of the agent.
+  /// the one `models` endpoint of the agent, and reads the project layer of the
+  /// session folder.
   @Test func aSessionHasTheModelsToolAndTheEndpointOfTheAgent() async throws {
     let composed = try await composeStubAgent(name: "ModelsGraphTests", label: "ModelsGraphTests-agent")
     _ = try await composed.agent.initialize(AgentClientHarness.makeInitializeRequest())
@@ -675,8 +677,16 @@ import Testing
     let surface = await composed.agent.sessions[id]?.surface
     await composed.closeOpenSessions()
 
-    #expect(surface?.tools.contains { $0.name == ModelsGraph.endpointName } == true)
+    let tool = try #require(surface?.tools.compactMap { $0 as? ModelsTool }.first)
     let endpoint = surface?.graphQLEndpoints.first { $0.name == ModelsGraph.endpointName }
     #expect((endpoint as AnyObject?) === composed.agent.modelsEndpoint)
+    let added = try await tool.call(
+      arguments: GeneratedContent(
+        json: #"{"op": "add profile", "id": "here", "layer": "project", "standard": ["a/b"]}"#))
+    #expect(added.contains(#""layer":"project""#), "\(added)")
+    let reply = try await Self.run(
+      composed.agent.modelsEndpoint,
+      #"{ profile(id: "here", cwd: "\#(folder.path)") { layer { name } } }"#)
+    #expect(try ModelsGraphProfileCatalogTests.layerName(reply.object("profile")) == "PROJECT")
   }
 }

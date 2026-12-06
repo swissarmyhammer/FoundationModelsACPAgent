@@ -59,11 +59,28 @@ comments:
     - the list still reads each file one time to decode it, as before. The read for `content` occurs only when the query selects it; a test proves it.
     - next: merge, full test in the main tree, review.
   timestamp: 2026-12-06T18:26:23.140727+00:00
+- actor: claude-code
+  id: 01m96ayyf8mtn4z2gv2w92wzex
+  text: |-
+    ### review — clean
+    - evidence: `review sha 5c3e9f3a~1..5c3e9f3a`: 0 findings, 0 confirmed, 1 refuted, 7 validator runs attempted, 0 failed. 4 files reviewed. No validator matches README.md and Tests/Fixtures/models.graphql.
+    - note: the main part, commit 49de9301, was reviewed on ^1ca1qaz. Its 1 finding is corrected in 04d8c70d, and the review of that commit is clean. The full `swift test --skip-build` at 59335a65 was green, as the caller reported (3233 tests in 349 suites, 0 failures, no warning from Sources or Tests). This card has no subtask about the full test.
+    - next: none. The task moves to done.
+  timestamp: 2026-12-06T18:48:18.152789+00:00
+- actor: claude-code
+  id: 01m96b8p93d61e17axccxetsf3
+  text: |-
+    ### finish iteration 1 — clean
+    - implement: changed — the profile catalog (one change with ^1ca1qaz) and `content` on the profile item
+    - test: green — full swift test at 59335a65, 3233 tests, 0 failures
+    - commit: 49de9301 and 5c3e9f3a (local, not pushed yet)
+    - review: clean — 0 findings in 5c3e9f3a; the review of 49de9301 is on ^1ca1qaz; task in done
+  timestamp: 2026-12-06T18:53:37.443823+00:00
 depends_on:
 - 01M95X17H2T93NQQR8T0DDKFW9
 - 01M95X18AB2XXFY00QF1CA1QAZ
-position_column: doing
-position_ordinal: 8a80
+position_column: done
+position_ordinal: ffffffeb80
 title: '`profile(id:)`, `addProfile`, `updateProfile` and `removeProfile` in the `models` endpoint'
 ---
 - [x] Query `profile(id:cwd:)` gives one profile, or null.

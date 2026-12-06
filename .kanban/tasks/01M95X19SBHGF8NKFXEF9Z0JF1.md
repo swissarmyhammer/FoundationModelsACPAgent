@@ -47,10 +47,29 @@ comments:
     - no question is open.
     - next: commit, full test, review.
   timestamp: 2026-12-06T18:41:42.070902+00:00
+- actor: claude-code
+  id: 01m96b81m96f9n5gzr1fkrpz6n
+  text: |-
+    ### review — findings
+    - evidence: `review sha 7cfbe8f0~1..7cfbe8f0`: 1 finding, 1 confirmed, 0 refuted, 14 validator runs attempted, 0 failed, 12 files reviewed. `review sha 59335a65~1..59335a65`: 0 findings, 0 refuted, 7 validator runs attempted, 0 failed, 2 files reviewed. No validator matches ARCHITECTURE.md, README.md and Tests/Fixtures/models.graphql.
+    - finding: Sources/FoundationModelsACPAgent/Configuration/ProfileStore.swift:233 `reuse/reuse` — `notLoaded(cwd:)` is a parallel copy of `unsupported(cwd:)`. It is open at 59335a65: that file did not change after 7cfbe8f0.
+    - note: the full `swift test --skip-build` at 59335a65 was green, as the caller reported (3233 tests in 349 suites, 0 failures, no warning from Sources or Tests). This card has no subtask about the full test.
+    - next: implement removes the cause of the finding. Then review again.
+  timestamp: 2026-12-06T18:53:16.297033+00:00
+- actor: claude-code
+  id: 01m96b8r618r50mxpj3nvb1jky
+  text: |-
+    ### finish iteration 1 — findings
+    - implement: changed — the standard error codes, and `diagnostics`
+    - test: green — full swift test at 59335a65, 3233 tests, 0 failures
+    - commit: 7cfbe8f0 and 59335a65 (local, not pushed yet)
+    - review: findings — Sources/FoundationModelsACPAgent/Configuration/ProfileStore.swift:233 (`reuse/reuse`: `notLoaded(cwd:)` is a parallel copy of `unsupported(cwd:)`)
+    - next: correct the finding after the work of ^3s0wqmm in the main tree ends
+  timestamp: 2026-12-06T18:53:39.393871+00:00
 depends_on:
 - 01M95X191WXNVQ3WRA0007CMVA
-position_column: doing
-position_ordinal: 8b80
+position_column: review
+position_ordinal: '80'
 title: The error codes and the diagnostics of the profiles
 ---
 - [x] Do this task after FoundationModelsExtras has the shared diagnostic type.
@@ -185,3 +204,17 @@ One package at a time, in the dependency order:
 9. FoundationModelsExtras again: remove the `Marketplace` targets and libgit2.
 
 #tool-consistency
+
+## Review Findings (2026-12-06 12:48)
+
+> Scope: `review sha 7cfbe8f0~1..7cfbe8f0` — reviewed the diffs only — lines this change added or modified. 12 file(s) reviewed, 21 not reviewed.
+
+> 18 file(s) not reviewed — excluded by an ignore rule:
+> - `.kanban/ (from .reviewignore)` — 18 file(s)
+
+> 3 file(s) not reviewed — no validator matched:
+> - `ARCHITECTURE.md` — no validator matches this file
+> - `README.md` — no validator matches this file
+> - `Tests/Fixtures/models.graphql` — no validator matches this file
+
+- [ ] `Sources/FoundationModelsACPAgent/Configuration/ProfileStore.swift:233` `reuse/reuse` — The new `notLoaded(cwd:)` is a parallel copy of the existing `unsupported(cwd:)` (line 222-224). Both filter `allEntries(cwd:)` with the same `!isSupported` predicate. `notLoaded` adds only `$0.error != nil`. The author wrote a second function instead of extending `unsupported` with a parameter or a predicate. Two copies of the same filter can drift apart over time. Generalize `unsupported` into one private helper that takes the predicate, for example `entries(cwd:where:)`, and have `unsupported` and `notLoaded` both call it. Or make `notLoaded` the only function and derive `unsupported` as `notLoaded` filtered by `error == nil`. Keep the public `unsupported` contract unchanged for its existing callers in ModelsEngine.profileNotes.

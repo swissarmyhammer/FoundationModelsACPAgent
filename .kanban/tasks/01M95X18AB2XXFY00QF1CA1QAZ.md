@@ -84,8 +84,25 @@ comments:
     - evidence: a `periphery` scan with the flags of the rule gives no finding in the Swift files of 49de9301, 5c3e9f3a and 7cfbe8f0, and no unused generic parameter in the package.
     - next: full test, commit, review.
   timestamp: 2026-12-06T18:39:27.768535+00:00
-position_column: doing
-position_ordinal: 8c80
+- actor: claude-code
+  id: 01m96awavzhns9gxgcq28355jz
+  text: |-
+    ### review — clean
+    - evidence: `review sha 04d8c70d~1..04d8c70d`: 0 findings, 0 confirmed, 0 refuted, 7 validator runs attempted, 0 failed. 1 file reviewed (ModelsGraphProfileMutations.swift). The finding of the first round is checked. The full `swift test --skip-build` at 59335a65 was green, as the caller reported (3233 tests in 349 suites, 0 failures, no warning from Sources or Tests).
+    - note: this card has no subtask about the full test.
+    - next: none. The task moves to done.
+  timestamp: 2026-12-06T18:46:52.543819+00:00
+- actor: claude-code
+  id: 01m96b8mpb0xbk3v8y5zk3egvk
+  text: |-
+    ### finish iteration 2 — clean
+    - implement: changed — the unused generic parameter of the profile inputs is gone
+    - test: green — full swift test at 59335a65, 3233 tests, 0 failures
+    - commit: 04d8c70d (local, not pushed yet)
+    - review: clean — 0 findings; task in done
+  timestamp: 2026-12-06T18:53:35.819548+00:00
+position_column: done
+position_ordinal: ffffffea80
 title: The alias tables of the nouns `profile` and `model`
 ---
 - [x] Do this task after FoundationModelsExtras has the alias table type and the standard table.

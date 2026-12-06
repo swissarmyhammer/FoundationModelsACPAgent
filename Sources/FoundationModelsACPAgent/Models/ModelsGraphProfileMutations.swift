@@ -139,6 +139,52 @@ struct ModelsGraphRemoveProfilePayload: Sendable {
   let profile: ModelsGraphProfile?
 }
 
+// MARK: - The changes
+
+/// The changes of the input objects. The mutations of the endpoint and the
+/// operations of the `models` tool (``ModelsTool``) both use them.
+extension ModelsEngine {
+  /// Adds the profile of an input. An add with no layer writes the user layer.
+  ///
+  /// - Parameter input: The fields of the input.
+  /// - Returns: The row of the new profile.
+  /// - Throws: ``ModelsGraphError``, or what the store throws.
+  func addProfile(_ input: ModelsGraphProfileInputFields) async throws -> ModelsGraphProfile {
+    try await addProfile(
+      name: input.id.text, change: input.fileChange(), layer: input.layer ?? .user,
+      cwd: ModelsGraphResolver.workingDirectory(input.cwd))
+  }
+
+  /// Changes the profile of an input. An update with no layer writes the layer
+  /// of ``heldLayer(of:cwd:)``.
+  ///
+  /// - Parameter input: The fields of the input.
+  /// - Returns: The row of the changed profile.
+  /// - Throws: ``ModelsGraphError``, or what the store throws.
+  func updateProfile(_ input: ModelsGraphProfileInputFields) async throws -> ModelsGraphProfile {
+    let cwd = try ModelsGraphResolver.workingDirectory(input.cwd)
+    return try await updateProfile(
+      name: input.id.text, change: input.fileChange(),
+      layer: input.layer ?? heldLayer(of: input.id.text, cwd: cwd), cwd: cwd)
+  }
+
+  /// Removes the profile of an input. A remove with no layer writes the layer
+  /// of ``heldLayer(of:cwd:)``.
+  ///
+  /// - Parameter input: The input.
+  /// - Returns: What the remove removed, and the profile that applies after it.
+  /// - Throws: ``ModelsGraphError``, or what the store throws.
+  func removeProfile(_ input: ModelsGraphRemoveProfileInput) async throws
+    -> ModelsGraphRemoveProfilePayload
+  {
+    let cwd = try ModelsGraphResolver.workingDirectory(input.cwd)
+    let layer = input.layer ?? heldLayer(of: input.id.text, cwd: cwd)
+    try await deleteProfile(name: input.id.text, layer: layer, cwd: cwd)
+    return ModelsGraphRemoveProfilePayload(
+      id: input.id, layer: layer, profile: try await profile(named: input.id.text, cwd: cwd))
+  }
+}
+
 // MARK: - Resolvers
 
 extension ModelsGraphResolver {
@@ -148,10 +194,7 @@ extension ModelsGraphResolver {
     arguments: ModelsGraphInputArguments<ModelsGraphAddProfileInput>
   ) async throws -> ModelsGraphProfile {
     try Self.refuseExternal(context)
-    let input = arguments.input.fields
-    return try await context.engine.addProfile(
-      name: input.id.text, change: input.fileChange(), layer: input.layer ?? .user,
-      cwd: Self.workingDirectory(input.cwd))
+    return try await context.engine.addProfile(arguments.input.fields)
   }
 
   /// `Mutation.updateProfile`.
@@ -160,11 +203,7 @@ extension ModelsGraphResolver {
     arguments: ModelsGraphInputArguments<ModelsGraphUpdateProfileInput>
   ) async throws -> ModelsGraphProfile {
     try Self.refuseExternal(context)
-    let input = arguments.input.fields
-    let cwd = try Self.workingDirectory(input.cwd)
-    return try await context.engine.updateProfile(
-      name: input.id.text, change: input.fileChange(),
-      layer: input.layer ?? context.engine.heldLayer(of: input.id.text, cwd: cwd), cwd: cwd)
+    return try await context.engine.updateProfile(arguments.input.fields)
   }
 
   /// `Mutation.removeProfile`.
@@ -173,13 +212,7 @@ extension ModelsGraphResolver {
     arguments: ModelsGraphInputArguments<ModelsGraphRemoveProfileInput>
   ) async throws -> ModelsGraphRemoveProfilePayload {
     try Self.refuseExternal(context)
-    let input = arguments.input
-    let cwd = try Self.workingDirectory(input.cwd)
-    let layer = input.layer ?? context.engine.heldLayer(of: input.id.text, cwd: cwd)
-    try await context.engine.deleteProfile(name: input.id.text, layer: layer, cwd: cwd)
-    return ModelsGraphRemoveProfilePayload(
-      id: input.id, layer: layer,
-      profile: try await context.engine.profile(named: input.id.text, cwd: cwd))
+    return try await context.engine.removeProfile(arguments.input)
   }
 }
 

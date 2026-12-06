@@ -91,19 +91,27 @@ extension ModelsEngine {
         ?? note(of: entry).map(CatalogDiagnostic.init)
     }
   }
-}
 
-extension ModelsGraphProfile {
-  /// `ModelProfile.diagnostics`: the findings of the id of the profile in each
-  /// layer, for example of a file of a higher layer that does not load.
+  /// The findings of the id of a profile in each layer, for example of a file
+  /// of a higher layer that does not load.
   ///
   /// The row does not hold the findings. This function reads the files, thus
   /// a query that does not select `diagnostics` makes no such read.
   ///
+  /// - Parameter profile: The row of the profile.
+  /// - Returns: The findings, in layer order.
+  func diagnostics(of profile: ModelsGraphProfile) -> [CatalogDiagnostic] {
+    diagnostics(cwd: profile.cwd).filter { $0.id == profile.id }
+  }
+}
+
+extension ModelsGraphProfile {
+  /// `ModelProfile.diagnostics`: ``ModelsEngine/diagnostics(of:)``.
+  ///
   /// - Parameter context: The context of the call.
   /// - Returns: The findings, in layer order.
   func diagnostics(context: ModelsGraphContext, arguments _: NoArguments) -> [CatalogDiagnostic] {
-    context.engine.diagnostics(cwd: cwd).filter { $0.id == id }
+    context.engine.diagnostics(of: self)
   }
 }
 

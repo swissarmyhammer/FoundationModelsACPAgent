@@ -1,19 +1,42 @@
 ---
+comments:
+- actor: claude-code
+  id: 01m96b00g8ewaq1qkpb1vkrwhr
+  text: |-
+    Research (base 59335a65):
+    - Pattern: `RulesTool` of Rules 9fc6229. It holds an `OperationTool`, gives the endpoint in `graphQLEndpoints`, and throws the `CodedError` of an operation.
+    - The host gives a thrown error to the model as `String(describing:)` (`ToolFailureDelivery` of Extras). `ModelsGraphError` has no description today, so it gets one with the code and the message.
+    - The `@Operation` macro has no object type. Thus each model of a slot is a text in the tool: the reference, or the JSON text of `{repo, drafter}`.
+    - The library must link the product `Operations` of Extras. It is already in the package graph.
+    - Open question for the TestudoApp coordinator: does an operation of the `models` tool take `cwd`? The endpoint has it, and the contract gives no `cwd` for an operation. This change gives none: the project layer is the folder of the session. The catalog check of Extras (^y27bewn) gives a problem for each `cwd` of the endpoint that the tool does not have.
+  timestamp: 2026-12-06T18:48:53.000918+00:00
+- actor: claude-code
+  id: 01m96b0bkpzcd0ckh9h8ssnswd
+  text: 'Coordinator answer (2026-12-06) to the question about `cwd`: the `models` tool has no `cwd`, and its project layer is the folder of the session. `cwd` is a name that only the endpoint has, because the scope of the endpoint is the server. The rule goes in the contract, and Extras gets a way to state such a name in the conformance check for ^y27bewn. This card does nothing for the check. No question is open.'
+  timestamp: 2026-12-06T18:49:04.374197+00:00
+- actor: claude-code
+  id: 01m96bqfj38mqs3t0b7trkxydd
+  text: |-
+    ### implement — changed
+    - evidence: new `Models/ModelsTool.swift`, `ModelsToolOperations.swift`, `ModelsToolContext.swift`, `ModelsToolAnswers.swift` and `ModelsToolTests.swift`. The mutations of the endpoint and the operations of the tool use the same `ModelsEngine` functions. `Package.swift` links the product `Operations` of Extras. README, ARCHITECTURE and the texts of the settings are changed. Build complete with no warning from Sources or Tests. The card filter: 3258 tests in 350 suites pass (2 known issues that the tests expect). The full suite did not run.
+    - The tool can no longer do: read an other project folder (`cwd`), add or change in one call (`saveProfile`), read `profileNotes` or `cursor`, select fields, or do more than one read or change in one call.
+    - next: commit and review. No question is open.
+  timestamp: 2026-12-06T19:01:42.083549+00:00
 depends_on:
 - 01M95X191WXNVQ3WRA0007CMVA
 - 01M95X19SBHGF8NKFXEF9Z0JF1
-position_column: todo
-position_ordinal: '9080'
+position_column: doing
+position_ordinal: 8c80
 title: The `models` tool becomes an operation tool
 ---
 Today the `models` tool is a `GraphQLTool`.
 
-- [ ] Operations: `list profiles`, `show profile`, `add profile`, `edit profile`, `remove profile`, `list models`, `list diagnostics`.
-- [ ] The tool conforms to `GraphQLEndpointTool` and still gives the `models` endpoint. The model no longer sends a GraphQL document to it.
-- [ ] Each parameter has the name of the field of the endpoint, and each alias comes from the one table.
-- [ ] A child agent run can read, and cannot change a profile (D193).
-- [ ] Update the description of the `settings` tool and of the other tools that tell the model to use the `models` tool.
-- [ ] Tests and docs.
+- [x] Operations: `list profiles`, `show profile`, `add profile`, `edit profile`, `remove profile`, `list models`, `list diagnostics`.
+- [x] The tool conforms to `GraphQLEndpointTool` and still gives the `models` endpoint. The model no longer sends a GraphQL document to it.
+- [x] Each parameter has the name of the field of the endpoint, and each alias comes from the one table.
+- [x] A child agent run can read, and cannot change a profile (D193).
+- [x] Update the description of the `settings` tool and of the other tools that tell the model to use the `models` tool.
+- [x] Tests and docs.
 
 ## Context
 
