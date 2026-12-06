@@ -58,6 +58,11 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
   /// user.
   case childRunProfile
 
+  /// `CHILD_RUN`: a child agent run tried to change the marketplace list, with
+  /// its key path or with a parent of it (D193). The list is configuration of
+  /// the user.
+  case childRunMarketplaces
+
   /// `NULL_VALUE`: an `updateSetting` call gave `null` as the value. A
   /// change removes a key with `clearSetting`, not with `null`. The value
   /// is the dotted key path of the change.
@@ -89,7 +94,7 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
     case .nullValue: "NULL_VALUE"
     case .noSessionReasoningEffort: "NO_SESSION"
     case .unknownReasoningEffort: "UNKNOWN_EFFORT"
-    case .childRunProfile: ChildAgentRun.refusalCode
+    case .childRunProfile, .childRunMarketplaces: ChildAgentRun.refusalCode
     }
   }
 
@@ -123,6 +128,8 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
       "The secret store cannot tell if it has an item for the reference \"\(reference)\"."
     case .childRunProfile:
       ChildAgentRun.profileRefusal
+    case .childRunMarketplaces:
+      SettingsMarketplaceSourceStorage.childRunRefusal
     case .nullValue(let keyPath):
       "The value of \(keyPath) is null, and updateSetting does not take null. To remove the key from the "
         + "level, call clearSetting with the same keyPath and level."
@@ -155,6 +162,8 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
       SettingsGraphError.invalidValue(detail: error.description)
     case let error as ProfileFileError:
       SettingsGraphError.invalidValue(detail: error.description)
+    case SettingsStoreError.marketplacesChange:
+      SettingsGraphError.childRunMarketplaces
     case let error as SettingsStoreError:
       SettingsGraphError.noLevel(detail: error.description)
     default:

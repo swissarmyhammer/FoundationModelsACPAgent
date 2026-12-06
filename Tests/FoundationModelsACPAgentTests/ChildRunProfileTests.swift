@@ -18,7 +18,7 @@ import Testing
   ///   - fixture: The settings fixture.
   ///   - isChildRun: Whether each call runs in a child agent run.
   /// - Returns: The engine.
-  private static func engine(_ fixture: SettingsGraphFixture, isChildRun: Bool) -> SettingsEngine {
+  static func engine(_ fixture: SettingsGraphFixture, isChildRun: Bool) -> SettingsEngine {
     var engine = SettingsEngine(store: fixture.store)
     engine.isChildRun = { isChildRun }
     return engine

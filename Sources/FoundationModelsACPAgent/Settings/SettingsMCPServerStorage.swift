@@ -60,7 +60,7 @@ struct SettingsMCPServerStorage: MCPServerStorage {
   /// Writes the servers to `tools.mcp` at the USER level.
   ///
   /// - Parameter servers: The servers, in order.
-  /// - Throws: What ``SettingsStore/set(_:at:level:)`` throws.
+  /// - Throws: What ``SettingsStore/set(_:at:level:keepsMarketplaces:)`` throws.
   func saveServers(_ servers: [MCPServerEntry]) async throws {
     guard let secrets else {
       try await store.set(.array(servers.map(\.yamlValue)), at: Self.keyPath, level: .user)

@@ -561,7 +561,9 @@ writes the marketplace cache. A new session reads the new commit at its start. A
 running session keeps its commit until the list changes.
 
 An agent run can only read and check the marketplaces: each other operation gives
-`CHILD_RUN`. An external client can only read them: each mutation of the endpoint
+`CHILD_RUN`. The `settings` tool gives the same refusal to an agent run for a
+change of `tools.marketplaces`, of its old name, or of a parent of them that
+changes the list. An external client can only read them: each mutation of the endpoint
 gives `EXTERNAL_CLIENT_READ_ONLY`. An MCP server cannot have the name
 `marketplaces`.
 

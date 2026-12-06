@@ -51,7 +51,7 @@ struct SettingsMarketplaceSourceStorage: MarketplaceSourceStorage {
   /// Writes the sources to `tools.marketplaces` at the USER level.
   ///
   /// - Parameter sources: The sources, in order.
-  /// - Throws: What ``SettingsStore/set(_:at:level:)`` throws.
+  /// - Throws: What ``SettingsStore/set(_:at:level:keepsMarketplaces:)`` throws.
   func saveSources(_ sources: [MarketplaceSource]) async throws {
     try refuseChildRun()
     try await store.set(.array(sources.map(\.yamlValue)), at: Self.keyPath, level: .user)
@@ -67,7 +67,7 @@ struct SettingsMarketplaceSourceStorage: MarketplaceSourceStorage {
   /// in its session.
   ///
   /// - Returns: The list after the reset.
-  /// - Throws: What ``SettingsStore/clear(at:level:)`` throws, or the load
+  /// - Throws: What ``SettingsStore/clear(at:level:keepsMarketplaces:)`` throws, or the load
   ///   error of the list.
   func resetSources() async throws -> [MarketplaceSource] {
     try refuseChildRun()

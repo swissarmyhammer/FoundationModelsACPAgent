@@ -35,6 +35,14 @@ enum MarketplacesSettingKey {
       ? keyPath + requested.dropFirst(oldKeyPath.count) : requested
   }
 
+  /// The marketplace list that one layer sets, with the new or the old key.
+  ///
+  /// - Parameter root: The tree of the layer.
+  /// - Returns: The list, or `nil` when the layer sets no list.
+  static func list(in root: YAMLValue) -> YAMLValue? {
+    resolving(root).root.value(at: keyPath)
+  }
+
   /// Puts the list of the old key of one layer at the new key.
   ///
   /// - Parameter root: The tree of the layer.

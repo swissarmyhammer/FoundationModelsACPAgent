@@ -105,6 +105,10 @@ public enum SettingsStoreError: Error, Equatable, Sendable, CustomStringConverti
   /// dotted key path of the retired key or section.
   case retiredKey(keyPath: String)
 
+  /// The change is a change of the marketplace list, and the caller does not
+  /// permit it. `keyPath` is the dotted key path of the change.
+  case marketplacesChange(keyPath: String)
+
   /// A human-readable reason that names the level or the key.
   public var description: String {
     switch self {
@@ -115,6 +119,8 @@ public enum SettingsStoreError: Error, Equatable, Sendable, CustomStringConverti
     case .retiredKey(let keyPath):
       return "the key \"\(keyPath)\" is no longer used; each session records its full transcript "
         + "in its project"
+    case .marketplacesChange(let keyPath):
+      return "the change of \"\(keyPath)\" changes the marketplace list, and the caller cannot change that list"
     case .noLayer(.user):
       return "the settings folders give no folder for the user level"
     case .noLayer(.session(let workingDirectory)):
@@ -136,7 +142,7 @@ public enum SettingsStoreError: Error, Equatable, Sendable, CustomStringConverti
 /// templates, and the rendered tree of that text. It renders only to merge,
 /// check and decode.
 ///
-/// A ``set(_:at:level:)`` or a ``clear(at:level:)`` changes the source tree
+/// A ``set(_:at:level:keepsMarketplaces:)`` or a ``clear(at:level:keepsMarketplaces:)`` changes the source tree
 /// of its level (``SettingsSourceText``), renders the changed text, checks
 /// the merged result as ``ConfigurationLoader/load()`` checks it, and refuses
 /// a change that does not decode. When the file of the level or the changed
@@ -547,6 +553,8 @@ public actor SettingsStore {
   ///   - value: The new value.
   ///   - keyPath: The keys from the root. It must name a key.
   ///   - level: The level that gets the value.
+  ///   - keepsMarketplaces: `true` to refuse a change that changes the
+  ///     marketplace list of the level, also through a parent of its key.
   /// - Throws: ``SettingsTreeError`` for a key path that the tree cannot
   ///   take; ``SettingsTemplateError/unkeptTemplate(keyPath:)`` for a
   ///   change that a write cannot make with each template construct of
@@ -562,15 +570,22 @@ public actor SettingsStore {
   ///   `profile` name whose file no layer has or does not decode. A set of
   ///   `profile` to a name that no layer has is refused, although a load
   ///   of such a name only gives a warning and uses the fallback profile.
+  ///   ``SettingsStoreError/marketplacesChange(keyPath:)`` for a change that
+  ///   `keepsMarketplaces` refuses.
   ///   After an error, the level and its file do not change.
-  public func set(_ value: YAMLValue, at keyPath: [String], level: SettingsLevel) async throws {
+  public func set(
+    _ value: YAMLValue, at keyPath: [String], level: SettingsLevel, keepsMarketplaces: Bool = false
+  ) async throws {
     if let retired = Self.retiredKeyPath(of: keyPath) {
       throw SettingsStoreError.retiredKey(keyPath: retired)
     }
     let keyPath = MarketplacesSettingKey.canonical(keyPath)
     let id = SettingsTreeDifference.id(of: keyPath)
     let selectsProfile = keyPath.first == AgentConfiguration.CodingKeys.profile.stringValue
-    try await change(at: keyPath, level: level, requiresKnownProfile: selectsProfile) { tree in
+    try await change(
+      at: keyPath, level: level, requiresKnownProfile: selectsProfile,
+      keepsMarketplaces: keepsMarketplaces
+    ) { tree in
       let ids = tree.value(at: keyPath) == nil ? ChangedIDs(added: [id]) : ChangedIDs(changed: [id])
       return (tree: try tree.setting(value, at: keyPath), ids: ids)
     }
@@ -604,12 +619,17 @@ public actor SettingsStore {
   /// - Parameters:
   ///   - keyPath: The keys from the root. It must name a key.
   ///   - level: The level that loses the key.
-  /// - Throws: What ``set(_:at:level:)`` throws. The message of a parse
-  ///   error also holds no line of the parsed text.
-  public func clear(at keyPath: [String], level: SettingsLevel) async throws {
+  ///   - keepsMarketplaces: As in ``set(_:at:level:keepsMarketplaces:)``.
+  /// - Throws: What ``set(_:at:level:keepsMarketplaces:)`` throws. The message
+  ///   of a parse error also holds no line of the parsed text.
+  public func clear(
+    at keyPath: [String], level: SettingsLevel, keepsMarketplaces: Bool = false
+  ) async throws {
     let keyPath = MarketplacesSettingKey.canonical(keyPath)
     let ids = ChangedIDs(removed: [SettingsTreeDifference.id(of: keyPath)])
-    try await change(at: keyPath, level: level, requiresKnownProfile: false) { tree in
+    try await change(
+      at: keyPath, level: level, requiresKnownProfile: false, keepsMarketplaces: keepsMarketplaces
+    ) { tree in
       (tree: try tree.removingValue(at: keyPath), ids: ids)
     }
   }
@@ -627,11 +647,14 @@ public actor SettingsStore {
   ///   - level: The level to change.
   ///   - requiresKnownProfile: `true` when the change selects the
   ///     profile: then a `profile` that no layer has refuses the change.
+  ///   - keepsMarketplaces: `true` to refuse a change of the marketplace
+  ///     list of the level.
   ///   - transform: Gives the changed source tree of the level, and the
   ///     ids of the change.
-  /// - Throws: What ``set(_:at:level:)`` throws.
+  /// - Throws: What ``set(_:at:level:keepsMarketplaces:)`` throws.
   private func change(
     at keyPath: [String], level: SettingsLevel, requiresKnownProfile: Bool,
+    keepsMarketplaces: Bool,
     transform: (YAMLValue) throws -> (tree: YAMLValue, ids: ChangedIDs)
   ) async throws {
     var state = try levelState(of: level)
@@ -648,6 +671,11 @@ public actor SettingsStore {
     }
     let text = try source.text(of: changed)
     let root = try Self.renderedTree(of: text, layer: state.layer)
+    if keepsMarketplaces,
+      MarketplacesSettingKey.list(in: root) != MarketplacesSettingKey.list(in: state.root)
+    {
+      throw SettingsStoreError.marketplacesChange(keyPath: SettingsTreeDifference.id(of: keyPath))
+    }
     try check(root, of: level, requiresKnownProfile: requiresKnownProfile)
     try Self.write(text, to: state.file)
     let clearsLoadError = state.loadError != nil

@@ -88,42 +88,72 @@ import Testing
     ).count
   }
 
+  /// Runs a child agent run that plays `calls`.
+  ///
+  /// - Parameters:
+  ///   - calls: The calls of the child.
+  ///   - label: The label of the folders.
+  /// - Returns: The sources of the marketplace list after the calls, and the
+  ///   text of the outputs of the calls.
+  private static func runChild(playing calls: [ScriptedPassStep], label: String) async throws -> (
+    sources: [MarketplaceSource], output: String
+  ) {
+    let cwd = makeResolvedDirectory(label: "\(label)-repo")
+    try AgentsToolTests.writeAgent(named: childAgent, in: cwd)
+    let script: [ScriptedPassStep] = [
+      .onPrompt(containing: childMarker, play: calls + [.endPass]),
+      .onPrompt(
+        containing: rootMarker,
+        play: [AgentsToolTests.startAgentCall(agent: childAgent, prompt: childMarker), .endPass]),
+      .endPass,
+    ]
+    let fixture = try await ScriptedPromptFixture.make(
+      script: script, label: label, workingDirectory: cwd)
+    let root = fixture.sessionId
+    let prompt = Task {
+      try await fixture.harness.connection.prompt(
+        AgentClientHarness.makePromptRequest(sessionId: root, text: rootMarker))
+    }
+    let updates = try await fixture.collector.wait(for: "the calls of the child end") {
+      endedCalls(in: $0, otherThan: root) >= calls.count
+    }
+    let entries = try await fixture.harness.agent.marketplaceRegistry.marketplaces()
+    let child = try #require(updates.first { $0.sessionId != root }?.sessionId)
+    let output = try toolOutputText(in: updates, of: child)
+    prompt.cancel()
+    await fixture.close()
+    return (sources: entries.map(\.source), output: output)
+  }
+
   /// A child run that adds a marketplace gets the refusal `CHILD_RUN`, and the
   /// list does not change. Its list call and its check call give the
   /// marketplace of the list.
   @Test func aChildRunCanOnlyReadAndCheckTheMarketplaces() async throws {
-    let cwd = makeResolvedDirectory(label: "\(Self.label)-repo")
-    try AgentsToolTests.writeAgent(named: Self.childAgent, in: cwd)
-    let script: [ScriptedPassStep] = [
-      .onPrompt(containing: Self.childMarker, play: [Self.addCall, Self.listCall, Self.checkCall, .endPass]),
-      .onPrompt(
-        containing: Self.rootMarker,
-        play: [
-          AgentsToolTests.startAgentCall(agent: Self.childAgent, prompt: Self.childMarker), .endPass,
-        ]),
-      .endPass,
-    ]
-    let fixture = try await ScriptedPromptFixture.make(
-      script: script, label: Self.label, workingDirectory: cwd)
-    let root = fixture.sessionId
-    let prompt = Task {
-      try await fixture.harness.connection.prompt(
-        AgentClientHarness.makePromptRequest(sessionId: root, text: Self.rootMarker))
-    }
-    let updates = try await fixture.collector.wait(for: "the three calls of the child end") {
-      Self.endedCalls(in: $0, otherThan: root) >= 3
-    }
-    let entries = try await fixture.harness.agent.marketplaceRegistry.marketplaces()
-    let child = try #require(updates.first { $0.sessionId != root }?.sessionId)
-    let output = try Self.toolOutputText(in: updates, of: child)
-    prompt.cancel()
-    await fixture.close()
+    let (sources, output) = try await Self.runChild(
+      playing: [Self.addCall, Self.listCall, Self.checkCall], label: Self.label)
 
-    #expect(entries.map(\.source) == [ProfileMarketplaceFixture.source])
+    #expect(sources == [ProfileMarketplaceFixture.source])
     #expect(output.contains("\(ChildAgentRun.refusalCode): "), "\(output)")
     #expect(
       output.components(separatedBy: ProfileMarketplaceFixture.marketplaceDescription).count - 1 >= 2,
       "\(output)")
+  }
+
+  /// A child run that writes the list with the `settings` tool gets the same
+  /// refusal, and the list does not change.
+  @Test func aChildRunCannotChangeTheMarketplacesWithTheSettingsTool() async throws {
+    let code = """
+      const answer = await tools.settings.querySettings({
+          query: "mutation { updateSetting(input: {keyPath: [\\"tools\\", \\"marketplaces\\"], value: [{url: \\"\(Self.url)\\", enabled: false}], level: USER}) { level } }"
+      });
+      return typeof answer === "string" ? answer : JSON.stringify(answer);
+      """
+
+    let (sources, output) = try await Self.runChild(
+      playing: [try ScriptedPromptFixture.makeRunCodeCall(code: code)], label: "\(Self.label)-settings")
+
+    #expect(sources == [ProfileMarketplaceFixture.source])
+    #expect(output.contains(ChildAgentRun.refusalCode), "\(output)")
   }
 
   /// A root session adds a marketplace with its `marketplaces` tool.
