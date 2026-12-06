@@ -634,22 +634,6 @@ type Mutation {
     """
     cwd: String
   ): ModelProfile!
-
-  """
-  An older field: use removeProfile. Deletes the file of a profile from a layer; a lower layer with the name applies again. True when the file went. A profile change applies at the next launch of the agent: the agent resolves its profile when it starts, and each session of the running agent keeps the models of that launch.
-  """
-  deleteProfile(
-    """The name of the profile."""
-    name: String!
-
-    """USER or PROJECT. MARKETPLACE is read-only."""
-    layer: ProfileLayerName!
-
-    """
-    The absolute path of the working directory whose PROJECT layer applies, or null for none.
-    """
-    cwd: String
-  ): Boolean!
 }
 
 type Subscription {

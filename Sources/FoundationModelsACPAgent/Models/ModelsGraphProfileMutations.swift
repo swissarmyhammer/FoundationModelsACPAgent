@@ -5,8 +5,8 @@ import Graphiti
 
 // The catalog mutations of the noun `profile` on the `models` endpoint
 // (D251): `addProfile`, `updateProfile` and `removeProfile`, each with one
-// `input`. Each write goes to `ProfileStore`, as the writes of `saveProfile`
-// and `deleteProfile` do.
+// `input`. Each write goes to `ProfileStore`, as the write of `saveProfile`
+// does.
 
 // MARK: - Inputs and payload
 

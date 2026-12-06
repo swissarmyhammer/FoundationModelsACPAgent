@@ -26,9 +26,8 @@ import Graphiti
 ///   `Mutation.removeProfile(input:)` change a profile file of the user layer
 ///   or of a project layer through the profile store (D251). The older
 ///   `Mutation.saveProfile(name:profile:layer:cwd:)`, which adds or replaces,
-///   and `Mutation.deleteProfile(name:layer:cwd:)` stay as their own fields,
-///   and write through the same code. A child agent run cannot call a
-///   mutation (D193). A client with the trust `external` cannot call one:
+///   stays as its own field, and writes through the same code. A child agent
+///   run cannot call a mutation (D193). A client with the trust `external` cannot call one:
 ///   each one gives `EXTERNAL_CLIENT_READ_ONLY`.
 /// - `Query.models` gives one row for each slot of the selected profile:
 ///   `STANDARD`, `FLASH`, `EMBEDDING` and `DECISION`. It is read-only.
@@ -78,7 +77,10 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
   /// object `ProfileLayer { name root }`: the old selection `{ layer }`
   /// becomes `{ layer { name } }`. In version 1 it was an enum value. Version
   /// 2 also has the error codes of the catalog contract: `READ_ONLY`,
-  /// `INVALID_NAME` and `NO_PROFILE_FILE` of version 1 are gone.
+  /// `INVALID_NAME` and `NO_PROFILE_FILE` of version 1 are gone. In version 2,
+  /// `deleteProfile` is an alias of `removeProfile`, with its `input` and its
+  /// payload. In version 1 it was a field with the arguments `name`, `layer`
+  /// and `cwd`, and it gave `true`.
   public let version = "2"
 
   /// The scope of the endpoint: the server.
@@ -267,16 +269,6 @@ struct ModelsGraphResolver: Sendable {
     return try await context.engine.saveProfile(
       name: arguments.name, keys: YAMLValue(graphQLMap: arguments.profile), layer: arguments.layer,
       cwd: Self.workingDirectory(arguments.cwd))
-  }
-
-  /// `Mutation.deleteProfile`.
-  func deleteProfile(context: ModelsGraphContext, arguments: ModelsGraphDeleteProfileArguments)
-    async throws -> Bool
-  {
-    try Self.refuseExternal(context)
-    try await context.engine.deleteProfile(
-      name: arguments.name, layer: arguments.layer, cwd: Self.workingDirectory(arguments.cwd))
-    return true
   }
 
   /// Refuses a profile change of an external client.
@@ -478,15 +470,6 @@ struct ModelsGraphAPI: API {
           "An older field: use addProfile for a new profile, or updateProfile for a change. Writes the whole "
             + "file of a profile, new or in place of the old file, after a check that it decodes, and gives its "
             + "row. " + appliesText)
-        Field("deleteProfile", at: ModelsGraphResolver.deleteProfile) {
-          Argument("name", at: \.name).description("The name of the profile.")
-          Argument("layer", at: \.layer).description("USER or PROJECT. MARKETPLACE is read-only.")
-          Argument("cwd", at: \.cwd).description(cwdDescription)
-        }
-        .description(
-          "An older field: use removeProfile. "
-            + "Deletes the file of a profile from a layer; a lower layer with the name applies again. True "
-            + "when the file went. " + appliesText)
       }
       .addSubscription {
         SubscriptionField(

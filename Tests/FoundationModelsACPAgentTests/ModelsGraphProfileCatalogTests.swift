@@ -506,23 +506,18 @@ import Testing
     #expect(saved["description"] as? String == "saved")
   }
 
-  /// `profileNotes` and `deleteProfile` are not aliases: they keep their own
-  /// arguments and types.
-  @Test func eachOldFieldStaysItsOwnField() async throws {
-    let catalog = try Catalog("old-fields", userFile: Self.fileText)
+  /// `profileNotes` is not an alias: it keeps its own type.
+  @Test func profileNotesStaysItsOwnField() async throws {
+    let catalog = try Catalog("profile-notes", userFile: Self.fileText)
     try writeProfileFile(
       named: "newer", contents: "requires: 999.0.0\n" + Self.fileText, in: catalog.fixture.userRoot)
 
     let notes = try await catalog.run("{ profileNotes { name requires } }")
-    let deleted = try await catalog.run(#"mutation { deleteProfile(name: "custom", layer: USER) }"#)
 
     #expect(
       notes.data?["profileNotes"] as? [[String: String]]
         == [["name": "newer", "requires": "999.0.0"]], "\(notes.text)")
     #expect(notes.rewrites.isEmpty)
-    #expect(deleted.data?["deleteProfile"] as? Bool == true, "\(deleted.text)")
-    #expect(deleted.rewrites.isEmpty)
-    #expect(try !FileManager.default.fileExists(atPath: catalog.userFile().path))
   }
 
   // MARK: - The callers that cannot write
@@ -603,6 +598,9 @@ import Testing
       from: "editProfile", to: "updateProfile",
       document: #"mutation { editProfile(input: {id: "custom", description: "x"}) { id } }"#),
     Alias(
+      from: "deleteProfile", to: "removeProfile",
+      document: #"mutation { deleteProfile(input: {id: "custom"}) { id } }"#),
+    Alias(
       from: "source", to: "layer",
       document: #"mutation { updateProfile(input: {id: "custom", source: USER}) { id } }"#),
     Alias(
@@ -643,7 +641,8 @@ import Testing
   // MARK: - The schema
 
   /// The version of the schema is 2, because `layer` of a profile changed
-  /// from an enum value to an object.
+  /// from an enum value to an object, and `deleteProfile` from a field with its
+  /// own arguments to an alias.
   @Test func theSchemaVersionIsTwo() throws {
     #expect(try Catalog("version").graph.version == "2")
   }

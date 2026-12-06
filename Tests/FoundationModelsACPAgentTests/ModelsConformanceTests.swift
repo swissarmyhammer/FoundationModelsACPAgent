@@ -46,9 +46,7 @@ import Testing
 
   // MARK: - The shape
 
-  /// The catalog check of Extras finds one problem, which is a decision of the
-  /// contract: `deleteProfile` has its own arguments and its own type, thus it
-  /// is its own field and not an alias of `removeProfile` (rule 3).
+  /// The catalog check of Extras finds no problem.
   @Test func theToolAndTheEndpointHaveTheShapeOfTheContract() async throws {
     let catalog = try Catalog("conformance")
 
@@ -57,8 +55,7 @@ import Testing
       rules: ModelsGraph.rules, noun: ModelsNouns.profile, columns: Self.columns,
       oneSided: Self.oneSided)
 
-    #expect(problems == ["The field Mutation.removeProfile has no alias deleteProfile."])
-    #expect(catalog.graph.schema.contains("  deleteProfile("))
+    #expect(problems == [])
   }
 
   // MARK: - The answers

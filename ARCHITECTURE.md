@@ -392,8 +392,8 @@ fixture) is read directly.
   higher agent version, and the list has each of them.
 - **The names.** `ModelsNouns` holds the one alias table of the noun `profile` and of the noun
   `model` (`NounAliasTable` of Extras, D251). The `models` endpoint reads its name rules from it,
-  and the `models` tool reads the aliases of its operations and parameters from it. `saveProfile`,
-  `deleteProfile` and `profileNotes` are their own fields, not aliases.
+  and the `models` tool reads the aliases of its operations and parameters from it. `saveProfile`
+  and `profileNotes` are their own fields, not aliases.
 - **The tool.** `ModelsTool` is an operation tool of the `Operations` product of Extras, and gives
   the `models` endpoint of the agent as a `GraphQLEndpointTool`. Its operations do not run a GraphQL
   document: they call the `ModelsEngine` of the endpoint, with the same input types as the

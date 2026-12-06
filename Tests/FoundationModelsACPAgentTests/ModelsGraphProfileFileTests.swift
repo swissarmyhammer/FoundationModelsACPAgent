@@ -7,9 +7,9 @@ import Testing
 @testable import FoundationModelsACPAgent
 
 /// The profile files on the `models` endpoint: `Query.profiles` names the
-/// layer of each profile, and `saveProfile` and `deleteProfile` change the
-/// files through the profile store. A child agent run cannot change them
-/// (D193), and an external client cannot change them.
+/// layer of each profile, and `saveProfile` and `deleteProfile`, the alias of
+/// `removeProfile`, change the files through the profile store. A child agent
+/// run cannot change them (D193), and an external client cannot change them.
 @Suite struct ModelsGraphProfileFileTests {
   /// The text of a `saveProfile` mutation of a user profile `custom`.
   private static let saveUserDocument = """
@@ -19,7 +19,7 @@ import Testing
 
   /// The text of a `deleteProfile` mutation of the user profile `custom`.
   private static let deleteUserDocument = """
-    mutation { deleteProfile(name: "custom", layer: USER) }
+    mutation { deleteProfile(input: {id: "custom", layer: USER}) { id layer } }
     """
 
   /// An endpoint over a settings fixture, whose calls run in a child agent
@@ -226,7 +226,9 @@ import Testing
 
     let reply = try await ModelsGraphTests.run(Self.graph(fixture), Self.deleteUserDocument)
 
-    #expect(reply.data?["deleteProfile"] as? Bool == true, "\(reply.text)")
+    #expect(
+      reply.data?["deleteProfile"] as? [String: String] == ["id": "custom", "layer": "USER"],
+      "\(reply.text)")
     #expect(!Self.layers(fixture).names(cwd: nil).contains("custom"))
   }
 
@@ -269,7 +271,9 @@ import Testing
     let reply = try await ModelsGraphTests.run(
       Self.graph(fixture), Self.deleteUserDocument, viewer: Self.viewer(.userDevice))
 
-    #expect(reply.data?["deleteProfile"] as? Bool == true, "\(reply.text)")
+    #expect(
+      reply.data?["deleteProfile"] as? [String: String] == ["id": "custom", "layer": "USER"],
+      "\(reply.text)")
     #expect(!Self.layers(fixture).names(cwd: nil).contains("custom"))
   }
 

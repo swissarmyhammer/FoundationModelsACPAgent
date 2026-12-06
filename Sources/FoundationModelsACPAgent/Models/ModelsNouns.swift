@@ -10,15 +10,13 @@ import FoundationModelsExtras
 enum ModelsNouns {
   /// The noun `profile`: one profile file of a layer.
   ///
-  /// `deleteProfile` is not an alias of `removeProfile`: it has its own
-  /// arguments and its own type, thus it stays its own field, as
-  /// `saveProfile` and `profileNotes` do.
+  /// `saveProfile` and `profileNotes` are not aliases: each one has its own
+  /// arguments and its own type, thus it stays its own field.
   static let profile = {
     var table = NounAliasTable.makeCatalog(singular: "profile", plural: "profiles")
     table.rootFields["Query", default: [:]]["profiles", default: []] += [
       "modelProfiles", "presets",
     ]
-    table.rootFields["Mutation", default: [:]]["removeProfile"] = []
     return table
   }()
 

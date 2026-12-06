@@ -472,18 +472,6 @@ struct ModelsGraphSaveProfileArguments: Codable, Sendable {
   let cwd: String?
 }
 
-/// The arguments of `Mutation.deleteProfile`.
-struct ModelsGraphDeleteProfileArguments: Codable, Sendable {
-  /// The name of the profile.
-  let name: String
-
-  /// The layer of the file.
-  let layer: ModelsGraphProfileLayerName
-
-  /// The working directory of the project layer, or `nil`.
-  let cwd: String?
-}
-
 /// The arguments of `Subscription.changes`.
 struct ModelsGraphChangesArguments: Codable, Sendable {
   /// The cursor to resume after, or null for the changes from now.

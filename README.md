@@ -244,7 +244,7 @@ The catalog fields of a profile on the `models` endpoint:
 | `diagnostics(cwd:)` | `listDiagnostics` | One finding for each profile file that does not load. |
 | `addProfile(input:)` | `createProfile` | Writes a new file. `PROFILE_EXISTS` when the layer has the id. |
 | `updateProfile(input:)` | `editProfile` | Changes the given keys of a file. Each other key stays. |
-| `removeProfile(input:)` | none | Removes a file. Gives `id`, `layer` and the `profile` that applies after it, or null. |
+| `removeProfile(input:)` | `deleteProfile` | Removes a file. Gives `id`, `layer` and the `profile` that applies after it, or null. |
 | `changes(after:)` | `profileChanges`, `profilesChanges`, `modelChanges`; `since` for `after` | Each change. |
 
 A profile has `id`, `name`, `description`, `layer { name root }`,
@@ -295,18 +295,22 @@ A refused change has one of these codes in `extensions.code`:
 | `NO_LEVEL` | The settings folders give no folder for the layer. |
 
 `id` is also `name`, `profileName`, `profileId` or `profileID`; `layer` is also `source` or
-`target`; `content` is also `text`. The older fields `saveProfile` (adds or
-replaces) and `deleteProfile` stay with their own arguments.
+`target`; `content` is also `text`. The older field `saveProfile` (adds or
+replaces) stays with its own arguments.
 
-**Version 2 of the `models` schema breaks one selection and three error codes.**
+**Version 2 of the `models` schema breaks one selection, one mutation and three error codes.**
 `layer` of a profile
 is now the object `ProfileLayer { name root }`, and not an enum value. Change the
 old selection `{ layer }` to `{ layer { name } }`. `root` is the folder that
 holds the `profiles` folder of the layer, or null. The enum has the new name
 `ProfileLayerName` and the same values: `PROJECT`, `USER` and `MARKETPLACE`. The
-`layer` of each input, of `saveProfile`, of `deleteProfile`, of a profile note
+`layer` of each input, of `saveProfile`, of a profile note
 and of the payload of `removeProfile` is still an enum value. A document that
 declares a variable of the type `ProfileLayer` must use `ProfileLayerName`.
+
+`deleteProfile` is now an alias of `removeProfile`. It has the same `input` and
+the same payload. Change the old call `deleteProfile(name: "custom", layer: USER)`
+to `deleteProfile(input: {id: "custom", layer: USER}) { id }`.
 
 Version 2 replaces these error codes of the profile mutations. Each other code
 stays.
