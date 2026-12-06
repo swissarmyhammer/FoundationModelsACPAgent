@@ -202,6 +202,7 @@ import Testing
       Self.graph(fixture), Self.saveUserDocument, viewer: Self.viewer(.external))
 
     #expect(reply.codes == ["EXTERNAL_CLIENT_READ_ONLY"])
+    #expect(reply.messages == [GraphQLToolkitError.externalClientReadOnly.message])
     #expect(!Self.layers(fixture).names(cwd: nil).contains("custom"))
   }
 
@@ -256,6 +257,7 @@ import Testing
       Self.graph(fixture), Self.deleteUserDocument, viewer: Self.viewer(.external))
 
     #expect(reply.codes == ["EXTERNAL_CLIENT_READ_ONLY"])
+    #expect(reply.messages == [GraphQLToolkitError.externalClientReadOnly.message])
     #expect(Self.layers(fixture).names(cwd: nil).contains("custom"))
   }
 

@@ -36,10 +36,6 @@ public enum ModelsGraphError: StoreCodedError, Equatable {
   /// `CHILD_RUN`: a child agent run tried to change a profile (D193).
   case childRun
 
-  /// `EXTERNAL_CLIENT_READ_ONLY`: a client that is not a device of the user
-  /// tried to change a profile.
-  case externalClientReadOnly
-
   /// The code of the error, for example `READ_ONLY`.
   public var code: String {
     switch self {
@@ -51,7 +47,6 @@ public enum ModelsGraphError: StoreCodedError, Equatable {
     case .noProfileFile: "NO_PROFILE_FILE"
     case .noLevel: "NO_LEVEL"
     case .childRun: ChildAgentRun.refusalCode
-    case .externalClientReadOnly: "EXTERNAL_CLIENT_READ_ONLY"
     }
   }
 
@@ -75,8 +70,6 @@ public enum ModelsGraphError: StoreCodedError, Equatable {
       "The layer has no folder: \(detail)."
     case .childRun:
       ChildAgentRun.profileRefusal
-    case .externalClientReadOnly:
-      "An external client cannot change a profile. Change the profile from a device of the user."
     }
   }
 

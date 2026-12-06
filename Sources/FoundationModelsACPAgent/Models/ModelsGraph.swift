@@ -283,11 +283,11 @@ struct ModelsGraphResolver: Sendable {
   /// Refuses a profile change of an external client.
   ///
   /// - Parameter context: The context of the call.
-  /// - Throws: ``ModelsGraphError/externalClientReadOnly`` for a viewer with
+  /// - Throws: `GraphQLToolkitError.externalClientReadOnly` for a viewer with
   ///   the trust `external`.
   private static func refuseExternal(_ context: ModelsGraphContext) throws {
     guard context.viewer?.trust != .external else {
-      throw ModelsGraphError.externalClientReadOnly
+      throw GraphQLToolkitError.externalClientReadOnly
     }
   }
 
