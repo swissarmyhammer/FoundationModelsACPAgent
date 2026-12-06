@@ -5,6 +5,7 @@ import FoundationModelsCluster
 import FoundationModelsExtras
 import FoundationModelsHooks
 import FoundationModelsRouter
+import FoundationModelsRules
 import HuggingFace
 
 /// The composed agent of a host: the configuration stack of a dotfolder
@@ -13,7 +14,7 @@ import HuggingFace
 ///
 /// The work has two steps, and only the first one is slow or can fail:
 ///
-/// 1. ``compose(name:workingDirectory:home:mode:sandboxProbe:openTestudoDownloadURL:agentName:environment:modelSource:stubChunkGate:stubScript:secretStore:userDeviceTokens:huggingFaceTokenProvider:modelStorage:sessionToolFactories:reporting:marketplaceProgress:profileFitSource:)``
+/// 1. ``compose(name:workingDirectory:home:mode:sandboxProbe:openTestudoDownloadURL:agentName:environment:modelSource:stubChunkGate:stubScript:secretStore:userDeviceTokens:huggingFaceTokenProvider:modelStorage:sessionToolFactories:reporting:marketplaceProgress:profileFitSource:readableFolder:sessionShareHost:importRoots:modelLoader:ruleTrash:)``
 ///    builds the router, chooses the default profile with the fit of the
 ///    router, loads the configuration and resolves the profile.
 ///    It is `async` and `throws`. A host calls it one time, before it opens
@@ -224,6 +225,11 @@ public struct ComposedAgent: Sendable {
   ///     test gives `.stub` and a scripted loader, for example
   ///     `makeScriptedModelLoader(script:templateCheck:)` of the test support, so the whole
   ///     composition runs over the scripted model.
+  ///   - ruleTrash: The move of the file of a removed rule. The composition gives it to the
+  ///     initializer of ``RoutedACPAgent``: the `rules` tool and the `rules` endpoint of each
+  ///     session call it with the URL of the rule file. The default, `RuleEditor.systemTrash`,
+  ///     moves the file to the Trash of the user. A host test gives its own closure, so it
+  ///     writes nothing to the real Trash.
   /// - Returns: The composed agent, the model path it was built over, and
   ///   the configuration the load resolved.
   /// - Throws: `ToolModeError.openModeInSandbox` when `mode` is `.open` in
@@ -255,7 +261,8 @@ public struct ComposedAgent: Sendable {
     readableFolder: @escaping @Sendable (URL) -> Bool = RoutedACPAgent.everyFolderIsReadable,
     sessionShareHost: SessionShareHost? = nil,
     importRoots: [ImportSourceAgent: URL] = [:],
-    modelLoader: (any ModelLoader)? = nil
+    modelLoader: (any ModelLoader)? = nil,
+    ruleTrash: @escaping RuleEditor.Trash = RuleEditor.systemTrash
   ) async throws -> ComposedAgent {
     // The check comes first, so a wrong mode fails before the router
     // builds and before any tool registers.
@@ -302,7 +309,8 @@ public struct ComposedAgent: Sendable {
       sessionShareHost: sessionShareHost,
       importRoots: importRoots,
       fallbackProfileName: fallbackProfileName,
-      readableFolder: readableFolder)
+      readableFolder: readableFolder,
+      ruleTrash: ruleTrash)
     await agent.registerSessionToolFactories(sessionToolFactories)
     return ComposedAgent(
       agent: agent, modelSource: modelSource, configuration: configuration)
@@ -500,7 +508,7 @@ public struct ComposedAgent: Sendable {
 
   /// Makes the router of one model path with the `cluster:` section of the
   /// user level that `loader` reads (``ConfigurationLoader/loadUserCluster()``):
-  /// the router of ``compose(name:workingDirectory:home:mode:sandboxProbe:openTestudoDownloadURL:agentName:environment:modelSource:stubChunkGate:stubScript:secretStore:userDeviceTokens:huggingFaceTokenProvider:modelStorage:sessionToolFactories:reporting:marketplaceProgress:profileFitSource:readableFolder:sessionShareHost:importRoots:modelLoader:)``.
+  /// the router of ``compose(name:workingDirectory:home:mode:sandboxProbe:openTestudoDownloadURL:agentName:environment:modelSource:stubChunkGate:stubScript:secretStore:userDeviceTokens:huggingFaceTokenProvider:modelStorage:sessionToolFactories:reporting:marketplaceProgress:profileFitSource:readableFolder:sessionShareHost:importRoots:modelLoader:ruleTrash:)``.
   ///
   /// There is one router for each process, and the composition builds it
   /// before the load of the configuration, thus it reads the section of the
@@ -586,7 +594,7 @@ public struct ComposedAgent: Sendable {
   /// Makes the fit source of the choice of the default profile for a host
   /// that has no agent, such as the `config show` and `doctor` commands of
   /// the `acp-agent` CLI. It gives the same fit as the router of
-  /// ``compose(name:workingDirectory:home:mode:sandboxProbe:openTestudoDownloadURL:agentName:environment:modelSource:stubChunkGate:stubScript:secretStore:userDeviceTokens:huggingFaceTokenProvider:modelStorage:sessionToolFactories:reporting:marketplaceProgress:profileFitSource:readableFolder:sessionShareHost:importRoots:modelLoader:)``:
+  /// ``compose(name:workingDirectory:home:mode:sandboxProbe:openTestudoDownloadURL:agentName:environment:modelSource:stubChunkGate:stubScript:secretStore:userDeviceTokens:huggingFaceTokenProvider:modelStorage:sessionToolFactories:reporting:marketplaceProgress:profileFitSource:readableFolder:sessionShareHost:importRoots:modelLoader:ruleTrash:)``:
   /// its router is the router of
   /// ``makeRouter(for:gatedBy:scriptedBy:recordingInto:hooks:home:huggingFaceTokenProvider:userLevelOf:modelLoader:)``,
   /// with the cluster mode of the `cluster:` section of the user level, and

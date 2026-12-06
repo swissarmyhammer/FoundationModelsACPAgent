@@ -3,6 +3,7 @@ import FoundationModels
 import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsRules
+import Synchronization
 import Testing
 
 @testable import FoundationModelsACPAgent
@@ -15,7 +16,9 @@ import Testing
 /// folder, `Rules/` next to the synced root, is a folder of that test only.
 /// A `userDevice` connection opens one session and calls the endpoint with
 /// that session. Nothing checks an action against the rules, thus the tests
-/// read and write the rule files only.
+/// read and write the rule files only. The agent comes from
+/// `ComposedAgent.compose`, the entry of a host, and its `ruleTrash` is a
+/// ``RuleTrashRecorder``, so no test writes to the real Trash.
 @Suite(.closesHarnesses) struct RulesEndpointTests {
   /// The name of the rule that the add tests write.
   private static let addedRuleName = "no-push-to-main"
@@ -52,7 +55,18 @@ import Testing
   /// The arguments of the `add rule` call of the `rules` tool that writes
   /// ``addedRuleName``.
   private static let addRuleArgumentsJSON = """
-    {"op": "add rule", "name": "\(addedRuleName)", "sentence": "\(addedRuleSentence)"}
+    {"op": "add rule", "id": "\(addedRuleName)", "description": "\(addedRuleSentence)"}
+    """
+
+  /// The arguments of the `remove rule` call of the `rules` tool that removes
+  /// the rule ``addedRuleID``.
+  private static let removeRuleArgumentsJSON = """
+    {"op": "remove rule", "id": "\(addedRuleID)"}
+    """
+
+  /// The `removeRule` mutation of the rule ``addedRuleID``.
+  private static let removeMutation = """
+    mutation { removeRule(input: {id: "\(addedRuleID)"}) { id } }
     """
 
   /// An `updateRule` mutation that disables the rule in the `id` variable.
@@ -118,10 +132,33 @@ import Testing
 
     _ = try await fixture.execute(Self.addMutation)
 
-    let file = fixture.userRulesFolder
-      .appendingPathComponent(Self.addedRuleName, isDirectory: false)
-      .appendingPathExtension(Self.ruleFileExtension)
+    let file = Self.addedRuleFile(in: fixture)
     #expect(FileManager.default.fileExists(atPath: file.path))
+  }
+
+  /// A `remove rule` call of the `rules` tool gives the rule file to the
+  /// `ruleTrash` closure of the host.
+  @Test
+  func aRemoveRuleToolCallGivesTheFileToTheTrashOfTheHost() async throws {
+    let fixture = try await RulesFixture.make(label: "RulesEndpointTests-tool-remove")
+    _ = try await fixture.execute(Self.addMutation)
+
+    _ = try await fixture.rulesTool().call(
+      arguments: GeneratedContent(json: Self.removeRuleArgumentsJSON))
+
+    #expect(fixture.ruleTrash.paths == [Self.addedRuleFile(in: fixture).path])
+  }
+
+  /// A `removeRule` mutation of the `rules` endpoint gives the rule file to
+  /// the `ruleTrash` closure of the host.
+  @Test
+  func aRemoveRuleMutationGivesTheFileToTheTrashOfTheHost() async throws {
+    let fixture = try await RulesFixture.make(label: "RulesEndpointTests-remove")
+    _ = try await fixture.execute(Self.addMutation)
+
+    _ = try await fixture.execute(Self.removeMutation)
+
+    #expect(fixture.ruleTrash.paths == [Self.addedRuleFile(in: fixture).path])
   }
 
   /// `updateRule` with `enabled: false` disables a user rule.
@@ -147,6 +184,16 @@ import Testing
       Self.disableMutation, variables: .object(["id": .string(locked.id.description)]))
 
     #expect(result.errorCodes == ["RULE_READ_ONLY"])
+  }
+
+  /// The file of the rule that the add tests write.
+  ///
+  /// - Parameter fixture: The fixture of the test.
+  /// - Returns: The file in the user rules folder of the home.
+  private static func addedRuleFile(in fixture: RulesFixture) -> URL {
+    fixture.userRulesFolder
+      .appendingPathComponent(addedRuleName, isDirectory: false)
+      .appendingPathExtension(ruleFileExtension)
   }
 
   /// The ids of the `rules` field of a result, in order.
@@ -178,8 +225,27 @@ import Testing
   }
 }
 
-/// One agent over a home of its own, with one `userDevice` connection and
-/// one session on it.
+/// The `ruleTrash` of a test host: it deletes each removed rule file, and
+/// keeps its path. It writes nothing to the real Trash.
+private final class RuleTrashRecorder: Sendable {
+  /// The paths of the removed files, in the order of the calls.
+  private let removedPaths = Mutex<[String]>([])
+
+  /// The paths of the removed files, in the order of the calls.
+  var paths: [String] { removedPaths.withLock { $0 } }
+
+  /// Deletes a removed rule file, and keeps its path.
+  ///
+  /// - Parameter file: The rule file.
+  /// - Throws: The error of the deletion.
+  func remove(_ file: URL) throws {
+    removedPaths.withLock { $0.append(file.path) }
+    try FileManager.default.removeItem(at: file)
+  }
+}
+
+/// One composed agent over a home of its own, with one `userDevice`
+/// connection and one session on it.
 private struct RulesFixture {
   /// The `userDevice` connection.
   let harness: AgentClientHarness
@@ -190,12 +256,15 @@ private struct RulesFixture {
   /// The user rules folder of the home: `Rules/` next to the synced root.
   let userRulesFolder: URL
 
+  /// The `ruleTrash` that the host gave to the agent.
+  let ruleTrash: RuleTrashRecorder
+
   /// The name of the synced root in the folder of the test. The synced root
   /// is one level down, so the user rules folder next to it is a folder of
   /// the test only.
   private static let syncedFolderName = "synced"
 
-  /// Makes the agent over a home of its own, binds one connection and
+  /// Composes the agent over a home of its own, binds one connection and
   /// opens one session.
   ///
   /// - Parameter label: The prefix that names the throwaway folders.
@@ -205,11 +274,18 @@ private struct RulesFixture {
     let root = makeResolvedDirectory(label: label)
     let synced = root.appendingPathComponent(syncedFolderName, isDirectory: true)
     try FileManager.default.createDirectory(at: synced, withIntermediateDirectories: true)
-    let session = try await DeviceSessionFixture.make(label: label, userDirectory: synced)
+    let ruleTrash = RuleTrashRecorder()
+    let composed = try await composeStubAgent(
+      name: AgentClientHarness.dotfolderName, label: label,
+      home: AgentHomeFixture.make(label: label, synced: synced),
+      secretStore: InMemorySecretStore(), ruleTrash: ruleTrash.remove)
+    let session = try await DeviceSessionFixture.open(
+      on: composed.agent, workingDirectory: makeResolvedDirectory(label: "\(label)-cwd"))
     return RulesFixture(
       harness: session.harness, sessionId: session.sessionId,
       userRulesFolder: root.appendingPathComponent(
-        SettingsFolders.rulesUserFolderName, isDirectory: true))
+        SettingsFolders.rulesUserFolderName, isDirectory: true),
+      ruleTrash: ruleTrash)
   }
 
   /// The names of the tools of the session, in mount order.

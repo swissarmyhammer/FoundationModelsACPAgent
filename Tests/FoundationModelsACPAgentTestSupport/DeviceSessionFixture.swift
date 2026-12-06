@@ -9,7 +9,8 @@ import FoundationModelsExtras
 /// It is the one maker of that setup. A suite fixture that adds more — the
 /// calls of one endpoint, a settings folder of its own — calls
 /// ``make(label:mode:userDirectory:projectYAML:files:)`` and keeps only its
-/// own parts.
+/// own parts. A suite fixture that makes its own agent calls
+/// ``open(on:workingDirectory:)``.
 public struct DeviceSessionFixture: Sendable {
   /// The `userDevice` connection.
   public let harness: AgentClientHarness
@@ -54,6 +55,20 @@ public struct DeviceSessionFixture: Sendable {
       cacheDirectory: makeResolvedDirectory(label: "\(label)-cache"),
       userDirectory: userDirectory,
       mode: mode, sandboxProbe: .fixed(mode == .sandboxed))
+    return try await open(on: agent, workingDirectory: workingDirectory)
+  }
+
+  /// Binds one recording connection to an agent, initializes it and opens
+  /// one session.
+  ///
+  /// - Parameters:
+  ///   - agent: The agent.
+  ///   - workingDirectory: The working folder of the session. It must exist.
+  /// - Returns: The fixture.
+  /// - Throws: Whatever the wire throws.
+  public static func open(
+    on agent: RoutedACPAgent, workingDirectory: URL
+  ) async throws -> DeviceSessionFixture {
     let harness = await AgentClientHarness.makeRecording(agent: agent)
     _ = try await harness.connection.initialize(AgentClientHarness.makeInitializeRequest())
     let response = try await harness.connection.newSession(

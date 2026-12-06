@@ -301,6 +301,11 @@ public actor RoutedACPAgent: Agent {
   /// (``makeRulesTool(workingDirectory:sessionTag:agent:)``).
   nonisolated let ruleRegistry: RuleRegistry
 
+  /// The move of the file of a removed rule, from the host. The `rules` tool
+  /// of each session and its endpoint use it
+  /// (``makeRulesTool(workingDirectory:sessionTag:agent:)``).
+  nonisolated let ruleTrash: RuleEditor.Trash
+
   /// The open `_sah/graphql/subscribe` subscriptions of each connection
   /// (ACPA-13). The close of a connection cancels its subscriptions.
   nonisolated let graphQLSubscriptions = GraphQLTunnelSubscriptions()
@@ -634,6 +639,9 @@ public actor RoutedACPAgent: Agent {
   ///     for. The reconcile of the transcript search index at launch reads only such folders.
   ///     The default, ``everyFolderIsReadable(_:)``, reads each folder, as the `acp-agent` CLI
   ///     can.
+  ///   - ruleTrash: The move of the file of a removed rule. The `rules` tool and the `rules`
+  ///     endpoint of each session call it with the URL of the rule file. The default,
+  ///     `RuleEditor.systemTrash`, moves the file to the Trash of the user.
   /// - Throws: `ToolModeError.openModeInSandbox` when `mode` is `open`
   ///   and `sandboxProbe` tells that the process is sandboxed, before any
   ///   other work; `ProfileResolutionError` when the profile does not
@@ -661,7 +669,8 @@ public actor RoutedACPAgent: Agent {
     fallbackProfileName: String? = nil,
     marketplaceProgress: @Sendable (ProfileMarketplaceProgress) -> Void = { _ in },
     agentConflictVersions: any AgentConflictVersionSource = FileVersionConflictSource(),
-    readableFolder: @escaping @Sendable (URL) -> Bool = RoutedACPAgent.everyFolderIsReadable
+    readableFolder: @escaping @Sendable (URL) -> Bool = RoutedACPAgent.everyFolderIsReadable,
+    ruleTrash: @escaping RuleEditor.Trash = RuleEditor.systemTrash
   ) async throws {
     try mode.validate(probe: sandboxProbe)
     let settingsFolders = SettingsFolders(name: name, home: home, environment: environment)
@@ -707,6 +716,7 @@ public actor RoutedACPAgent: Agent {
     // Router session that owns the store, from the one map that the
     // `snapshots` capability of each session reads too.
     self.snapshotsEndpoint = SnapshotSessionKeys.shared.makeEndpoint(over: hooks.snapshotStore)
+    self.ruleTrash = ruleTrash
     self.ruleRegistry = Self.makeRuleRegistry(settingsFolders: settingsFolders)
     try await ruleRegistry.load()
     let progress: ResolutionProgress

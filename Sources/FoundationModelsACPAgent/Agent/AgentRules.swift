@@ -38,7 +38,8 @@ extension RoutedACPAgent {
   }
 
   /// Makes the `rules` tool of one session: the rule book of the session
-  /// over ``ruleRegistry``, with no checker.
+  /// over ``ruleRegistry``, with no checker. The tool and its endpoint give
+  /// the file of a removed rule to ``ruleTrash``.
   ///
   /// - Parameters:
   ///   - workingDirectory: The working directory of the session.
@@ -57,6 +58,6 @@ extension RoutedACPAgent {
       for: RuleBookContext(
         sessionKey: sessionTag, workingFolder: workingDirectory,
         agent: agent.map { RuleBookContext.Agent(id: $0.id, folder: $0.folderURL) }))
-    return try RulesTool(book: book, checker: nil)
+    return try RulesTool(book: book, checker: nil, trash: ruleTrash)
   }
 }

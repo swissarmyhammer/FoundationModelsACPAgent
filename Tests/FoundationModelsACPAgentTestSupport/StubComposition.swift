@@ -2,6 +2,7 @@ import Foundation
 import FoundationModelsACPAgent
 import FoundationModelsExtras
 import FoundationModelsRouter
+import FoundationModelsRules
 
 /// The download URL of OpenTestudo that the stub host gives in the cases of
 /// the `sandboxed` mode. The suites that test the OpenTestudo section share
@@ -52,6 +53,9 @@ public let openTestudoDownloadURL = URL(string: "https://example.test/opentestud
 ///   - modelLoader: The loader of the models of the router, or `nil` (the default) for the
 ///     echo model of the stub path. Give `makeScriptedModelLoader(script:templateCheck:)` to
 ///     compose over the scripted model.
+///   - ruleTrash: The move of a removed rule file to give to the composition. The default is
+///     the default of the library, the real Trash. A test that removes a rule must give its
+///     own closure, so it does not write to the Trash of the user.
 /// - Returns: The composition.
 /// - Throws: `DotfolderNameError` when `name` is refused, the write error of
 ///   the defaults layer, or whatever the composition throws.
@@ -70,7 +74,8 @@ public func composeStubAgent(
   modelStorage: (any ModelStorageSource)? = nil,
   profileFitSource: (any ProfileFitEstimating)? = nil,
   marketplaceProgress: @Sendable (ProfileMarketplaceProgress) -> Void = { _ in },
-  modelLoader: (any ModelLoader)? = nil
+  modelLoader: (any ModelLoader)? = nil,
+  ruleTrash: @escaping RuleEditor.Trash = RuleEditor.systemTrash
 ) async throws -> ComposedAgent {
   let workspace = workspace ?? makeResolvedDirectory(label: "\(label)-repo")
   let home = home ?? AgentHomeFixture.make(label: label)
@@ -89,7 +94,8 @@ public func composeStubAgent(
     modelStorage: modelStorage ?? offlineModelStorage(of: home),
     marketplaceProgress: marketplaceProgress,
     profileFitSource: profileFitSource,
-    modelLoader: modelLoader)
+    modelLoader: modelLoader,
+    ruleTrash: ruleTrash)
 }
 
 /// The model storage of a test: a `ModelStorage` over the model cache of
