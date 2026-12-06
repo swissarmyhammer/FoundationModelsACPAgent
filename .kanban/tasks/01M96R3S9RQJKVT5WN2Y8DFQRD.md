@@ -1,0 +1,18 @@
+---
+assignees:
+- claude-code
+position_column: doing
+position_ordinal: '8780'
+title: The doctor shows the total size of the shell logs
+---
+## Why
+Nothing removes the shell logs of the agent, and one file on this computer has 123 MB (2026-12-06). The user must see this. The coordinator accepted this part; the lifetime of a log is a separate card that waits for a decision of the user.
+
+Do this after the card "Only the user can read the shell log and its folder".
+
+## Work
+- [ ] The doctor shows the number and the total size of the shell logs in the local root of the agent, and the path of their folder.
+- [ ] It is information only. There is no threshold and no warning for a size, because there is no source for such a number.
+- [ ] The doctor reads only the size of the files, not their content, and it removes nothing.
+- [ ] A folder that is missing or not readable gives a clear line and no failure of the doctor.
+- [ ] Tests with a temporary home, and docs.

@@ -1,4 +1,33 @@
 ---
+comments:
+- actor: claude-code
+  id: 01m96rc888yfcwxyxgxg3x223g
+  text: 'Message of the coordinator (2026-12-06): keep FoundationModelsMetadataRegistry at 6514a953 in each package move, before d5a8331. That commit has the stored catalog format version 2, and version 3 comes soon. Each new version drops a stored catalog and embeds it again, which is about 100,000 items for the session search. The coordinator sends the commit with version 3. Take it one time, with this card.'
+  timestamp: 2026-12-06T22:42:45.640732+00:00
+- actor: claude-code
+  id: 01m96tbfsfyvg0j5x25ze6vbrz
+  text: 'Fact for the registry move (coordinator, 2026-12-06): Extras f223d8b has `PooledEmbedding.embeddingIdentity`. Our `ProfileEmbedding` wraps a `RoutedEmbedder`, so it needs a value from Router for it, never an `ObjectIdentifier`. Not now; with this card.'
+  timestamp: 2026-12-06T23:17:17.743299+00:00
+- actor: claude-code
+  id: 01m96ttn6pgq217r5gryxa1ymy
+  text: |-
+    Facts for the one move of FoundationModelsACP and the registry (coordinator, 2026-12-06). Not now.
+    - FoundationModelsACP 501af55 is on a branch, not on `main`, until the registry has its Search 5. It gives one search item for each message.
+    - It removes `SessionSearchChunker.maximumChunkLength` and `SessionSearchChunk.ordinal`. We use these in `TranscriptReadableChunks.swift` and `TranscriptSearchItem.swift`.
+    - The id of an item is the ACP id of the entry. An item has all the text of its message (the longest in three real sessions: 30,674 characters). The number of items falls (598 to 256, 349 to 57, 154 to 100).
+    - Take it together with the registry commit that has the stored format version 3, in one move.
+    - `HTTPServerTransport.maximumBodyBytes` has no default from d544d3b on, and a host must give it. A search of 9f384474 finds no use of `HTTPServerTransport` in this package. If a later change uses it, give a value with a named source, or bind to the loopback interface and say so.
+  timestamp: 2026-12-06T23:25:34.806305+00:00
+- actor: claude-code
+  id: 01m96vfhds8e3wme0wx4k8p3h3
+  text: |-
+    More facts for the move to the registry with stored format version 3 (coordinator, 2026-12-06). Not now. They are not checked in the code yet.
+    - Router 1820b80d: `RoutedEmbedder` has the public `tokenLimit()`, `tokenCounts(of:)` and `embeddingIdentity`, but it does not conform to `PooledEmbedding`. Our `ProfileEmbedding` must forward all three. If it does not, the registry gets "not known": a long text is not cut into parts, and nothing is shared. Add a test for each of the three.
+    - `tokenCounts(of:)` adds no prefix. A prefix of `embed(queries:)` or `embed(documents:)` uses some tokens of the limit.
+    - The registry gets the new case `MetadataDiagnostic.embeddingTokenLimitUnknown`. The `switch` in `Search/TranscriptSearchIndex+Catalog.swift` `log(_:)` has no default and needs this case.
+    - `update` of a searcher will return before the embed. `waitForSaves()` waits for the embed and then for each save, so it can take as long as the embed. Check each time limit at the end of our process.
+    - Multitool will have a port `SessionQuerySearcher` for the registry query, and an optional port for the messages of `read session`. The message number comes from `SessionEntry.messageNumbers(of:)` of FoundationModelsACP 9d2425b.
+  timestamp: 2026-12-06T23:36:59.065981+00:00
 position_column: todo
 position_ordinal: 8d80
 title: Transcript search uses the one search of the registry

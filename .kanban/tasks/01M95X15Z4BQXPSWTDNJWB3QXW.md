@@ -31,6 +31,25 @@ comments:
     - Do NOT mount two different lists over one cache folder before Marketplaces has pushed its cache correction. The coordinator sends the commit id.
     - The build, the tests and the push of this card wait for that commit.
   timestamp: 2026-12-06T21:30:31.805828+00:00
+- actor: claude-code
+  id: 01m96pnpnd9r0t4vq37zh6mbky
+  text: |-
+    ### implement — first mount, changed
+    - Commit: 977af622 on the local branch `import-marketplaces` (not pushed), with Agents 923c778 and Marketplaces ef37c17.
+    - Evidence: the build is complete with no warning from `Sources/` or `Tests/`; the full `swift test` passed (3268 tests in 350 suites).
+    - The agent has one `LiveMarketplaceStore` over the USER list and one `marketplaces` endpoint. Each session and each agent run has the `marketplaces` tool. A run can only read and check. An external client can only read. The `skills` tool gets no marketplace list. The storage writes `enabled: false`.
+    - Open points: (1) the tool gives the USER list also in a folder with a project list; (2) a running session does not see a sync of the endpoint before the list changes; (3) a child agent run can still change the list through the general `settings` tool.
+    - Next step: the folder store (`FolderMarketplaceStore`), after Marketplaces pushes it. Points 1 and 2 go away with it.
+  timestamp: 2026-12-06T22:12:58.157945+00:00
+- actor: claude-code
+  id: 01m96smkr14c93ke3mp215w02q
+  text: |-
+    ### review — findings
+    - scope: the first part only (the first mount), `review sha 32ffdb74~1..32ffdb74`.
+    - evidence: 2 findings (21 parts attempted, 0 failed; 17 files reviewed, 2 refuted). `SessionLifecycle.swift:229` and `SettingsMarketplaceSourceStorage.swift:134`, both `duplication/duplication`. The present code at 31e4434b still has the two faults at these lines.
+    - The column did not change, because the card has more work (the folder store).
+    - next: correct the two findings, then do the folder store.
+  timestamp: 2026-12-06T23:04:48.129716+00:00
 depends_on:
 - 01M95X1572FNVVGV350CMWZ24J
 position_column: todo
@@ -170,3 +189,14 @@ One package at a time, in the dependency order:
 9. FoundationModelsExtras again: remove the `Marketplace` targets and libgit2.
 
 #tool-consistency
+
+## Review Findings (2026-12-06 16:41)
+
+> Scope: `review sha 32ffdb74~1..32ffdb74` — reviewed the diffs only — lines this change added or modified. 17 file(s) reviewed, 2 not reviewed.
+
+> 2 file(s) not reviewed — no validator matched:
+> - `ARCHITECTURE.md` — no validator matches this file
+> - `README.md` — no validator matches this file
+
+- [ ] `Sources/FoundationModelsACPAgent/Agent/SessionLifecycle.swift:229` `duplication/duplication` — The new `await marketplaceStore.stop()` and `await settingsStore.stopWatching()` pair in `shutdown()` repeats the same two-line stop tail that the change also adds to `closeOpenSessions()`. If one copy changes, for example when a new store needs stopping, the other copy can drift out of sync. Move the two stop calls into one private helper, for example `stopStores()`, and call it from both `closeOpenSessions()` and `shutdown()`. Keep the call order the same. The helper is new code in this change, so the fix stays inside the change.
+- [ ] `Sources/FoundationModelsACPAgent/Settings/SettingsMarketplaceSourceStorage.swift:134` `duplication/duplication` — The new `if !enabled` block is a copy of the `if !autoUpdate` block just above it. Both write a `false` flag into `fields` when the flag is off. They differ only by the key name and the flag. The same change adds a second copy of a pattern that the function already handles with a loop over a list of pairs. Replace both `if` blocks with one loop over `[("autoUpdate", autoUpdate), ("enabled", enabled)]` that writes `.bool(false)` for each key whose flag is off. Keep the `select` branch as it is, because its value is not a boolean.

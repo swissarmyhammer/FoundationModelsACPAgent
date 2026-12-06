@@ -1,8 +1,8 @@
 ---
 assignees:
 - claude-code
-position_column: todo
-position_ordinal: '8e80'
+position_column: doing
+position_ordinal: '8480'
 title: A failed spawn of a stdio MCP server has its own reason
 ---
 ## What

@@ -1,6 +1,15 @@
 ---
 assignees:
 - claude-code
+comments:
+- actor: claude-code
+  id: 01m96ttvr6jebp7v0d4aasmt2p
+  text: 'State of the blockers (2026-12-06): FoundationModelsACP fa35953 has `SAH.RuleDenial.checkId`, so that blocker is gone. Extras `main` (842c5b4) still has no check id on `OperationRuleDenial`: a search of its Sources for `checkId` and `check_id` finds nothing. This is the last blocker.'
+  timestamp: 2026-12-06T23:25:41.510463+00:00
+- actor: claude-code
+  id: 01m96v0dbws1ngfb1q2mrzbr2a
+  text: 'The last blocker is gone (coordinator, 2026-12-06): Extras d66db41 has `OperationRuleDenial.checkID: String?`, with nil as the default. `RuleDenialMeta.swift:33` can fill `SAH.RuleDenial.checkId` from `denial.checkID`. This needs the pins Extras d66db41 and FoundationModelsACP fa35953 or newer, so do it with the next move of these two packages.'
+  timestamp: 2026-12-06T23:28:43.388716+00:00
 position_column: todo
 position_ordinal: '8280'
 title: The rule denial relay fills checkId from the RuleCheckRecord id (rest of ^f5wavj1)

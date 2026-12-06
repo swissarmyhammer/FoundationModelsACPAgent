@@ -11,8 +11,8 @@ comments:
   timestamp: 2026-12-06T21:05:20.843500+00:00
 depends_on:
 - 01M95X1AHHJ45KKZ8PN3S0WQMM
-position_column: todo
-position_ordinal: 8c80
+position_column: doing
+position_ordinal: '8980'
 title: Conformance of the `models` tool and endpoint
 ---
 - [ ] Do this task after FoundationModelsExtras has the conformance checks.
