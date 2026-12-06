@@ -540,11 +540,12 @@ struct ACPEventTranslator {
       // nothing.
       await receiveReadMessage(of: mail)
       reportUnsentEvent(event)
-    case .ruleDenied:
+    case .ruleDenied(let operationEvent):
       // A rule denial of the run plane. It is not a terminal event, and it
       // does not change the state of the session (never `needsInput`, D64).
-      // The relay to the client comes later (ACPA-2).
-      reportUnsentEvent(event)
+      // It is a report of a run, not output of the model, so it does not
+      // set `sawOutput`.
+      await projectRuleDenial(of: operationEvent)
     case .submissionStarted, .signalDone, .lost:
       // Mail and signal bookkeeping with no ACP counterpart.
       reportUnsentEvent(event)
@@ -899,6 +900,7 @@ struct ACPEventTranslator {
   ///   - rawInput: The raw input patch of the call.
   ///   - rawOutput: The raw output patch of the call.
   ///   - status: The status patch of the call.
+  ///   - meta: The `_meta` patch of the call.
   /// - Returns: The `tool_call_update` session update.
   private mutating func runCallUpdate(
     correlationID: String,
@@ -910,7 +912,8 @@ struct ACPEventTranslator {
     locations: PatchField<[ToolCallLocation]> = .unchanged,
     rawInput: PatchField<FoundationModelsACP.JSONValue> = .unchanged,
     rawOutput: PatchField<FoundationModelsACP.JSONValue> = .unchanged,
-    status: PatchField<FoundationModelsACP.ToolCallStatus> = .unchanged
+    status: PatchField<FoundationModelsACP.ToolCallStatus> = .unchanged,
+    meta: PatchField<FoundationModelsACP.JSONValue> = .unchanged
   ) -> SessionUpdate {
     let toolCallId = runCallId(correlationID)
     return .toolCallUpdate(
@@ -923,7 +926,8 @@ struct ACPEventTranslator {
         rawInput: rawInput,
         rawOutput: rawOutput,
         status: status,
-        title: titlePatch(for: toolCallId, defaultTitle: op, toolTitle: toolTitle)))
+        title: titlePatch(for: toolCallId, defaultTitle: op, toolTitle: toolTitle),
+        meta: meta))
   }
 
   /// The title patch of one update of a tool call, and the record that the
@@ -1068,6 +1072,43 @@ struct ACPEventTranslator {
           for: runCallId(operationEvent.correlationID),
           adding: .value([Self.textItem(text)])),
         status: .value(.inProgress)))
+  }
+
+  /// Sends the rule denial of a run to the client (ACPA-2, D64): one `tool_call_update` of the
+  /// wire call of the run, with `SAH.RuleDenial` in `_meta["sah/ruleDenial"]`
+  /// (``RuleDenialMeta``). The update changes no other field of the call: the result of the
+  /// tool holds the denial message and gives the status of the call.
+  ///
+  /// An event with no denial payload breaks the upstream contract. It sends nothing, and the
+  /// translator logs it.
+  ///
+  /// - Parameter operationEvent: The `.ruleDenial` event of the run.
+  private mutating func projectRuleDenial(of operationEvent: OperationEvent) async {
+    guard let denial = operationEvent.ruleDenial else {
+      ACPAgentTelemetry.logger(.promptExecution).warning(
+        "A rule denial event had no denial. Nothing goes to the wire.",
+        metadata: runMetadata(operationEvent.correlationID))
+      return
+    }
+    let meta: FoundationModelsACP.JSONValue
+    do {
+      meta = try RuleDenialMeta.ruleDenial(from: denial, message: operationEvent.detail)
+        .inject(into: nil)
+    } catch {
+      assertionFailure("the rule denial did not encode: \(error)")
+      let metadata = runMetadata(operationEvent.correlationID).merging(
+        ACPAgentTelemetry.errorMetadata(error)
+      ) { current, _ in current }
+      ACPAgentTelemetry.logger(.promptExecution).error(
+        "A rule denial did not encode. Nothing goes to the wire.", metadata: metadata)
+      return
+    }
+    await send(
+      runCallUpdate(
+        correlationID: operationEvent.correlationID,
+        tool: operationEvent.tool,
+        op: operationEvent.op,
+        meta: .value(meta)))
   }
 
   /// Maps one plan of a run to the wire: one `plan_update` that holds the

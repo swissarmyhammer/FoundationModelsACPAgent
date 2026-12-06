@@ -594,17 +594,6 @@ import Testing
     #expect(updates.map(\.kind) == [.agentMessage, .stateUpdate])
   }
 
-  /// A rule denial of the run plane sends nothing on the wire, and the
-  /// state of the session does not change: the only update of the prompt
-  /// is its idle terminator. The relay of the denial comes later (ACPA-2).
-  @Test func aRuleDenialSendsNoWireMessage() async {
-    let updates = await SyntheticPrompt.sentUpdates([
-      .ruleDenied(Self.makeOperationEvent(outcome: nil, kind: .ruleDenial))
-    ])
-
-    #expect(updates.map(\.kind) == [.agentMessage, .stateUpdate])
-  }
-
   /// A reasoning stop sends nothing on the wire, and writes one `notice`
   /// record that carries Router's report of the stop: the reasoning tokens,
   /// the limit, the finish reason of the pass and the recovery (task
