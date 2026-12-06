@@ -41,11 +41,34 @@ comments:
     - note: the dead-code check of the review reads the working tree, which had uncommitted work of ^behdc79. The next review needs a quiet tree.
     - next: correct the two findings after ^behdc79 is committed, because both change ModelsToolTests.swift
   timestamp: 2026-12-06T19:09:55.517974+00:00
+- actor: claude-code
+  id: 01m96h91w15p5tj8qqrx0mt4ks
+  text: |-
+    ### implement — changed
+    - evidence: 1 file — `Tests/FoundationModelsACPAgentTests/ModelsToolTests.swift`. No product code changed, and no stronger assertion showed a bug. `swift build --build-tests`: Build complete, no warning from Sources or Tests. `swift test --skip-build --filter 'ModelsTool'`: 30 tests in 2 suites pass. `swift format lint -s` of the file: no finding.
+    - finding 1: `addProfileWritesTheKeysToTheUserLayer` compares `kvCacheQuantization` with `.bits8`. It also compares the exact `requires` version, and the values of `flash`, `embedding`, `decision` and `decisionContext`, because the test says that it writes each key.
+    - finding 2: `aVerbAliasRunsItsOperation` is now four tests: `aReadAliasRunsItsOperation`, `anAddAliasWritesANewFile`, `anEditAliasChangesTheFile` and `aRemoveAliasRemovesTheFile` (this one replaces `deleteProfileRemovesTheFile`). A read alias must give the values that only its operation gives. A change alias must make its change in the file.
+    - same cause in other tests, also corrected: `aChildRunCanRead` (only "no error"), `aChildRunCannotChangeAProfile` (did not look for the new file), `aParameterAliasGivesItsValue` (the layer was the default layer, thus an ignored alias passed), `listProfilesGivesEachLayer` (`selected` of one row only), `showProfileGivesTheWholeProfile` (only the slot of the first model), `showProfilesWithNoIdGivesTheList` and `listModelsGivesTheRowsOfTheEndpoint` (two empty lists passed).
+    - proof that the assertions can fail: two rounds of temporary wrong code, all reverted. Round 1 (each verb alias to a wrong operation, `kvBits` 4, wrong `requires`, mixed slots, no `layer` aliases, each profile selected, a missing model, a file of `new`): 34 issues. Round 2 (empty profile list, empty model list, diagnostics with no session folder, empty content): 25 issues. Each new or changed test failed in one of the rounds.
+    - not changed: `anAddWritesTheKeysToTheUserLayer` in `ModelsGraphProfileCatalogTests.swift` has the same weak `kvCacheQuantization != nil` and `requires` checks for the endpoint. That test is older than a508b880 and is not in the scope of this step.
+    - next: the full test suite, commit, then review again.
+  timestamp: 2026-12-06T20:38:40.769266+00:00
+- actor: claude-code
+  id: 01m96he7fry20q68s9k8t1rmfb
+  text: |-
+    ### implement — changed
+    - evidence: 2 files — `ModelsGraphProfileCatalogTests.swift` and `ModelsToolTests.swift`. No product code changed. Build complete, no warning from Sources or Tests. `swift test --skip-build --filter 'ModelsTool|ModelsGraph'`: 128 tests in 7 suites pass. `swift format lint -s` of the two files: no finding.
+    - `anAddWritesTheKeysToTheUserLayer` now gives each key and compares each exact value. The test of the tool uses the same values (`FullProfile`) and the same check (`Catalog.expectFullProfile()`), thus the check is written one time.
+    - same cause, also corrected: `aChildRunCannotChangeAProfile` and `anExternalClientCannotChangeAProfile` (no file of the new id), `anUpdateWithNoLayerChangesTheHighestLayerThatHasTheProfile` (the changed description), `eachOldFieldStaysItsOwnField` (the exact note, and the file is removed).
+    - proof: one round of temporary wrong product code gave 39 issues, and each stronger assertion failed. The code is reverted.
+    - This replaces the "not changed" item of the comment before this one.
+    - next: the full test suite, commit, then review again.
+  timestamp: 2026-12-06T20:41:30.360158+00:00
 depends_on:
 - 01M95X191WXNVQ3WRA0007CMVA
 - 01M95X19SBHGF8NKFXEF9Z0JF1
-position_column: review
-position_ordinal: '8180'
+position_column: doing
+position_ordinal: '8380'
 title: The `models` tool becomes an operation tool
 ---
 Today the `models` tool is a `GraphQLTool`.
@@ -195,5 +218,5 @@ One package at a time, in the dependency order:
 > - `README.md` — no validator matches this file
 > - `Sources/FoundationModelsACPAgent/Resources/builtin.config.yaml` — no validator matches this file
 
-- [ ] `Tests/FoundationModelsACPAgentTests/ModelsToolTests.swift:248` `test-integrity/no-test-cheating` — The test `addProfileWritesTheKeysToTheUserLayer` checks only that `written.kvCacheQuantization` is not nil. The input sets `kvBits: 8`, but the assertion does not compare the stored value to 8. A wrong quantization value, or a value dropped by the writer, still passes. This is a weakened assertion that cannot detect the defect it names. Assert the exact stored value, for example `#expect(written.kvCacheQuantization == <the value for kvBits 8>)`, so the test fails when the written value is wrong.
-- [ ] `Tests/FoundationModelsACPAgentTests/ModelsToolTests.swift:427` `test-integrity/no-test-cheating` — The test `aVerbAliasRunsItsOperation` asserts only that the call returns no error code. It does not check which operation ran. An alias mapped to a different read operation, such as `all models` mapped to `list diagnostics`, still returns nil and passes. The test proves nothing about the alias target. For each alias, assert the answer shape or content that only its target operation produces, for example the `layer` or row keys of `list models` versus `list diagnostics`.
+- [x] `Tests/FoundationModelsACPAgentTests/ModelsToolTests.swift:248` `test-integrity/no-test-cheating` — The test `addProfileWritesTheKeysToTheUserLayer` checks only that `written.kvCacheQuantization` is not nil. The input sets `kvBits: 8`, but the assertion does not compare the stored value to 8. A wrong quantization value, or a value dropped by the writer, still passes. This is a weakened assertion that cannot detect the defect it names. Assert the exact stored value, for example `#expect(written.kvCacheQuantization == <the value for kvBits 8>)`, so the test fails when the written value is wrong.
+- [x] `Tests/FoundationModelsACPAgentTests/ModelsToolTests.swift:427` `test-integrity/no-test-cheating` — The test `aVerbAliasRunsItsOperation` asserts only that the call returns no error code. It does not check which operation ran. An alias mapped to a different read operation, such as `all models` mapped to `list diagnostics`, still returns nil and passes. The test proves nothing about the alias target. For each alias, assert the answer shape or content that only its target operation produces, for example the `layer` or row keys of `list models` versus `list diagnostics`.

@@ -18,14 +18,22 @@ import Testing
   /// profile `custom`.
   private typealias Catalog = ModelsGraphProfileCatalogTests.Catalog
 
+  /// The values of a profile with each key.
+  private typealias FullProfile = ModelsGraphProfileCatalogTests.FullProfile
+
   /// The standard model of each profile that a test writes.
   private static let model = "owner/model"
 
   /// The drafter of the standard model in a test of a drafter.
   private static let drafter = "owner/drafter"
 
-  /// The context window that a test writes, in tokens.
-  private static let contextTokens = 8_192
+  /// The slots of a profile, in the order of the rows.
+  private static let slots = ["STANDARD", "FLASH", "EMBEDDING", "DECISION"]
+
+  /// The fields of a model that the endpoint gives for a slot of a profile and
+  /// for a slot of the selected profile.
+  private static let modelFields =
+    "slot repo path revision drafter file sizeBytes presentBytes state storageError"
 
   /// The parameters of `add profile` and `edit profile`: the fields of a
   /// profile file and its key.
@@ -33,6 +41,57 @@ import Testing
     "id", "layer", "content", "description", "standard", "flash", "embedding", "decision",
     "context",
     "decisionContext", "kvBits", "cluster", "requires",
+  ]
+
+  /// A read operation, and the values of one field that only its answer has.
+  struct Read: Sendable {
+    /// The name of the operation.
+    let operation: String
+
+    /// The other names of the operation.
+    let aliases: [String]
+
+    /// The `id` parameter, or `nil` for none.
+    var id: String?
+
+    /// The name of the field.
+    let field: String
+
+    /// The values of the field in the rows of the answer, in a catalog of
+    /// ``ModelsToolTests/readCatalog(_:isChildRun:)``.
+    let values: Set<String?>
+
+    /// Runs the read with one of its names, and checks that the answer is the
+    /// answer of ``operation``.
+    ///
+    /// - Parameters:
+    ///   - name: The name of the operation in the call.
+    ///   - catalog: The catalog, from
+    ///     ``ModelsToolTests/readCatalog(_:isChildRun:)``.
+    func check(as name: String, in catalog: ModelsGraphProfileCatalogTests.Catalog) async throws {
+      var payload = ["op": name]
+      payload["id"] = id
+
+      let answer = try await ModelsToolTests.call(catalog, payload)
+
+      #expect(ModelsToolTests.values(of: field, in: answer) == values, "\(answer)")
+    }
+  }
+
+  /// Each read operation. No two answers have the same values of a field.
+  private static let reads = [
+    Read(
+      operation: "list profiles", aliases: ["all profiles", "list profile"], field: "id",
+      values: ["custom", "large", "medium", "small"]),
+    Read(
+      operation: "show profile", aliases: ["get profile", "show profiles"], id: "custom",
+      field: "content", values: [ModelsGraphProfileCatalogTests.fileText]),
+    Read(
+      operation: "list models", aliases: ["all models", "list model"], field: "slot",
+      values: Set(slots)),
+    Read(
+      operation: "list diagnostics", aliases: ["all diagnostics"], field: "code",
+      values: ["DECODE_FAILURE"]),
   ]
 
   /// Makes a catalog with the user file of `custom`.
@@ -44,6 +103,22 @@ import Testing
   private static func catalog(_ label: String, isChildRun: Bool = false) throws -> Catalog {
     try Catalog(
       "tool-\(label)", userFile: ModelsGraphProfileCatalogTests.fileText, isChildRun: isChildRun)
+  }
+
+  /// Makes a catalog with the user file of `custom`, and the file of `broken`,
+  /// which does not load, in the project layer of the session folder. Thus
+  /// each read operation has an answer with a row.
+  ///
+  /// - Parameters:
+  ///   - label: The label of the folders.
+  ///   - isChildRun: Whether each call runs in a child agent run.
+  /// - Returns: The catalog.
+  private static func readCatalog(_ label: String, isChildRun: Bool = false) throws -> Catalog {
+    let catalog = try catalog(label, isChildRun: isChildRun)
+    try writeProfileFile(
+      named: "broken", contents: ModelsGraphProfileCatalogTests.brokenText,
+      in: catalog.fixture.sessionRoot(of: catalog.fixture.firstDirectory))
+    return catalog
   }
 
   /// The tool of a session in the first directory of a catalog.
@@ -81,6 +156,18 @@ import Testing
   {
     let answer = try await call(catalog, payload)
     return try #require(answer as? [[String: Any]], "\(answer)")
+  }
+
+  /// The values of a field in an answer.
+  ///
+  /// - Parameters:
+  ///   - field: The name of the field.
+  ///   - answer: A list of objects, or one object.
+  /// - Returns: The text of the field of each object, with `nil` for an object
+  ///   that has no such text.
+  private static func values(of field: String, in answer: Any) -> Set<String?> {
+    let rows = answer as? [Any] ?? [answer]
+    return Set(rows.map { ($0 as? [String: Any])?[field] as? String })
   }
 
   /// The code of the error of one operation.
@@ -152,7 +239,8 @@ import Testing
         "here": "project", "custom": "user", "large": "marketplace", "medium": "marketplace",
         "small": "marketplace",
       ])
-    #expect(rows.first { $0["id"] as? String == "large" }?["selected"] as? Bool == true)
+    let selected = rows.filter { $0["selected"] as? Bool == true }
+    #expect(selected.map { $0["id"] as? String } == ["large"])
   }
 
   /// `list profiles` and `show profile` give the marketplace id of a
@@ -191,7 +279,12 @@ import Testing
     #expect(profile["path"] as? String == (try catalog.userFile().path))
     #expect(profile["content"] as? String == ModelsGraphProfileCatalogTests.fileText)
     let models = try #require(profile["models"] as? [[String: Any]])
-    #expect(models.first?["slot"] as? String == "STANDARD")
+    let reply = try await catalog.run(
+      #"{ profile(id: "custom") { models { \#(Self.modelFields) } } }"#)
+    let endpointModels = try #require(
+      reply.object("profile")["models"] as? [[String: Any]], "\(reply.text)")
+    #expect(models.map { $0["slot"] as? String } == Self.slots)
+    #expect(models as NSArray == endpointModels.map(Self.withoutNulls) as NSArray)
     let diagnostics = try #require(profile["diagnostics"] as? [[String: Any]])
     #expect(diagnostics.map { $0["code"] as? String } == ["REQUIRES_NEWER_VERSION"])
   }
@@ -203,6 +296,7 @@ import Testing
     let shown = try await Self.list(catalog, ["op": "show profiles"])
     let listed = try await Self.list(catalog, ["op": "list profiles"])
 
+    #expect(!listed.isEmpty)
     #expect(shown as NSArray == listed as NSArray)
   }
 
@@ -221,20 +315,17 @@ import Testing
     let rows = try await Self.list(catalog, ["op": "list models"])
 
     let reply = try await catalog.run(
-      "{ models { slot repo path revision drafter file sizeBytes presentBytes state candidates active "
-        + "restartRequired storageError } }")
+      "{ models { \(Self.modelFields) candidates active restartRequired } }")
     let endpointRows = try #require(reply.data?["models"] as? [[String: Any]], "\(reply.text)")
+    #expect(rows.map { $0["slot"] as? String } == Self.slots)
     #expect(rows as NSArray == endpointRows.map(Self.withoutNulls) as NSArray)
   }
 
   /// `list diagnostics` gives the fields and the values of the endpoint, for
   /// the project layer of the session folder too.
   @Test func listDiagnosticsGivesTheFindingsOfTheEndpoint() async throws {
-    let catalog = try Self.catalog("diagnostics")
+    let catalog = try Self.readCatalog("diagnostics")
     let cwd = catalog.fixture.firstDirectory
-    try writeProfileFile(
-      named: "broken", contents: ModelsGraphProfileCatalogTests.brokenText,
-      in: catalog.fixture.sessionRoot(of: cwd))
 
     let findings = try await Self.list(catalog, ["op": "list diagnostics"])
 
@@ -258,18 +349,16 @@ import Testing
     let profile = try await Self.object(
       catalog,
       [
-        "op": "add profile", "id": "custom", "description": "new", "standard": [Self.model],
-        "context": Self.contextTokens, "kvBits": 8, "cluster": "off", "requires": "0.0.1",
+        "op": "add profile", "id": "custom", "description": FullProfile.description,
+        "standard": [FullProfile.standard], "flash": [FullProfile.flash],
+        "embedding": [FullProfile.embedding], "decision": [FullProfile.decision],
+        "context": FullProfile.context, "decisionContext": FullProfile.decisionContext,
+        "kvBits": FullProfile.kvBits, "cluster": FullProfile.cluster,
+        "requires": FullProfile.requires,
       ])
 
     #expect(profile["layer"] as? String == "user")
-    let written = try catalog.custom()
-    #expect(written.description == "new")
-    #expect(written.standard.map(\.stringValue) == [Self.model])
-    #expect(written.context == Self.contextTokens)
-    #expect(written.kvCacheQuantization != nil)
-    #expect(written.cluster == .off)
-    #expect(try catalog.userText().contains(ProfileFile.requiresKey))
+    try catalog.expectFullProfile()
   }
 
   /// A model of a slot with a drafter is the JSON text of an object.
@@ -404,12 +493,8 @@ import Testing
 
   /// A child agent run can read the profiles, the models and the findings
   /// (D193).
-  @Test(arguments: ["list profiles", "show profile", "list models", "list diagnostics"])
-  func aChildRunCanRead(operation: String) async throws {
-    let payload =
-      operation == "show profile" ? ["op": operation, "id": "custom"] : ["op": operation]
-
-    #expect(try await Self.code(Self.catalog("child", isChildRun: true), payload) == nil)
+  @Test(arguments: reads) func aChildRunCanRead(read: Read) async throws {
+    try await read.check(as: read.operation, in: Self.readCatalog("child", isChildRun: true))
   }
 
   /// A child agent run cannot change a profile (D193).
@@ -425,36 +510,54 @@ import Testing
 
     #expect(try await Self.code(catalog, payload) == ChildAgentRun.refusalCode)
     #expect(try catalog.userText() == ModelsGraphProfileCatalogTests.fileText)
+    #expect(try !FileManager.default.fileExists(atPath: catalog.userFile("new").path))
   }
 
   // MARK: - The aliases
 
-  /// Each verb alias of the contract, and each number of the noun, runs its
-  /// operation.
-  @Test(arguments: [
-    "all profiles", "list profile", "get profile", "show profiles", "create profile", "new profile",
-    "update profile", "change profile", "delete profile", "rm profile", "del profile", "all models",
-    "list model", "all diagnostics",
-  ])
-  func aVerbAliasRunsItsOperation(operation: String) async throws {
-    var payload: [String: Any] = ["op": operation]
-    if !operation.hasPrefix("all"), !operation.hasPrefix("list") {
-      let isNew = ["create profile", "new profile"].contains(operation)
-      payload["id"] = isNew ? "new" : "custom"
-      payload["content"] =
-        isNew || ["update profile", "change profile"].contains(operation)
-        ? ModelsGraphProfileCatalogTests.fileText : nil
-    }
-
-    #expect(try await Self.code(Self.catalog("verb"), payload) == nil)
+  /// Each verb alias of a read, and each number of its noun, gives the answer
+  /// that only its operation gives.
+  @Test(arguments: reads.flatMap { read in read.aliases.map { (read, $0) } })
+  func aReadAliasRunsItsOperation(read: Read, alias: String) async throws {
+    try await read.check(as: alias, in: Self.readCatalog("verb-read"))
   }
 
-  /// `delete profile` removes the file.
-  @Test func deleteProfileRemovesTheFile() async throws {
-    let catalog = try Self.catalog("delete")
+  /// Each verb alias of `add profile`, and the plural noun, writes the file of
+  /// a new profile. An edit of an id that no profile has is refused.
+  @Test(arguments: ["create profile", "new profile", "add profiles"])
+  func anAddAliasWritesANewFile(operation: String) async throws {
+    let catalog = try Self.catalog("verb-add")
+    let text = ModelsGraphProfileCatalogTests.fileText
 
-    _ = try await Self.object(catalog, ["op": "delete profile", "id": "custom"])
+    let profile = try await Self.object(catalog, ["op": operation, "id": "new", "content": text])
 
+    #expect(profile["id"] as? String == "new")
+    #expect(try String(contentsOf: catalog.userFile("new"), encoding: .utf8) == text)
+  }
+
+  /// Each verb alias of `edit profile`, and the plural noun, changes the file
+  /// of a profile. An add of an id that the layer has is refused.
+  @Test(arguments: ["update profile", "change profile", "edit profiles"])
+  func anEditAliasChangesTheFile(operation: String) async throws {
+    let catalog = try Self.catalog("verb-edit")
+    let text = "description: changed\nstandard: [\(Self.model)]\n"
+
+    let profile = try await Self.object(
+      catalog, ["op": operation, "id": "custom", "content": text])
+
+    #expect(profile["description"] as? String == "changed")
+    #expect(try catalog.userText() == text)
+  }
+
+  /// Each verb alias of `remove profile`, and the plural noun, removes the
+  /// file.
+  @Test(arguments: ["delete profile", "rm profile", "del profile", "remove profiles"])
+  func aRemoveAliasRemovesTheFile(operation: String) async throws {
+    let catalog = try Self.catalog("verb-remove")
+
+    let removal = try await Self.object(catalog, ["op": operation, "id": "custom"])
+
+    #expect(removal["id"] as? String == "custom")
     #expect(try !FileManager.default.fileExists(atPath: catalog.userFile().path))
   }
 
@@ -473,7 +576,8 @@ import Testing
     }
   }
 
-  /// Each parameter alias of the contract gives its value.
+  /// Each parameter alias of the contract gives its value. The layer is not the
+  /// layer of a call with no `layer`, thus an alias that is not read fails.
   @Test(arguments: [
     ("name", "source", "text"), ("profileName", "target", "text"),
     ("profileId", "layer", "content"),
@@ -485,11 +589,13 @@ import Testing
     let profile = try await Self.object(
       catalog,
       [
-        "op": "add profile", id: "custom", layer: "user",
+        "op": "add profile", id: "custom", layer: "project",
         content: ModelsGraphProfileCatalogTests.fileText,
       ])
 
     #expect(profile["id"] as? String == "custom")
-    #expect(try catalog.userText() == ModelsGraphProfileCatalogTests.fileText)
+    #expect(profile["layer"] as? String == "project")
+    let shown = try await Self.object(catalog, ["op": "show profile", "id": "custom"])
+    #expect(shown["content"] as? String == ModelsGraphProfileCatalogTests.fileText)
   }
 }

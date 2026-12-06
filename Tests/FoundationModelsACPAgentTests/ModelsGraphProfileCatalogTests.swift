@@ -21,8 +21,39 @@ import Testing
   /// The standard model that a test changes a profile to.
   private static let otherModel = "mlx-community/Qwen3-8B-4bit"
 
-  /// The context window that a test writes, in tokens.
-  private static let contextTokens = 8_192
+  /// The values of a profile with each key, which a test of an add writes. No
+  /// two slots have the same model, and no value is the default of its key.
+  enum FullProfile {
+    /// The `description` key.
+    static let description = "new"
+
+    /// The model of the `standard` key.
+    static let standard = "owner/standard"
+
+    /// The model of the `flash` key.
+    static let flash = "owner/flash"
+
+    /// The model of the `embedding` key.
+    static let embedding = "owner/embedding"
+
+    /// The model of the `decision` key.
+    static let decision = "owner/decision"
+
+    /// The `context` key, in tokens.
+    static let context = 8_192
+
+    /// The `decisionContext` key, in tokens.
+    static let decisionContext = 4_096
+
+    /// The `kvBits` key.
+    static let kvBits = 8
+
+    /// The `cluster` key.
+    static let cluster = "off"
+
+    /// The `requires` key.
+    static let requires = "0.0.1"
+  }
 
   /// The text of a profile file with a comment and two keys.
   static let fileText = "# Mine.\ndescription: mine\nstandard:\n  - \(model)\n"
@@ -85,6 +116,24 @@ import Testing
     /// - Returns: The profile.
     func custom() throws -> ProfileDefinition {
       try ProfileLayers(settingsFolders: fixture.store.settingsFolders).read("custom", cwd: nil)
+    }
+
+    /// Checks that the user file of the profile `custom` has each value of
+    /// ``FullProfile``.
+    func expectFullProfile() throws {
+      let file = try ProfileFile.contents(
+        ofText: userText(), name: "custom", path: userFile().path)
+      let profile = file.definition
+      #expect(profile.description == FullProfile.description)
+      #expect(profile.standard.map(\.stringValue) == [FullProfile.standard])
+      #expect(profile.flash.map(\.stringValue) == [FullProfile.flash])
+      #expect(profile.embedding.map(\.stringValue) == [FullProfile.embedding])
+      #expect(profile.decision.map(\.stringValue) == [FullProfile.decision])
+      #expect(profile.context == FullProfile.context)
+      #expect(profile.decisionContext == FullProfile.decisionContext)
+      #expect(profile.kvCacheQuantization == .bits8)
+      #expect(profile.cluster == .off)
+      #expect(try file.requires == AgentVersion(parsing: FullProfile.requires))
     }
 
     /// Runs a document.
@@ -221,24 +270,22 @@ import Testing
 
   // MARK: - addProfile
 
-  /// An add with no layer writes the keys to the user file.
+  /// An add with no layer writes each key to the user file.
   @Test func anAddWritesTheKeysToTheUserLayer() async throws {
     let catalog = try Catalog("add")
 
     let reply = try await catalog.run(
       """
-      mutation { addProfile(input: {id: "custom", description: "new", standard: ["\(Self.model)"], \
-      context: \(Self.contextTokens), kvBits: 8, cluster: "off", requires: "0.0.1"}) { layer { name } } }
+      mutation { addProfile(input: {id: "custom", description: "\(FullProfile.description)", \
+      standard: ["\(FullProfile.standard)"], flash: ["\(FullProfile.flash)"], \
+      embedding: ["\(FullProfile.embedding)"], decision: ["\(FullProfile.decision)"], \
+      context: \(FullProfile.context), decisionContext: \(FullProfile.decisionContext), \
+      kvBits: \(FullProfile.kvBits), cluster: "\(FullProfile.cluster)", \
+      requires: "\(FullProfile.requires)"}) { layer { name } } }
       """)
 
     #expect(try Self.layerName(reply.object("addProfile")) == "USER")
-    let profile = try catalog.custom()
-    #expect(profile.description == "new")
-    #expect(profile.standard.map(\.stringValue) == [Self.model])
-    #expect(profile.context == Self.contextTokens)
-    #expect(profile.kvCacheQuantization != nil)
-    #expect(profile.cluster == .off)
-    #expect(try catalog.userText().contains(ProfileFile.requiresKey))
+    try catalog.expectFullProfile()
   }
 
   /// An add with `content` writes the text as it is.
@@ -371,10 +418,12 @@ import Testing
     let cwd = try await catalog.addProjectProfile()
 
     let reply = try await catalog.run(
-      #"mutation { updateProfile(input: {id: "custom", cwd: "\#(cwd)", description: "x"}) { layer { name } } }"#
+      #"mutation { updateProfile(input: {id: "custom", cwd: "\#(cwd)", description: "x"}) { description layer { name } } }"#
     )
 
-    #expect(try Self.layerName(reply.object("updateProfile")) == "PROJECT")
+    let profile = try reply.object("updateProfile")
+    #expect(Self.layerName(profile) == "PROJECT")
+    #expect(profile["description"] as? String == "x")
     #expect(try catalog.userText() == Self.fileText)
   }
 
@@ -461,14 +510,19 @@ import Testing
   /// arguments and types.
   @Test func eachOldFieldStaysItsOwnField() async throws {
     let catalog = try Catalog("old-fields", userFile: Self.fileText)
+    try writeProfileFile(
+      named: "newer", contents: "requires: 999.0.0\n" + Self.fileText, in: catalog.fixture.userRoot)
 
-    let notes = try await catalog.run("{ profileNotes { text } }")
+    let notes = try await catalog.run("{ profileNotes { name requires } }")
     let deleted = try await catalog.run(#"mutation { deleteProfile(name: "custom", layer: USER) }"#)
 
-    #expect(notes.codes.isEmpty, "\(notes.text)")
+    #expect(
+      notes.data?["profileNotes"] as? [[String: String]]
+        == [["name": "newer", "requires": "999.0.0"]], "\(notes.text)")
     #expect(notes.rewrites.isEmpty)
     #expect(deleted.data?["deleteProfile"] as? Bool == true, "\(deleted.text)")
     #expect(deleted.rewrites.isEmpty)
+    #expect(try !FileManager.default.fileExists(atPath: catalog.userFile().path))
   }
 
   // MARK: - The callers that cannot write
@@ -488,6 +542,7 @@ import Testing
 
     #expect(reply.codes == [ChildAgentRun.refusalCode])
     #expect(try catalog.userText() == Self.fileText)
+    #expect(try !FileManager.default.fileExists(atPath: catalog.userFile("other").path))
   }
 
   /// An external client cannot call a new mutation.
@@ -501,6 +556,7 @@ import Testing
 
     #expect(reply.codes == [GraphQLToolkitError.externalClientReadOnly.code])
     #expect(try catalog.userText() == Self.fileText)
+    #expect(try !FileManager.default.fileExists(atPath: catalog.userFile("other").path))
   }
 
   // MARK: - The aliases
