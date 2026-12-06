@@ -104,11 +104,12 @@ import Testing
         "\(ProfileFile.folderName)/\(name).\(ProfileFile.fileExtension)")
     }
 
-    /// The text of the user file of the profile `custom`.
+    /// The text of the user file of a profile.
     ///
+    /// - Parameter name: The name of the profile.
     /// - Returns: The text.
-    func userText() throws -> String {
-      try String(contentsOf: userFile(), encoding: .utf8)
+    func userText(_ name: String = "custom") throws -> String {
+      try String(contentsOf: userFile(name), encoding: .utf8)
     }
 
     /// The profile `custom` of the user layer, as the store reads it.

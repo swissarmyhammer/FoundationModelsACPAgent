@@ -64,11 +64,37 @@ comments:
     - This replaces the "not changed" item of the comment before this one.
     - next: the full test suite, commit, then review again.
   timestamp: 2026-12-06T20:41:30.360158+00:00
+- actor: claude-code
+  id: 01m96j0twh1gatab65y3vg1zaj
+  text: |-
+    ### review — findings
+    - evidence: `review sha b61e9e54~1..b61e9e54`: 1 finding, 1 confirmed, 0 refuted; 7 parts attempted, 0 failed, 0 skipped; 2 files reviewed. The finding is `Tests/FoundationModelsACPAgentTests/ModelsToolTests.swift:535` `reuse/reuse`: the assertion reads the user file of `new` with its own `String(contentsOf:)`, and does not use `Catalog.userText()`. I checked it against the present code, and it is correct.
+    - earlier findings: the two findings of 2026-12-06 13:02 are corrected in the code and checked on the card. `expectFullProfile()` compares `kvCacheQuantization` with `.bits8`. Each alias test checks the answer or the file change of its own operation.
+    - next: give `userText` a `name` parameter with the default `"custom"`, use it in `anAddAliasWritesANewFile`, and review again.
+  timestamp: 2026-12-06T20:51:40.049754+00:00
+- actor: claude-code
+  id: 01m96j1cgkgzcfw6xhp1nb8tdd
+  text: |-
+    ### finish iteration 2 — findings
+    - implement: changed — ModelsToolTests.swift and ModelsGraphProfileCatalogTests.swift, exact values in the assertions
+    - test: green — full swift test, 3264 tests in 350 suites, 0 failures
+    - commit: b61e9e54 (local, not pushed)
+    - review: findings — Tests/FoundationModelsACPAgentTests/ModelsToolTests.swift:535 (`reuse`, a copy of `Catalog.userText()`)
+  timestamp: 2026-12-06T20:51:58.099662+00:00
+- actor: claude-code
+  id: 01m96j2wzpkv82p6scehvzt1tc
+  text: |-
+    ### implement — changed
+    - evidence: 2 files — `ModelsGraphProfileCatalogTests.swift` and `ModelsToolTests.swift`. Build complete, no warning from Sources or Tests. `swift test --skip-build --filter 'ModelsTool|ModelsGraph'`: 128 tests in 7 suites pass. `swift format lint -s` of the two files: no finding.
+    - the finding: `Catalog.userText` has a `name` parameter with the default `"custom"`, and `anAddAliasWritesANewFile` uses `catalog.userText("new")`.
+    - other direct reads: two stay in `ModelsGraphProfileCatalogTests.swift`, in `aProfileQueryGivesTheProfileThatWins` and `theContentIsTheTextOfTheFileInEachLayer`. They read the file at the `path` that the endpoint gives, and that path is a part of the test. The second one also reads the project and the marketplace layers. `userText` makes its own path, thus it cannot replace them.
+    - next: the full test suite, commit, then review again.
+  timestamp: 2026-12-06T20:52:47.734030+00:00
 depends_on:
 - 01M95X191WXNVQ3WRA0007CMVA
 - 01M95X19SBHGF8NKFXEF9Z0JF1
 position_column: doing
-position_ordinal: '8380'
+position_ordinal: '8180'
 title: The `models` tool becomes an operation tool
 ---
 Today the `models` tool is a `GraphQLTool`.
@@ -220,3 +246,12 @@ One package at a time, in the dependency order:
 
 - [x] `Tests/FoundationModelsACPAgentTests/ModelsToolTests.swift:248` `test-integrity/no-test-cheating` — The test `addProfileWritesTheKeysToTheUserLayer` checks only that `written.kvCacheQuantization` is not nil. The input sets `kvBits: 8`, but the assertion does not compare the stored value to 8. A wrong quantization value, or a value dropped by the writer, still passes. This is a weakened assertion that cannot detect the defect it names. Assert the exact stored value, for example `#expect(written.kvCacheQuantization == <the value for kvBits 8>)`, so the test fails when the written value is wrong.
 - [x] `Tests/FoundationModelsACPAgentTests/ModelsToolTests.swift:427` `test-integrity/no-test-cheating` — The test `aVerbAliasRunsItsOperation` asserts only that the call returns no error code. It does not check which operation ran. An alias mapped to a different read operation, such as `all models` mapped to `list diagnostics`, still returns nil and passes. The test proves nothing about the alias target. For each alias, assert the answer shape or content that only its target operation produces, for example the `layer` or row keys of `list models` versus `list diagnostics`.
+
+## Review Findings (2026-12-06 14:47)
+
+> Scope: `review sha b61e9e54~1..b61e9e54` — reviewed the diffs only — lines this change added or modified. 2 file(s) reviewed, 2 not reviewed.
+
+> 2 file(s) not reviewed — excluded by an ignore rule:
+> - `.kanban/ (from .reviewignore)` — 2 file(s)
+
+- [x] `Tests/FoundationModelsACPAgentTests/ModelsToolTests.swift:535` `reuse/reuse` — The added assertion reads the user file of `new` with `String(contentsOf: catalog.userFile("new"), encoding: .utf8)`. This reimplements `Catalog.userText()`, which already reads the user file as text. `userText()` only reads the default `custom` file, so the fix is to extend it, not to copy its body. A parallel copy leaves two ways to read a user file that can drift apart. Give `userText` a `name` parameter with the default `"custom"`, as `userFile` has, for example `func userText(_ name: String = "custom") throws -> String { try String(contentsOf: userFile(name), encoding: .utf8) }`. Then change line 535 to `#expect(try catalog.userText("new") == text)`.

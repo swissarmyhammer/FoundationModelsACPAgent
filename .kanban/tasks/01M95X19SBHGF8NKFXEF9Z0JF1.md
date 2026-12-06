@@ -76,10 +76,27 @@ comments:
     - no new test: the behavior did not change, and the existing tests cover each changed function. `eachProfileNoteIsAlsoADiagnostic` checks that a broken file is not in `profileNotes`.
     - next: full test, commit, review.
   timestamp: 2026-12-06T19:04:38.408411+00:00
+- actor: claude-code
+  id: 01m96hnb3h6bh0psrbk8y8gqar
+  text: |-
+    ### review — clean
+    - evidence: `review sha 16e27702~1..16e27702` gave 0 findings, 0 confirmed, 0 refuted. 7 parts attempted, 0 failed, 0 skipped. 2 source files reviewed (`ProfileStore.swift`, `ModelsEngine.swift`); 2 files in `.kanban/` not reviewed because of the ignore rule.
+    - earlier finding: the `reuse/reuse` finding of 2026-12-06 12:48 is checked on the card and corrected in the present code. `unsupported(cwd:)` is now `notLoaded(cwd:)` without the entries that have an error. The filter is in one function only.
+    - next: none. The card goes to `done`.
+  timestamp: 2026-12-06T20:45:23.441723+00:00
+- actor: claude-code
+  id: 01m96hnzjsvfwmy9tmp0r892dk
+  text: |-
+    ### finish iteration 2 — clean
+    - implement: changed — ProfileStore.swift and ModelsEngine.swift, the `reuse` finding
+    - test: green — full swift test, 3264 tests in 350 suites, 0 failures
+    - commit: 16e27702 (local, not pushed)
+    - review: clean — 0 findings; task in done
+  timestamp: 2026-12-06T20:45:44.409298+00:00
 depends_on:
 - 01M95X191WXNVQ3WRA0007CMVA
-position_column: doing
-position_ordinal: '8180'
+position_column: done
+position_ordinal: ffffffec80
 title: The error codes and the diagnostics of the profiles
 ---
 - [x] Do this task after FoundationModelsExtras has the shared diagnostic type.

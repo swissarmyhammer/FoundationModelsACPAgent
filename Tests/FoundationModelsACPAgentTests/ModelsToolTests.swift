@@ -532,7 +532,7 @@ import Testing
     let profile = try await Self.object(catalog, ["op": operation, "id": "new", "content": text])
 
     #expect(profile["id"] as? String == "new")
-    #expect(try String(contentsOf: catalog.userFile("new"), encoding: .utf8) == text)
+    #expect(try catalog.userText("new") == text)
   }
 
   /// Each verb alias of `edit profile`, and the plural noun, changes the file
