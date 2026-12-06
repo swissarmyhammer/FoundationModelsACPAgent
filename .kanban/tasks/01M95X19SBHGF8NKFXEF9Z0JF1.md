@@ -66,10 +66,20 @@ comments:
     - review: findings — Sources/FoundationModelsACPAgent/Configuration/ProfileStore.swift:233 (`reuse/reuse`: `notLoaded(cwd:)` is a parallel copy of `unsupported(cwd:)`)
     - next: correct the finding after the work of ^3s0wqmm in the main tree ends
   timestamp: 2026-12-06T18:53:39.393871+00:00
+- actor: claude-code
+  id: 01m96bwvr8h0gzhb698bhp1ea4
+  text: |-
+    ### implement — changed
+    - evidence: 2 files on top of a508b880: Sources/FoundationModelsACPAgent/Configuration/ProfileStore.swift, Sources/FoundationModelsACPAgent/Models/ModelsEngine.swift. 182 tests in 14 suites pass (filter `ModelsGraph|ModelsTool|ProfileStore|ProfileFile`). `swift build --build-tests` completes with no warning from Sources or Tests. The full suite did not run. Nothing is committed.
+    - finding: `unsupported(cwd:)` is now `notLoaded(cwd:)` with no error (the second shape of the finding). The `!isSupported` filter is in one place. The result is the same, because an entry with an error has no `requires`.
+    - same cause, also corrected: `read` and `ModelsEngine.profile(named:)` each had a copy of the search for a name in the list; the two now call `ProfileLayers.entry(named:cwd:)`. `ProfileStore.add` and `existingFile` each had a copy of the check for a file; the two now call `ProfileLayers.hasFile(of:level:)`.
+    - no new test: the behavior did not change, and the existing tests cover each changed function. `eachProfileNoteIsAlsoADiagnostic` checks that a broken file is not in `profileNotes`.
+    - next: full test, commit, review.
+  timestamp: 2026-12-06T19:04:38.408411+00:00
 depends_on:
 - 01M95X191WXNVQ3WRA0007CMVA
-position_column: review
-position_ordinal: '80'
+position_column: doing
+position_ordinal: '8180'
 title: The error codes and the diagnostics of the profiles
 ---
 - [x] Do this task after FoundationModelsExtras has the shared diagnostic type.
@@ -217,4 +227,4 @@ One package at a time, in the dependency order:
 > - `README.md` — no validator matches this file
 > - `Tests/Fixtures/models.graphql` — no validator matches this file
 
-- [ ] `Sources/FoundationModelsACPAgent/Configuration/ProfileStore.swift:233` `reuse/reuse` — The new `notLoaded(cwd:)` is a parallel copy of the existing `unsupported(cwd:)` (line 222-224). Both filter `allEntries(cwd:)` with the same `!isSupported` predicate. `notLoaded` adds only `$0.error != nil`. The author wrote a second function instead of extending `unsupported` with a parameter or a predicate. Two copies of the same filter can drift apart over time. Generalize `unsupported` into one private helper that takes the predicate, for example `entries(cwd:where:)`, and have `unsupported` and `notLoaded` both call it. Or make `notLoaded` the only function and derive `unsupported` as `notLoaded` filtered by `error == nil`. Keep the public `unsupported` contract unchanged for its existing callers in ModelsEngine.profileNotes.
+- [x] `Sources/FoundationModelsACPAgent/Configuration/ProfileStore.swift:233` `reuse/reuse` — The new `notLoaded(cwd:)` is a parallel copy of the existing `unsupported(cwd:)` (line 222-224). Both filter `allEntries(cwd:)` with the same `!isSupported` predicate. `notLoaded` adds only `$0.error != nil`. The author wrote a second function instead of extending `unsupported` with a parameter or a predicate. Two copies of the same filter can drift apart over time. Generalize `unsupported` into one private helper that takes the predicate, for example `entries(cwd:where:)`, and have `unsupported` and `notLoaded` both call it. Or make `notLoaded` the only function and derive `unsupported` as `notLoaded` filtered by `error == nil`. Keep the public `unsupported` contract unchanged for its existing callers in ModelsEngine.profileNotes.

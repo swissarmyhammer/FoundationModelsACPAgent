@@ -217,10 +217,13 @@ public struct ProfileLayers: Sendable {
   /// higher than ``agentVersion``. ``list(cwd:)`` does not list them. The
   /// models endpoint gives a note for each one.
   ///
+  /// These are the files of ``notLoaded(cwd:)`` that have no error: a file
+  /// with an error has no `requires`.
+  ///
   /// - Parameter cwd: The working directory, or `nil`.
   /// - Returns: The entries, in layer order.
   public func unsupported(cwd: URL?) -> [ProfileEntry] {
-    allEntries(cwd: cwd).filter { !isSupported($0) }
+    notLoaded(cwd: cwd).filter { $0.error == nil }
   }
 
   /// Each profile file that does not load: the file has an error, or its
@@ -263,11 +266,21 @@ public struct ProfileLayers: Sendable {
   ///   no layer has the name; ``ProfileFileError`` when its file does not
   ///   decode.
   public func read(_ name: String, cwd: URL?) throws -> ProfileDefinition {
-    let entries = list(cwd: cwd)
-    guard let entry = entries.first(where: { $0.name == name }) else {
-      throw ProfileStoreError.unknownProfile(name: name, available: entries.map(\.name))
+    guard let entry = entry(named: name, cwd: cwd) else {
+      throw ProfileStoreError.unknownProfile(name: name, available: names(cwd: cwd))
     }
     return try entry.result.get()
+  }
+
+  /// The entry of a name in ``list(cwd:)``.
+  ///
+  /// - Parameters:
+  ///   - name: The name of the profile.
+  ///   - cwd: The working directory of the project layer, or `nil`.
+  /// - Returns: The entry, also when its file does not decode, or `nil` when
+  ///   the list does not have the name.
+  func entry(named name: String, cwd: URL?) -> ProfileEntry? {
+    list(cwd: cwd).first { $0.name == name }
   }
 
   /// The `profiles` folder of a level.
@@ -475,7 +488,7 @@ public actor ProfileStore {
     -> ProfileEntry
   {
     let file = try writableFile(of: name, level: level)
-    guard !FileManager.default.fileExists(atPath: file.path) else {
+    guard !layers.hasFile(of: name, level: level) else {
       throw ProfileStoreError.profileExists(name: name, layer: ProfileLayer(level))
     }
     return try write(change, to: file, as: name, level: level)
@@ -575,7 +588,7 @@ public actor ProfileStore {
   ///   file of the profile.
   private func existingFile(of name: String, level: SettingsLevel) throws -> URL {
     let file = try writableFile(of: name, level: level)
-    guard FileManager.default.fileExists(atPath: file.path) else {
+    guard layers.hasFile(of: name, level: level) else {
       throw ProfileStoreError.noProfileFile(name: name, layer: ProfileLayer(level))
     }
     return file

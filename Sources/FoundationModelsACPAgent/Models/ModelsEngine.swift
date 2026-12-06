@@ -288,9 +288,7 @@ struct ModelsEngine: Sendable {
   ///   name.
   /// - Throws: What the store throws for a level file.
   func profile(named name: String, cwd: URL?) async throws -> ModelsGraphProfile? {
-    guard let entry = profileLayers.list(cwd: cwd).first(where: { $0.name == name }),
-      let profile = entry.profile
-    else {
+    guard let entry = profileLayers.entry(named: name, cwd: cwd), let profile = entry.profile else {
       return nil
     }
     return try await row(of: profile, in: entry, cwd: cwd)
