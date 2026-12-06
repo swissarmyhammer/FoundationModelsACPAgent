@@ -71,6 +71,10 @@ struct HoldingClock: Clock {
 /// ``connection`` has no session model: the router of the model answers
 /// each permission request and each elicitation of that session at once,
 /// with the cancel answer of the spec.
+///
+/// Each factory first takes the slot of the test in the gate of the tests
+/// with harnesses (``HarnessRegistry/holdSlotOfCurrentTest()``), so the test
+/// must carry the ``ClosesHarnessesTrait``.
 public struct AgentClientHarness: Sendable {
   /// The dotfolder name the harness constructs the agent with. The
   /// wire must never carry it: the dotfolder name is the private choice
@@ -238,6 +242,7 @@ public struct AgentClientHarness: Sendable {
   public static func make(
     wire: HarnessWire = .makeInMemory()
   ) async throws -> AgentClientHarness {
+    await HarnessRegistry.holdSlotOfCurrentTest()
     let parts = await makeParts(
       agent: try await makeAgent(), agentEnd: wire.agentEnd)
     let connection = await parts.client.connect(over: wire.clientEnd)
@@ -268,7 +273,8 @@ public struct AgentClientHarness: Sendable {
   public static func makeRecording(
     wire: HarnessWire = .makeInMemory()
   ) async throws -> AgentClientHarness {
-    try await makeRecording(agent: makeAgent(), wire: wire)
+    await HarnessRegistry.holdSlotOfCurrentTest()
+    return try await makeRecording(agent: makeAgent(), wire: wire)
   }
 
   /// Wires the given agent — for example one whose model plays a
@@ -304,6 +310,7 @@ public struct AgentClientHarness: Sendable {
     wire: HarnessWire = .makeInMemory(),
     connectionInfo: ACPConnectionInfo? = nil
   ) async -> AgentClientHarness {
+    await HarnessRegistry.holdSlotOfCurrentTest()
     let agentWireTap = tapsAgentWire ? WireTap(tapping: wire.agentEnd) : nil
     let tappedEnd: any ACPTransport = agentWireTap ?? wire.agentEnd
     let agentEnd: any ACPTransport =

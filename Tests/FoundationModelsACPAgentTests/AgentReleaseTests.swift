@@ -23,10 +23,10 @@ import Testing
 /// that a test can see. The tests wait for proxies whose release follows the
 /// release of each one (`Support/ReleaseWatch.swift`), with no clock.
 ///
-/// This suite has no `.closesHarnesses` trait: the registry of the trait
-/// keeps each harness until its close, and the tests wait for the release
-/// of the agent.
-@Suite struct AgentReleaseTests {
+/// This suite has the `.closesHarnesses` trait, so each test holds a slot of
+/// the gate. A harness that closed leaves the registry of the trait, so the
+/// tests can wait for the release of the agent.
+@Suite(.closesHarnesses) struct AgentReleaseTests {
   /// The text of the prompt.
   private static let promptText = "Say hello."
 

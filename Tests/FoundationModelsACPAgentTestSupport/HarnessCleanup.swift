@@ -36,7 +36,9 @@ public final class HarnessLifetime: Sendable {
   }
 }
 
-/// The harnesses that one test made, in the order of their make.
+/// The harnesses that one test made, in the order of their make, and the
+/// slot of the gate (``HarnessTestGate``) that the test holds while it has
+/// harnesses.
 public final class HarnessRegistry: Sendable {
   /// The registry of the test that runs now, or `nil` outside a test
   /// with the ``ClosesHarnessesTrait``.
@@ -45,8 +47,80 @@ public final class HarnessRegistry: Sendable {
   /// The harnesses of the test.
   private let harnesses = Mutex<[AgentClientHarness]>([])
 
-  /// Makes an empty registry.
-  public init() {}
+  /// The gate that the test takes a slot of when it makes its first
+  /// harness.
+  private let gate: SlotQueue
+
+  /// Lets one harness factory of the test at a time take the slot, so
+  /// two factories that run at the same time take one slot only.
+  private let slotTaker = SlotQueue(width: 1)
+
+  /// Whether the test holds a slot of ``gate`` now.
+  private let holdsSlot = Mutex(false)
+
+  /// Makes an empty registry that holds no slot.
+  ///
+  /// - Parameter gate: The gate that the test takes a slot of when it
+  ///   makes its first harness.
+  public init(gate: SlotQueue) {
+    self.gate = gate
+  }
+
+  /// Takes the slot of the test that runs now, before a factory makes a
+  /// harness. Each harness factory of ``AgentClientHarness`` calls it.
+  ///
+  /// A test with no registry has no ``ClosesHarnessesTrait``, so nothing
+  /// can release a slot when the test ends. Such a test takes no slot, and
+  /// the call records an issue: the suite must carry the trait.
+  public static func holdSlotOfCurrentTest() async {
+    guard let current else {
+      Issue.record(
+        "A test that makes a harness needs the .closesHarnesses trait, so it holds a slot of HarnessTestGate."
+      )
+      return
+    }
+    await current.holdSlot()
+  }
+
+  /// Takes one slot of the gate for the test, when the test holds none.
+  /// The first harness of the test takes the slot, and each later harness
+  /// uses the same slot. Thus a test never waits for a second slot while
+  /// it holds one, and the tests of the gate cannot wait for each other.
+  ///
+  /// When the task is cancelled before it gets the slot, the test goes on
+  /// with no slot: a cancelled test ends soon, and a release then finds no
+  /// slot to give back.
+  public func holdSlot() async {
+    do {
+      try await slotTaker.acquire()
+    } catch {
+      // Cancelled: the test goes on with no slot.
+      return
+    }
+    defer { slotTaker.release() }
+    guard !holdsSlot.withLock({ $0 }) else {
+      return
+    }
+    do {
+      try await gate.acquire()
+    } catch {
+      // Cancelled: the test goes on with no slot.
+      return
+    }
+    holdsSlot.withLock { $0 = true }
+  }
+
+  /// Gives back the slot of the test, when the test holds one. The
+  /// ``ClosesHarnessesTrait`` calls it when the test ends.
+  public func releaseSlot() {
+    let held = holdsSlot.withLock { holdsSlot in
+      defer { holdsSlot = false }
+      return holdsSlot
+    }
+    if held {
+      gate.release()
+    }
+  }
 
   /// Keeps `harness`, so ``closeAll()`` closes it.
   ///
@@ -87,20 +161,22 @@ public final class HarnessRegistry: Sendable {
 /// test body throws (test rule T1).
 ///
 /// Give it to a suite with `@Suite(.closesHarnesses)`. It applies to each
-/// test of the suite, and to each case of a parameterized test. Each test
-/// also holds a slot of a ``HarnessTestGate`` while it runs, so not too many
-/// tests with harnesses hold file descriptors at the same time.
+/// test of the suite, and to each case of a parameterized test. A test that
+/// makes a harness also holds a slot of the gate (``HarnessTestGate``) from
+/// its first harness until it ends, so not too many tests with harnesses
+/// hold file descriptors at the same time.
 public struct ClosesHarnessesTrait: SuiteTrait, TestTrait, TestScoping {
   /// The trait applies to each test of the suite.
   public var isRecursive: Bool { true }
 
-  /// The gate that the test takes a slot of.
-  private let gate: HarnessTestGate
+  /// The gate that a test takes a slot of when it makes its first harness.
+  private let gate: SlotQueue
 
   /// Makes the trait.
   ///
-  /// - Parameter gate: The gate that each test takes a slot of.
-  public init(gate: HarnessTestGate = .shared) {
+  /// - Parameter gate: The gate that a test takes a slot of when it makes
+  ///   its first harness.
+  public init(gate: SlotQueue = HarnessTestGate.shared) {
     self.gate = gate
   }
 
@@ -110,9 +186,10 @@ public struct ClosesHarnessesTrait: SuiteTrait, TestTrait, TestScoping {
     testCase == nil ? nil : self
   }
 
-  /// Runs the test with a new ``HarnessRegistry``, while the test holds a
-  /// slot of the gate (``HarnessTestGate``). When the test throws, it
-  /// closes each harness that the test made, and then the error goes on.
+  /// Runs the test with a new ``HarnessRegistry``. When the test throws,
+  /// it closes each harness that the test made, and then the error goes
+  /// on. When the test ends, it releases the slot of the gate that the
+  /// first harness of the test took, also when the test throws.
   ///
   /// A test that returns closes its own harnesses. Some tests keep a run
   /// open on purpose until the test ends, and a close of such a harness
@@ -121,9 +198,8 @@ public struct ClosesHarnessesTrait: SuiteTrait, TestTrait, TestScoping {
   public func provideScope(
     for test: Test, testCase: Test.Case?, performing function: @Sendable () async throws -> Void
   ) async throws {
-    try await gate.acquire()
-    defer { gate.release() }
-    let registry = HarnessRegistry()
+    let registry = HarnessRegistry(gate: gate)
+    defer { registry.releaseSlot() }
     do {
       try await HarnessRegistry.$current.withValue(registry) {
         try await function()

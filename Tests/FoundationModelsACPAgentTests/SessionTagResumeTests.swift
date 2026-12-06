@@ -11,7 +11,7 @@ import Testing
 /// A resumed session gets the tag, and so the actor, that it had before
 /// (`SessionTagStore`): `undoChange(input: {})` after a resume reaches the
 /// changes that the same session made before the resume.
-@Suite struct SessionTagResumeTests {
+@Suite(.closesHarnesses) struct SessionTagResumeTests {
   /// A write of the actor of a session, a resume of that session, and an
   /// `undoChange(input: {})` in the resumed session reverses the write.
   @Test

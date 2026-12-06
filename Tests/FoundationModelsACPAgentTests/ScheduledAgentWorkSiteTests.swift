@@ -9,7 +9,7 @@ import Testing
 /// registry of its root session while it fires. Without the lease, a session
 /// whose only work is a restored firing shows no work, so a headless run can
 /// exit and the idle notice can say `noWork` too early.
-@Suite struct ScheduledAgentWorkSiteTests {
+@Suite(.closesHarnesses) struct ScheduledAgentWorkSiteTests {
   /// The work site of a restore opens a child-session lease on the root
   /// session, with the id that the scheduler gives it.
   @Test func theWorkSiteOfARestoreOpensAChildSessionLeaseOnTheRootSession() async throws {

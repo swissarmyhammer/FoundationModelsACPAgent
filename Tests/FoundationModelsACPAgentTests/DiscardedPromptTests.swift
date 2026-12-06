@@ -14,7 +14,7 @@ import Testing
 /// (`afterRespondingToCurrentRequest(_:onDiscard:)`). The discard must end the prompt. If not, the
 /// owner stays open, and a later close of the session waits for ever in
 /// ``PromptStateOwner/waitForPromptEnd()``.
-@Suite struct DiscardedPromptTests {
+@Suite(.closesHarnesses) struct DiscardedPromptTests {
   /// The name of the command that holds the handler.
   private static let commandName = "hold"
 

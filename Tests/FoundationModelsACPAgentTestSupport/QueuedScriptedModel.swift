@@ -41,25 +41,12 @@ public final class ScriptedPassCounter: Sendable {
     public var waiting = 0
   }
 
-  /// The state of the model lock.
-  private struct LockState {
-    /// Whether a pass holds the model.
-    var isHeld = false
-
-    /// The passes that wait for the model, in arrival order, with the
-    /// token of each wait.
-    var waiters: [(token: Int, continuation: CheckedContinuation<Void, any Error>)] = []
-
-    /// The token of the next wait.
-    var nextToken = 0
-  }
-
   /// The counts, with their waits. Passes start and end on many tasks.
   private let counts = WatchedValue(Counts())
 
-  /// The model lock, guarded because a take, a cancel and a release can
-  /// come from different tasks.
-  private let lock = Mutex(LockState())
+  /// The model lock: one slot, which a take, a cancel and a release can
+  /// reach from different tasks.
+  private let modelLock = SlotQueue(width: 1)
 
   /// Creates a counter that counted nothing.
   public init() {}
@@ -117,25 +104,10 @@ public final class ScriptedPassCounter: Sendable {
   /// - Throws: `CancellationError` when the task is cancelled first. Then
   ///   the pass holds no model.
   func takeModel() async throws {
-    let token = lock.withLock { state -> Int? in
-      guard state.isHeld else {
-        state.isHeld = true
-        return nil
-      }
-      let token = state.nextToken
-      state.nextToken += 1
-      return token
-    }
-    if let token {
+    if !modelLock.tryAcquire() {
       counts.update { $0.waiting += 1 }
       defer { counts.update { $0.waiting -= 1 } }
-      try await withTaskCancellationHandler {
-        try await withCheckedThrowingContinuation { continuation in
-          admit(continuation, token: token)
-        }
-      } onCancel: {
-        removeWaiter(token: token)?.resume(throwing: CancellationError())
-      }
+      try await modelLock.acquire()
     }
     counts.update { counts in
       counts.running += 1
@@ -146,52 +118,7 @@ public final class ScriptedPassCounter: Sendable {
   /// Leaves the model. The first waiting pass, if there is one, gets it.
   func leaveModel() {
     counts.update { $0.running -= 1 }
-    let next = lock.withLock { state -> CheckedContinuation<Void, any Error>? in
-      guard !state.waiters.isEmpty else {
-        state.isHeld = false
-        return nil
-      }
-      return state.waiters.removeFirst().continuation
-    }
-    next?.resume()
-  }
-
-  /// Keeps `continuation` as a waiter, or resumes it at once when the
-  /// model became free or the task is cancelled.
-  ///
-  /// The cancel flag is read under the lock. A cancel that comes before
-  /// the waiter is kept thus finds no waiter, and this read sees the flag.
-  ///
-  /// - Parameters:
-  ///   - continuation: The continuation of the waiting pass.
-  ///   - token: The token of the waiter.
-  private func admit(_ continuation: CheckedContinuation<Void, any Error>, token: Int) {
-    let outcome = lock.withLock { state -> Result<Void, any Error>? in
-      if Task.isCancelled {
-        return .failure(CancellationError())
-      }
-      guard state.isHeld else {
-        state.isHeld = true
-        return .success(())
-      }
-      state.waiters.append((token: token, continuation: continuation))
-      return nil
-    }
-    if let outcome {
-      continuation.resume(with: outcome)
-    }
-  }
-
-  /// Removes the waiter of `token`.
-  ///
-  /// - Parameter token: The token of the waiter.
-  /// - Returns: The continuation of the waiter, or `nil` when no pass
-  ///   waits with that token: the pass got the model already.
-  private func removeWaiter(token: Int) -> CheckedContinuation<Void, any Error>? {
-    lock.withLock { state in
-      guard let index = state.waiters.firstIndex(where: { $0.token == token }) else { return nil }
-      return state.waiters.remove(at: index).continuation
-    }
+    modelLock.release()
   }
 }
 

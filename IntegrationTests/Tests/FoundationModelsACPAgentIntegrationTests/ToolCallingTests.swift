@@ -43,7 +43,7 @@ import Testing
 /// ```sh
 /// swift test --package-path IntegrationTests --filter ToolCallingTests
 /// ```
-@Suite(.serialized)
+@Suite(.serialized, .closesHarnesses)
 struct ToolCallingTests {
   /// The text the model writes into ``probeFileName``.
   private static let marker = "tool-calling-ok"

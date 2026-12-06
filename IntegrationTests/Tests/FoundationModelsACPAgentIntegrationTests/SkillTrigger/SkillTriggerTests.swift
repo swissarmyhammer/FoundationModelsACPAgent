@@ -130,7 +130,7 @@ struct SkillTriggerRate: Sendable {
 /// ```sh
 /// swift test --package-path IntegrationTests --filter SkillTriggerTests
 /// ```
-@Suite(.serialized)
+@Suite(.serialized, .closesHarnesses)
 struct SkillTriggerTests {
   /// Runs the selected samples and asserts the bar for each one, then
   /// asserts that the models left the pool.

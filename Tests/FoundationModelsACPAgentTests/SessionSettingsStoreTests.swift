@@ -10,7 +10,7 @@ import Testing
 ///
 /// Each test uses temporary folders only, and the in-memory secret store of
 /// ``makeStubAgent(name:cacheDirectory:recordingsDirectory:userDirectory:loader:configuration:tracer:inlineSettleGrace:environment:secretStore:userDeviceTokens:mode:sandboxProbe:sessionShareHost:importRoots:agentConflictVersions:prepareRouter:)``.
-@Suite struct SessionSettingsStoreTests {
+@Suite(.closesHarnesses) struct SessionSettingsStoreTests {
   /// A `config.yaml` text that does not parse.
   private static let malformedYAML = "compaction: [not closed\n"
 

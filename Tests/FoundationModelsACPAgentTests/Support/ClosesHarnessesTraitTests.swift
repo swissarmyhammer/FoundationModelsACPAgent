@@ -59,4 +59,14 @@ import Testing
     #expect(!closedByScope)
     #expect(harness.lifetime.isClosed)
   }
+
+  /// A harness that a test makes outside the scope of the trait records an
+  /// issue: such a test takes no slot of the gate (``HarnessTestGate``), so
+  /// no suite can leave out the trait.
+  @Test func aHarnessMadeOutsideTheScopeRecordsAnIssue() async {
+    await withKnownIssue {
+      let harness = try await AgentClientHarness.make()
+      await harness.close()
+    }
+  }
 }

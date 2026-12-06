@@ -24,10 +24,10 @@ import Testing
 /// No case here sends `session/close`. Each case drops the client end of the
 /// wire, so the agent end reads the end of its input.
 ///
-/// This suite has no `.closesHarnesses` trait: the registry of the trait
-/// keeps each harness until its close, and the tests wait for the release
-/// of the agent with no close.
-@Suite struct ConnectionCloseTests {
+/// This suite has the `.closesHarnesses` trait, so each test holds a slot of
+/// the gate. A harness that closed leaves the registry of the trait, so the
+/// tests can wait for the release of the agent.
+@Suite(.closesHarnesses) struct ConnectionCloseTests {
   /// The directory label of the fixture of the mounted session.
   private static let fixtureLabel = "ConnectionCloseTests-mounted"
 
@@ -149,8 +149,12 @@ import Testing
   /// of its input. The agent connection is not closed here.
   /// `HookCompositionTests` drops the client end the same way.
   ///
+  /// The harness also leaves the registry of `.closesHarnesses`, so the
+  /// registry does not keep the agent while a test waits for its release.
+  ///
   /// - Parameter harness: The harness whose client goes away.
   static func dropClientEnd(of harness: AgentClientHarness) async {
+    HarnessRegistry.current?.remove(harness.lifetime)
     await harness.connection.close()
     harness.wire.close()
   }
