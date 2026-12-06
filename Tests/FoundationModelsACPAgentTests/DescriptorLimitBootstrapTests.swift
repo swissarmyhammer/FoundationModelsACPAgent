@@ -42,7 +42,8 @@ struct DescriptorLimitBootstrapTests {
 
     #expect(
       outcome
-        == .lowered(from: Self.highSoftLimit, to: DescriptorLimitBootstrap.spawnableDescriptorLimit))
+        == .lowered(
+          from: Self.highSoftLimit, to: DescriptorLimitBootstrap.spawnableDescriptorLimit))
   }
 
   /// The bound writes the hard limit back unchanged: it lowers only the

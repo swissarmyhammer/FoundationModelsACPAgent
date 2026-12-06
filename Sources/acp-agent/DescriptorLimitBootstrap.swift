@@ -105,9 +105,12 @@ enum DescriptorLimitBootstrap {
     var logMessage: Logger.Message {
       switch self {
       case .unchanged: "The open file limit permits each descriptor to go to a child process."
-      case .lowered: "The agent lowered its open file limit, so that each descriptor can go to a child process."
-      case .readFailed: "The agent could not read its open file limit. A spawn can fail with a bad file descriptor."
-      case .writeFailed: "The agent could not lower its open file limit. A spawn can fail with a bad file descriptor."
+      case .lowered:
+        "The agent lowered its open file limit, so that each descriptor can go to a child process."
+      case .readFailed:
+        "The agent could not read its open file limit. A spawn can fail with a bad file descriptor."
+      case .writeFailed:
+        "The agent could not lower its open file limit. A spawn can fail with a bad file descriptor."
       }
     }
 
