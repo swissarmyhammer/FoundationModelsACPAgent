@@ -25,8 +25,15 @@ comments:
     - new card: ^s2y8y83 (the production agent has no guard against the same EBADF limit).
     - next: subtask 2 (two full swift test runs under load) runs in the main tree after the merge. That run is the proof that the gate keeps the descriptors below the limit.
   timestamp: 2026-12-06T13:41:48.448971+00:00
-position_column: doing
-position_ordinal: '8280'
+- actor: claude-code
+  id: 01m95w88qhp78a5hf30cebt78e
+  text: |-
+    ### review — findings
+    - evidence: review sha 87f2bdf4~1..87f2bdf4 (2 confirmed, 4 refuted) and review sha b598207c~1..b598207c (1 confirmed, 0 refuted). 2 open findings: Tests/FoundationModelsACPAgentTestSupport/HarnessCleanup.swift:124, Tests/FoundationModelsACPAgentTestSupport/HarnessTestGate.swift:155. 1 finding dropped by the written skill rule (it asks to refactor a test that already existed): Tests/FoundationModelsACPAgentTests/TimedReadTests.swift:60.
+    - next: correct the two open findings, commit, and review that commit again.
+  timestamp: 2026-12-06T14:31:14.929061+00:00
+position_column: review
+position_ordinal: '80'
 title: Eight tests fail only in a full swift test run under a high machine load
 ---
 ## Problem
@@ -41,3 +48,12 @@ Two of them end with "the run settled before the condition came". The settle per
 ## Change
 - [x] Find the timing cause of each failure and correct it.
 - [ ] Two full `swift test` runs under load are green.
+
+## Review Findings (2026-12-06 08:28)
+
+> Scope: `review sha 87f2bdf4~1..87f2bdf4` — reviewed the diffs only — lines this change added or modified. 8 file(s) reviewed, 0 not reviewed.
+> Scope: `review sha b598207c~1..b598207c` — reviewed the diffs only — lines this change added or modified. 12 file(s) reviewed, 2 not reviewed (`.kanban/`, excluded by `.reviewignore`).
+> Dropped by the written rule of the review skill (findings that ask to refactor tests that already existed): `Tests/FoundationModelsACPAgentTests/TimedReadTests.swift:60` `reuse/reuse` — it tells you to extract a shared cancel-wait helper and call it from the existing test aThrowingStepBeforeTheRequestCancelsTheRead too.
+
+- [ ] `Tests/FoundationModelsACPAgentTestSupport/HarnessCleanup.swift:124` `completeness/invariant-propagation` — The gate is taken only inside ClosesHarnessesTrait.provideScope. A test that uses a harness but does not carry .closesHarnesses takes no slot, so it still holds its file descriptors while the gate is full. The limit therefore covers only the opted-in suites, not every test with harnesses, which is the stated purpose of the change. Decide whether the gate must cover every harness-making test. If it must, move the slot to where a harness is first made (for example into HarnessRegistry.current use or the harness factory), or add .closesHarnesses to the listed suites. If the opt-in is intended, state in the claim and the doc comment that only trait suites are limited, and record the remaining suites as a follow-up task.
+- [ ] `Tests/FoundationModelsACPAgentTestSupport/HarnessTestGate.swift:155` `reuse/reuse` — withdraw() removes a cancelled waiter from the queue by its token. This is the same removal that ScriptedPassCounter.removeWaiter() does, and the match is close. Use one shared removeWaiter. It belongs with the shared lock type in the first finding.

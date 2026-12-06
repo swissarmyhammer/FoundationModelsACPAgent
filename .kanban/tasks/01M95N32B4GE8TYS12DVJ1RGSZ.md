@@ -29,11 +29,28 @@ comments:
     - open: the acceptance box for the full `swift test` stays open; it runs in the main tree after the merge. Notify testudoapp-4e with the main sha after the merge.
     - next: review
   timestamp: 2026-12-06T13:20:36.513852+00:00
+- actor: claude-code
+  id: 01m95vyvyptnz7sxqchy5t4ktx
+  text: |-
+    ### review — clean
+    - evidence: review sha e89fb982~1..e89fb982; 6 files reviewed, 0 not reviewed; counts: findings 0, confirmed 0, refuted 0, attempted 7, failed 0, skipped 0. No prior Review Findings sections.
+    - next: The task moved to done. Send the sha on main to the session testudoapp-4e (Notify section of the task).
+  timestamp: 2026-12-06T14:26:06.934011+00:00
+- actor: claude-code
+  id: 01m95vzdtqga3j5dg6xnjx0x3t
+  text: |-
+    ### finish iteration 1 — clean
+    - implement: changed — commit e89fb982 (6 files), RulesEndpointTests 7/7
+    - test: green — full swift test --skip-build two times, 3162 tests each, in the main tree
+    - commit: e89fb982
+    - review: clean — 0 findings; task in done
+    - next: push, then send the sha to testudoapp-4e
+  timestamp: 2026-12-06T14:26:25.239684+00:00
 depends_on:
 - 01M94446H9JRPCAJMS2NPEFBGV
 - 01M940ZBY6BP3K0N1JRZ2S3RC1
-position_column: doing
-position_ordinal: '8180'
+position_column: done
+position_ordinal: ffffffe080
 title: The rules endpoint comes from RulesTool, a top-level tool of each session (D75, D76, D100)
 ---
 ## Why
