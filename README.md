@@ -272,7 +272,7 @@ is on by default. Set its config section to `false` to set it off.
 | `files` | The `tools.files.*` verbs, confined to the session root set | `tools.files` |
 | `shell` | The `tools.shell.*` verbs, with no sandbox, in the session working directory | `tools.shell` |
 | `mcp` | The verbs of each connected MCP server, as `tools.<server>.*` | `tools.mcp` |
-| `codeContext` | The `tools.code_context.*` verbs — symbol lookup, call graph, blast radius and the language server operations — over an index of the session working directory | `tools.codeContext` |
+| `codeContext` | The `tools.code_context.*` verbs — symbol lookup, call graph, blast radius and the language server operations — over an index of the session working directory. The session also gives the `codeContext` GraphQL endpoint over the same index: the hover text, the definitions and the symbols of a file of the session folder. The endpoint and the verbs are only in the `open` tool mode | `tools.codeContext` |
 | `web` | The `tools.web.search` and `tools.web.fetch` verbs: search the web, and read one page | `tools.web` |
 | `git` | The read-only `tools.git.*` verbs — `blame`, `show`, `log`, `commit`, `status`, `branches`, `changes` and `diff` — over the repository of the session working directory | `tools.git` |
 | `environment` | The read-only `tools.environment.*` verbs — `variables` (the environment variables of the agent process), `os` (the platform, the host and the user) and `now` (the date and the time) | `tools.environment` |

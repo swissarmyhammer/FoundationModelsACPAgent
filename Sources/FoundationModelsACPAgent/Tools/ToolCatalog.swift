@@ -92,6 +92,13 @@ public struct SessionSurface: Sendable {
   /// such as the empty surface of a replay-only session.
   let rulesEndpoint: RulesGraph?
 
+  /// The `codeContext` endpoint of the code context of the session working
+  /// folder, or `nil` when the session has no ``codeContextLease``: the
+  /// tool mode is `sandboxed` or the `codeContext:` section is off. The
+  /// endpoint reads the context of that lease, thus the endpoint and the
+  /// `tools.code_context` verbs share one context and one index.
+  let codeContextEndpoint: CodeContextGraph?
+
   /// The staging of the root `runCode`, which applies the selection of the
   /// session agent to each staged registry (``SessionRegistryStaging``), or
   /// `nil` for a surface that the catalog did not compose.
@@ -152,6 +159,8 @@ public struct SessionSurface: Sendable {
   ///     none. `nil` by default.
   ///   - rulesEndpoint: The `rules` endpoint of the session, or `nil` for
   ///     none. `nil` by default.
+  ///   - codeContextEndpoint: The `codeContext` endpoint over the context of
+  ///     `codeContextLease`, or `nil` for none. `nil` by default.
   init(
     tools: [any FoundationModels.Tool],
     serverPool: MCPServerPool,
@@ -166,9 +175,11 @@ public struct SessionSurface: Sendable {
     runCallJoins: RunCallJoinTable,
     registryEndpoints: [any GraphQLEndpoint] = [],
     registryStaging: SessionRegistryStaging? = nil,
-    rulesEndpoint: RulesGraph? = nil
+    rulesEndpoint: RulesGraph? = nil,
+    codeContextEndpoint: CodeContextGraph? = nil
   ) {
     self.rulesEndpoint = rulesEndpoint
+    self.codeContextEndpoint = codeContextEndpoint
     self.registryEndpoints = registryEndpoints
     self.registryStaging = registryStaging
     self.tools = tools
@@ -240,7 +251,8 @@ public struct SessionSurface: Sendable {
       runCallJoins: runCallJoins,
       registryEndpoints: registryEndpoints,
       registryStaging: registryStaging,
-      rulesEndpoint: rulesEndpoint)
+      rulesEndpoint: rulesEndpoint,
+      codeContextEndpoint: codeContextEndpoint)
   }
 
   /// Makes a surface that mounts nothing: no tool, no MCP server, no
@@ -513,7 +525,8 @@ public enum ToolCatalog {
   ///   - started: The parts that the surface composition started.
   /// - Returns: The surface.
   /// - Throws: Whatever the session tools, the agents composition, the
-  ///   `sessions` tool or the `mcpServers` tool throws.
+  ///   `sessions` tool, the `mcpServers` tool or the schema build of the
+  ///   `codeContext` endpoint throws.
   private static func composeSurface(
     context: CatalogContext, built: BuiltRegistry, skills: SkillsSource?,
     agentRegistry: AgentRegistry?, started: inout StartedSessionParts
@@ -550,6 +563,11 @@ public enum ToolCatalog {
         agents: agents, sessions: try makeSessionsTool(context: context),
         models: makeModelsTool(context: context),
         mcpServers: try makeMCPServersTool(context: context))
+    // The `codeContext` endpoint reads the context of the lease of the
+    // `tools.code_context` verbs, thus both use one index.
+    let codeContextEndpoint = try built.codeContextLease.map {
+      try CodeContextGraph(context: $0.context)
+    }
     // The refresher stages through the staging of the surface, so a
     // refresh after the session agent is known keeps its selection.
     let staging = SessionRegistryStaging(wrapping: mounted.staging)
@@ -568,7 +586,8 @@ public enum ToolCatalog {
       agents: agents,
       runCallJoins: runCallJoins,
       registryEndpoints: context.sessionOperationTools.flatMap { $0.tool.graphQLEndpoints },
-      registryStaging: staging)
+      registryStaging: staging,
+      codeContextEndpoint: codeContextEndpoint)
   }
 
   /// The standalone tools that follow the Multitool session tools, in

@@ -1,5 +1,6 @@
 import Foundation
 import FoundationModelsACP
+import FoundationModelsCodeContext
 import FoundationModelsExtras
 import FoundationModelsMultitool
 import FoundationModelsRules
@@ -215,10 +216,11 @@ extension SessionSurface {
   /// order: each tool that is a `GraphQLEndpointTool` gives its endpoints
   /// (EXTRAS-7, D76). The endpoints of the tools that the registry holds
   /// under a noun follow (``registryEndpoints``), then the `rules` endpoint
-  /// of the session (``rulesEndpoint``), which no tool gives.
+  /// of the session (``rulesEndpoint``) and the `codeContext` endpoint of
+  /// the session (``codeContextEndpoint``), which no tool gives.
   var graphQLEndpoints: [any GraphQLEndpoint] {
-    let rules: [any GraphQLEndpoint] = rulesEndpoint.map { [$0] } ?? []
+    let sessionEndpoints: [(any GraphQLEndpoint)?] = [rulesEndpoint, codeContextEndpoint]
     return tools.flatMap { tool in (tool as? any GraphQLEndpointTool)?.graphQLEndpoints ?? [] }
-      + registryEndpoints + rules
+      + registryEndpoints + sessionEndpoints.compactMap { $0 }
   }
 }
