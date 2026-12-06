@@ -108,6 +108,13 @@ public struct AcpAgentCommand: AsyncParsableCommand {
   /// target links this target, and a test process must not bootstrap
   /// logging.
   ///
+  /// The step after the telemetry bootstrap bounds the open file
+  /// descriptors of the process (``DescriptorLimitBootstrap/bound()``),
+  /// before a command opens a session or spawns a child. It comes after the
+  /// telemetry bootstrap, so a failed bound can log a warning. This is also
+  /// its only call site, for the same reason: a test process must not change
+  /// its own limit.
+  ///
   /// - Parameter modelChoice: The model path the whole run builds its agent
   ///   over, bound as ``AgentComposition/modelChoice``.
   public static func launch(modelChoice: AgentModelChoice) async {
@@ -115,6 +122,7 @@ public struct AcpAgentCommand: AsyncParsableCommand {
       do {
         var command = try parseAsRoot()
         try TelemetryBootstrap.bootstrap(telemetryFile: (command as? Acp)?.telemetryFile)
+        DescriptorLimitBootstrap.bound()
         if var asyncCommand = command as? any AsyncParsableCommand {
           try await asyncCommand.run()
         } else {
