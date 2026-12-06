@@ -130,7 +130,7 @@ struct ModelsToolDiagnostic: Encodable, Sendable {
   let code: String
   let severity: CatalogDiagnostic.Severity
   let id: String?
-  let path: String
+  let path: String?
   let message: String
 
   /// The answer of a finding.

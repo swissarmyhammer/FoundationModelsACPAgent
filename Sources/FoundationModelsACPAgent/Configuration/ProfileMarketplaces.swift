@@ -31,7 +31,7 @@ public enum ProfileMarketplaceProgress: Sendable, Hashable {
 ///
 /// A read reads the cache on the disk and makes no network request. Before
 /// the first clone there is no profile in the layer, and a snapshot that an
-/// older writer of Extras wrote has no `profiles` folder: the host calls
+/// older writer wrote has no `profiles` folder: the host calls
 /// ``startAtLaunch(cwd:reporting:)`` before its first model choice.
 public struct ProfileMarketplaces: Sendable {
   /// The settings folders of the host: they give the stack of the list,
@@ -70,7 +70,7 @@ public struct ProfileMarketplaces: Sendable {
   /// on this machine, the marketplace with the highest precedence (the
   /// last of the list) first. The read makes no network request.
   ///
-  /// Each folder is the `MarketplaceLayer.profilesDirectory` of Extras: the
+  /// Each folder is the `MarketplaceLayer.profilesDirectory`: the
   /// `profiles` folder of the snapshot of a git marketplace, or the
   /// `profiles` folder at the root of a local folder marketplace (in the
   /// folder that its `path` names, when it has a `path`). The folder is not
@@ -119,7 +119,7 @@ public struct ProfileMarketplaces: Sendable {
   ///    after a failed first clone. A log record tells of each failure with
   ///    its error text, thus the host can tell why a profile is missing.
   /// 3. `MarketplaceStore.start()` writes again each snapshot that an older
-  ///    writer of Extras wrote, from the cached repository, with no network.
+  ///    writer wrote, from the cached repository, with no network.
   ///    Such a snapshot has no `profiles` folder until then. Its pass reads
   ///    the remote head again and fetches nothing after a good update.
   ///
@@ -131,7 +131,7 @@ public struct ProfileMarketplaces: Sendable {
   /// failed each remote read, thus no clone moved to its remote head.
   ///
   /// The skills of each session write the same cache folders. Each write of
-  /// a marketplace folder holds the writer lock of Extras on that folder,
+  /// a marketplace folder holds the writer lock of the store on that folder,
   /// also across processes, thus two stores never write one folder at the
   /// same time. A store that finds the lock held does not wait: that pass
   /// fails, and the folder keeps its last good snapshot. The first model

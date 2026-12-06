@@ -7,7 +7,7 @@ import Testing
 
 @testable import FoundationModelsACPAgent
 
-/// The mount of the marketplace registry of Extras (D190): the storage port
+/// The mount of the marketplace registry (D190): the storage port
 /// over `tools.skills.marketplaces` at the USER level, the one registry of
 /// the agent, and the marketplace layers of a session, which follow each
 /// change of the registry.

@@ -4,7 +4,7 @@ import FoundationModelsSkills
 import Synchronization
 
 /// A marketplace store that a session starts and stops. `MarketplaceStore`
-/// of Extras conforms; a test gives a store that records its calls.
+/// conforms; a test gives a store that records its calls.
 public protocol SessionMarketplaceStore: MarketplaceLayerProviding {
   /// Fetches each source when necessary, and serves the layers.
   func start() async
@@ -46,7 +46,7 @@ public struct MarketplaceMount: Sendable {
 /// marketplace layers through this provider. It serves the layers of one
 /// started store. On each change of the marketplace registry of the agent,
 /// it makes a new store from the new list, starts it, serves its layers,
-/// and stops the old store (the rule of Extras: a store has a fixed list).
+/// and stops the old store (the rule of the engine: a store has a fixed list).
 /// Then it tells each consumer to read the layers again, so the skills and
 /// the agents of a running session follow the change.
 ///

@@ -332,11 +332,11 @@ A model profile is a file, `profiles/<name>.yaml`. `ProfileStore` (in
 layers and folders: the project layer of a working directory, then the user layer, then the
 marketplace layer (D226). The library has no compiled profile. The marketplace layer
 (`ProfileMarketplaces`) is the `profiles` folder at the root of each marketplace of the merged
-`tools.skills.marketplaces` list (`MarketplaceLayer.profilesDirectory` of Extras: the `profiles`
+`tools.skills.marketplaces` list (`MarketplaceLayer.profilesDirectory` of FoundationModelsMarketplaces: the `profiles`
 folder of a git snapshot, or `<folder>/profiles` of a `file://` folder, `<folder>/<path>/profiles`
 when the source has a `path`; it is not the layer root, which is `<folder>/skills` for a `file://`
 folder with no `path`), read from the skills marketplace cache through the
-`MarketplaceStore` of Extras (the same store shape and cache as the skills of each session); it
+`MarketplaceStore` of FoundationModelsMarketplaces (the same store shape and cache as the skills of each session); it
 holds the default profiles `large`, `medium` and `small` of the skills repository, and it is
 read-only. The first layer that has a name wins, as a whole file. `ProfileFile` decodes one file as
 Router's `ProfileDefinition`, with the name of the file as its name. The file must have a `standard`
@@ -349,11 +349,9 @@ does not list a file whose `requires` is higher, and the `models` endpoint gives
 (`ProfileEntry.marketplaceId`): the `provenance.id` of the `MarketplaceLayer`, which is the `id` of
 the marketplace in the marketplace registry. The endpoint and the tool give it as `marketplaceId`.
 
-Known gap: the snapshot writer of Extras copies the skills, `agents/` and the partials of a git
-marketplace, and not its `profiles/` folder. A local folder marketplace (`file://` with no `.git`,
-the test fixture) is read directly and has its `profiles/` folder. A git marketplace gives profiles
-when Extras copies `profiles/` into the snapshot (brief
-`.briefs/profiles-in-marketplace/extras.md` of the family folder).
+The snapshot writer of FoundationModelsMarketplaces copies the `profiles/` folder of a git
+marketplace into the snapshot. A local folder marketplace (`file://` with no `.git`, the test
+fixture) is read directly.
 
 - **The selection.** `profile: <name>` in `config.yaml` selects a profile. `ConfigurationLoader`
   reads the file of the name for the working directory of the load, thus the resolved profile

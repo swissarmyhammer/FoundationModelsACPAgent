@@ -29,8 +29,10 @@ type Diagnostic {
   """The id of the item of the finding, or null when it names no item."""
   id: ID
 
-  """The path of the file of the finding."""
-  path: String!
+  """
+  The path of the file of the finding, or null when the finding has no file, for example a finding of a built-in rule, of a marketplace whose remote does not answer, or of a setting.
+  """
+  path: String
 
   """The text of the finding, for a person."""
   message: String!

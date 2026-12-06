@@ -274,8 +274,8 @@ public actor RoutedACPAgent: Agent {
   /// that starts after it.
   public nonisolated let mcpServerRegistry: MCPServerRegistry
 
-  /// The one marketplace registry of the agent (Extras
-  /// `MarketplaceRegistry`, D190): it adds, edits and removes one
+  /// The one marketplace registry of the agent (`MarketplaceRegistry`
+  /// of FoundationModelsMarketplaces, D190): it adds, edits and removes one
   /// marketplace of `tools.skills.marketplaces` at the USER level at a time
   /// (``SettingsMarketplaceSourceStorage``). Each session follows its
   /// changes (``SessionMarketplaces``), and its `skills` tool and endpoint

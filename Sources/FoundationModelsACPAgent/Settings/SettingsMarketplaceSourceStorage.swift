@@ -2,8 +2,8 @@ import Foundation
 import FoundationModelsExtras
 import FoundationModelsSkills
 
-/// The storage port of the marketplace registry of Extras
-/// (`MarketplaceSourceStorage`) over the settings of the agent: the list
+/// The storage port of the marketplace registry of
+/// FoundationModelsMarketplaces (`MarketplaceSourceStorage`) over the settings of the agent: the list
 /// `tools.skills.marketplaces` at the USER level (D190).
 ///
 /// The registry changes one marketplace at a time and keeps the list

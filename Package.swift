@@ -86,14 +86,27 @@ private let extrasDependencyName = "FoundationModelsExtras"
 private let operationsProduct = Target.Dependency.product(
     name: "Operations", package: extrasDependencyName)
 
-/// libgit2, the C library under the git marketplaces of Extras. The agent
-/// links it for one call only: the C shim target
-/// `gitConfigIsolationTargetName` stops libgit2 from reading the git config
-/// of the user and of the system. The version is the exact pin of Extras,
-/// thus the build has one copy of libgit2.
+/// The marketplaces package: the sources, the registry, the store and the git
+/// transport of the marketplaces that give skills, agents and profiles. Skills
+/// and Agents declare it from the same URL and the same branch, so the package
+/// identity stays one and this declaration adds no checkout.
+private let marketplacesDependencyName = "FoundationModelsMarketplaces"
+
+/// The engine product of `marketplacesDependencyName`, the module
+/// `Marketplace`. It does not have the name of its package, thus it is not in
+/// `familyDependencyNames`.
+private let marketplaceEngineProduct = Target.Dependency.product(
+    name: "Marketplace", package: marketplacesDependencyName)
+
+/// libgit2, the C library under the git marketplaces of
+/// `marketplacesDependencyName`. The agent links it for one call only: the C
+/// shim target `gitConfigIsolationTargetName` stops libgit2 from reading the
+/// git config of the user and of the system. The version is the exact pin of
+/// `marketplacesDependencyName`, thus the build has one copy of libgit2.
 private let libgit2PackageURL = "https://github.com/danielctull-forks/swift-libgit2.git"
 
-/// The exact version of `libgit2PackageURL`: the pin of Extras.
+/// The exact version of `libgit2PackageURL`: the pin of
+/// `marketplacesDependencyName`.
 private let libgit2Version: Version = "1.9.7"
 
 /// The Jinja renderer of the chat templates: the renderer that the MLX
@@ -499,10 +512,11 @@ private func makeWireProduct(name: String) -> Target.Dependency {
     .product(name: name, package: wireDependencyName)
 }
 
-/// The library products of `familyDependencyNames`, linked by the library
-/// target and by the test target. The test target imports each module
-/// directly, so it declares each product it imports.
-private let familyProducts = familyDependencyNames.map(makeFamilyProduct(name:))
+/// The library products of `familyDependencyNames` and the marketplace engine,
+/// linked by the library target and by the test target. The test target
+/// imports each module directly, so it declares each product it imports.
+private let familyProducts =
+    familyDependencyNames.map(makeFamilyProduct(name:)) + [marketplaceEngineProduct]
 
 /// SwiftPM manifest for FoundationModelsACPAgent.
 ///
@@ -539,6 +553,7 @@ let package = Package(
     dependencies: familyDependencyNames.map(makeFamilyPackage(name:)) + [
         makeFamilyPackage(name: clientDependencyName),
         makeFamilyPackage(name: kanbanDependencyName),
+        makeFamilyPackage(name: marketplacesDependencyName),
         // The sdk fork, by the same URL Multitool declares — see
         // `mcpSDKPackage`.
         .package(url: "https://github.com/swissarmyhammer/\(mcpSDKPackage).git", branch: mainBranch),

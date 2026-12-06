@@ -87,7 +87,7 @@ enum ProfileFile {
 
   /// The folder of the profile files in a dotfolder layer. It has the name
   /// of the profiles folder of a marketplace
-  /// (`MarketplaceLayer.profilesDirectoryName` of Extras), thus a layer and
+  /// (`MarketplaceLayer.profilesDirectoryName`), thus a layer and
   /// a marketplace keep their profiles in a folder of one name.
   static let folderName = MarketplaceLayer.profilesDirectoryName
 

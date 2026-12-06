@@ -661,7 +661,7 @@ import Testing
 
     let problems = await GraphQLCatalogConformance.problems(
       tool: tool.operationTool, endpoint: catalog.graph, rules: ModelsGraph.rules,
-      noun: ModelsNouns.profile)
+      noun: ModelsNouns.profile, columns: [.layer, .diagnostics, .content])
 
     #expect(problems.filter { $0.hasPrefix("The mutation ") } == [])
   }
