@@ -793,7 +793,7 @@ import Testing
     ])
 
     let connected = await MCPComposition.connectServers(
-      mode: .open, section: section, clientServers: [])
+      mode: .open, section: section, clientServers: [], timeLimit: nil)
     await MCPComposition.shutDown(servers: connected.servers, processes: connected.processes)
 
     #expect(
@@ -844,7 +844,7 @@ import Testing
     ])
 
     let connected = await MCPComposition.connectServers(
-      mode: .open, section: section, clientServers: [])
+      mode: .open, section: section, clientServers: [], timeLimit: nil)
     await MCPComposition.shutDown(servers: connected.servers, processes: connected.processes)
 
     #expect(
@@ -857,8 +857,8 @@ import Testing
   }
 
   /// A config-derived stdio server that stays alive and never answers
-  /// fails at the time limit of the connect policy. The policy of the test
-  /// has a zero time limit, so the test waits for no real clock: the
+  /// fails at the time limit of the connect, and the reason tells it. The
+  /// time limit of the test is zero, so the test waits for no real clock: the
   /// server never answers, thus the time limit always ends the attempt.
   @Test
   func aConfigStdioServerThatNeverAnswersFailsAtTheTimeLimit() async throws {
@@ -867,13 +867,12 @@ import Testing
     ])
 
     let connected = await MCPComposition.connectServers(
-      mode: .open, section: section, clientServers: [],
-      backoffPolicy: BackoffPolicy(connectTimeout: .zero, maxAttempts: 1))
+      mode: .open, section: section, clientServers: [], timeLimit: .zero)
 
     #expect(
       connected.outcomes == [
         Self.failedOutcome(
-          named: Self.silentName, transport: .stdio, origin: .config, reason: .connectFailed)
+          named: Self.silentName, transport: .stdio, origin: .config, reason: .connectTimedOut)
       ])
   }
 
@@ -884,7 +883,7 @@ import Testing
     let client = try Self.clientStdioServer(named: Self.gammaName, command: command)
 
     let connected = await MCPComposition.connectServers(
-      mode: .open, section: .enabled(servers: []), clientServers: [client])
+      mode: .open, section: .enabled(servers: []), clientServers: [client], timeLimit: nil)
     await MCPComposition.shutDown(servers: connected.servers, processes: connected.processes)
 
     #expect(connected.servers.count == 1)
@@ -1048,7 +1047,7 @@ import Testing
     ) { context in
       let connected = await MCPComposition.connectServers(
         mode: .open, section: .enabled(servers: []),
-        clientServers: [connecting, failing, colliding])
+        clientServers: [connecting, failing, colliding], timeLimit: nil)
       await MCPComposition.shutDown(servers: connected.servers, processes: connected.processes)
       return context.logRecords
     }

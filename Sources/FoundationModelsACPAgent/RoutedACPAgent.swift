@@ -355,6 +355,11 @@ public actor RoutedACPAgent: Agent {
   /// request (``whileForkRequestWaits(_:_:)``).
   var forkLaunches: [ForkLaunchID: RequestedFork] = [:]
 
+  /// The time that the connect of one MCP server of a session can take, or `nil` for no limit.
+  /// Production keeps ``MCPComposition/connectTimeLimit``. A test changes it with
+  /// ``useMCPConnectTimeLimit(_:)``.
+  var mcpConnectTimeLimit: Duration? = MCPComposition.connectTimeLimit
+
   /// The longest time that the launcher of a fork with no `session/fork` request waits until the
   /// retained history of the source holds the tool call that forked (D205). Production keeps
   /// ``defaultForkCallRecordTimeLimit``. A test sets a short value with
@@ -453,6 +458,14 @@ public actor RoutedACPAgent: Agent {
   /// - Parameter limit: The limit.
   func useMailOnlyAnswerLimit(_ limit: Int) {
     mailOnlyAnswerLimit = limit
+  }
+
+  /// Sets ``mcpConnectTimeLimit`` for the sessions that this agent opens after this call. Only a
+  /// test calls it.
+  ///
+  /// - Parameter limit: The time limit, or `nil` for no limit.
+  func useMCPConnectTimeLimit(_ limit: Duration?) {
+    mcpConnectTimeLimit = limit
   }
 
   /// Sets ``forkCallRecordTimeLimit`` for the forks that this agent builds after this call. Only

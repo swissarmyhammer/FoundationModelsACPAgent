@@ -1347,6 +1347,13 @@ code gives the local detail.
   only. Their headers can hold tokens, and the session metadata is committed.
   A client server whose name is the name of an accepted server is refused.
   `tools.mcp: false` refuses the client servers too.
+- **An MCP server that does not answer gets the status `failed`.** `session/new`
+  and `session/resume` wait for each server. The time limit for one server is the
+  value of Multitool (`BackoffPolicy.defaultConnectTimeout`). At the limit, the
+  session starts without the server, and the reason in the status tells that the
+  server did not answer in time. A cancel of the request (`$/cancel_request`) and
+  the close of the connection end the wait at once and stop the process of the
+  server.
 - **Configured MCP tokens can stay in the Keychain.** An `env` value or a
   `headers` value of a `tools.mcp` server can be `keychain:<name>`, for
   example `Authorization: keychain:github-mcp-token`. The agent gets the value

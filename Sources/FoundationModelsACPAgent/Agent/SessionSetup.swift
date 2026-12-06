@@ -1175,7 +1175,7 @@ extension RoutedACPAgent {
     userPresence: UserPresence,
     sessionOperationTools: [SessionOperationMount] = []
   ) -> CatalogContext {
-    CatalogContext(
+    var catalog = CatalogContext(
       workingDirectory: workingDirectory,
       additionalRoots: additionalRoots,
       configuration: context.loaded.configuration,
@@ -1201,6 +1201,8 @@ extension RoutedACPAgent {
       marketplaceMount: marketplaceMount(workingDirectory: workingDirectory),
       marketplacesEndpoint: marketplacesEndpoint,
       agentConflictVersions: agentConflictVersions)
+    catalog.mcpConnectTimeLimit = mcpConnectTimeLimit
+    return catalog
   }
 
   /// The marketplace mount of a session: the registry of the agent, and

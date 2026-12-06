@@ -191,6 +191,10 @@ public struct CatalogContext: Sendable {
   /// process, for example a test run, gives a source that adds no presenter.
   public let agentConflictVersions: any AgentConflictVersionSource
 
+  /// The time that the connect of one MCP server of the session can take, or `nil` for no limit
+  /// (``MCPComposition/connectTimeLimit``). Only a test changes it.
+  var mcpConnectTimeLimit: Duration? = MCPComposition.connectTimeLimit
+
   /// Makes a catalog context.
   ///
   /// - Parameters:

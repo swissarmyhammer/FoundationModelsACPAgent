@@ -837,8 +837,9 @@ public enum ToolCatalog {
   ///     into the server pool of `builder` before the next step that can
   ///     throw, so the pool of `started` holds them.
   /// - Returns: The built registry and the MCP composition around it.
-  /// - Throws: Whatever `withMCP(servers:)`, the code context or
-  ///   `buildRegistry()` throws.
+  /// - Throws: `CancellationError` after a cancel during the connects, and
+  ///   whatever `withMCP(servers:)`, the code context or `buildRegistry()`
+  ///   throws.
   private static func composeRest(
     into builder: MultiTool.Builder, context: CatalogContext, shell: ShellMount?,
     started: inout StartedSessionParts
@@ -872,7 +873,8 @@ public enum ToolCatalog {
       mode: context.toolMode,
       section: context.configuration.tools.mcp,
       clientServers: context.clientMCPServers,
-      userPresence: context.userPresence)
+      userPresence: context.userPresence,
+      timeLimit: context.mcpConnectTimeLimit)
     // The pool takes the connected servers and their processes first, so
     // a failure of a later step shuts them down. `withMCP(servers:)` adds
     // each server to the pool too; the pool keeps one entry for a server.
@@ -882,6 +884,9 @@ public enum ToolCatalog {
     for process in composed.processes {
       await builder.serverPool.add(process: process)
     }
+    // A cancel ends the connects. The client does not wait for the session
+    // now, so the build ends too.
+    try Task.checkCancellation()
     if !composed.servers.isEmpty {
       try await builder.withMCP(servers: composed.servers)
     }
