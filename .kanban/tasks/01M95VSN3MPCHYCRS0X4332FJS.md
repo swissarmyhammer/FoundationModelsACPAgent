@@ -47,8 +47,16 @@ comments:
     - failures of run 2: 5 tests of AgentTranscriptSearcherTests (line 165, a poll with a time limit; the cause is probably the load, not proved) and SubagentMessageWireTests:179 (probably a missing wait in the test; it has its own card).
     - next: one full run after the coordinator releases the build hold, then review and push. Not pushed.
   timestamp: 2026-12-06T16:37:38.709442+00:00
-position_column: doing
-position_ordinal: '8680'
+- actor: claude-code
+  id: 01m9689863hca0p0bv978qkcxh
+  text: |-
+    ### review — clean
+    - evidence: `review sha fd8ac974~1..fd8ac974`: 0 findings, 5 files reviewed, 7 attempted, 0 failed.
+    - The caller reported the full `swift test --skip-build` at 371be25c as green: 3185 tests in 346 suites, 0 failures, 2 known issues on purpose. The loop under load is in the implement record (30 of 30 runs). The last subtask is now checked.
+    - next: none.
+  timestamp: 2026-12-06T18:01:30.051892+00:00
+position_column: done
+position_ordinal: ffffffe780
 title: A cancel test of a background child run hung one time in a full swift test
 ---
 ## Fault
@@ -58,4 +66,4 @@ In one full `swift test --skip-build` run (2026-12-06, main 989da009 plus test f
 - [x] Find what the test waits on when it hangs (run the suite in a loop under load; use `--event-stream-output-path` of `swiftpm-testing-helper` to see the open test).
 - [x] Decide if the cause is in the test, in the agent (a cancel of a root that does not reach a background child run), or in a package it depends on.
 - [x] Correct the cause. The test waits on a signal, not on a clock.
-- [ ] The suite passes 20 runs in a loop under load. The full `swift test` is green. #bug
+- [x] The suite passes 20 runs in a loop under load. The full `swift test` is green. #bug

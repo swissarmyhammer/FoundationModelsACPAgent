@@ -32,8 +32,16 @@ comments:
     - evidence: commits e2ce750d and 00d478b4 (format fix), local. The two full runs are the same runs as on ^4332fjs: run 1 passed (3183 tests), run 2 had 6 failures at a load of 81 to 276. DescriptorLimitBootstrapTests passed in both runs.
     - next: one full run after the coordinator releases the build hold, then review and push. Not pushed.
   timestamp: 2026-12-06T16:37:51.970352+00:00
-position_column: doing
-position_ordinal: '8780'
+- actor: claude-code
+  id: 01m968ehzcqx0gmc1we3r9tcc8
+  text: |-
+    ### review — clean
+    - evidence: `review sha e2ce750d~1..e2ce750d`: 0 findings, 3 files reviewed, 7 attempted, 0 failed (the 2 files not reviewed are `.kanban/` files). `review sha 00d478b4~1..00d478b4`: 0 findings, 2 files reviewed, 7 attempted, 0 failed.
+    - The caller reported the full `swift test --skip-build` at 371be25c as green: 3185 tests in 346 suites, 0 failures, 2 known issues on purpose.
+    - next: none on this card. The items under "Dependency needs" are for other repositories.
+  timestamp: 2026-12-06T18:04:23.916426+00:00
+position_column: done
+position_ordinal: ffffffe880
 title: A shell or MCP spawn fails with EBADF when the agent holds more than 10240 file descriptors
 ---
 ## Problem
