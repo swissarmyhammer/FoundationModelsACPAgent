@@ -241,8 +241,13 @@ does not load. `diagnostics(cwd:)` gives the findings of each layer, and
 | Code of a finding | Cause |
 |---|---|
 | `FAILED_READ` | The file cannot be read as UTF-8 text. |
-| `DECODE_FAILURE` | The text does not decode as a profile. |
+| `UNKNOWN_KEY` | The file has a key that a profile does not have. The message names the key. |
+| `MISMATCHED_NAME` | The `name` value is not the name of the file. The message has the two names. |
+| `DECODE_FAILURE` | The text does not decode as a profile for an other cause. |
 | `REQUIRES_NEWER_VERSION` | The `requires` value is higher than the agent version. |
+
+A file with more than one fault gives one finding, for the first fault that stops
+the load: an unknown key, then a wrong name, then a wrong value.
 
 The older field `profileNotes(cwd:)` stays, with its own type `ProfileNote`. It
 gives only the files that need a higher agent version. Each of its notes is also

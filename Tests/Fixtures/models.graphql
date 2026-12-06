@@ -529,7 +529,7 @@ type RemoveProfilePayload {
 
 type Query {
   """
-  One finding for each profile file that does not load, in each layer. FAILED_READ: the file cannot be read. DECODE_FAILURE: the text does not decode as a profile. REQUIRES_NEWER_VERSION: the requires key names an agent version that is higher than this agent.
+  One finding for each profile file that does not load, in each layer. FAILED_READ: the file cannot be read. UNKNOWN_KEY: the file has a key that a profile does not have. MISMATCHED_NAME: the name key is not the name of the file. DECODE_FAILURE: the text does not decode for an other cause. REQUIRES_NEWER_VERSION: the requires key names an agent version that is higher than this agent.
   """
   diagnostics(
     """

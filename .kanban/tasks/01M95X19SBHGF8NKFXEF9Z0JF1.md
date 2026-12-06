@@ -38,6 +38,15 @@ comments:
     - [ ] Tests, README, ARCHITECTURE and the schema fixture (if a description names the codes).
     The rule for each noun: the same finding has the same code, and `ERROR` means that the item does not load.
   timestamp: 2026-12-06T18:36:21.088126+00:00
+- actor: claude-code
+  id: 01m96ajvnp4c963bjj2ff9br91
+  text: |-
+    ### implement — changed (UNKNOWN_KEY and MISMATCHED_NAME)
+    - evidence: 5 files on top of 04d8c70d: ModelsGraphDiagnostics.swift, ModelsGraphDiagnosticsTests.swift, Tests/Fixtures/models.graphql, README.md, ARCHITECTURE.md. RED: 4 issues. GREEN: 328 tests in 32 suites pass (filter ModelsGraph|Profile|GraphQLTunnel|ToolCatalog). No warning from Sources or Tests. Nothing is committed.
+    - the code comes from the case of ProfileFileError, not from the text of a message. A file with more than one fault gives one finding, for the first fault that stops the load: an unknown key (the first in key order), then a wrong name, then a wrong value. The decode stops at the first fault, so it does not give all of them.
+    - no question is open.
+    - next: commit, full test, review.
+  timestamp: 2026-12-06T18:41:42.070902+00:00
 depends_on:
 - 01M95X191WXNVQ3WRA0007CMVA
 position_column: doing

@@ -7,12 +7,20 @@ import Graphiti
 // field `diagnostics` of a profile.
 
 /// What a finding of a profile file is about, as a fixed code of the catalog
-/// contract. The raw value is the code.
+/// contract. The raw value is the code. The code names the finding, and the
+/// severity tells its effect. A file with more than one fault has one finding:
+/// the first fault that stops its load.
 enum ProfileDiagnosticCode: String {
   /// The file cannot be read as UTF-8 text.
   case failedRead = "FAILED_READ"
 
-  /// The text of the file does not decode as a profile.
+  /// The file has a key that a profile does not have.
+  case unknownKey = "UNKNOWN_KEY"
+
+  /// The `name` value of the file is not the name of the file.
+  case mismatchedName = "MISMATCHED_NAME"
+
+  /// The text of the file does not decode as a profile for an other cause.
   case decodeFailure = "DECODE_FAILURE"
 
   /// The `requires` value of the file is higher than the version of the agent.
@@ -25,7 +33,11 @@ enum ProfileDiagnosticCode: String {
     switch error {
     case .unreadable:
       self = .failedRead
-    case .malformed, .notAMapping, .unknownKey, .nameMismatch, .invalidValue, .noStandardModel:
+    case .unknownKey:
+      self = .unknownKey
+    case .nameMismatch:
+      self = .mismatchedName
+    case .malformed, .notAMapping, .invalidValue, .noStandardModel:
       self = .decodeFailure
     }
   }
@@ -113,7 +125,8 @@ extension ModelsGraphAPI {
     }
     .description(
       "One finding for each profile file that does not load, in each layer. FAILED_READ: the file cannot be "
-        + "read. DECODE_FAILURE: the text does not decode as a profile. REQUIRES_NEWER_VERSION: the requires key "
+        + "read. UNKNOWN_KEY: the file has a key that a profile does not have. MISMATCHED_NAME: the name key is not "
+        + "the name of the file. DECODE_FAILURE: the text does not decode for an other cause. REQUIRES_NEWER_VERSION: the requires key "
         + "names an agent version that is higher than this agent.")
   }
 }

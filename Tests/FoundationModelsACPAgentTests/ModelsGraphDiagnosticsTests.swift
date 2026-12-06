@@ -33,12 +33,16 @@ import Testing
     return try #require(reply.data?["diagnostics"] as? [[String: Any]], "\(reply.text)")
   }
 
-  /// Checks the one diagnostic of a user file of the profile `custom`.
+  /// Checks the one diagnostic of a user file of the profile `custom`. Its
+  /// message must name the profile.
   ///
   /// - Parameters:
   ///   - catalog: The folders and the endpoint.
   ///   - code: The code that the diagnostic must have.
-  private static func expectOneError(_ catalog: Catalog, code: String) async throws {
+  ///   - words: The other names that the message must have, in quotes.
+  private static func expectOneError(_ catalog: Catalog, code: String, naming words: [String] = [])
+    async throws
+  {
     let found = try await diagnostics(catalog)
 
     try #require(found.count == 1, "\(found)")
@@ -49,7 +53,10 @@ import Testing
     #expect(
       try URL(fileURLWithPath: path).resolvingSymlinksInPath()
         == catalog.userFile().resolvingSymlinksInPath())
-    #expect((found[0]["message"] as? String)?.contains("custom") == true)
+    let message = try #require(found[0]["message"] as? String)
+    for word in ["custom"] + words {
+      #expect(message.contains("\"\(word)\""), "\(message)")
+    }
   }
 
   /// Writes a profile file that this agent cannot load to the project layer
@@ -82,15 +89,31 @@ import Testing
       Catalog("requires", userFile: Self.futureText), code: "REQUIRES_NEWER_VERSION")
   }
 
-  /// A file that does not decode gives `DECODE_FAILURE`: a text that is not
-  /// YAML, a text that is not a mapping, an unknown key, a `name` that is not
-  /// the name of the file, a wrong value, and no `standard` key.
+  /// A file that does not decode for an other cause than a wrong key or a
+  /// wrong name gives `DECODE_FAILURE`: a text that is not YAML, a text that
+  /// is not a mapping, a wrong value, and no `standard` key.
   @Test(arguments: [
-    ModelsGraphProfileCatalogTests.brokenText, "- a/b", "slots: []", "name: other\nstandard: [a/b]",
-    "standard: 1", "description: x",
+    ModelsGraphProfileCatalogTests.brokenText, "- a/b", "standard: 1", "description: x",
   ])
   func aFileThatDoesNotDecodeGivesDecodeFailure(text: String) async throws {
     try await Self.expectOneError(Catalog("decode", userFile: text), code: "DECODE_FAILURE")
+  }
+
+  /// A file with an unknown key gives `UNKNOWN_KEY`, and the message names the
+  /// key. A file with more faults gives one finding, for the first fault that
+  /// stops the load: the unknown key is before the wrong name.
+  @Test(arguments: ["slots: []\nstandard: [a/b]", "name: other\nslots: []\nstandard: 1"])
+  func aFileWithAnUnknownKeyGivesUnknownKey(text: String) async throws {
+    try await Self.expectOneError(
+      Catalog("unknown-key", userFile: text), code: "UNKNOWN_KEY", naming: ["slots"])
+  }
+
+  /// A file whose `name` is not the name of the file gives `MISMATCHED_NAME`,
+  /// and the message has the two names. A wrong value comes after it.
+  @Test(arguments: ["name: other\nstandard: [a/b]", "name: other\nstandard: 1"])
+  func aFileWithAnOtherNameGivesMismatchedName(text: String) async throws {
+    try await Self.expectOneError(
+      Catalog("other-name", userFile: text), code: "MISMATCHED_NAME", naming: ["other"])
   }
 
   /// A file that is not UTF-8 text gives `FAILED_READ`.

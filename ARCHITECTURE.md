@@ -382,7 +382,8 @@ when Extras copies `profiles/` into the snapshot (brief
   (`EXTERNAL_CLIENT_READ_ONLY`).
 - **The findings.** `ModelsEngine.diagnostics(cwd:)` is the one list of the findings of the profile
   files, as `CatalogDiagnostic` values of Extras. `ProfileDiagnosticCode` holds the codes
-  `FAILED_READ`, `DECODE_FAILURE` and `REQUIRES_NEWER_VERSION`. The query `diagnostics(cwd:)` and the
+  `FAILED_READ`, `UNKNOWN_KEY`, `MISMATCHED_NAME`, `DECODE_FAILURE` and `REQUIRES_NEWER_VERSION`, and
+  gives the code of each `ProfileFileError` case. The query `diagnostics(cwd:)` and the
   `diagnostics` field of a profile read that list. `profileNotes` gives only the files that need a
   higher agent version, and the list has each of them.
 - **The names.** `ModelsNouns` holds the one alias table of the noun `profile` and of the noun
