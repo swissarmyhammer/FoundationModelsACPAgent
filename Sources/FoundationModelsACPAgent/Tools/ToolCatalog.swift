@@ -1031,7 +1031,7 @@ public enum ToolCatalog {
   }
 
   /// Makes the marketplace layers of the session over a started store of
-  /// the `tools.skills.marketplaces` list (see ``makeSkillsSource(context:)``).
+  /// the `tools.marketplaces` list (see ``makeSkillsSource(context:)``).
   ///
   /// A session starts the store before it resolves its session agent,
   /// because the agent registry reads the marketplace layers of the store.
@@ -1045,7 +1045,7 @@ public enum ToolCatalog {
   /// - Returns: The layers, or `nil` when the list is empty and the context
   ///   has no mount.
   static func startSkillsMarketplaces(context: CatalogContext) async -> SessionMarketplaces? {
-    let list = context.configuration.tools.skills.marketplaces
+    let list = context.configuration.tools.marketplaces
     guard !list.isEmpty || context.marketplaceMount != nil else {
       return nil
     }

@@ -12,8 +12,8 @@
 # environment bodies also have the "enabled" key.
 #
 # The skills tool and the agents tool are always on. A layer that sets one
-# of them to false gives a warning, and the tool stays on. The agents tool
-# has no option, thus this file has no agents section.
+# of them to false gives a warning, and the tool stays on. They have no
+# option, thus this file has no skills section and no agents section.
 #
 # Do not put a secret, for example an API key, in this file.
 #
@@ -166,24 +166,25 @@ tools:
     # shell tools use their own directory.
     storeDirectory: null
 
-  # The skills tool: find and load the skills of the dotfolder stack. This
-  # tool is always on.
-  skills:
-    # The remote skill marketplaces. Each item has a "url" key. The default
-    # is the "main" branch of the swissarmyhammer/skills repository. It gives
-    # skills, agents and the default model profiles (its "profiles" folder).
-    # A marketplace URL must use HTTPS. The SSH form is not supported. A
-    # session start fetches each marketplace, thus it needs the network. To
-    # use the local dotfolder stack only, set an empty list in a higher
-    # layer, and save a profile file in the "profiles" folder of the user
-    # layer, because an empty list gives no default profile:
-    #
-    #   tools:
-    #     skills:
-    #       marketplaces: []
-    marketplaces:
-      - url: https://github.com/swissarmyhammer/skills.git
-        ref: main
+  # The marketplaces: the git repositories and the folders that give skills,
+  # agents and model profiles (the "profiles" folder). Each item has a "url"
+  # key. An item with "enabled: false" stays in the list and gives nothing.
+  # The default is the "main" branch of the swissarmyhammer/skills
+  # repository. It also gives the default model profiles. A marketplace URL
+  # must use HTTPS. The SSH form is not supported. A session start fetches
+  # each marketplace, thus it needs the network. To use the local dotfolder
+  # stack only, set an empty list in a higher layer, and save a profile file
+  # in the "profiles" folder of the user layer, because an empty list gives
+  # no default profile:
+  #
+  #   tools:
+  #     marketplaces: []
+  #
+  # The old name of this key is "tools.skills.marketplaces". A layer that has
+  # the old name still loads. A layer that has the two names uses this one.
+  marketplaces:
+    - url: https://github.com/swissarmyhammer/skills.git
+      ref: main
 
   # The code context tools: the symbol index, the call graph and the
   # language servers of the session working directory.

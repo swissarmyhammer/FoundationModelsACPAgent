@@ -153,12 +153,25 @@ struct ConfigurationDoctorTests {
   @Test func aStackWithNoProfileGivesAWarningWhoseFixNamesTheMarketplace() async throws {
     let fixture = ConfigCommandFixture(
       label: "ConfigurationDoctorTests-no-profile", userProfiles: false)
-    try fixture.writeUserConfig("tools:\n  skills:\n    marketplaces: []\n")
+    try fixture.writeUserConfig("tools:\n  marketplaces: []\n")
 
     let checks = try await Self.checks(in: fixture)
 
     let fix = try #require(try checks.singleFinding(.warning).fix)
-    #expect(fix.contains("tools.skills.marketplaces"))
+    #expect(fix.contains("tools.marketplaces"))
+  }
+
+  /// A file with the key of the marketplaces and its old name is one
+  /// `.warning` whose fix removes the old name.
+  @Test func aFileWithTheTwoMarketplaceKeysGivesAWarningWhoseFixRemovesTheOldKey() async throws {
+    let fixture = ConfigCommandFixture(label: "ConfigurationDoctorTests-two-keys")
+    try fixture.writeUserConfig("tools:\n  marketplaces: []\n  skills:\n    marketplaces: []\n")
+
+    let checks = try await Self.checks(in: fixture)
+
+    let warning = try checks.singleFinding(.warning)
+    #expect(warning.message.contains("user layer"))
+    #expect(warning.fix == "remove \"tools.skills.marketplaces\" from config.yaml")
   }
 
   // MARK: - The secret references

@@ -300,7 +300,7 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
   @Test(arguments: ["agents: false", "agents:\n    enabled: false"])
   func aConfigThatTurnsTheAgentsToolOffStillMountsTheAgentsTool(entry: String) async throws {
     let loaded = try ConfigurationLoaderTests.Fixture().loadProjectConfig(
-      "tools:\n  \(entry)\n  skills:\n    marketplaces: []\n  codeContext: false\n")
+      "tools:\n  \(entry)\n  marketplaces: []\n  codeContext: false\n")
     let context = try await Self.makeContext(label: "off") { configuration in
       configuration.tools = loaded.configuration.tools
     }

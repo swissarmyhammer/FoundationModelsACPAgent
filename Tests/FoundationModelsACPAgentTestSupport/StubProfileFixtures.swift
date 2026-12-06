@@ -154,7 +154,7 @@ public func makeStubAgent(
 /// `ToolCatalog`. A test that needs it through an agent turns it on in its
 /// project layer, which is higher than this layer.
 ///
-/// The `config.yaml` also sets `tools.skills.marketplaces` to the fixture
+/// The `config.yaml` also sets `tools.marketplaces` to the fixture
 /// marketplace of the profiles (``ProfileMarketplaceFixture``), a local
 /// folder. The default list names the `swissarmyhammer/skills` repository on
 /// GitHub, and a session start fetches each marketplace. A unit test must not

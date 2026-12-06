@@ -7,7 +7,7 @@ import Testing
 
 // MARK: - The shipped skills marketplace list reaches GitHub
 //
-// The shipped `tools.skills.marketplaces` list names the `main` branch of the
+// The shipped `tools.marketplaces` list names the `main` branch of the
 // `swissarmyhammer/skills` repository on GitHub, and a session start fetches
 // each marketplace into the cache folder of the home of the agent.
 //

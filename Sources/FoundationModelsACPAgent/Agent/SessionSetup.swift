@@ -1204,7 +1204,7 @@ extension RoutedACPAgent {
   }
 
   /// The marketplace mount of a session: the registry of the agent, and
-  /// the merged `tools.skills.marketplaces` of the working directory after
+  /// the merged `tools.marketplaces` of the working directory after
   /// a change, so a list of the project layer stays (D190).
   ///
   /// - Parameter workingDirectory: The working directory of the session.
@@ -1212,7 +1212,7 @@ extension RoutedACPAgent {
   func marketplaceMount(workingDirectory: URL) -> MarketplaceMount {
     let store = settingsStore
     return MarketplaceMount(registry: marketplaceRegistry) {
-      try await store.merged(for: workingDirectory).configuration.tools.skills.marketplaces
+      try await store.merged(for: workingDirectory).configuration.tools.marketplaces
     }
   }
 

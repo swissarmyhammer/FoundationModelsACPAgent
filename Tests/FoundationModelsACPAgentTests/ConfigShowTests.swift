@@ -120,7 +120,7 @@ struct ConfigShowTests {
   /// The lines of `text` that carry a mapping key: not a comment, not a
   /// sequence item, and not blank. A sequence item is the `-` line and each
   /// line under it with a larger indent, for example the keys of one
-  /// `tools.skills.marketplaces` entry. The annotation of a list is on the
+  /// `tools.marketplaces` entry. The annotation of a list is on the
   /// key of the list, thus no line of an item carries one.
   ///
   /// - Parameter text: The YAML report.

@@ -86,26 +86,6 @@ public enum ToolSection<Options: ToolSectionOptions>: Codable, Equatable, Sendab
   }
 }
 
-/// The decode of one `tools:` entry for a tool that is always on, such as
-/// the skills tool. The config cannot turn the tool off (the user decided
-/// this on 2026-10-19): each scalar boolean, `{}` and null give the option
-/// defaults, and a mapping body gives the decoded options. The loader gives
-/// a ``ConfigurationWarning/cannotDisable(section:)`` for a scalar `false`.
-struct AlwaysOnToolSection<Options: ToolSectionOptions>: Decodable {
-  /// The options of the tool.
-  let options: Options
-
-  /// Decodes the scalar boolean first, then the mapping body.
-  init(from decoder: any Decoder) throws {
-    let container = try decoder.singleValueContainer()
-    guard container.scalarBooleanFlag == nil else {
-      options = Options()
-      return
-    }
-    options = try container.decode(Options.self)
-  }
-}
-
 // MARK: - The option bodies
 
 /// The `tools.files:` body — the three flags and the exclude list of
@@ -227,72 +207,6 @@ public struct ShellToolOptions: ToolSectionOptions, KeyCheckedSection {
   public func encode(to encoder: any Encoder) throws {
     var container = encoder.container(keyedBy: CodingKeys.self)
     try container.encodeIfPresent(storeDirectory?.path, forKey: .storeDirectory)
-  }
-}
-
-/// The `tools.skills:` body. The skills package reads its own dotfolder
-/// stack, so the one option is the list of remote skill
-/// marketplaces. Each entry is a `MarketplaceSource` of the skills package:
-/// `url` is necessary, and `ref`, `sha`, `path`, `alias`, `select`,
-/// `autoUpdate` and `grants` are optional. The marketplace layers are below
-/// the full local stack, and the last entry wins over the entries before it.
-///
-/// The default list has one marketplace: ``defaultMarketplaceURL`` on the
-/// branch ``defaultMarketplaceRef``. The agent registry reads the same list,
-/// thus this marketplace also gives the marketplace agents. An empty list
-/// turns the marketplaces off.
-///
-/// The skills tool is always on. The scalar `skills: false` does not turn
-/// it off: the loader gives a warning, and the options are the defaults.
-///
-/// ```yaml
-/// tools:
-///   skills:
-///     marketplaces:
-///       - url: https://github.com/swissarmyhammer/skills.git
-///         ref: main
-/// ```
-public struct SkillsToolOptions: ToolSectionOptions, KeyCheckedSection {
-  /// The repository of the default marketplace. It is the HTTPS form: a
-  /// marketplace URL is HTTPS only, and this public repository needs no
-  /// credential.
-  public static let defaultMarketplaceURL = "https://github.com/swissarmyhammer/skills.git"
-
-  /// The branch of the default marketplace.
-  public static let defaultMarketplaceRef = "main"
-
-  /// The default marketplace list: the one marketplace
-  /// ``defaultMarketplaceURL`` on ``defaultMarketplaceRef``.
-  public static let defaultMarketplaces = [
-    MarketplaceSource(defaultMarketplaceURL, ref: defaultMarketplaceRef)
-  ]
-
-  /// The remote skill marketplaces, in document order.
-  public var marketplaces: [MarketplaceSource]
-
-  /// The YAML spelling of each key.
-  public enum CodingKeys: String, CodingKey, CaseIterable {
-    case marketplaces
-  }
-
-  /// Makes options with the marketplace list stated.
-  public init(marketplaces: [MarketplaceSource]) {
-    self.marketplaces = marketplaces
-  }
-
-  /// The default: the marketplaces of ``defaultMarketplaces``, below the
-  /// local dotfolder stack.
-  public init() {
-    self.init(marketplaces: Self.defaultMarketplaces)
-  }
-
-  /// Decodes `marketplaces` when present and keeps
-  /// ``defaultMarketplaces`` when absent.
-  public init(from decoder: any Decoder) throws {
-    let container = try decoder.container(keyedBy: CodingKeys.self)
-    marketplaces =
-      try container.decodeIfPresent([MarketplaceSource].self, forKey: .marketplaces)
-      ?? Self.defaultMarketplaces
   }
 }
 
@@ -846,11 +760,11 @@ public enum MCPToolSection: Codable, Equatable, Sendable {
 /// allowlist.
 ///
 /// The skills tool and the standalone `agents` tool are always on (the user
-/// decided this on 2026-10-19). The skills entry has no off state, and the
-/// roster has no agents entry, because the agents section has no option
-/// other than `enabled`. A config that tries to turn one of them off still
-/// loads: the loader gives a ``ConfigurationWarning/cannotDisable(section:)``
-/// warning, and the tool stays on.
+/// decided this on 2026-10-19). The roster has no entry for them, because the
+/// skills section has no option, and the agents section has no option other
+/// than `enabled`. A config that tries to turn one of them off still loads: the
+/// loader gives a ``ConfigurationWarning/cannotDisable(section:)`` warning, and
+/// the tool stays on.
 public struct ToolsConfiguration: Codable, Equatable, Sendable, KeyCheckedSection {
   /// The files capability's entry.
   public var files = ToolSection<FilesToolOptions>.enabled(FilesToolOptions())
@@ -858,8 +772,39 @@ public struct ToolsConfiguration: Codable, Equatable, Sendable, KeyCheckedSectio
   /// The shell capability's entry.
   public var shell = ToolSection<ShellToolOptions>.enabled(ShellToolOptions())
 
-  /// The options of the skills tool, which is always on.
-  public var skills = SkillsToolOptions()
+  /// The repository of the default marketplace. It is the HTTPS form: a
+  /// marketplace URL is HTTPS only, and this public repository needs no
+  /// credential.
+  public static let defaultMarketplaceURL = "https://github.com/swissarmyhammer/skills.git"
+
+  /// The branch of the default marketplace.
+  public static let defaultMarketplaceRef = "main"
+
+  /// The default marketplace list: the one marketplace
+  /// ``defaultMarketplaceURL`` on ``defaultMarketplaceRef``.
+  public static let defaultMarketplaces = [
+    MarketplaceSource(defaultMarketplaceURL, ref: defaultMarketplaceRef)
+  ]
+
+  /// The marketplaces that give skills, agents and model profiles, in document
+  /// order. The marketplace layers are below the full local stack, and the last
+  /// entry wins over the entries before it. An empty list turns the
+  /// marketplaces off.
+  ///
+  /// In an entry, `url` is necessary, and `ref`, `sha`, `path`, `alias`,
+  /// `select`, `autoUpdate` and `enabled` are optional. An entry with
+  /// `enabled: false` stays in the list and gives nothing.
+  ///
+  /// ```yaml
+  /// tools:
+  ///   marketplaces:
+  ///     - url: https://github.com/swissarmyhammer/skills.git
+  ///       ref: main
+  /// ```
+  ///
+  /// The old key `tools.skills.marketplaces` is an alias of this key
+  /// (``MarketplacesSettingKey``).
+  public var marketplaces = defaultMarketplaces
 
   /// The code context capability's entry.
   public var codeContext = ToolSection<CodeContextToolOptions>.enabled(CodeContextToolOptions())
@@ -885,8 +830,13 @@ public struct ToolsConfiguration: Codable, Equatable, Sendable, KeyCheckedSectio
 
   /// The YAML spelling of each tool key.
   public enum CodingKeys: String, CodingKey, CaseIterable {
-    case files, shell, skills, codeContext, web, git, environment, kanban, mcp
+    case files, shell, marketplaces, codeContext, web, git, environment, kanban, mcp
   }
+
+  /// The key of the `skills` tool under `tools:`. The tool is always on and has
+  /// no option, thus the roster has no property and no coding key for it. The
+  /// key stays known, as ``agentsKey`` does.
+  static let skillsKey = "skills"
 
   /// The key of the standalone `agents` tool under `tools:`. The tool is
   /// always on, thus the roster has no property and no coding key for it.
@@ -898,12 +848,15 @@ public struct ToolsConfiguration: Codable, Equatable, Sendable, KeyCheckedSectio
   /// value `true` changes nothing, and the value `false` gives a warning.
   static let agentsBodyKeys: Set<String> = [SwitchOnlyToolOptions.CodingKeys.enabled.stringValue]
 
+  /// The body keys of each tool that is always on and is not in the roster.
+  static let alwaysOnBodyKeys: [String: Set<String>] = [skillsKey: [], agentsKey: agentsBodyKeys]
+
   /// The default roster: every built-in on, with its defaults.
   public init() {}
 
   /// Decodes each named tool and keeps the enabled default for each
-  /// absent or null one. A key that names no tool, and the `agents` key,
-  /// are not read here: the loader checks them before the decode.
+  /// absent or null one. A key that names no tool, the `skills` key and the
+  /// `agents` key are not read here: the loader checks them before the decode.
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     files =
@@ -912,10 +865,8 @@ public struct ToolsConfiguration: Codable, Equatable, Sendable, KeyCheckedSectio
     shell =
       try container.decodeIfPresent(ToolSection<ShellToolOptions>.self, forKey: .shell)
       ?? shell
-    skills =
-      try container.decodeIfPresent(
-        AlwaysOnToolSection<SkillsToolOptions>.self, forKey: .skills)?.options
-      ?? skills
+    marketplaces =
+      try container.decodeIfPresent([MarketplaceSource].self, forKey: .marketplaces) ?? marketplaces
     codeContext =
       try container.decodeIfPresent(
         ToolSection<CodeContextToolOptions>.self, forKey: .codeContext)
@@ -936,15 +887,15 @@ public struct ToolsConfiguration: Codable, Equatable, Sendable, KeyCheckedSectio
 extension ToolsConfiguration {
   /// The known body keys of each mapping-bodied tool of the roster, by the
   /// tool's YAML spelling. `mcp` is not here: its body is a list of server
-  /// entries, each checked against `MCPServerConfiguration.knownKeys`. The
-  /// `agents` section is not here either, because the roster has no agents
-  /// entry: ``agentsBodyKeys`` holds its keys. The tests of
+  /// entries, each checked against `MCPServerConfiguration.knownKeys`.
+  /// `marketplaces` is not here: its body is a list of sources. The `skills`
+  /// and the `agents` section are not here either, because the roster has no
+  /// entry for them: ``alwaysOnBodyKeys`` holds their keys. The tests of
   /// ``BuiltinConfigurationFile`` read it to make sure that the builtin
   /// file names each key.
   static let optionKeys: [String: Set<String>] = [
     CodingKeys.files.stringValue: FilesToolOptions.knownKeys,
     CodingKeys.shell.stringValue: ShellToolOptions.knownKeys,
-    CodingKeys.skills.stringValue: SkillsToolOptions.knownKeys,
     CodingKeys.codeContext.stringValue: CodeContextToolOptions.knownKeys,
     CodingKeys.web.stringValue: WebToolOptions.knownKeys,
     CodingKeys.git.stringValue: GitToolOptions.knownKeys,
@@ -986,6 +937,9 @@ extension ToolsConfiguration {
       try checkServerEntryKeys(inBody: body)
       return nil
     }
+    if name == CodingKeys.marketplaces.stringValue {
+      return nil
+    }
     guard let bodyKeys = bodyKeys(ofTool: name) else {
       return .unknownToolSection(name: name)
     }
@@ -1002,7 +956,7 @@ extension ToolsConfiguration {
   /// - Parameter name: The key of the tool under `tools:`.
   /// - Returns: The body keys, or `nil` when no tool has this name.
   private static func bodyKeys(ofTool name: String) -> Set<String>? {
-    name == agentsKey ? agentsBodyKeys : optionKeys[name]
+    alwaysOnBodyKeys[name] ?? optionKeys[name]
   }
 
   /// Whether one entry tries to turn off a tool that is always on: the
@@ -1015,7 +969,7 @@ extension ToolsConfiguration {
   /// - Returns: `true` when the entry asks for the tool to be off.
   private static func turnsOffAnAlwaysOnTool(_ name: String, body: YAMLValue) -> Bool {
     switch (name, body) {
-    case (CodingKeys.skills.stringValue, .bool(false)), (agentsKey, .bool(false)):
+    case (skillsKey, .bool(false)), (agentsKey, .bool(false)):
       return true
     case (agentsKey, .dictionary(let keys)):
       return keys[SwitchOnlyToolOptions.CodingKeys.enabled.stringValue] == .bool(false)

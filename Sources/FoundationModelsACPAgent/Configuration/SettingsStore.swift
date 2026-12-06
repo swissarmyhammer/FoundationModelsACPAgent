@@ -363,12 +363,13 @@ public actor SettingsStore {
   ///   cannot be read, rendered, parsed, checked or decoded.
   public func merged(for cwd: URL) throws -> LoadedConfiguration {
     let (merged, loader) = try mergedSettings(for: cwd)
-    return try loader.loadedConfiguration(dotfolderRoot: merged.root, sources: merged.dottedSources)
+    return try loader.loadedConfiguration(from: merged)
   }
 
   /// The merged value of one key for a working directory, or for the user
   /// level only, and the layer that set it. A secret reference stays a
-  /// reference.
+  /// reference. The old key path of the marketplace list reads the new key path
+  /// (``MarketplacesSettingKey``).
   ///
   /// - Parameters:
   ///   - keyPath: The keys from the root, such as `["compaction", "trigger"]`.
@@ -380,6 +381,7 @@ public actor SettingsStore {
   /// - Throws: What ``merged(for:)`` throws for a level file, or what the
   ///   builtin file throws.
   public func value(at keyPath: [String], cwd: URL?) throws -> SettingsValue? {
+    let keyPath = MarketplacesSettingKey.canonical(keyPath)
     let (merged, loader) = try mergedSettings(for: cwd)
     return try loader.layeredRoot(over: merged.root).value(at: keyPath).map {
       SettingsValue(value: $0, level: ConfigurationLayerName(merged.source(of: keyPath)))
@@ -537,6 +539,10 @@ public actor SettingsStore {
   /// `config.yaml`. The change adds the key path when the key had no value
   /// on the level, and changes it otherwise.
   ///
+  /// A set of the marketplace list, with the new or the old key path, writes
+  /// the new key, and removes the old key from the file of the level
+  /// (``MarketplacesSettingKey``).
+  ///
   /// - Parameters:
   ///   - value: The new value.
   ///   - keyPath: The keys from the root. It must name a key.
@@ -561,6 +567,7 @@ public actor SettingsStore {
     if let retired = Self.retiredKeyPath(of: keyPath) {
       throw SettingsStoreError.retiredKey(keyPath: retired)
     }
+    let keyPath = MarketplacesSettingKey.canonical(keyPath)
     let id = SettingsTreeDifference.id(of: keyPath)
     let selectsProfile = keyPath.first == AgentConfiguration.CodingKeys.profile.stringValue
     try await change(at: keyPath, level: level, requiresKnownProfile: selectsProfile) { tree in
@@ -591,7 +598,8 @@ public actor SettingsStore {
 
   /// Removes one key from one level, and writes the level to its
   /// `config.yaml`. The value of a lower level then applies again. The
-  /// change removes the key path.
+  /// change removes the key path. A clear of the marketplace list removes the
+  /// new key and the old key (``MarketplacesSettingKey``).
   ///
   /// - Parameters:
   ///   - keyPath: The keys from the root. It must name a key.
@@ -599,6 +607,7 @@ public actor SettingsStore {
   /// - Throws: What ``set(_:at:level:)`` throws. The message of a parse
   ///   error also holds no line of the parsed text.
   public func clear(at keyPath: [String], level: SettingsLevel) async throws {
+    let keyPath = MarketplacesSettingKey.canonical(keyPath)
     let ids = ChangedIDs(removed: [SettingsTreeDifference.id(of: keyPath)])
     try await change(at: keyPath, level: level, requiresKnownProfile: false) { tree in
       (tree: try tree.removingValue(at: keyPath), ids: ids)
@@ -628,7 +637,12 @@ public actor SettingsStore {
     var state = try levelState(of: level)
     let source = try SettingsSourceText(text: state.text, keyPath: keyPath)
     try source.requireKeepable(keyPath)
-    let (changed, ids) = try transform(source.tree)
+    var tree = source.tree
+    if keyPath.starts(with: MarketplacesSettingKey.keyPath) {
+      try source.requireKeepable(MarketplacesSettingKey.oldKeyPath)
+      tree = MarketplacesSettingKey.resolving(tree).root
+    }
+    let (changed, ids) = try transform(tree)
     guard changed != source.tree else {
       return
     }

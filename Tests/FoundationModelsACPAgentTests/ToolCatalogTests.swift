@@ -207,21 +207,20 @@ import Testing
     await surface.shutdown()
   }
 
-  /// The config cannot turn the skills tool off: the `tools.skills: false`
-  /// that the loader reads gives the default skills options, and the
-  /// session mounts the `skills` tool. The test empties the marketplace
-  /// list of those options only to keep the unit test off the network.
+  /// The config cannot turn the skills tool off: a session with the
+  /// `tools.skills: false` of a file mounts the `skills` tool. The test empties
+  /// the marketplace list only to keep the unit test off the network.
   @Test func aConfigThatTurnsTheSkillsToolOffStillMountsTheSkillsTool() async throws {
     let loaded = try ConfigurationLoaderTests.Fixture().loadProjectConfig(
       "tools:\n  skills: false\n")
     let context = try await Self.makeContext { configuration in
-      configuration.tools.skills = loaded.configuration.tools.skills
-      configuration.tools.skills.marketplaces = []
+      configuration.tools = loaded.configuration.tools
+      configuration.tools.marketplaces = []
     }
 
     let surface = try await ToolCatalog.sessionSurface(context: context)
 
-    #expect(loaded.configuration.tools.skills == SkillsToolOptions())
+    #expect(loaded.warnings == [.cannotDisable(section: ToolsConfiguration.skillsKey)])
     #expect(surface.tools.map(\.name) == MountOrder.defaultToolNames)
     await surface.shutdown()
   }

@@ -103,11 +103,10 @@ import Testing
     fixture.folders.writeConfig(
       """
       tools:
-        skills:
-          marketplaces:
-            - url: "\(ProfileMarketplaceFixture.source.url)"
-            - url: "file://\(other.path)"
-              alias: \(alias)
+        marketplaces:
+          - url: "\(ProfileMarketplaceFixture.source.url)"
+          - url: "file://\(other.path)"
+            alias: \(alias)
       """, in: fixture.folders.userDirectory)
 
     let entries = fixture.layers.list(cwd: nil)
@@ -138,7 +137,7 @@ import Testing
   @Test func anEmptyMarketplaceListGivesNoProfile() throws {
     let fixture = try Fixture()
     fixture.folders.writeConfig(
-      "tools:\n  skills:\n    marketplaces: []\n", in: fixture.folders.userDirectory)
+      "tools:\n  marketplaces: []\n", in: fixture.folders.userDirectory)
 
     #expect(fixture.layers.list(cwd: nil).isEmpty)
   }

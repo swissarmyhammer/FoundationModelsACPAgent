@@ -794,7 +794,7 @@ import Testing
   /// An entry that keeps an always-on tool on, and an empty marketplace
   /// list, give no warning.
   @Test(arguments: [
-    "skills: true", "skills:\n    marketplaces: []", "agents: true",
+    "skills: true", "marketplaces: []", "agents: true",
     "agents:\n    enabled: true",
   ])
   func anEntryThatKeepsAnAlwaysOnToolOnGivesNoWarning(entry: String) throws {
@@ -1127,7 +1127,7 @@ import Testing
   /// - Returns: The loaded configuration.
   /// - Throws: What the load throws.
   static func loadWithNoMarketplace() throws -> LoadedConfiguration {
-    try Fixture(userProfiles: false).loadProjectConfig("tools:\n  skills:\n    marketplaces: []\n")
+    try Fixture(userProfiles: false).loadProjectConfig("tools:\n  marketplaces: []\n")
   }
 
   /// A load where no layer has a profile gives one warning that names the

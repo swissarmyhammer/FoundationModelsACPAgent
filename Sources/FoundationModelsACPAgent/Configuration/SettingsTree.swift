@@ -136,7 +136,11 @@ extension YAMLValue {
 /// level that put it in the tree. A mapping key that a higher level merges
 /// into keeps the source of the level that put it in first.
 /// `LayeredYAMLDocument` merges only the files of a stack, and its merge is
-/// not public, thus ``SettingsStore`` merges its trees with this type.
+/// not public, thus ``SettingsStore`` and ``ConfigurationLoader`` merge their
+/// trees with this type.
+///
+/// Before the merge, the list of the old key of the marketplaces goes to the new
+/// key of its level (``MarketplacesSettingKey``).
 struct MergedSettings {
   /// The tree of one level and the source of its layer. A level whose tree
   /// is `.null` (no file, or an empty file) sets no key.
@@ -144,6 +148,10 @@ struct MergedSettings {
 
   /// The merged tree, or `.null` when no level sets a key.
   let root: YAMLValue
+
+  /// The finding of each level that has the two keys of the marketplace list,
+  /// lowest precedence first.
+  let warnings: [ConfigurationWarning]
 
   /// The level that set each key path of ``root``.
   private let sourcesByKeyPath: [[String]: DotfolderStack.Source]
@@ -154,11 +162,21 @@ struct MergedSettings {
   init(levels: [LevelTree]) {
     var sources: [[String]: DotfolderStack.Source] = [:]
     var merged = YAMLValue.null
+    var warnings: [ConfigurationWarning] = []
     for level in levels where level.root != .null {
+      let (levelRoot, hasBothKeys) = MarketplacesSettingKey.resolving(level.root)
+      if hasBothKeys {
+        warnings.append(
+          .replacedKey(
+            keyPath: SettingsTreeDifference.id(of: MarketplacesSettingKey.oldKeyPath),
+            newKeyPath: SettingsTreeDifference.id(of: MarketplacesSettingKey.keyPath),
+            layer: ConfigurationLayerName(level.source)))
+      }
       merged = Self.merge(
-        lower: merged, higher: level.root, source: level.source, keyPath: [], into: &sources)
+        lower: merged, higher: levelRoot, source: level.source, keyPath: [], into: &sources)
     }
     root = merged
+    self.warnings = warnings
     sourcesByKeyPath = sources
   }
 

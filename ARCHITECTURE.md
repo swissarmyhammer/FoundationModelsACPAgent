@@ -335,7 +335,7 @@ A model profile is a file, `profiles/<name>.yaml`. `ProfileStore` (in
 layers and folders: the project layer of a working directory, then the user layer, then the
 marketplace layer (D226). The library has no compiled profile. The marketplace layer
 (`ProfileMarketplaces`) is the `profiles` folder at the root of each marketplace of the merged
-`tools.skills.marketplaces` list (`MarketplaceLayer.profilesDirectory` of FoundationModelsMarketplaces: the `profiles`
+`tools.marketplaces` list (`MarketplaceLayer.profilesDirectory` of FoundationModelsMarketplaces: the `profiles`
 folder of a git snapshot, or `<folder>/profiles` of a `file://` folder, `<folder>/<path>/profiles`
 when the source has a `path`; it is not the layer root, which is `<folder>/skills` for a `file://`
 folder with no `path`), read from the skills marketplace cache through the
@@ -408,7 +408,7 @@ The marketplace engine, the `marketplaces` endpoint and the `marketplaces` tool 
 FoundationModelsMarketplaces. This package gives them the list, the cache folder and the sessions.
 
 - **The list.** `MarketplaceRegistry` changes one marketplace at a time.
-  `SettingsMarketplaceSourceStorage` is its storage: `tools.skills.marketplaces` at the USER level
+  `SettingsMarketplaceSourceStorage` is its storage: `tools.marketplaces` at the USER level
   of the `SettingsStore`.
 - **The store of the endpoint.** `RoutedACPAgent` holds one registry, one `LiveMarketplaceStore`
   over it, and one `MarketplacesGraph` over that store. The endpoint has the server scope. The agent

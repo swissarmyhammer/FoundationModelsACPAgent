@@ -135,7 +135,7 @@ struct FailingModelLoader: ModelLoader {
   /// profile and the marketplace.
   @Test func anUnavailableProfileDoesNotResolve() async throws {
     let loaded = try ConfigurationLoaderTests.Fixture(userProfiles: false).loadProjectConfig(
-      "tools:\n  skills:\n    marketplaces: []\n")
+      "tools:\n  marketplaces: []\n")
     let router = EchoModel.makeRouter(cacheDirectory: Self.makeCacheDirectory(role: "unavailable"))
     let progress = await ResolutionProgress()
 

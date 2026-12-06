@@ -93,8 +93,7 @@ struct SkillTriggerSubject {
       tools:
         shell: false
         codeContext: false
-        skills:
-          marketplaces: \(ProfileMarketplaceFixture.marketplacesYAML)
+        marketplaces: \(ProfileMarketplaceFixture.marketplacesYAML)
       """
     guard let skillTriggerPreset else {
       return base

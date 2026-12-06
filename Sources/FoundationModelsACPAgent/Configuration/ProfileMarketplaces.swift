@@ -19,7 +19,7 @@ public enum ProfileMarketplaceProgress: Sendable, Hashable {
 }
 
 /// The marketplace layer of the profiles (D226): the `profiles` folder at
-/// the root of each marketplace of the merged `tools.skills.marketplaces`
+/// the root of each marketplace of the merged `tools.marketplaces`
 /// list.
 ///
 /// The default profiles are files of the skills marketplace, not files of
@@ -45,7 +45,7 @@ public struct ProfileMarketplaces: Sendable {
     self.settingsFolders = settingsFolders
   }
 
-  /// The merged `tools.skills.marketplaces` list of a working directory.
+  /// The merged `tools.marketplaces` list of a working directory.
   ///
   /// - Parameter cwd: The working directory, or `nil` for the list of the
   ///   user level.

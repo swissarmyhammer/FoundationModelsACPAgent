@@ -18,7 +18,7 @@ import Testing
   static let dotfolderName = "profile-marketplaces-test"
 
   /// The branch of the local git marketplace.
-  static let branch = SkillsToolOptions.defaultMarketplaceRef
+  static let branch = ToolsConfiguration.defaultMarketplaceRef
 
   /// The scheme of a local marketplace URL.
   static let fileScheme = "file://"
@@ -78,10 +78,9 @@ import Testing
       repository: repository,
       configYAML: """
         tools:
-          skills:
-            marketplaces:
-              - url: \(fileScheme)\(repository.path)
-                ref: \(branch)
+          marketplaces:
+            - url: \(fileScheme)\(repository.path)
+              ref: \(branch)
         """)
   }
 
@@ -123,7 +122,7 @@ import Testing
 
   // MARK: - The list and the folders
 
-  /// The list of the user level is the merged `tools.skills.marketplaces`.
+  /// The list of the user level is the merged `tools.marketplaces`.
   @Test func theSourcesAreTheMergedList() throws {
     let folders = try Self.makeSettingsFolders(configYAML: ProfileMarketplaceFixture.toolsYAML())
 
@@ -282,10 +281,9 @@ import Testing
     let folders = try Self.makeSettingsFolders(
       configYAML: """
         tools:
-          skills:
-            marketplaces:
-              - url: \(Self.fileScheme)\(repository.path)
-                ref: \(Self.branch)
+          marketplaces:
+            - url: \(Self.fileScheme)\(repository.path)
+              ref: \(Self.branch)
         """)
     let marketplaces = ProfileMarketplaces(settingsFolders: folders)
     _ = await Self.cloneSteps(of: marketplaces)
@@ -358,7 +356,7 @@ import Testing
   /// marketplace layer is `small` (D203 (d)).
   @Test func theFallbackWithNoMarketplaceProfileIsSmall() async throws {
     let folders = try Self.makeSettingsFolders(
-      configYAML: "tools:\n  skills:\n    marketplaces: []\n")
+      configYAML: "tools:\n  marketplaces: []\n")
 
     let name = await ProfileMarketplaces(settingsFolders: folders).fallbackName(
       cwd: nil, using: ProfileFitStub.allFit)

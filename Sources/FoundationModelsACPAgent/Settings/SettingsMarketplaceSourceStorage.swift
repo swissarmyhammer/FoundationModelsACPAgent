@@ -4,7 +4,7 @@ import FoundationModelsSkills
 
 /// The storage port of the marketplace registry of
 /// FoundationModelsMarketplaces (`MarketplaceSourceStorage`) over the settings of the agent: the list
-/// `tools.skills.marketplaces` at the USER level (D190).
+/// `tools.marketplaces` at the USER level (D190).
 ///
 /// The registry changes one marketplace at a time and keeps the list
 /// consistent; this port reads and writes the whole list. A write goes
@@ -16,15 +16,11 @@ import FoundationModelsSkills
 /// throw ``MarketplaceChangeRefusal/childRun`` (D193).
 ///
 /// With no list in the settings, a load gives
-/// ``SkillsToolOptions/defaultMarketplaces``: the list that a session reads.
+/// ``ToolsConfiguration/defaultMarketplaces``: the list that a session reads.
 /// The first save then writes the full list, and a reset clears it again.
 struct SettingsMarketplaceSourceStorage: MarketplaceSourceStorage {
   /// The key path of the list.
-  static let keyPath = [
-    AgentConfiguration.CodingKeys.tools.stringValue,
-    ToolsConfiguration.CodingKeys.skills.stringValue,
-    SkillsToolOptions.CodingKeys.marketplaces.stringValue,
-  ]
+  static let keyPath = MarketplacesSettingKey.keyPath
 
   /// The text of the refusal of a change from a child agent run.
   static let childRunRefusal =
@@ -39,7 +35,7 @@ struct SettingsMarketplaceSourceStorage: MarketplaceSourceStorage {
   /// has a parent session. A test gives its own answer.
   var isChildRun: @Sendable () -> Bool = ChildAgentRun.isCurrent
 
-  /// The sources of `tools.skills.marketplaces` at the USER level, in their
+  /// The sources of `tools.marketplaces` at the USER level, in their
   /// stored order, or the default list when the settings have no list.
   ///
   /// - Returns: The sources.
@@ -47,12 +43,12 @@ struct SettingsMarketplaceSourceStorage: MarketplaceSourceStorage {
   ///   error of the list.
   func loadSources() async throws -> [MarketplaceSource] {
     guard let setting = try await store.value(at: Self.keyPath, cwd: nil) else {
-      return SkillsToolOptions.defaultMarketplaces
+      return ToolsConfiguration.defaultMarketplaces
     }
     return try setting.value.decoded()
   }
 
-  /// Writes the sources to `tools.skills.marketplaces` at the USER level.
+  /// Writes the sources to `tools.marketplaces` at the USER level.
   ///
   /// - Parameter sources: The sources, in order.
   /// - Throws: What ``SettingsStore/set(_:at:level:)`` throws.
@@ -61,9 +57,9 @@ struct SettingsMarketplaceSourceStorage: MarketplaceSourceStorage {
     try await store.set(.array(sources.map(\.yamlValue)), at: Self.keyPath, level: .user)
   }
 
-  /// Clears `tools.skills.marketplaces` at the USER level, and gives the
+  /// Clears `tools.marketplaces` at the USER level, and gives the
   /// list that applies after that: the list of the defaults layer, else
-  /// ``SkillsToolOptions/defaultMarketplaces``.
+  /// ``ToolsConfiguration/defaultMarketplaces``.
   ///
   /// The registry of the agent has no working directory, thus the answer
   /// has no project list. Each session reads its merged list again after
@@ -114,7 +110,7 @@ enum MarketplaceChangeRefusal: Error, Equatable, LocalizedError, CustomStringCon
 
 extension MarketplaceSource {
   /// The source in the YAML form of one entry of
-  /// `tools.skills.marketplaces`. An optional field is written only when it
+  /// `tools.marketplaces`. An optional field is written only when it
   /// has a value; `select` only when it is not `all`, and `autoUpdate` and
   /// `enabled` only when they are off.
   var yamlValue: YAMLValue {

@@ -45,7 +45,9 @@ public struct SettingsLoggedChange: Sendable {
 /// tree adds or removes as a whole gives each of its leaves. A value that is
 /// not a mapping (a scalar, a list or an empty mapping) is one leaf: a list
 /// that differs in one item changes the key of the list. A root that is not a
-/// mapping, for example the `null` root of a level with no file, has no key.
+/// mapping, for example the `null` root of a level with no file, has no key. A
+/// list at the old key of the marketplaces has the key path of the new key
+/// (``MarketplacesSettingKey``).
 enum SettingsTreeDifference {
   /// The text between two keys of a dotted key path.
   static let separator = "."
@@ -88,13 +90,13 @@ enum SettingsTreeDifference {
   /// Gives the root of a tree as a mapping.
   ///
   /// - Parameter root: The root of a tree.
-  /// - Returns: The root, or an empty mapping when the root is not a
+  /// - Returns: The root with the marketplace list at its new key, or an empty mapping when the root is not a
   ///   mapping.
   private static func rootMapping(of root: YAMLValue) -> YAMLValue {
     guard case .dictionary = root else {
       return .dictionary([:])
     }
-    return root
+    return MarketplacesSettingKey.resolving(root).root
   }
 
   /// Gives the differences of two values at one key path.

@@ -68,8 +68,7 @@ struct ToolCallingTests {
     tools:
       shell: true
       codeContext: false
-      skills:
-        marketplaces: \(ProfileMarketplaceFixture.marketplacesYAML)
+      marketplaces: \(ProfileMarketplaceFixture.marketplacesYAML)
     """
 
   /// The prompt text. It names the two verb paths and the

@@ -23,7 +23,7 @@ public struct MarketplaceMount: Sendable {
   public let registry: MarketplaceRegistry
 
   /// The marketplace list of the session after a change: the merged
-  /// `tools.skills.marketplaces` of its working directory.
+  /// `tools.marketplaces` of its working directory.
   public let sources: @Sendable () async throws -> [MarketplaceSource]
 
   /// Makes a mount.

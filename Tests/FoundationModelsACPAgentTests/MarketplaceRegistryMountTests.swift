@@ -10,7 +10,7 @@ import Testing
 @testable import FoundationModelsACPAgent
 
 /// The mount of the marketplace registry (D190): the storage port
-/// over `tools.skills.marketplaces` at the USER level, the one registry of
+/// over `tools.marketplaces` at the USER level, the one registry of
 /// the agent, and the marketplace layers of a session, which follow each
 /// change of the registry.
 @Suite(.closesHarnesses) struct MarketplaceRegistryMountTests {
@@ -24,7 +24,7 @@ import Testing
 
   // MARK: - The storage port
 
-  /// A save writes `tools.skills.marketplaces` at the USER level, and a load
+  /// A save writes `tools.marketplaces` at the USER level, and a load
   /// gives the same sources back, in order.
   @Test func aSaveAndALoadGiveTheSameSources() async throws {
     let fixture = try SettingsGraphFixture(label: "marketplace-storage")
@@ -67,7 +67,7 @@ import Testing
     let fixture = try SettingsGraphFixture(label: "marketplace-storage-default")
     let storage = SettingsMarketplaceSourceStorage(store: fixture.store)
 
-    #expect(try await storage.loadSources() == SkillsToolOptions.defaultMarketplaces)
+    #expect(try await storage.loadSources() == ToolsConfiguration.defaultMarketplaces)
   }
 
   /// A reset clears the user list, and gives the list that applies after
@@ -79,8 +79,8 @@ import Testing
 
     let reset = try await storage.resetSources()
 
-    #expect(reset == SkillsToolOptions.defaultMarketplaces)
-    #expect(try await storage.loadSources() == SkillsToolOptions.defaultMarketplaces)
+    #expect(reset == ToolsConfiguration.defaultMarketplaces)
+    #expect(try await storage.loadSources() == ToolsConfiguration.defaultMarketplaces)
     let text = try String(
       contentsOf: ConfigCommandFixture.configURL(in: try fixture.userRoot), encoding: .utf8)
     #expect(!text.contains("https://example.com/b.git"))
@@ -114,7 +114,7 @@ import Testing
     await composed.closeOpenSessions()
 
     #expect(added.source == Self.plain)
-    #expect(merged.tools.skills.marketplaces.contains(Self.plain))
+    #expect(merged.tools.marketplaces.contains(Self.plain))
   }
 
   /// Runs a body on the surface of one session of a stub agent, and then
@@ -329,7 +329,7 @@ import Testing
     let registry = MarketplaceRegistry(storage: storage)
     var configuration = StubProfileConfiguration.configuration
     configuration.tools.codeContext = .disabled
-    configuration.tools.skills = SkillsToolOptions(marketplaces: [])
+    configuration.tools.marketplaces = []
     let context = CatalogContext(
       workingDirectory: makeResolvedDirectory(label: "MarketplaceRegistryMountTests-work"),
       configuration: configuration,

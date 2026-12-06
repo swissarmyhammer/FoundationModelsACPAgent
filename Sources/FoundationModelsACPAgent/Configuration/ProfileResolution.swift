@@ -22,7 +22,7 @@ public struct ProfileResolutionError: Error, Equatable, Sendable, CustomStringCo
   static let unavailableMessage =
     "no layer has a file of the profile, and no layer has a file of the fallback profile. "
     + "The default profiles are in the profiles folder of the skills marketplace "
-    + "(tools.skills.marketplaces), and the agent reads them after the first clone of the "
+    + "(tools.marketplaces), and the agent reads them after the first clone of the "
     + "marketplace. Check the network and the marketplace list, or save a profile file in the "
     + "profiles folder of the user settings."
 }

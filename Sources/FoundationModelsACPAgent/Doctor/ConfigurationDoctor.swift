@@ -134,11 +134,11 @@ public struct ConfigurationDoctor: Doctorable {
     case .noProfile:
       return
         "start the agent with the network on, so that it clones the marketplace of the default "
-        + "profiles; or list a marketplace with a profiles folder in \"tools.skills.marketplaces\"; "
+        + "profiles; or list a marketplace with a profiles folder in \"tools.marketplaces\"; "
         + "or save a profile file with \"acp-agent profiles save\""
     case .unknownEffort(_, _, let levels, _) where !levels.isEmpty:
       return "set \"\(warning.sectionKeyPath)\" to one of \(levels.joined(separator: ", ")), or \(removal)"
-    case .unknownSection, .unknownToolSection, .cannotDisable, .retiredKey, .retiredSection,
+    case .unknownSection, .unknownToolSection, .cannotDisable, .retiredKey, .replacedKey, .retiredSection,
       .unknownEffort:
       return removal
     }

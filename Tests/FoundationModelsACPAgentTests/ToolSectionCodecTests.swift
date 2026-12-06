@@ -27,7 +27,7 @@ import Testing
     let tools = loaded.configuration.tools
     #expect(tools.files == .enabled(Self.loadedFilesDefaults))
     #expect(tools.shell == .enabled(ShellToolOptions()))
-    #expect(tools.skills == SkillsToolOptions())
+    #expect(tools.marketplaces == ToolsConfiguration.defaultMarketplaces)
     #expect(tools.codeContext == .enabled(CodeContextToolOptions()))
     #expect(tools.mcp == .enabled(servers: []))
   }
@@ -43,7 +43,7 @@ import Testing
       """)
 
     #expect(loaded.configuration.tools.shell == .enabled(ShellToolOptions()))
-    #expect(loaded.configuration.tools.skills == SkillsToolOptions())
+    #expect(loaded.configuration.tools.marketplaces == ToolsConfiguration.defaultMarketplaces)
   }
 
   /// Shape 3: `{}`, null and `true` each give on with defaults —
@@ -79,7 +79,7 @@ import Testing
 
     #expect(loaded.configuration.tools.shell == .disabled)
     #expect(loaded.configuration.tools.files == .enabled(Self.loadedFilesDefaults))
-    #expect(loaded.configuration.tools.skills == SkillsToolOptions())
+    #expect(loaded.configuration.tools.marketplaces == ToolsConfiguration.defaultMarketplaces)
     #expect(loaded.configuration.tools.mcp == .enabled(servers: []))
   }
 
@@ -150,7 +150,7 @@ import Testing
     }
   }
 
-  /// The skills body decodes one key, so any other key in it is unknown.
+  /// The skills body has no key of its own, so a key in it is unknown.
   @Test func anUnknownKeyInTheSkillsBodyIsAnError() throws {
     let fixture = ConfigurationLoaderTests.Fixture()
 
@@ -164,70 +164,61 @@ import Testing
     }
   }
 
-  /// The skills body decodes the marketplace list, with the repository
-  /// and the branch of each entry.
-  @Test func skillsBodyDecodesTheMarketplaceList() throws {
+  /// `tools.marketplaces` decodes each source of the list, in order.
+  @Test func marketplacesDecodesEachSource() throws {
     let loaded = try ConfigurationLoaderTests.Fixture().loadProjectConfig(
       """
       tools:
-        skills:
-          marketplaces:
-            - url: https://github.com/swissarmyhammer/skills.git
-              ref: code-context
+        marketplaces:
+          - url: https://github.com/swissarmyhammer/skills.git
+            ref: code-context
+          - url: https://example.com/off.git
+            enabled: false
       """)
 
-    let expected = SkillsToolOptions(marketplaces: [
-      MarketplaceSource("https://github.com/swissarmyhammer/skills.git", ref: "code-context")
-    ])
-    #expect(loaded.configuration.tools.skills == expected)
+    #expect(
+      loaded.configuration.tools.marketplaces == [
+        MarketplaceSource("https://github.com/swissarmyhammer/skills.git", ref: "code-context"),
+        MarketplaceSource("https://example.com/off.git", enabled: false),
+      ])
   }
 
-  // MARK: - The default skills marketplace
+  // MARK: - The default marketplace
 
-  /// The skills options of the default configuration: one marketplace, the
-  /// HTTPS URL of `swissarmyhammer/skills` on its `main` branch.
-  private static let defaultSkillsOptions = SkillsToolOptions(marketplaces: [
+  /// The marketplaces of the default configuration: the HTTPS URL of
+  /// `swissarmyhammer/skills` on its `main` branch.
+  private static let defaultMarketplaces = [
     MarketplaceSource("https://github.com/swissarmyhammer/skills.git", ref: "main")
-  ])
+  ]
 
-  /// With no layer that sets the skills body, the loaded configuration
+  /// With no layer that sets the list, the loaded configuration
   /// reads the skills and the agents of `swissarmyhammer/skills` on `main`.
   @Test func theDefaultSkillsMarketplaceIsTheMainBranchOfTheSkillsRepository() throws {
     let loaded = try ConfigurationLoaderTests.Fixture().loadProjectConfig(
       "theme: system\n")
 
-    #expect(loaded.configuration.tools.skills == Self.defaultSkillsOptions)
-  }
-
-  /// The scalar `skills: true` gives the default marketplace too, because
-  /// it gives the default options.
-  @Test func aScalarTrueSkillsBodyKeepsTheDefaultMarketplace() throws {
-    let loaded = try ConfigurationLoaderTests.Fixture().loadProjectConfig(
-      "tools:\n  skills: true\n")
-
-    #expect(loaded.configuration.tools.skills == Self.defaultSkillsOptions)
+    #expect(loaded.configuration.tools.marketplaces == Self.defaultMarketplaces)
   }
 
   /// The config cannot turn the skills tool off. Each scalar shape and the
-  /// empty shapes of `tools.skills` give the default options, thus the
-  /// default marketplace too.
+  /// empty shapes of `tools.skills` give the default marketplace.
   @Test(arguments: ["skills: false", "skills: true", "skills: {}", "skills:"])
-  func eachScalarAndEmptySkillsShapeGivesTheDefaultOptions(entry: String) throws {
+  func eachScalarAndEmptySkillsShapeGivesTheDefaultMarketplace(entry: String) throws {
     let loaded = try ConfigurationLoaderTests.Fixture().loadProjectConfig(
       "tools:\n  \(entry)\n")
 
-    #expect(loaded.configuration.tools.skills == Self.defaultSkillsOptions)
+    #expect(loaded.configuration.tools.marketplaces == Self.defaultMarketplaces)
   }
 
   /// A user layer that sets `marketplaces: []` gives no marketplace: the
   /// session then reads the local dotfolder stack only.
   @Test func aUserLayerWithAnEmptyMarketplaceListGivesNoMarketplace() throws {
     let fixture = ConfigurationLoaderTests.Fixture()
-    fixture.writeConfig("tools:\n  skills:\n    marketplaces: []\n", in: fixture.userDirectory)
+    fixture.writeConfig("tools:\n  marketplaces: []\n", in: fixture.userDirectory)
 
     let loaded = try fixture.makeLoader().load()
 
-    #expect(loaded.configuration.tools.skills == SkillsToolOptions(marketplaces: []))
+    #expect(loaded.configuration.tools.marketplaces == [])
   }
 
   /// The code context body decodes its two policies, and a scalar

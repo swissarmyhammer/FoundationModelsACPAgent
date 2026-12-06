@@ -83,7 +83,7 @@ The model configuration is by profile. A profile is a file,
 The agent has no compiled profile. The three default profiles are files in the
 `profiles` folder of the skills marketplace (the
 [swissarmyhammer/skills](https://github.com/swissarmyhammer/skills) repository,
-the default of `tools.skills.marketplaces`), from the largest to the smallest:
+the default of `tools.marketplaces`), from the largest to the smallest:
 
 | `profile` | `standard` and `flash` | Download | Target memory |
 |---|---|---|---|
@@ -111,7 +111,7 @@ profile: small
 A profile file is in the `profiles` folder of a layer: the project layer
 `<cwd>/.<name>/profiles/`, then the user layer, then the marketplace layer.
 The marketplace layer is the `profiles` folder at the root of each marketplace
-of the merged `tools.skills.marketplaces` list; a later marketplace of the
+of the merged `tools.marketplaces` list; a later marketplace of the
 list wins over an earlier one. The first layer that has a name wins, as a
 whole file: the layers do not merge. A user or project file of the name
 `large` overrides the marketplace `large`, and a delete of that file brings
@@ -383,8 +383,8 @@ is on by default. Set its config section to `false` to set it off.
 | `kanban` | The `tools.kanban.runKanban` verb: one GraphQL document over the task board of the session working directory, the same schema as the `kanban` endpoint. Each session has its own actor, so `undoChange` of one session does not reverse the change of another session. It is only in the registry, not a top-level tool. The `acp-agent` executable has this tool. A host that composes the agent in its process gives `KanbanOperationTool.sessionToolFactory` of the product `FoundationModelsACPAgentKanban` to `ComposedAgent.compose(..., sessionToolFactories:)` | `tools.kanban` |
 | `snapshots` | The `tools.snapshots.*` verbs — `list`, `take` and `rollback` — over the workspace snapshots of the session. Each tool call that changes a file of a git work tree makes one checkpoint. A rollback returns the work tree to a checkpoint and adds a new checkpoint, so the history is append only. The snapshots are in the `snapshot` folder of the hook data of the home: `<local>/hooks/snapshot` of a custom home, and `$XDG_DATA_HOME/<name>/hooks/snapshot` (default `~/.local/share/acp-agent/hooks/snapshot`) of the XDG home of the CLI. The folder of a session stays after the session ends, and the agent removes no folder at start, because another process can run the session of a folder. `session/delete` removes the folder of its own session. `acp-agent snapshots list` shows the folders, and `acp-agent snapshots remove` removes the ones that you name, or each `unrecorded` one with `--unrecorded`. A folder is `recorded` when the recording root of a registered project has the session folder, with its `index.md`, of its session. Always on | none |
 | `settings` | The `tools.settings.querySettings` verb: one GraphQL document over the agent settings, the same schema as the `settings` endpoint. A query gives the merged value of a key for the session folder and the level that set it. A mutation sets or clears a key on the `USER` level or on the `SESSION` level of the session folder. The verb takes no `cwd`: the session folder applies, and a `cwd` of a different folder is refused. It is only in the registry, not a top-level tool. Always on | none |
-| `skills` | The standalone `skills` tool, over the `skills` dotfolder stack and the `marketplaces` list. Always on | `tools.skills` |
-| `marketplaces` | The standalone `marketplaces` tool of `FoundationModelsMarketplaces`, over the marketplace list of the user level. The session gives the `marketplaces` GraphQL endpoint too, over the same list. See [The marketplaces tool](#the-marketplaces-tool). Always on | none |
+| `skills` | The standalone `skills` tool, over the `skills` dotfolder stack and the `marketplaces` list. Always on | none |
+| `marketplaces` | The standalone `marketplaces` tool of `FoundationModelsMarketplaces`, over the marketplace list of the user level. The session gives the `marketplaces` GraphQL endpoint too, over the same list. See [The marketplaces tool](#the-marketplaces-tool). An empty list sets the marketplaces off, and the tool stays on | `tools.marketplaces` |
 | `agents` | The standalone `agents` tool of `FoundationModelsAgents` — `list agents`, `start agent`, `check agent`, `cancel agent`, `send agent` and `send caller` — over the agent folders `<id>/AGENT.md` and `agents/<id>/AGENT.md` of the `agents` dotfolder stack. Always on | none |
 
 The `skills` tool, the `marketplaces` tool and the `agents` tool are always on. A config that sets
@@ -498,18 +498,18 @@ value goes into the model context and into the transcript. There is no
 variable filter. If the agent process holds a secret, set the environment tool
 off.
 
-The `tools.skills.marketplaces` list names remote skill marketplaces. Each entry
-has a `url`, and optionally a `ref` (a branch or a tag), a `sha`, a `path`, an
-`alias`, a `select`, an `autoUpdate` and a `grants` key. The default list has
+The `tools.marketplaces` list names the marketplaces. Each entry has a `url`,
+and optionally a `ref` (a branch or a tag), a `sha`, a `path`, an `alias`, a
+`select`, an `autoUpdate` and an `enabled` key. An entry with `enabled: false`
+stays in the list and gives nothing. The default list has
 one marketplace: the `main` branch of `swissarmyhammer/skills`. It gives skills,
 agents and the default model profiles (its `profiles` folder):
 
 ```yaml
 tools:
-  skills:
-    marketplaces:
-      - url: https://github.com/swissarmyhammer/skills.git
-        ref: main
+  marketplaces:
+    - url: https://github.com/swissarmyhammer/skills.git
+      ref: main
 ```
 
 A session start fetches each marketplace, thus the default needs the network.
@@ -520,9 +520,14 @@ dotfolder stacks, set an empty list in the user layer or in the project layer:
 
 ```yaml
 tools:
-  skills:
-    marketplaces: []
+  marketplaces: []
 ```
+
+The old name of the key is `tools.skills.marketplaces`. A file that has the old
+name still loads, and the agent changes the file only when you change the list:
+the write goes to the new name and removes the old name from that file. A file
+that has the two names gives a warning, also in `acp-agent doctor`, and the list
+of `tools.marketplaces` applies.
 
 With an empty list there is no default profile: save a profile file in the
 `profiles` folder of the user layer (`acp-agent profiles save`).
@@ -566,7 +571,7 @@ section. The tool starts an agent in its own session: an agent is a folder
 `<id>/AGENT.md` or `agents/<id>/AGENT.md` in a layer of the `agents` dotfolder
 stack (`<cwd>/.agents/`, and the user level of
 [Settings folders](#settings-folders)), or a folder `agents/<id>/AGENT.md` in a
-marketplace of `tools.skills.marketplaces`. In one layer, `<id>/AGENT.md` wins
+marketplace of `tools.marketplaces`. In one layer, `<id>/AGENT.md` wins
 over `agents/<id>/AGENT.md`, and the root `AGENT.md` of a layer is the default
 agent. The agent registry reads the same marketplace
 store as the skills. A `start agent` call waits for its run for the settle

@@ -27,7 +27,7 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
 
   /// The branch of the local marketplace repository: the branch of the
   /// default marketplace.
-  static let marketplaceBranch = SkillsToolOptions.defaultMarketplaceRef
+  static let marketplaceBranch = ToolsConfiguration.defaultMarketplaceRef
 
   /// The folder name of the local marketplace repository. A `file://` URL
   /// that ends in `.git` names a git repository, which the store fetches
@@ -102,10 +102,9 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
   static func marketplaceConfiguration(repository: URL) -> String {
     """
     tools:
-      skills:
-        marketplaces:
-          - url: \(fileURLPrefix + repository.path)
-            ref: \(marketplaceBranch)
+      marketplaces:
+        - url: \(fileURLPrefix + repository.path)
+          ref: \(marketplaceBranch)
     """
   }
 
@@ -148,9 +147,9 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
   ) async throws -> CatalogContext {
     var configuration = StubProfileConfiguration.configuration
     configuration.tools.codeContext = .disabled
-    configuration.tools.skills = SkillsToolOptions(marketplaces: [
+    configuration.tools.marketplaces = [
       MarketplaceSource(fileURLPrefix + repository.path, ref: marketplaceBranch)
-    ])
+    ]
     return CatalogContext(
       workingDirectory: makeResolvedDirectory(label: "SkillsMarketplaceTests-work"),
       configuration: configuration,
@@ -188,9 +187,7 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
       script: [.endPass], label: "SkillsMarketplaceTests-stub")
     let entry = try #require(await fixture.harness.agent.sessions[fixture.sessionId])
 
-    #expect(
-      entry.configuration.tools.skills
-        == SkillsToolOptions(marketplaces: [ProfileMarketplaceFixture.source]))
+    #expect(entry.configuration.tools.marketplaces == [ProfileMarketplaceFixture.source])
     await fixture.close()
   }
 

@@ -277,7 +277,7 @@ public actor RoutedACPAgent: Agent {
 
   /// The one marketplace registry of the agent (`MarketplaceRegistry`
   /// of FoundationModelsMarketplaces, D190): it adds, edits and removes one
-  /// marketplace of `tools.skills.marketplaces` at the USER level at a time
+  /// marketplace of `tools.marketplaces` at the USER level at a time
   /// (``SettingsMarketplaceSourceStorage``). Each session follows its
   /// changes (``SessionMarketplaces``), and the `marketplaces` tool and
   /// endpoint change the list through it.

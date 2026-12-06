@@ -90,6 +90,13 @@ public enum ConfigurationWarning: Equatable, Sendable, CustomStringConvertible {
   /// `profile`. The loader ignores the key.
   case retiredKey(section: String, key: String)
 
+  /// A layer that has a key and the old name of that key, such as
+  /// `tools.marketplaces` and `tools.skills.marketplaces`. The loader uses the
+  /// value of the new key and ignores the value of the old key. `keyPath` is
+  /// the old key path, `newKeyPath` is the new key path, and `layer` is the
+  /// layer of the file.
+  case replacedKey(keyPath: String, newKeyPath: String, layer: ConfigurationLayerName)
+
   /// A top-level section that the configuration no longer has, with a
   /// body that is not a mapping (D187). The loader ignores it.
   case retiredSection(name: String)
@@ -155,6 +162,10 @@ public enum ConfigurationWarning: Equatable, Sendable, CustomStringConvertible {
       return
         "\(ConfigurationLoader.configFileName): the key \"\(section).\(key)\" is no longer used and is ignored"
         + Self.retiredHint(section: section)
+    case .replacedKey(let keyPath, let newKeyPath, let layer):
+      return
+        "\(ConfigurationLoader.configFileName) of the \(layer.rawValue) layer: the file has \"\(newKeyPath)\" and "
+        + "its old name \"\(keyPath)\"; the value of \"\(newKeyPath)\" applies, and \"\(keyPath)\" is ignored"
     case .retiredSection(let name):
       return
         "\(ConfigurationLoader.configFileName): the section \"\(name)\" is no longer used and is ignored"
@@ -167,7 +178,7 @@ public enum ConfigurationWarning: Equatable, Sendable, CustomStringConvertible {
       return
         "\(ConfigurationLoader.configFileName): no layer has the profile \"\(name)\" or the fallback "
         + "profile \"\(fallback)\"; the default profiles are in the profiles folder of the skills "
-        + "marketplace (tools.skills.marketplaces), and the agent reads them after the first clone"
+        + "marketplace (tools.marketplaces), and the agent reads them after the first clone"
     case .unknownEffort(let profile, let value, let levels, let defaultLevel):
       return
         "\(ConfigurationLoader.configFileName): \"\(value)\" of \"\(sectionKeyPath)\" is not a reasoning "
@@ -217,6 +228,8 @@ extension ConfigurationWarning {
       "The secret store could not read the item for a secret reference of the configuration. The key is not set."
     case .retiredKey, .retiredSection:
       "The configuration has a key that is no longer used. The loader ignored the key."
+    case .replacedKey:
+      "A layer of the configuration has a key and its old name. The loader ignored the old name."
     case .unknownProfile:
       "The configuration selects a profile that no layer has. The agent uses the fallback profile."
     case .noProfile:
@@ -234,7 +247,8 @@ extension ConfigurationWarning {
       name
     case .unknownToolSection(let name), .cannotDisable(let name):
       ToolsConfiguration.dottedSection(name)
-    case .unresolvedSecret(let keyPath, _), .unreadableSecret(let keyPath, _):
+    case .unresolvedSecret(let keyPath, _), .unreadableSecret(let keyPath, _),
+      .replacedKey(let keyPath, _, _):
       keyPath
     case .retiredKey(let section, let key):
       section + LoadedConfiguration.keyPathSeparator + key
@@ -324,7 +338,7 @@ public struct ConfigurationLoader: Sendable {
   func profileLayers(of configuration: AgentConfiguration) -> ProfileLayers {
     ProfileLayers(
       settingsFolders: settingsFolders,
-      marketplaceSources: configuration.tools.skills.marketplaces)
+      marketplaceSources: configuration.tools.marketplaces)
   }
 
   /// Gives the tree of layer 1, under the dotfolder stack.
@@ -504,13 +518,10 @@ public struct ConfigurationLoader: Sendable {
   ///   such as a `theme` that is not a theme; ``ProfileFileError`` for a
   ///   selected profile file that does not decode.
   public func load() throws -> LoadedConfiguration {
-    let document = try loadDocument(from: stack)
-    return try loadedConfiguration(
-      dotfolderRoot: document.root,
-      sources: Self.sources(in: document.root, sourceOf: document.source(of:)))
+    try loadedConfiguration(from: mergedSettings(of: stack))
   }
 
-  /// The merged `tools.skills.marketplaces` list of the stack: the
+  /// The merged `tools.marketplaces` list of the stack: the
   /// marketplaces whose `profiles` folders are the marketplace layer of the
   /// profiles (``ProfileMarketplaces``).
   ///
@@ -521,22 +532,25 @@ public struct ConfigurationLoader: Sendable {
   /// - Throws: What ``load()`` throws for a layer that cannot be read, and
   ///   the decode error of a configuration that does not decode.
   public func marketplaceSources() throws -> [MarketplaceSource] {
-    let document = try loadDocument(from: stack)
-    return try Self.configuration(from: layeredRoot(over: document.root)).tools.skills.marketplaces
+    let settings = try mergedSettings(of: stack)
+    return try Self.configuration(from: layeredRoot(over: settings.root)).tools.marketplaces
   }
 
   /// Reads, renders and merges `config.yaml` over the layers of `layers`: the one read path of
   /// ``load()`` and ``loadUserCluster()``.
   ///
   /// - Parameter layers: The layers to read, which also give the partials of the templates.
-  /// - Returns: The merged document of the layers.
+  /// - Returns: The merged tree of the layers, and the layer that set each key.
   /// - Throws: `LayeredYAMLDocumentError` for a layer that cannot be read, rendered or parsed.
-  private func loadDocument(from layers: DotfolderStack) throws -> LayeredYAMLDocument {
-    try LayeredYAMLDocument.load(
-      Self.configFileName,
-      from: layers,
-      engine: TemplateEngine(partials: layers),
-      context: TemplateContext())
+  private func mergedSettings(of layers: DotfolderStack) throws -> MergedSettings {
+    let engine = TemplateEngine(partials: layers)
+    return MergedSettings(
+      levels: try layers.layers.map { layer in
+        let document = try LayeredYAMLDocument.load(
+          Self.configFileName, from: DotfolderStack(layers: [layer]), engine: engine,
+          context: TemplateContext())
+        return (source: layer.source, root: document.root)
+      })
   }
 
   /// Loads the `cluster:` section of the user level: the builtin file, the
@@ -561,9 +575,9 @@ public struct ConfigurationLoader: Sendable {
   ///   throws for a layer that cannot be read.
   public func loadUserCluster() throws -> ClusterConfiguration {
     let userStack = DotfolderStack(layers: stack.layers.filter { $0.source != .project })
-    let document = try loadDocument(from: userStack)
+    let settings = try mergedSettings(of: userStack)
     let sectionKey = ClusterConfiguration.sectionKey
-    guard let body = try layeredRoot(over: document.root).value(at: [sectionKey]), body != .null
+    guard let body = try layeredRoot(over: settings.root).value(at: [sectionKey]), body != .null
     else {
       return ClusterConfiguration()
     }
@@ -579,17 +593,14 @@ public struct ConfigurationLoader: Sendable {
   /// ``SettingsStore`` gives the tree that it merges from its levels in
   /// memory, thus the two run the same steps after the merge.
   ///
-  /// - Parameters:
-  ///   - dotfolderRoot: The merged tree of the dotfolder layers, or `.null`
-  ///     when no layer holds a file.
-  ///   - sources: The layer that set each key, by dotted key path.
-  /// - Returns: The decoded configuration, the warnings, and `sources`.
+  /// - Parameter settings: The merged tree of the dotfolder layers, the layer
+  ///   that set each key, and the warnings of the merge.
+  /// - Returns: The decoded configuration, the warnings, and the layer that set
+  ///   each key.
   /// - Throws: What ``load()`` throws after the read of the stack.
-  func loadedConfiguration(
-    dotfolderRoot: YAMLValue, sources: [String: DotfolderStack.Source]
-  ) throws -> LoadedConfiguration {
-    let root = try layeredRoot(over: dotfolderRoot)
-    var warnings = try Self.schemaWarnings(in: root)
+  func loadedConfiguration(from settings: MergedSettings) throws -> LoadedConfiguration {
+    let root = try layeredRoot(over: settings.root)
+    var warnings = try settings.warnings + Self.schemaWarnings(in: root)
     let profiled = try resolvingProfile(
       of: Self.configuration(from: root), in: root, warnings: &warnings)
     let decoded = resolvingSecrets(of: profiled, warnings: &warnings)
@@ -597,7 +608,7 @@ public struct ConfigurationLoader: Sendable {
     return LoadedConfiguration(
       configuration: resolvingDotfolderDefaults(of: decoded),
       warnings: warnings,
-      sources: sources)
+      sources: settings.dottedSources)
   }
 
   /// Checks that a merged dotfolder tree passes the schema and decodes, and

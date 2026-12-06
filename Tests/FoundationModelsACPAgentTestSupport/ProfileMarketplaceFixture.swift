@@ -11,7 +11,7 @@ import FoundationModelsSkills
 /// The agent has no compiled profile. The default profiles are in the
 /// `profiles` folder of the skills marketplace, and a test must not use the
 /// network. Thus a test that needs the default profiles names this folder
-/// in its `tools.skills.marketplaces` list. The files are the same as the
+/// in its `tools.marketplaces` list. The files are the same as the
 /// files of the skills repository (commit f172499), with their `requires`
 /// key.
 ///
@@ -56,7 +56,7 @@ public enum ProfileMarketplaceFixture {
     MarketplaceSource(fileScheme + folder.path)
   }
 
-  /// The value of a `tools.skills.marketplaces` key whose list is the
+  /// The value of a `tools.marketplaces` key whose list is the
   /// fixture alone, in the YAML flow form, thus it fits on the line of the
   /// key at any indent: `[{url: "file:///…/ProfileMarketplace"}]`.
   public static var marketplacesYAML: String {
@@ -72,7 +72,7 @@ public enum ProfileMarketplaceFixture {
   /// - Returns: The YAML text.
   public static func toolsYAML(codeContext: Bool? = nil) -> String {
     let codeContextLine = codeContext.map { "  codeContext: \($0)\n" } ?? ""
-    return "tools:\n\(codeContextLine)  skills:\n    marketplaces: \(marketplacesYAML)\n"
+    return "tools:\n\(codeContextLine)  marketplaces: \(marketplacesYAML)\n"
   }
 
   /// The profile of a name, decoded from its file in the fixture.

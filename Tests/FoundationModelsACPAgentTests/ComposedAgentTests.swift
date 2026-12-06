@@ -182,7 +182,7 @@ struct ComposedAgentTests {
     // fixture marketplace of the default profiles too: the agent has no compiled profile.
     try ConfigFileFixture.write(
       SkillsMarketplaceTests.marketplaceConfiguration(repository: repository)
-        + "\n      - url: \"\(ProfileMarketplaceFixture.source.url)\"\n",
+        + "\n    - url: \"\(ProfileMarketplaceFixture.source.url)\"\n",
       in: workspace.appendingPathComponent(".\(Self.dotfolderName)", isDirectory: true))
     let home = AgentHomeFixture.make(label: "ComposedAgentTests-marketplace")
     let environmentCache = makeResolvedDirectory(
@@ -209,7 +209,7 @@ struct ComposedAgentTests {
     let workspace = makeResolvedDirectory(label: "ComposedAgentTests-first-clone-repo")
     try ConfigFileFixture.write(
       SkillsMarketplaceTests.marketplaceConfiguration(repository: repository)
-        + "\n      - url: \"\(ProfileMarketplaceFixture.source.url)\"\n",
+        + "\n    - url: \"\(ProfileMarketplaceFixture.source.url)\"\n",
       in: workspace.appendingPathComponent(".\(Self.dotfolderName)", isDirectory: true))
     let steps = Mutex<[ProfileMarketplaceProgress]>([])
 
