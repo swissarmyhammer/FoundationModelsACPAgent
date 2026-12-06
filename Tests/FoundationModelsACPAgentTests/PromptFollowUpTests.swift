@@ -236,9 +236,10 @@ import Tracing
 
   /// The waits that sleep on the run clock while the snippet waits for its
   /// answer inside the settle period of the call: the settle period of the
-  /// call, and the stall watch of the generation pass that waits for the
-  /// call. The tool has no timeout, so no timeout window sleeps.
-  private static let sleepersInTheSettlePeriod = 2
+  /// call only. A `runCode` call has no timeout when the host sets no
+  /// `executionTimeLimit` (Multitool cdebdcc9), so no timeout window sleeps.
+  /// A wait for more sleepers than this never ends.
+  private static let sleepersInTheSettlePeriod = 1
 
   /// The snippet that asks the person one question. The run goes to the
   /// background when the settle period of the call ends.
