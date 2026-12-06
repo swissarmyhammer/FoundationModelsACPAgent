@@ -1,4 +1,9 @@
 ---
+comments:
+- actor: wballard
+  id: 01m966xmbyypbrr3h04nqdprwc
+  text: 'Coordinator, from the Marketplaces session: the `Marketplace` module will have `ProfileMarketplaces` and `ProfileMarketplaceProgress`, the names that this package has today, and FoundationModelsSkills exports `Marketplace`. So the commit that first takes the engine version with the profile layer must also change this package, or the test target does not compile (two types with one name). The exact change has four items in the comment on ^5ba6r6b of the FoundationModelsMarketplaces board (`../FoundationModelsMarketplaces/.kanban/tasks`): a typealias for the progress type; the local struct sends its calls to `Marketplace.ProfileMarketplaces`; the one file rule comes from `files(in:)`; one test file gets an explicit import. The git config isolation (`CGitConfigIsolation`) stays in this package. This change was not compiled here yet.'
+  timestamp: 2026-12-06T17:37:40.734353+00:00
 depends_on:
 - 01M95X14E4E4C7N11DQD7TY0P4
 position_column: todo

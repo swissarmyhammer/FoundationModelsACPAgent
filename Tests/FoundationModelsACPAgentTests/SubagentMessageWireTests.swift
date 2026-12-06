@@ -56,13 +56,20 @@ import Testing
     }
   }
 
-  /// Starts the root session with a child that sends one message and finishes, and waits until the
-  /// child ended.
+  /// Starts the root session with a child that sends one message and finishes, and waits for the
+  /// final status of the `agents` call. Then it closes the fixture.
+  ///
+  /// The agent does not promise that the final message of the child is in the root stream before
+  /// the `idle` of the child. A close that comes first cancels the `agents` call, and the final
+  /// message never comes. The agent does promise that the final message comes before the final
+  /// status of the call, so this status is the signal for the close.
   ///
   /// - Returns: The run.
   /// - Throws: Whatever the fixture or a wait throws.
   static func runMessengerChild() async throws -> Run {
     let started = try await startMessengerChild()
+    try await ChildSessionProjectionTests.waitForTheFinalAgentsCall(
+      in: started.fixture.collector, of: started.fixture.sessionId)
     await started.fixture.close()
     return Run(
       cwd: started.fixture.cwd, root: started.fixture.sessionId, child: started.child,
@@ -71,7 +78,7 @@ import Testing
 
   /// Starts the root session with a child that sends one message and finishes, and waits until the
   /// child ended and the prompt of the root session returned. The fixture stays open: the caller
-  /// closes it.
+  /// closes it. The final message of the child can come to the root stream after this call.
   ///
   /// - Returns: The open fixture, and the id of the child.
   /// - Throws: Whatever the fixture or a wait throws.

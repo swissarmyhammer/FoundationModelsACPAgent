@@ -186,6 +186,25 @@ import Testing
     return nil
   }
 
+  /// Waits until the client has the final status of the `agents` call of a session. This is the
+  /// last step of a child: the final status comes after the last update of the child, after its
+  /// final `idle`, and after the incoming view of its final message.
+  ///
+  /// - Parameters:
+  ///   - collector: The collector of the updates.
+  ///   - session: The session of the call.
+  /// - Returns: The notifications, in wire order.
+  /// - Throws: ``ConditionWaitCancelled`` when the test is cancelled first.
+  @discardableResult
+  static func waitForTheFinalAgentsCall(in collector: UpdateCollector, of session: SessionId)
+    async throws -> [UpdateSessionNotification]
+  {
+    try await collector.wait(for: "the final status of the agents call") { updates in
+      guard let call = agentsCall(in: updates, of: session) else { return false }
+      return updates.contains { $0.sessionId == session && isFinal($0.update, of: call) }
+    }
+  }
+
   /// The scripted steps of one `runCode` call.
   ///
   /// - Returns: The step.
@@ -243,11 +262,8 @@ import Testing
       leafHold.release()
     }
     _ = try await prompt.value
-    let updates = try await fixture.collector.wait(for: "the final status of the agents call") {
-      updates in
-      guard let call = agentsCall(in: updates, of: fixture.sessionId) else { return false }
-      return updates.contains { $0.sessionId == fixture.sessionId && isFinal($0.update, of: call) }
-    }
+    let updates = try await waitForTheFinalAgentsCall(
+      in: fixture.collector, of: fixture.sessionId)
     let call = try #require(agentsCall(in: updates, of: fixture.sessionId))
     return Wire(
       fixture: fixture,
