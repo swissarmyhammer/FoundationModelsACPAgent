@@ -810,7 +810,8 @@ public enum ToolCatalog {
     }
     let lease = try await ShellStores.shared.acquire(
       directory: options.storeDirectory
-        ?? context.settingsFolders.home.shellStoreDirectory(of: context.workingDirectory))
+        ?? context.settingsFolders.home.shellStoreDirectory(of: context.workingDirectory),
+      owner: options.storeDirectory == nil ? .agent : .user)
     // The host-owned live view of every shell run: the capability tees
     // each raw chunk into it, the terminal projection reads it, and the
     // settlement reads `snapshot(for:)` on the same stream.

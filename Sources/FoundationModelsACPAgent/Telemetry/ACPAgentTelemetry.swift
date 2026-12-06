@@ -603,6 +603,9 @@ enum ACPAgentTelemetry {
     /// The updates of the transcript search index: a session whose facts or
     /// history did not read, and a folder that the reconcile did not read.
     case transcriptSearch = "TranscriptSearch"
+
+    /// The shell stores: an item whose file mode could not change.
+    case shellStore = "ShellStore"
   }
 
   /// Makes a new logger for `category`.

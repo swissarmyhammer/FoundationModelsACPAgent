@@ -45,22 +45,50 @@ actor ShellStores {
   private var entries: [String: Entry] = [:]
 
   /// Leases the shell store of `directory`, and makes it when no lease
-  /// holds it.
+  /// holds it. Only the user can read the store (``ShellStorePermissions``).
   ///
-  /// - Parameter directory: The resolved store directory of the session.
+  /// - Parameters:
+  ///   - directory: The resolved store directory of the session.
+  ///   - owner: Whose folder the store directory is.
   /// - Returns: The lease.
   /// - Throws: Whatever `ShellStore(storeDirectory:)` throws when the store
   ///   cannot prepare.
-  func acquire(directory: URL) throws -> ShellStoreLease {
+  func acquire(
+    directory: URL, owner: ShellStorePermissions.FolderOwner
+  ) throws -> ShellStoreLease {
     let key = Self.key(of: directory)
     if var entry = entries[key] {
       entry.leaseCount += 1
       entries[key] = entry
       return makeLease(of: entry.store, key: key)
     }
-    let store = try ShellStore(storeDirectory: directory)
+    let store = try Self.openStore(in: directory, owner: owner)
     entries[key] = Entry(store: store, leaseCount: 1)
     return makeLease(of: store, key: key)
+  }
+
+  /// Opens the store of a directory, with the file modes that only the user can read.
+  ///
+  /// - Parameters:
+  ///   - directory: The store directory.
+  ///   - owner: Whose folder the store directory is.
+  /// - Returns: The store.
+  /// - Throws: Whatever `ShellStore(storeDirectory:)` throws when the store
+  ///   cannot prepare.
+  private static func openStore(
+    in directory: URL, owner: ShellStorePermissions.FolderOwner
+  ) throws -> ShellStore {
+    var permissions = ShellStorePermissions(directory: directory, owner: owner)
+    permissions.prepare()
+    let store = try ShellStore(storeDirectory: directory)
+    if store.directory.path != directory.path {
+      // The directory did not prepare, and the store made a temporary one for itself. Its log has
+      // no output yet.
+      permissions = ShellStorePermissions(directory: store.directory, owner: .agent)
+      permissions.prepare()
+    }
+    permissions.protectOtherItems()
+    return store
   }
 
   /// Makes the lease of `store`, whose release counts one lease less on

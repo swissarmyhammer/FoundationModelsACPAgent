@@ -179,6 +179,9 @@ public struct ShellToolOptions: ToolSectionOptions, KeyCheckedSection {
   /// shell store of the project in the local root of the home
   /// (``AgentHome/shellStoreDirectory(of:)``). The sessions of one store
   /// directory share one store.
+  ///
+  /// Only the user can read the log of the store. The agent does not change
+  /// the mode of a folder that is there, or of an other file in it.
   public var storeDirectory: URL?
 
   /// The YAML spelling of each key.
