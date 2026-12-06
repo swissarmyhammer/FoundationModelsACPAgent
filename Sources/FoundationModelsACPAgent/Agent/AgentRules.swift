@@ -3,13 +3,17 @@ import FoundationModelsAgents
 import FoundationModelsRules
 
 /// The rule files of the agent: one `RuleRegistry` for the process, and
-/// the `rules` GraphQL endpoint (`RulesGraph`) of each session.
+/// the `rules` tool (`RulesTool`) of each session.
 ///
-/// The endpoint is the rule file editor of the host app. A client lists,
-/// shows, adds, changes, disables and removes the rule files through the
-/// GraphQL tunnel. Nothing checks an action against the rules yet: the
-/// endpoint has no `RuleChecker`, so its `checks` query stays empty. The
-/// check point of `runCode`, the judge and the relay of a denial are ACPA-2.
+/// The tool is a top-level tool of the session (D100). The model lists,
+/// shows, adds, edits, disables, enables and removes the rules with it. The
+/// tool gives the `rules` GraphQL endpoint (`RulesGraph`), the rule file
+/// editor of the host app, and the tunnel takes the endpoint from the tool
+/// as from each other `GraphQLEndpointTool` (D75, D76). The tool and the
+/// endpoint use one engine, thus a write of the tool comes as a change on
+/// the `changes` subscription of the endpoint. Nothing checks an action
+/// against the rules: the tool has no `RuleChecker`, so its audit and the
+/// `checks` query of the endpoint stay empty.
 extension RoutedACPAgent {
   /// Makes the rule registry of the process over the rules stack of
   /// `settingsFolders` (D63). The registry watches its folders. The init of
@@ -33,8 +37,8 @@ extension RoutedACPAgent {
         watch: true))
   }
 
-  /// Makes the `rules` endpoint of one session: the rule book of the
-  /// session over ``ruleRegistry``, with no checker.
+  /// Makes the `rules` tool of one session: the rule book of the session
+  /// over ``ruleRegistry``, with no checker.
   ///
   /// - Parameters:
   ///   - workingDirectory: The working directory of the session.
@@ -43,16 +47,16 @@ extension RoutedACPAgent {
   ///     the tag is the key of the book.
   ///   - agent: The session agent, or `nil` for the builtin floor. Its
   ///     `_rules/` folder is the agent layer of the book.
-  /// - Returns: The endpoint.
+  /// - Returns: The tool.
   /// - Throws: `CancellationError` when the task is cancelled, or the error
-  ///   of the schema build of the endpoint.
-  func makeRulesEndpoint(
+  ///   of the schema build of the tool or of its endpoint.
+  func makeRulesTool(
     workingDirectory: URL, sessionTag: String, agent: AgentDefinition?
-  ) async throws -> RulesGraph {
+  ) async throws -> RulesTool {
     let book = try await ruleRegistry.ruleBook(
       for: RuleBookContext(
         sessionKey: sessionTag, workingFolder: workingDirectory,
         agent: agent.map { RuleBookContext.Agent(id: $0.id, folder: $0.folderURL) }))
-    return try RulesGraph(book: book)
+    return try RulesTool(book: book, checker: nil)
   }
 }

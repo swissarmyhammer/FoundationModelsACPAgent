@@ -297,8 +297,8 @@ public actor RoutedACPAgent: Agent {
   /// The one rule registry of the agent (FoundationModelsRules): the
   /// built-in rules and the user rules of the rules stack of
   /// ``settingsFolders`` (D63). It watches its folders. Each session makes
-  /// its rule book and its `rules` endpoint over it
-  /// (``makeRulesEndpoint(workingDirectory:sessionTag:agent:)``).
+  /// its rule book and its `rules` tool over it
+  /// (``makeRulesTool(workingDirectory:sessionTag:agent:)``).
   nonisolated let ruleRegistry: RuleRegistry
 
   /// The open `_sah/graphql/subscribe` subscriptions of each connection

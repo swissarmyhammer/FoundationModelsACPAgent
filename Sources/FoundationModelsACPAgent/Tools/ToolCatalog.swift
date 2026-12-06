@@ -86,12 +86,6 @@ public struct SessionSurface: Sendable {
   /// when the session closes.
   let registryEndpoints: [any GraphQLEndpoint]
 
-  /// The `rules` endpoint of the rule book of the session: the rule file
-  /// editor (``RoutedACPAgent/makeRulesEndpoint(workingDirectory:sessionTag:agent:)``),
-  /// or `nil` for a surface that the session composition did not give one,
-  /// such as the empty surface of a replay-only session.
-  let rulesEndpoint: RulesGraph?
-
   /// The `codeContext` endpoint of the code context of the session working
   /// folder, or `nil` when the session has no ``codeContextLease``: the
   /// tool mode is `sandboxed` or the `codeContext:` section is off. The
@@ -157,8 +151,6 @@ public struct SessionSurface: Sendable {
   ///     a noun holds. Empty by default.
   ///   - registryStaging: The staging of the root `runCode`, or `nil` for
   ///     none. `nil` by default.
-  ///   - rulesEndpoint: The `rules` endpoint of the session, or `nil` for
-  ///     none. `nil` by default.
   ///   - codeContextEndpoint: The `codeContext` endpoint over the context of
   ///     `codeContextLease`, or `nil` for none. `nil` by default.
   init(
@@ -175,10 +167,8 @@ public struct SessionSurface: Sendable {
     runCallJoins: RunCallJoinTable,
     registryEndpoints: [any GraphQLEndpoint] = [],
     registryStaging: SessionRegistryStaging? = nil,
-    rulesEndpoint: RulesGraph? = nil,
     codeContextEndpoint: CodeContextGraph? = nil
   ) {
-    self.rulesEndpoint = rulesEndpoint
     self.codeContextEndpoint = codeContextEndpoint
     self.registryEndpoints = registryEndpoints
     self.registryStaging = registryStaging
@@ -214,29 +204,6 @@ public struct SessionSurface: Sendable {
   ///   - agents: The `agents` mount of the new surface.
   /// - Returns: The new surface.
   func replacing(tools: [any FoundationModels.Tool], agents: AgentsMount?) -> SessionSurface {
-    rebuilt(tools: tools, agents: agents, rulesEndpoint: rulesEndpoint)
-  }
-
-  /// This surface with `endpoint` as its `rules` endpoint. Each other part
-  /// does not change.
-  ///
-  /// - Parameter endpoint: The `rules` endpoint of the session.
-  /// - Returns: The surface with the endpoint.
-  func mounting(rules endpoint: RulesGraph) -> SessionSurface {
-    rebuilt(tools: tools, agents: agents, rulesEndpoint: endpoint)
-  }
-
-  /// This surface with `tools`, `agents` and `rulesEndpoint` in place of
-  /// its own. Each other part does not change.
-  ///
-  /// - Parameters:
-  ///   - tools: The tools of the new surface, in mount order.
-  ///   - agents: The `agents` mount of the new surface.
-  ///   - rulesEndpoint: The `rules` endpoint of the new surface.
-  /// - Returns: The new surface.
-  private func rebuilt(
-    tools: [any FoundationModels.Tool], agents: AgentsMount?, rulesEndpoint: RulesGraph?
-  ) -> SessionSurface {
     SessionSurface(
       tools: tools,
       serverPool: serverPool,
@@ -251,7 +218,6 @@ public struct SessionSurface: Sendable {
       runCallJoins: runCallJoins,
       registryEndpoints: registryEndpoints,
       registryStaging: registryStaging,
-      rulesEndpoint: rulesEndpoint,
       codeContextEndpoint: codeContextEndpoint)
   }
 
@@ -382,10 +348,11 @@ public enum ToolCatalog {
   /// `disallowedTools:` keys of a session agent cannot remove them
   /// (``SessionToolSelection``). `settings` and `kanban` are nouns in the
   /// registry of `runCode`; `sessions` is a top-level tool
-  /// (``makeSessionsTool(context:)``); `rules` is not mounted yet (ACPA-9).
+  /// (``makeSessionsTool(context:)``); `rules` is a top-level tool of each
+  /// session (``RoutedACPAgent/makeRulesTool(workingDirectory:sessionTag:agent:)``).
   /// `files` is not one of them (``filesGroupName``).
   static let endpointToolNames: Set<String> = [
-    agentsToolName, SkillOutputProtection.skillsToolName, "sessions", "kanban", "rules",
+    agentsToolName, SkillOutputProtection.skillsToolName, "sessions", "kanban", RulesTool.toolName,
     SettingsGraph.endpointName, ModelsGraph.endpointName, NoOpToolCall.runCodeToolName,
     mcpServersToolName,
   ]

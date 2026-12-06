@@ -1,4 +1,5 @@
 import Foundation
+import FoundationModels
 import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsRules
@@ -6,14 +7,15 @@ import Testing
 
 @testable import FoundationModelsACPAgent
 
-/// The `rules` endpoint of each session through the GraphQL tunnel: the
-/// rule file editor of the app (FoundationModelsRules `RulesGraph`).
+/// The `rules` tool of each session and its `rules` endpoint through the
+/// GraphQL tunnel: the rule file editor of the app (FoundationModelsRules
+/// `RulesTool` and `RulesGraph`).
 ///
 /// Each test makes one agent over a home of its own, so the user rules
 /// folder, `Rules/` next to the synced root, is a folder of that test only.
 /// A `userDevice` connection opens one session and calls the endpoint with
-/// that session. Nothing checks an action against the rules (ACPA-2 is a
-/// later phase), thus the tests read and write the rule files only.
+/// that session. Nothing checks an action against the rules, thus the tests
+/// read and write the rule files only.
 @Suite(.closesHarnesses) struct RulesEndpointTests {
   /// The name of the rule that the add tests write.
   private static let addedRuleName = "no-push-to-main"
@@ -32,6 +34,27 @@ import Testing
     mutation { addRule(input: {id: "\(addedRuleName)", description: "\(addedRuleSentence)"}) { id } }
     """
 
+  /// The query of the cursor of the change log of the endpoint.
+  private static let cursorQuery = "query { cursor }"
+
+  /// The `changes` subscription after the cursor in the `after` variable.
+  private static let changesSubscription =
+    "subscription($after: String) { changes(after: $after) { cursor added } }"
+
+  /// The id of the subscription of the change test.
+  private static let changesSubscriptionId = SAH.GraphQL.SubscriptionId(
+    rawValue: "rules-changes")
+
+  /// The full id of the rule that the add tests write: a rule of the user
+  /// layer, as the default target `everywhere` of `add rule` gives.
+  private static let addedRuleID = RuleID(layer: .user, name: addedRuleName).description
+
+  /// The arguments of the `add rule` call of the `rules` tool that writes
+  /// ``addedRuleName``.
+  private static let addRuleArgumentsJSON = """
+    {"op": "add rule", "name": "\(addedRuleName)", "sentence": "\(addedRuleSentence)"}
+    """
+
   /// An `updateRule` mutation that disables the rule in the `id` variable.
   private static let disableMutation = """
     mutation($id: ID!) { updateRule(input: {id: $id, enabled: false}) { id enabled } }
@@ -45,6 +68,47 @@ import Testing
     let result = try await fixture.execute(Self.rulesQuery)
 
     #expect(Self.ruleIDs(of: result) == BuiltInRules.rules.map(\.id.description))
+  }
+
+  /// The tool list of the session has the `rules` tool.
+  @Test
+  func theToolListOfTheSessionHasTheRulesTool() async throws {
+    let fixture = try await RulesFixture.make(label: "RulesEndpointTests-tool")
+
+    let names = try await fixture.toolNames()
+
+    #expect(names.contains(RulesTool.toolName))
+  }
+
+  /// The endpoint list in the `initialize` response of a later connection
+  /// has the `rules` endpoint of the live session.
+  @Test
+  func initializeListsTheRulesEndpointOfTheLiveSession() async throws {
+    let fixture = try await RulesFixture.make(label: "RulesEndpointTests-initialize")
+
+    let names = try await fixture.initializeEndpointNames()
+
+    #expect(names.contains(RulesGraph.endpointName))
+  }
+
+  /// An `add rule` call of the `rules` tool of the session comes as a
+  /// change on the `changes` subscription of the `rules` endpoint.
+  @Test
+  func anAddRuleToolCallComesAsAChangeOfTheEndpoint() async throws {
+    let fixture = try await RulesFixture.make(label: "RulesEndpointTests-tool-change")
+    let recorder = try #require(fixture.harness.graphQLNotifications)
+    let after = try #require(Self.cursor(of: try await fixture.execute(Self.cursorQuery)))
+    _ = try await fixture.subscribe(
+      id: Self.changesSubscriptionId, query: Self.changesSubscription,
+      variables: .object(["after": .string(after)]))
+
+    _ = try await fixture.rulesTool().call(
+      arguments: GeneratedContent(json: Self.addRuleArgumentsJSON))
+    let notifications = try await recorder.wait(for: "the change of the added rule") { recorded in
+      Self.addedRuleIDs(in: recorded).contains(Self.addedRuleID)
+    }
+
+    #expect(Self.addedRuleIDs(in: notifications).contains(Self.addedRuleID))
   }
 
   /// `addRule` writes a rule file in the user rules folder of the home.
@@ -65,10 +129,9 @@ import Testing
   func updateRuleWithEnabledFalseDisablesTheRule() async throws {
     let fixture = try await RulesFixture.make(label: "RulesEndpointTests-disable")
     _ = try await fixture.execute(Self.addMutation)
-    let id = RuleID(layer: .user, name: Self.addedRuleName).description
 
     let result = try await fixture.execute(
-      Self.disableMutation, variables: .object(["id": .string(id)]))
+      Self.disableMutation, variables: .object(["id": .string(Self.addedRuleID)]))
 
     let rule = jsonObject(of: jsonObject(of: result.data)?["updateRule"])
     #expect(rule?["enabled"] == .bool(false))
@@ -95,6 +158,31 @@ import Testing
       return []
     }
     return rules.compactMap { jsonString(of: jsonObject(of: $0)?["id"]) }
+  }
+
+  /// The `cursor` field of the data of a result.
+  ///
+  /// - Parameter result: The result of ``cursorQuery``.
+  /// - Returns: The cursor, or `nil` when the data has no cursor text.
+  private static func cursor(of result: SAH.GraphQL.ExecutionResult) -> String? {
+    jsonString(of: jsonObject(of: result.data)?["cursor"])
+  }
+
+  /// The ids in the `added` field of each `changes` event of the
+  /// `_sah/graphql/next` notifications, in order.
+  ///
+  /// - Parameter notifications: The recorded notifications.
+  /// - Returns: The ids.
+  private static func addedRuleIDs(in notifications: [GraphQLTunnelNotification]) -> [String] {
+    notifications.flatMap { notification -> [String] in
+      guard case .next(let next) = notification,
+        case .array(let added)? = jsonObject(of: jsonObject(of: next.payload.data)?["changes"])?[
+          "added"]
+      else {
+        return []
+      }
+      return added.compactMap { jsonString(of: $0) }
+    }
   }
 
   /// The `extensions.code` of each error of a result, in order.
@@ -140,6 +228,66 @@ private struct RulesFixture {
       harness: session.harness, sessionId: session.sessionId,
       userRulesFolder: root.appendingPathComponent(
         SettingsFolders.rulesUserFolderName, isDirectory: true))
+  }
+
+  /// The names of the tools of the session, in mount order.
+  ///
+  /// - Returns: The names.
+  /// - Throws: An `ExpectationFailedError` when the agent has no session
+  ///   ``sessionId``.
+  func toolNames() async throws -> [String] {
+    try await sessionTools().map(\.name)
+  }
+
+  /// The `rules` tool of the session.
+  ///
+  /// - Returns: The tool.
+  /// - Throws: An `ExpectationFailedError` when the session has no `rules`
+  ///   tool.
+  func rulesTool() async throws -> RulesTool {
+    try #require(try await sessionTools().lazy.compactMap { $0 as? RulesTool }.first)
+  }
+
+  /// The names of the endpoints in the `initialize` response of a new
+  /// connection to the agent of ``harness``.
+  ///
+  /// - Returns: The names, in list order.
+  /// - Throws: Whatever the wire throws; an `ExpectationFailedError` when
+  ///   the response has no SAH extensions.
+  func initializeEndpointNames() async throws -> [String] {
+    let later = await AgentClientHarness.makeRecording(agent: harness.agent)
+    let response = try await later.connection.initialize(
+      AgentClientHarness.makeInitializeRequest())
+    return try #require(SAH.InitializeMeta.extract(from: response.meta)).graphql.map(\.name)
+  }
+
+  /// Sends one `_sah/graphql/subscribe` call to the `rules` endpoint of the
+  /// session.
+  ///
+  /// - Parameters:
+  ///   - id: The id of the new subscription.
+  ///   - query: The subscription document.
+  ///   - variables: The values of the variables of the document.
+  /// - Returns: The response of the call.
+  /// - Throws: Whatever the wire throws.
+  func subscribe(
+    id: SAH.GraphQL.SubscriptionId, query: String, variables: JSONValue
+  ) async throws -> SAH.GraphQL.SubscribeResponse {
+    try await harness.connection.callExtensionMethod(
+      SAH.GraphQL.Method.subscribe,
+      SAH.GraphQL.SubscribeRequest(
+        subscriptionId: id, endpoint: RulesGraph.endpointName, sessionId: sessionId,
+        query: query, variables: variables),
+      returning: SAH.GraphQL.SubscribeResponse.self)
+  }
+
+  /// The tools of the session, in mount order.
+  ///
+  /// - Returns: The tools.
+  /// - Throws: An `ExpectationFailedError` when the agent has no session
+  ///   ``sessionId``.
+  private func sessionTools() async throws -> [any FoundationModels.Tool] {
+    try #require(await harness.agent.sessions[sessionId]).surface.tools
   }
 
   /// Sends one `_sah/graphql/execute` call to the `rules` endpoint of the
