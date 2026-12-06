@@ -87,20 +87,9 @@ struct ExternalSessionFolderMatch: Sendable, Equatable {
   /// - Parameter entry: The entry.
   /// - Returns: True for a match.
   func matches(_ entry: ExternalSessionIndexEntry) -> Bool {
-    matches(cwdPath: entry.cwdPath, projectKey: entry.summary.projectKey)
-  }
-
-  /// True when a summary matches the folder.
-  ///
-  /// - Parameter summary: The summary.
-  /// - Returns: True for a match.
-  func matches(_ summary: ExternalSessionSummary) -> Bool {
-    matches(cwdPath: summary.cwd?.standardizedFileURL.path, projectKey: summary.projectKey)
-  }
-
-  /// True when a working folder path, or else a project key, matches the folder.
-  private func matches(cwdPath: String?, projectKey: String?) -> Bool {
-    guard let cwdPath else { return projectKey.map(projectKeys.contains) ?? false }
+    guard let cwdPath = entry.cwdPath else {
+      return entry.summary.projectKey.map(projectKeys.contains) ?? false
+    }
     return paths.contains(cwdPath)
   }
 }

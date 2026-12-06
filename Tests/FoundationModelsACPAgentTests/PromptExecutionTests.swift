@@ -239,8 +239,8 @@ import ULID
     let owner = PromptStateOwner(ledger: entry.stateLedger)
     await owner.noteCancelRequested()
     let execution = PromptExecution(
-      sessionId: fixture.sessionId, promptBlocks: [], promptState: owner,
-      modelName: syntheticModelName, modelPrompt: "never sent")
+      promptBlocks: [], promptState: owner, modelName: syntheticModelName,
+      modelPrompt: "never sent")
     let (ends, end) = AsyncStream.makeStream(of: StopReason.self)
 
     await execution.run(session: entry.session, projector: entry.projector) { reason in

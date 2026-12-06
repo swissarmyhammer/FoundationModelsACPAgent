@@ -177,13 +177,6 @@ struct PromptExecution: Sendable {
   /// guard still ends a generation this loader cannot drive.
   static let stalledGenerationBound: Duration = .seconds(stalledGenerationBoundSeconds)
 
-  /// The id of the session this prompt runs in.
-  let sessionId: SessionId
-
-  /// The id of the parent of that session, or `nil` for a root session. A
-  /// log record of a prompt in a sub-agent session names it.
-  var parentSessionId: SessionId?
-
   /// The prompt's content blocks. A plain prompt folds them into the
   /// model prompt; the `user_message` echo carries them verbatim.
   let promptBlocks: [ContentBlock]
@@ -863,8 +856,6 @@ extension RoutedACPAgent {
     // no levels.
     let model = ConfigOptions.handle(for: entry.selectedSlot, of: residentProfile).chosen
     let execution = PromptExecution(
-      sessionId: sessionId,
-      parentSessionId: sessionTree.parent(of: sessionId),
       promptBlocks: params.prompt,
       promptState: owner,
       modelName: model.stringValue,

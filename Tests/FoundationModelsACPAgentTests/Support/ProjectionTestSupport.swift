@@ -447,7 +447,7 @@ enum RoutedPrompt {
       from: SessionProjector.Source(id: session.id, session: session))
     let (ends, end) = AsyncStream.makeStream(of: StopReason.self)
     var execution = PromptExecution(
-      sessionId: SessionId(rawValue: syntheticSessionIdValue), promptBlocks: [],
+      promptBlocks: [],
       promptState: ledger.map { PromptStateOwner(ledger: $0) } ?? PromptStateOwner(send: send),
       modelName: syntheticModelName)
     execution.modelPrompt = prompt

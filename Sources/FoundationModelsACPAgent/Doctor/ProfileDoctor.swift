@@ -634,12 +634,4 @@ public struct ProfileDoctor: Doctorable {
   private static func gigabytes(_ bytes: Int64) -> String {
     String(format: gigabyteFormat, Double(bytes) / Double(bytesPerGigabyte))
   }
-
-  /// One candidate list as a person reads it.
-  ///
-  /// - Parameter references: The references to write.
-  /// - Returns: The text.
-  private static func describe(_ references: [ModelRef]) -> String {
-    references.map(\.stringValue).joined(separator: ", ")
-  }
 }

@@ -119,14 +119,6 @@ enum SessionHistoryFile {
     return target
   }
 
-  /// Whether `directory` holds the file.
-  ///
-  /// - Parameter directory: The transcript directory of the session.
-  /// - Returns: `true` when the file is there.
-  static func exists(in directory: URL) -> Bool {
-    FileManager.default.fileExists(atPath: url(in: directory).path)
-  }
-
   /// Reads the history in the file in `directory`.
   ///
   /// A file of an earlier build holds no record of the mail delivery. The read gives its history
