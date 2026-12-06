@@ -16,7 +16,7 @@ import Testing
 
   /// The folders and the endpoint of a test, with the user file of the
   /// profile `custom`.
-  private typealias Catalog = ModelsGraphProfileCatalogTests.Catalog
+  typealias Catalog = ModelsGraphProfileCatalogTests.Catalog
 
   /// The values of a profile with each key.
   private typealias FullProfile = ModelsGraphProfileCatalogTests.FullProfile
@@ -32,7 +32,7 @@ import Testing
 
   /// The fields of a model that the endpoint gives for a slot of a profile and
   /// for a slot of the selected profile.
-  private static let modelFields =
+  static let modelFields =
     "slot repo path revision drafter file sizeBytes presentBytes state storageError"
 
   /// The parameters of `add profile` and `edit profile`: the fields of a
@@ -100,7 +100,7 @@ import Testing
   ///   - label: The label of the folders.
   ///   - isChildRun: Whether each call runs in a child agent run.
   /// - Returns: The catalog.
-  private static func catalog(_ label: String, isChildRun: Bool = false) throws -> Catalog {
+  static func catalog(_ label: String, isChildRun: Bool = false) throws -> Catalog {
     try Catalog(
       "tool-\(label)", userFile: ModelsGraphProfileCatalogTests.fileText, isChildRun: isChildRun)
   }
@@ -125,7 +125,7 @@ import Testing
   ///
   /// - Parameter catalog: The catalog.
   /// - Returns: The tool.
-  private static func tool(over catalog: Catalog) throws -> ModelsTool {
+  static func tool(over catalog: Catalog) throws -> ModelsTool {
     try ModelsTool(endpoint: catalog.graph, sessionDirectory: catalog.fixture.firstDirectory)
   }
 
@@ -143,7 +143,7 @@ import Testing
   }
 
   /// Runs one operation whose answer is an object.
-  private static func object(_ catalog: Catalog, _ payload: [String: Any]) async throws
+  static func object(_ catalog: Catalog, _ payload: [String: Any]) async throws
     -> [String: Any]
   {
     let answer = try await call(catalog, payload)
@@ -151,7 +151,7 @@ import Testing
   }
 
   /// Runs one operation whose answer is a list of objects.
-  private static func list(_ catalog: Catalog, _ payload: [String: Any]) async throws
+  static func list(_ catalog: Catalog, _ payload: [String: Any]) async throws
     -> [[String: Any]]
   {
     let answer = try await call(catalog, payload)

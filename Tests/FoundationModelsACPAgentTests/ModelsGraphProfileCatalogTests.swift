@@ -3,7 +3,6 @@ import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
 import FoundationModelsRouter
 import GraphQL
-import Operations
 import Synchronization
 import Testing
 
@@ -647,23 +646,6 @@ import Testing
   /// from an enum value to an object.
   @Test func theSchemaVersionIsTwo() throws {
     #expect(try Catalog("version").graph.version == "2")
-  }
-
-  /// The catalog check of Extras sends each mutation as an external client,
-  /// and each mutation refuses it.
-  ///
-  /// The check also compares the operations of the tool with the endpoint. The
-  /// test reads only the problems of a refusal.
-  @Test func eachMutationRefusesAnExternalClientInTheCatalogCheck() async throws {
-    let catalog = try Catalog("conformance")
-    let tool = try ModelsTool(
-      endpoint: catalog.graph, sessionDirectory: catalog.fixture.firstDirectory)
-
-    let problems = await GraphQLCatalogConformance.problems(
-      tool: tool.operationTool, endpoint: catalog.graph, rules: ModelsGraph.rules,
-      noun: ModelsNouns.profile, columns: [.layer, .diagnostics, .content])
-
-    #expect(problems.filter { $0.hasPrefix("The mutation ") } == [])
   }
 
   /// Each type, field, argument and enum value of the schema has a

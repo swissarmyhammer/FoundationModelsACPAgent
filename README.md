@@ -294,7 +294,7 @@ A refused change has one of these codes in `extensions.code`:
 | `INVALID_CWD` | `cwd` is not an absolute path. |
 | `NO_LEVEL` | The settings folders give no folder for the layer. |
 
-`id` is also `name`, `profileName` or `profileId`; `layer` is also `source` or
+`id` is also `name`, `profileName`, `profileId` or `profileID`; `layer` is also `source` or
 `target`; `content` is also `text`. The older fields `saveProfile` (adds or
 replaces) and `deleteProfile` stay with their own arguments.
 
