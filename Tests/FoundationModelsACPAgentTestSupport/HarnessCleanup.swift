@@ -87,13 +87,22 @@ public final class HarnessRegistry: Sendable {
 /// test body throws (test rule T1).
 ///
 /// Give it to a suite with `@Suite(.closesHarnesses)`. It applies to each
-/// test of the suite, and to each case of a parameterized test.
+/// test of the suite, and to each case of a parameterized test. Each test
+/// also holds a slot of a ``HarnessTestGate`` while it runs, so not too many
+/// tests with harnesses hold file descriptors at the same time.
 public struct ClosesHarnessesTrait: SuiteTrait, TestTrait, TestScoping {
   /// The trait applies to each test of the suite.
   public var isRecursive: Bool { true }
 
+  /// The gate that the test takes a slot of.
+  private let gate: HarnessTestGate
+
   /// Makes the trait.
-  public init() {}
+  ///
+  /// - Parameter gate: The gate that each test takes a slot of.
+  public init(gate: HarnessTestGate = .shared) {
+    self.gate = gate
+  }
 
   /// Gives a scope to each test case only, and not to the suite: a
   /// harness belongs to the one test that made it.
@@ -101,9 +110,9 @@ public struct ClosesHarnessesTrait: SuiteTrait, TestTrait, TestScoping {
     testCase == nil ? nil : self
   }
 
-  /// Runs the test with a new ``HarnessRegistry``. When the test throws,
-  /// it closes each harness that the test made, and then the error goes
-  /// on.
+  /// Runs the test with a new ``HarnessRegistry``, while the test holds a
+  /// slot of the gate (``HarnessTestGate``). When the test throws, it
+  /// closes each harness that the test made, and then the error goes on.
   ///
   /// A test that returns closes its own harnesses. Some tests keep a run
   /// open on purpose until the test ends, and a close of such a harness
@@ -112,6 +121,8 @@ public struct ClosesHarnessesTrait: SuiteTrait, TestTrait, TestScoping {
   public func provideScope(
     for test: Test, testCase: Test.Case?, performing function: @Sendable () async throws -> Void
   ) async throws {
+    try await gate.acquire()
+    defer { gate.release() }
     let registry = HarnessRegistry()
     do {
       try await HarnessRegistry.$current.withValue(registry) {

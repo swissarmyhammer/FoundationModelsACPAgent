@@ -17,7 +17,7 @@ import Testing
 ///
 /// The real agent records the session through Router, and the scripted model plays the turns.
 /// Its token counter counts one token for each character. No weights load, and no network is used.
-@Suite(.closesHarnesses, .timeLimit(.minutes(1))) struct RestoredUsageUpdateTests {
+@Suite(.closesHarnesses) struct RestoredUsageUpdateTests {
   /// The first prompt of each session.
   private static let firstPrompt = "Tell me about the stocks."
 

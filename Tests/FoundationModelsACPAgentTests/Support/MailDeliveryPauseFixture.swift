@@ -33,9 +33,9 @@ enum MailDeliveryPauseFixture {
   /// the `idle` of the pause, and the `idle` of that prompt.
   static let idleCountAfterTheLift = 2
 
-  /// The snippet of the prompt: one shell read of the named pipe. The
-  /// shell gives its pending answer at once, so the read runs in the
-  /// background.
+  /// The snippet of the prompt: one shell read of the named pipe. The inner
+  /// shell call runs to its end, and the read waits for the test. Thus the
+  /// `runCode` call goes to the background when its settle period ends.
   static let pipeReadingSnippet =
     #"return await tools.shell.execute({ command: "cat \#(releasePipeName)" });"#
 

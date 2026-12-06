@@ -408,7 +408,7 @@ import Testing
   /// A session restored while its background run still waits gives the live transcript, then
   /// the run events that no mail delivered, and each template accepts it. The run reads a named
   /// pipe, so it is still in the background at the restore, and its mail never came.
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func aRestoreWithAnUndeliveredBackgroundRunKeepsItsRunEventsAtTheEnd() async throws {
     let directory = try NamedPipe.makeDirectory(
       holding: Self.releasePipeName, label: "\(Self.label)-background-repo")

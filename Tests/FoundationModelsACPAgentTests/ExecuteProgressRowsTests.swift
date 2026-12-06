@@ -58,8 +58,9 @@ import Testing
     "i=0; while [ $i -lt \(writeCount) ]; do printf '\(writtenByte)' >&2; i=$((i+1)); done"
 
   /// The snippet of the prompt: one shell run of ``writerCommand``. The
-  /// shell gives its pending answer at once, so the run goes on in the
-  /// background.
+  /// inner shell call runs to its end. The `runCode` call goes to the
+  /// background only when the writer does not end in the settle period of
+  /// the call.
   private static let writerSnippet =
     #"return await tools.shell.execute({ command: "\#(writerCommand)" });"#
 
