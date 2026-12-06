@@ -67,8 +67,24 @@ comments:
     - evidence: 2 files — Tests/FoundationModelsACPAgentTestSupport/HarnessTestGate.swift, Tests/FoundationModelsACPAgentTestSupport/HarnessCleanup.swift. swift build --build-tests: Build complete!, 0 warnings from Sources/Tests. swift test --skip-build --filter "HarnessTestGateTests|ClosesHarnessesTraitTests": 11 tests in 2 suites passed, 1 known issue (aHarnessMadeOutsideTheScopeRecordsAnIssue, expected). The 09:28 finding and subtask 2 are checked. 0 open items on the card.
     - next: commit, then review again.
   timestamp: 2026-12-06T15:34:49.162301+00:00
-position_column: doing
-position_ordinal: '8780'
+- actor: claude-code
+  id: 01m95zzvkag299x3v802swzehm
+  text: |-
+    ### review — clean
+    - evidence: review sha 276eb562~1..276eb562 — 0 findings (attempted 7, confirmed 0, refuted 0, failed 0); 2 files reviewed (HarnessCleanup.swift, HarnessTestGate.swift); .kanban/ excluded by .reviewignore. All 3 prior findings are checked.
+    - next: none. The task is in done.
+  timestamp: 2026-12-06T15:36:33.642740+00:00
+- actor: claude-code
+  id: 01m96009wrfzemq6rb0gwpw6fp
+  text: |-
+    ### finish iteration — clean
+    - implement: changed — gate slot in each harness factory, SlotQueue, test fixes for load; then access fix
+    - test: green — full swift test --skip-build two times, 3167 tests each (Router 7d6f637a); access fix: build clean, gate tests pass
+    - commit: 74d4d3e3, d16ce904, 1a4047df, 276eb562 (local main)
+    - review: clean — 0 new findings, all 3 prior findings checked; task in done
+  timestamp: 2026-12-06T15:36:48.280613+00:00
+position_column: done
+position_ordinal: ffffffe280
 title: Eight tests fail only in a full swift test run under a high machine load
 ---
 ## Problem

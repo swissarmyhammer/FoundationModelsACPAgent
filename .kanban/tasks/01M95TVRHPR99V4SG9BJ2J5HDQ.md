@@ -78,8 +78,15 @@ comments:
     - evidence: 7 files, not committed, main tree (HEAD 276eb562, Router 7d6f637a). New Sources/FoundationModelsACPAgent/Transcripts/TranscriptEvent+SessionRead.swift: internal `TranscriptEvent.recorded(by:under:)`, the one read of `TranscriptEvent.read(under:)` filtered to one session id. Callers: Agent/SessionHistory.swift (recordedEvents(in:sessionId:) and recordedPlans(of:in:sessionId:) both call one private recordedEvents(of:in:sessionId:unreadMessage:); each keeps its own log message), Agent/SessionResumeOpenCalls.swift (openCall keeps the kind check and its log message), Transcripts/TranscriptStore.swift (transcript(for:inProject:) calls the helper; the private recordedEvents(inProject:) is deleted), Tests Support/ResumeSessionFixture.swift. New test Tests/FoundationModelsACPAgentTests/TranscriptEventSessionReadTests.swift (RED seen with a stub that gave [], then GREEN). `swift build --build-tests`: "Build complete!", zero warnings from Sources/Tests. `swift test --skip-build --filter 'TranscriptEventSessionReadTests|SessionHistory|SessionResume|Transcript|RecordedSessionTranscriptReaderTests'`: 332 tests in 51 suites passed. Both findings of "Review Findings (2026-12-06 09:28)" are `- [x]`. The subtask "zero warnings, full swift test green" stays unchecked until the full run of the orchestrator.
     - next: test (full suite), commit, review.
   timestamp: 2026-12-06T15:40:17.286340+00:00
-position_column: doing
-position_ordinal: '8780'
+- actor: claude-code
+  id: 01m960e18kqcht7tmap834q43y
+  text: |-
+    ### review — clean
+    - evidence: review sha 9f111d7b~1..9f111d7b; 0 findings (7 attempted, 0 failed); 6 files reviewed, 2 .kanban files ignored. The two prior reuse/reuse items are checked.
+    - next: none. The task is in done.
+  timestamp: 2026-12-06T15:44:18.195044+00:00
+position_column: done
+position_ordinal: ffffffe380
 title: 'Adapt to Router 23787cfa: TranscriptEvent.merged and seq are gone (build fault on main)'
 ---
 ## Fault
