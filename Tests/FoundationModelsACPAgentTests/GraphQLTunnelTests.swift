@@ -3,6 +3,7 @@ import FoundationModels
 import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
+import FoundationModelsMarketplaces
 import FoundationModelsMultitool
 import GraphQL
 import Testing
@@ -227,8 +228,9 @@ import Testing
   }
 
   /// A server endpoint needs no session: the server probe of the session
-  /// tools, the `settings` endpoint, the `snapshots` endpoint and the
-  /// `models` endpoint of the agent each answer a call with no session.
+  /// tools, the `settings` endpoint, the `snapshots` endpoint, the `models`
+  /// endpoint and the `marketplaces` endpoint of the agent each answer a call
+  /// with no session.
   @Test
   func theServerEndpointsAnswerACallWithNoSession() async throws {
     let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-server")
@@ -241,10 +243,12 @@ import Testing
       endpoint: SnapshotsGraph.endpointName, sessionId: nil, query: Self.cursorQuery)
     let models = try await fixture.device.execute(
       endpoint: ModelsGraph.endpointName, sessionId: nil, query: Self.cursorQuery)
+    let marketplaces = try await fixture.device.execute(
+      endpoint: MarketplacesGraph.endpointName, sessionId: nil, query: Self.cursorQuery)
 
     #expect(probe == ProbeEndpoint.answer)
     #expect(fixture.log.viewers.value.map { $0?.trust } == [.external])
-    for result in [settings, snapshots, models] {
+    for result in [settings, snapshots, models, marketplaces] {
       #expect(result.errors == nil)
       #expect(result.cursor != nil)
     }
@@ -264,7 +268,7 @@ import Testing
     #expect(Set(names).count == names.count)
     let expected: Set<String> = [
       SettingsGraph.endpointName, SnapshotsGraph.endpointName, ModelsGraph.endpointName,
-      Self.folderProbeName, Self.serverProbeName,
+      MarketplacesGraph.endpointName, Self.folderProbeName, Self.serverProbeName,
     ]
     #expect(expected.isSubset(of: Set(names)))
     let folderProbe = try #require(response.endpoints.first { $0.name == Self.folderProbeName })

@@ -2,6 +2,7 @@ import Foundation
 import FoundationModelsACP
 import FoundationModelsAgents
 import FoundationModelsExtras
+import FoundationModelsMarketplaces
 import FoundationModelsMultitool
 import FoundationModelsHooks
 import FoundationModelsRouter
@@ -174,6 +175,12 @@ public struct CatalogContext: Sendable {
   /// follow each change of the registry (``SessionMarketplaces``).
   public let marketplaceMount: MarketplaceMount?
 
+  /// The `marketplaces` endpoint of the agent
+  /// (``RoutedACPAgent/marketplacesEndpoint``), or `nil` for a catalog that has
+  /// no agent. With an endpoint, the session and its agent runs get a
+  /// `marketplaces` tool over it.
+  public let marketplacesEndpoint: MarketplacesGraph?
+
   /// The source of the conflict versions of the agent registry of the
   /// session (``AgentsComposition/makeAgentRegistry(context:marketplaces:)``).
   ///
@@ -229,6 +236,9 @@ public struct CatalogContext: Sendable {
   ///     (the default) for no `mcpServers` tool (``mcpServerRegistry``).
   ///   - marketplaceMount: The marketplace registry of the agent, or `nil`
   ///     (the default) for no registry (``marketplaceMount``).
+  ///   - marketplacesEndpoint: The `marketplaces` endpoint of the agent, or
+  ///     `nil` (the default) for no `marketplaces` tool
+  ///     (``marketplacesEndpoint``).
   ///   - agentConflictVersions: The source of the conflict versions of the
   ///     agent registry (``agentConflictVersions``). The default is
   ///     `FileVersionConflictSource`.
@@ -256,10 +266,12 @@ public struct CatalogContext: Sendable {
     modelsEndpoint: ModelsGraph? = nil,
     mcpServerRegistry: MCPServerRegistry? = nil,
     marketplaceMount: MarketplaceMount? = nil,
+    marketplacesEndpoint: MarketplacesGraph? = nil,
     agentConflictVersions: any AgentConflictVersionSource = FileVersionConflictSource()
   ) {
     self.agentConflictVersions = agentConflictVersions
     self.marketplaceMount = marketplaceMount
+    self.marketplacesEndpoint = marketplacesEndpoint
     self.modelsEndpoint = modelsEndpoint
     self.mcpServerRegistry = mcpServerRegistry
     self.sessionOperationTools = sessionOperationTools

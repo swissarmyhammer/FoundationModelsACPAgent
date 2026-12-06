@@ -2,6 +2,7 @@ import Foundation
 import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
+import FoundationModelsMarketplaces
 import FoundationModelsMultitool
 import Testing
 
@@ -127,13 +128,14 @@ import Testing
   }
 
   /// A server cannot have the name of a tool of the agent.
-  @Test func aReservedNameIsRefused() async throws {
+  @Test(arguments: [ToolCatalog.filesGroupName, MarketplacesTool.toolName])
+  func aReservedNameIsRefused(name: String) async throws {
     let composed = try await composeStubAgent(
       name: "MCPServerRegistryMountTests", label: "MCPServerRegistryMountTests-reserved")
     let entry = MCPServerEntry(
-      name: ToolCatalog.filesGroupName, transport: .stdio(command: "/usr/bin/true", args: [], env: [:]))
+      name: name, transport: .stdio(command: "/usr/bin/true", args: [], env: [:]))
 
-    await #expect(throws: MCPServerRegistryError.reservedName(ToolCatalog.filesGroupName)) {
+    await #expect(throws: MCPServerRegistryError.reservedName(name)) {
       try await composed.agent.mcpServerRegistry.add(entry)
     }
     await composed.closeOpenSessions()

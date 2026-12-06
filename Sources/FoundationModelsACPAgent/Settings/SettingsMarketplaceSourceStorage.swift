@@ -29,7 +29,7 @@ struct SettingsMarketplaceSourceStorage: MarketplaceSourceStorage {
   /// The text of the refusal of a change from a child agent run.
   static let childRunRefusal =
     "A child agent run cannot change the marketplace list: it is configuration of the user. "
-    + "Use `list marketplace` or `show marketplace` to read it, and ask the user or the parent "
+    + "Use `list marketplaces` or `show marketplace` to read it, and ask the user or the parent "
     + "session to change it."
 
   /// The settings store of the agent.
@@ -85,6 +85,9 @@ extension SettingsMarketplaceSourceStorage {
   /// is configuration of the user, as the MCP servers are, and a child run
   /// has no `mcpServers` tool either. The read operations still work.
   ///
+  /// The `marketplaces` endpoint refuses such a change before it calls this
+  /// port. This check is for each other caller of the registry.
+  ///
   /// - Throws: ``MarketplaceChangeRefusal/childRun`` in a child run.
   func refuseChildRun() throws {
     if isChildRun() {
@@ -112,8 +115,8 @@ enum MarketplaceChangeRefusal: Error, Equatable, LocalizedError, CustomStringCon
 extension MarketplaceSource {
   /// The source in the YAML form of one entry of
   /// `tools.skills.marketplaces`. An optional field is written only when it
-  /// has a value; `select` only when it is not `all`, and `autoUpdate` only
-  /// when it is off.
+  /// has a value; `select` only when it is not `all`, and `autoUpdate` and
+  /// `enabled` only when they are off.
   var yamlValue: YAMLValue {
     var fields: [String: YAMLValue] = ["url": .string(url)]
     let optional: [(String, String?)] = [("ref", ref), ("sha", sha), ("path", path), ("alias", alias)]
@@ -127,6 +130,9 @@ extension MarketplaceSource {
     }
     if !autoUpdate {
       fields["autoUpdate"] = .bool(false)
+    }
+    if !enabled {
+      fields["enabled"] = .bool(false)
     }
     return .dictionary(fields)
   }

@@ -2,14 +2,16 @@ import Foundation
 import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsACPClient
+import FoundationModelsMarketplaces
+import FoundationModelsSkills
 import Testing
 
 @testable import FoundationModelsACPAgent
 
 /// The marketplace list is user configuration, as the MCP servers are
-/// (D193). The `skills` tool of a root session changes it. A child agent
-/// run shares that tool, but it cannot change the list: the agent refuses
-/// the write with a corrective, and the read operations still work.
+/// (D193). The `marketplaces` tool of a root session changes it. A child agent
+/// run gets that tool too, but it can only read and check the list: the tool
+/// refuses each change with a corrective.
 @Suite(.closesHarnesses) struct ChildRunMarketplaceTests {
   /// The prefix of the folders of each fixture of this suite.
   private static let label = "ChildRunMarketplaceTests"
@@ -29,17 +31,20 @@ import Testing
   /// The URL of the marketplace that a call adds.
   private static let url = "https://example.com/child-marketplace.git"
 
-  /// The name of the `skills` tool.
-  private static let skillsTool = SkillOutputProtection.skillsToolName
-
-  /// The call that adds the marketplace.
+  /// The call that adds the marketplace. The marketplace is off, thus no store
+  /// fetches it.
   private static let addCall = ScriptedPassStep.toolCall(
-    name: skillsTool,
-    argumentsJSON: #"{"op":"add marketplace","url":"\#(url)","allSkills":true}"#)
+    name: MarketplacesTool.toolName,
+    argumentsJSON: #"{"op":"add marketplace","url":"\#(url)","enabled":false}"#)
 
   /// The call that lists the marketplaces.
   private static let listCall = ScriptedPassStep.toolCall(
-    name: skillsTool, argumentsJSON: #"{"op":"list marketplace"}"#)
+    name: MarketplacesTool.toolName, argumentsJSON: #"{"op":"list marketplaces"}"#)
+
+  /// The call that checks the marketplaces. The list has only the fixture
+  /// folder, thus the call uses no network.
+  private static let checkCall = ScriptedPassStep.toolCall(
+    name: MarketplacesTool.toolName, argumentsJSON: #"{"op":"check marketplaces"}"#)
 
   /// The JSON text of the outputs of the tool calls of one session.
   ///
@@ -83,13 +88,14 @@ import Testing
     ).count
   }
 
-  /// A child run that adds a marketplace gets a corrective, the list does
-  /// not change, and its `list marketplace` call still answers.
-  @Test func aChildRunCannotChangeTheMarketplaces() async throws {
+  /// A child run that adds a marketplace gets the refusal `CHILD_RUN`, and the
+  /// list does not change. Its list call and its check call give the
+  /// marketplace of the list.
+  @Test func aChildRunCanOnlyReadAndCheckTheMarketplaces() async throws {
     let cwd = makeResolvedDirectory(label: "\(Self.label)-repo")
     try AgentsToolTests.writeAgent(named: Self.childAgent, in: cwd)
     let script: [ScriptedPassStep] = [
-      .onPrompt(containing: Self.childMarker, play: [Self.addCall, Self.listCall, .endPass]),
+      .onPrompt(containing: Self.childMarker, play: [Self.addCall, Self.listCall, Self.checkCall, .endPass]),
       .onPrompt(
         containing: Self.rootMarker,
         play: [
@@ -104,8 +110,8 @@ import Testing
       try await fixture.harness.connection.prompt(
         AgentClientHarness.makePromptRequest(sessionId: root, text: Self.rootMarker))
     }
-    let updates = try await fixture.collector.wait(for: "the two calls of the child end") {
-      Self.endedCalls(in: $0, otherThan: root) >= 2
+    let updates = try await fixture.collector.wait(for: "the three calls of the child end") {
+      Self.endedCalls(in: $0, otherThan: root) >= 3
     }
     let entries = try await fixture.harness.agent.marketplaceRegistry.marketplaces()
     let child = try #require(updates.first { $0.sessionId != root }?.sessionId)
@@ -113,11 +119,14 @@ import Testing
     prompt.cancel()
     await fixture.close()
 
-    #expect(!entries.map(\.source.url).contains(Self.url))
-    #expect(output.contains(SettingsMarketplaceSourceStorage.childRunRefusal))
+    #expect(entries.map(\.source) == [ProfileMarketplaceFixture.source])
+    #expect(output.contains("\(ChildAgentRun.refusalCode): "), "\(output)")
+    #expect(
+      output.components(separatedBy: ProfileMarketplaceFixture.marketplaceDescription).count - 1 >= 2,
+      "\(output)")
   }
 
-  /// A root session adds a marketplace with its `skills` tool.
+  /// A root session adds a marketplace with its `marketplaces` tool.
   @Test func aRootSessionChangesTheMarketplaces() async throws {
     let script: [ScriptedPassStep] = [
       .onPrompt(containing: Self.rootAddMarker, play: [Self.addCall, .endPass]),
@@ -131,6 +140,7 @@ import Testing
     let entries = try await fixture.harness.agent.marketplaceRegistry.marketplaces()
     await fixture.close()
 
-    #expect(entries.map(\.source.url).contains(Self.url))
+    #expect(
+      entries.map(\.source) == [ProfileMarketplaceFixture.source, MarketplaceSource(Self.url, enabled: false)])
   }
 }

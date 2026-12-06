@@ -384,9 +384,10 @@ is on by default. Set its config section to `false` to set it off.
 | `snapshots` | The `tools.snapshots.*` verbs — `list`, `take` and `rollback` — over the workspace snapshots of the session. Each tool call that changes a file of a git work tree makes one checkpoint. A rollback returns the work tree to a checkpoint and adds a new checkpoint, so the history is append only. The snapshots are in the `snapshot` folder of the hook data of the home: `<local>/hooks/snapshot` of a custom home, and `$XDG_DATA_HOME/<name>/hooks/snapshot` (default `~/.local/share/acp-agent/hooks/snapshot`) of the XDG home of the CLI. The folder of a session stays after the session ends, and the agent removes no folder at start, because another process can run the session of a folder. `session/delete` removes the folder of its own session. `acp-agent snapshots list` shows the folders, and `acp-agent snapshots remove` removes the ones that you name, or each `unrecorded` one with `--unrecorded`. A folder is `recorded` when the recording root of a registered project has the session folder, with its `index.md`, of its session. Always on | none |
 | `settings` | The `tools.settings.querySettings` verb: one GraphQL document over the agent settings, the same schema as the `settings` endpoint. A query gives the merged value of a key for the session folder and the level that set it. A mutation sets or clears a key on the `USER` level or on the `SESSION` level of the session folder. The verb takes no `cwd`: the session folder applies, and a `cwd` of a different folder is refused. It is only in the registry, not a top-level tool. Always on | none |
 | `skills` | The standalone `skills` tool, over the `skills` dotfolder stack and the `marketplaces` list. Always on | `tools.skills` |
+| `marketplaces` | The standalone `marketplaces` tool of `FoundationModelsMarketplaces`, over the marketplace list of the user level. The session gives the `marketplaces` GraphQL endpoint too, over the same list. See [The marketplaces tool](#the-marketplaces-tool). Always on | none |
 | `agents` | The standalone `agents` tool of `FoundationModelsAgents` — `list agents`, `start agent`, `check agent`, `cancel agent`, `send agent` and `send caller` — over the agent folders `<id>/AGENT.md` and `agents/<id>/AGENT.md` of the `agents` dotfolder stack. Always on | none |
 
-The `skills` tool and the `agents` tool are always on. A config that sets
+The `skills` tool, the `marketplaces` tool and the `agents` tool are always on. A config that sets
 `tools.skills: false`, `tools.agents: false` or `tools.agents.enabled: false`
 still loads: the loader gives a warning, and the tool stays on.
 
@@ -530,6 +531,36 @@ Use the HTTPS form of a marketplace URL. The SSH form (`git@github.com:…`) is
 not supported: the skills package gives `unreachable` for it, and the session
 then has no marketplace skill.
 
+#### The marketplaces tool
+
+The `marketplaces` tool and the `marketplaces` GraphQL endpoint read and change
+the list of the user level, one marketplace at a time. They are the only place
+of these operations: the `skills` tool and the `skills` endpoint have none.
+
+| Operation | Effect |
+|---|---|
+| `list marketplaces`, `show marketplace` | Read the list, and one marketplace with the ids of its skills, agents and profiles. |
+| `list diagnostics` | Give the findings about the list and the marketplaces. |
+| `add marketplace`, `edit marketplace`, `remove marketplace` | Change the list. |
+| `enable marketplace`, `disable marketplace` | Turn one marketplace on or off. A marketplace that is off stays in the list and gives nothing. |
+| `reset marketplaces` | Remove the list of the user level, thus the default list applies. |
+| `check marketplaces` | Read the newest commit of the repository. It installs nothing. |
+| `sync marketplace` | Install the newest commit, or the pinned commit. |
+| `pin marketplace`, `unpin marketplace` | Hold a marketplace at one commit, or release it. |
+
+A change applies to each running session: its skills and its agents follow the
+list. A list of the project level replaces the list of the user level in its
+folder, and the tool does not show or change that list. A `sync marketplace`
+writes the marketplace cache. A new session reads the new commit at its start. A
+running session keeps its commit until the list changes.
+
+An agent run can only read and check the marketplaces: each other operation gives
+`CHILD_RUN`. An external client can only read them: each mutation of the endpoint
+gives `EXTERNAL_CLIENT_READ_ONLY`. An MCP server cannot have the name
+`marketplaces`.
+
+#### The agents tool
+
 The `agents` tool has no option, thus the config has no `tools.agents`
 section. The tool starts an agent in its own session: an agent is a folder
 `<id>/AGENT.md` or `agents/<id>/AGENT.md` in a layer of the `agents` dotfolder
@@ -543,12 +574,12 @@ period of the session. A run that ends in that time gives its final message
 as the output of the call; a longer run goes to the background, and its final
 message is injected into the session as a new message, which starts the model
 working again. Each run gets the `searchTools`,
-`runCode` and `skills` tools, and the root session and the runs read one skills
+`runCode`, `skills` and `marketplaces` tools, and the root session and the runs read one skills
 registry. When the session closes, its agent runs stop first.
 
 The `tools:` and `disallowedTools:` keys in the front matter of an `AGENT.md`
 filter the `runCode` of a run with the rule of the root session. The keys
-never remove `searchTools` or `runCode` from a run. The rule for the `skills`
+never remove `searchTools`, `runCode` or `marketplaces` from a run. The rule for the `skills`
 tool is different in a run. The root session keeps its `skills` tool when its
 agent has `disallowedTools: [skills]`, because the `skills` tool gives an
 endpoint of the UI. The session logs that it cannot remove the tool. A run has

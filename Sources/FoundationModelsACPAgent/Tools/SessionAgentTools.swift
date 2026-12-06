@@ -183,7 +183,7 @@ struct RegistrySelection: Sendable {
   /// The distinct capability names of the entries of `registry`, with no
   /// session agent: the names that a `tools:` or `disallowedTools:` entry can
   /// name in the registry. The run catalog gives them as the vocabulary of
-  /// its kept tools (``AgentsComposition/makeRunTools(registry:mcpServerNames:selection:embedder:mounted:)``).
+  /// its kept tools (``AgentsComposition/makeRunTools(registry:mcpServerNames:selection:embedder:mounted:marketplaces:)``).
   ///
   /// - Parameters:
   ///   - registry: The registry.
@@ -315,7 +315,7 @@ extension SessionSurface {
   /// stay. Each warning of the selection goes to the log. The keys of the
   /// session agent do not apply to the agent runs: each run applies the keys
   /// of its own agent to the full registry, with the same rule
-  /// (``AgentsComposition/makeRunTools(registry:mcpServerNames:selection:embedder:mounted:)``).
+  /// (``AgentsComposition/makeRunTools(registry:mcpServerNames:selection:embedder:mounted:marketplaces:)``).
   ///
   /// - Parameter definition: The session agent, or `nil` for the builtin
   ///   floor, which keeps the full surface.

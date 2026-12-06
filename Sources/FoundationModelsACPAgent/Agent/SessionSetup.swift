@@ -1199,6 +1199,7 @@ extension RoutedACPAgent {
       modelsEndpoint: modelsEndpoint,
       mcpServerRegistry: mcpServerRegistry,
       marketplaceMount: marketplaceMount(workingDirectory: workingDirectory),
+      marketplacesEndpoint: marketplacesEndpoint,
       agentConflictVersions: agentConflictVersions)
   }
 

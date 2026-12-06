@@ -6,6 +6,7 @@ import FoundationModelsAgents
 import FoundationModelsExtras
 import FoundationModelsSkills
 import FoundationModelsHooks
+import FoundationModelsMarketplaces
 import FoundationModelsMultitool
 import FoundationModelsRouter
 import FoundationModelsRules
@@ -278,9 +279,24 @@ public actor RoutedACPAgent: Agent {
   /// of FoundationModelsMarketplaces, D190): it adds, edits and removes one
   /// marketplace of `tools.skills.marketplaces` at the USER level at a time
   /// (``SettingsMarketplaceSourceStorage``). Each session follows its
-  /// changes (``SessionMarketplaces``), and its `skills` tool and endpoint
-  /// change the list through it.
+  /// changes (``SessionMarketplaces``), and the `marketplaces` tool and
+  /// endpoint change the list through it.
   public nonisolated let marketplaceRegistry: MarketplaceRegistry
+
+  /// The one marketplace store over ``marketplaceRegistry``: the list of the
+  /// USER level. The `marketplaces` endpoint checks and syncs with it.
+  ///
+  /// The agent does not start the store. The skills, the agents and the
+  /// profiles of a session come from the store of the list of its folder
+  /// (``SessionMarketplaces``), over the same cache, and the start of that
+  /// store does the sync.
+  nonisolated let marketplaceStore: LiveMarketplaceStore
+
+  /// The `marketplaces` endpoint over ``marketplaceStore``. Each session gives
+  /// this one endpoint through its `marketplaces` tool
+  /// (``CatalogContext/marketplacesEndpoint``), thus each session has the same
+  /// change cursor.
+  public nonisolated let marketplacesEndpoint: MarketplacesGraph
 
   /// The `mcpServers` endpoint of ``mcpServerRegistry``. The agent holds it,
   /// thus each session and the tunnel read one change log.
@@ -645,7 +661,8 @@ public actor RoutedACPAgent: Agent {
   /// - Throws: `ToolModeError.openModeInSandbox` when `mode` is `open`
   ///   and `sandboxProbe` tells that the process is sandboxed, before any
   ///   other work; `ProfileResolutionError` when the profile does not
-  ///   resolve; an error of the schema builder of ``settingsEndpoint``;
+  ///   resolve; an error of the schema builder of ``settingsEndpoint``
+  ///   or of ``marketplacesEndpoint``;
   ///   `CancellationError` when the task is cancelled while
   ///   ``ruleRegistry`` loads.
   public init(
@@ -709,6 +726,10 @@ public actor RoutedACPAgent: Agent {
     self.mcpServersEndpoint = MCPServersGraph.endpoint(of: mcpServerRegistry)
     self.marketplaceRegistry = MarketplaceRegistry(
       storage: SettingsMarketplaceSourceStorage(store: settingsStore))
+    self.marketplaceStore = ProfileMarketplaces.makeLiveStore(
+      over: marketplaceRegistry, cacheDirectory: home.skillsMarketplaceCacheDirectory,
+      environment: environment)
+    self.marketplacesEndpoint = try MarketplacesGraph(store: marketplaceStore)
     self.transcriptReader = RecordedSessionTranscriptReader(
       recordingRoots: Self.recordingRoots(known: knownRecordingRoots, store: settingsStore))
     // The sessions of one working directory share one key, so the

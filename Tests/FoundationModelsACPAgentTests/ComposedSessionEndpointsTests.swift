@@ -2,8 +2,8 @@ import Foundation
 import FoundationModels
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
+import FoundationModelsMarketplaces
 import FoundationModelsMultitool
-import FoundationModelsSkills
 import Testing
 
 @testable import FoundationModelsACPAgent
@@ -82,7 +82,7 @@ import Testing
     try await withComposedSession(label: label) { composition in graphQLEndpoints(of: composition) }
   }
 
-  /// Runs one document on the `skills` endpoint of one session that the
+  /// Runs one document on the `marketplaces` endpoint of one session that the
   /// agent composes. The marketplace list of the stub agent is the
   /// ``ProfileMarketplaceFixture`` alone.
   ///
@@ -93,12 +93,12 @@ import Testing
   /// - Returns: The reply.
   /// - Throws: Whatever the agent start, the settings load, the session
   ///   composition or the run throws, or a failed requirement when the
-  ///   session has no `skills` endpoint.
-  private static func skillsReply(to document: String, label: String) async throws -> GraphQLReply {
+  ///   session has no `marketplaces` endpoint.
+  private static func marketplacesReply(to document: String, label: String) async throws -> GraphQLReply {
     let text = try await withComposedSession(label: label) { composition in
-      let skills = graphQLEndpoints(of: composition)
-        .first { endpoint in endpoint.name == SkillsGraph.endpointName }
-      return try await skills?.execute(
+      let marketplaces = graphQLEndpoints(of: composition)
+        .first { endpoint in endpoint.name == MarketplacesGraph.endpointName }
+      return try await marketplaces?.execute(
         query: document, variables: [:], operationName: nil, viewer: nil)
     }
     return try GraphQLReply(try #require(text))
@@ -196,21 +196,22 @@ import Testing
     #expect(snapshots.scope == .server)
   }
 
-  /// The `skills` endpoint of a composed session gives the `description`
+  /// The `marketplaces` endpoint of a composed session gives the `description`
   /// of each marketplace from its `MARKETPLACE.md`. The fixture is a
   /// `file://` marketplace with no `path`: its document is at the root of
   /// the folder, not in its `skills` layer root.
-  @Test func theSkillsEndpointGivesTheDescriptionOfAMarketplace() async throws {
-    let reply = try await Self.skillsReply(
-      to: "{ marketplaces { url description } }",
-      label: "ComposedSessionEndpointsTests-skills")
+  @Test func theMarketplacesEndpointGivesTheDescriptionOfAMarketplace() async throws {
+    let reply = try await Self.marketplacesReply(
+      to: "{ marketplaces { id description } }",
+      label: "ComposedSessionEndpointsTests-marketplaces")
 
-    let marketplaces = try #require(reply.data?["marketplaces"] as? [[String: Any]], "\(reply.text)")
-    let fixture = marketplaces.first { marketplace in
-      marketplace["url"] as? String == ProfileMarketplaceFixture.source.url
-    }
+    let marketplaces = try #require(reply.data?["marketplaces"] as? [[String: String]], "\(reply.text)")
     #expect(
-      fixture?["description"] as? String == ProfileMarketplaceFixture.marketplaceDescription,
-      "\(reply.text)")
+      marketplaces == [
+        [
+          "id": ProfileMarketplaceFixture.marketplaceId,
+          "description": ProfileMarketplaceFixture.marketplaceDescription,
+        ]
+      ])
   }
 }

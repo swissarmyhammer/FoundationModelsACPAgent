@@ -87,14 +87,15 @@ private let operationsProduct = Target.Dependency.product(
     name: "Operations", package: extrasDependencyName)
 
 /// The marketplaces package: the sources, the registry, the store and the git
-/// transport of the marketplaces that give skills, agents and profiles. Skills
+/// transport of the marketplaces that give skills, agents and profiles, and the
+/// `marketplaces` tool and endpoint over the list of the host. Skills
 /// and Agents declare it from the same URL and the same branch, so the package
 /// identity stays one and this declaration adds no checkout.
 private let marketplacesDependencyName = "FoundationModelsMarketplaces"
 
 /// The engine product of `marketplacesDependencyName`, the module
-/// `Marketplace`. It does not have the name of its package, thus it is not in
-/// `familyDependencyNames`.
+/// `Marketplace`, a second product beside the product with the name of the
+/// package.
 private let marketplaceEngineProduct = Target.Dependency.product(
     name: "Marketplace", package: marketplacesDependencyName)
 
@@ -484,6 +485,7 @@ private let familyDependencyNames = [
     extrasDependencyName,
     multitoolDependencyName,
     hooksDependencyName,
+    marketplacesDependencyName,
     skillsDependencyName,
     rulesDependencyName,
     agentsDependencyName,
@@ -553,7 +555,6 @@ let package = Package(
     dependencies: familyDependencyNames.map(makeFamilyPackage(name:)) + [
         makeFamilyPackage(name: clientDependencyName),
         makeFamilyPackage(name: kanbanDependencyName),
-        makeFamilyPackage(name: marketplacesDependencyName),
         // The sdk fork, by the same URL Multitool declares — see
         // `mcpSDKPackage`.
         .package(url: "https://github.com/swissarmyhammer/\(mcpSDKPackage).git", branch: mainBranch),

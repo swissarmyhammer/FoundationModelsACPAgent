@@ -182,14 +182,16 @@ extension RoutedACPAgent {
   /// delivered each post event (`HookDispatcher.drain()`). Thus the
   /// `SessionEnd` of each session and the last snapshots are complete
   /// before the host process ends, for `acp-agent acp` and for
-  /// `acp-agent run`. Last, the call stops the watch of each `config.yaml`
-  /// of the ``settingsStore`` (``SettingsStore/stopWatching()``), because
-  /// no session reads the settings again.
+  /// `acp-agent run`. Last, the call stops each fetch of the
+  /// ``marketplaceStore``, and the watch of each `config.yaml` of the
+  /// ``settingsStore`` (``SettingsStore/stopWatching()``), because no session
+  /// reads the settings again.
   ///
   /// The agent stays usable: a later `session/resume` brings a closed
   /// session back.
   public func closeOpenSessions() async {
     await closeSessions { _ in true }
+    await marketplaceStore.stop()
     await settingsStore.stopWatching()
   }
 
@@ -224,6 +226,7 @@ extension RoutedACPAgent {
   public func shutdown() async {
     sessionDirectory.suspendLiveSessions()
     await closeSessions(where: { _ in true }, isShutdown: true)
+    await marketplaceStore.stop()
     await settingsStore.stopWatching()
     await transcriptSearchUpdates.waitUntilApplied()
     await transcriptSearchUpdates.stopFollowingExternalSessions()

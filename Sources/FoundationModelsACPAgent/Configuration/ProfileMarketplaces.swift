@@ -236,6 +236,24 @@ public struct ProfileMarketplaces: Sendable {
       policy: MarketplacePolicy(), transport: LibGit2Transport(), environment: environment)
   }
 
+  /// Makes the marketplace store that follows the list of a registry, with the
+  /// layout, the policy and the transport of
+  /// ``makeStore(of:cacheDirectory:environment:)``.
+  ///
+  /// - Parameters:
+  ///   - registry: The registry that has the list.
+  ///   - cacheDirectory: The skills marketplace cache.
+  ///   - environment: The environment that names the read-only seed folder.
+  /// - Returns: The store. The init reads nothing and does no fetch.
+  static func makeLiveStore(
+    over registry: MarketplaceRegistry, cacheDirectory: URL, environment: [String: String]
+  ) -> LiveMarketplaceStore {
+    _ = gitConfigIsolation
+    return LiveMarketplaceStore(
+      registry: registry, layout: SkillMarketplaceLayout.skills, cacheDirectory: cacheDirectory,
+      policy: MarketplacePolicy(), transport: LibGit2Transport(), environment: environment)
+  }
+
   /// The status of the isolation of libgit2 from the git config files of
   /// the user and of the system (`fmacp_git_isolate_config`): 0, or a
   /// negative libgit2 error code. The first store of the process sets it,

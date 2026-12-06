@@ -398,3 +398,28 @@ fixture) is read directly.
 The dependency direction is one way: the `models` tool depends on the endpoint and its engine, the
 engine and the CLI depend on the store, and the store depends on the settings folders. The store does
 not depend on an endpoint.
+
+## Marketplaces
+
+The marketplace engine, the `marketplaces` endpoint and the `marketplaces` tool are in
+FoundationModelsMarketplaces. This package gives them the list, the cache folder and the sessions.
+
+- **The list.** `MarketplaceRegistry` changes one marketplace at a time.
+  `SettingsMarketplaceSourceStorage` is its storage: `tools.skills.marketplaces` at the USER level
+  of the `SettingsStore`.
+- **The store of the endpoint.** `RoutedACPAgent` holds one registry, one `LiveMarketplaceStore`
+  over it, and one `MarketplacesGraph` over that store. The endpoint has the server scope. The agent
+  does not start the store: it only checks and syncs when a call asks. The agent stops its fetches
+  in the shutdown.
+- **The tool.** `ToolCatalog.makeMarketplacesTool(context:)` makes one `MarketplacesTool` for each
+  session over the one endpoint. It is a top-level tool, and a kept tool of each agent run
+  (`AgentsComposition.makeRunTools`). The tool reads the `ToolContext` of each call, thus an agent
+  run gets `CHILD_RUN` for each change. The `skills` tool gets no marketplace list.
+- **The layers of a session.** `SessionMarketplaces` gives the skills and the agents of a session,
+  from a `MarketplaceStore` of the merged list of its folder. It follows the changes of the registry.
+  `ProfileMarketplaces` makes each store, so that each one has the same layout, policy, transport and
+  cache folder.
+
+The session stores and the store of the endpoint share the cache folder, and the writer lock of the
+cache keeps two syncs of one marketplace apart. A session store does not see a sync of the endpoint:
+it reads the cache again at the next change of the list.

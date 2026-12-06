@@ -3,6 +3,7 @@ import FoundationModels
 import FoundationModelsAgents
 import FoundationModelsCodeContext
 import FoundationModelsExtras
+import FoundationModelsMarketplaces
 import FoundationModelsMultitool
 import FoundationModelsRanker
 import FoundationModelsRouter
@@ -354,7 +355,7 @@ public enum ToolCatalog {
   static let endpointToolNames: Set<String> = [
     agentsToolName, SkillOutputProtection.skillsToolName, "sessions", "kanban", RulesTool.toolName,
     SettingsGraph.endpointName, ModelsGraph.endpointName, NoOpToolCall.runCodeToolName,
-    mcpServersToolName,
+    MarketplacesTool.toolName, mcpServersToolName,
   ]
 
   /// The discovery half of `runCode`. The description of `runCode` tells the
@@ -492,8 +493,8 @@ public enum ToolCatalog {
   ///   - started: The parts that the surface composition started.
   /// - Returns: The surface.
   /// - Throws: Whatever the session tools, the agents composition, the
-  ///   `sessions` tool, the `models` tool, the `mcpServers` tool or the schema
-  ///   build of the `codeContext` endpoint throws.
+  ///   `sessions` tool, the `models` tool, the `marketplaces` tool, the
+  ///   `mcpServers` tool or the schema build of the `codeContext` endpoint throws.
   private static func composeSurface(
     context: CatalogContext, built: BuiltRegistry, skills: SkillsSource?,
     agentRegistry: AgentRegistry?, started: inout StartedSessionParts
@@ -514,11 +515,12 @@ public enum ToolCatalog {
     let runCallJoins = RunCallJoinTable(
       messages: SubagentMessageProjector(directory: context.sessionDirectory))
     let mcpServerNames = await RegistrySelection.serverNames(of: built.mcpServers)
+    let marketplaces = try makeMarketplacesTool(context: context)
     let agents = try await AgentsComposition.compose(
       context: context, skills: skillsSource, agentRegistry: agentRegistry,
       runTools: AgentsComposition.makeRunTools(
         registry: built.registry, mcpServerNames: mcpServerNames, selection: selection,
-        embedder: embedder, mounted: mounted.tools),
+        embedder: embedder, mounted: mounted.tools, marketplaces: marketplaces),
       runCallJoins: runCallJoins)
     started.agentRuns = agents
     if agentRegistry == nil {
@@ -528,7 +530,7 @@ public enum ToolCatalog {
       mounted.tools
       + makeStandaloneTools(
         agents: agents, sessions: try makeSessionsTool(context: context),
-        models: try makeModelsTool(context: context),
+        models: try makeModelsTool(context: context), marketplaces: marketplaces,
         mcpServers: try makeMCPServersTool(context: context))
     // The `codeContext` endpoint reads the context of the lease of the
     // `tools.code_context` verbs, thus both use one index.
@@ -559,20 +561,22 @@ public enum ToolCatalog {
 
   /// The standalone tools that follow the Multitool session tools, in
   /// mount order: the `skills` tool of the agent environment, the `agents`
-  /// tool, then the `sessions` tool, the `models` tool and the
-  /// `mcpServers` tool when the session has them.
+  /// tool, then the `sessions` tool, the `models` tool, the `marketplaces`
+  /// tool and the `mcpServers` tool when the session has them.
   ///
   /// - Parameters:
   ///   - agents: The `agents` mount of the session.
   ///   - sessions: The `sessions` tool of the session, or `nil` for none.
   ///   - models: The `models` tool of the session, or `nil` for none.
+  ///   - marketplaces: The `marketplaces` tool of the session, or `nil` for
+  ///     none.
   ///   - mcpServers: The `mcpServers` tool of the session, or `nil` for none.
   /// - Returns: The standalone tools, in mount order.
   static func makeStandaloneTools(
     agents: AgentsMount, sessions: SessionsTool? = nil, models: ModelsTool? = nil,
-    mcpServers: MCPServersTool? = nil
+    marketplaces: MarketplacesTool? = nil, mcpServers: MCPServersTool? = nil
   ) -> [any FoundationModels.Tool] {
-    let optional: [(any FoundationModels.Tool)?] = [sessions, models, mcpServers]
+    let optional: [(any FoundationModels.Tool)?] = [sessions, models, marketplaces, mcpServers]
     return [agents.environment.skillsTool, agents.tool] + optional.compactMap { $0 }
   }
 
@@ -588,6 +592,19 @@ public enum ToolCatalog {
     try context.modelsEndpoint.map {
       try ModelsTool(endpoint: $0, sessionDirectory: context.workingDirectory)
     }
+  }
+
+  /// The `marketplaces` tool of a session, over the one `marketplaces`
+  /// endpoint of the agent (``CatalogContext/marketplacesEndpoint``). It is a
+  /// top-level tool, thus the session gives the endpoint to its clients. The
+  /// agent runs of the session get the tool too
+  /// (``AgentsComposition/makeRunTools(registry:mcpServerNames:selection:embedder:mounted:marketplaces:)``).
+  ///
+  /// - Parameter context: The catalog context of the session.
+  /// - Returns: The tool, or `nil` when the context has no endpoint.
+  /// - Throws: The error of the schema of `MarketplacesTool`.
+  static func makeMarketplacesTool(context: CatalogContext) throws -> MarketplacesTool? {
+    try context.marketplacesEndpoint.map { try MarketplacesTool(graph: $0) }
   }
 
   /// The `mcpServers` tool of a session: a Multitool `MCPServersTool` over
@@ -1129,7 +1146,7 @@ public enum ToolCatalog {
   /// The selection also reads the names of the resolved tools of the run. In
   /// this host they are the kept tools `searchTools` and `runCode`, then
   /// `skills` and `agents`
-  /// (``AgentsComposition/makeRunTools(registry:mcpServerNames:selection:embedder:mounted:)``);
+  /// (``AgentsComposition/makeRunTools(registry:mcpServerNames:selection:embedder:mounted:marketplaces:)``);
   /// each tool group is a noun of the registry of `runCode`, and the kept
   /// `runCode` of the run applies the same keys with the same rule to that
   /// registry, thus a value tells what the run can do. The keys of the

@@ -2,6 +2,7 @@ import Foundation
 import FoundationModels
 import FoundationModelsAgents
 import FoundationModelsExtras
+import FoundationModelsMarketplaces
 import FoundationModelsMultitool
 import FoundationModelsSkills
 import Logging
@@ -61,8 +62,9 @@ struct AgentsMount: Sendable {
 /// `searchTools` and `runCode`, as kept tools. They come from the registry of
 /// the root session, with the `tools` and `disallowedTools` keys of the agent
 /// of the run applied to its capabilities, by the rule of the root session
-/// (``makeRunTools(registry:mcpServerNames:selection:embedder:mounted:)``).
-/// It also gets the `skills` tool.
+/// (``makeRunTools(registry:mcpServerNames:selection:embedder:mounted:marketplaces:)``).
+/// It also gets the `skills` tool, and the `marketplaces` tool of the session,
+/// which lets a run only read and check the marketplaces.
 ///
 /// The `FoundationModelsAgents::` module selector names the tool catalog of
 /// FoundationModelsAgents. This module has a ``ToolCatalog`` of its own.
@@ -168,9 +170,6 @@ enum AgentsComposition {
       profile: context.profile,
       skills: skills.registry,
       skillsSelectionModel: RoutedSelectionModel(profile: context.profile),
-      // The marketplace list of the agent (D190): the `skills` tool and its
-      // endpoint get the marketplace operations over it.
-      skillsMarketplaces: context.marketplaceMount?.registry,
       workingDirectory: context.workingDirectory,
       tools: runTools,
       inlineSettleGrace: context.inlineSettleGrace,
@@ -374,16 +373,24 @@ enum AgentsComposition {
   ///   - embedder: The embedder that `searchTools` and `runCode` rank with.
   ///   - mounted: The pair of session tools that the session mounted from
   ///     `registry` with the same `selection` and `embedder`.
+  ///   - marketplaces: The `marketplaces` tool of the session, or `nil` (the
+  ///     default) for none. It is a kept tool of each run. The tool has no
+  ///     state of a session: it reads the `ToolContext` of each call, and it
+  ///     refuses each change from an agent run with `CHILD_RUN`.
   /// - Returns: The tool catalog of the runs.
   static func makeRunTools(
     registry: MultiTool.Registry,
     mcpServerNames: Set<String>,
     selection: @escaping SearchToolsTool.SelectionFactory,
     embedder: any PooledEmbedding,
-    mounted: [any Tool]
+    mounted: [any Tool],
+    marketplaces: MarketplacesTool? = nil
   ) -> FoundationModelsAgents::ToolCatalog {
     var tools = FoundationModelsAgents::ToolCatalog()
-    let mountedNames = mounted.map(\.name)
+    if let marketplaces {
+      tools.registerKept(marketplaces.name, vocabulary: { [] }) { _ in marketplaces }
+    }
+    let mountedNames = mounted.map(\.name) + [marketplaces?.name].compactMap { $0 }
     let vocabulary = RegistrySelection.capabilityNames(
       of: registry, mcpServerNames: mcpServerNames)
     for probe in mounted {
@@ -405,8 +412,9 @@ enum AgentsComposition {
   ///
   /// The top-level names are the names of the tools of a run, with no
   /// `agents`, as ``SessionSurface/applying(agent:)`` gives the names of the
-  /// tools of the root session with no `agents`. They are the mounted pair
-  /// and the `skills` tool, which the agent environment adds to each run.
+  /// tools of the root session with no `agents`. They are the mounted pair, the
+  /// `marketplaces` tool when the session has one, and the `skills` tool, which
+  /// the agent environment adds to each run.
   /// The selection knows the name `agents` through its `agents` tool flag.
   /// Thus an entry that names `skills` or `agents` gives no unknown-tool
   /// warning in the rule of a run, as it gives none in the rule of the root
@@ -422,8 +430,9 @@ enum AgentsComposition {
   ///
   /// - Parameters:
   ///   - definition: The agent of the run.
-  ///   - mountedNames: The names of the Multitool session tools that the
-  ///     session mounted, `searchTools` and `runCode`.
+  ///   - mountedNames: The names of the kept tools: the Multitool session tools
+  ///     that the session mounted, `searchTools` and `runCode`, and
+  ///     `marketplaces` when the session has it.
   ///   - mcpServerNames: The names of the connected MCP servers.
   /// - Returns: The selection.
   static func runRegistrySelection(
@@ -437,7 +446,7 @@ enum AgentsComposition {
   /// Makes a new pair of session tools over `registry`, and gives the tool
   /// of the name `name` from that pair.
   ///
-  /// The mounted pair of ``makeRunTools(registry:mcpServerNames:selection:embedder:mounted:)``
+  /// The mounted pair of ``makeRunTools(registry:mcpServerNames:selection:embedder:mounted:marketplaces:)``
   /// proves that the call succeeds for the registry of the root session and
   /// gives a tool of this name. A registry with the keys of a run applied
   /// keeps the endpoint nouns of that registry.
