@@ -72,10 +72,10 @@ import Testing
   func eachTunnelCallGetsTheViewerOfItsOwnConnection() async throws {
     let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-viewers")
 
-    let deviceResult = try await Self.execute(
-      on: fixture.device, endpoint: Self.folderProbeName, sessionId: fixture.deviceSession)
-    let externalResult = try await Self.execute(
-      on: fixture.external, endpoint: Self.folderProbeName, sessionId: fixture.externalSession)
+    let deviceResult = try await fixture.device.execute(
+      endpoint: Self.folderProbeName, sessionId: fixture.deviceSession, query: Self.probeQuery)
+    let externalResult = try await fixture.external.execute(
+      endpoint: Self.folderProbeName, sessionId: fixture.externalSession, query: Self.probeQuery)
 
     let bothSessions: Set<String> = [
       fixture.deviceSession.rawValue, fixture.externalSession.rawValue,
@@ -119,8 +119,10 @@ import Testing
           cwd: makeResolvedDirectory(label: "GraphQLTunnelTests-credential")))
     }
 
-    _ = try await Self.execute(on: device, endpoint: Self.serverProbeName, sessionId: nil)
-    _ = try await Self.execute(on: other, endpoint: Self.serverProbeName, sessionId: nil)
+    _ = try await device.execute(
+      endpoint: Self.serverProbeName, sessionId: nil, query: Self.probeQuery)
+    _ = try await other.execute(
+      endpoint: Self.serverProbeName, sessionId: nil, query: Self.probeQuery)
 
     #expect(log.viewers.value.map { $0?.trust } == [.userDevice, .external])
   }
@@ -155,8 +157,10 @@ import Testing
           cwd: makeResolvedDirectory(label: "GraphQLTunnelTests-actor")))
     }
 
-    _ = try await Self.execute(on: device, endpoint: Self.serverProbeName, sessionId: nil)
-    _ = try await Self.execute(on: other, endpoint: Self.serverProbeName, sessionId: nil)
+    _ = try await device.execute(
+      endpoint: Self.serverProbeName, sessionId: nil, query: Self.probeQuery)
+    _ = try await other.execute(
+      endpoint: Self.serverProbeName, sessionId: nil, query: Self.probeQuery)
 
     let otherId = other.routedConnection.id.rawValue
     #expect(
@@ -170,10 +174,10 @@ import Testing
   func aCallToAnUnknownEndpointGivesTheUnknownEndpointCode() async throws {
     let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-unknown")
 
-    let result = try await Self.execute(
-      on: fixture.device, endpoint: Self.unknownEndpointName, sessionId: fixture.deviceSession)
+    let result = try await fixture.device.execute(
+      endpoint: Self.unknownEndpointName, sessionId: fixture.deviceSession, query: Self.probeQuery)
 
-    #expect(Self.errorCodes(of: result) == ["UNKNOWN_ENDPOINT"])
+    #expect(result.errorCodes == ["UNKNOWN_ENDPOINT"])
     #expect(result.data == nil)
     #expect(fixture.log.viewers.value.isEmpty)
   }
@@ -186,10 +190,10 @@ import Testing
   func anExternalCallOnTheFolderOfAnotherConnectionGivesNotFound() async throws {
     let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-folder")
 
-    let result = try await Self.execute(
-      on: fixture.external, endpoint: Self.folderProbeName, sessionId: fixture.deviceSession)
+    let result = try await fixture.external.execute(
+      endpoint: Self.folderProbeName, sessionId: fixture.deviceSession, query: Self.probeQuery)
 
-    #expect(Self.errorCodes(of: result) == ["NOT_FOUND"])
+    #expect(result.errorCodes == ["NOT_FOUND"])
     #expect(fixture.log.viewers.value.isEmpty)
   }
 
@@ -199,8 +203,8 @@ import Testing
   func aUserDeviceCallOnTheFolderOfAnotherConnectionReachesTheResolver() async throws {
     let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-device-folder")
 
-    let result = try await Self.execute(
-      on: fixture.device, endpoint: Self.folderProbeName, sessionId: fixture.externalSession)
+    let result = try await fixture.device.execute(
+      endpoint: Self.folderProbeName, sessionId: fixture.externalSession, query: Self.probeQuery)
 
     #expect(result == ProbeEndpoint.answer)
     #expect(
@@ -215,10 +219,10 @@ import Testing
   func aFolderCallWithNoSessionGivesTheSessionRequiredCode() async throws {
     let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-no-session")
 
-    let result = try await Self.execute(
-      on: fixture.device, endpoint: Self.folderProbeName, sessionId: nil)
+    let result = try await fixture.device.execute(
+      endpoint: Self.folderProbeName, sessionId: nil, query: Self.probeQuery)
 
-    #expect(Self.errorCodes(of: result) == ["SESSION_REQUIRED"])
+    #expect(result.errorCodes == ["SESSION_REQUIRED"])
     #expect(fixture.log.viewers.value.isEmpty)
   }
 
@@ -229,23 +233,20 @@ import Testing
   func theServerEndpointsAnswerACallWithNoSession() async throws {
     let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-server")
 
-    let probe = try await Self.execute(
-      on: fixture.external, endpoint: Self.serverProbeName, sessionId: nil)
-    let settings = try await Self.execute(
-      on: fixture.device, endpoint: SettingsGraph.endpointName, sessionId: nil,
-      query: Self.cursorQuery)
-    let snapshots = try await Self.execute(
-      on: fixture.device, endpoint: SnapshotsGraph.endpointName, sessionId: nil,
-      query: Self.cursorQuery)
-    let models = try await Self.execute(
-      on: fixture.device, endpoint: ModelsGraph.endpointName, sessionId: nil,
-      query: Self.cursorQuery)
+    let probe = try await fixture.external.execute(
+      endpoint: Self.serverProbeName, sessionId: nil, query: Self.probeQuery)
+    let settings = try await fixture.device.execute(
+      endpoint: SettingsGraph.endpointName, sessionId: nil, query: Self.cursorQuery)
+    let snapshots = try await fixture.device.execute(
+      endpoint: SnapshotsGraph.endpointName, sessionId: nil, query: Self.cursorQuery)
+    let models = try await fixture.device.execute(
+      endpoint: ModelsGraph.endpointName, sessionId: nil, query: Self.cursorQuery)
 
     #expect(probe == ProbeEndpoint.answer)
     #expect(fixture.log.viewers.value.map { $0?.trust } == [.external])
     for result in [settings, snapshots, models] {
       #expect(result.errors == nil)
-      #expect(Self.cursor(of: result) != nil)
+      #expect(result.cursor != nil)
     }
   }
 
@@ -296,8 +297,9 @@ import Testing
     let subscriptionId = SAH.GraphQL.SubscriptionId(rawValue: "subscription-1")
     let recorder = try #require(fixture.external.graphQLNotifications)
 
-    _ = try await Self.subscribe(
-      on: fixture.external, id: subscriptionId, sessionId: fixture.externalSession)
+    _ = try await fixture.external.subscribe(
+      id: subscriptionId, endpoint: Self.folderProbeName, sessionId: fixture.externalSession,
+      query: Self.probeQuery)
     let notifications = try await recorder.wait(for: "the end of the subscription") { recorded in
       recorded.contains(where: \.endsSubscription)
     }
@@ -323,9 +325,9 @@ import Testing
     let subscriptionId = SAH.GraphQL.SubscriptionId(rawValue: "subscription-unknown")
     let recorder = try #require(fixture.device.graphQLNotifications)
 
-    _ = try await Self.subscribe(
-      on: fixture.device, id: subscriptionId, sessionId: fixture.deviceSession,
-      endpoint: Self.unknownEndpointName)
+    _ = try await fixture.device.subscribe(
+      id: subscriptionId, endpoint: Self.unknownEndpointName, sessionId: fixture.deviceSession,
+      query: Self.probeQuery)
     let notifications = try await recorder.wait(for: "the end of the subscription") { recorded in
       recorded.contains(where: \.endsSubscription)
     }
@@ -337,7 +339,7 @@ import Testing
     let error = try #require(errors.first)
     #expect(error.subscriptionId == subscriptionId)
     #expect(
-      Self.errorCodes(of: SAH.GraphQL.ExecutionResult(errors: error.payload)) == [
+      SAH.GraphQL.ExecutionResult(errors: error.payload).errorCodes == [
         "UNKNOWN_ENDPOINT"
       ])
   }
@@ -351,8 +353,9 @@ import Testing
     let subscriptionId = SAH.GraphQL.SubscriptionId(rawValue: "subscription-held")
     let recorder = try #require(fixture.device.graphQLNotifications)
 
-    _ = try await Self.subscribe(
-      on: fixture.device, id: subscriptionId, sessionId: fixture.deviceSession)
+    _ = try await fixture.device.subscribe(
+      id: subscriptionId, endpoint: Self.folderProbeName, sessionId: fixture.deviceSession,
+      query: Self.probeQuery)
     _ = try await recorder.wait(for: "the first event") { !$0.isEmpty }
     try await fixture.device.connection.sendExtensionNotification(
       SAH.GraphQL.Method.unsubscribe,
@@ -372,10 +375,12 @@ import Testing
     let deviceRecorder = try #require(fixture.device.graphQLNotifications)
     let externalRecorder = try #require(fixture.external.graphQLNotifications)
 
-    _ = try await Self.subscribe(
-      on: fixture.device, id: subscriptionId, sessionId: fixture.deviceSession)
-    _ = try await Self.subscribe(
-      on: fixture.external, id: subscriptionId, sessionId: fixture.externalSession)
+    _ = try await fixture.device.subscribe(
+      id: subscriptionId, endpoint: Self.folderProbeName, sessionId: fixture.deviceSession,
+      query: Self.probeQuery)
+    _ = try await fixture.external.subscribe(
+      id: subscriptionId, endpoint: Self.folderProbeName, sessionId: fixture.externalSession,
+      query: Self.probeQuery)
     _ = try await deviceRecorder.wait(for: "the first device event") { !$0.isEmpty }
     _ = try await externalRecorder.wait(for: "the first external event") { !$0.isEmpty }
     try await fixture.device.connection.sendExtensionNotification(
@@ -401,8 +406,9 @@ import Testing
     let subscriptionId = SAH.GraphQL.SubscriptionId(rawValue: "subscription-closed")
     let recorder = try #require(fixture.external.graphQLNotifications)
 
-    _ = try await Self.subscribe(
-      on: fixture.external, id: subscriptionId, sessionId: fixture.externalSession)
+    _ = try await fixture.external.subscribe(
+      id: subscriptionId, endpoint: Self.folderProbeName, sessionId: fixture.externalSession,
+      query: Self.probeQuery)
     _ = try await recorder.wait(for: "the first event") { !$0.isEmpty }
     await fixture.external.close()
 
@@ -441,12 +447,12 @@ import Testing
     let after = try await Self.settingsCursor(
       on: fixture.external, sessionId: fixture.externalSession, folder: fixture.externalFolder)
 
-    _ = try await Self.subscribe(
-      on: fixture.external, id: subscriptionId, sessionId: fixture.externalSession,
-      endpoint: SettingsGraph.endpointName, query: Self.settingsChangesSubscription,
+    _ = try await fixture.external.subscribe(
+      id: subscriptionId, endpoint: SettingsGraph.endpointName, sessionId: fixture.externalSession,
+      query: Self.settingsChangesSubscription,
       variables: .object(["after": .string(after), "cwd": .string(fixture.externalFolder.path)]))
-    let mutation = try await Self.execute(
-      on: fixture.device, endpoint: SettingsGraph.endpointName, sessionId: fixture.deviceSession,
+    let mutation = try await fixture.device.execute(
+      endpoint: SettingsGraph.endpointName, sessionId: fixture.deviceSession,
       query: Self.sessionSetMutation,
       variables: .object([
         "keyPath": Self.triggerKeyPathValue, "value": .number(Self.sessionTrigger),
@@ -471,18 +477,17 @@ import Testing
   func twoConnectionsInTwoFoldersReadOneSnapshotsCursor() async throws {
     let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-snapshots-cursor")
 
-    let device = try await Self.execute(
-      on: fixture.device, endpoint: SnapshotsGraph.endpointName, sessionId: fixture.deviceSession,
+    let device = try await fixture.device.execute(
+      endpoint: SnapshotsGraph.endpointName, sessionId: fixture.deviceSession,
       query: Self.cursorQuery)
-    let external = try await Self.execute(
-      on: fixture.external, endpoint: SnapshotsGraph.endpointName,
-      sessionId: fixture.externalSession,
+    let external = try await fixture.external.execute(
+      endpoint: SnapshotsGraph.endpointName, sessionId: fixture.externalSession,
       query: Self.cursorQuery)
 
     #expect(device.errors == nil)
     #expect(external.errors == nil)
-    let deviceCursor = try #require(Self.cursor(of: device))
-    #expect(Self.cursor(of: external) == deviceCursor)
+    let deviceCursor = try #require(device.cursor)
+    #expect(external.cursor == deviceCursor)
   }
 
   // MARK: - Helpers
@@ -505,12 +510,11 @@ import Testing
   private static func settingsCursor(
     on harness: AgentClientHarness, sessionId: SessionId, folder: URL
   ) async throws -> String {
-    let result = try await execute(
-      on: harness, endpoint: SettingsGraph.endpointName, sessionId: sessionId,
-      query: settingsCursorQuery,
+    let result = try await harness.execute(
+      endpoint: SettingsGraph.endpointName, sessionId: sessionId, query: settingsCursorQuery,
       variables: .object(["cwd": .string(folder.path)]))
     #expect(result.errors == nil)
-    return try #require(cursor(of: result))
+    return try #require(result.cursor)
   }
 
   /// The first `changes` object of the `_sah/graphql/next` notifications
@@ -530,77 +534,6 @@ import Testing
         return jsonObject(of: jsonObject(of: next.payload.data)?["changes"])
       }
       .first { $0["keyPath"] == triggerKeyPathValue }
-  }
-
-  /// Sends one `_sah/graphql/execute` call on the wire of `harness`.
-  ///
-  /// - Parameters:
-  ///   - harness: The harness whose client sends the call.
-  ///   - endpoint: The name of the endpoint.
-  ///   - sessionId: The session of the call, or `nil`.
-  ///   - query: The GraphQL document.
-  ///   - variables: The values of the variables of the document, or `nil`.
-  /// - Returns: The result of the call.
-  /// - Throws: Whatever the wire throws.
-  private static func execute(
-    on harness: AgentClientHarness, endpoint: String, sessionId: SessionId?,
-    query: String = probeQuery,
-    variables: JSONValue? = nil
-  ) async throws -> SAH.GraphQL.ExecutionResult {
-    try await harness.connection.callExtensionMethod(
-      SAH.GraphQL.Method.execute,
-      SAH.GraphQL.ExecuteRequest(
-        endpoint: endpoint, sessionId: sessionId, query: query, variables: variables),
-      returning: SAH.GraphQL.ExecutionResult.self)
-  }
-
-  /// Sends one `_sah/graphql/subscribe` call on the wire of `harness`.
-  ///
-  /// - Parameters:
-  ///   - harness: The harness whose client sends the call.
-  ///   - id: The id of the new subscription.
-  ///   - sessionId: The session of the call.
-  ///   - endpoint: The name of the endpoint.
-  ///   - query: The subscription document.
-  ///   - variables: The values of the variables of the document, or `nil`.
-  /// - Returns: The response of the call.
-  /// - Throws: Whatever the wire throws.
-  private static func subscribe(
-    on harness: AgentClientHarness, id: SAH.GraphQL.SubscriptionId, sessionId: SessionId,
-    endpoint: String = folderProbeName, query: String = probeQuery, variables: JSONValue? = nil
-  ) async throws -> SAH.GraphQL.SubscribeResponse {
-    try await harness.connection.callExtensionMethod(
-      SAH.GraphQL.Method.subscribe,
-      SAH.GraphQL.SubscribeRequest(
-        subscriptionId: id, endpoint: endpoint, sessionId: sessionId, query: query,
-        variables: variables),
-      returning: SAH.GraphQL.SubscribeResponse.self)
-  }
-
-  /// The `extensions.code` of each error of a result, in order.
-  ///
-  /// - Parameter result: The result.
-  /// - Returns: The codes; an error with no code gives no entry.
-  private static func errorCodes(of result: SAH.GraphQL.ExecutionResult) -> [String] {
-    (result.errors ?? []).compactMap { error in
-      guard case .object(let extensions)? = jsonObject(of: error)?["extensions"],
-        case .string(let code)? = extensions["code"]
-      else {
-        return nil
-      }
-      return code
-    }
-  }
-
-  /// The `cursor` field of the data of a result.
-  ///
-  /// - Parameter result: The result of a `{ cursor }` query.
-  /// - Returns: The cursor, or `nil` when the data has no cursor text.
-  private static func cursor(of result: SAH.GraphQL.ExecutionResult) -> String? {
-    guard case .string(let cursor)? = jsonObject(of: result.data)?["cursor"] else {
-      return nil
-    }
-    return cursor
   }
 }
 

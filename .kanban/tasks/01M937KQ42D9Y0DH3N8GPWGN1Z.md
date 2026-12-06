@@ -17,8 +17,43 @@ comments:
     - evidence: swift test --filter RulesEndpointTests: RED 4 failed (no rules endpoint), GREEN 4 passed. Related suites (GraphQLTunnel, SessionAgentTools, ToolCatalog, ComposedSessionEndpoints, SessionToolFactory, RulesEndpoint, resume, replay-only): 170 tests passed. No warning in the sources of this package. Files: Package.swift, Sources/FoundationModelsACPAgent/Agent/AgentRules.swift, RoutedACPAgent.swift, Tools/ToolCatalog.swift, Agent/GraphQLTunnel.swift, Agent/SessionSetup.swift, Configuration/SettingsFolders.swift, Tests/FoundationModelsACPAgentTests/RulesEndpointTests.swift
     - next: review
   timestamp: 2026-12-05T14:09:53.587422+00:00
-position_column: review
-position_ordinal: '80'
+- actor: claude-code
+  id: 01m95qapa6jwxsmfy154z1fkgr
+  text: |-
+    ### review — findings
+    - evidence: review sha fbb4e37f~1..fbb4e37f — 2 findings (2 confirmed, 2 refuted): Tests/FoundationModelsACPAgentTests/RulesEndpointTests.swift:104, Tests/FoundationModelsACPAgentTests/RulesEndpointTests.swift:160. No finding asks for RulesTool, so no finding belongs to ^vj1rgsz.
+    - next: implement the 2 unchecked items of "Review Findings (2026-12-06 07:02)". The task stays in review.
+  timestamp: 2026-12-06T13:05:11.494094+00:00
+- actor: claude-code
+  id: 01m95qbbg0d65c37drbay55es6
+  text: |-
+    ### finish iteration 1 — findings
+    - implement: (code from fbb4e37f, already on main)
+    - test: green — swift test --skip-build, 3154 tests at 4e1084f1
+    - commit: fbb4e37f
+    - review: findings — Tests/FoundationModelsACPAgentTests/RulesEndpointTests.swift:104, Tests/FoundationModelsACPAgentTests/RulesEndpointTests.swift:160 (reuse/reuse)
+    - next: implement the findings after the ^vj1rgsz branch merges, because ^vj1rgsz also changes RulesEndpointTests.swift.
+  timestamp: 2026-12-06T13:05:33.184693+00:00
+- actor: claude-code
+  id: 01m95rbfde6phbpkhjs6qx2mtp
+  text: |-
+    Research for the review findings (at e89fb982):
+    - The `_sah/graphql/execute` wrapper has 5 copies: RulesFixture.execute, GraphQLTunnelTests.execute(on:...), CodeContextFixture.execute (CodeContextEndpointTests), WatchFixture.execute (AgentCatalogWatchTests), and tunnelWrite (SessionToolFactoryTests).
+    - The `_sah/graphql/subscribe` wrapper has the same cause: copies in RulesFixture.subscribe, GraphQLTunnelTests.subscribe(on:...) and one inline call in AgentCatalogWatchTests.addedIDs.
+    - The result readers have the same cause: errorCodes(of:) in RulesEndpointTests and GraphQLTunnelTests; cursor(of:) in RulesEndpointTests and GraphQLTunnelTests, and one inline read in AgentCatalogWatchTests.
+    - Plan: `AgentClientHarness.execute(endpoint:sessionId:query:variables:)` and `subscribe(id:endpoint:sessionId:query:variables:)` in the test support target; `SAH.GraphQL.ExecutionResult.errorCodes` and `.cursor` next to jsonObject/jsonString (the swift rule "a function belongs to a type" forbids a new top-level func).
+  timestamp: 2026-12-06T13:23:05.774278+00:00
+- actor: claude-code
+  id: 01m95rhc81cz61c8kk7021thvz
+  text: |-
+    ### implement — changed
+    - evidence: swift build --build-tests: "Build complete!", zero warnings from Sources/Tests (one SwiftPM build-system warning about the mlx-swift_Cmlx bundle only). swift test --skip-build --filter RulesEndpointTests|GraphQLTunnelTests|CodeContextEndpointTests|AgentCatalogWatchTests|SessionToolFactoryTests: 46 tests in 5 suites passed. Files: Tests/FoundationModelsACPAgentTestSupport/GraphQLTunnelCalls.swift (new: AgentClientHarness.execute(endpoint:sessionId:query:variables:) and subscribe(id:endpoint:sessionId:query:variables:)), Tests/FoundationModelsACPAgentTests/Support/ProjectionTestSupport.swift (SAH.GraphQL.ExecutionResult.errorCodes and .cursor), RulesEndpointTests.swift, GraphQLTunnelTests.swift, CodeContextEndpointTests.swift, AgentCatalogWatchTests.swift, SessionToolFactoryTests.swift.
+    - The wire wrappers now have one copy. GraphQLTunnelTests calls the harness methods directly; its static execute, subscribe, errorCodes and cursor helpers are gone. The subscribe wrapper and the cursor reader had the same cause, so they moved too. Not one ^wt1ads5 file changed.
+    - Both findings of "Review Findings (2026-12-06 07:02)" are checked.
+    - next: review
+  timestamp: 2026-12-06T13:26:19.137330+00:00
+position_column: doing
+position_ordinal: '8380'
 title: Mount the rules endpoint of FoundationModelsRules in the tunnel (rule file editor)
 ---
 ## What
@@ -39,3 +74,13 @@ User words: "i just need the fucking editors", and rules checking "is a later ph
 - [x] `updateRule(enabled: false)` disables a rule.
 - [x] A mutation on a locked (built-in) rule gives `RULE_READ_ONLY`.
 - [x] `swift build --build-tests` has zero warnings. The related tests pass.
+
+## Review Findings (2026-12-06 07:02)
+
+> Scope: `review sha fbb4e37f~1..fbb4e37f` — reviewed the diffs only — lines this change added or modified. 8 file(s) reviewed, 2 not reviewed.
+
+> 2 file(s) not reviewed — excluded by an ignore rule:
+> - `.kanban/ (from .reviewignore)` — 2 file(s)
+
+- [x] `Tests/FoundationModelsACPAgentTests/RulesEndpointTests.swift:104` `reuse/reuse` — The `errorCodes` helper reimplements an existing helper with the same body and purpose. A second copy will drift when the error shape changes. Move `errorCodes` into a shared test support file (for example next to `jsonObject` and `jsonString`) and call it from both `RulesEndpointTests` and `GraphQLTunnelTests`.
+- [x] `Tests/FoundationModelsACPAgentTests/RulesEndpointTests.swift:160` `reuse/reuse` — `RulesFixture.execute` repeats the `_sah/graphql/execute` wrapper that other test fixtures already write. Each copy must be kept in step with the wire call. Add one shared `execute(endpoint:sessionId:query:variables:)` helper in the test support target and have each fixture call it with its endpoint name.

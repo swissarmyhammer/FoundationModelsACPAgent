@@ -278,15 +278,10 @@ import Testing
   private static func addedIDs(on fixture: WatchFixture, writingIn layer: URL) async throws
     -> [String]
   {
-    let cursorResult = try await fixture.execute(query: cursorQuery)
-    let cursor = try #require(jsonString(of: jsonObject(of: cursorResult.data)?["cursor"]))
-    _ = try await fixture.harness.connection.callExtensionMethod(
-      SAH.GraphQL.Method.subscribe,
-      SAH.GraphQL.SubscribeRequest(
-        subscriptionId: subscriptionId, endpoint: AgentsGraph.endpointName,
-        sessionId: fixture.sessionId, query: changesSubscription,
-        variables: .object(["after": .string(cursor)])),
-      returning: SAH.GraphQL.SubscribeResponse.self)
+    let cursor = try #require(try await fixture.execute(query: cursorQuery).cursor)
+    _ = try await fixture.harness.subscribe(
+      id: subscriptionId, endpoint: AgentsGraph.endpointName, sessionId: fixture.sessionId,
+      query: changesSubscription, variables: .object(["after": .string(cursor)]))
     return try await addedIDs(afterWriting: newAgentID, in: layer, on: fixture)
   }
 
@@ -391,10 +386,7 @@ private struct WatchFixture {
   /// - Returns: The result of the call.
   /// - Throws: Whatever the wire throws.
   func execute(query: String) async throws -> SAH.GraphQL.ExecutionResult {
-    try await harness.connection.callExtensionMethod(
-      SAH.GraphQL.Method.execute,
-      SAH.GraphQL.ExecuteRequest(
-        endpoint: AgentsGraph.endpointName, sessionId: sessionId, query: query, variables: nil),
-      returning: SAH.GraphQL.ExecutionResult.self)
+    try await harness.execute(
+      endpoint: AgentsGraph.endpointName, sessionId: sessionId, query: query)
   }
 }

@@ -289,11 +289,7 @@ struct KanbanFixture {
 
   /// Adds a task through the tunnel call of the device connection.
   func tunnelWrite(_ title: String, in session: SessionId) async throws -> SAH.GraphQL.ExecutionResult {
-    try await device.connection.callExtensionMethod(
-      SAH.GraphQL.Method.execute,
-      SAH.GraphQL.ExecuteRequest(
-        endpoint: "kanban", sessionId: session, query: Self.addTask(title), variables: nil),
-      returning: SAH.GraphQL.ExecutionResult.self)
+    try await device.execute(endpoint: "kanban", sessionId: session, query: Self.addTask(title))
   }
 
   /// The query that reads the history of the board with the actor of each

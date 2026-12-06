@@ -871,6 +871,23 @@ func jsonString(of value: FoundationModelsACP.JSONValue?) -> String? {
   return text
 }
 
+/// The readers of a GraphQL tunnel result that the endpoint suites share.
+extension SAH.GraphQL.ExecutionResult {
+  /// The `extensions.code` of each error of the result, in order. An error
+  /// with no code gives no entry.
+  var errorCodes: [String] {
+    (errors ?? []).compactMap { error in
+      jsonString(of: jsonObject(of: jsonObject(of: error)?["extensions"])?["code"])
+    }
+  }
+
+  /// The `cursor` field of the data of the result, or `nil` when the data
+  /// has no cursor text.
+  var cursor: String? {
+    jsonString(of: jsonObject(of: data)?["cursor"])
+  }
+}
+
 /// The text of every plain-content item in a content patch.
 ///
 /// - Parameter content: The content patch to read.

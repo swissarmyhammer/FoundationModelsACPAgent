@@ -97,7 +97,7 @@ import Testing
   func anAddRuleToolCallComesAsAChangeOfTheEndpoint() async throws {
     let fixture = try await RulesFixture.make(label: "RulesEndpointTests-tool-change")
     let recorder = try #require(fixture.harness.graphQLNotifications)
-    let after = try #require(Self.cursor(of: try await fixture.execute(Self.cursorQuery)))
+    let after = try #require(try await fixture.execute(Self.cursorQuery).cursor)
     _ = try await fixture.subscribe(
       id: Self.changesSubscriptionId, query: Self.changesSubscription,
       variables: .object(["after": .string(after)]))
@@ -146,7 +146,7 @@ import Testing
     let result = try await fixture.execute(
       Self.disableMutation, variables: .object(["id": .string(locked.id.description)]))
 
-    #expect(Self.errorCodes(of: result) == ["RULE_READ_ONLY"])
+    #expect(result.errorCodes == ["RULE_READ_ONLY"])
   }
 
   /// The ids of the `rules` field of a result, in order.
@@ -158,14 +158,6 @@ import Testing
       return []
     }
     return rules.compactMap { jsonString(of: jsonObject(of: $0)?["id"]) }
-  }
-
-  /// The `cursor` field of the data of a result.
-  ///
-  /// - Parameter result: The result of ``cursorQuery``.
-  /// - Returns: The cursor, or `nil` when the data has no cursor text.
-  private static func cursor(of result: SAH.GraphQL.ExecutionResult) -> String? {
-    jsonString(of: jsonObject(of: result.data)?["cursor"])
   }
 
   /// The ids in the `added` field of each `changes` event of the
@@ -182,16 +174,6 @@ import Testing
         return []
       }
       return added.compactMap { jsonString(of: $0) }
-    }
-  }
-
-  /// The `extensions.code` of each error of a result, in order.
-  ///
-  /// - Parameter result: The result of a call.
-  /// - Returns: The codes.
-  private static func errorCodes(of result: SAH.GraphQL.ExecutionResult) -> [String] {
-    (result.errors ?? []).compactMap { error in
-      jsonString(of: jsonObject(of: jsonObject(of: error)?["extensions"])?["code"])
     }
   }
 }
@@ -273,12 +255,9 @@ private struct RulesFixture {
   func subscribe(
     id: SAH.GraphQL.SubscriptionId, query: String, variables: JSONValue
   ) async throws -> SAH.GraphQL.SubscribeResponse {
-    try await harness.connection.callExtensionMethod(
-      SAH.GraphQL.Method.subscribe,
-      SAH.GraphQL.SubscribeRequest(
-        subscriptionId: id, endpoint: RulesGraph.endpointName, sessionId: sessionId,
-        query: query, variables: variables),
-      returning: SAH.GraphQL.SubscribeResponse.self)
+    try await harness.subscribe(
+      id: id, endpoint: RulesGraph.endpointName, sessionId: sessionId, query: query,
+      variables: variables)
   }
 
   /// The tools of the session, in mount order.
@@ -301,11 +280,8 @@ private struct RulesFixture {
   func execute(_ query: String, variables: JSONValue? = nil) async throws
     -> SAH.GraphQL.ExecutionResult
   {
-    try await harness.connection.callExtensionMethod(
-      SAH.GraphQL.Method.execute,
-      SAH.GraphQL.ExecuteRequest(
-        endpoint: RulesGraph.endpointName, sessionId: sessionId, query: query,
-        variables: variables),
-      returning: SAH.GraphQL.ExecutionResult.self)
+    try await harness.execute(
+      endpoint: RulesGraph.endpointName, sessionId: sessionId, query: query,
+      variables: variables)
   }
 }

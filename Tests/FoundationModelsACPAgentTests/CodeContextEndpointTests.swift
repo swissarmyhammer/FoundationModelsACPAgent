@@ -155,11 +155,7 @@ private struct CodeContextFixture {
   /// - Returns: The result of the call.
   /// - Throws: Whatever the wire throws.
   func execute(_ query: String) async throws -> SAH.GraphQL.ExecutionResult {
-    try await harness.connection.callExtensionMethod(
-      SAH.GraphQL.Method.execute,
-      SAH.GraphQL.ExecuteRequest(
-        endpoint: CodeContextGraph.endpointName, sessionId: sessionId, query: query,
-        variables: nil),
-      returning: SAH.GraphQL.ExecutionResult.self)
+    try await harness.execute(
+      endpoint: CodeContextGraph.endpointName, sessionId: sessionId, query: query)
   }
 }
