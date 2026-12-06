@@ -17,8 +17,8 @@ comments:
     - evidence: swift test --filter RulesEndpointTests: RED 4 failed (no rules endpoint), GREEN 4 passed. Related suites (GraphQLTunnel, SessionAgentTools, ToolCatalog, ComposedSessionEndpoints, SessionToolFactory, RulesEndpoint, resume, replay-only): 170 tests passed. No warning in the sources of this package. Files: Package.swift, Sources/FoundationModelsACPAgent/Agent/AgentRules.swift, RoutedACPAgent.swift, Tools/ToolCatalog.swift, Agent/GraphQLTunnel.swift, Agent/SessionSetup.swift, Configuration/SettingsFolders.swift, Tests/FoundationModelsACPAgentTests/RulesEndpointTests.swift
     - next: review
   timestamp: 2026-12-05T14:09:53.587422+00:00
-position_column: doing
-position_ordinal: '8180'
+position_column: review
+position_ordinal: '80'
 title: Mount the rules endpoint of FoundationModelsRules in the tunnel (rule file editor)
 ---
 ## What
