@@ -52,8 +52,24 @@ comments:
     - Both findings of "Review Findings (2026-12-06 07:02)" are checked.
     - next: review
   timestamp: 2026-12-06T13:26:19.137330+00:00
-position_column: doing
-position_ordinal: '8380'
+- actor: claude-code
+  id: 01m95wckrb8dk3d1hwp7a70aeb
+  text: |-
+    ### review — clean
+    - evidence: review sha 4ae2cdfd~1..4ae2cdfd — 0 findings (7 files attempted, 0 failed). The two earlier findings (reuse/reuse at RulesEndpointTests.swift:104 and :160) are checked.
+    - next: none. The task moves to done.
+  timestamp: 2026-12-06T14:33:37.291538+00:00
+- actor: claude-code
+  id: 01m95wd762bwbr97e3pachc59j
+  text: |-
+    ### finish iteration 2 — clean
+    - implement: changed — shared GraphQL tunnel call helper (GraphQLTunnelCalls.swift), errorCodes and cursor on ExecutionResult
+    - test: green — full swift test --skip-build two times, 3162 tests each
+    - commit: 4ae2cdfd (fd9e3ffb before the rebase)
+    - review: clean — 0 new findings, both prior findings checked; task in done
+  timestamp: 2026-12-06T14:33:57.186426+00:00
+position_column: done
+position_ordinal: ffffffe180
 title: Mount the rules endpoint of FoundationModelsRules in the tunnel (rule file editor)
 ---
 ## What
