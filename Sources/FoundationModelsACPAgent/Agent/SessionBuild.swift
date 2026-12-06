@@ -170,7 +170,8 @@ extension RoutedACPAgent {
   /// The one build of a session, for a root session and for a nested
   /// sub-agent session. It makes the state ledger, the projector with its
   /// elicitation relay, the history sink, and the entry of the table. The
-  /// projector reads the events of `session` before anything can mail it.
+  /// projector has its subscription to `session` before anything can mail the session, and it
+  /// reads the events after the session has its link and its entry.
   ///
   /// A root session has no parent (`parent` is `nil`), and its gate is open
   /// (``SessionAnnouncementGate``). A session with a parent is linked in the
@@ -248,11 +249,14 @@ extension RoutedACPAgent {
       recordDelivery: { [weak self] in await self?.recordInHistory($0, of: sessionId) },
       entryRecorded: { [weak self] in await self?.writeHistory(of: sessionId, indexesSearch: false) },
       contextBreakdown: { [weak self] in await self?.contextBreakdown(of: sessionId) })
+    // The subscription comes before the entry, so no event of the session is lost. The projector
+    // reads it only after the link and the entry. An update from before the link has no
+    // connection, and it would go to no client.
+    let outputs: AsyncStream<SessionOutput>
     if let events {
-      await projector.attach(
-        events, from: SessionProjector.Source(id: session.id, session: session))
+      outputs = events
     } else {
-      await projector.attach(session)
+      outputs = await session.streamSessionEvents()
     }
     // No `await` stands between the link and the entry, so the parent
     // cannot leave the table between them.
@@ -289,6 +293,8 @@ extension RoutedACPAgent {
       sessions[parent]?.children.append(sessionId)
     }
     recordActiveSessions()
+    await projector.attach(
+      outputs, from: SessionProjector.Source(id: session.id, session: session))
     // A new entry can unblock an announcement that waited for it.
     build.surface.agents?.announcer.retryBlocked()
   }

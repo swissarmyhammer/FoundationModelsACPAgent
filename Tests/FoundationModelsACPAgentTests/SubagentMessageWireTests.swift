@@ -84,36 +84,58 @@ import Testing
   /// - Throws: Whatever the fixture or a wait throws.
   static func startMessengerChild() async throws -> (fixture: ScriptedPromptFixture, child: SessionId)
   {
+    let opened = try await openMessengerChild()
+    let root = opened.fixture.sessionId
+    let ended = try await opened.fixture.collector.wait(for: "the child ends") { updates in
+      updates.contains { $0.sessionId != root && isLastState($0.update) }
+    }
+    _ = try await opened.prompt.value
+    let child = try #require(ended.first { $0.sessionId != root }?.sessionId)
+    return (opened.fixture, child)
+  }
+
+  /// Opens the root session and sends its prompt. The prompt starts a child that sends one message
+  /// to its caller and finishes. The call does not wait for the child.
+  ///
+  /// - Parameters:
+  ///   - hold: The hold that the child waits on before it sends its message, or `nil` for a child
+  ///     that does not wait.
+  ///   - wire: The transport pair of the connection.
+  /// - Returns: The open fixture, and the prompt of the root session.
+  /// - Throws: Whatever the fixture throws.
+  static func openMessengerChild(
+    holdingOn hold: ScriptedHold? = nil, wire: HarnessWire = .makeInMemory()
+  ) async throws -> (fixture: ScriptedPromptFixture, prompt: Task<PromptResponse, any Error>) {
     let cwd = makeResolvedDirectory(label: "\(label)-repo")
     try AgentsToolTests.writeAgent(named: childAgent, in: cwd)
     let sendCaller = ScriptedPassStep.toolCall(
       name: AgentsToolTests.agentsToolName,
       argumentsJSON: #"{"op":"send caller","message":"\#(message)"}"#)
+    let childHold = hold.map { [ScriptedPassStep.holdUntilReleased($0)] } ?? []
     let script: [ScriptedPassStep] = [
-      .onPrompt(containing: childMarker, play: [sendCaller, .textDelta(finalText), .endPass]),
+      .onPrompt(
+        containing: childMarker, play: childHold + [sendCaller, .textDelta(finalText), .endPass]),
       .onPrompt(
         containing: rootMarker,
         play: [AgentsToolTests.startAgentCall(agent: childAgent, prompt: childMarker), .endPass]),
       .endPass,
     ]
     let fixture = try await ScriptedPromptFixture.make(
-      script: script, label: label, workingDirectory: cwd)
+      script: script, label: label, workingDirectory: cwd, wire: wire)
     let root = fixture.sessionId
     let prompt = Task {
       try await fixture.harness.connection.prompt(
         AgentClientHarness.makePromptRequest(sessionId: root, text: rootMarker))
     }
-    let ended = try await fixture.collector.wait(for: "the child ends") { updates in
-      updates.contains { notification in
-        guard notification.sessionId != root,
-          case .stateUpdate(.idle(let idle)) = notification.update
-        else { return false }
-        return idle.stopReason != nil
-      }
-    }
-    _ = try await prompt.value
-    let child = try #require(ended.first { $0.sessionId != root }?.sessionId)
-    return (fixture, child)
+    return (fixture, prompt)
+  }
+
+  /// Whether an update is the last state of a child: the `idle` with the stop reason of its run.
+  ///
+  /// - Parameter update: The update.
+  /// - Returns: `true` for an `idle` with a stop reason.
+  static func isLastState(_ update: SessionUpdate) -> Bool {
+    idleState(of: update)?.stopReason != nil
   }
 
   @Test("the message of a child to its caller is an outgoing view in the child stream")
@@ -192,10 +214,7 @@ import Testing
     let childUpdates = run.notifications.filter { $0.sessionId == run.child }
 
     let lastView = childUpdates.lastIndex { $0.update.sessionMessagePayload != nil }
-    let ended = childUpdates.lastIndex {
-      if case .stateUpdate(.idle(let idle)) = $0.update { return idle.stopReason != nil }
-      return false
-    }
+    let ended = childUpdates.lastIndex { Self.isLastState($0.update) }
 
     #expect(try #require(lastView) < #require(ended))
   }

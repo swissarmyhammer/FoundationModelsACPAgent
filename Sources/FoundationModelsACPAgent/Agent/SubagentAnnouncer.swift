@@ -388,6 +388,15 @@ final class SubagentAnnouncer: Sendable {
     let droppedOutputs: Int
   }
 
+  /// The end of one run that is in progress.
+  private struct Settlement {
+    /// The session that started the run, or `nil` for a run of the host.
+    let caller: ULID?
+
+    /// The task that settles the run.
+    let task: Task<Void, Never>
+  }
+
   /// The state that the lock guards.
   private struct State {
     /// The state of each live run.
@@ -409,8 +418,8 @@ final class SubagentAnnouncer: Sendable {
     /// Where the announcements go, from the bind.
     var outlet: SubagentOutlet?
 
-    /// The tasks that settle a run that ended, by their ticket.
-    var settlements: [Int: Task<Void, Never>] = [:]
+    /// The settlements of the runs that ended, by their ticket.
+    var settlements: [Int: Settlement] = [:]
 
     /// The ticket of the next settlement.
     var nextSettlement = 0
@@ -715,6 +724,11 @@ final class SubagentAnnouncer: Sendable {
   /// task is tracked, so ``stop()`` waits for it. The end of a run needs the queue, and the
   /// bind starts the queue, so the outlet is always there.
   ///
+  /// The settlement of a run retires its session with the sessions nested in it. So it starts after
+  /// each settlement in progress of a run that it started. Else a nested child could retire before
+  /// it sent its last state. The nested child waits only for the projector of its parent, and the
+  /// outputs of the parent ended, so that wait ends.
+  ///
   /// - Parameter report: The final report of the run.
   private func settle(_ report: SubagentReport) {
     state.withLock { locked in
@@ -723,10 +737,15 @@ final class SubagentAnnouncer: Sendable {
       }
       let ticket = locked.nextSettlement
       locked.nextSettlement += 1
-      locked.settlements[ticket] = Task { [self] in
+      let nested = locked.settlements.values.filter { $0.caller == report.runID }
+      let task = Task { [self] in
+        for settlement in nested {
+          await settlement.task.value
+        }
         await outlet.settle(report)
         state.withLock { _ = $0.settlements.removeValue(forKey: ticket) }
       }
+      locked.settlements[ticket] = Settlement(caller: report.caller, task: task)
     }
   }
 
@@ -792,8 +811,8 @@ final class SubagentAnnouncer: Sendable {
       await task.value
     }
     let settlements = state.withLock { Array($0.settlements.values) }
-    for task in settlements {
-      await task.value
+    for settlement in settlements {
+      await settlement.task.value
     }
     holds.releaseAll()
   }

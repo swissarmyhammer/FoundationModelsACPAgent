@@ -70,8 +70,20 @@ actor SessionProjector {
     let session: (any RoutedSession)?
   }
 
+  /// The reader of one source.
+  private struct Reader {
+    /// The task that moves the outputs of the source into the inbox.
+    let task: Task<Void, Never>
+
+    /// The Router session of the source, or `nil` for a synthetic source of a test.
+    let session: (any RoutedSession)?
+  }
+
   /// One item of the inbox, in the order that the projector handles it.
   enum Input: Sendable {
+    /// The projector starts to read a source. It comes before each output of the source.
+    case sourceAttached(ULID)
+
     /// One output of a source that the projector reads.
     case output(SessionOutput, from: Source)
 
@@ -90,6 +102,10 @@ actor SessionProjector {
 
     /// `session/cancel` sent the `cancelAll()` signal with this id.
     case cancelSent(SignalID)
+
+    /// A sender waits for the `signalDone` of this signal of a source
+    /// (``SessionProjector/handleSentOutputs()``).
+    case signalAwaited(SignalID, from: ULID, handled: CheckedContinuation<Void, Never>)
 
     /// One update of a slash command, which sends no Router event, and
     /// the wait of the sender for its send.
@@ -129,14 +145,13 @@ actor SessionProjector {
   /// The task that reads the inbox.
   private let consumer: Task<Void, Never>
 
-  /// The reader task of each Router session, keyed by the id of the
-  /// session.
-  private var readers: [ULID: Task<Void, Never>] = [:]
+  /// The reader of each Router session, keyed by the id of the session.
+  private var readers: [ULID: Reader] = [:]
 
   /// Whether ``stop()`` ran.
   private var isStopped = false
 
-  /// Makes the projector and starts its inbox reader. Call ``attach(_:)``
+  /// Makes the projector and starts its inbox reader. Call ``attach(_:from:)``
   /// for the root session before anything mails the session.
   ///
   /// - Parameters:
@@ -236,6 +251,8 @@ actor SessionProjector {
       }
       // No settlement comes after the last input, so no host waits for one.
       settlements.close()
+      // No `signalDone` comes after the last input, so no sender waits for one.
+      state.endSignalWaits { _ in true }
       await state.closeDetachedCalls()
       await state.endOpenPrompts(stop: .cancelled)
       // Router ended each open question before the end of the feed.
@@ -245,38 +262,29 @@ actor SessionProjector {
     }
   }
 
-  /// Starts to read the events of `session`. The subscription is taken
-  /// before this call returns, so it holds each event that the session
-  /// sends after the call. A second call for the same session, and a call
-  /// after ``stop()``, do nothing.
-  ///
-  /// - Parameter session: The Router session to read.
-  func attach(_ session: any RoutedSession) async {
-    guard !isStopped, readers[session.id] == nil else {
-      return
-    }
-    attach(await session.streamSessionEvents(), from: Source(id: session.id, session: session))
-  }
-
   /// Reads the events of the session that replaces the session of the same id.
   /// A model slot switch restores the Router session with the id that it had.
   /// The caller closed the old session, so the reader of the old session ends
   /// after its last event. This method waits for that end and then reads the
   /// new session. The end of the old reader goes into the inbox before any
   /// event of the new session, so it never ends a prompt of the new session.
+  /// The old reader stays in the table until the new reader takes its place,
+  /// so ``handleSentOutputs()`` always finds one of them.
   /// After ``stop()``, do nothing.
   ///
   /// - Parameter session: The restored Router session to read.
   func replace(with session: any RoutedSession) async {
-    if let reader = readers.removeValue(forKey: session.id) {
-      await reader.value
+    let outputs = await session.streamSessionEvents()
+    await readers[session.id]?.task.value
+    guard !isStopped else {
+      return
     }
-    await attach(session)
+    readers.removeValue(forKey: session.id)
+    attach(outputs, from: Source(id: session.id, session: session))
   }
 
-  /// Starts to read `outputs` as the outputs of `source`. A synthetic test
-  /// gives its own outputs here; ``attach(_:)`` gives the outputs of a
-  /// Router session.
+  /// Starts to read `outputs` as the outputs of `source`. A second call for
+  /// the same source, and a call after ``stop()``, do nothing.
   ///
   /// - Parameters:
   ///   - outputs: The outputs, in order.
@@ -286,11 +294,39 @@ actor SessionProjector {
       return
     }
     let inbox = self.inbox
-    readers[source.id] = Task {
+    inbox.yield(.sourceAttached(source.id))
+    let task = Task {
       for await output in outputs {
         inbox.yield(.output(output, from: source))
       }
       inbox.yield(.sourceEnded(source.id))
+    }
+    readers[source.id] = Reader(task: task, session: source.session)
+  }
+
+  /// Waits until the projector handled each output that its Router sessions sent before this call.
+  ///
+  /// The outputs of a Router session wait in the stream of its reader, and then in the inbox. The
+  /// projector cannot see how many outputs wait in that stream. So the call puts a mark behind
+  /// them: it sends a signal to the session, and waits until the projector handled the
+  /// `signalDone` of that signal. The signal is the cancel of a mail id that names no mail. Router
+  /// defines that such a signal changes nothing and sends only its `signalDone`.
+  ///
+  /// The wait is for the projector and the signals of the session only. It is not for an answer or
+  /// a run of the session. It also ends when the outputs of the session end and when the projector
+  /// stops, because a closed session sends no `signalDone`. A source with no Router session gets no
+  /// wait.
+  ///
+  /// The signal and its item in the inbox have no suspension between them, and each step reads the
+  /// table of the readers again. So ``replace(with:)`` cannot put a new session of the same id
+  /// between the two, and no wait is for a signal of a session that is gone.
+  func handleSentOutputs() async {
+    for sourceId in Array(readers.keys) {
+      guard let session = readers[sourceId]?.session else {
+        continue
+      }
+      let signal = session.cancel(MailID())
+      await Self.yieldAndWait(to: inbox) { .signalAwaited(signal, from: sourceId, handled: $0) }
     }
   }
 
@@ -350,8 +386,10 @@ actor SessionProjector {
 
   /// Offers one item to the inbox, and suspends until the consumer handled
   /// it.
-  /// Three senders wait for their item: the command sink, the end of a run and the end of a hold.
+  /// Four senders wait for their item: the command sink, the end of a run, the end of a hold, and
+  /// the wait for the sent outputs.
   /// They use this one handshake.
+  /// The call stays on the actor of the sender until the item is in the inbox.
   ///
   /// - Parameters:
   ///   - inbox: The input end of the inbox.
@@ -359,7 +397,7 @@ actor SessionProjector {
   ///     item went nowhere. It runs before the wait ends. Nothing by default.
   ///   - makeInput: Makes the item from the continuation that the consumer
   ///     resumes when it handled the item.
-  private nonisolated static func yieldAndWait(
+  private nonisolated(nonsending) static func yieldAndWait(
     to inbox: AsyncStream<Input>.Continuation,
     ifTerminated: () -> Void = {},
     _ makeInput: (CheckedContinuation<Void, Never>) -> Input
@@ -384,7 +422,7 @@ actor SessionProjector {
   /// - Parameter idle: The `idle` that tells how the run ended.
   func end(with idle: IdleStateUpdate) async {
     for reader in Array(readers.values) {
-      await reader.value
+      await reader.task.value
     }
     await Self.yieldAndWait(to: inbox) { .runEnded(idle, handled: $0) }
   }
@@ -424,9 +462,9 @@ actor SessionProjector {
     isStopped = true
     for (sourceId, reader) in readers {
       if !closed.contains(sourceId) {
-        reader.cancel()
+        reader.task.cancel()
       }
-      await reader.value
+      await reader.task.value
     }
     runCallJoins.messages.detach(sessionId)
     inbox.finish()
@@ -517,8 +555,15 @@ private struct ProjectionState {
 
   /// The ids of the last `signalDone` events.
   /// So a ``SessionProjector/Input/cancelSent(_:)`` that comes after the event of its signal still finds it.
-  /// The reader of the session and the sender of the cancel are two tasks.
+  /// The same is true for a ``SessionProjector/Input/signalAwaited(_:from:handled:)``.
+  /// The reader of the session and the sender of the signal are two tasks.
   var recentSignalsDone: [SignalID] = []
+
+  /// The ids of the sources whose outputs did not end.
+  var liveSources: Set<ULID> = []
+
+  /// The senders that wait for the `signalDone` of a signal, and the source of the signal.
+  var signalWaits: [SignalID: (sourceId: ULID, handled: CheckedContinuation<Void, Never>)] = [:]
 
   /// The number of ids that ``recentSignalsDone`` keeps.
   static let recentSignalsDoneLimit = 64
@@ -528,9 +573,13 @@ private struct ProjectionState {
   /// - Parameter input: The item.
   mutating func handle(_ input: SessionProjector.Input) async {
     switch input {
+    case .sourceAttached(let sourceId):
+      liveSources.insert(sourceId)
     case .output(let output, let source):
       await project(output, from: source)
     case .sourceEnded(let sourceId):
+      liveSources.remove(sourceId)
+      endSignalWaits { $0 == sourceId }
       // A closed Router session sends no terminal for the mail of a
       // prompt that is still open on it. The end of the reader of a
       // replaced session does not stop the projector.
@@ -560,6 +609,12 @@ private struct ProjectionState {
         await endCancelledPrompts()
       } else {
         pendingCancels.insert(signal)
+      }
+    case .signalAwaited(let signal, let sourceId, let handled):
+      if recentSignalsDone.contains(signal) || !liveSources.contains(sourceId) {
+        handled.resume()
+      } else {
+        signalWaits[signal] = (sourceId, handled)
       }
     case .update(let update, let sent):
       await send(update)
@@ -714,13 +769,28 @@ private struct ProjectionState {
     return usage
   }
 
+  /// Ends the waits for a `signalDone` that cannot come any more.
+  ///
+  /// - Parameter isEnded: Whether the source with this id sends no more output.
+  mutating func endSignalWaits(where isEnded: (ULID) -> Bool) {
+    for (signal, wait) in signalWaits where isEnded(wait.sourceId) {
+      signalWaits.removeValue(forKey: signal)
+      wait.handled.resume()
+    }
+  }
+
   /// Ends each prompt that a `session/cancel` reached when the `signalDone`
-  /// of its `cancelAll()` signal comes.
+  /// of its `cancelAll()` signal comes, and the wait for the signal.
   /// It keeps the id of each other signal for a
-  /// ``SessionProjector/Input/cancelSent(_:)`` that comes later.
+  /// ``SessionProjector/Input/cancelSent(_:)`` or a
+  /// ``SessionProjector/Input/signalAwaited(_:from:handled:)`` that comes later.
   ///
   /// - Parameter signal: The id of the signal that ended.
   private mutating func signalDone(_ signal: SignalID) async {
+    if let wait = signalWaits.removeValue(forKey: signal) {
+      wait.handled.resume()
+      return
+    }
     if pendingCancels.remove(signal) != nil {
       await endCancelledPrompts()
       return

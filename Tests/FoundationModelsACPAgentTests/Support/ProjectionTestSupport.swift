@@ -442,7 +442,9 @@ enum RoutedPrompt {
       sessionId: SessionId(rawValue: syntheticSessionIdValue), modelName: syntheticModelName,
       send: send,
       relay: nil, runCallJoins: RunCallJoinTable(), stateLedger: ledger)
-    await projector.attach(session)
+    await projector.attach(
+      await session.streamSessionEvents(),
+      from: SessionProjector.Source(id: session.id, session: session))
     let (ends, end) = AsyncStream.makeStream(of: StopReason.self)
     var execution = PromptExecution(
       sessionId: SessionId(rawValue: syntheticSessionIdValue), promptBlocks: [],

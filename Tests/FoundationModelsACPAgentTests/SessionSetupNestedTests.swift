@@ -82,6 +82,37 @@ import Testing
     return true
   }
 
+  // MARK: The first output
+
+  /// The number of nested sessions of the test of the first output. A read that starts too early
+  /// is a race between two tasks, so the test registers many sessions.
+  private static let firstOutputSessionCount = 100
+
+  /// The run of a nested session can send its first output before the registration. The projector
+  /// reads that output only when the session has its parent link. A session with no link has no
+  /// connection, and its first `running` state then goes to no client.
+  @Test
+  func theProjectorReadsTheFirstOutputAfterTheParentLink() async throws {
+    let fixture = try await ScriptedPromptFixture.make(script: [.endPass], label: Self.label)
+    let agent = fixture.harness.agent
+    let parentSession = try #require(await agent.sessions[fixture.sessionId]?.session)
+    let hadRoute = WatchedValue<[Bool]>([])
+    for count in 1...Self.firstOutputSessionCount {
+      let nested = Self.makeNestedRouterSession(below: parentSession)
+      let child = SessionId(rawValue: nested.id.description)
+      let connections = agent.connections
+      let events = AsyncStream<SessionOutput> {
+        hadRoute.update { $0.append(connections.route(forSession: child) != nil) }
+        return nil
+      }
+      try await agent.registerNestedSession(nested, parent: fixture.sessionId, events: events)
+      _ = try await hadRoute.wait(for: "the first read of child \(count)") { $0.count == count }
+    }
+
+    #expect(hadRoute.value == Array(repeating: true, count: Self.firstOutputSessionCount))
+    await fixture.close()
+  }
+
   // MARK: The entry
 
   /// The entry of a nested session is in the table of the agent, with its

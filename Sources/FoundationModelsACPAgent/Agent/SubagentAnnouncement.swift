@@ -255,7 +255,8 @@ extension RoutedACPAgent {
     return .toolCallUpdate(update)
   }
 
-  /// Ends the child of a run that ended, in the order that the wire rules ask for. The child
+  /// Ends the child of a run that ended, in the order that the wire rules ask for. First the parent
+  /// handles each message that the run posted (``handleSentMessages(of:root:)``). Then the child
   /// session sends its last updates and its final `idle` with the stop reason. The session
   /// retires. Then the hold on the `agents` call ends. The final status of the call goes out on
   /// the session of the parent. So the final status comes after each update of the child.
@@ -266,6 +267,7 @@ extension RoutedACPAgent {
   ///   - holds: The holds on the final status of the `agents` calls.
   func settleSubagent(_ report: SubagentReport, root: SessionId, holds: AgentCallHolds) async {
     let child = SessionId(rawValue: report.runID.description)
+    await handleSentMessages(of: report, root: root)
     if let entry = sessions[child] {
       sendFinalReply(of: report, through: entry)
       await endChild(entry, with: report)
@@ -279,6 +281,28 @@ extension RoutedACPAgent {
       return
     }
     await parent.projector.releaseHold(of: token)
+  }
+
+  /// Waits until the parent handled each message that a run posted to it.
+  ///
+  /// The post of a message returns when the Router session of the parent sent its `runMessage`
+  /// event. The projector of the parent handles the event later, and then gives the outgoing view
+  /// and its link to the child. A child that ends before that loses these two updates. So the end
+  /// of the child waits for the projector of the parent (``SessionProjector/handleSentOutputs()``).
+  ///
+  /// The projector of a parent never waits for the end of a child, so the two cannot wait for each
+  /// other. A run that no call started posts no message to a parent. A child that the client does
+  /// not know sends no update. Both get no wait.
+  ///
+  /// - Parameters:
+  ///   - report: The final report of the run.
+  ///   - root: The ACP id of the root session of the surface.
+  private func handleSentMessages(of report: SubagentReport, root: SessionId) async {
+    let child = SessionId(rawValue: report.runID.description)
+    guard report.completionToken != nil, sessions[child]?.announcement.isOpen == true else {
+      return
+    }
+    await sessions[parentSessionId(of: report, root: root)]?.projector.handleSentOutputs()
   }
 
   /// Sends the outgoing view of the final message of a run to the transcript of the child. It

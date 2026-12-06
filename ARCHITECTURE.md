@@ -31,7 +31,10 @@ lives. All of it is in `Sources/FoundationModelsACPAgent/Agent/`.
   final `tool_call_update` and the announcement name the same call. It also holds the holds on
   the final status of the `agents` calls (`AgentCallHolds`).
 - **The messages.** `SubagentMessageProjector` makes the two `session_message` views of a message
-  between a caller and a child. All sessions of one surface share it. It also reads the
+  between a caller and a child. All sessions of one surface share it. The end of a child waits
+  until the projector of its parent handled each message that the run posted
+  (`SessionProjector.handleSentOutputs()`). So each view of the child comes before its final
+  `idle`. The projector of a parent never waits for the end of a child. It also reads the
   `messageDelivered` events of the session directory (`DirectoryMessageFeed`,
   `DirectoryMessageSource`), and gives the target of a directory message one incoming view with
   `SAH.SessionMessage` in `_meta` when the target takes the mail (ACPA-6).

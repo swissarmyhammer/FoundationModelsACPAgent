@@ -32,7 +32,8 @@ import Synchronization
 /// - The message of a run (``bind(token:child:caller:)``, ``message(fromRun:key:text:receivedBy:)``).
 ///   A run of the call route posts a message to its caller. The caller journals it as a
 ///   `runMessage` event, which is both steps. A message whose run is not bound yet waits for the
-///   bind.
+///   bind. The session of the run ends after the caller handled that event, so the sender gets its
+///   outgoing view and the link before its last state.
 /// - The final message of a run (``finalReply(ofRun:text:)``, ``receivedFinal(ofRun:by:text:)``).
 ///   The send step is the end of the run, with its reply. The receive step is the `runSettled`
 ///   event of the caller. The caller can journal the end after the run retired its session, so

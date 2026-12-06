@@ -57,11 +57,13 @@ extension SubagentAnnouncerTests {
     ///   - holds: The holds that a settlement releases, as the real outlet does.
     ///   - session: What the directory finds for a run.
     ///   - link: What the outlet finds as the link of a run.
+    ///   - willSettle: The work of a settlement before the outlet records it.
     /// - Returns: The outlet.
     private static func makeOutlet(
       sources: Sources, settlements: Settlements = Settlements([]), holds: AgentCallHolds? = nil,
       session: @escaping @Sendable (ULID) -> (any RoutedSession)? = { _ in nil },
-      link: @escaping @Sendable (SubagentReport) async -> SubagentLink = { _ in .none }
+      link: @escaping @Sendable (SubagentReport) async -> SubagentLink = { _ in .none },
+      willSettle: @escaping @Sendable (SubagentReport) async -> Void = { _ in }
     ) -> SubagentOutlet {
       SubagentOutlet(
         root: root,
@@ -74,6 +76,7 @@ extension SubagentAnnouncerTests {
         },
         session: session,
         settle: { report in
+          await willSettle(report)
           if let token = report.completionToken {
             _ = holds?.release(token)
           }
@@ -280,6 +283,54 @@ extension SubagentAnnouncerTests {
       #expect(await Self.drain(source).map(Self.text) == ["a"])
       #expect(settlements.value.map(\.runID) == [report.runID])
       #expect(announcer.holds.heldCount == 0)
+      await session.close()
+    }
+
+    // MARK: The order of the ends
+
+    /// A run ends while the settlement of a run that it started is in progress. The settlement of
+    /// the parent starts after the settlement of the child, because it retires the child too. The
+    /// child then sends its last state first.
+    @Test
+    func theSettlementOfAParentStartsAfterTheSettlementOfItsChild() async throws {
+      let session = try await Self.makeSession()
+      let announcer = SubagentAnnouncer()
+      let sources = Sources([])
+      let settlements = Settlements([])
+      let started = WatchedValue<[ULID]>([])
+      let childReleased = LateAnswerGate()
+      let parent = SubagentAnnouncerTests.makeReport()
+      let child = SubagentAnnouncerTests.makeReport(caller: parent.runID)
+      announcer.bind(
+        Self.makeOutlet(
+          sources: sources, settlements: settlements, session: { _ in session },
+          willSettle: { report in
+            started.update { $0.append(report.runID) }
+            if report.runID == child.runID {
+              await childReleased.wait()
+            }
+          }))
+      Self.observe(announcer, parent, "parent")
+      let parentSource = try await sources.wait(for: "the delivery of the parent") {
+        !$0.isEmpty
+      }[0]
+      Self.observe(announcer, child, "child")
+      announcer.observe(
+        SubagentAnnouncerTests.makeReport(
+          runID: child.runID, caller: parent.runID, state: SubagentAnnouncerTests.endedState),
+        isFinal: true)
+      _ = try await started.wait(for: "the settlement of the child") { !$0.isEmpty }
+      announcer.observe(
+        SubagentAnnouncerTests.makeReport(
+          runID: parent.runID, state: SubagentAnnouncerTests.endedState),
+        isFinal: true)
+      // The outputs of the parent end when its state is dropped, so its settlement is next.
+      _ = await Self.drain(parentSource)
+      await childReleased.open()
+      await announcer.stop()
+
+      #expect(started.value == [child.runID, parent.runID])
+      #expect(settlements.value.map(\.runID) == [child.runID, parent.runID])
       await session.close()
     }
 
