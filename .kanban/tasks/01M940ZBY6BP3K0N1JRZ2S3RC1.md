@@ -73,8 +73,15 @@ comments:
     - evidence: 4 files — Tests/FoundationModelsACPAgentTestSupport/DeviceSessionFixture.swift (new), Tests/FoundationModelsACPAgentTests/CodeContextEndpointTests.swift, Tests/FoundationModelsACPAgentTests/RulesEndpointTests.swift, Tests/FoundationModelsACPAgentTests/AgentCatalogWatchTests.swift. `swift build --build-tests`: Build complete!, zero compiler warnings. `swift test --skip-build --filter "CodeContextEndpointTests|RulesEndpointTests|AgentCatalogWatchTests"`: 15 tests in 3 suites pass.
     - next: the full swift test, then review.
   timestamp: 2026-12-06T12:46:05.508938+00:00
-position_column: doing
-position_ordinal: '8580'
+- actor: claude-code
+  id: 01m95pwzjgh03bykcrtgw9mvge
+  text: |-
+    ### review — clean
+    - evidence: review sha 9435fc4c~1..9435fc4c — 0 findings (attempted 7, failed 0). The prior item reuse/reuse at CodeContextEndpointTests.swift:120 is checked.
+    - next: The task is in done. Send the sha on main to the session testudoapp-d2 (Notify section).
+  timestamp: 2026-12-06T12:57:42.224384+00:00
+position_column: done
+position_ordinal: ffffffde80
 title: Mount the codeContext endpoint of FoundationModelsCodeContext in the tunnel (open tool mode)
 ---
 ## Why
