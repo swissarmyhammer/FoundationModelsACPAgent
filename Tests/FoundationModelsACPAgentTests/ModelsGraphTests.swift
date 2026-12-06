@@ -137,9 +137,17 @@ import Testing
   }
 
   /// Runs a document and parses the reply.
-  static func run(_ graph: ModelsGraph, _ document: String) async throws -> GraphQLReply {
+  ///
+  /// - Parameters:
+  ///   - graph: The endpoint.
+  ///   - document: The GraphQL document.
+  ///   - viewer: The client that makes the call, or `nil` for the agent.
+  /// - Returns: The parsed reply.
+  static func run(
+    _ graph: ModelsGraph, _ document: String, viewer: GraphQLViewer? = nil
+  ) async throws -> GraphQLReply {
     try GraphQLReply(
-      try await graph.execute(query: document, variables: [:], operationName: nil, viewer: nil))
+      try await graph.execute(query: document, variables: [:], operationName: nil, viewer: viewer))
   }
 
   /// The rows of `models`.

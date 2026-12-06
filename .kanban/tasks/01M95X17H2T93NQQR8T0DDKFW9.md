@@ -1,14 +1,33 @@
 ---
-position_column: todo
-position_ordinal: 8c80
+comments:
+- actor: claude-code
+  id: 01m960n4py5tnvzgej1n598rqn
+  text: |-
+    Research:
+    - Extras main (615882f, the same as the checkout) has no shared helper for EXTERNAL_CLIENT_READ_ONLY. This package has no such refusal yet.
+    - The sibling packages use one pattern: the context of the call holds `viewer`, and a mutation throws its own error case `externalClientReadOnly` (code `EXTERNAL_CLIENT_READ_ONLY`) when `context.viewer?.trust == .external` (Rules: `RulesGraphAPI.refuseExternal`; Agents: `writableRegistry(for:)`). This task follows that pattern.
+    - `ModelsGraph.execute` and `ModelsGraph.subscribe` drop the viewer. The child run refusal is in `ModelsEngine` (`isChildRun`); it stays.
+    - Plan: `ModelsGraphContext.viewer`; `ModelsGraphError.externalClientReadOnly`; the resolver of `saveProfile` and `deleteProfile` refuses an external viewer before the engine call; `ModelsGraphTests.run` gets an optional viewer.
+  timestamp: 2026-12-06T15:48:11.102108+00:00
+- actor: claude-code
+  id: 01m960vcrfjhpf5e1m4ct9hdg3
+  text: |-
+    ### implement — changed
+    - evidence: 4 files — Sources/FoundationModelsACPAgent/Models/ModelsGraph.swift (`ModelsGraphContext.viewer`; `execute` and `subscribe` give the viewer; `ModelsGraphResolver.refuseExternal` runs first in `saveProfile` and `deleteProfile`), Sources/FoundationModelsACPAgent/Models/ModelsGraphError.swift (`externalClientReadOnly`, code `EXTERNAL_CLIENT_READ_ONLY`), Tests/FoundationModelsACPAgentTests/ModelsGraphProfileFileTests.swift (4 new tests: external save refused, external delete refused, user device save, user device delete), Tests/FoundationModelsACPAgentTests/ModelsGraphTests.swift (`run` takes an optional viewer). The agent case (viewer nil) is in the tests that were there before: `aSaveWritesTheUserProfile`, `aDeleteRemovesTheUserProfile`. The child run refusal in `ModelsEngine` did not change; its two tests pass.
+    - RED: the two external tests failed (codes empty, file written / removed). GREEN: `swift build --build-tests` "Build complete!", zero warnings from Sources/Tests; `swift test --skip-build --filter ModelsGraph` — 51 tests in 3 suites passed.
+    - Extras has no shared helper for the refusal (Extras main 615882f), so the code follows the pattern of Rules (`refuseExternal`) and Agents.
+    - next: review
+  timestamp: 2026-12-06T15:51:35.951295+00:00
+position_column: doing
+position_ordinal: '8780'
 title: The profile mutations refuse an external client
 ---
 This task does not wait for another package. It closes a gap in the access control.
 
-- [ ] Give the viewer to `ModelsGraphContext`. Today `ModelsGraph.execute` drops it.
-- [ ] Each profile mutation throws `EXTERNAL_CLIENT_READ_ONLY` for a viewer with the trust `external`. Use the shared helper of Extras when it exists.
-- [ ] The refusal of a child agent run stays.
-- [ ] Tests: an external viewer cannot save or delete a profile; a user device and the agent can.
+- [x] Give the viewer to `ModelsGraphContext`. Today `ModelsGraph.execute` drops it.
+- [x] Each profile mutation throws `EXTERNAL_CLIENT_READ_ONLY` for a viewer with the trust `external`. Use the shared helper of Extras when it exists.
+- [x] The refusal of a child agent run stays.
+- [x] Tests: an external viewer cannot save or delete a profile; a user device and the agent can.
 
 ## Context
 

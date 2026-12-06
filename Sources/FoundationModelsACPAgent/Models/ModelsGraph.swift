@@ -22,7 +22,8 @@ import Graphiti
 /// - `Mutation.saveProfile(name:profile:layer:cwd:)` and
 ///   `Mutation.deleteProfile(name:layer:cwd:)` change a profile file of the
 ///   user layer or of a project layer through the profile store. A child
-///   agent run cannot call them (D193).
+///   agent run cannot call them (D193). A client with the trust `external`
+///   cannot call them: each one gives `EXTERNAL_CLIENT_READ_ONLY`.
 /// - `Query.models` gives one row for each slot of the selected profile:
 ///   `STANDARD`, `FLASH`, `EMBEDDING` and `DECISION`. It is read-only.
 /// - Each model of a row, and each profile (its `standard` model), gives
@@ -164,15 +165,16 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
   ///   - variables: The values of the variables of the document.
   ///   - operationName: The operation of the document to run, or `nil`.
   ///   - viewer: The client that makes the call, or `nil` for the agent. Each
-  ///     client sees the same models.
+  ///     client sees the same models. A client with the trust `external`
+  ///     cannot change a profile.
   /// - Returns: The GraphQL response as JSON text.
   /// - Throws: A fault that is not a GraphQL error.
   public func execute(
-    query: String, variables: [String: Map], operationName: String?, viewer _: GraphQLViewer?
+    query: String, variables: [String: Map], operationName: String?, viewer: GraphQLViewer?
   ) async throws -> String {
     try await ModelsGraphAPI(schema: try ModelsGraphAPI.builtSchema.get()).respond(
       to: query, variables: variables, operationName: operationName, rules: Self.rules,
-      formattedWith: .sortedKeys, context: context)
+      formattedWith: .sortedKeys, context: context(of: viewer))
   }
 
   /// Starts one GraphQL subscription.
@@ -185,16 +187,20 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
   /// - Returns: The GraphQL response of each event as JSON text.
   /// - Throws: A fault that is not a GraphQL error.
   public func subscribe(
-    query: String, variables: [String: Map], operationName: String?, viewer _: GraphQLViewer?
+    query: String, variables: [String: Map], operationName: String?, viewer: GraphQLViewer?
   ) async throws -> AsyncThrowingStream<String, Error> {
     try await ModelsGraphAPI(schema: try ModelsGraphAPI.builtSchema.get()).subscribe(
       to: query, variables: variables, operationName: operationName, rules: Self.rules,
-      formattedWith: .sortedKeys, context: context)
+      formattedWith: .sortedKeys, context: context(of: viewer))
   }
 
   /// The context of one call.
-  private var context: ModelsGraphContext {
-    ModelsGraphContext(engine: engine, feed: feed)
+  ///
+  /// - Parameter viewer: The client that makes the call, or `nil` for the
+  ///   agent.
+  /// - Returns: The context.
+  private func context(of viewer: GraphQLViewer?) -> ModelsGraphContext {
+    ModelsGraphContext(engine: engine, feed: feed, viewer: viewer)
   }
 }
 
@@ -210,6 +216,9 @@ struct ModelsGraphContext: GraphQLRunContext {
 
   /// The change feed of the endpoint.
   let feed: ModelsGraphChangeFeed
+
+  /// The client that makes the call, or `nil` for the agent.
+  let viewer: GraphQLViewer?
 }
 
 /// The root resolver of the `models` endpoint.
@@ -255,7 +264,8 @@ struct ModelsGraphResolver: Sendable {
   func saveProfile(context: ModelsGraphContext, arguments: ModelsGraphSaveProfileArguments)
     async throws -> ModelsGraphProfile
   {
-    try await context.engine.saveProfile(
+    try Self.refuseExternal(context)
+    return try await context.engine.saveProfile(
       name: arguments.name, keys: YAMLValue(graphQLMap: arguments.profile), layer: arguments.layer,
       cwd: Self.workingDirectory(arguments.cwd))
   }
@@ -264,9 +274,21 @@ struct ModelsGraphResolver: Sendable {
   func deleteProfile(context: ModelsGraphContext, arguments: ModelsGraphDeleteProfileArguments)
     async throws -> Bool
   {
+    try Self.refuseExternal(context)
     try await context.engine.deleteProfile(
       name: arguments.name, layer: arguments.layer, cwd: Self.workingDirectory(arguments.cwd))
     return true
+  }
+
+  /// Refuses a profile change of an external client.
+  ///
+  /// - Parameter context: The context of the call.
+  /// - Throws: ``ModelsGraphError/externalClientReadOnly`` for a viewer with
+  ///   the trust `external`.
+  private static func refuseExternal(_ context: ModelsGraphContext) throws {
+    guard context.viewer?.trust != .external else {
+      throw ModelsGraphError.externalClientReadOnly
+    }
   }
 
   /// The URL of the working directory of a call.

@@ -9,7 +9,7 @@ import Testing
 /// The profile files on the `models` endpoint: `Query.profiles` names the
 /// layer of each profile, and `saveProfile` and `deleteProfile` change the
 /// files through the profile store. A child agent run cannot change them
-/// (D193).
+/// (D193), and an external client cannot change them.
 @Suite struct ModelsGraphProfileFileTests {
   /// The text of a `saveProfile` mutation of a user profile `custom`.
   private static let saveUserDocument = """
@@ -34,6 +34,14 @@ import Testing
       store: fixture.store, storage: ModelsGraphTests.builtinStorage(),
       profiles: ProfileStore(settingsFolders: fixture.store.settingsFolders),
       isChildRun: { isChildRun })
+  }
+
+  /// A viewer with a given trust.
+  ///
+  /// - Parameter trust: The trust of the client.
+  /// - Returns: The viewer.
+  private static func viewer(_ trust: GraphQLViewer.Trust) -> GraphQLViewer {
+    GraphQLViewer(clientId: "client-\(trust.rawValue)", trust: trust)
   }
 
   /// The profile files of the fixture.
@@ -186,6 +194,28 @@ import Testing
     #expect(!Self.layers(fixture).names(cwd: nil).contains("custom"))
   }
 
+  /// A save of an external client is refused, and writes no file.
+  @Test func anExternalClientCannotSaveAProfile() async throws {
+    let fixture = try SettingsGraphFixture(label: "models-files-external-save")
+
+    let reply = try await ModelsGraphTests.run(
+      Self.graph(fixture), Self.saveUserDocument, viewer: Self.viewer(.external))
+
+    #expect(reply.codes == ["EXTERNAL_CLIENT_READ_ONLY"])
+    #expect(!Self.layers(fixture).names(cwd: nil).contains("custom"))
+  }
+
+  /// A save of a device of the user writes the user file.
+  @Test func aUserDeviceCanSaveAProfile() async throws {
+    let fixture = try SettingsGraphFixture(label: "models-files-device-save")
+
+    let reply = try await ModelsGraphTests.run(
+      Self.graph(fixture), Self.saveUserDocument, viewer: Self.viewer(.userDevice))
+
+    #expect(reply.codes.isEmpty, "\(reply.text)")
+    #expect(Self.layers(fixture).names(cwd: nil).contains("custom"))
+  }
+
   // MARK: - deleteProfile
 
   /// A delete removes the user file.
@@ -216,6 +246,28 @@ import Testing
 
     #expect(reply.codes == [ChildAgentRun.refusalCode])
     #expect(Self.layers(fixture).names(cwd: nil).contains("custom"))
+  }
+
+  /// A delete of an external client is refused, and the file stays.
+  @Test func anExternalClientCannotDeleteAProfile() async throws {
+    let fixture = try await Self.savedProfileFixture(label: "models-files-external-delete")
+
+    let reply = try await ModelsGraphTests.run(
+      Self.graph(fixture), Self.deleteUserDocument, viewer: Self.viewer(.external))
+
+    #expect(reply.codes == ["EXTERNAL_CLIENT_READ_ONLY"])
+    #expect(Self.layers(fixture).names(cwd: nil).contains("custom"))
+  }
+
+  /// A delete of a device of the user removes the user file.
+  @Test func aUserDeviceCanDeleteAProfile() async throws {
+    let fixture = try await Self.savedProfileFixture(label: "models-files-device-delete")
+
+    let reply = try await ModelsGraphTests.run(
+      Self.graph(fixture), Self.deleteUserDocument, viewer: Self.viewer(.userDevice))
+
+    #expect(reply.data?["deleteProfile"] as? Bool == true, "\(reply.text)")
+    #expect(!Self.layers(fixture).names(cwd: nil).contains("custom"))
   }
 
   // MARK: - Changes
