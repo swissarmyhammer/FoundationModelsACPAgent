@@ -30,3 +30,6 @@ General rules: no caller breaks; `search(intent:limit:)` and an item with no met
 
 - This package writes no query parser, no key list and no filter after the search. If a case looks special, do not write code for it: send it to the coordinator (session `swissarmyhammer-92`), who gives it to the registry session as a general rule.
 - Do this after FoundationModelsMetadataRegistry has pushed its tasks Search 1 to Search 3; the coordinator sends the commit id.
+## No scores (decision of the user, 2026-12-06)
+
+'we should NOT return scores from metadata registry - it's just a temptation to put meaning into a value that is only useful for ranking'. The result of the session search loses the score of a session and of a hit. The order of the sessions and the hits is the result. The lexical gate (`TranscriptSearchIndex+Search.swift:205-228`) reads signal scores to drop matches: it goes away, because a retrieval-only result is an order with no claim of relevance.
