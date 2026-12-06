@@ -80,6 +80,15 @@ comments:
     - evidence: review sha 9435fc4c~1..9435fc4c — 0 findings (attempted 7, failed 0). The prior item reuse/reuse at CodeContextEndpointTests.swift:120 is checked.
     - next: The task is in done. Send the sha on main to the session testudoapp-d2 (Notify section).
   timestamp: 2026-12-06T12:57:42.224384+00:00
+- actor: claude-code
+  id: 01m95pxqv04rcxkeqg7z22nx1m
+  text: |-
+    ### finish iteration 3 — clean
+    - implement: changed — DeviceSessionFixture shared by the endpoint fixtures (finding reuse/reuse)
+    - test: green — swift test --skip-build, 3154 tests (after ShellCompositionTests fix ae5c98ee, ^wt1ads5)
+    - commit: 9435fc4c
+    - review: clean — 0 findings; task in done
+  timestamp: 2026-12-06T12:58:07.072635+00:00
 position_column: done
 position_ordinal: ffffffde80
 title: Mount the codeContext endpoint of FoundationModelsCodeContext in the tunnel (open tool mode)

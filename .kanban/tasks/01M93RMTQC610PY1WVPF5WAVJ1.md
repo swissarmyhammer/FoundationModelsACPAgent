@@ -44,8 +44,25 @@ comments:
     - review: not run yet (after the merge, in the main tree)
     - open: checkId subtasks wait on ^5efaf1t (FoundationModelsACP) and the Extras check id
   timestamp: 2026-12-06T12:22:41.778863+00:00
-position_column: doing
-position_ordinal: '8480'
+- actor: claude-code
+  id: 01m95q2shmv5z3xav0p7eq3qrp
+  text: |-
+    ### review — clean
+    - evidence: review sha 526b335b~1..526b335b (diffs only, 4 files): 0 findings, 0 confirmed, 1 refuted, 7 attempted, 0 failed. No prior Review Findings section. The full swift test was green with this commit in the tree (3154 tests).
+    - next: The task is in done. These subtasks stay unchecked and wait on upstream: checkId (FoundationModelsACP ^5efaf1t and the Extras check id), the checkId unit tests, the package pins, and the build/test box for that change. The done rule of the review skill reads only review findings items, not subtasks.
+  timestamp: 2026-12-06T13:00:52.660129+00:00
+- actor: claude-code
+  id: 01m95q3efrmp3mamzj2sc4y953
+  text: |-
+    ### finish iteration 2 — clean
+    - implement: changed (iteration 1, 526b335b)
+    - test: green — swift test --skip-build, 3154 tests, with 526b335b in the tree
+    - commit: 526b335b
+    - review: clean — 0 findings; task in done
+    - open: the 4 checkId subtasks move to a new card ("The rule denial relay fills checkId from the RuleCheckRecord id"), which waits on upstream.
+  timestamp: 2026-12-06T13:01:14.104563+00:00
+position_column: done
+position_ordinal: ffffffdf80
 title: 'ACPA-2: relay the rule denial of Router to the client, with its check id'
 ---
 ## Why
