@@ -49,8 +49,26 @@ comments:
     - evidence: 13 files. New: Tests/FoundationModelsACPAgentTestSupport/SlotQueue.swift. Changed: Tests/FoundationModelsACPAgentTestSupport/{HarnessTestGate,HarnessCleanup,Harness,QueuedScriptedModel}.swift; Tests/FoundationModelsACPAgentTests/{HarnessTestGateTests,Support/ClosesHarnessesTraitTests,ScheduledAgentWorkSiteTests,DiscardedPromptTests,SessionTagResumeTests,SessionSettingsStoreTests}.swift; IntegrationTests/Tests/FoundationModelsACPAgentIntegrationTests/{ToolCallingTests,SkillTrigger/SkillTriggerTests}.swift. RED: ClosesHarnessesTraitTests/aHarnessMadeOutsideTheScopeRecordsAnIssue failed before the change ("Known issue was not recorded"). swift build --build-tests: Build complete!, 0 warnings from Sources/Tests. swift test --skip-build --filter (HarnessTestGateTests, ClosesHarnessesTraitTests, QueuedScriptedModelTests, CancellationTests, PromptExecutionTests, the 8 card suites, the 4 unit suites that got the trait) 3 runs at load 25 to 36: 121 tests in 18 suites passed each time, 1 known issue (the new test). Both findings are checked.
     - next: review, then the full swift test runs under load (subtask 2).
   timestamp: 2026-12-06T14:46:27.710925+00:00
+- actor: claude-code
+  id: 01m95zqxq5rz4vhxb5twj8m0tv
+  text: |-
+    ### review — findings
+    - evidence: review sha 1a4047df~1..1a4047df — 1 finding (confirmed 1, refuted 5): Tests/FoundationModelsACPAgentTestSupport/HarnessTestGate.swift:30 `swift/access-control`. The two items of 2026-12-06 08:28 are checked.
+    - next: implement the 2026-12-06 09:28 item, then run the review again.
+  timestamp: 2026-12-06T15:32:13.669776+00:00
+- actor: claude-code
+  id: 01m95zwjzspjy9ntv4p2wzgd28
+  text: 'Implement step (finding of 2026-12-06 09:28). The finding shows one cause: `public` on new members of the support target that no other module reads. I examined each new member of SlotQueue.swift, HarnessTestGate.swift, HarnessCleanup.swift and the Harness.swift changes against Tests/ and IntegrationTests/Tests (grep, outside Tests/FoundationModelsACPAgentTestSupport). Now internal: HarnessTestGate.width, HarnessRegistry.init(gate:), HarnessRegistry.holdSlotOfCurrentTest(), HarnessRegistry.holdSlot(), HarnessRegistry.releaseSlot(). Only code in the support target calls them (the trait and the factories of AgentClientHarness). Still public, because the test target uses them: SlotQueue and all its members (HarnessTestGateTests calls init(width:), tryAcquire, acquire(whenQueued:), release), HarnessTestGate.shared (the default argument of the public ClosesHarnessesTrait.init(gate:)), ClosesHarnessesTrait.init(gate:) (HarnessTestGateTests). The Harness.swift changes add no new public member. I used the implicit internal, because the project has no explicit `internal` keyword in Sources or Tests. Subtask "Two full swift test runs under load are green" is ticked: two full runs at a6ceafb9 were green (3167 tests each), as the orchestrator reported.'
+  timestamp: 2026-12-06T15:34:46.521450+00:00
+- actor: claude-code
+  id: 01m95zwnjamma57df84ndrs0b6
+  text: |-
+    ### implement — changed
+    - evidence: 2 files — Tests/FoundationModelsACPAgentTestSupport/HarnessTestGate.swift, Tests/FoundationModelsACPAgentTestSupport/HarnessCleanup.swift. swift build --build-tests: Build complete!, 0 warnings from Sources/Tests. swift test --skip-build --filter "HarnessTestGateTests|ClosesHarnessesTraitTests": 11 tests in 2 suites passed, 1 known issue (aHarnessMadeOutsideTheScopeRecordsAnIssue, expected). The 09:28 finding and subtask 2 are checked. 0 open items on the card.
+    - next: commit, then review again.
+  timestamp: 2026-12-06T15:34:49.162301+00:00
 position_column: doing
-position_ordinal: '8580'
+position_ordinal: '8780'
 title: Eight tests fail only in a full swift test run under a high machine load
 ---
 ## Problem
@@ -64,7 +82,7 @@ Two of them end with "the run settled before the condition came". The settle per
 
 ## Change
 - [x] Find the timing cause of each failure and correct it.
-- [ ] Two full `swift test` runs under load are green.
+- [x] Two full `swift test` runs under load are green.
 
 ## Review Findings (2026-12-06 08:28)
 
@@ -74,3 +92,12 @@ Two of them end with "the run settled before the condition came". The settle per
 
 - [x] `Tests/FoundationModelsACPAgentTestSupport/HarnessCleanup.swift:124` `completeness/invariant-propagation` — The gate is taken only inside ClosesHarnessesTrait.provideScope. A test that uses a harness but does not carry .closesHarnesses takes no slot, so it still holds its file descriptors while the gate is full. The limit therefore covers only the opted-in suites, not every test with harnesses, which is the stated purpose of the change. Decide whether the gate must cover every harness-making test. If it must, move the slot to where a harness is first made (for example into HarnessRegistry.current use or the harness factory), or add .closesHarnesses to the listed suites. If the opt-in is intended, state in the claim and the doc comment that only trait suites are limited, and record the remaining suites as a follow-up task.
 - [x] `Tests/FoundationModelsACPAgentTestSupport/HarnessTestGate.swift:155` `reuse/reuse` — withdraw() removes a cancelled waiter from the queue by its token. This is the same removal that ScriptedPassCounter.removeWaiter() does, and the match is close. Use one shared removeWaiter. It belongs with the shared lock type in the first finding.
+
+## Review Findings (2026-12-06 09:28)
+
+> Scope: `review sha 1a4047df~1..1a4047df` — reviewed the diffs only — lines this change added or modified. 15 file(s) reviewed, 2 not reviewed.
+
+> 2 file(s) not reviewed — excluded by an ignore rule:
+> - `.kanban/ (from .reviewignore)` — 2 file(s)
+
+- [x] `Tests/FoundationModelsACPAgentTestSupport/HarnessTestGate.swift:30` `swift/access-control` — `HarnessTestGate.width` is `public`, but nothing outside this file reads it. It is used only to build `shared` in the same enum. Making it public adds API that no caller uses. Remove `public` and keep `width` `internal`. `shared` stays `public`, because the default argument of `ClosesHarnessesTrait.init(gate:)` reads it from the test target.

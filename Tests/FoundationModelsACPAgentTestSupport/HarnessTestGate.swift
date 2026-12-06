@@ -27,7 +27,7 @@ public enum HarnessTestGate {
   /// holds a few tens. Thus this count keeps the descriptors of the tests
   /// with harnesses far below `OPEN_MAX`, with room for the tests with no
   /// harness.
-  public static let width = 64
+  static let width = 64
 
   /// The gate of the test process, which ``ClosesHarnessesTrait`` uses.
   public static let shared = SlotQueue(width: width)

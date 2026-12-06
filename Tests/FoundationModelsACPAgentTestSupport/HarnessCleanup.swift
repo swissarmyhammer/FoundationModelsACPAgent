@@ -62,7 +62,7 @@ public final class HarnessRegistry: Sendable {
   ///
   /// - Parameter gate: The gate that the test takes a slot of when it
   ///   makes its first harness.
-  public init(gate: SlotQueue) {
+  init(gate: SlotQueue) {
     self.gate = gate
   }
 
@@ -72,7 +72,7 @@ public final class HarnessRegistry: Sendable {
   /// A test with no registry has no ``ClosesHarnessesTrait``, so nothing
   /// can release a slot when the test ends. Such a test takes no slot, and
   /// the call records an issue: the suite must carry the trait.
-  public static func holdSlotOfCurrentTest() async {
+  static func holdSlotOfCurrentTest() async {
     guard let current else {
       Issue.record(
         "A test that makes a harness needs the .closesHarnesses trait, so it holds a slot of HarnessTestGate."
@@ -90,7 +90,7 @@ public final class HarnessRegistry: Sendable {
   /// When the task is cancelled before it gets the slot, the test goes on
   /// with no slot: a cancelled test ends soon, and a release then finds no
   /// slot to give back.
-  public func holdSlot() async {
+  func holdSlot() async {
     do {
       try await slotTaker.acquire()
     } catch {
@@ -112,7 +112,7 @@ public final class HarnessRegistry: Sendable {
 
   /// Gives back the slot of the test, when the test holds one. The
   /// ``ClosesHarnessesTrait`` calls it when the test ends.
-  public func releaseSlot() {
+  func releaseSlot() {
     let held = holdsSlot.withLock { holdsSlot in
       defer { holdsSlot = false }
       return holdsSlot
