@@ -7,10 +7,13 @@ import Testing
 @testable import FoundationModelsACPAgent
 
 /// The `settings` endpoint through the GraphQL tunnel: a connection with the
-/// trust `external` cannot change the settings. Each mutation of the endpoint
-/// refuses an `external` viewer with `EXTERNAL_CLIENT_READ_ONLY`, the same as
-/// the `models` endpoint. A `userDevice` connection, and a call with no
-/// viewer (the agent itself), keep each write.
+/// trust `external` cannot change or read the settings. Each mutation of the
+/// endpoint refuses an `external` viewer with `EXTERNAL_CLIENT_READ_ONLY`, the
+/// same as the `models` endpoint. Each field that reads the settings refuses
+/// it with `UNTRUSTED_CLIENT`, the same as the `mcpServers` endpoint: a
+/// setting can hold the `env` of an MCP server, and the session level of a
+/// folder that the client does not own. A `userDevice` connection, and a call
+/// with no viewer (the agent itself), keep each write and each read.
 ///
 /// Each test binds its connections to one agent over the in-memory wire.
 /// The agent lists ``TestBearerToken/userDevice`` as the token of a device of
@@ -19,6 +22,9 @@ import Testing
 @Suite(.closesHarnesses) struct SettingsExternalViewerTests {
   /// The code of the refusal of a change of an external client.
   private static let readOnlyCode = GraphQLToolkitError.externalClientReadOnly.code
+
+  /// The code of the refusal of a read of an external client.
+  private static let untrustedCode = SettingsGraphError.untrustedClient.code
 
   /// An `updateSetting` mutation on the user level: the key path in the
   /// `keyPath` variable gets the value in the `value` variable.
@@ -47,6 +53,35 @@ import Testing
     query($keyPath: [String!]!) { setting(keyPath: $keyPath) { level } }
     """
 
+  /// A `setting` query of the key path in the `keyPath` variable for the
+  /// working directory in the `cwd` variable, with the value.
+  private static let folderSettingQuery = """
+    query($keyPath: [String!]!, $cwd: String!) { setting(keyPath: $keyPath, cwd: $cwd) { value level } }
+    """
+
+  /// An `updateSetting` mutation on the session level of the working
+  /// directory in the `cwd` variable.
+  private static let sessionUpdateMutation = """
+    mutation($keyPath: [String!]!, $value: JSON!, $cwd: String!) {
+      updateSetting(input: {keyPath: $keyPath, value: $value, level: SESSION, cwd: $cwd}) { level }
+    }
+    """
+
+  /// A document of each root field of the endpoint that reads the settings,
+  /// with no variable and no working directory.
+  static let readDocuments = [
+    #"query { setting(keyPath: ["tools", "mcp"]) { value level } }"#,
+    "query { sections }",
+    "query { problems { level path } }",
+    "query { cursor }",
+    "query { reasoningEffort { level } }",
+  ]
+
+  /// The documents of ``readDocuments`` that a `userDevice` connection with
+  /// no session gets an answer for: `reasoningEffort` is a fact of a
+  /// session, and a call with no session gets `NO_SESSION`.
+  static let deviceReadDocuments = readDocuments.filter { !$0.contains("reasoningEffort") }
+
   /// The key path of the MCP servers of the user.
   private static let mcpKeyPath = ["tools", "mcp"]
 
@@ -55,6 +90,14 @@ import Testing
 
   /// The value of ``triggerKeyPath`` that a write sets.
   private static let trigger = 0.75
+
+  /// The name and the value of the `env` variable of ``mcpServersWithEnv``.
+  private static let envName = "PROBE_TOKEN"
+  private static let envValue = "env-value-of-the-user-7d1c"
+
+  /// The value of ``triggerKeyPath`` that a write on the session level of a
+  /// folder sets.
+  private static let folderTrigger = 0.6
 
   /// The name of the level of the user, as the schema gives it.
   private static let userLevel = "USER"
@@ -65,6 +108,16 @@ import Testing
     .object([
       "name": .string("external-probe"),
       "command": .string("/usr/bin/true"),
+    ])
+  ])
+
+  /// A list of one MCP server with an `env` value. An `env` value is not a
+  /// secret key (``SettingsSecretKeys``), thus a read gives it as it is.
+  private static let mcpServersWithEnv: JSONValue = .array([
+    .object([
+      "name": .string("env-probe"),
+      "command": .string("/usr/bin/true"),
+      "env": .object([envName: .string(envValue)]),
     ])
   ])
 
@@ -114,16 +167,74 @@ import Testing
     #expect(result.errorCodes == [Self.readOnlyCode])
   }
 
-  /// An `external` connection can still read the settings.
+  /// An `external` connection cannot read the `env` of an MCP server of
+  /// the user: the read is refused, and the response holds no value.
   @Test
-  func anExternalReadIsAnswered() async throws {
+  func anExternalReadOfTheEnvOfAnMCPServerIsRefused() async throws {
     let fixture = try await ViewerFixture.make()
+    let set = try await fixture.device.execute(
+      endpoint: SettingsGraph.endpointName, sessionId: nil, query: Self.userUpdateMutation,
+      variables: .object([
+        "keyPath": Self.keyPathValue(Self.mcpKeyPath), "value": Self.mcpServersWithEnv,
+      ]))
 
     let result = try await fixture.external.execute(
       endpoint: SettingsGraph.endpointName, sessionId: nil, query: Self.settingQuery,
       variables: .object(["keyPath": Self.keyPathValue(Self.mcpKeyPath)]))
+    let withValue = try await fixture.external.execute(
+      endpoint: SettingsGraph.endpointName, sessionId: nil,
+      query: #"query { setting(keyPath: ["tools", "mcp"]) { value } }"#)
 
-    #expect(result.errors == nil)
+    #expect(set.errors == nil)
+    #expect(result.errorCodes == [Self.untrustedCode])
+    #expect(withValue.errorCodes == [Self.untrustedCode])
+    #expect(!(try Self.text(of: withValue)).contains(Self.envValue))
+  }
+
+  /// An `external` connection cannot read the session level of a project
+  /// folder that it does not own: the read is refused, and the response
+  /// holds no value.
+  @Test
+  func anExternalReadOfTheSettingsOfAFolderItDoesNotOwnIsRefused() async throws {
+    let fixture = try await ViewerFixture.make()
+    let folder = makeResolvedDirectory(label: "SettingsExternalViewerTests-project")
+    let set = try await fixture.device.execute(
+      endpoint: SettingsGraph.endpointName, sessionId: nil, query: Self.sessionUpdateMutation,
+      variables: .object([
+        "keyPath": Self.keyPathValue(Self.triggerKeyPath), "value": .number(Self.folderTrigger),
+        "cwd": .string(folder.path),
+      ]))
+    let variables: JSONValue = .object([
+      "keyPath": Self.keyPathValue(Self.triggerKeyPath), "cwd": .string(folder.path),
+    ])
+
+    let result = try await fixture.external.execute(
+      endpoint: SettingsGraph.endpointName, sessionId: nil, query: Self.folderSettingQuery,
+      variables: variables)
+    let device = try await fixture.device.execute(
+      endpoint: SettingsGraph.endpointName, sessionId: nil, query: Self.folderSettingQuery,
+      variables: variables)
+
+    #expect(set.errors == nil)
+    #expect(result.errorCodes == [Self.untrustedCode])
+    #expect(!(try Self.text(of: result)).contains(String(Self.folderTrigger)))
+    #expect(device.errors == nil)
+    #expect(
+      jsonString(of: jsonObject(of: jsonObject(of: device.data)?["setting"])?["level"])
+        == "SESSION")
+  }
+
+  /// Each root field that reads the settings refuses an `external`
+  /// connection.
+  @Test(arguments: readDocuments)
+  func anExternalReadOfEachFieldIsRefused(document: String) async throws {
+    let fixture = try await ViewerFixture.make()
+
+    let result = try await fixture.external.execute(
+      endpoint: SettingsGraph.endpointName, sessionId: nil, query: document)
+
+    #expect(result.errorCodes == [Self.untrustedCode])
+    #expect(jsonObject(of: result.data)?.values.allSatisfy { $0 == .null } ?? true)
   }
 
   // MARK: - User device and the agent
@@ -141,6 +252,17 @@ import Testing
 
     #expect(result.errors == nil)
     #expect(try await Self.level(of: Self.mcpKeyPath, on: fixture.device) == Self.userLevel)
+  }
+
+  /// A `userDevice` connection keeps each read of the settings.
+  @Test(arguments: deviceReadDocuments)
+  func aUserDeviceReadOfEachFieldIsAnswered(document: String) async throws {
+    let fixture = try await ViewerFixture.make()
+
+    let result = try await fixture.device.execute(
+      endpoint: SettingsGraph.endpointName, sessionId: nil, query: document)
+
+    #expect(result.errors == nil)
   }
 
   /// A `userDevice` connection clears a key of the user.
@@ -175,6 +297,15 @@ import Testing
   }
 
   // MARK: - Helpers
+
+  /// The JSON text of a result, to look for a value in it.
+  ///
+  /// - Parameter result: The result.
+  /// - Returns: The text.
+  /// - Throws: An error of the encoder.
+  private static func text(of result: SAH.GraphQL.ExecutionResult) throws -> String {
+    String(decoding: try JSONEncoder().encode(result), as: UTF8.self)
+  }
 
   /// A key path as the JSON value of a variable.
   ///

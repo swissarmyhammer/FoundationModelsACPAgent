@@ -421,37 +421,41 @@ import Testing
   /// One agent serves two connections at the same time, each with a
   /// session in its own folder, over one `settings` endpoint (D88, D120,
   /// EXTRAS-9 rule 1): the `cursor` query of each connection, for the
-  /// folder of its own session, gives the same cursor.
+  /// folder of its own session, gives the same cursor. The two connections
+  /// are devices of the user, because an `external` connection reads no
+  /// setting.
   @Test
   func twoConnectionsInTwoFoldersReadOneSettingsCursor() async throws {
     let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-settings-cursor")
+    let second = try await fixture.secondDevice(label: "GraphQLTunnelTests-settings-cursor")
 
     let deviceCursor = try await Self.settingsCursor(
       on: fixture.device, sessionId: fixture.deviceSession, folder: fixture.deviceFolder)
-    let externalCursor = try await Self.settingsCursor(
-      on: fixture.external, sessionId: fixture.externalSession, folder: fixture.externalFolder)
+    let secondCursor = try await Self.settingsCursor(
+      on: second.harness, sessionId: second.session, folder: second.folder)
 
-    #expect(fixture.deviceFolder != fixture.externalFolder)
-    #expect(deviceCursor == externalCursor)
+    #expect(fixture.deviceFolder != second.folder)
+    #expect(deviceCursor == secondCursor)
   }
 
   /// A change of the settings from one connection reaches the other
-  /// connection (D88, D120): the `external` connection subscribes to
+  /// connection (D88, D120): a second device of the user subscribes to
   /// `changes(after:)` for the folder of its own session, after its own
-  /// cursor, and the `updateSetting` of the `userDevice` connection on the
-  /// session level of the other folder comes to it in `_sah/graphql/next`.
+  /// cursor, and the `updateSetting` of the first device on the session
+  /// level of the other folder comes to it in `_sah/graphql/next`.
   @Test
   func aSettingsChangeFromOneConnectionReachesTheChangesOfTheOther() async throws {
     let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-settings-changes")
+    let second = try await fixture.secondDevice(label: "GraphQLTunnelTests-settings-changes")
     let subscriptionId = SAH.GraphQL.SubscriptionId(rawValue: "subscription-settings-changes")
-    let recorder = try #require(fixture.external.graphQLNotifications)
+    let recorder = try #require(second.harness.graphQLNotifications)
     let after = try await Self.settingsCursor(
-      on: fixture.external, sessionId: fixture.externalSession, folder: fixture.externalFolder)
+      on: second.harness, sessionId: second.session, folder: second.folder)
 
-    _ = try await fixture.external.subscribe(
-      id: subscriptionId, endpoint: SettingsGraph.endpointName, sessionId: fixture.externalSession,
+    _ = try await second.harness.subscribe(
+      id: subscriptionId, endpoint: SettingsGraph.endpointName, sessionId: second.session,
       query: Self.settingsChangesSubscription,
-      variables: .object(["after": .string(after), "cwd": .string(fixture.externalFolder.path)]))
+      variables: .object(["after": .string(after), "cwd": .string(second.folder.path)]))
     let mutation = try await fixture.device.execute(
       endpoint: SettingsGraph.endpointName, sessionId: fixture.deviceSession,
       query: Self.sessionSetMutation,
@@ -469,6 +473,37 @@ import Testing
     #expect(change["cwd"] == .string(fixture.deviceFolder.path))
     #expect(change["cursor"] != .string(after))
     #expect(!notifications.contains { $0.endsSubscription })
+  }
+
+  /// An `external` connection cannot watch the settings: its subscription
+  /// to `changes(after:)`, for the folder of its own session, ends at once,
+  /// with the code `UNTRUSTED_CLIENT` and no change. The endpoint gives the
+  /// refusal of the source as a GraphQL response with `errors`, thus the
+  /// code comes in a `_sah/graphql/next` before the end, or in the
+  /// `_sah/graphql/error` of the end.
+  @Test
+  func anExternalSettingsChangesSubscriptionEndsWithTheUntrustedClientCode() async throws {
+    let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-settings-external")
+    let subscriptionId = SAH.GraphQL.SubscriptionId(rawValue: "subscription-settings-external")
+    let recorder = try #require(fixture.external.graphQLNotifications)
+
+    _ = try await fixture.external.subscribe(
+      id: subscriptionId, endpoint: SettingsGraph.endpointName, sessionId: fixture.externalSession,
+      query: Self.settingsChangesSubscription,
+      variables: .object(["cwd": .string(fixture.externalFolder.path)]))
+    let notifications = try await recorder.wait(for: "the end of the subscription") { recorded in
+      recorded.contains(where: \.endsSubscription)
+    }
+
+    let codes = notifications.flatMap { notification -> [String] in
+      switch notification {
+      case .next(let next): next.payload.errorCodes
+      case .error(let error): SAH.GraphQL.ExecutionResult(errors: error.payload).errorCodes
+      case .complete: []
+      }
+    }
+    #expect(Self.triggerChange(in: notifications) == nil)
+    #expect(codes == [SettingsGraphError.untrustedClient.code])
   }
 
   /// The `snapshots` endpoint is one endpoint of the agent as well (D88,
@@ -588,6 +623,21 @@ private struct TunnelFixture {
       device: device, external: external, deviceSession: deviceSession,
       externalSession: externalSession,
       deviceFolder: deviceFolder, externalFolder: externalFolder, log: log)
+  }
+
+  /// Binds a second `userDevice` connection to the agent of ``device``,
+  /// and opens one session on it in a folder of its own.
+  ///
+  /// - Parameter label: The prefix of the name of the session folder.
+  /// - Returns: The connection, its session, and the folder of the session.
+  /// - Throws: Whatever the wire throws.
+  func secondDevice(label: String) async throws -> (
+    harness: AgentClientHarness, session: SessionId, folder: URL
+  ) {
+    let harness = await AgentClientHarness.makeRecording(agent: device.agent)
+    let folder = makeResolvedDirectory(label: "\(label)-second-device")
+    let session = try await Self.openSession(on: harness, in: folder)
+    return (harness, session, folder)
   }
 
   /// Initializes the client of `harness` and opens one session over its

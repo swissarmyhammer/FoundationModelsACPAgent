@@ -78,6 +78,13 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
   /// that the session can take, and is empty for a model with no levels.
   case unknownReasoningEffort(level: String, levels: [String])
 
+  /// `UNTRUSTED_CLIENT`: a client with the trust `external` called a field
+  /// of the endpoint that reads the settings. Such a client reads no
+  /// setting: a setting can hold the `env` of an MCP server, and the
+  /// session level of a folder that the client does not own. The same code
+  /// as the `mcpServers` endpoint gives.
+  case untrustedClient
+
   /// The code of the error, for example `UNKNOWN_SECTION`.
   public var code: String {
     switch self {
@@ -94,6 +101,7 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
     case .nullValue: "NULL_VALUE"
     case .noSessionReasoningEffort: "NO_SESSION"
     case .unknownReasoningEffort: "UNKNOWN_EFFORT"
+    case .untrustedClient: "UNTRUSTED_CLIENT"
     case .childRunProfile, .childRunMarketplaces: ChildAgentRun.refusalCode
     }
   }
@@ -141,6 +149,9 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
     case .unknownReasoningEffort(let level, let levels):
       "\"\(level)\" is not a reasoning effort level of the model of this session. Give one of these levels: "
         + "\(levels.joined(separator: ", "))."
+    case .untrustedClient:
+      "An external client cannot read the settings: the settings hold the MCP servers of the user and the "
+        + "settings of each project folder. Use a device of the user."
     }
   }
 

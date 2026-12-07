@@ -51,11 +51,17 @@ import GraphQL
 /// schema of its own. The endpoint is a class, so that this one instance has
 /// an identity.
 ///
-/// Each mutation refuses a client with the trust `external` with
-/// `EXTERNAL_CLIENT_READ_ONLY` (``SettingsGraphContext/requireMutationAccess()``),
-/// the same as the `models` endpoint: such a client can read the settings,
-/// but it cannot change them. A device of the user and a call with no viewer
-/// (the agent, and the ``SettingsTool`` of a session) can change them.
+/// A client with the trust `external` cannot change or read the settings.
+/// Each mutation refuses it with `EXTERNAL_CLIENT_READ_ONLY`
+/// (``SettingsGraphContext/requireMutationAccess()``), the same as the
+/// `models` endpoint. Each root field that reads the settings (`setting`,
+/// `sections`, `problems`, `cursor`, `reasoningEffort` and the `changes`
+/// subscription) refuses it with `UNTRUSTED_CLIENT`
+/// (``SettingsGraphContext/requireReadAccess()``), the same as the
+/// `mcpServers` endpoint: a setting can hold the `env` of an MCP server, and
+/// the session level of a folder that the client does not own. A device of
+/// the user and a call with no viewer (the agent, and the ``SettingsTool`` of
+/// a session) can read and change them.
 ///
 /// A secret key holds only a `keychain:<name>` reference, and no secret value
 /// goes through the endpoint (``SettingsSecretKeys``). ``SettingsTool`` runs
@@ -131,8 +137,10 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
   ///   - variables: The values of the variables of the document.
   ///   - operationName: The operation of the document to run, or `nil`.
   ///   - viewer: The client that makes the call, or `nil` for the agent.
-  ///     Each client sees the same settings. Each mutation refuses a client
-  ///     with the trust `external` (``SettingsGraphContext/requireMutationAccess()``).
+  ///     Each client that can read sees the same settings. A client with the
+  ///     trust `external` reads and changes no setting
+  ///     (``SettingsGraphContext/requireReadAccess()``,
+  ///     ``SettingsGraphContext/requireMutationAccess()``).
   /// - Returns: The GraphQL response as JSON text.
   /// - Throws: A fault that is not a GraphQL error.
   public func execute(

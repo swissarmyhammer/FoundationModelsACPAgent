@@ -344,6 +344,20 @@ struct SettingsGraphContext: GraphQLRunContext {
     try GraphQLViewer.requireMutationAccess(for: viewer)
   }
 
+  /// Refuses a read of a client with the trust `external`. Each root field
+  /// that reads the settings calls this check first, before it reads its
+  /// arguments: a setting can hold the `env` of an MCP server, and the
+  /// session level of a folder that the client does not own. A device of
+  /// the user and a call with no viewer read each setting.
+  ///
+  /// - Throws: ``SettingsGraphError/untrustedClient`` for a viewer with the
+  ///   trust `external`.
+  func requireReadAccess() throws {
+    guard viewer?.trust != .external else {
+      throw SettingsGraphError.untrustedClient
+    }
+  }
+
   /// The reasoning effort access of the call.
   ///
   /// - Returns: The access.
@@ -411,9 +425,13 @@ struct SettingsGraphResolver: Sendable {
 
   /// Resolves `Query.sections`.
   ///
+  /// - Parameter context: The context of the call.
   /// - Returns: The sections of the settings.
-  func sections(context _: SettingsGraphContext, arguments _: NoArguments) -> [String] {
-    SettingsEngine.sections
+  /// - Throws: ``SettingsGraphError/untrustedClient`` for a viewer with the
+  ///   trust `external`.
+  func sections(context: SettingsGraphContext, arguments _: NoArguments) throws -> [String] {
+    try context.requireReadAccess()
+    return SettingsEngine.sections
   }
 
   /// Resolves `Query.setting`.
@@ -423,12 +441,15 @@ struct SettingsGraphResolver: Sendable {
   ///     directory when the call gives no `cwd`.
   ///   - arguments: The key path and the working directory.
   /// - Returns: The setting, or `nil` when no layer has the key.
-  /// - Throws: What ``SettingsGraphContext/workingDirectory(given:)`` and
+  /// - Throws: ``SettingsGraphError/untrustedClient`` for a viewer with the
+  ///   trust `external`, and what
+  ///   ``SettingsGraphContext/workingDirectory(given:)`` and
   ///   ``SettingsEngine/setting(at:cwd:)`` throw.
   func setting(
     context: SettingsGraphContext, arguments: SettingsGraphSettingArguments
   ) async throws -> SettingsGraphSetting? {
-    try await mergedSetting(
+    try context.requireReadAccess()
+    return try await mergedSetting(
       at: arguments.keyPath, cwd: context.workingDirectory(given: arguments.cwd))
   }
 
@@ -439,12 +460,15 @@ struct SettingsGraphResolver: Sendable {
   ///     directory when the call gives no `cwd`.
   ///   - arguments: The working directory.
   /// - Returns: The load error of each level, the user level first.
-  /// - Throws: What ``SettingsGraphContext/workingDirectory(given:)`` and
+  /// - Throws: ``SettingsGraphError/untrustedClient`` for a viewer with the
+  ///   trust `external`, and what
+  ///   ``SettingsGraphContext/workingDirectory(given:)`` and
   ///   ``SettingsEngine/problems(cwd:)`` throw.
   func problems(
     context: SettingsGraphContext, arguments: SettingsGraphProblemsArguments
   ) async throws -> [SettingsGraphProblem] {
-    try await engine.problems(cwd: context.workingDirectory(given: arguments.cwd))
+    try context.requireReadAccess()
+    return try await engine.problems(cwd: context.workingDirectory(given: arguments.cwd))
       .map(SettingsGraphProblem.init)
   }
 
@@ -582,11 +606,14 @@ struct SettingsGraphResolver: Sendable {
   /// - Parameter context: The context of the call, which gives the session
   ///   of a tool call.
   /// - Returns: The level of the session and the levels of its model.
-  /// - Throws: ``SettingsGraphError/noSessionReasoningEffort`` for a call
-  ///   that is not a call of the tool of a live session.
+  /// - Throws: ``SettingsGraphError/untrustedClient`` for a viewer with the
+  ///   trust `external`, and
+  ///   ``SettingsGraphError/noSessionReasoningEffort`` for a call that is not
+  ///   a call of the tool of a live session.
   func reasoningEffort(context: SettingsGraphContext, arguments _: NoArguments) async throws
     -> SettingsGraphReasoningEffort
   {
+    try context.requireReadAccess()
     let access = try context.requiredReasoningEffort()
     return try await access.control.reasoningEffort(of: access.session)
   }
@@ -622,24 +649,32 @@ struct SettingsGraphResolver: Sendable {
   ///     directory when the call gives no `cwd`.
   ///   - arguments: The working directory to watch.
   /// - Returns: The cursor of the newest change.
-  /// - Throws: What ``SettingsGraphContext/workingDirectory(given:)`` and
+  /// - Throws: ``SettingsGraphError/untrustedClient`` for a viewer with the
+  ///   trust `external`, and what
+  ///   ``SettingsGraphContext/workingDirectory(given:)`` and
   ///   ``SettingsEngine/cursor(cwd:)`` throw.
   func cursor(context: SettingsGraphContext, arguments: SettingsGraphCursorArguments) async throws
     -> String
   {
-    try await engine.cursor(cwd: context.workingDirectory(given: arguments.cwd))
+    try context.requireReadAccess()
+    return try await engine.cursor(cwd: context.workingDirectory(given: arguments.cwd))
   }
 
   /// Resolves the source of `Subscription.changes`.
   ///
-  /// - Parameter arguments: The cursor to resume after and the working
-  ///   directory to watch.
+  /// - Parameters:
+  ///   - context: The context of the call.
+  ///   - arguments: The cursor to resume after and the working directory
+  ///     to watch.
   /// - Returns: The stream of each entry of the change log.
-  /// - Throws: What ``SettingsEngine/changes(after:cwd:)`` throws.
+  /// - Throws: ``SettingsGraphError/untrustedClient`` for a viewer with the
+  ///   trust `external`, and what ``SettingsEngine/changes(after:cwd:)``
+  ///   throws.
   func changes(
-    context _: SettingsGraphContext, arguments: SettingsGraphChangesArguments
+    context: SettingsGraphContext, arguments: SettingsGraphChangesArguments
   ) async throws -> AsyncThrowingStream<SettingsEngine.LoggedEntry, Error> {
-    try await engine.changes(after: arguments.after, cwd: arguments.cwd)
+    try context.requireReadAccess()
+    return try await engine.changes(after: arguments.after, cwd: arguments.cwd)
   }
 }
 
