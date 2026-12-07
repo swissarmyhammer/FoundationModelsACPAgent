@@ -201,6 +201,42 @@ import Testing
     #expect(setting["level"] as? String == SettingsGraphFixture.sessionLevel)
   }
 
+  /// The tool of a session shows no literal secret: a read of the whole
+  /// `tools` and `cluster` sections, of a user file with a literal API key,
+  /// a literal MCP header and a literal cluster password, gives each one as
+  /// the redacted form. The tool calls the endpoint with no viewer, thus a
+  /// model in a session of an external client reads the same redacted values.
+  @Test(arguments: ClusterSecretCase.all)
+  func aSessionToolShowsNoLiteralSecret(secret: ClusterSecretCase) async throws {
+    let fixture = try SettingsGraphFixture(label: "tool-secret-\(secret.key)")
+    let literal = "literal-secret-of-the-file-41b7"
+    let tools = """
+      tools:
+        web:
+          apiKeys:
+            tavily: \(literal)
+        mcp:
+          - name: remote
+            url: https://example.com/mcp
+            headers:
+              Authorization: \(literal)
+
+      """
+    try ConfigFileFixture.write(tools + secret.yaml(literal: literal), in: try fixture.userRoot)
+
+    for section in ["tools", "cluster"] {
+      let reply = try GraphQLReply(
+        await Self.sessionTool(over: fixture).call(
+          arguments: GraphQLArguments(
+            query: SettingsGraphFixture.sessionSettingQuery,
+            variables: ["keyPath": .array([.string(section)])])))
+
+      #expect(reply.codes.isEmpty, "\(section): \(reply.text)")
+      #expect(!reply.text.contains(literal), "\(section)")
+      #expect(reply.text.contains(ConfiguredSecret.redactedForm), "\(section)")
+    }
+  }
+
   /// An `updateSetting` on the session level with no `cwd` writes the level of the
   /// session folder of the tool, and no other folder.
   @Test func aSessionToolWritesTheSessionLevelOfItsSessionFolder() async throws {

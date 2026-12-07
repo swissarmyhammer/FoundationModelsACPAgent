@@ -1386,6 +1386,25 @@ code gives the local detail.
   value shows as it is. `/config export` writes the references and no literal
   header value. A value of a client server of `session/new` is always a
   literal.
+- **An external client reads and changes no setting.** A client with the
+  trust `external` gets `UNTRUSTED_CLIENT` for each read of the `settings`
+  endpoint (`setting`, `sections`, `problems`, `cursor`, `reasoningEffort` and
+  the `changes` subscription), the same code as the `mcpServers` endpoint, and
+  `EXTERNAL_CLIENT_READ_ONLY` for each change. A setting can hold the `env` of
+  an MCP server and the settings of a project folder that the client does not
+  own. A device of the user reads and changes each setting. This refusal
+  protects the direct read only. A client that knows a session can prompt it,
+  and the `settings` tool of that session reads the settings for the model
+  with no viewer, as the shell of that session can read a file. The boundary
+  for the model is the gate of the deny rules of the user, not this endpoint.
+  That gate is not wired yet: today no deny rule stops such a read. Through the
+  endpoint and through the tool, a secret key never shows a literal value: a
+  read gives its `keychain:<name>` reference, or `<redacted>` for a literal
+  of a file, and a change refuses a literal with `SECRET_NEEDS_REFERENCE`. The
+  secret keys are `tools.web.apiKeys.<provider>`, the `headers` of each
+  `tools.mcp` server, `cluster.password`, `cluster.adminPassword` and
+  `cluster.sshKeyPassphrase`. An `env` value of an MCP server is not a secret
+  key.
 - **A capability is on until the configuration sets it off.** Set
   `tools.<name>: false` to set one capability off. There is no switch that
   sets all tools off.
