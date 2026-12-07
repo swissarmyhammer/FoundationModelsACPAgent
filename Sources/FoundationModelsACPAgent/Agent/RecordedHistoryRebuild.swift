@@ -6,7 +6,7 @@ import Synchronization
 
 /// The rebuild of the retained history of one session from its Router journal.
 ///
-/// A resume uses it when the history file of the session (``SessionHistoryFile``) is missing or
+/// The read of a recorded history (``RecordedHistory``) uses it when the history file of the session (``SessionHistoryFile``) is missing or
 /// does not decode. The journal (`transcript.jsonl`) holds each entry of the session transcript.
 /// A compaction does not remove an entry from the journal: it adds a `.prompt` entry that holds
 /// the summary, and the journal keeps each entry that the compaction folded.
@@ -45,8 +45,10 @@ import Synchronization
 ///   run, not the output of a call, and gives nothing.
 /// - Each other kind gives nothing.
 ///
-/// The id of an agent message or of a thought is a new id: the journal does not hold the ids
-/// that the client saw live.
+/// The journal does not hold the ids of the agent messages and of the thoughts that the client saw
+/// live. The id of a rebuilt agent message or thought is the id of its journal entry. The id of the
+/// reply of a command is the id of its user message with ``commandReplyIdSuffix``. Thus each rebuild
+/// of one journal gives the same ids, also in another process.
 enum RecordedHistoryRebuild {
   /// The schema name of the segment that holds one record of a mail in a `.prompt` entry or in a
   /// `promptStarted` marker.
@@ -62,6 +64,10 @@ enum RecordedHistoryRebuild {
   /// The end of the id of the text segment that holds the summary in the summary entry of a
   /// compaction: `<entry id>-text`.
   static let summaryTextSegmentIdSuffix = "-text"
+
+  /// The end of the message id of the reply of a command that ran with no model call:
+  /// `<id of the user message>-reply`.
+  static let commandReplyIdSuffix = "-reply"
 
   /// The rebuilt history of one session.
   ///
@@ -106,6 +112,9 @@ enum RecordedHistoryRebuild {
       }
       for update in recorded.updates {
         history.apply(update)
+      }
+      if let messageId = recorded.messageId {
+        translator.nextMessageId = { messageId }
       }
       for sessionEvent in recorded.events {
         await translator.project(sessionEvent)
@@ -195,6 +204,22 @@ enum RecordedHistoryRebuild {
       history: snapshot.withEarlierBuildDeliveryRecords(), mailMessageIds: mailMessageIds)
   }
 
+  /// The id of each user message that a user mail gave, in journal order. It is the order of the
+  /// same messages in the rebuilt history. This read makes no history, so it is much faster than
+  /// a rebuild.
+  ///
+  /// - Parameter events: The recorded events of the session, in journal order.
+  /// - Returns: The ids.
+  static func mailMessageIds(in events: [TranscriptEvent]) -> [MessageId] {
+    var reader = EntryReader()
+    return events.filter { $0.kind == .prompt || $0.kind == .promptStarted }
+      .flatMap { reader.read($0).updates }
+      .compactMap { update in
+        guard case .userMessage(let message) = update else { return nil }
+        return message.messageId
+      }
+  }
+
   /// The runs in the background of a journal: the runs whose events hold a pending envelope, and
   /// the runs that ended.
   struct BackgroundRuns {
@@ -269,6 +294,10 @@ extension RecordedHistoryRebuild {
     /// The updates that go into the history as they are: the user messages.
     var updates: [SessionUpdate] = []
 
+    /// The id of the agent message or of the thought that ``events`` give, or `nil` when they give
+    /// none.
+    var messageId: MessageId?
+
     /// The live events that the translator projects, in order.
     var events: [SessionEvent] = []
   }
@@ -337,6 +366,7 @@ extension RecordedHistoryRebuild {
       case .reasoning:
         let text = Self.text(of: event)
         guard !text.isEmpty else { return RecordedEntry() }
+        recorded.messageId = fields.entry.map { MessageId(rawValue: $0.entryId) }
         recorded.events = [
           .reasoningDelta(text),
           .entryRecorded(id: fields.entry?.entryId ?? "", kind: .reasoning),
@@ -344,6 +374,7 @@ extension RecordedHistoryRebuild {
       case .response:
         let text = Self.text(of: event)
         guard !text.isEmpty else { return RecordedEntry() }
+        recorded.messageId = fields.entry.map { MessageId(rawValue: $0.entryId) }
         recorded.events = [
           .textDelta(text), .entryRecorded(id: fields.entry?.entryId ?? "", kind: .response),
         ]
@@ -372,8 +403,8 @@ extension RecordedHistoryRebuild {
 
     /// The user message and the reply of a command of the agent that ran with no model call,
     /// for example `/compact` (FoundationModelsRouter `commandExchange`). The user message keeps
-    /// the id that the client saw. The reply gets a new message id, as each rebuilt agent
-    /// message does.
+    /// the id that the client saw. The id of the reply derives from it
+    /// (``RecordedHistoryRebuild/commandReplyIdSuffix``).
     ///
     /// - Parameters:
     ///   - exchange: The user message, its id and the reply.
@@ -394,7 +425,8 @@ extension RecordedHistoryRebuild {
           .agentMessageChunk(
             ContentChunk(
               content: .text(TextContent(text: exchange.reply)),
-              messageId: ACPEventTranslator.makeMessageId())))
+              messageId: MessageId(
+                rawValue: exchange.messageID + RecordedHistoryRebuild.commandReplyIdSuffix))))
       }
       return recorded
     }

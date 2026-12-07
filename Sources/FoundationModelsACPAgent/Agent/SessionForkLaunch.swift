@@ -246,8 +246,8 @@ extension RoutedACPAgent {
   ///
   /// The projector of the source records the answer that runs in its own step, so the launcher
   /// first waits until the history of the source is complete (``completeHistory(of:holding:)``).
-  /// The source history is the one in the table, else the one in the file of the source: a fork
-  /// records in the folder of its source.
+  /// The source history is the one in the table, else the recorded one (``RecordedHistory``): a
+  /// fork records in the folder of its source. The fork writes no file of its source.
   ///
   /// - Parameters:
   ///   - fork: The fork, built.
@@ -265,9 +265,9 @@ extension RoutedACPAgent {
     if let recorded = try await completeHistory(of: sourceId, holding: round) {
       sourceHistory = recorded
     } else {
-      sourceHistory = await retainedHistory(
-        kept: nil, directory: fork.recordingDirectory.deletingLastPathComponent(),
-        sessionId: sourceId)
+      sourceHistory = await RecordedHistory.read(
+        in: fork.recordingDirectory.deletingLastPathComponent(), sessionId: sourceId
+      ).history
     }
     let end =
       round.isEmpty

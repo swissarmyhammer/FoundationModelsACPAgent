@@ -80,54 +80,79 @@ struct RecordedSessionFolder: Sendable {
 }
 
 /// What the reconcile read for one recorded session.
-enum RecordedHistoryRead: Sendable {
-  /// The history file read: the content of the session.
+enum ReconciledSession: Sendable {
+  /// The session has a history: the content of the session.
   case content(TranscriptSearchIndex.SessionContent)
 
-  /// The session folder holds no history file.
-  case noFile
+  /// The session has no history.
+  case noHistory
 
-  /// The history file did not read.
+  /// The history of the session did not read.
   case unreadable
 
-  /// Reads the history file of one recorded session. A file that does not read is logged.
+  /// Reads the history of one recorded session. It is the history in the session table when the
+  /// agent holds the session. Else it is the recorded history
+  /// (``RecordedHistory/read(in:sessionId:)``), so the index holds each message at the position and
+  /// with the id that a resume and an export give it. The read writes no file. A history that does
+  /// not read is logged.
   ///
-  /// - Parameter session: The folder of the session.
+  /// - Parameters:
+  ///   - session: The folder of the session.
+  ///   - liveHistory: Gives the retained history of a session of the session table.
   /// - Returns: The content of the session, or why it has none.
-  static func read(_ session: RecordedSessionFolder) -> RecordedHistoryRead {
-    do {
-      guard let history = try SessionHistoryFile.read(from: session.directory) else {
-        return .noFile
-      }
-      return .content(
-        TranscriptSearchIndex.SessionContent(
-          chunks: history.searchChunks,
-          metadata: TranscriptSessionMetadata(summary: session.summary))
-      )
-    } catch {
+  static func read(
+    _ session: RecordedSessionFolder, liveHistory: TranscriptSearchUpdates.LiveHistory
+  ) async -> ReconciledSession {
+    if let live = await liveHistory(session.sessionId) {
+      return content(of: live, session: session)
+    }
+    let recorded = await RecordedHistory.read(
+      in: session.directory, sessionId: session.sessionId)
+    if let failure = recorded.failure {
       ACPAgentTelemetry.logger(.transcriptSearch).warning(
         "The history of a session did not read. The transcript search keeps its items.",
-        metadata: ACPAgentTelemetry.errorMetadata(error, sessionId: session.sessionId))
+        metadata: ACPAgentTelemetry.errorMetadata(failure, sessionId: session.sessionId))
       return .unreadable
     }
+    return recorded.history.entries.isEmpty
+      ? .noHistory : content(of: recorded.history, session: session)
+  }
+
+  /// The content of a session with a history.
+  ///
+  /// - Parameters:
+  ///   - history: The history.
+  ///   - session: The folder of the session, which gives its facts.
+  /// - Returns: The content.
+  private static func content(of history: SessionMergeEngine, session: RecordedSessionFolder)
+    -> ReconciledSession
+  {
+    .content(
+      TranscriptSearchIndex.SessionContent(
+        chunks: history.searchChunks,
+        metadata: TranscriptSessionMetadata(summary: session.summary)))
   }
 }
 
 extension TranscriptSearchApplier {
-  /// Reconciles the index with the history files of one working folder.
+  /// Reconciles the index with the recorded sessions of one working folder.
   ///
-  /// The reconcile reads the record and the `session-history.json` of each session folder of
-  /// the recording root, and gives the chunk items and the session item of each session that
-  /// has a history file, in one change of the catalog. The index starts from its stored catalog,
+  /// The reconcile reads the record and the history (``ReconciledSession``) of each session folder
+  /// of the recording root, and gives the chunk items and the session item of each session that
+  /// has a history, in one change of the catalog. The index starts from its stored catalog,
   /// so it gives the searcher only the items that changed after the last run. It then removes
-  /// the items of each session of the folder that the index holds and that has no history file:
+  /// the items of each session of the folder that the index holds and that has no history:
   /// also a session that the stored catalog holds and whose folder was deleted while the agent
-  /// was off. A history file that does not read is logged,
+  /// was off. A history that does not read is logged,
   /// and the items of its session stay. A root that does not read is logged, and each item of
   /// the folder stays.
   ///
-  /// - Parameter folder: The working folder and its recording root.
-  func reconcile(_ folder: TranscriptSearchFolder) async {
+  /// - Parameters:
+  ///   - folder: The working folder and its recording root.
+  ///   - liveHistory: Gives the retained history of a session of the session table.
+  func reconcile(
+    _ folder: TranscriptSearchFolder, liveHistory: TranscriptSearchUpdates.LiveHistory
+  ) async {
     let recorded: [RecordedSessionFolder]
     do {
       recorded = try RecordedSessionFolder.all(under: folder.recordingRoot)
@@ -137,7 +162,11 @@ extension TranscriptSearchApplier {
         metadata: ACPAgentTelemetry.errorMetadata(error))
       return
     }
-    let reads = recorded.map { (session: $0.sessionId, read: RecordedHistoryRead.read($0)) }
+    var reads: [(session: SessionId, read: ReconciledSession)] = []
+    for session in recorded {
+      reads.append(
+        (session.sessionId, await ReconciledSession.read(session, liveHistory: liveHistory)))
+    }
     let contents = Dictionary(
       reads.compactMap { entry -> (SessionId, TranscriptSearchIndex.SessionContent)? in
         guard case .content(let content) = entry.read else {
@@ -145,7 +174,7 @@ extension TranscriptSearchApplier {
         }
         return (entry.session, content)
       }, uniquingKeysWith: { first, _ in first })
-    // A session whose history file does not read, or whose record does not read, keeps its
+    // A session whose history does not read, or whose record does not read, keeps its
     // items (D207).
     let unreadable = Set(
       reads.compactMap { entry -> SessionId? in
