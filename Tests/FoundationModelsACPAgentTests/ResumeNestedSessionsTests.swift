@@ -109,7 +109,8 @@ import Testing
   /// grandchild work. The history of each session is on disk as the end of a prompt writes it,
   /// with every `agents` call open. A hard kill ends the process at once: it ends no prompt and
   /// marks no call as final. The sessions are suspended, so the journal refuses a terminal event
-  /// and the runs stay orphans. The first agent is never closed, so nothing writes after the kill.
+  /// and the runs stay orphans. The first agent is never closed, and its run clock stands still
+  /// (``recordChain(endsPrompt:leafPlay:forkingRoot:stopping:)``), so nothing writes after the kill.
   ///
   /// The grandchild plays ``LeafPlay/textThenHold``.
   ///
@@ -176,6 +177,12 @@ import Testing
   /// Records the chain of three sessions, and ends the first agent while the child and the
   /// grandchild work.
   ///
+  /// The first agent lives in the process of the test, and a killed agent is never closed. With the
+  /// real clock, its `agents` calls go to the background at the end of the inline wait. The model of
+  /// the child then goes on, and the child writes its old `index.md` over the end mark that the
+  /// second agent wrote. A killed process writes nothing. So the run clock of the first agent stands
+  /// still, and its calls wait inline for as long as the test runs (task ^ghbbv6h).
+  ///
   /// - Parameters:
   ///   - endsPrompt: Whether the prompt of the root ends with the stop. A killed process never
   ///     ends it, so the call does not wait for it.
@@ -204,7 +211,7 @@ import Testing
       .endPass,
     ]
     let fixture = try await ScriptedPromptFixture.make(
-      script: script, label: label, workingDirectory: cwd)
+      script: script, label: label, workingDirectory: cwd, runClock: ManualRunClock())
     let root = forkingRoot ? try await fork(of: fixture) : fixture.sessionId
     let prompt = Task {
       try await fixture.harness.connection.prompt(
