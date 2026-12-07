@@ -189,6 +189,26 @@ import Testing
     #expect(!gate.isOpen)
   }
 
+  /// The end of a gate that never opened drops each of a very large number of kept sends, and
+  /// frees each submit that waits. No send goes out, also after the end.
+  @Test
+  func aDiscardedGateDropsEachOfManyKeptSends() async {
+    let gate = SessionAnnouncementGate(isOpen: false)
+    let sent = Sent()
+    await withTaskGroup(of: Void.self) { group in
+      for number in 0..<Self.manySends {
+        group.addTask { await gate.submit(sent.send(number)) }
+      }
+      await Self.waitForPending(in: gate, count: Self.manySends)
+      gate.discard()
+      // The group returns only when each submit returned.
+    }
+
+    #expect(gate.droppedSendCount == Self.manySends)
+    await gate.submit(sent.send(Self.manySends))
+    #expect(sent.values.isEmpty)
+  }
+
   /// A gate that is open stays open at a discard: the client knows the session.
   @Test
   func aDiscardDoesNotCloseAnOpenGate() async {
