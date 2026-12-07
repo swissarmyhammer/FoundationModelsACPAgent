@@ -20,6 +20,11 @@ import FoundationModelsRouter
 ///   leave a plan only in the journal. The history merges each recorded plan in post order, as the
 ///   live projection did. A plan that the history holds already keeps its place.
 ///
+/// The read decodes the whole journal only when it rebuilds or merges: the file is missing, does
+/// not read, is of an earlier build, or lacks a turn of a user mail. Else it decodes only the
+/// journal lines that can hold a user mail or a plan (``markedEvents(in:sessionId:)``), so a
+/// launch with many sessions does not decode each journal.
+///
 /// The read writes no file, and the same files always give the same history. The journal does not
 /// hold the live ids of the agent messages and of the thoughts, so a rebuilt message has another id
 /// than the client saw live. That id derives from the id of its journal entry. Thus an export or
@@ -48,19 +53,22 @@ struct RecordedHistory: Sendable {
   static func read(in directory: URL, sessionId: SessionId) async -> RecordedHistory {
     // The journal reads first. A process that runs the session writes a turn to the journal and
     // then to the file. A journal that reads last could hold a new turn that the file lacks.
-    let journal = journal(in: directory, sessionId: sessionId)
+    let marked = markedEvents(in: directory, sessionId: sessionId)
     do {
       if let file = try SessionHistoryFile.readFile(from: directory) {
-        return await completed(file, with: try? journal.get(), sessionId: sessionId)
+        return await completed(
+          file, marked: try? marked.get(), directory: directory, sessionId: sessionId)
       }
       return await rebuilt(
-        from: journal, in: directory, sessionId: sessionId, fileError: nil)
+        from: journal(in: directory, sessionId: sessionId), in: directory, sessionId: sessionId,
+        fileError: nil)
     } catch {
       ACPAgentTelemetry.logger(.session).error(
         "The history file of a session did not read. The history comes from its Router journal.",
         metadata: ACPAgentTelemetry.errorMetadata(error, sessionId: sessionId))
       return await rebuilt(
-        from: journal, in: directory, sessionId: sessionId, fileError: error)
+        from: journal(in: directory, sessionId: sessionId), in: directory, sessionId: sessionId,
+        fileError: error)
     }
   }
 }
@@ -77,7 +85,7 @@ extension RecordedHistory {
   static func keeping(_ kept: SessionMergeEngine, in directory: URL, sessionId: SessionId)
     -> RecordedHistory
   {
-    let events = (try? journal(in: directory, sessionId: sessionId).get()) ?? []
+    let events = (try? markedEvents(in: directory, sessionId: sessionId).get()) ?? []
     let history = kept.withPlans(of: events)
     return RecordedHistory(
       history: history, differsFromFile: history != kept, hasUnreadableFile: false, failure: nil)
@@ -108,25 +116,95 @@ extension RecordedHistory {
     return journal
   }
 
-  /// The history of a file that reads, completed with the journal. When the journal did not read,
-  /// it is the history of the file, and it goes to no file: a later read can complete it.
+  /// The texts that a journal line holds when its event can deliver a user mail or hold a plan: the
+  /// schema name of a mail record segment, and the name of the plan member of a run event. A line
+  /// with neither text holds no mail record and no plan, because the JSON of a member name and of a
+  /// schema name is the text itself.
+  private static let markers = [
+    Data(RecordedHistoryRebuild.mailRecordSchemaName.utf8), Data("plan".utf8),
+  ]
+
+  /// The name of the journal file of a session folder, as Router writes it.
+  private static let journalFileName = "transcript.jsonl"
+
+  /// The events of the session in its journal that can deliver a user mail or hold a plan, in
+  /// journal order: the events of the lines with a ``markers`` text. Only those lines decode. A
+  /// line that does not decode, and a torn last line, are passed over, as Router reads them. A
+  /// folder with no journal gives no event. A journal that does not read is logged.
+  ///
+  /// - Parameters:
+  ///   - directory: The transcript directory of the session.
+  ///   - sessionId: The session. An id that is no recorded id has no event.
+  /// - Returns: The events, or the error of the read.
+  static func markedEvents(in directory: URL, sessionId: SessionId)
+    -> Result<[TranscriptEvent], any Error>
+  {
+    guard let id = ULID(ulidString: sessionId.rawValue) else {
+      return .success([])
+    }
+    let file = directory.appendingPathComponent(journalFileName, isDirectory: false)
+    guard FileManager.default.fileExists(atPath: file.path) else {
+      return .success([])
+    }
+    let decoder = JSONDecoder()
+    decoder.dateDecodingStrategy = .custom { decoder in
+      let time = try DateTime(from: decoder)
+      return Date(timeIntervalSince1970: Double(time.millisecondsSince1970) / millisecondsPerSecond)
+    }
+    let read = Result {
+      try Data(contentsOf: file).split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false)
+        .dropLast()
+        .filter { line in markers.contains { line.range(of: $0) != nil } }
+        .compactMap { try? decoder.decode(TranscriptEvent.self, from: $0) }
+        .filter { $0.sessionId == id }
+    }
+    if case .failure(let error) = read {
+      ACPAgentTelemetry.logger(.session).error(
+        "The Router journal of a session did not read. The history gets nothing from it.",
+        metadata: ACPAgentTelemetry.errorMetadata(error, sessionId: sessionId))
+    }
+    return read
+  }
+
+  /// The milliseconds in one second, for the dates of a journal line.
+  private static let millisecondsPerSecond = 1_000.0
+
+  /// The history of a file that reads, completed with the journal. The whole journal decodes only
+  /// when the merge can change the file (``RecordedHistoryMerge/needsJournal(_:mailMessageIds:)``).
+  /// When the journal did not read, it is the history of the file, and it goes to no file: a later
+  /// read can complete it.
   ///
   /// - Parameters:
   ///   - file: The history in the file, with the facts of its build.
-  ///   - events: The events of the journal, or `nil` when the journal did not read.
+  ///   - marked: The events of the journal that can deliver a user mail or hold a plan, or `nil`
+  ///     when the journal did not read.
+  ///   - directory: The transcript directory of the session.
   ///   - sessionId: The session.
   /// - Returns: The history.
   private static func completed(
-    _ file: SessionHistoryFile.Read, with events: [TranscriptEvent]?, sessionId: SessionId
+    _ file: SessionHistoryFile.Read, marked: [TranscriptEvent]?, directory: URL,
+    sessionId: SessionId
   ) async -> RecordedHistory {
-    guard let events else {
+    guard let marked else {
       return RecordedHistory(
         history: file.history, differsFromFile: false, hasUnreadableFile: false, failure: nil)
     }
-    let history = await RecordedHistoryMerge.completed(file, with: events, sessionId: sessionId)
-      .withPlans(of: events)
+    var history = file.history
+    // A file of an earlier build that the merge did not put in order must keep its old facts, so
+    // a later read puts it in order.
+    var isInModelOrder = file.recordsModelOrder
+    let mailMessageIds = RecordedHistoryRebuild.mailMessageIds(in: marked)
+    if RecordedHistoryMerge.needsJournal(file, mailMessageIds: mailMessageIds),
+      let events = try? journal(in: directory, sessionId: sessionId).get()
+    {
+      history = RecordedHistoryMerge.merged(
+        file, with: await RecordedHistoryRebuild.rebuilt(from: events, sessionId: sessionId))
+      isInModelOrder = true
+    }
+    history = history.withPlans(of: marked)
     return RecordedHistory(
-      history: history, differsFromFile: history != file.history || !file.recordsModelOrder,
+      history: history,
+      differsFromFile: isInModelOrder && (history != file.history || !file.recordsModelOrder),
       hasUnreadableFile: false, failure: nil)
   }
 
