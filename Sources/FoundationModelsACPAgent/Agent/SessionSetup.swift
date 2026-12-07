@@ -160,6 +160,10 @@ struct ActiveSession: Sendable {
   /// opens the gate (``SessionAnnouncementGate``).
   let announcement: SessionAnnouncementGate
 
+  /// The send of the name of this session. The echo of each prompt waits until the name went out
+  /// (``SessionNameAnnouncement``).
+  let nameAnnouncement = SessionNameAnnouncement()
+
   /// The methods that the client can use on this session. A root session
   /// permits all of them. A nested session permits what it advertises
   /// (``SessionCapabilitySet``).
@@ -259,6 +263,10 @@ struct ActiveSession: Sendable {
   /// Call it after each check that can refuse the prompt.
   /// Call it before the prompt defers its work, so the echo goes out first.
   ///
+  /// The connection runs the deferred work of one request in order. The first step waits until the
+  /// name of the session went out (``nameAnnouncement``), so the echo of the first prompt never
+  /// comes before the name of a new session (task ^6ragbvy).
+  ///
   /// - Parameters:
   ///   - request: The prompt request.
   ///   - messageId: The id of the user message: the description of the
@@ -268,6 +276,10 @@ struct ActiveSession: Sendable {
   func insertUserMessage(
     _ request: PromptRequest, messageId: MessageId? = nil, through connection: AgentSideConnection
   ) -> MessageId {
+    let name = nameAnnouncement
+    connection.afterRespondingInCurrentInstrumentationContext {
+      await name.waitUntilSent()
+    }
     let history = retainedHistory
     return connection.insertUserMessage(request, messageId: messageId) { update in
       history.apply(update)
@@ -879,6 +891,10 @@ extension RoutedACPAgent {
   /// no outbound path sends nothing. The deferred work keeps the connection
   /// weakly, as the agent keeps the connection (task `^173qn8n`).
   ///
+  /// The echo of a prompt waits until the name went out, or until its deferred work will never run
+  /// (``ActiveSession/nameAnnouncement``). The deferred work of this request and of a prompt run
+  /// in tasks of their own, so with no wait the echo of the first prompt can come first.
+  ///
   /// - Parameters:
   ///   - session: The new root Router session.
   ///   - sessionId: The session the update belongs to.
@@ -889,9 +905,14 @@ extension RoutedACPAgent {
       return
     }
     let update = SessionUpdate.sessionInfoUpdate(SessionInfoUpdate(title: .value(name)))
-    connection.afterRespondingInCurrentInstrumentationContext { [weak connection] in
-      await connection?.post(update, in: sessionId)
-    }
+    let announcement = sessions[sessionId]?.nameAnnouncement
+    announcement?.begin()
+    connection.afterRespondingInCurrentInstrumentationContext(
+      { [weak connection] in
+        await connection?.post(update, in: sessionId)
+        announcement?.finish()
+      },
+      onDiscard: { announcement?.finish() })
   }
 
   /// Mounts one made or restored root Router session into the agent: it records the placement of

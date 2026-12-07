@@ -26,7 +26,9 @@ lives. All of it is in `Sources/FoundationModelsACPAgent/Agent/`.
   `subagent_update` before any message that uses the id of the child. `SubagentAnnouncement`
   builds the update. `SessionAnnouncementGate` holds the events of a session until its
   announcement went out. The projector of the child session (`SessionProjector`) is the same type
-  as the projector of a root.
+  as the projector of a root. A new root session sends its name after the response of
+  `session/new` or `session/fork`. The echo of each prompt waits for that name
+  (`SessionNameAnnouncement`).
 - **The link to the call.** `RunCallJoinTable` joins an `agents` call to the id of its run, so the
   final `tool_call_update` and the announcement name the same call. It also holds the holds on
   the final status of the `agents` calls (`AgentCallHolds`).
