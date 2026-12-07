@@ -167,6 +167,8 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
       SettingsGraphError.templateNotKept(keyPath: keyPath)
     case let error as ConfigurationError:
       SettingsGraphError.invalidValue(detail: error.description)
+    case let error as ConfigurationYAML.EmitError:
+      SettingsGraphError.invalidValue(detail: error.description)
     case let error as YAMLValueDecodingError:
       SettingsGraphError.invalidValue(detail: error.description)
     case let error as ProfileStoreError:

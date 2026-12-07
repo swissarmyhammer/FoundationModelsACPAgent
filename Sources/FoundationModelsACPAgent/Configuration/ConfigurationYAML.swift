@@ -25,13 +25,36 @@ import FoundationModelsExtras
 /// the per-tool codecs (a disabled tool as `false`, the `mcp:` server list, a
 /// transcript location word) each serialize exactly as the loader decodes
 /// them. Every string scalar is emitted double-quoted, so a value that
-/// carries YAML punctuation stays one scalar.
+/// carries YAML punctuation stays one scalar. A mapping key is plain only when
+/// it is a simple word, and double-quoted in each other case, so each key
+/// stays one key: a key with a colon, a `#` or a line break cannot add lines
+/// to the text.
 public enum ConfigurationYAML {
   /// A shape the emitter cannot serialize.
-  public enum EmitError: Error, Equatable {
+  public enum EmitError: Error, Equatable, CustomStringConvertible {
     /// The encoded configuration was not a mapping of sections.
     case notAMapping
+
+    /// A key or a string starts with the byte order mark U+FEFF. The YAML
+    /// reader (Yams, `Parser.swift`: `String(bytes:encoding: .utf8)`) drops a
+    /// leading U+FEFF of each scalar, thus a parse of the text would give a
+    /// different key or string, and no escape keeps it. The value is the
+    /// text with the mark written as `\u{FEFF}`.
+    case unkeptText(String)
+
+    /// The text of the error.
+    public var description: String {
+      switch self {
+      case .notAMapping:
+        "the configuration is not a mapping of sections"
+      case .unkeptText(let text):
+        "the key or the string \"\(text)\" starts with U+FEFF, which a load of the file drops; remove it"
+      }
+    }
   }
+
+  /// The byte order mark, which the YAML reader drops at the start of a scalar.
+  private static let byteOrderMark: Unicode.Scalar = "\u{FEFF}"
 
   /// What each key line carries after its value.
   public enum KeyAnnotation: Equatable, Sendable {
@@ -99,6 +122,29 @@ public enum ConfigurationYAML {
 
   /// The text between a key line and its layer annotation.
   private static let annotationPrefix = "  # "
+
+  /// The first character of a key that the text holds with no quotes.
+  private static let plainKeyStart = CharacterSet(
+    charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_")
+
+  /// Each character of a key that the text holds with no quotes.
+  private static let plainKeyCharacters = plainKeyStart.union(
+    CharacterSet(charactersIn: "0123456789-"))
+
+  /// The words that YAML 1.1 reads as a Boolean or as `null`. A key that is one
+  /// of them, in any case, gets quotes.
+  private static let reservedWords: Set<String> = [
+    "y", "n", "yes", "no", "true", "false", "on", "off", "null",
+  ]
+
+  /// The escape of each character that a double-quoted scalar cannot hold as it
+  /// is, or that YAML reads as a line break.
+  private static let namedEscapes: [Unicode.Scalar: String] = [
+    "\\": "\\\\", "\"": "\\\"", "\n": "\\n", "\r": "\\r", "\t": "\\t",
+  ]
+
+  /// The highest value of a character that a `\xXX` escape holds.
+  private static let byteEscapeLimit: UInt32 = 0xFF
 
   /// The Objective-C type encoding of a double-precision float.
   private static let objCDoubleType = "d"
@@ -206,12 +252,15 @@ public enum ConfigurationYAML {
   ///   level that sets no key.
   /// - Returns: The YAML document, newline-terminated. A level that sets no
   ///   key gives the empty mapping `{}`.
-  /// - Throws: ``EmitError/notAMapping`` when `root` is a scalar or a list.
+  /// - Throws: ``EmitError/notAMapping`` when `root` is a scalar or a list,
+  ///   and ``EmitError/unkeptText(_:)`` for a key or a string that a parse
+  ///   would not keep.
   static func levelText(of root: YAMLValue) throws -> String {
     let mapping = root == .null ? YAMLValue.dictionary([:]) : root
     guard case .dictionary(let sections) = mapping else {
       throw EmitError.notAMapping
     }
+    try requireKeptTexts(in: mapping.serializationValue)
     guard !sections.isEmpty else {
       return emptyMappingText + "\n"
     }
@@ -319,7 +368,7 @@ public enum ConfigurationYAML {
   private static func entryLines(key: String, value: Any, keyPath: [String]?, indent: Int) -> [Line]
   {
     leadLines(
-      lead: "\(key):", value: value, keyPath: keyPath,
+      lead: "\(keyText(key)):", value: value, keyPath: keyPath,
       declaredKeyPath: keyPath?.joined(separator: LoadedConfiguration.keyPathSeparator),
       indent: indent)
   }
@@ -383,6 +432,35 @@ public enum ConfigurationYAML {
     leadLines(lead: "-", value: value, keyPath: nil, declaredKeyPath: nil, indent: indent)
   }
 
+  /// Checks that a parse of the text keeps each key and each string of a
+  /// value: none starts with U+FEFF (``EmitError/unkeptText(_:)``).
+  ///
+  /// - Parameter value: The `JSONSerialization` value.
+  /// - Throws: ``EmitError/unkeptText(_:)`` for the first key or string that
+  ///   starts with U+FEFF.
+  private static func requireKeptTexts(in value: Any) throws {
+    func check(_ text: String) throws {
+      guard text.unicodeScalars.first != byteOrderMark else {
+        throw EmitError.unkeptText("\\u{FEFF}" + text.dropFirst())
+      }
+    }
+    switch value {
+    case let string as String:
+      try check(string)
+    case let mapping as [String: Any]:
+      for (key, child) in mapping {
+        try check(key)
+        try requireKeptTexts(in: child)
+      }
+    case let sequence as [Any]:
+      for item in sequence {
+        try requireKeptTexts(in: item)
+      }
+    default:
+      return
+    }
+  }
+
   /// The inline text of a scalar or an empty collection, or `nil` when the
   /// value needs block form on following lines.
   ///
@@ -424,22 +502,84 @@ public enum ConfigurationYAML {
     return String(number.intValue)
   }
 
+  /// The text of a mapping key: the key with no quotes when it is a simple
+  /// word, else the double-quoted scalar (``quoted(_:)``). A parse of the text
+  /// gives exactly the same key.
+  ///
+  /// - Parameter key: The mapping key.
+  /// - Returns: The text of the key.
+  private static func keyText(_ key: String) -> String {
+    isPlainKey(key) ? key : quoted(key)
+  }
+
+  /// Whether a key is a simple word: an ASCII letter or `_` first, then ASCII
+  /// letters, digits, `_` and `-`, and not a word that YAML reads as a Boolean
+  /// or as `null`. The check is on the Unicode scalars, thus a combining mark
+  /// after a character is not a simple word.
+  ///
+  /// - Parameter key: The mapping key.
+  /// - Returns: `true` when the text can hold the key with no quotes.
+  private static func isPlainKey(_ key: String) -> Bool {
+    guard let first = key.unicodeScalars.first, plainKeyStart.contains(first),
+      key.unicodeScalars.allSatisfy(plainKeyCharacters.contains)
+    else {
+      return false
+    }
+    return !reservedWords.contains(key.lowercased())
+  }
+
   /// A double-quoted, escaped scalar, so a value that carries a colon, a
   /// hash or a backslash stays one YAML scalar. A line break, a carriage
   /// return and a tab are escapes too, because YAML folds a line break in
-  /// a double-quoted scalar into a space, and the value would change.
+  /// a double-quoted scalar into a space, and the value would change. Each
+  /// character that YAML does not take in a scalar, and each character that
+  /// YAML reads as a line break (U+0085, U+2028, U+2029), is a numeric escape.
+  /// The escape works on the Unicode scalars, thus a combining mark after a
+  /// quote does not hide the quote.
   ///
   /// - Parameter value: The string to quote.
   /// - Returns: The quoted scalar.
   private static func quoted(_ value: String) -> String {
-    let escaped =
-      value
-      .replacingOccurrences(of: "\\", with: "\\\\")
-      .replacingOccurrences(of: "\"", with: "\\\"")
-      .replacingOccurrences(of: "\n", with: "\\n")
-      .replacingOccurrences(of: "\r", with: "\\r")
-      .replacingOccurrences(of: "\t", with: "\\t")
+    var escaped = ""
+    for scalar in value.unicodeScalars {
+      if let named = namedEscapes[scalar] {
+        escaped += named
+      } else if isPrintable(scalar) {
+        escaped.unicodeScalars.append(scalar)
+      } else if scalar.value <= byteEscapeLimit {
+        escaped += "\\x" + hexDigits(scalar.value, count: 2)
+      } else {
+        escaped += "\\u" + hexDigits(scalar.value, count: 4)
+      }
+    }
     return "\"\(escaped)\""
+  }
+
+  /// Whether a double-quoted scalar can hold a character as it is: a printable
+  /// character of YAML that YAML does not read as a line break.
+  ///
+  /// - Parameter scalar: The character.
+  /// - Returns: `true` for the printable characters of the YAML 1.1 reader,
+  ///   except U+0085, U+2028, U+2029 and the byte order mark U+FEFF.
+  private static func isPrintable(_ scalar: Unicode.Scalar) -> Bool {
+    switch scalar.value {
+    case 0x20...0x7E, 0xA0...0x2027, 0x202A...0xD7FF, 0xE000...0xFEFE, 0xFF00...0xFFFD,
+      0x10000...0x10FFFF:
+      true
+    default:
+      false
+    }
+  }
+
+  /// The upper-case hexadecimal digits of a number, with leading zeros.
+  ///
+  /// - Parameters:
+  ///   - value: The number.
+  ///   - count: The least number of digits.
+  /// - Returns: The digits.
+  private static func hexDigits(_ value: UInt32, count: Int) -> String {
+    let digits = String(value, radix: 16, uppercase: true)
+    return String(repeating: "0", count: max(0, count - digits.count)) + digits
   }
 
   /// The indentation prefix of a level.
