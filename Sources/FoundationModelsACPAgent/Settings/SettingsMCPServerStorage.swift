@@ -57,14 +57,23 @@ struct SettingsMCPServerStorage: MCPServerStorage {
     return servers.map(MCPServerEntry.init)
   }
 
+  /// Writes a list of servers to `tools.mcp` at the USER level: the one
+  /// store write of ``saveServers(_:)``.
+  ///
+  /// - Parameter servers: The servers, in order, as the file holds them.
+  /// - Throws: What ``SettingsStore/set(_:at:level:byChildRun:)`` throws.
+  private func writeServers(_ servers: [MCPServerEntry]) async throws {
+    try await store.set(
+      .array(servers.map(\.yamlValue)), at: Self.keyPath, level: .user, byChildRun: false)
+  }
+
   /// Writes the servers to `tools.mcp` at the USER level.
   ///
   /// - Parameter servers: The servers, in order.
   /// - Throws: What ``SettingsStore/set(_:at:level:byChildRun:)`` throws.
   func saveServers(_ servers: [MCPServerEntry]) async throws {
     guard let secrets else {
-      try await store.set(
-        .array(servers.map(\.yamlValue)), at: Self.keyPath, level: .user, byChildRun: false)
+      try await writeServers(servers)
       return
     }
     let old = try await loadServers()
@@ -75,8 +84,7 @@ struct SettingsMCPServerStorage: MCPServerStorage {
       for server in servers {
         moved.append(try server.movingSecrets(keeping: names, in: secrets, written: &written))
       }
-      try await store.set(
-        .array(moved.map(\.yamlValue)), at: Self.keyPath, level: .user, byChildRun: false)
+      try await writeServers(moved)
     } catch {
       for name in written {
         try? secrets.removeValue(forReference: name)
