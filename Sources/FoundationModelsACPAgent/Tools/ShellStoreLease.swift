@@ -47,6 +47,9 @@ actor ShellStores {
   /// Leases the shell store of `directory`, and makes it when no lease
   /// holds it. Only the user can read the store (``ShellStorePermissions``).
   ///
+  /// The default folder of one project can be the folder that the settings of an other project
+  /// name. So a lease with the owner `.agent` also corrects the modes of a store that is open.
+  ///
   /// - Parameters:
   ///   - directory: The resolved store directory of the session.
   ///   - owner: Whose folder the store directory is.
@@ -60,11 +63,28 @@ actor ShellStores {
     if var entry = entries[key] {
       entry.leaseCount += 1
       entries[key] = entry
+      if owner == .agent {
+        let permissions = ShellStorePermissions(directory: directory, owner: owner)
+        permissions.prepare()
+        permissions.protectOtherItems()
+      }
       return makeLease(of: entry.store, key: key)
     }
     let store = try Self.openStore(in: directory, owner: owner)
     entries[key] = Entry(store: store, leaseCount: 1)
     return makeLease(of: store, key: key)
+  }
+
+  /// Whose folder a store directory is. The path tells it, and not the setting that gave the path:
+  /// the default folder of the store is the folder of the agent, also when
+  /// `tools.shell.storeDirectory` names it.
+  ///
+  /// - Parameters:
+  ///   - directory: The store directory.
+  ///   - agentFolder: The default folder of the store (``AgentHome/shellStoreDirectory(of:)``).
+  /// - Returns: The owner.
+  static func owner(of directory: URL, agentFolder: URL) -> ShellStorePermissions.FolderOwner {
+    key(of: directory) == key(of: agentFolder) ? .agent : .user
   }
 
   /// Opens the store of a directory, with the file modes that only the user can read.

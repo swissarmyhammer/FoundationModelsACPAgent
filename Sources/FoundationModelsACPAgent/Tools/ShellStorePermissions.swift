@@ -18,7 +18,7 @@ struct ShellStorePermissions {
     /// the mode of each item in it can change.
     case agent
 
-    /// The folder that `tools.shell.storeDirectory` names. It can have other files of the user, so
+    /// An other folder that `tools.shell.storeDirectory` names. It can have other files of the user, so
     /// only the mode of the log can change.
     case user
   }

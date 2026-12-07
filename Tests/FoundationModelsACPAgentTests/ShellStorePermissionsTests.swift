@@ -191,6 +191,49 @@ import Testing
     #expect(modes["sub/other.txt"] == Self.openFileMode)
   }
 
+  // MARK: - The two owners of one folder
+
+  /// When two sessions hold one folder, and one of them has it as the folder of the agent, only
+  /// the user can read it. The sequence of the two leases makes no difference.
+  @Test(arguments: [
+    [ShellStorePermissions.FolderOwner.user, .agent], [.agent, .user],
+  ])
+  func aFolderOfTheAgentIsForTheUserOnlyInEachSequence(
+    owners: [ShellStorePermissions.FolderOwner]
+  ) async throws {
+    let folder = Self.makeFolder("two-owners")
+    try Self.writeFile("log", in: folder)
+    try Self.writeFile("processes/note.txt", in: folder)
+
+    var leases: [ShellStoreLease] = []
+    for owner in owners {
+      leases.append(try await ShellStores.shared.acquire(directory: folder, owner: owner))
+    }
+
+    #expect(leases[0].store === leases[1].store)
+    #expect(try Self.mode(of: folder) == 0o700)
+    #expect(
+      try Self.modes(in: folder) == [
+        "log": 0o600, ".gitignore": 0o600, "processes": 0o700, "processes/note.txt": 0o600,
+      ])
+    for lease in leases {
+      await lease.release()
+    }
+  }
+
+  /// The path tells whose folder it is, and not the setting: the default folder is the folder of
+  /// the agent, also when `tools.shell.storeDirectory` names it, and also through a link.
+  @Test func thePathTellsWhoseFolderItIs() throws {
+    let agentFolder = Self.makeFolder("default")
+    let parent = Self.makeFolder("parent")
+    let link = parent.appendingPathComponent("link")
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: agentFolder)
+
+    #expect(ShellStores.owner(of: agentFolder, agentFolder: agentFolder) == .agent)
+    #expect(ShellStores.owner(of: link, agentFolder: agentFolder) == .agent)
+    #expect(ShellStores.owner(of: parent, agentFolder: agentFolder) == .user)
+  }
+
   // MARK: - A change that fails
 
   /// A failed change of a mode gives one warning with no content of the file, and the store opens.

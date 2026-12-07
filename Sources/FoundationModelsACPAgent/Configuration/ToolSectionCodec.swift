@@ -181,7 +181,9 @@ public struct ShellToolOptions: ToolSectionOptions, KeyCheckedSection {
   /// directory share one store.
   ///
   /// Only the user can read the log of the store. The agent does not change
-  /// the mode of a folder that is there, or of an other file in it.
+  /// the mode of a folder that is there, or of an other file in it. The
+  /// default folder of the project is the folder of the agent, also when this
+  /// value names it.
   public var storeDirectory: URL?
 
   /// The YAML spelling of each key.
