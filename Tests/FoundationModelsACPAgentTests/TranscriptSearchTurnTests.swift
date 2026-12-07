@@ -15,12 +15,9 @@ import Testing
   /// The title of the tool call.
   private static let toolTitle = "Search the web for Monday stocks"
 
-  /// The number of output lines of the tool call. The lines are longer than two maximum chunk
-  /// lengths and shorter than three, so the chunker cuts the tool call into three pieces.
+  /// The number of output lines of the tool call: a long output, which an earlier chunker cut
+  /// into three pieces. The chunker now gives one chunk for each message and cuts nothing.
   private static let outputLineCount = 120
-
-  /// The number of pieces that the chunker makes from the tool call.
-  private static let expectedPieceCount = 3
 
   // MARK: - Fixtures
 
@@ -58,14 +55,16 @@ import Testing
 
   // MARK: - Tests
 
-  @Test func aToolCallInThreePiecesGivesThreeChunks() throws {
-    #expect(try Self.toolChunks().count == Self.expectedPieceCount)
+  /// A long tool call gives one chunk: the chunker gives one chunk for each message and cuts
+  /// nothing.
+  @Test func aLongToolCallGivesOneChunk() throws {
+    #expect(try Self.toolChunks().count == 1)
   }
 
-  @Test func eachPieceOfAToolCallHasTheTitle() throws {
+  /// The chunk of a tool call has the title of the call.
+  @Test func theChunkOfAToolCallHasTheTitle() throws {
     let titles: [String?] = try Self.toolChunks().map(\.title)
-    let expected: [String?] = Array(repeating: Self.toolTitle, count: Self.expectedPieceCount)
-    #expect(titles == expected)
+    #expect(titles == [Self.toolTitle])
   }
 
   @Test func aChunkOfAnotherKindHasNoTitle() throws {

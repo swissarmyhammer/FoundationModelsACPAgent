@@ -128,7 +128,7 @@ import Testing
     let index = await Self.makeFilledIndex(label: "keyword-chunk", embedder: nil)
 
     #expect(
-      try await Self.firstMatchID(of: Self.chunkWord, in: index) == "\(Self.sessionId.rawValue)/1")
+      try await Self.firstMatchID(of: Self.chunkWord, in: index) == "\(Self.sessionId.rawValue)/2")
   }
 
   /// With no embedder, a word of the name of a session finds the session item first.
@@ -145,7 +145,7 @@ import Testing
     let index = await Self.makeFilledIndex(label: "embedded-chunk", embedder: WordBucketEmbedding())
 
     #expect(
-      try await Self.firstMatchID(of: Self.chunkWord, in: index) == "\(Self.sessionId.rawValue)/1")
+      try await Self.firstMatchID(of: Self.chunkWord, in: index) == "\(Self.sessionId.rawValue)/2")
   }
 
   /// With an embedder, a word of the name of a session finds the session item first.
@@ -233,6 +233,6 @@ import Testing
         try await Self.firstMatchID(of: Self.chunkWord, in: server),
         try await Self.firstMatchID(of: Self.chunkWord, in: client),
       ]
-        == ["\(Self.sessionId.rawValue)/1", nil])
+        == ["\(Self.sessionId.rawValue)/2", nil])
   }
 }

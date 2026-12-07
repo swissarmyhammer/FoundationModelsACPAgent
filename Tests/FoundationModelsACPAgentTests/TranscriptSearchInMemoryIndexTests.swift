@@ -42,7 +42,8 @@ import Testing
   ]).searchChunks
 
   /// The id of the chunk item of the agent message of ``sessionId``.
-  private static let agentChunkID = "\(sessionId.rawValue)/1"
+  /// The id of the chunk of the agent message: message 2, after the user message.
+  private static let agentChunkID = "\(sessionId.rawValue)/2"
 
   /// An index with no folder, with ``sessionId`` in it.
   ///
@@ -55,6 +56,8 @@ import Testing
       folder: nil, embedder: embedder, modelID: nil, readableFolder: { _ in true })
     await index.load()
     await index.index(session: sessionId, chunks: chunks, metadata: metadata)
+    // The searcher embeds in the background: the cosine signal needs each vector.
+    await index.waitForEmbeddings()
     return index
   }
 

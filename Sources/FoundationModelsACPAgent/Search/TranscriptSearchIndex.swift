@@ -243,6 +243,14 @@ public actor TranscriptSearchIndex {
     await searcher.waitForSaves()
   }
 
+  /// Returns when the searcher holds a vector for each item that the index got before this
+  /// call. The searcher embeds the items in the background, and a search before that ranks with
+  /// the keyword signals only. A test that needs the vectors calls it; an index with no embedder
+  /// returns at once.
+  public func waitForEmbeddings() async {
+    await loadedSearcher().waitForEmbeddings()
+  }
+
   /// Indexes one session: its session item and the chunk items of its chunks. The items replace
   /// the items that the index held for the session.
   ///

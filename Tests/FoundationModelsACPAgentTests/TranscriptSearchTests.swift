@@ -182,6 +182,8 @@ import Testing
           date: orchardDate, text: "Pick the \(kiwiWord) number \(ordinal).")
       },
       metadata: metadata(name: "Fruit harvest", folder: orchardFolder))
+    // The searcher embeds in the background: each page ranks with each vector.
+    await index.waitForEmbeddings()
     return index
   }
 

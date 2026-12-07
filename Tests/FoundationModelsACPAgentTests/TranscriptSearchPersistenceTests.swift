@@ -200,7 +200,7 @@ import Testing
     let firstID = try await index.matches(for: Self.chunkWord).first?.id
 
     #expect(
-      [firstID, String(embedder.embeddedTextCount)] == ["\(Self.sessionId.rawValue)/1", "1"])
+      [firstID, String(embedder.embeddedTextCount)] == ["\(Self.sessionId.rawValue)/2", "1"])
   }
 
   /// A new index over the folder of a stored catalog holds the items of each stored session.
@@ -322,7 +322,7 @@ import Testing
     let firstID = try await index.matches(for: Self.chunkWord).first?.id
 
     #expect(
-      [firstID, String(embedder.embeddedTextCount)] == ["\(Self.sessionId.rawValue)/1", "1"])
+      [firstID, String(embedder.embeddedTextCount)] == ["\(Self.sessionId.rawValue)/2", "1"])
   }
 
   // MARK: - The form of the item ids
@@ -381,7 +381,7 @@ import Testing
     #expect(
       await restored.catalog.map(\.id)
         == [TranscriptSearchItem(session: Self.otherSessionId, metadata: Self.otherMetadata).id]
-        + Self.otherChunks.indices.map { "\(Self.otherSessionId.rawValue)/\($0)" })
+        + Self.otherChunks.map { "\(Self.otherSessionId.rawValue)/\($0.number)" })
   }
 
   // MARK: - The reconcile from the stored catalog

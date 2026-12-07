@@ -132,12 +132,12 @@ import ULID
 
   // MARK: - The chunk items
 
-  /// The id of each chunk item is the session id and the ordinal of the chunk.
-  @Test func theIdOfAChunkItemIsTheSessionIdAndTheOrdinal() {
+  /// The id of each chunk item is the session id and the message number of the chunk, from 1.
+  @Test func theIdOfAChunkItemIsTheSessionIdAndTheMessageNumber() {
     let items = Self.chunkItems(of: Self.recordedHistory())
 
     #expect(
-      items.map(\.id) == (0..<3).map { "\(Self.sessionId.rawValue)/\($0)" })
+      items.map(\.id) == (1...3).map { "\(Self.sessionId.rawValue)/\($0)" })
   }
 
   /// A chunk item keeps its session, its turn, its kind and the wire ids of its entries.
@@ -186,9 +186,9 @@ import ULID
     #expect(items[2].renderBlock() == "\(Self.toolTitle)\n\(Self.toolText)")
   }
 
-  /// A later piece of a long tool call has the title of the call as its first line too, though
-  /// the text of that piece does not hold the title.
-  @Test func aLaterPieceOfALongToolCallStartsWithTheTitle() throws {
+  /// A long tool call is one item, and its block has the title of the call as its first line,
+  /// one time.
+  @Test func aLongToolCallIsOneItemThatStartsWithTheTitle() throws {
     let longOutput = String(repeating: Self.longOutputWord, count: Self.longOutputRepeats)
     let history = Self.recordedHistory(of: [
       .toolCallUpdate(
@@ -198,9 +198,11 @@ import ULID
           title: .value(Self.toolTitle)))
     ])
     let items = Self.chunkItems(of: history)
-    let lastPiece = try #require(items.last)
+    let block = try #require(items.last).renderBlock()
 
-    #expect(lastPiece.renderBlock() == "\(Self.toolTitle)\n\(try Self.chunk(of: lastPiece).text)")
+    #expect(items.count == 1)
+    #expect(block.hasPrefix("\(Self.toolTitle)\n"))
+    #expect(block.components(separatedBy: Self.toolTitle).count == 2)
   }
 
   /// The same history gives the same items, also after the history goes through its file: the
@@ -288,7 +290,9 @@ import ULID
     let item = Self.chunkItems(of: Self.recordedHistory())[1]
     let agentEntry = try #require(try Self.chunk(of: item).entries.first?.id.searchHitID)
     let coded = String(decoding: try JSONEncoder().encode(item), as: UTF8.self)
-    let earlier = coded.replacingOccurrences(of: "\"\(agentEntry)\"", with: "\"position:7\"")
+    // Only the entry range names the entry by `position:<n>`; the chunk keeps its own id.
+    let earlier = coded.replacingOccurrences(
+      of: "\"entry\":\"\(agentEntry)\"", with: "\"entry\":\"position:7\"")
     try #require(earlier != coded)
 
     let decoded = try JSONDecoder().decode(TranscriptSearchItem.self, from: Data(earlier.utf8))

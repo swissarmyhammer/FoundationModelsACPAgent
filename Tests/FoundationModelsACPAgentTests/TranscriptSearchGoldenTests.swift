@@ -305,6 +305,8 @@ import Testing
     await index.index(
       Dictionary(
         uniqueKeysWithValues: (0..<sessionCount).map { (session($0), content(session: $0)) }))
+    // The searcher embeds in the background: each page ranks with each vector.
+    await index.waitForEmbeddings()
     return index
   }
 

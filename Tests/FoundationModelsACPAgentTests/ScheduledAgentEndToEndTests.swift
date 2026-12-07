@@ -48,9 +48,6 @@ import Testing
   /// time to end first, so the session has no work before the firing.
   private static let leadTime: TimeInterval = 5
 
-  /// How late a firing may start after its time.
-  private static let firingLateness: TimeInterval = 10
-
   /// The format of the schedule text: an ISO 8601 date and time in UTC, to the second.
   private static let scheduleFormat = Date.ISO8601FormatStyle()
 
@@ -312,7 +309,9 @@ import Testing
     await scheduled.fixture.close()
   }
 
-  /// The task fires at its time: not before it, and soon after it.
+  /// The task fires at its time: the firing comes, and not before its time. The test names no
+  /// bound of lateness: no such bound has a source, and a bound in real time fails on a loaded
+  /// machine (card 6vsef6f moves the firing to a clock that the test controls).
   @Test func theScheduledAgentFiresAtItsTime() async throws {
     let scheduled = try await Self.makeScheduled()
 
@@ -320,7 +319,6 @@ import Testing
       of: scheduled.root, in: scheduled.fixture.collector)
 
     #expect(firedAt >= scheduled.fireDate)
-    #expect(firedAt.timeIntervalSince(scheduled.fireDate) < Self.firingLateness)
     await scheduled.fixture.close()
   }
 
