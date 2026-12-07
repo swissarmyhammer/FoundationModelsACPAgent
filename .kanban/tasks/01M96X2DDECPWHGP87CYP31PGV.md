@@ -20,8 +20,14 @@ comments:
     - The full `swift test` with hang-watch.sh is green: 3387 tests in 365 suites, with the 2 expected known issues. Log: /private/tmp/claude-501/s/005059072056/scratchpad/cc-full13.log.
     - next: the push (by the coordinator), then review.
   timestamp: 2026-12-07T14:32:00.712292+00:00
-position_column: doing
-position_ordinal: 8c80
+- actor: claude-code
+  id: 01m98n82h4cv4m5x5w7mc10g2f
+  text: |-
+    ### Review (2026-12-07, second Mac)
+    `review sha 3ada4662~1..3ada4662`: 0 findings (7 checks, 1 candidate refuted). ARCHITECTURE.md has no validator. The commit is on `main`. Done.
+  timestamp: 2026-12-07T16:26:31.844326+00:00
+position_column: done
+position_ordinal: fffffffc80
 title: A close with an open prompt can wait for a compaction of the session
 ---
 ## Why

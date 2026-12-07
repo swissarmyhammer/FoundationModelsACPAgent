@@ -94,8 +94,14 @@ comments:
     - other writers, by reading: profile writes refuse a child run (`ModelsEngine.refuseChildRun`); the `marketplaces` tool and the MCP storage refuse a child run or have no child-run tool. FINDING (not the same small cause, not corrected): the `agents` and `rules` tools have no child-run check, thus a child run can write AGENT.md files (their body is a template) and rule files at the user layer.
     - next after resume: GREEN build and the related suites, the three commits (key quoting, rule, the `writeServers` helper of SettingsMCPServerStorage), then one full test of the head.
   timestamp: 2026-12-07T14:38:23.967927+00:00
-position_column: review
-position_ordinal: '8180'
+- actor: claude-code
+  id: 01m98n8hrk6cbyhvrjckn7bax1
+  text: |-
+    ### Back to doing (2026-12-07, second Mac)
+    This card was in `review`, but its work is not done: `wip/child-run-templates` 0ce36d5e is one wip commit that was never built or tested. A review of it now gives no value. What stops it from `main`: build, the related suites, the split into three commits (the plan in the "implement — paused" comment), one full run, then review. It is security work, so it comes next after the reviews of the other cards.
+  timestamp: 2026-12-07T16:26:47.443315+00:00
+position_column: doing
+position_ordinal: '9680'
 title: A child run cannot change the marketplace list through the `settings` tool
 ---
 ## What

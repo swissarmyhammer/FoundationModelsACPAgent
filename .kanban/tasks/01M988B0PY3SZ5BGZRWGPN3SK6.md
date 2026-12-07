@@ -15,6 +15,13 @@ comments:
     - The transcript search index and the external session index: back ends of the Multitool lists; the caller gives the count; the external cursor is a place number (01M977BB card).
     The audit of the verbs (`audit-verbs-graphql.md`): `models` and `settings`, 8 operations, 0 MISSING, 0 DIFFERENT.
   timestamp: 2026-12-07T13:08:37.622111+00:00
+- actor: claude-code
+  id: 01m98nvsvwvxp3h1t7yd1dw1hz
+  text: |-
+    Two facts from the coordinator (2026-12-07, from Extras), for this card:
+    1. Extras pushes a page form for `list diagnostics`. `Models/ModelsGraphDiagnostics.swift:128` has its own `diagnostics(cwd:)` field that gives `[CatalogDiagnostic]`. It must give `DiagnosticPage!` with `first` and `after` (use `CatalogDiagnostic.page(of:request:)` of Extras). The golden `Tests/Fixtures/models.graphql:272` and the tests that read `{ diagnostics { … } }` change (`ModelsToolTests.swift:217`, `ModelsConformanceTests.swift:44` and others).
+    2. `TranscriptStore.maximumPageSize = 100` (`TranscriptStore.swift:60`, `:224`) is a clamp. The user decided: a page size has the default 10 and NO maximum. Remove the clamp.
+  timestamp: 2026-12-07T16:37:18.332232+00:00
 position_column: todo
 position_ordinal: aa80
 title: Each list and search gives pages of 10 with a stable cursor

@@ -64,8 +64,19 @@ comments:
     - not pushed. origin/main is now f902f49c (no pin change); the coordinator decides on a rebase.
     - stopped here for the pause (09:00 to 10:00). Card stays in doing for review.
   timestamp: 2026-12-07T14:42:07.851385+00:00
-position_column: doing
-position_ordinal: '9480'
+- actor: claude-code
+  id: 01m98nv8kprzxrcdpxdprg81mz
+  text: |-
+    ### Review (2026-12-07, second Mac)
+    Pushed to `main`: 5c6a0480 (write refusal), ead2c08f (read refusal, `UNTRUSTED_CLIENT`), 93133a28 (cluster secret keys), 4cac916f (README trust text, tool redaction test). Full run 3401 tests in 366 suites green.
+
+    `review sha 013a6da9..4cac916f`: 1 finding confirmed, 2 refuted.
+    - [x] `SettingsGraphSchema.swift:356` reuse: the `external` trust test is written twice (here and `ModelsGraphResolver.refuseExternal`). Not corrected here: `GraphQLViewer` is in Extras, and the one home of this rule is the field mark table that Extras builds now. Moved to the card "The external refusals of `settings` and `models` become field marks of Extras".
+
+    No finding stays open on this card. Done.
+  timestamp: 2026-12-07T16:37:00.662908+00:00
+position_column: done
+position_ordinal: ffffffff80
 title: An external client cannot change the settings through the GraphQL tunnel
 ---
 ## Why
