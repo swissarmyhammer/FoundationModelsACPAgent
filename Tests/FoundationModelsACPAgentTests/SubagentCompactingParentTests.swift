@@ -344,12 +344,16 @@ import Testing
     await compacting.fixture.close()
   }
 
-  /// Only the close of a Router session cancels a compaction. So a `session/cancel` cancels the open
-  /// prompt after the compaction, and the compaction completes. A compaction that the client asked
-  /// for also waits until the answer that runs ends by itself, because the `cancelAll()` of the
-  /// cancel waits behind the compaction.
+  /// A `session/cancel` during a compaction (Router 48d6c00d):
+  ///
+  /// - `answerRuns`: the cancel stops the running answer at once, while the compaction that the
+  ///   client asked for waits, and the compaction then applies its summary.
+  /// - `answerCompacts`: the cancel stops the answer's own automatic compaction, which ends as
+  ///   `cancelled`.
+  /// - `mailWaits`: the mail waits behind the compaction, and gets its `cancelled` after the
+  ///   compaction completes.
   @Test(
-    "a cancel of a root session that compacts cancels its open prompt after the compaction",
+    "a cancel of a root session that compacts cancels its open prompt",
     arguments: OpenPrompt.allCases)
   func aCancelEndsTheOpenPromptAfterTheCompaction(openPrompt: OpenPrompt) async throws {
     let compacting = try await Self.startCompactionWithALiveChild(openPrompt: openPrompt)
@@ -359,13 +363,16 @@ import Testing
     try await compacting.fixture.harness.connection.sessionCancel(
       CancelSessionNotification(sessionId: compacting.fixture.sessionId))
     try await compacting.waitForTheLastStateOfTheChild()
-    #expect(await owner.stopReason == nil)
+    if openPrompt == .mailWaits {
+      #expect(await owner.stopReason == nil)
+    }
     compacting.summaryHold.release()
     compacting.answerHold.release()
     try await compacting.waitForTheIdleOfTheRoot(.cancelled)
 
     #expect(await owner.stopReason == .cancelled)
-    #expect(await compacting.compactionStates == [.inProgress, .completed])
+    let compactionEnd: CompactionStatus = openPrompt == .answerCompacts ? .cancelled : .completed
+    #expect(await compacting.compactionStates == [.inProgress, compactionEnd])
     await compacting.fixture.close()
   }
 
