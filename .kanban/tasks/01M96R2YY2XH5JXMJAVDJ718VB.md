@@ -108,8 +108,14 @@ comments:
     - Filter run `ShellStorePermissionsTests|ShellStoreSharingTests`: 17 tests in 2 suites passed. Build: no warning from Sources/ or Tests/.
     - next: rebase on origin/main 68582cb2 with its `Package.resolved`, then the one full `swift test`. Stopped at 08:42 for the pause order of 09:00-10:00; the full test is still open.
   timestamp: 2026-12-07T14:41:15.889731+00:00
-position_column: review
-position_ordinal: '80'
+- actor: claude-code
+  id: 01m98p30bt1hbwtxxse22h64hk
+  text: |-
+    ### Review and push (2026-12-07, second Mac)
+    `review sha 1310adb9..2110994b` (the two commits of `wip/shell-lease-findings`): 0 findings (7 checks). Rebased on `main` as fe4deee9; shell suites 69 tests green; full run 3405 tests in 366 suites green. Pushed: `main` ef6af0f5. Done.
+  timestamp: 2026-12-07T16:41:14.362830+00:00
+position_column: done
+position_ordinal: ffffffff8180
 title: Only the user can read the shell log and its folder
 ---
 ## Why
