@@ -241,7 +241,8 @@ extension RoutedACPAgent {
   /// (``sourceHistoryHoldingCallingRound(of:keeping:)``). When the source left out no tool call,
   /// the fork did not fork at a call, and the agent does not know its cut: the fork then copies
   /// no entry, and never shows the whole source. The source history is the one in the table, else
-  /// the one in the file of the source: a fork records in the folder of its source.
+  /// the recorded one (``RecordedHistory``): a fork records in the folder of its source. The fork
+  /// writes no file of its source.
   ///
   /// - Parameters:
   ///   - fork: The fork, built.
@@ -261,9 +262,9 @@ extension RoutedACPAgent {
     if let tableHistory {
       sourceHistory = tableHistory
     } else {
-      sourceHistory = await retainedHistory(
-        kept: nil, directory: fork.recordingDirectory.deletingLastPathComponent(),
-        sessionId: sourceId)
+      sourceHistory = await RecordedHistory.read(
+        in: fork.recordingDirectory.deletingLastPathComponent(), sessionId: sourceId
+      ).history
     }
     guard let end = sourceHistory.forkEnd(keepingToolCalls: kept) else {
       return SessionMergeEngine()

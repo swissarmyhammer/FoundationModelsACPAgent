@@ -77,9 +77,10 @@ extension RoutedACPAgent {
   ///
   /// - Parameter directory: The session directory of the agent.
   nonisolated func startTranscriptSearchUpdates(reading directory: RouterSessionDirectory) {
-    transcriptSearchUpdates.start(
-      reading: { directory.events() },
-      liveHistory: { [weak self] sessionId in await self?.searchableHistory(of: sessionId) })
+    let liveHistory: TranscriptSearchUpdates.LiveHistory = { [weak self] sessionId in
+      await self?.searchableHistory(of: sessionId)
+    }
+    transcriptSearchUpdates.start(reading: { directory.events() }, liveHistory: liveHistory)
     let store = settingsStore
     transcriptSearchUpdates.startReconcile(
       folders: {
@@ -88,7 +89,8 @@ extension RoutedACPAgent {
       },
       recordingRoot: { folder in
         try await LoadedSessionContext.load(workingDirectory: folder, from: store).transcriptRoot
-      })
+      },
+      liveHistory: liveHistory)
     let externalIndex = sessionImporter.index
     transcriptSearchUpdates.followExternalSessions(
       externalIndex.externalSessionChanges(folder: nil),

@@ -441,10 +441,8 @@ import Testing
     let contents = ["updates": earlier.transcriptUpdates]
     try JSONEncoder().encode(contents).write(
       to: directory.appendingPathComponent(SessionHistoryFile.fileName))
-    let agent = try await AgentClientHarness.makeAgent()
-
-    let resumed = await agent.retainedHistory(
-      kept: nil, directory: directory, sessionId: Self.sampleSessionId)
+    let resumed = await RecordedHistory.read(in: directory, sessionId: Self.sampleSessionId)
+      .history
 
     #expect(
       try Self.forkPoint(cutting: Self.secondUserMessageId, on: .before, in: resumed)
@@ -455,10 +453,8 @@ import Testing
   @Test func theMapWorksOnTheHistoryThatAResumeReadsFromDisk() async throws {
     let directory = makeResolvedDirectory(label: "SessionForkTests-resume")
     try SessionHistoryFile.write(Self.twoTurnHistory, in: directory)
-    let agent = try await AgentClientHarness.makeAgent()
-
-    let resumed = await agent.retainedHistory(
-      kept: nil, directory: directory, sessionId: Self.sampleSessionId)
+    let resumed = await RecordedHistory.read(in: directory, sessionId: Self.sampleSessionId)
+      .history
 
     #expect(
       try Self.forkPoint(cutting: Self.secondUserMessageId, on: .before, in: resumed)

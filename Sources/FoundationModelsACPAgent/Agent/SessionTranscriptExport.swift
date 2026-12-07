@@ -17,8 +17,7 @@ import FoundationModelsRouter
 
 /// The error of an export of a session that has no history in this server.
 ///
-/// A session whose updates did not go through this server has no history here. A session that an
-/// earlier build recorded has no history file either. The `sessions` tool and endpoint put the
+/// A session whose recording gives no entry has no history here. The `sessions` tool and endpoint put the
 /// text of this error in their corrective.
 enum SessionTranscriptExportError: Error, CustomStringConvertible {
   /// The server has no retained history of the session.
@@ -160,23 +159,21 @@ extension RoutedACPAgent {
     return ExportedTranscript(updates: history.replayedTranscriptUpdates, summary: summary)
   }
 
-  /// The retained history of a session for an export.
+  /// The history of a session for an export.
   ///
-  /// It is the history in the table when this process holds the session. Else it is the history
-  /// that a cold `session/resume` restores: the history file in the transcript directory of the
-  /// session, completed with the Router journal (``completedHistory(_:directory:sessionId:writes:)``),
-  /// with the plans that the Router journal recorded
-  /// (``resumedHistory(kept:directory:rootId:sessionId:)``).
+  /// It is the history in the table when this process holds the session. Else it is the recorded
+  /// history (``RecordedHistory/read(in:sessionId:)``): the history that a cold `session/resume`
+  /// restores. The export writes no file.
   ///
   /// - Parameters:
   ///   - id: The id of the session.
   ///   - summary: The summary of the session in the directory, or `nil` when the directory does
   ///     not know the session.
-  /// - Returns: The history, or `nil` when the session is not in the table and has no history file.
-  /// - Throws: The error of the resolution of the configuration or of the read of the file.
-  private func exportedHistory(of id: ULID, summary: SessionSummary?) async throws
-    -> SessionMergeEngine?
-  {
+  /// - Returns: The history, or `nil` when the session is not in the table and its recording gives
+  ///   no entry.
+  /// - Throws: The error of the resolution of the configuration, or of the read of the history
+  ///   file or of the journal when the recording gives no entry because of it.
+  func exportedHistory(of id: ULID, summary: SessionSummary?) async throws -> SessionMergeEngine? {
     let sessionId = SessionId(rawValue: id.description)
     if let entry = sessions[sessionId] {
       return entry.history
@@ -187,11 +184,10 @@ extension RoutedACPAgent {
     let context = try await loadSessionContext(workingDirectory: summary.workingDirectory)
     let directory = context.transcriptRoot.appendingPathComponent(
       id.description, isDirectory: true)
-    guard let read = try SessionHistoryFile.readFile(from: directory) else {
-      return nil
+    let recorded = await RecordedHistory.read(in: directory, sessionId: sessionId)
+    if let failure = recorded.failure {
+      throw failure
     }
-    let recorded = await completedHistory(
-      read, directory: directory, sessionId: sessionId, writes: false)
-    return await resumedHistory(kept: recorded, directory: directory, rootId: id, sessionId: sessionId)
+    return recorded.history.entries.isEmpty ? nil : recorded.history
   }
 }

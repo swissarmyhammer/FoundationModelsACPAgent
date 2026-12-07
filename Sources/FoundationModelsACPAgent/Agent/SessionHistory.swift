@@ -2,7 +2,6 @@ import Foundation
 import FoundationModelsACP
 import FoundationModelsExtras
 import FoundationModelsRouter
-import Logging
 import Synchronization
 
 // The retained history of a session (ACP schema-v2.0.0-alpha.7).
@@ -21,14 +20,13 @@ import Synchronization
 // One part is the plans of the session (task ^jwx92y8).
 // A plan has its own id.
 // Router writes each plan event to disk at once.
-// So a resume merges the recorded plans into the history.
+// So a read of the history merges the recorded plans into it.
 // The other part is the history of a session whose file is missing or does not decode.
-// A resume then rebuilds the history from the journal (``RecordedHistoryRebuild``).
-// A file that the resume reads is completed with the journal (``RecordedHistoryMerge``): the turns
-// that it lacks, and the order of the model for a file of an earlier build.
-// The journal keeps each entry that a compaction folded, so the rebuild gives each message.
-// Only the ids of the agent messages and of the thoughts are new.
-// A command that records nothing in Router (an action command) is not in the journal.
+// One function reads the two parts with the history file (``RecordedHistory``).
+// A cold resume, an export and the reconcile of the transcript search use it.
+// So a message has the same position and the same id in each of them.
+// The journal keeps each entry that a compaction folded, so a rebuild gives each message.
+// Only the ids of the agent messages and of the thoughts are not the ids that the client saw live.
 
 /// The file that keeps the retained history of one session, in the
 /// transcript directory of the session (`<recording root>/<sessionId>/`).
@@ -687,234 +685,74 @@ extension RoutedACPAgent {
     }
   }
 
-  /// The retained history of a session that `session/resume` restores.
-  /// It is the history in the table when this process ran the session.
-  /// Else it is the history in the file of an earlier process, completed with the Router journal
-  /// (``completedHistory(_:directory:sessionId:writes:)``): the turns that the file lacks, and
-  /// the order of the model for a file of an earlier build.
-  /// Else it is the history that the Router journal of the session gives
-  /// (``rebuiltHistory(directory:sessionId:)``). Thus a resume never lacks the history that the
-  /// journal holds: the file is missing after a stop of the process before the first write, and
-  /// for a session that an earlier build recorded.
-  /// The journal keeps each entry that a compaction folded. A compaction adds a `.prompt` entry
-  /// that holds the summary, and the rebuild makes the compaction entry of it, not a message. So
-  /// the rebuild gives each user message and each agent message of the transcript, and the
-  /// summary does not take their place.
-  /// The journal does not hold the live ids of the agent messages and of the thoughts, so a rebuilt
-  /// history gives them new ids.
-  /// The plans of the journal are a source of each history, and
-  /// ``resumedHistory(kept:directory:rootId:sessionId:)`` adds them.
-  /// A file that does not read is logged and kept aside (``SessionHistoryFile/keepAside(in:)``),
-  /// and the journal gives the history.
+  /// The history that `session/resume` restores.
+  ///
+  /// It is the history in the table when this process ran the session, with each plan of the Router
+  /// journal that it lacks (``RecordedHistory/keeping(_:in:sessionId:)``). Else it is the recorded
+  /// history (``RecordedHistory/read(in:sessionId:)``): the history that an export and the
+  /// reconcile of the transcript search read too.
+  ///
+  /// A resume is the one reader that writes. When the history file does not hold the history, the
+  /// resume writes it (``keepOnDisk(_:in:sessionId:)``).
   ///
   /// - Parameters:
   ///   - kept: The history in the table, or `nil`.
   ///   - directory: The transcript directory of the session.
   ///   - sessionId: The session. Its raw value is the recorded id of the session.
-  /// - Returns: The retained history.
-  func retainedHistory(
+  /// - Returns: The history to replay. It is empty when no source gives an entry.
+  func resumedHistory(
     kept: SessionMergeEngine?, directory: URL, sessionId: SessionId
   ) async -> SessionMergeEngine {
-    if let kept {
-      return kept
-    }
-    do {
-      if let read = try SessionHistoryFile.readFile(from: directory) {
-        return await completedHistory(read, directory: directory, sessionId: sessionId)
+    let recorded =
+      if let kept {
+        RecordedHistory.keeping(kept, in: directory, sessionId: sessionId)
+      } else {
+        await RecordedHistory.read(in: directory, sessionId: sessionId)
       }
-    } catch {
-      ACPAgentTelemetry.logger(.sessionResume).error(
-        "The retained history of a session did not read. The resume rebuilds it from the transcript.",
-        metadata: ACPAgentTelemetry.errorMetadata(error, sessionId: sessionId))
-      do {
+    keepOnDisk(recorded, in: directory, sessionId: sessionId)
+    return recorded.history
+  }
+
+  /// Writes a recorded history that the history file does not hold, and gives it to the transcript
+  /// search index, in one step of this actor. So no entry with an id that the session does not have
+  /// any more stays in the index.
+  ///
+  /// The process can end between the two writes, or before the first one. The index is then not
+  /// the source of an id: each launch reads the recorded history again and gives it to the index
+  /// (``TranscriptSearchApplier/reconcile(_:liveHistory:)``). That read gives the written file, or,
+  /// with no written file, the same history from the same journal with the same ids. A failed write
+  /// is the same case, so the index still gets the history.
+  ///
+  /// A file that did not read first moves aside (``SessionHistoryFile/keepAside(in:)``), so no byte
+  /// of it is lost. When the move fails, the resume writes no file.
+  ///
+  /// - Parameters:
+  ///   - recorded: The history that the resume restores.
+  ///   - directory: The transcript directory of the session.
+  ///   - sessionId: The session.
+  private func keepOnDisk(
+    _ recorded: RecordedHistory, in directory: URL, sessionId: SessionId
+  ) {
+    var metadata = ACPAgentTelemetry.sessionMetadata(sessionId)
+    metadata[ACPAgentTelemetry.LogMetadataKey.entryCount] = "\(recorded.history.entries.count)"
+    do {
+      if recorded.hasUnreadableFile {
         try SessionHistoryFile.keepAside(in: directory)
-      } catch {
-        ACPAgentTelemetry.logger(.sessionResume).error(
-          "The unreadable history file of a session did not move aside. The resume does not write a rebuilt history.",
-          metadata: ACPAgentTelemetry.errorMetadata(error, sessionId: sessionId))
-        return await RecordedHistoryRebuild.rebuilt(
-          from: recordedEvents(in: directory, sessionId: sessionId), sessionId: sessionId,
-          readsUnmailedPrompts: await isCopiedExternalSession(sessionId)
-        ).history
       }
-    }
-    return await rebuiltHistory(directory: directory, sessionId: sessionId)
-  }
-
-  /// The history of a history file, completed with the Router journal of the session
-  /// (``RecordedHistoryMerge``): the turns of the journal after the last turn of the file, and,
-  /// for a file of an earlier build, the order of the model. A history that changed goes to the
-  /// file, so the next read gives it.
-  ///
-  /// - Parameters:
-  ///   - read: The history in the file, with the facts of its build.
-  ///   - directory: The transcript directory of the session.
-  ///   - sessionId: The session. Its raw value is the recorded id of the session.
-  ///   - writes: False when the completed history does not go to the file (an export).
-  /// - Returns: The completed history.
-  func completedHistory(
-    _ read: SessionHistoryFile.Read, directory: URL, sessionId: SessionId, writes: Bool = true
-  ) async -> SessionMergeEngine {
-    let rebuilt = await RecordedHistoryRebuild.rebuilt(
-      from: recordedEvents(in: directory, sessionId: sessionId), sessionId: sessionId)
-    let completed = RecordedHistoryMerge.merged(read, with: rebuilt)
-    guard writes, completed != read.history || !read.recordsModelOrder else {
-      return completed
-    }
-    var metadata = ACPAgentTelemetry.sessionMetadata(sessionId)
-    metadata[ACPAgentTelemetry.LogMetadataKey.entryCount] = "\(completed.entries.count)"
-    ACPAgentTelemetry.logger(.sessionResume).info(
-      "The retained history of a session was completed from the transcript.", metadata: metadata)
-    do {
-      try SessionHistoryFile.write(completed, in: directory)
+      guard recorded.differsFromFile else {
+        return
+      }
+      try SessionHistoryFile.write(recorded.history, in: directory)
+      ACPAgentTelemetry.logger(.sessionResume).info(
+        "The history of a session was completed from its Router journal.", metadata: metadata)
     } catch {
       ACPAgentTelemetry.logger(.sessionResume).error(
-        "The completed history of a session was not written.",
+        "The history that a resume completed was not written.",
         metadata: ACPAgentTelemetry.errorMetadata(error, sessionId: sessionId))
     }
-    return completed
-  }
-
-  /// Whether a session is a copy of an external session: its origin is `import`.
-  ///
-  /// - Parameter sessionId: The session.
-  /// - Returns: True for a copy. A session that the directory does not know is no copy.
-  private func isCopiedExternalSession(_ sessionId: SessionId) async -> Bool {
-    guard let id = ULID(ulidString: sessionId.rawValue),
-      let summary = try? await sessionDirectory.summary(of: id)
-    else {
-      return false
+    if recorded.differsFromFile {
+      transcriptSearchUpdates.indexHistory(recorded.history, of: sessionId)
     }
-    return summary.origin == .import
-  }
-
-  /// The history that the Router journal of a session gives (``RecordedHistoryRebuild``). A
-  /// history with an entry goes to the history file of the session in one atomic write, so the
-  /// next resume reads the file. The rebuild is logged.
-  ///
-  /// - Parameters:
-  ///   - directory: The transcript directory of the session.
-  ///   - sessionId: The session. Its raw value is the recorded id of the session.
-  /// - Returns: The rebuilt history. It is empty when the journal holds no entry of the session.
-  private func rebuiltHistory(directory: URL, sessionId: SessionId) async -> SessionMergeEngine {
-    let events = recordedEvents(in: directory, sessionId: sessionId)
-    let history = await RecordedHistoryRebuild.rebuilt(
-      from: events, sessionId: sessionId,
-      readsUnmailedPrompts: await isCopiedExternalSession(sessionId)
-    ).history
-    guard !history.entries.isEmpty else {
-      return history
-    }
-    var metadata = ACPAgentTelemetry.sessionMetadata(sessionId)
-    metadata[ACPAgentTelemetry.LogMetadataKey.entryCount] = "\(history.entries.count)"
-    ACPAgentTelemetry.logger(.sessionResume).info(
-      "The retained history of a session was rebuilt from the transcript.", metadata: metadata)
-    do {
-      try SessionHistoryFile.write(history, in: directory)
-    } catch {
-      ACPAgentTelemetry.logger(.sessionResume).error(
-        "The rebuilt history of a session was not written.",
-        metadata: ACPAgentTelemetry.errorMetadata(error, sessionId: sessionId))
-    }
-    return history
-  }
-
-  /// The recorded events of one session in its transcript directory, in journal order. The read
-  /// keeps only the events of the session itself, not the events of its forks.
-  /// A journal that does not read is logged, and the read gives no event.
-  ///
-  /// - Parameters:
-  ///   - directory: The transcript directory of the session.
-  ///   - sessionId: The session. Its raw value is the recorded id of the session.
-  /// - Returns: The events.
-  private func recordedEvents(in directory: URL, sessionId: SessionId) -> [TranscriptEvent] {
-    guard let rootId = ULID(ulidString: sessionId.rawValue) else {
-      return []
-    }
-    return recordedEvents(
-      of: rootId, in: directory, sessionId: sessionId,
-      unreadMessage:
-        "The Router journal of a session did not read. The resume rebuilds no history."
-    )
-  }
-
-  /// The recorded events of one session in its transcript directory, in journal order
-  /// (``TranscriptEvent/recorded(by:under:)``).
-  /// A journal that does not read is logged with `unreadMessage`, and the read gives no event.
-  ///
-  /// - Parameters:
-  ///   - rootId: The recorded id of the session.
-  ///   - directory: The transcript directory of the session.
-  ///   - sessionId: The session, for the log.
-  ///   - unreadMessage: The log message for a journal that does not read. It tells what the
-  ///     resume does without the events.
-  /// - Returns: The events.
-  private func recordedEvents(
-    of rootId: ULID, in directory: URL, sessionId: SessionId, unreadMessage: Logger.Message
-  ) -> [TranscriptEvent] {
-    do {
-      return try TranscriptEvent.recorded(by: rootId, under: directory)
-    } catch {
-      ACPAgentTelemetry.logger(.sessionResume).error(
-        unreadMessage, metadata: ACPAgentTelemetry.errorMetadata(error, sessionId: sessionId))
-      return []
-    }
-  }
-
-  /// The history that `session/resume` restores.
-  /// It is the retained history (``retainedHistory(kept:directory:sessionId:)``).
-  /// It also holds each plan that the Router journal of the session recorded (task ^jwx92y8).
-  ///
-  /// Router writes each plan event to disk at once.
-  /// But the agent writes the history file only at the end of each recorded entry, of a prompt
-  /// and at `session/close`. So a process that stopped during a prompt can leave a plan in the
-  /// journal.
-  /// The history file may not hold that plan.
-  /// The history merges each recorded plan in post order, as the live projection did
-  /// (``ACPEventTranslator/planUpdate(for:)``).
-  /// Thus it holds the last plan of each plan id.
-  /// A plan that the history holds already does not change.
-  ///
-  /// - Parameters:
-  ///   - kept: The history in the table, or `nil`.
-  ///   - directory: The transcript directory of the session.
-  ///   - rootId: The recorded id of the session, which selects its events.
-  ///   - sessionId: The session, for the log.
-  /// - Returns: The history to replay.
-  func resumedHistory(
-    kept: SessionMergeEngine?, directory: URL, rootId: ULID, sessionId: SessionId
-  ) async -> SessionMergeEngine {
-    var history = await retainedHistory(kept: kept, directory: directory, sessionId: sessionId)
-    for plan in recordedPlans(of: rootId, in: directory, sessionId: sessionId) {
-      history.apply(.planUpdate(ACPEventTranslator.planUpdate(for: plan)))
-    }
-    return history
-  }
-
-  /// Each plan that the Router journal of one session recorded, in post
-  /// order.
-  ///
-  /// The read keeps only the events of the session itself.
-  /// The transcript directory of a session also holds the journals of its forks.
-  /// The client must not get a plan of a session that did not make it.
-  /// A journal that does not read is logged, and the resume replays no recorded plan.
-  /// The history file can still hold the plans.
-  ///
-  /// - Parameters:
-  ///   - rootId: The recorded id of the session.
-  ///   - directory: The transcript directory of the session.
-  ///   - sessionId: The session, for the log.
-  /// - Returns: The plans, in post order.
-  private func recordedPlans(of rootId: ULID, in directory: URL, sessionId: SessionId)
-    -> [PlanSnapshot]
-  {
-    recordedEvents(
-      of: rootId, in: directory, sessionId: sessionId,
-      unreadMessage:
-        "The Router journal of a session did not read. The resume replays no recorded plan."
-    )
-    .flatMap(\.operationEvents)
-    .compactMap(\.plan)
   }
 }
 

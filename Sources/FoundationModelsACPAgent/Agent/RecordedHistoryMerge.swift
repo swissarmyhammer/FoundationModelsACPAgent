@@ -1,8 +1,9 @@
 import FoundationModelsACP
+import FoundationModelsRouter
 
 /// The completion of a history file with the Router journal of its session
-/// (``RecordedHistoryRebuild``). A resume and an export read the file through it, so the replay
-/// holds the full transcript in the order of the model.
+/// (``RecordedHistoryRebuild``). The read of a recorded history (``RecordedHistory``) uses it, so
+/// the history holds the full transcript in the order of the model.
 ///
 /// The merge does two things:
 ///
@@ -26,6 +27,45 @@ import FoundationModelsACP
 /// of the journal: a build before ACPAgent 5f5af47a kept one agent message over the tool calls
 /// of a turn. A tool call is the same item when the id is the same.
 enum RecordedHistoryMerge {
+  /// The history of `read`, completed with the journal of its session. The journal is rebuilt only
+  /// when the file needs it, because the rebuild is much slower than the read of the two files.
+  ///
+  /// - Parameters:
+  ///   - read: The history in the file, with the facts of its build.
+  ///   - events: The recorded events of the session, in journal order.
+  ///   - sessionId: The session.
+  /// - Returns: The completed history (``merged(_:with:)``).
+  static func completed(
+    _ read: SessionHistoryFile.Read, with events: [TranscriptEvent], sessionId: SessionId
+  ) async -> SessionMergeEngine {
+    guard needsJournal(read, mailMessageIds: RecordedHistoryRebuild.mailMessageIds(in: events))
+    else {
+      return read.history
+    }
+    return merged(
+      read, with: await RecordedHistoryRebuild.rebuilt(from: events, sessionId: sessionId))
+  }
+
+  /// Whether ``merged(_:with:)`` can change the history of a file: the file does not record the
+  /// order of the model, or the journal holds a turn of a user mail after the last such turn that
+  /// the file holds (``missingTurns(of:in:mailMessageIds:)``).
+  ///
+  /// - Parameters:
+  ///   - read: The history in the file, with the facts of its build.
+  ///   - mailMessageIds: The id of each user message of the journal that a user mail gave, in
+  ///     journal order.
+  /// - Returns: False when the history of the file is complete.
+  static func needsJournal(_ read: SessionHistoryFile.Read, mailMessageIds: [MessageId]) -> Bool {
+    guard read.recordsModelOrder else {
+      return true
+    }
+    guard read.recordsMailDelivery, let last = mailMessageIds.last else {
+      return false
+    }
+    let held = Set(read.history.entries.compactMap(userMessageId))
+    return !held.contains(last) && mailMessageIds.contains(where: held.contains)
+  }
+
   /// The history of `read`, completed with `rebuilt`.
   ///
   /// - Parameters:

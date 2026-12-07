@@ -10,7 +10,8 @@ import Synchronization
 /// to the index (``TranscriptSearchIndex``) in a task of its own, one after the other:
 ///
 /// - **A history write.** After each write of a history file (the end of a prompt, of a mail
-///   turn and of `session/close`, and the copy of a fork), the agent gives the history. The
+///   turn and of `session/close`, the copy of a fork, and a resume that completed the history
+///   from the Router journal), the agent gives the history. The
 ///   object makes its chunks and gives the chunk items and the session item of that session.
 /// - **A change of the session directory.** A rename, the tags and the recap (`factsChanged`),
 ///   an archive and an unarchive give the new session item only. The `started` event of a
@@ -18,7 +19,7 @@ import Synchronization
 ///   directory registers after the write of its copy is indexed with its live facts.
 /// - **A delete.** The agent gives each session of the deleted folder, and the object removes
 ///   their items.
-/// - **The reconcile at launch** (``startReconcile(folders:recordingRoot:)``).
+/// - **The reconcile at launch** (``startReconcile(folders:recordingRoot:liveHistory:)``).
 /// - **The external sessions** (D212, design section 5.2). The object follows the changes of the
 ///   index of the external sessions (``followExternalSessions(_:rows:onApplied:)``) and keeps
 ///   one external item for each typed session that the index has read.
@@ -65,8 +66,9 @@ final class TranscriptSearchUpdates: Sendable {
     /// The sessions of a deleted session folder.
     case removal(Set<SessionId>)
 
-    /// The reconcile of one working folder that the process can read.
-    case reconcile(TranscriptSearchFolder)
+    /// The reconcile of one working folder that the process can read. A session of the session
+    /// table gives its live history.
+    case reconcile(TranscriptSearchFolder, liveHistory: LiveHistory)
 
     /// A mark in the queue: the applier resumes the wait when it comes to the mark, so each
     /// change before the mark is applied (``waitUntilApplied()``).
@@ -107,7 +109,7 @@ final class TranscriptSearchUpdates: Sendable {
   private let tasks = Mutex<[Task<Void, Never>]>([])
 
   /// The task of the reconcile at launch, or `nil` before
-  /// ``startReconcile(folders:recordingRoot:)``. ``waitUntilApplied()`` waits until the task put
+  /// ``startReconcile(folders:recordingRoot:liveHistory:)``. ``waitUntilApplied()`` waits until the task put
   /// each folder in the queue.
   private let launchReconcile = Mutex<Task<Void, Never>?>(nil)
 
@@ -333,13 +335,16 @@ final class TranscriptSearchUpdates: Sendable {
   }
 
   /// Starts the reconcile at launch in a task with a low priority
-  /// (``reconcile(folders:recordingRoot:)``).
+  /// (``reconcile(folders:recordingRoot:liveHistory:)``).
   ///
   /// - Parameters:
   ///   - folders: Gives the working folders of the project store.
   ///   - recordingRoot: Gives the recording root of a working folder.
+  ///   - liveHistory: Gives the retained history of a session of the session table. The default
+  ///     holds no session.
   func startReconcile(
-    folders: @escaping FolderReader, recordingRoot: @escaping RecordingRootReader
+    folders: @escaping FolderReader, recordingRoot: @escaping RecordingRootReader,
+    liveHistory: @escaping LiveHistory = { _ in nil }
   ) {
     let reconcile = Task(priority: .background) { [weak self] in
       let projectFolders: [URL]
@@ -351,30 +356,38 @@ final class TranscriptSearchUpdates: Sendable {
           metadata: ACPAgentTelemetry.errorMetadata(error))
         return
       }
-      await self?.reconcile(folders: projectFolders, recordingRoot: recordingRoot)
+      await self?.reconcile(
+        folders: projectFolders, recordingRoot: recordingRoot, liveHistory: liveHistory)
     }
     tasks.withLock { $0.append(reconcile) }
     launchReconcile.withLock { $0 = reconcile }
   }
 
-  /// Reconciles the index with the history files of a set of working folders.
+  /// Reconciles the index with the recorded sessions of a set of working folders.
   ///
   /// The reconcile skips each folder that the rule of the index (``TranscriptSearchIndex/
   /// readableFolder``) tells it cannot read: it reads nothing in that folder, also not its
   /// settings, and the items of its sessions stay. For each other folder it reads the recording
   /// root, and puts the reconcile of the folder in the queue of changes. The reconcile of a
-  /// folder reads each `session-history.json` of the root when its turn comes, gives the chunk
-  /// items of each session, and removes the items of each session of the folder that has no
-  /// history file.
+  /// folder reads the history of each session of the root when its turn comes
+  /// (``RecordedHistory``), gives the chunk items of each session, and removes the items of each
+  /// session of the folder that has no history.
   ///
   /// - Parameters:
   ///   - folders: The working folders of the project store.
   ///   - recordingRoot: Gives the recording root of a working folder.
-  func reconcile(folders: [URL], recordingRoot: RecordingRootReader) async {
+  ///   - liveHistory: Gives the retained history of a session of the session table. The default
+  ///     holds no session.
+  func reconcile(
+    folders: [URL], recordingRoot: RecordingRootReader,
+    liveHistory: @escaping LiveHistory = { _ in nil }
+  ) async {
     for folder in folders where index.readableFolder(folder) {
       do {
         let root = try await recordingRoot(folder)
-        changes.yield(.reconcile(TranscriptSearchFolder(folder: folder, recordingRoot: root)))
+        changes.yield(
+          .reconcile(
+            TranscriptSearchFolder(folder: folder, recordingRoot: root), liveHistory: liveHistory))
       } catch {
         ACPAgentTelemetry.logger(.transcriptSearch).warning(
           "The settings of a project cannot be read. The transcript search does not reconcile it.",
@@ -438,8 +451,8 @@ actor TranscriptSearchApplier {
       await index.update(session: session, metadata: TranscriptSessionMetadata(summary: summary))
     case .removal(let sessions):
       await index.index([:], removing: sessions)
-    case .reconcile(let folder):
-      await reconcile(folder)
+    case .reconcile(let folder, let liveHistory):
+      await reconcile(folder, liveHistory: liveHistory)
     case .mark(let mark):
       mark.resume()
     }

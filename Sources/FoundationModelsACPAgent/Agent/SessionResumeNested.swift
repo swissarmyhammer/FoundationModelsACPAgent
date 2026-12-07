@@ -98,8 +98,8 @@ extension RoutedACPAgent {
   }
 
   /// Registers the restored session of one run as a session nested in its caller. The retained
-  /// history of the session starts from the history file of the session
-  /// (``retainedHistory(kept:directory:sessionId:)``), so a replay sends it.
+  /// history of the session starts from its recorded history
+  /// (``resumedHistory(kept:directory:sessionId:)``), so a replay sends it.
   ///
   /// - Parameter run: The restored run, not started.
   private func registerRestoredRun(_ run: AgentRun) async {
@@ -112,7 +112,7 @@ extension RoutedACPAgent {
     }
     let parent = SessionId(rawValue: caller.description)
     do {
-      let history = await retainedHistory(
+      let history = await resumedHistory(
         kept: nil, directory: session.recordingDirectory, sessionId: sessionId)
       try await registerNestedSession(session, parent: parent, history: history)
       // A nested session that moved to another model says so in its own history.

@@ -95,7 +95,7 @@ extension RoutedACPAgent {
   /// `additionalDirectories` and `mcpServers` are authoritative on each
   /// reconnect. Replay of the retained history and of the recorded plans,
   /// when asked for, goes out before the response returns
-  /// (``resumedHistory(kept:directory:rootId:sessionId:)``).
+  /// (``resumedHistory(kept:directory:sessionId:)``).
   ///
   /// The agent never makes a session directory. When the recorded cwd or
   /// a requested additional root does not exist, the resume is
@@ -296,8 +296,7 @@ extension RoutedACPAgent {
       hookLineage: hookLineage, claimingRuns: claims)
     SnapshotSessionKeys.shared.record(hookLineage.sessionKey, for: sessionId)
     let history = await resumedHistory(
-      kept: keptHistory, directory: restored.session.recordingDirectory,
-      rootId: rootId, sessionId: sessionId)
+      kept: keptHistory, directory: restored.session.recordingDirectory, sessionId: sessionId)
 
     // The mount gives Router the new root set, unless the session is
     // replay-only: a replay-only session runs no prompt, so its
@@ -684,7 +683,7 @@ extension RoutedACPAgent {
   /// Router journal is never a source of a replayed message: a compaction
   /// changes only the model context, and the history keeps every message.
   /// The plans that the journal recorded are in the history already
-  /// (``resumedHistory(kept:directory:rootId:sessionId:)``), so the replay
+  /// (``resumedHistory(kept:directory:sessionId:)``), so the replay
   /// sends the last plan of each plan id.
   ///
   /// The tree goes out in two steps (``replayedTree(of:history:)``). First the announcements of

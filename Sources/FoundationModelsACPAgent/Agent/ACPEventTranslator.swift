@@ -146,6 +146,11 @@ struct ACPEventTranslator {
   /// records each update before its send returns, so the write holds each update of the entry.
   var entryRecorded: (@Sendable () async -> Void)?
 
+  /// Makes the id of the next agent message or thought. The default makes a new id. The rebuild of
+  /// a history gives the id of the recorded entry (``RecordedHistoryRebuild``), so each rebuild of
+  /// one journal gives the same ids.
+  var nextMessageId: @Sendable () -> MessageId = { ACPEventTranslator.makeMessageId() }
+
   /// The SDK tool-call id of each run that Router joined, keyed by the
   /// completion token of the run (tasks ^e1yq4gh and ^9xk3xf4). The session
   /// owns the table, and its ``TerminalStream`` reads the same table, so the
@@ -361,7 +366,7 @@ struct ACPEventTranslator {
       // The text of a message comes after the thought before it: the
       // thought is closed, and the next thought gets a new id.
       thoughtMessageId = nil
-      let messageId = agentMessageId ?? Self.makeMessageId()
+      let messageId = agentMessageId ?? nextMessageId()
       agentMessageId = messageId
       tally.lastAgentMessageId = messageId
       await send(
@@ -379,7 +384,7 @@ struct ACPEventTranslator {
       // A thought comes after the message before it: the message is
       // closed, and the next text gets a new message id.
       agentMessageId = nil
-      let messageId = thoughtMessageId ?? Self.makeMessageId()
+      let messageId = thoughtMessageId ?? nextMessageId()
       thoughtMessageId = messageId
       await send(
         .agentThoughtChunk(
@@ -594,7 +599,7 @@ struct ACPEventTranslator {
       return
     }
     tally.sawOutput = true
-    let messageId = Self.makeMessageId()
+    let messageId = nextMessageId()
     tally.lastAgentMessageId = messageId
     await send(
       .agentMessageChunk(

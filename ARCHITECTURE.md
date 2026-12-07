@@ -149,7 +149,8 @@ The transcript search (D207) finds the sessions and the turns that hold a text. 
   (`TranscriptSearchApplier`), so a turn never waits for the index and a later change never
   comes before an earlier one. A failure is logged, and the next change goes on.
   - After each write of a history file (`writeHistory(of:)` at the end of a prompt, of a mail
-    turn and of `session/close`, and the copy of a fork in `SessionForkLaunch`), the history goes
+    turn and of `session/close`, the copy of a fork in `SessionForkLaunch`, and a resume that
+    completed the history from the journal), the history goes
     to the index: its chunk items and its session item, with the summary of the session
     directory.
   - The updates read the events of the session directory. `factsChanged` (a rename, the tags,
@@ -165,8 +166,13 @@ The transcript search (D207) finds the sessions and the turns that hold a text. 
   (`readableFolder` of `RoutedACPAgent.init` and `ComposedAgent.compose`; the default reads each
   folder). The reconcile reads nothing in a folder that the rule refuses, and the items of its
   sessions stay. For each other folder it reads the recording root from the settings of the
-  folder, the record (`index.md`) and the `session-history.json` of each session folder, and gives
-  the items of each session in one change. The index starts from its stored catalog, so the
+  folder, the record (`index.md`) and the history of each session folder, and gives
+  the items of each session in one change. The history is the one read of a recorded history
+  (`RecordedHistory`, in `Agent/`): the history file, completed with the Router journal, or
+  rebuilt from the journal when the file is missing or does not read. A cold resume and an export
+  use the same read, so a message has the same position and the same id in the index, after a
+  resume and in an export. The read writes no file. A session of the session table gives its live
+  history. The index starts from its stored catalog, so the
   reconcile gives the searcher only the changed items. It removes the items of each session of
   the folder that has no history file, also a session that was deleted while the agent was off. It reads no summary of the session directory, because that read
   reads the recording root of each project. The facts of the session item come from the Router
