@@ -1,0 +1,78 @@
+import Foundation
+
+/// The number and the size of the shell logs in the local root of a home, for the `doctor` command.
+///
+/// Each project has one log with the output of its commands, and nothing removes a log. So the
+/// person sees here how much disk they use. The read takes the size of each file from the file
+/// system. It reads no content and removes nothing.
+struct ShellLogFigures: Equatable {
+  /// The folder that holds the store of each project.
+  let directory: URL
+
+  /// The number of logs.
+  private(set) var count = 0
+
+  /// The size of the logs together, in bytes.
+  private(set) var byteCount: Int64 = 0
+
+  /// The folders that could not be read.
+  private(set) var unreadable: [URL] = []
+
+  /// Reads the figures of a home. An absent folder has no log.
+  ///
+  /// - Parameter home: The home.
+  /// - Returns: The figures.
+  static func read(of home: AgentHome) -> ShellLogFigures {
+    var figures = ShellLogFigures(directory: home.projectStatesDirectory)
+    for project in figures.items(of: figures.directory) {
+      let store = project.appendingPathComponent(AgentHome.shellFolderName, isDirectory: true)
+      for item in figures.items(of: store)
+      where item.lastPathComponent == ShellStorePermissions.logName {
+        figures.add(item)
+      }
+    }
+    return figures
+  }
+
+  /// The text of the figures for the report.
+  var message: String {
+    let size = byteCount.formatted(
+      .byteCount(style: .file, spellsOutZero: false).locale(Locale(identifier: "en_US_POSIX")))
+    let logs =
+      "shell logs: \(count), total size: \(size), "
+      + "in the folder of each project in \(directory.path)"
+    guard !unreadable.isEmpty else {
+      return logs
+    }
+    return logs + "; not readable: " + unreadable.map(\.path).joined(separator: ", ")
+  }
+
+  /// The items of a folder. A folder that does not read goes to ``unreadable``.
+  ///
+  /// - Parameter folder: The folder.
+  /// - Returns: The items, or an empty list for an absent folder and for a folder that does not
+  ///   read.
+  private mutating func items(of folder: URL) -> [URL] {
+    do {
+      return try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
+        .map { folder.appendingPathComponent($0) }
+    } catch CocoaError.fileReadNoSuchFile {
+      return []
+    } catch {
+      unreadable.append(folder)
+      return []
+    }
+  }
+
+  /// Adds one log. A log that does not read goes to ``unreadable``.
+  ///
+  /// - Parameter log: The log.
+  private mutating func add(_ log: URL) {
+    guard let size = try? log.resourceValues(forKeys: [.fileSizeKey]).fileSize else {
+      unreadable.append(log)
+      return
+    }
+    count += 1
+    byteCount += Int64(size)
+  }
+}

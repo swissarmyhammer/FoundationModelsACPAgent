@@ -1011,7 +1011,9 @@ id. These folders are not agents and give no diagnostic. The built-in level is t
 `<NAME>_DEFAULTS_DIR` names, for example `SKILLS_DEFAULTS_DIR`, and the
 compiled-in `builtin.config.yaml`. `acp-agent config path` shows the layers of
 these folders, and `acp-agent doctor` shows the two roots of the home and
-whether each one can be written.
+whether each one can be written. It also shows the number and the total size of
+the shell logs in the local root. This row is information only: the command reads
+no content of a log and removes nothing.
 
 ### The changes of the transcript search
 

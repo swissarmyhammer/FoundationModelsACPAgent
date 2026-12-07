@@ -2,9 +2,10 @@ import Foundation
 import FoundationModelsExtras
 
 /// The `doctor` component of the home (task ^98a44n7): it shows the
-/// resolved home, one row for the synced root and one for the local root.
+/// resolved home, one row for the synced root and one for the local root,
+/// and one row for the shell logs in the local root (``ShellLogFigures``).
 ///
-/// Each row names its folder, so a person sees which home the agent uses:
+/// Each row of a root names its folder, so a person sees which home the agent uses:
 /// the XDG folders of the CLI, or the folders that `--home` or
 /// `ACP_AGENT_HOME` name. A root passes when it is a directory that can be
 /// written, or when the nearest directory above it can be written, because
@@ -33,6 +34,10 @@ public struct HomeDoctor: Doctorable {
   /// already blocks.
   private static let localSubject = "local home folder"
 
+  /// The row of the shell logs. It is information only, so it always passes: there is no source
+  /// for a size that is too large.
+  private static let shellLogsCheckName = "the shell logs"
+
   // MARK: - Stored state
 
   /// The home the rows show.
@@ -53,13 +58,16 @@ public struct HomeDoctor: Doctorable {
     self.home = home
   }
 
-  /// Reports the synced root, then the local root.
+  /// Reports the synced root, the local root and the shell logs.
   ///
-  /// - Returns: The two findings, in that order.
+  /// - Returns: The three findings, in that order.
   public func runHealthChecks() async -> [HealthCheck] {
     [
       Self.check(of: home.synced, name: Self.syncedCheckName, subject: Self.syncedSubject),
       Self.check(of: home.local, name: Self.localCheckName, subject: Self.localSubject),
+      .ok(
+        name: Self.shellLogsCheckName, message: ShellLogFigures.read(of: home).message,
+        category: Self.category),
     ]
   }
 

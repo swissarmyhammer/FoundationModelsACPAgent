@@ -7,13 +7,13 @@ import Testing
 
 /// `HomeDoctor` (task ^98a44n7): `doctor` shows the resolved home, one row
 /// for the synced root and one for the local root, and each row names its
-/// folder.
+/// folder. An other row shows the number and the size of the shell logs.
 struct HomeDoctorTests {
   // MARK: - Constants
 
-  /// The number of rows of the component: the synced root and the local
-  /// root.
-  private static let rowCount = 2
+  /// The number of rows of the component: the synced root, the local root
+  /// and the shell logs.
+  private static let rowCount = 3
 
   /// The name of a folder that is not on disk yet.
   private static let missingFolderName = "not-yet"
@@ -23,8 +23,8 @@ struct HomeDoctorTests {
 
   // MARK: - Tests
 
-  /// A home over two folders on disk gives two passing rows, and each row
-  /// names its folder.
+  /// A home over two folders on disk gives a passing row for each root, and
+  /// the row names its folder.
   @Test func eachRootIsOneRowThatNamesItsFolder() async throws {
     let home = AgentHomeFixture.make(label: "HomeDoctorTests-rows")
 
@@ -64,5 +64,81 @@ struct HomeDoctorTests {
     let failure = try checks.singleFinding(.error)
     #expect(failure.message.contains(file.standardizedFileURL.path))
     #expect(failure.fix != nil)
+  }
+
+  // MARK: - The shell logs
+
+  /// The row of the shell logs of a home.
+  ///
+  /// - Parameter home: The home.
+  /// - Returns: The row.
+  private static func shellLogsRow(of home: AgentHome) async throws -> HealthCheck {
+    try #require(
+      await HomeDoctor(home: home).runHealthChecks().first { $0.name == "the shell logs" })
+  }
+
+  /// Writes the log of a project.
+  ///
+  /// - Parameters:
+  ///   - bytes: The size of the log.
+  ///   - project: The working directory of the project.
+  ///   - home: The home.
+  /// - Returns: The store folder of the project.
+  /// - Throws: Whatever the write throws.
+  @discardableResult
+  private static func writeLog(bytes: Int, of project: String, in home: AgentHome) throws -> URL {
+    let store = home.shellStoreDirectory(of: URL(fileURLWithPath: project, isDirectory: true))
+    try FileManager.default.createDirectory(at: store, withIntermediateDirectories: true)
+    try Data(count: bytes).write(to: store.appendingPathComponent("log"))
+    return store
+  }
+
+  /// The row gives the number and the total size of the logs of each project, and their folder. An
+  /// other file of a store does not count, and a file between the projects is no unreadable store.
+  @Test func theShellLogsRowGivesTheNumberAndTheSize() async throws {
+    let home = AgentHomeFixture.make(label: "HomeDoctorTests-logs")
+    let store = try Self.writeLog(bytes: 1_200_000, of: "/first", in: home)
+    try Data(count: 5_000_000).write(to: store.appendingPathComponent("other"))
+    try Self.writeLog(bytes: 800_000, of: "/second", in: home)
+    try Data().write(to: home.projectStatesDirectory.appendingPathComponent(".DS_Store"))
+
+    let row = try await Self.shellLogsRow(of: home)
+
+    #expect(row.status == .ok)
+    #expect(
+      row.message
+        == "shell logs: 2, total size: 2 MB, "
+        + "in the folder of each project in \(home.local.path)/projects")
+  }
+
+  /// A home with no state of a project has no log, and the row passes.
+  @Test func anAbsentFolderGivesNoShellLog() async throws {
+    let home = AgentHomeFixture.make(label: "HomeDoctorTests-no-logs")
+
+    let row = try await Self.shellLogsRow(of: home)
+
+    #expect(row.status == .ok)
+    #expect(
+      row.message
+        == "shell logs: 0, total size: 0 bytes, "
+        + "in the folder of each project in \(home.local.path)/projects")
+  }
+
+  /// A store that does not read is in the row by its path. The row passes, and counts the others.
+  @Test func anUnreadableStoreIsInTheRow() async throws {
+    let home = AgentHomeFixture.make(label: "HomeDoctorTests-unreadable-logs")
+    try Self.writeLog(bytes: 1_000, of: "/first", in: home)
+    let store = try Self.writeLog(bytes: 1_000, of: "/second", in: home)
+    try #require(chmod(store.path, 0) == 0)
+    defer { chmod(store.path, ShellStorePermissions.folderMode) }
+
+    let row = try await Self.shellLogsRow(of: home)
+
+    #expect(row.status == .ok)
+    #expect(
+      row.message
+        == "shell logs: 1, total size: 1 kB, "
+        + "in the folder of each project in \(home.local.path)/projects; "
+        + "not readable: \(store.path)")
   }
 }

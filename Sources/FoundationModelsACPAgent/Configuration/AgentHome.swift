@@ -279,6 +279,12 @@ public struct AgentHome: Sendable, Equatable {
 
   // MARK: - Derived folders
 
+  /// The folder of the machine state of each project: `<local>/projects/`. It holds one
+  /// ``projectStateDirectory(of:)`` for each project.
+  var projectStatesDirectory: URL {
+    local.appendingPathComponent(Self.projectsFolderName, isDirectory: true)
+  }
+
   /// The folder of the machine state of one project:
   /// `<local>/projects/<key>/`, where the key is ``projectKey(of:)`` of
   /// `workingDirectory`.
@@ -292,7 +298,7 @@ public struct AgentHome: Sendable, Equatable {
   /// - Parameter workingDirectory: The working directory of the project.
   /// - Returns: The folder. The call does not make it.
   public func projectStateDirectory(of workingDirectory: URL) -> URL {
-    local.appendingPathComponent(Self.projectsFolderName, isDirectory: true)
+    projectStatesDirectory
       .appendingPathComponent(Self.projectKey(of: workingDirectory), isDirectory: true)
   }
 
