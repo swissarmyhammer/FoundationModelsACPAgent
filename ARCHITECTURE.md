@@ -421,8 +421,10 @@ FoundationModelsMarketplaces. This package gives them the list, the cache folder
   session over the one endpoint. It is a top-level tool, and a kept tool of each agent run
   (`AgentsComposition.makeRunTools`). The tool reads the `ToolContext` of each call, thus an agent
   run gets `CHILD_RUN` for each change. The `skills` tool gets no marketplace list. `SettingsEngine`
-  refuses the same change from an agent run: the `SettingsStore` compares the list of the level
-  before and after the change, thus a write of `tools` cannot go around the refusal.
+  refuses the same change from an agent run: the `SettingsStore` compares the list that the level
+  stores at `tools.marketplaces` and at the old key `tools.skills.marketplaces`, before and after
+  the change. Thus a write of `tools` or `tools.skills` cannot go around the refusal, and cannot
+  store a list that applies later.
 - **The layers of a session.** `SessionMarketplaces` gives the skills and the agents of a session,
   from a `MarketplaceStore` of the merged list of its folder. It follows the changes of the registry.
   `ProfileMarketplaces` makes each store, so that each one has the same layout, policy, transport and

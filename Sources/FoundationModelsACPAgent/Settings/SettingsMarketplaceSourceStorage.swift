@@ -54,7 +54,8 @@ struct SettingsMarketplaceSourceStorage: MarketplaceSourceStorage {
   /// - Throws: What ``SettingsStore/set(_:at:level:keepsMarketplaces:)`` throws.
   func saveSources(_ sources: [MarketplaceSource]) async throws {
     try refuseChildRun()
-    try await store.set(.array(sources.map(\.yamlValue)), at: Self.keyPath, level: .user)
+    try await store.set(
+      .array(sources.map(\.yamlValue)), at: Self.keyPath, level: .user, keepsMarketplaces: false)
   }
 
   /// Clears `tools.marketplaces` at the USER level, and gives the
@@ -71,7 +72,7 @@ struct SettingsMarketplaceSourceStorage: MarketplaceSourceStorage {
   ///   error of the list.
   func resetSources() async throws -> [MarketplaceSource] {
     try refuseChildRun()
-    try await store.clear(at: Self.keyPath, level: .user)
+    try await store.clear(at: Self.keyPath, level: .user, keepsMarketplaces: false)
     return try await loadSources()
   }
 }

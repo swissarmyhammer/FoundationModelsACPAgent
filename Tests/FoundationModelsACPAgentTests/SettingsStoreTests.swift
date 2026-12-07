@@ -188,12 +188,15 @@ import Testing
     let fixture = try Fixture(label: "retired-transcripts")
 
     await #expect(throws: SettingsStoreError.retiredKey(keyPath: "transcripts")) {
-      try await fixture.store.set(.string("home"), at: ["transcripts", "location"], level: .user)
+      try await fixture.store.set(
+        .string("home"), at: ["transcripts", "location"], level: .user, keepsMarketplaces: false)
     }
     await #expect(throws: SettingsStoreError.retiredKey(keyPath: "recording")) {
-      try await fixture.store.set(.string("off"), at: ["recording", "level"], level: .user)
+      try await fixture.store.set(
+        .string("off"), at: ["recording", "level"], level: .user, keepsMarketplaces: false)
     }
-    try await fixture.store.clear(at: ["recording", "level"], level: .user)
+    try await fixture.store.clear(
+      at: ["recording", "level"], level: .user, keepsMarketplaces: false)
   }
 
   /// remove it from an old file.
@@ -203,9 +206,12 @@ import Testing
     await #expect(
       throws: SettingsStoreError.retiredKey(keyPath: "profile.standard")
     ) {
-      try await fixture.store.set(.array([.string("org/model")]), at: ["profile", "standard"], level: .user)
+      try await fixture.store.set(
+        .array([.string("org/model")]), at: ["profile", "standard"], level: .user,
+        keepsMarketplaces: false)
     }
-    try await fixture.store.clear(at: ["profile", "decisionContext"], level: .user)
+    try await fixture.store.clear(
+      at: ["profile", "decisionContext"], level: .user, keepsMarketplaces: false)
 
     let userFile = ConfigCommandFixture.configURL(in: try fixture.userRoot)
     #expect(!FileManager.default.fileExists(atPath: userFile.path))
@@ -217,7 +223,8 @@ import Testing
     let fixture = try Fixture(label: "retired-preset")
 
     await #expect(throws: SettingsStoreError.retiredKey(keyPath: "profile.preset")) {
-      try await fixture.store.set(.string("small"), at: ["profile", "preset"], level: .user)
+      try await fixture.store.set(
+        .string("small"), at: ["profile", "preset"], level: .user, keepsMarketplaces: false)
     }
   }
 
@@ -225,7 +232,8 @@ import Testing
   @Test func aSetOfTheProfileNameSelectsIt() async throws {
     let fixture = try Fixture(label: "profile-name")
 
-    try await fixture.store.set(.string("small"), at: ["profile"], level: .user)
+    try await fixture.store.set(
+      .string("small"), at: ["profile"], level: .user, keepsMarketplaces: false)
 
     #expect(try await fixture.store.merged(for: fixture.firstDirectory).configuration.profile.name == "small")
   }
@@ -239,7 +247,8 @@ import Testing
       throws: ProfileStoreError.unknownProfile(
         name: Self.unknownProfileName, available: DefaultProfiles.names)
     ) {
-      try await fixture.store.set(.string(Self.unknownProfileName), at: ["profile"], level: .user)
+      try await fixture.store.set(
+        .string(Self.unknownProfileName), at: ["profile"], level: .user, keepsMarketplaces: false)
     }
   }
 
@@ -260,7 +269,8 @@ import Testing
     let fixture = try Fixture(label: "profile-unknown-other")
     try Self.writeUnknownProfile(in: fixture)
 
-    try await fixture.store.set(.double(Self.userTrigger), at: Self.triggerKeyPath, level: .user)
+    try await fixture.store.set(
+      .double(Self.userTrigger), at: Self.triggerKeyPath, level: .user, keepsMarketplaces: false)
 
     #expect(try await fixture.mergedTrigger(for: fixture.firstDirectory) == Self.userTrigger)
   }
@@ -285,7 +295,8 @@ import Testing
   @Test func aUserSetChangesEachSessionAndWritesTheUserFile() async throws {
     let fixture = try Fixture(label: "user-set")
 
-    try await fixture.store.set(.double(Self.userTrigger), at: Self.triggerKeyPath, level: .user)
+    try await fixture.store.set(
+      .double(Self.userTrigger), at: Self.triggerKeyPath, level: .user, keepsMarketplaces: false)
 
     #expect(try await fixture.mergedTrigger(for: fixture.firstDirectory) == Self.userTrigger)
     #expect(try await fixture.mergedTrigger(for: fixture.secondDirectory) == Self.userTrigger)
@@ -298,11 +309,12 @@ import Testing
   /// directory only, and writes the `config.yaml` of that session folder.
   @Test func aSessionSetWinsForItsDirectoryOnly() async throws {
     let fixture = try Fixture(label: "session-set")
-    try await fixture.store.set(.double(Self.userTrigger), at: Self.triggerKeyPath, level: .user)
+    try await fixture.store.set(
+      .double(Self.userTrigger), at: Self.triggerKeyPath, level: .user, keepsMarketplaces: false)
 
     try await fixture.store.set(
       .double(Self.sessionTrigger), at: Self.triggerKeyPath,
-      level: .session(fixture.firstDirectory))
+      level: .session(fixture.firstDirectory), keepsMarketplaces: false)
 
     #expect(try await fixture.mergedTrigger(for: fixture.firstDirectory) == Self.sessionTrigger)
     #expect(try await fixture.mergedTrigger(for: fixture.secondDirectory) == Self.userTrigger)
@@ -322,11 +334,13 @@ import Testing
   @Test func aSessionClearRestoresTheUserValue() async throws {
     let fixture = try Fixture(label: "session-clear")
     let session = SettingsLevel.session(fixture.firstDirectory)
-    try await fixture.store.set(.double(Self.userTrigger), at: Self.triggerKeyPath, level: .user)
     try await fixture.store.set(
-      .double(Self.sessionTrigger), at: Self.triggerKeyPath, level: session)
+      .double(Self.userTrigger), at: Self.triggerKeyPath, level: .user, keepsMarketplaces: false)
+    try await fixture.store.set(
+      .double(Self.sessionTrigger), at: Self.triggerKeyPath, level: session,
+      keepsMarketplaces: false)
 
-    try await fixture.store.clear(at: Self.triggerKeyPath, level: session)
+    try await fixture.store.clear(at: Self.triggerKeyPath, level: session, keepsMarketplaces: false)
 
     #expect(try await fixture.mergedTrigger(for: fixture.firstDirectory) == Self.userTrigger)
     let merged = try await fixture.store.merged(for: fixture.firstDirectory)
@@ -343,7 +357,7 @@ import Testing
 
     await #expect(throws: YAMLValueDecodingError.self) {
       try await fixture.store.set(
-        .string(Self.badTrigger), at: Self.triggerKeyPath, level: .user)
+        .string(Self.badTrigger), at: Self.triggerKeyPath, level: .user, keepsMarketplaces: false)
     }
 
     #expect(
@@ -363,7 +377,7 @@ import Testing
     ) {
       try await fixture.store.set(
         .bool(true), at: ["compaction", Self.unknownCompactionKey],
-        level: .session(fixture.firstDirectory))
+        level: .session(fixture.firstDirectory), keepsMarketplaces: false)
     }
 
     #expect(
@@ -379,7 +393,8 @@ import Testing
     let userRoot = try fixture.userRoot
     try ConfigFileFixture.write(Self.referenceYAML, in: userRoot)
 
-    try await fixture.store.set(.double(Self.userTrigger), at: Self.triggerKeyPath, level: .user)
+    try await fixture.store.set(
+      .double(Self.userTrigger), at: Self.triggerKeyPath, level: .user, keepsMarketplaces: false)
 
     let text = try textOnDisk(at: ConfigCommandFixture.configURL(in: userRoot))
     #expect(text.contains("keychain:\(Self.referenceName)"))
@@ -397,7 +412,8 @@ import Testing
     let userRoot = try fixture.userRoot
     try ConfigFileFixture.write(Self.expressionYAML, in: userRoot)
 
-    try await fixture.store.set(.double(Self.userTrigger), at: Self.triggerKeyPath, level: .user)
+    try await fixture.store.set(
+      .double(Self.userTrigger), at: Self.triggerKeyPath, level: .user, keepsMarketplaces: false)
 
     let text = try textOnDisk(at: ConfigCommandFixture.configURL(in: userRoot))
     #expect(text.contains(Self.templateExpression))
@@ -416,7 +432,8 @@ import Testing
 
     await #expect(throws: SettingsTemplateError.unkeptTemplate(keyPath: Self.triggerSourceKey)) {
       try await fixture.store.set(
-        .double(Self.sessionTrigger), at: Self.triggerKeyPath, level: .user)
+        .double(Self.sessionTrigger), at: Self.triggerKeyPath, level: .user,
+        keepsMarketplaces: false)
     }
 
     #expect(try textOnDisk(at: ConfigCommandFixture.configURL(in: userRoot)) == Self.blockYAML)
@@ -436,7 +453,7 @@ import Testing
     let error = await #expect(throws: LayeredYAMLDocumentError.self) {
       try await fixture.store.set(
         .double(Self.sessionTrigger), at: Self.triggerKeyPath,
-        level: .session(fixture.firstDirectory))
+        level: .session(fixture.firstDirectory), keepsMarketplaces: false)
     }
 
     let expected =
@@ -451,10 +468,11 @@ import Testing
   /// set it: the session level, the user level, or the builtin layer.
   @Test func aValueNamesTheLevelThatSetIt() async throws {
     let fixture = try Fixture(label: "value")
-    try await fixture.store.set(.double(Self.userTrigger), at: Self.triggerKeyPath, level: .user)
+    try await fixture.store.set(
+      .double(Self.userTrigger), at: Self.triggerKeyPath, level: .user, keepsMarketplaces: false)
     try await fixture.store.set(
       .double(Self.sessionTrigger), at: Self.triggerKeyPath,
-      level: .session(fixture.firstDirectory))
+      level: .session(fixture.firstDirectory), keepsMarketplaces: false)
 
     let sessionValue = try await fixture.store.value(
       at: Self.triggerKeyPath, cwd: fixture.firstDirectory)
@@ -472,10 +490,11 @@ import Testing
   /// the builtin layer. No session level applies.
   @Test func aValueWithNoWorkingDirectoryReadsTheUserLevel() async throws {
     let fixture = try Fixture(label: "value-user")
-    try await fixture.store.set(.double(Self.userTrigger), at: Self.triggerKeyPath, level: .user)
+    try await fixture.store.set(
+      .double(Self.userTrigger), at: Self.triggerKeyPath, level: .user, keepsMarketplaces: false)
     try await fixture.store.set(
       .double(Self.sessionTrigger), at: Self.triggerKeyPath,
-      level: .session(fixture.firstDirectory))
+      level: .session(fixture.firstDirectory), keepsMarketplaces: false)
 
     let userValue = try await fixture.store.value(at: Self.triggerKeyPath, cwd: nil)
     let builtinValue = try await fixture.store.value(at: Self.builtinKeyPath, cwd: nil)
@@ -491,7 +510,8 @@ import Testing
     let fixture = try Fixture(label: "set-change")
     var changes = fixture.store.changes().makeAsyncIterator()
 
-    try await fixture.store.set(.double(Self.userTrigger), at: Self.triggerKeyPath, level: .user)
+    try await fixture.store.set(
+      .double(Self.userTrigger), at: Self.triggerKeyPath, level: .user, keepsMarketplaces: false)
 
     #expect(await changes.next() == SettingsChange(level: .user, keyPath: Self.triggerKeyPath))
   }
@@ -530,7 +550,8 @@ import Testing
     var changes = try await Self.writeOutside(Self.outsideTriggerYAML, in: fixture)
 
     #expect(try await fixture.mergedTrigger(for: fixture.firstDirectory) == Self.outsideTrigger)
-    try await fixture.store.set(.double(Self.userTrigger), at: Self.triggerKeyPath, level: .user)
+    try await fixture.store.set(
+      .double(Self.userTrigger), at: Self.triggerKeyPath, level: .user, keepsMarketplaces: false)
     #expect(await changes.next() == SettingsChange(level: .user, keyPath: Self.triggerKeyPath))
   }
 
@@ -610,7 +631,8 @@ import Testing
     try ConfigFileFixture.write(Self.badYAML, in: sessionRoot)
     await fixture.store.reload(ConfigCommandFixture.configURL(in: sessionRoot))
 
-    try await fixture.store.set(.double(Self.userTrigger), at: Self.triggerKeyPath, level: .user)
+    try await fixture.store.set(
+      .double(Self.userTrigger), at: Self.triggerKeyPath, level: .user, keepsMarketplaces: false)
     #expect(await changes.next() == SettingsChange(level: .user, keyPath: Self.triggerKeyPath))
   }
 
@@ -661,7 +683,8 @@ import Testing
     _ = try await Self.writeOutside(Self.badYAML, in: fixture)
 
     try await fixture.store.set(
-      .double(Self.userTrigger), at: Self.triggerKeyPath, level: .session(fixture.firstDirectory))
+      .double(Self.userTrigger), at: Self.triggerKeyPath, level: .session(fixture.firstDirectory),
+      keepsMarketplaces: false)
 
     #expect(try await fixture.store.loadErrors(cwd: fixture.firstDirectory).isEmpty)
   }
@@ -673,7 +696,8 @@ import Testing
     let session = SettingsLevel.session(fixture.firstDirectory)
     var changes = try await Self.writeOutside(Self.badYAML, in: fixture)
 
-    try await fixture.store.set(.double(Self.userTrigger), at: Self.triggerKeyPath, level: session)
+    try await fixture.store.set(
+      .double(Self.userTrigger), at: Self.triggerKeyPath, level: session, keepsMarketplaces: false)
 
     #expect(await changes.next() == SettingsChange(level: session, keyPath: Self.triggerKeyPath))
     #expect(await changes.next() == SettingsChange(level: session, keyPath: nil))
@@ -712,7 +736,8 @@ import Testing
 
     let session = SettingsLevel.session(fixture.firstDirectory)
     #expect(await witnessChanges.next() == SettingsChange(level: session, keyPath: nil))
-    try await fixture.store.set(.double(Self.userTrigger), at: Self.triggerKeyPath, level: .user)
+    try await fixture.store.set(
+      .double(Self.userTrigger), at: Self.triggerKeyPath, level: .user, keepsMarketplaces: false)
     #expect(await changes.next() == SettingsChange(level: .user, keyPath: Self.triggerKeyPath))
     #expect(try await fixture.mergedTrigger(for: fixture.firstDirectory) == Self.outsideTrigger)
   }

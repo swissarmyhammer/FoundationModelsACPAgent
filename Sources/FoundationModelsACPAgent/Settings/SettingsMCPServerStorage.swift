@@ -63,7 +63,8 @@ struct SettingsMCPServerStorage: MCPServerStorage {
   /// - Throws: What ``SettingsStore/set(_:at:level:keepsMarketplaces:)`` throws.
   func saveServers(_ servers: [MCPServerEntry]) async throws {
     guard let secrets else {
-      try await store.set(.array(servers.map(\.yamlValue)), at: Self.keyPath, level: .user)
+      try await store.set(
+        .array(servers.map(\.yamlValue)), at: Self.keyPath, level: .user, keepsMarketplaces: false)
       return
     }
     let old = try await loadServers()
@@ -74,7 +75,8 @@ struct SettingsMCPServerStorage: MCPServerStorage {
       for server in servers {
         moved.append(try server.movingSecrets(keeping: names, in: secrets, written: &written))
       }
-      try await store.set(.array(moved.map(\.yamlValue)), at: Self.keyPath, level: .user)
+      try await store.set(
+        .array(moved.map(\.yamlValue)), at: Self.keyPath, level: .user, keepsMarketplaces: false)
     } catch {
       for name in written {
         try? secrets.removeValue(forReference: name)

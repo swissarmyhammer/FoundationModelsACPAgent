@@ -7,7 +7,10 @@ import FoundationModelsExtras
 ///
 /// The component takes the one load a `doctor` run makes, and the stack
 /// that load read. It performs no load of its own and it reads no process
-/// environment, so a test drives it over a temporary stack.
+/// environment, so a test drives it over a temporary stack. It reads the
+/// file of each layer only for the old name of the key of the marketplaces,
+/// because the load gives no warning for that name
+/// (``OldMarketplacesKeyCheck``).
 ///
 /// Nothing here throws. A load that failed is one finding with the
 /// ``HealthStatus/error`` status, so one broken configuration never stops
@@ -66,12 +69,14 @@ public struct ConfigurationDoctor: Doctorable {
   }
 
   /// Reports the load, then one finding per loader warning, then one
-  /// finding per layer path, lowest precedence first.
+  /// finding per file that has only the old key of the marketplaces, then
+  /// one finding per layer path, lowest precedence first.
   ///
   /// - Returns: The findings, in that order.
   public func runHealthChecks() async -> [HealthCheck] {
     [Self.check(of: outcome)]
       + outcome.warnings.map(Self.check(of:))
+      + OldMarketplacesKeyCheck.checks(of: stack, category: Self.category)
       + stack.layers.map(Self.check(of:))
   }
 

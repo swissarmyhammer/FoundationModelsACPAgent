@@ -8,7 +8,9 @@ import FoundationModelsExtras
 /// (``resolving(_:)``). Thus the list of a higher layer wins over the list of a
 /// lower layer, with each of the two keys in each layer. A layer that has the
 /// two keys uses the new key, and the load gives a
-/// ``ConfigurationWarning/replacedKey(keyPath:newKeyPath:layer:)`` warning.
+/// ``ConfigurationWarning/replacedKey(keyPath:newKeyPath:layer:)`` warning. A
+/// layer that has only the old key gives no warning in the load, and one in the
+/// doctor (``OldMarketplacesKeyCheck``).
 ///
 /// The text of a file changes only with a write of the list: the write goes to
 /// the new key, and it removes the old key from the file of its level.
@@ -35,12 +37,14 @@ enum MarketplacesSettingKey {
       ? keyPath + requested.dropFirst(oldKeyPath.count) : requested
   }
 
-  /// The marketplace list that one layer sets, with the new or the old key.
+  /// The marketplace list that one layer stores at each key, also a list that
+  /// does not apply because the layer has the two keys.
   ///
   /// - Parameter root: The tree of the layer.
-  /// - Returns: The list, or `nil` when the layer sets no list.
-  static func list(in root: YAMLValue) -> YAMLValue? {
-    resolving(root).root.value(at: keyPath)
+  /// - Returns: The list of the new key and the list of the old key. A list is
+  ///   `nil` when the layer does not have its key.
+  static func storedLists(in root: YAMLValue) -> [YAMLValue?] {
+    [keyPath, oldKeyPath].map { root.value(at: $0) }
   }
 
   /// Puts the list of the old key of one layer at the new key.

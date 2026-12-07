@@ -173,7 +173,8 @@ import Testing
     let fixture = try Self.fixture("write", userText: Self.oldKeyYAML)
     var changes = fixture.store.changes().makeAsyncIterator()
 
-    try await fixture.store.set(.array([Self.first.yamlValue]), at: keyPath, level: .user)
+    try await fixture.store.set(
+      .array([Self.first.yamlValue]), at: keyPath, level: .user, keepsMarketplaces: false)
 
     let expected = YAMLValue.dictionary([
       "tools": .dictionary(["marketplaces": .array([.dictionary(["url": .string(Self.first.url)])])])
@@ -188,7 +189,8 @@ import Testing
   @Test func aWriteOfAnOtherKeyKeepsTheOldKey() async throws {
     let fixture = try Self.fixture("other", userText: Self.oldKeyYAML)
 
-    try await fixture.store.set(.string("dark"), at: ["theme"], level: .user)
+    try await fixture.store.set(
+      .string("dark"), at: ["theme"], level: .user, keepsMarketplaces: false)
 
     let root = try YAMLValue.parse(Self.userText(in: fixture))
     #expect(root.value(at: ["theme"]) == .string("dark"))

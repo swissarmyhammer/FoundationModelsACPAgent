@@ -132,10 +132,11 @@ import Testing
   ) async throws {
     let secrets = try YAMLValue.parse(yaml).value(at: toolsKeyPath)
     for trigger in triggers {
-      try await store.set(.double(trigger), at: triggerKeyPath, level: level)
+      try await store.set(
+        .double(trigger), at: triggerKeyPath, level: level, keepsMarketplaces: false)
       try expectSecretsKept(in: file, as: secrets, references: references)
     }
-    try await store.clear(at: triggerKeyPath, level: level)
+    try await store.clear(at: triggerKeyPath, level: level, keepsMarketplaces: false)
     try expectSecretsKept(in: file, as: secrets, references: references)
   }
 
@@ -211,7 +212,8 @@ import Testing
     try ConfigFileFixture.write(Self.webKeysYAML, in: try fixture.userRoot)
 
     try await fixture.store.set(
-      .double(Self.triggers[0]), at: Self.triggerKeyPath, level: .session(fixture.firstDirectory))
+      .double(Self.triggers[0]), at: Self.triggerKeyPath, level: .session(fixture.firstDirectory),
+      keepsMarketplaces: false)
 
     let sessionText = try textOnDisk(at: sessionFile)
     for literal in Self.literalValues {
@@ -230,7 +232,8 @@ import Testing
     try ConfigFileFixture.write(Self.webKeysYAML, in: try fixture.userRoot)
     var changes = fixture.store.changes().makeAsyncIterator()
 
-    try await fixture.store.set(.double(Self.triggers[0]), at: Self.triggerKeyPath, level: .user)
+    try await fixture.store.set(
+      .double(Self.triggers[0]), at: Self.triggerKeyPath, level: .user, keepsMarketplaces: false)
 
     let change = try #require(await changes.next())
     #expect(change == SettingsChange(level: .user, keyPath: Self.triggerKeyPath))

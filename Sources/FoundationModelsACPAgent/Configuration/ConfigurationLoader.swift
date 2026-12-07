@@ -546,11 +546,22 @@ public struct ConfigurationLoader: Sendable {
     let engine = TemplateEngine(partials: layers)
     return MergedSettings(
       levels: try layers.layers.map { layer in
-        let document = try LayeredYAMLDocument.load(
-          Self.configFileName, from: DotfolderStack(layers: [layer]), engine: engine,
-          context: TemplateContext())
-        return (source: layer.source, root: document.root)
+        (source: layer.source, root: try Self.root(of: layer, engine: engine))
       })
+  }
+
+  /// Reads and renders the `config.yaml` of one layer.
+  ///
+  /// - Parameters:
+  ///   - layer: The layer.
+  ///   - engine: The engine that renders the templates of the file.
+  /// - Returns: The tree of the file, or `.null` when the layer has no file.
+  /// - Throws: `LayeredYAMLDocumentError` for a file that cannot be read, rendered or parsed.
+  static func root(of layer: DotfolderStack.Layer, engine: TemplateEngine) throws -> YAMLValue {
+    try LayeredYAMLDocument.load(
+      configFileName, from: DotfolderStack(layers: [layer]), engine: engine,
+      context: TemplateContext()
+    ).root
   }
 
   /// Loads the `cluster:` section of the user level: the builtin file, the

@@ -553,8 +553,12 @@ public actor SettingsStore {
   ///   - value: The new value.
   ///   - keyPath: The keys from the root. It must name a key.
   ///   - level: The level that gets the value.
-  ///   - keepsMarketplaces: `true` to refuse a change that changes the
-  ///     marketplace list of the level, also through a parent of its key.
+  ///   - keepsMarketplaces: `true` to refuse a change that adds, changes or
+  ///     removes a marketplace list of the level, at the new or the old key,
+  ///     also through a parent of the key, and also when the list does not
+  ///     apply. A change of the source text of a list that gives the same
+  ///     rendered list is also a change. The parameter has no default, thus
+  ///     each caller states it.
   /// - Throws: ``SettingsTreeError`` for a key path that the tree cannot
   ///   take; ``SettingsTemplateError/unkeptTemplate(keyPath:)`` for a
   ///   change that a write cannot make with each template construct of
@@ -574,7 +578,7 @@ public actor SettingsStore {
   ///   `keepsMarketplaces` refuses.
   ///   After an error, the level and its file do not change.
   public func set(
-    _ value: YAMLValue, at keyPath: [String], level: SettingsLevel, keepsMarketplaces: Bool = false
+    _ value: YAMLValue, at keyPath: [String], level: SettingsLevel, keepsMarketplaces: Bool
   ) async throws {
     if let retired = Self.retiredKeyPath(of: keyPath) {
       throw SettingsStoreError.retiredKey(keyPath: retired)
@@ -623,7 +627,7 @@ public actor SettingsStore {
   /// - Throws: What ``set(_:at:level:keepsMarketplaces:)`` throws. The message
   ///   of a parse error also holds no line of the parsed text.
   public func clear(
-    at keyPath: [String], level: SettingsLevel, keepsMarketplaces: Bool = false
+    at keyPath: [String], level: SettingsLevel, keepsMarketplaces: Bool
   ) async throws {
     let keyPath = MarketplacesSettingKey.canonical(keyPath)
     let ids = ChangedIDs(removed: [SettingsTreeDifference.id(of: keyPath)])
@@ -647,8 +651,8 @@ public actor SettingsStore {
   ///   - level: The level to change.
   ///   - requiresKnownProfile: `true` when the change selects the
   ///     profile: then a `profile` that no layer has refuses the change.
-  ///   - keepsMarketplaces: `true` to refuse a change of the marketplace
-  ///     list of the level.
+  ///   - keepsMarketplaces: `true` to refuse a change of a marketplace list
+  ///     that the level stores.
   ///   - transform: Gives the changed source tree of the level, and the
   ///     ids of the change.
   /// - Throws: What ``set(_:at:level:keepsMarketplaces:)`` throws.
@@ -671,8 +675,12 @@ public actor SettingsStore {
     }
     let text = try source.text(of: changed)
     let root = try Self.renderedTree(of: text, layer: state.layer)
+    let trees = [(before: source.tree, after: changed), (before: state.root, after: root)]
     if keepsMarketplaces,
-      MarketplacesSettingKey.list(in: root) != MarketplacesSettingKey.list(in: state.root)
+      trees.contains(where: {
+        MarketplacesSettingKey.storedLists(in: $0.before)
+          != MarketplacesSettingKey.storedLists(in: $0.after)
+      })
     {
       throw SettingsStoreError.marketplacesChange(keyPath: SettingsTreeDifference.id(of: keyPath))
     }

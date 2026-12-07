@@ -126,7 +126,8 @@ import Testing
   @Test func performRunsTheDocument() async throws {
     let fixture = try SettingsGraphFixture(label: "tool-perform")
     try await fixture.store.set(
-      .double(Self.userTrigger), at: SettingsGraphFixture.triggerKeyPath, level: .user)
+      .double(Self.userTrigger), at: SettingsGraphFixture.triggerKeyPath, level: .user,
+      keepsMarketplaces: false)
     let payload = GeneratedContent(
       properties: [
         "op": SettingsTool.queryOperation,
@@ -183,10 +184,11 @@ import Testing
   @Test func aSessionToolReadsTheSettingOfItsSessionFolder() async throws {
     let fixture = try SettingsGraphFixture(label: "tool-session-read")
     try await fixture.store.set(
-      .double(Self.userTrigger), at: SettingsGraphFixture.triggerKeyPath, level: .user)
+      .double(Self.userTrigger), at: SettingsGraphFixture.triggerKeyPath, level: .user,
+      keepsMarketplaces: false)
     try await fixture.store.set(
       .double(Self.sessionTrigger), at: SettingsGraphFixture.triggerKeyPath,
-      level: .session(fixture.firstDirectory))
+      level: .session(fixture.firstDirectory), keepsMarketplaces: false)
 
     let reply = try GraphQLReply(
       await Self.sessionTool(over: fixture).call(

@@ -147,10 +147,11 @@ import Testing
   @Test func aQueryGivesTheMergedValueAndItsLevel() async throws {
     let fixture = try SettingsGraphFixture(label: "query")
     try await fixture.store.set(
-      .double(Self.userTrigger), at: SettingsGraphFixture.triggerKeyPath, level: .user)
+      .double(Self.userTrigger), at: SettingsGraphFixture.triggerKeyPath, level: .user,
+      keepsMarketplaces: false)
     try await fixture.store.set(
       .double(Self.sessionTrigger), at: SettingsGraphFixture.triggerKeyPath,
-      level: .session(fixture.firstDirectory))
+      level: .session(fixture.firstDirectory), keepsMarketplaces: false)
 
     let session = try await fixture.setting(
       SettingsGraphFixture.triggerKeyPath, cwd: fixture.firstDirectory
@@ -495,7 +496,8 @@ import Testing
   @Test func aSetOnTheSessionLevelWorks() async throws {
     let fixture = try SettingsGraphFixture(label: "set-session")
     try await fixture.store.set(
-      .double(Self.userTrigger), at: SettingsGraphFixture.triggerKeyPath, level: .user)
+      .double(Self.userTrigger), at: SettingsGraphFixture.triggerKeyPath, level: .user,
+      keepsMarketplaces: false)
 
     let reply = try await fixture.set(
       .number(Number(Self.sessionTrigger)), at: SettingsGraphFixture.triggerKeyPath,
@@ -513,10 +515,11 @@ import Testing
   @Test func aClearOnTheSessionLevelRestoresTheUserValue() async throws {
     let fixture = try SettingsGraphFixture(label: "clear-session")
     try await fixture.store.set(
-      .double(Self.userTrigger), at: SettingsGraphFixture.triggerKeyPath, level: .user)
+      .double(Self.userTrigger), at: SettingsGraphFixture.triggerKeyPath, level: .user,
+      keepsMarketplaces: false)
     try await fixture.store.set(
       .double(Self.sessionTrigger), at: SettingsGraphFixture.triggerKeyPath,
-      level: .session(fixture.firstDirectory))
+      level: .session(fixture.firstDirectory), keepsMarketplaces: false)
 
     let reply = try await fixture.clear(
       SettingsGraphFixture.triggerKeyPath, level: SettingsGraphFixture.sessionLevel,
@@ -561,7 +564,8 @@ import Testing
     variables["level"] = .string(SettingsGraphFixture.sessionLevel)
     variables["value"] = .number(Number(Self.sessionTrigger))
     try await fixture.store.set(
-      .double(Self.userTrigger), at: SettingsGraphFixture.triggerKeyPath, level: .user)
+      .double(Self.userTrigger), at: SettingsGraphFixture.triggerKeyPath, level: .user,
+      keepsMarketplaces: false)
 
     let update = try await fixture.run(SettingsGraphFixture.setMutation, variables: variables)
     let set = try await fixture.run(
@@ -671,7 +675,8 @@ import Testing
   @Test func aUserClearWithNoWorkingDirectoryRemovesTheUserValue() async throws {
     let fixture = try SettingsGraphFixture(label: "no-cwd-user-clear")
     try await fixture.store.set(
-      .double(Self.userTrigger), at: SettingsGraphFixture.triggerKeyPath, level: .user)
+      .double(Self.userTrigger), at: SettingsGraphFixture.triggerKeyPath, level: .user,
+      keepsMarketplaces: false)
 
     let reply = try await fixture.clear(
       SettingsGraphFixture.triggerKeyPath, level: SettingsGraphFixture.userLevel, cwd: nil)
@@ -687,10 +692,11 @@ import Testing
   @Test func aQueryWithNoWorkingDirectoryReadsTheUserLevel() async throws {
     let fixture = try SettingsGraphFixture(label: "no-cwd-query")
     try await fixture.store.set(
-      .double(Self.userTrigger), at: SettingsGraphFixture.triggerKeyPath, level: .user)
+      .double(Self.userTrigger), at: SettingsGraphFixture.triggerKeyPath, level: .user,
+      keepsMarketplaces: false)
     try await fixture.store.set(
       .double(Self.sessionTrigger), at: SettingsGraphFixture.triggerKeyPath,
-      level: .session(fixture.firstDirectory))
+      level: .session(fixture.firstDirectory), keepsMarketplaces: false)
 
     let user = try await fixture.setting(SettingsGraphFixture.triggerKeyPath, cwd: nil).object(
       "setting")
@@ -807,7 +813,8 @@ import Testing
   @Test func aReferenceWithNoItemHasNoValue() async throws {
     let fixture = try SettingsGraphFixture(label: "secret-missing")
     try await fixture.store.set(
-      .string(Self.reference), at: SettingsGraphFixture.tavilyKeyPath, level: .user)
+      .string(Self.reference), at: SettingsGraphFixture.tavilyKeyPath, level: .user,
+      keepsMarketplaces: false)
 
     let reply = try await fixture.setting(
       SettingsGraphFixture.tavilyKeyPath, cwd: fixture.firstDirectory)
@@ -870,10 +877,11 @@ import Testing
     let fixture = try SettingsGraphFixture(
       label: "read-back-clear", secretStore: FailingSecretStore())
     try await fixture.store.set(
-      .string(Self.reference), at: SettingsGraphFixture.tavilyKeyPath, level: .user)
+      .string(Self.reference), at: SettingsGraphFixture.tavilyKeyPath, level: .user,
+      keepsMarketplaces: false)
     try await fixture.store.set(
       .string(Self.sessionReference), at: SettingsGraphFixture.tavilyKeyPath,
-      level: .session(fixture.firstDirectory))
+      level: .session(fixture.firstDirectory), keepsMarketplaces: false)
 
     let reply = try await fixture.clear(
       SettingsGraphFixture.tavilyKeyPath, level: SettingsGraphFixture.sessionLevel,
@@ -919,7 +927,8 @@ import Testing
   @Test func aQueryFailsWhenItCannotReadASecret() async throws {
     let fixture = try SettingsGraphFixture(label: "read-query", secretStore: FailingSecretStore())
     try await fixture.store.set(
-      .string(Self.reference), at: SettingsGraphFixture.tavilyKeyPath, level: .user)
+      .string(Self.reference), at: SettingsGraphFixture.tavilyKeyPath, level: .user,
+      keepsMarketplaces: false)
 
     let reply = try await fixture.setting(
       SettingsGraphFixture.tavilyKeyPath, cwd: fixture.firstDirectory)

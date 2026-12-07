@@ -69,7 +69,7 @@ import Testing
 
     try await fixture.store.set(
       .int(3), at: [Self.section, "directory", "truncation_length"],
-      level: .session(fixture.firstDirectory))
+      level: .session(fixture.firstDirectory), keepsMarketplaces: false)
     let configuration = try await fixture.store.merged(for: fixture.firstDirectory).configuration
 
     let fields = try #require(Self.object(configuration.statusbar.value))

@@ -532,7 +532,8 @@ The old name of the key is `tools.skills.marketplaces`. A file that has the old
 name still loads, and the agent changes the file only when you change the list:
 the write goes to the new name and removes the old name from that file. A file
 that has the two names gives a warning, also in `acp-agent doctor`, and the list
-of `tools.marketplaces` applies.
+of `tools.marketplaces` applies. A file that has only the old name gives a warning
+only in `acp-agent doctor`, with the two names and the path of the file.
 
 With an empty list there is no default profile: save a profile file in the
 `profiles` folder of the user layer (`acp-agent profiles save`).
@@ -566,10 +567,10 @@ running session keeps its commit until the list changes.
 
 An agent run can only read and check the marketplaces: each other operation gives
 `CHILD_RUN`. The `settings` tool gives the same refusal to an agent run for a
-change of `tools.marketplaces`, of its old name, or of a parent of them that
-changes the list. An external client can only read them: each mutation of the endpoint
-gives `EXTERNAL_CLIENT_READ_ONLY`. An MCP server cannot have the name
-`marketplaces`.
+change that adds, changes or removes a list at `tools.marketplaces` or at its old
+name, also through a parent of them, and also when that list does not apply. An
+external client can only read them: each mutation of the endpoint gives
+`EXTERNAL_CLIENT_READ_ONLY`. An MCP server cannot have the name `marketplaces`.
 
 #### The agents tool
 

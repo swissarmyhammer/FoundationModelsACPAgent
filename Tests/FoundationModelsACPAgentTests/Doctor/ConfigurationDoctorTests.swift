@@ -43,6 +43,9 @@ struct ConfigurationDoctorTests {
   private static let referenceYAML =
     "tools:\n  web:\n    apiKeys:\n      tavily: keychain:\(referenceName)\n"
 
+  /// A `config.yaml` with the marketplace list at the old name of its key.
+  private static let oldMarketplacesYAML = "tools:\n  skills:\n    marketplaces: []\n"
+
   /// The text of the warning for a reference with no item.
   private static let noItemText = "has no item"
 
@@ -172,6 +175,45 @@ struct ConfigurationDoctorTests {
     let warning = try checks.singleFinding(.warning)
     #expect(warning.message.contains("user layer"))
     #expect(warning.fix == "remove \"tools.skills.marketplaces\" from config.yaml")
+  }
+
+  /// A file that has only the old name of the key of the marketplaces is one
+  /// `.warning` that names the old key, the new key and the file. This is true
+  /// for the user layer and for the project layer.
+  @Test(arguments: [ConfigurationLayerName.user, .project])
+  func aFileWithOnlyTheOldMarketplaceKeyGivesOneWarning(layer: ConfigurationLayerName) async throws
+  {
+    let fixture = ConfigCommandFixture(label: "ConfigurationDoctorTests-old-key")
+    let folder = layer == .user ? fixture.userDirectory : fixture.projectDirectory
+    try ConfigFileFixture.write(Self.oldMarketplacesYAML, in: folder)
+
+    let checks = try await Self.checks(in: fixture)
+
+    let path = ConfigCommandFixture.configURL(in: folder).path
+    let warning = try checks.singleFinding(.warning)
+    #expect(
+      warning.message
+        == "\(path): the key \"tools.skills.marketplaces\" is the old name of "
+        + "\"tools.marketplaces\"; the old name still works")
+    #expect(
+      warning.fix
+        == "move the list of \"tools.skills.marketplaces\" to \"tools.marketplaces\" in \(path)")
+  }
+
+  /// Each file gets its own finding and no file gets two: the user file has the
+  /// two names of the key, and the project file has only the old name.
+  @Test func eachFileWithTheOldMarketplaceKeyGivesOneWarning() async throws {
+    let fixture = ConfigCommandFixture(label: "ConfigurationDoctorTests-old-key-each")
+    try fixture.writeUserConfig("tools:\n  marketplaces: []\n  skills:\n    marketplaces: []\n")
+    try fixture.writeProjectConfig(Self.oldMarketplacesYAML)
+
+    let warnings = try await Self.checks(in: fixture).findings(.warning)
+
+    #expect(warnings.count == 2)
+    #expect(warnings.first?.message.contains("user layer") == true)
+    #expect(
+      warnings.last?.message.contains(
+        ConfigCommandFixture.configURL(in: fixture.projectDirectory).path) == true)
   }
 
   // MARK: - The secret references
