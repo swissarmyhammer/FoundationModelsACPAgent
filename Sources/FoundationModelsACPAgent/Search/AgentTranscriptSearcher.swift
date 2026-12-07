@@ -51,7 +51,7 @@ extension RoutedACPAgent {
   /// - Throws: The error of the session directory or of the search.
   func searchTranscripts(_ request: SessionSearchRequest) async throws -> SessionSearchPage {
     let summaries = try await sessionDirectory.sessions(
-      matching: SessionQuery(includesRecorded: true, limit: .max))
+      matching: SessionQuery(includesRecorded: true, limit: nil))
     let visibleSessions = summaries.reduce(into: [SessionId: TranscriptSearchVisibleSession]()) {
       visible, summary in
       visible[SessionId(rawValue: summary.id.description)] = TranscriptSearchVisibleSession(

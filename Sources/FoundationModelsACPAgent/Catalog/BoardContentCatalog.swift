@@ -347,7 +347,7 @@ public struct BoardContentCatalog: Sendable {
   /// - Throws: The error of the session directory.
   private func knownFolders() async throws -> [URL] {
     let summaries = try await directory.sessions(
-      matching: SessionQuery(includesRecorded: true, limit: .max))
+      matching: SessionQuery(includesRecorded: true, limit: nil))
     return Set(summaries.map { $0.workingDirectory.standardizedFileURL })
       .filter(readableFolder)
       .sorted { $0.path < $1.path }

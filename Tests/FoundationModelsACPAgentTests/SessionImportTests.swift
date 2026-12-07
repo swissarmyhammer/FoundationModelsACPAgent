@@ -153,7 +153,7 @@ import ULID
     let result = try await imported.importSource()
 
     let summaries = try await imported.agent.sessionDirectory.sessions(
-      matching: SessionQuery(includesRecorded: true, limit: .max))
+      matching: SessionQuery(includesRecorded: true, limit: nil))
     #expect(summaries.first { $0.id == result.id }?.origin == .import)
   }
 
@@ -165,7 +165,7 @@ import ULID
     let result = try await imported.importSource()
 
     let summaries = try await imported.agent.sessionDirectory.sessions(
-      matching: SessionQuery(includesRecorded: true, limit: .max))
+      matching: SessionQuery(includesRecorded: true, limit: nil))
     #expect(
       summaries.first { $0.id == result.id }?.importedFrom?.sourcePath
         == imported.file.path)

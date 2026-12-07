@@ -48,7 +48,7 @@ actor ExternalSessionContinuations {
   private func load() async {
     do {
       let summaries = try await directory.sessions(
-        matching: SessionQuery(includesRecorded: true, limit: .max))
+        matching: SessionQuery(includesRecorded: true, limit: nil))
       copies = Self.merging(summaries.compactMap(Self.entry(of:)), into: copies ?? [:])
     } catch {
       ACPAgentTelemetry.logger(.session).warning(

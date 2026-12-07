@@ -195,7 +195,7 @@ public struct LibraryContentCatalog: Sendable {
   /// - Throws: The error of the session directory.
   private func levels() async throws -> [LibraryLevel] {
     let summaries = try await directory.sessions(
-      matching: SessionQuery(includesRecorded: true, limit: .max))
+      matching: SessionQuery(includesRecorded: true, limit: nil))
     let folders = Set(summaries.map { $0.workingDirectory.standardizedFileURL })
       .filter(readableFolder)
       .sorted { $0.path < $1.path }

@@ -117,7 +117,7 @@ public struct SessionContentCatalog: Sendable {
   /// - Throws: The error of the session directory.
   public func stamps() async throws -> [ULID: ContentStamp] {
     let summaries = try await directory.sessions(
-      matching: SessionQuery(includesRecorded: true, limit: .max))
+      matching: SessionQuery(includesRecorded: true, limit: nil))
     return summaries.reduce(into: [:]) { stamps, summary in
       guard readableFolder(summary.workingDirectory) else { return }
       stamps[summary.id] = SessionContentRecord(summary).stamp

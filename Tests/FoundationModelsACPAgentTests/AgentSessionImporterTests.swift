@@ -764,7 +764,7 @@ import ULID
 
     #expect(
       try await fixture.directory.sessions(
-        matching: SessionQuery(includesRecorded: true, limit: .max)
+        matching: SessionQuery(includesRecorded: true, limit: nil)
       ).isEmpty)
   }
 
