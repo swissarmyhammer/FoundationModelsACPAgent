@@ -17,6 +17,10 @@ comments:
     - Rules d8053fe: the tunnel check is `RuleGateFieldCheck(gate: <the RuleGate of the session>)`; `RULE_DENIED` with `extensions.rules` and `extensions.checkId`; `RuleWork.toolCall`/`.mutation` take `facts:`. Rules 08335bf needs `folderWatcher:`.
     - Open question to the coordinator: an external client can write to the board of the folder of a session it owns or started (Kanban `BoardReach.ownBoard`); a mark of the gate if that must stop.
   timestamp: 2026-12-07T18:54:15.702926+00:00
+- actor: claude-code
+  id: 01m992fwj53wpytfr4648cczzw
+  text: 'Rules main 99c48a5: `RuleWork.toolCall` and `.mutation` take `appParameters: [String]?`; our tool-call hook passes `appParameters: descriptor.appParameters` (Extras de87148: nil when an operation states nothing, `[]` only from `@Operation(appParameters: .none)`, else the marked names); `RuleGateFieldCheck` passes it for a GraphQL field by itself. Rules 2eb53b5: `edit rule` keeps each other byte of the file.'
+  timestamp: 2026-12-07T20:17:59.365034+00:00
 position_column: todo
 position_ordinal: bb80
 title: 'The rule gate stops work in each session: tool calls, snippets, shell and GraphQL'

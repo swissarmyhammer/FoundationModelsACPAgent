@@ -206,6 +206,20 @@ comments:
     - Stays: `perform(_:)` takes an `op` payload; one `kanban` endpoint; `runKanban` gives `{data, errors, extensions}`, refuses a subscription with `SUBSCRIPTION_NOT_IN_TOOL`, sends `viewer: nil`.
     - New: an error of a catalog operation throws `KanbanToolError` (text "CODE: message"); a list or search that does not fit `ToolContext.modelTextBudget` gives fewer tasks with a `nextCursor` after the last shown.
   timestamp: 2026-12-07T19:28:46.589786+00:00
+- actor: claude-code
+  id: 01m991kddas9naj1ns8bq0a8gx
+  text: 'Marketplaces main b35e82c (in place of edc3ea3): the periodic pass, the interval loops and `MarketplacePolicy.checkInterval` are gone (no code of ours uses it). A failed first install is tried again by the next `updateAutomatically()`, `start()` or `sync marketplace`. Next there: the silent server (what lets a skip or a stop end a launch sync against a server that sends nothing).'
+  timestamp: 2026-12-07T20:02:26.346995+00:00
+- actor: claude-code
+  id: 01m9920ezp7xj8sn7rwmbyy38t
+  text: 'Newer heads (coordinator, ~14:10 CST): Router main 330c8e18 (decision window 40,960), Extras main de87148 (frontmatter top-level keys only; root-field aliases by words; `@Operation(appParameters:)`), Marketplaces b35e82c, Kanban cc490ef, Skills 7bd68b4 (and Agents 67d4183 from before).'
+  timestamp: 2026-12-07T20:09:33.942552+00:00
+- actor: claude-code
+  id: 01m9927cyvhz0mmbzrck51zrzy
+  text: |-
+    Multitool main 1541afca (coordinator, ~14:15 CST): the MCP server noun (list, show, add, edit, remove, enable, disable, tag, untag; pages; `removeMCPServer` gives `{id item}`; `setMCPServerEnabled` is gone: `updateMCPServer` with `enabled`; `updateMCPServer` takes `addTags`/`removeTags`). One more small commit takes Extras de87148: use the head.
+    OUR LINES: (1) `Tests/…/MCPSecretElicitationTests.swift:36` sends `secretHeaders`: now only `secretHeaderNames`. (2) DEFECT: `SettingsMCPServerStorage.swift` does not keep `tags`, so `tag mcp server` says it added a tag and the next read loses it: keep the tags, with a round-trip test. (3) New optional hooks (defaults, no break) that we should give: `MCPServerStorage.undecodableEntries()` (entries of `tools.mcp` that do not decode, diagnostic `DECODE_FAILURE`) and `MCPServerRegistry(canRunPrograms:)` (false in the sandboxed mode, for `STDIO_UNAVAILABLE`). (4) The `enabled` texts say "later sessions" until we apply `enabled` live (card 6fqdevg and the `connections {sessionId state reason}` port).
+  timestamp: 2026-12-07T20:13:21.243426+00:00
 position_column: todo
 position_ordinal: 8d80
 title: Transcript search uses the one search of the registry
