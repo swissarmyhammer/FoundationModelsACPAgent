@@ -35,7 +35,7 @@ import Synchronization
 ///
 /// The file holds the history as the session updates that rebuild it.
 /// The updates cover the transcript and the session state.
-/// There is one update for each entry or field, each with its id.
+/// There is one update for each field, and one or more updates for each entry, each with its id.
 /// Router reads no file in that directory but its own journal.
 /// `session/delete` removes the directory, thus the file goes with the session.
 enum SessionHistoryFile {
@@ -295,7 +295,7 @@ extension SessionMergeEngine {
 
   /// The updates that a `session/resume` replay sends, at or after
   /// `cursor`: the retained history without the announcements of the children
-  /// (``replayAnnouncements``). Each transcript entry goes as one whole update with its id,
+  /// (``replayAnnouncements``). Each transcript entry goes as the updates that make it, with its id,
   /// then each state field that has a value.
   ///
   /// The retained `state_update` is not in the replay. It records a past
@@ -321,8 +321,8 @@ extension SessionMergeEngine {
     }
   }
 
-  /// The transcript part of a replay from the start: each transcript entry as one whole update
-  /// with its id, without a recorded `_mail_delivery_paused`, without a record of the mail
+  /// The transcript part of a replay from the start: each transcript entry as the updates
+  /// that make it, with its id, without a recorded `_mail_delivery_paused`, without a record of the mail
   /// delivery (``MailDeliveryRecord``) and without a record of the date of an entry
   /// (``EntryDateRecord``), which no client gets. The export of a session as Markdown renders the
   /// same updates (``RoutedACPAgent/transcriptMarkdown(of:includeThoughts:)``).
@@ -363,33 +363,27 @@ extension SessionEntry.ID {
 }
 
 extension SessionMergeEngine {
-  /// The update that holds the current state of a listed piece of work: the merged `tool_call`,
-  /// `terminal` or `subagent` that the history holds for it.
+  /// The updates that give the current state of a listed piece of work: the updates of the merged
+  /// `tool_call` or `terminal` entry, or the merged `subagent` that the history holds for it.
   ///
   /// - Parameter work: The listed work.
-  /// - Returns: The update, or `nil` when the history holds nothing for the work.
-  func currentUpdate(of work: FoundationModelsACP.BackgroundWork) -> SessionUpdate? {
+  /// - Returns: The updates, in order. It is empty when the history holds nothing for the work.
+  func currentUpdates(of work: FoundationModelsACP.BackgroundWork) -> [SessionUpdate] {
     switch work {
     case .toolCall(let call):
-      return transcriptUpdates.first { update in
-        guard case .toolCallUpdate(let held) = update else { return false }
-        return held.toolCallId == call.toolCallId
-      }
+      return entryUpdates.updates(of: .toolCall(call.toolCallId))
     case .terminal(let terminal):
-      return transcriptUpdates.first { update in
-        guard case .terminalUpdate(let held) = update else { return false }
-        return held.terminalId == terminal.terminalId
-      }
+      return entryUpdates.updates(of: .terminal(terminal.terminalId))
     case .subagent(let child):
-      return announced(child.sessionId).map { held in
-        // The update goes out before the response. The capabilities are a current fact, and
-        // the snapshot after the response gives them.
-        var historical = held
-        historical.capabilities = .unchanged
-        return .subagentUpdate(historical)
+      guard var historical = announced(child.sessionId) else {
+        return []
       }
+      // The update goes out before the response. The capabilities are a current fact, and
+      // the snapshot after the response gives them.
+      historical.capabilities = .unchanged
+      return [.subagentUpdate(historical)]
     case .unknown:
-      return nil
+      return []
     }
   }
 }

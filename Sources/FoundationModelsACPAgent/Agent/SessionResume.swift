@@ -819,8 +819,8 @@ extension RoutedACPAgent {
     }
   }
 
-  /// Sends the current update of each piece of work that the session lists. The history holds
-  /// the merged update, so the update is the current state of the item. The history keeps its
+  /// Sends the current updates of each piece of work that the session lists. The history holds
+  /// the merged item, so the updates give the current state of the item. The history keeps its
   /// copy as it is.
   ///
   /// - Parameters:
@@ -829,7 +829,7 @@ extension RoutedACPAgent {
   private func syncListedWork(in entry: ActiveSession, to send: SessionUpdateSink) async {
     let history = entry.history
     for work in await entry.stateLedger.backgroundList {
-      if let update = history.currentUpdate(of: work) {
+      for update in history.currentUpdates(of: work) {
         await send(update)
       }
     }

@@ -39,11 +39,8 @@ extension SessionMergeEngine {
   /// The updates that pause the tool calls that run now: one for each merged tool call with the
   /// status `in_progress`, in the order of the calls.
   var runningToolCallPauses: [ToolCallUpdate] {
-    transcriptUpdates.compactMap { update in
-      guard case .toolCallUpdate(let call) = update, call.status == .value(.inProgress) else {
-        return nil
-      }
-      return ToolCallUpdate(toolCallId: call.toolCallId, status: .value(.paused))
+    toolCalls.filter { $0.status == .value(.inProgress) }.map { call in
+      ToolCallUpdate(toolCallId: call.toolCallId, status: .value(.paused))
     }
   }
 }

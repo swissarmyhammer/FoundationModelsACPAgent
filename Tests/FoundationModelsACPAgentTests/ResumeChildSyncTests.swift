@@ -505,9 +505,9 @@ import Testing
           sessionId: child, capabilities: .value(SubagentAnnouncer.childCapabilities),
           state: .value(.running(RunningStateUpdate())))))
 
-    let update = history.currentUpdate(of: .subagent(BackgroundSubagent(sessionId: child)))
+    let updates = history.currentUpdates(of: .subagent(BackgroundSubagent(sessionId: child)))
 
-    let sent = try #require(update?.announcement)
+    let sent = try #require(updates.first?.announcement)
     #expect(sent.capabilities == .unchanged)
   }
 

@@ -155,9 +155,9 @@ extension SessionMergeEngine {
   /// does not restore it as a live child.
   ///
   /// - Parameter child: The child.
-  /// - Returns: `true` when a `tool_call_update` with a final status links to `child`.
+  /// - Returns: `true` when a tool call with a final status links to `child`.
   func endsCall(of child: SessionId) -> Bool {
-    replayUpdates(from: .start).contains { $0.endedChild == child }
+    toolCalls.contains { $0.endedChild == child }
   }
 
   /// The merged announcement that the history holds for a child.

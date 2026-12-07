@@ -232,22 +232,35 @@ extension SessionMergeEngine {
   ///
   /// - Returns: The history with the records.
   func withEarlierBuildDeliveryRecords() -> SessionMergeEngine {
+    SessionMergeEngine(replaying: entryUpdates.withEarlierBuildDeliveryRecords() + stateUpdates)
+  }
+}
+
+extension [EntryUpdates] {
+  /// The updates of the entries with the records of the mail delivery
+  /// (``SessionMergeEngine/withEarlierBuildDeliveryRecords()``). The end of an answer comes before
+  /// each update of the next mail, and the delivery comes after each update of its mail.
+  ///
+  /// - Returns: The updates, in order.
+  func withEarlierBuildDeliveryRecords() -> [SessionUpdate] {
     var updates: [SessionUpdate] = []
     var lastAnswer: MailID?
-    for (entry, update) in zip(entries, transcriptUpdates) {
-      updates.append(update)
-      guard let mail = Self.earlierBuildMail(of: entry) else { continue }
-      if let lastAnswer {
-        updates.insert(
-          MailDeliveryRecord.answerEnded(answer: lastAnswer).update, at: updates.count - 1)
+    for item in self {
+      guard let mail = Self.earlierBuildMail(of: item.entry) else {
+        updates += item.updates
+        continue
       }
+      if let lastAnswer {
+        updates.append(MailDeliveryRecord.answerEnded(answer: lastAnswer).update)
+      }
+      updates += item.updates
       updates.append(MailDeliveryRecord.delivered(mail: mail, batch: mail, answer: mail).update)
       lastAnswer = mail
     }
     if let lastAnswer {
       updates.append(MailDeliveryRecord.answerEnded(answer: lastAnswer).update)
     }
-    return SessionMergeEngine(replaying: updates + stateUpdates)
+    return updates
   }
 
   /// The mail of an entry of a history of an earlier build: the mail of a user message whose id

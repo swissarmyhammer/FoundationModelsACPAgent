@@ -36,19 +36,21 @@ enum RecordedHistoryMerge {
   static func merged(_ read: SessionHistoryFile.Read, with rebuilt: RecordedHistoryRebuild.Rebuilt)
     -> SessionMergeEngine
   {
-    var items = Array(zip(read.history.entries, read.history.transcriptUpdates))
+    var items = read.history.entryUpdates
     if !read.recordsModelOrder {
       items = inModelOrder(items, journal: rebuilt.history.entries)
     }
     var missing: [SessionUpdate] = []
     if read.recordsMailDelivery {
-      missing = missingTurns(of: items.map(\.0), in: rebuilt)
+      missing = missingTurns(
+        of: items.map(\.entry), in: rebuilt.history.entryUpdates,
+        mailMessageIds: rebuilt.mailMessageIds)
     }
     guard !read.recordsModelOrder || !missing.isEmpty else {
       return read.history
     }
     return SessionMergeEngine(
-      replaying: items.map(\.1) + missing + read.history.stateUpdates)
+      replaying: items.flatMap(\.updates) + missing + read.history.stateUpdates)
   }
 
   // MARK: - The order of the model
@@ -60,15 +62,13 @@ enum RecordedHistoryMerge {
   ///   - items: The entries of the file with their updates, in file order.
   ///   - journal: The entries of the rebuilt journal, in the order of the model.
   /// - Returns: The items in the new order.
-  private static func inModelOrder(
-    _ items: [(SessionEntry, SessionUpdate)], journal: [SessionEntry]
-  ) -> [(SessionEntry, SessionUpdate)] {
+  static func inModelOrder(_ items: [EntryUpdates], journal: [SessionEntry]) -> [EntryUpdates] {
     var finder = JournalPositions(journal)
-    let positions = items.map { finder.position(of: $0.0) }
+    let positions = items.map { finder.position(of: $0.entry) }
     var ordered = items
     var start = 0
     for index in items.indices.dropFirst() + [items.count]
-    where index == items.count || isUserMessage(items[index].0) {
+    where index == items.count || isUserMessage(items[index].entry) {
       let slots = (start..<index).filter { positions[$0] != nil }
       let sorted = slots.sorted { (positions[$0] ?? 0, $0) < (positions[$1] ?? 0, $1) }
       for (slot, source) in zip(slots, sorted) {
@@ -172,7 +172,7 @@ enum RecordedHistoryMerge {
 
   // MARK: - The missing turns
 
-  /// The updates of each turn of `rebuilt` that starts with a user mail, that `entries` do not
+  /// The updates of each turn of `journal` that starts with a user mail, that `entries` do not
   /// hold, and that comes after the last such turn that `entries` hold. A file that holds no
   /// such turn gets no turn: a build before ACPAgent 44850640 wrote no file before the end of
   /// the first turn, and a file with no turn of a user mail holds other state (for example the
@@ -180,20 +180,20 @@ enum RecordedHistoryMerge {
   ///
   /// - Parameters:
   ///   - entries: The entries of the file.
-  ///   - rebuilt: The rebuilt journal.
+  ///   - journal: The entries of the rebuilt journal with their updates.
+  ///   - mailMessageIds: The id of each user message of the journal that a user mail gave.
   /// - Returns: The updates of the turns, in journal order. Each turn holds its records of the
   ///   delivery and of the end of the answer.
-  private static func missingTurns(
-    of entries: [SessionEntry], in rebuilt: RecordedHistoryRebuild.Rebuilt
+  static func missingTurns(
+    of entries: [SessionEntry], in journal: [EntryUpdates], mailMessageIds: Set<MessageId>
   ) -> [SessionUpdate] {
     let held = Set(entries.compactMap(userMessageId))
-    let journal = Array(zip(rebuilt.history.entries, rebuilt.history.transcriptUpdates))
     let starts = journal.indices.filter { index in
-      userMessageId(of: journal[index].0).map(rebuilt.mailMessageIds.contains) == true
+      userMessageId(of: journal[index].entry).map(mailMessageIds.contains) == true
     }
     guard
       let lastHeld = starts.lastIndex(where: {
-        userMessageId(of: journal[$0].0).map(held.contains) == true
+        userMessageId(of: journal[$0].entry).map(held.contains) == true
       })
     else {
       return []
@@ -201,9 +201,9 @@ enum RecordedHistoryMerge {
     let missingStarts = starts.dropFirst(lastHeld + 1)
     return missingStarts.flatMap { start -> [SessionUpdate] in
       let end =
-        journal.indices.dropFirst(start + 1).first { isUserMessage(journal[$0].0) }
+        journal.indices.dropFirst(start + 1).first { isUserMessage(journal[$0].entry) }
         ?? journal.count
-      return journal[start..<end].map(\.1)
+      return journal[start..<end].flatMap(\.updates)
     }
   }
 

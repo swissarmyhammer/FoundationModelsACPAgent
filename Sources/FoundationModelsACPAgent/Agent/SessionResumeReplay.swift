@@ -58,27 +58,29 @@ struct ReplayedSession {
     return .subagentUpdate(update)
   }
 
-  /// The child that an update ends, if the update is the final status of the `agents` call that
-  /// started the child.
+  /// The child that an update ends, if the update is of the `agents` call that started the child,
+  /// and the call has a final status. The merged call in the history gives the status and the
+  /// link, so a call with more than one update ends its child at its first update.
   ///
   /// - Parameter update: An update of the history of this session.
-  /// - Returns: The child, or `nil` when the update is no final status of a call with a link.
+  /// - Returns: The child, or `nil` when the update is of no call with a final status and a link.
   func child(endedBy update: SessionUpdate) -> ReplayedSession? {
-    guard let linked = update.endedChild else {
+    guard case .toolCallUpdate(let changed) = update,
+      case .toolCall(let call) = history.entry(withID: .toolCall(changed.toolCallId))?.kind,
+      let linked = call.endedChild
+    else {
       return nil
     }
     return children.first { $0.sessionId == linked }
   }
 }
 
-extension SessionUpdate {
-  /// The session id of the child that this update ends: the update is the final status of the
-  /// `agents` call that started the child, and the call links to the child in its `_meta`. The
-  /// one place that matches such an update.
+extension ToolCallUpdate {
+  /// The session id of the child that this merged tool call ended: the tool call is the `agents`
+  /// call that started the child, it has a final status, and it links to the child in its
+  /// `_meta`. The one place that matches such a call.
   var endedChild: SessionId? {
-    guard case .toolCallUpdate(let call) = self, BackgroundWatch.isFinal(call.status),
-      case .value(let meta) = call.meta
-    else {
+    guard BackgroundWatch.isFinal(status), case .value(let meta) = meta else {
       return nil
     }
     return SAH.AgentRun.extract(from: meta)?.sessionId

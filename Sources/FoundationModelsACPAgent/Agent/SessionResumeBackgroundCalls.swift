@@ -121,7 +121,8 @@ extension RoutedACPAgent {
     }
     let restored = Set(entry.nestedRestore?.restored.compactMap(\.completionToken) ?? [])
     let restores = BackgroundCallRestore.restores(
-      of: entry.history.transcriptUpdates, statuses: statuses, skipping: restored)
+      of: entry.history.toolCalls.map(SessionUpdate.toolCallUpdate), statuses: statuses,
+      skipping: restored)
     for restore in restores {
       switch restore {
       case .rejoin(let token, let call):

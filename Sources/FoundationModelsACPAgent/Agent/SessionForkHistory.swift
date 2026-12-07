@@ -203,28 +203,7 @@ extension SessionMergeEngine {
   /// - Parameter end: The number of entries to keep.
   /// - Returns: The copied history.
   func copiedHistory(endingAt end: Int) -> SessionMergeEngine {
-    let replay = transcriptUpdates
-    var userMessages: [String: SessionUpdate] = [:]
-    for (entry, update) in zip(entries, replay) {
-      guard case .userMessage(let message) = entry.kind else { continue }
-      userMessages[message.messageId.rawValue] = update
-    }
-    let delivered = Set(
-      deliveryRecords.compactMap { item -> String? in
-        guard case .delivered(let mail, _, _) = item.record else { return nil }
-        return mail.description
-      })
-    let updates = zip(entries.prefix(end), replay).flatMap { entry, update -> [SessionUpdate] in
-      switch (entry.kind, MailDeliveryRecord(entry.kind)) {
-      case (.userMessage(let message), _) where delivered.contains(message.messageId.rawValue):
-        return []
-      case (_, .delivered(let mail, _, _)?):
-        return [userMessages[mail.description], update].compactMap { $0 }
-      default:
-        return [update]
-      }
-    }
-    return SessionMergeEngine(replaying: updates)
+    SessionMergeEngine(replaying: entryUpdates.forkCopy(endingAt: end))
   }
 
   /// The position of the last completed compaction entry, or `nil` when the history has none.
@@ -271,6 +250,37 @@ extension SessionMergeEngine {
     entries.indices.compactMap { position -> (position: Int, id: String)? in
       guard case .toolCall(let id) = entries[position].id else { return nil }
       return (position, id.rawValue)
+    }
+  }
+}
+
+extension [EntryUpdates] {
+  /// The updates of the history that a fork copies
+  /// (``SessionMergeEngine/copiedHistory(endingAt:)``).
+  ///
+  /// - Parameter end: The number of entries to keep.
+  /// - Returns: The updates of the copied history, in order.
+  func forkCopy(endingAt end: Int) -> [SessionUpdate] {
+    let userMessages = reduce(into: [String: [SessionUpdate]]()) { messages, item in
+      guard case .userMessage(let message) = item.entry.kind else { return }
+      messages[message.messageId.rawValue] = item.updates
+    }
+    let delivered = Set(
+      compactMap { item -> String? in
+        guard case .delivered(let mail, _, _) = MailDeliveryRecord(item.entry.kind) else {
+          return nil
+        }
+        return mail.description
+      })
+    return prefix(end).flatMap { item -> [SessionUpdate] in
+      switch (item.entry.kind, MailDeliveryRecord(item.entry.kind)) {
+      case (.userMessage(let message), _) where delivered.contains(message.messageId.rawValue):
+        return []
+      case (_, .delivered(let mail, _, _)?):
+        return (userMessages[mail.description] ?? []) + item.updates
+      default:
+        return item.updates
+      }
     }
   }
 }
