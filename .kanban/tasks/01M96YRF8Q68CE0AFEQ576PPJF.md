@@ -8,6 +8,35 @@ comments:
     Answer of FoundationModelsACP (coordinator, 2026-12-06): only two entries have no wire id: an unknown session update, and a plan update with unknown content and no `planId`. A `.userMessage` and a `.sessionMessage` always have a wire id. So no date loses its key, and the item about `EntryDateRecord` needs no other solution.
     In the code, do not use `!`. When `searchHitID` is nil for such an entry, record a fault that names the entry by its kind and position, with no content of the message. Then a later change of that rule is not silent. Test this path.
   timestamp: 2026-12-07T00:34:26.648212+00:00
+- actor: claude-code
+  id: 01m96zss8akbtdxcct1y755hvn
+  text: |-
+    The target is now FoundationModelsACP cfd3791 (it holds 1a0aa1c and ^se7nb6a). Facts of the coordinator (2026-12-06); that session did not build our package against it. ^cajqphe is on our `main` (7f5304ac).
+
+    **Waits for:** a commit of FoundationModelsACPClient. It does not build with this pin until its `TerminalEntry.swift:63` changes. The coordinator has that corrected and sends the id.
+
+    **The updates of one entry (`transcriptUpdates`).** Each entry gives one update, except a terminal. A terminal gives, together and in this order:
+    1. One `terminal_update` with the command, cwd, size, capabilities and `_meta`. Its `output` is a snapshot with the FIRST chunk.
+    2. One `terminal_output_chunk` for each later chunk: the same bytes and limits as it arrived, no empty chunk, no `_meta`.
+    3. One `terminal_update` with ONLY the exit status, when there is one.
+    With no chunk or one chunk there is only update 1, with the exit status in it, as before. Update 1 replaces the output, so `currentUpdates(of:)` does not double the output, but only if all of them are sent in order.
+
+    **Work**
+    - [ ] Source break: `AccumulatedTerminal.output` is `TerminalOutputBytes`, not `Data` (`count`, `data(in:)`, `data()`, `chunkRanges`, `fileURL`). `outputText` gives all of the text.
+    - [ ] DATA LOSS TRAP, it compiles: `SessionHistory.write` must use `try storableTranscriptUpdates()` and NOT `transcriptUpdates`. With a missing output file, `transcriptUpdates` gives one line of text in its place, and a write would replace a good stored output. The other function throws. Look for each other place that writes a history (fork, export, merge, import). Test: the output file is missing, and the stored history does not change.
+    - [ ] Test the real updates of a terminal: zero, one and more chunks, with and without an exit status, through a resume, a fork and a replay. Check that the output is complete, in order and not doubled.
+    - [ ] The search text and the Markdown export of a terminal whose write failed (`AccumulatedTerminal.outputFailure`) end with a line that tells it, with no path.
+
+    **Terminal output in a file is opt-in. Do it as its own step, after the pin move**
+    - `SessionMergeEngine(terminalOutputFile: { _ in try ToolOutputFile.create(in: folder, named: "terminal").url })`, and the same argument on `init(replaying:terminalOutputFile:)`. Each call must give a new file.
+    - The folder is the one of the card "The agent gives each session a local folder for large tool outputs": `<local>/projects/<project key>/tool-output/<session ULID>/`.
+    - The engine deletes a file when no copy uses it. Keep the folder until the last engine and the last entry of the session are gone.
+    - [ ] Memory: `EntryUpdates.pairs` makes an engine in memory from all updates, and `transcriptUpdates` has all output as base64. So a replay or a write still has all output in memory for that time. A file removes only the permanent memory. Measure the 123 MB case, and write here if that is enough.
+  timestamp: 2026-12-07T00:52:29.066823+00:00
+- actor: claude-code
+  id: 01m9715ytvh4w2vdazfgvgx5da
+  text: 'Accepted by the coordinator (2026-12-06): this move is its own step, after the common move (^85vyvwt). The blocker is gone: FoundationModelsACPClient 35b2dd0 builds with FoundationModelsACP cfd3791 (970 tests there). Move the two together. The `read session` port of Multitool (^rsq4fbr) needs `searchHitID` as `String?`, so it comes with or after this step, not with the common move.'
+  timestamp: 2026-12-07T01:16:36.571315+00:00
 position_column: todo
 position_ordinal: 9b80
 title: Move the FoundationModelsACP pin to 1a0aa1c or later

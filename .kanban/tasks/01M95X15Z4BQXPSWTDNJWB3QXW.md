@@ -72,6 +72,28 @@ comments:
     - For a sync of a project list use `FolderMarketplaceStore`. A `MarketplaceStore(sources:)` writes to the user list of the cache, so `startAtLaunch(cwd:)` must not make one for a project list.
     - The source a4e65c18 (`wip`, branch `jwb3qxw-marketplaces-tool`) follows `marketplaces-layers-step2`, a copy of work in progress. The final source is `marketplaces-layers`, and then `main`. Compare the calls again when the commit id comes.
   timestamp: 2026-12-06T23:51:12.447206+00:00
+- actor: claude-code
+  id: 01m96zdj8hvswymk4xy67m7c8t
+  text: |-
+    The folder store can start (coordinator, 2026-12-06). FoundationModelsMarketplaces `main` is 520784b, with `FolderMarketplaceStore` and `storedSources()`. It was tested with the Extras `main` of that day. Our Extras hold at d66db41 stays; say at once if 520784b does not build with it.
+    Rules of Marketplaces:
+    - One `LiveMarketplaceStore` for the user list, and one `FolderMarketplaceStore(user:project:projectRoot:)` for each folder. The host starts the user store itself.
+    - `storedSources()` of the project storage gives nil for no list, and [] for an empty list, which stays in force. An error is thrown and is never nil.
+    - `resetSources()` of the project storage removes the list.
+    - Call `load()` of the folder store when the settings file changes in another way than through that package.
+    - While `state.json` of the cache is damaged, each sync refuses the install and keeps the version. A person must correct or delete the file. The doctor must show this.
+    - Not in 520784b, it comes as a small push: `MarketplaceStore.layers(of:layout:policy:projectRoot:cacheDirectory:environment:)` and `projectRoot` of `listings`. The profile catalog waits for that one. The name has a `policy` parameter now, which the earlier comment does not have.
+    Work folder: the worktree `wt-folder`, branch `jwb3qxw-marketplaces-tool`, e7404b92 on ecc501e5.
+  timestamp: 2026-12-07T00:45:48.689508+00:00
+- actor: claude-code
+  id: 01m970s88mpy0cazpheqncreb5
+  text: |-
+    Open items of the folder store (coordinator, 2026-12-06). No push before all of them are complete.
+    - The endpoint and the tool of a folder (scope `sessionFolder`): not in Marketplaces 520784b, because `MarketplacesGraph` takes only a `LiveMarketplaceStore` there. It is in `main` b00c007, which needs a newer Extras, Router and Multitool. The source is written as a `wip:` commit on top, with no build.
+    - The profile catalog: `MarketplaceStore.layers(of:layout:policy:projectRoot:cacheDirectory:environment:)` and `projectRoot` of `listings` are in 95bdd75. `layers` holds no snapshot: read the layers again for each use, and keep no URL. Use the policy of the store. When a sync deletes a snapshot between the read of the layers and the read of a file, read one more time from new layers. The source is in the same `wip:` commit.
+    - The automatic pass at each session start blocks the push. The stores are shared now, and a second `start()` does no new pass. Thus a long-running host gets a new commit only after a restart, a change of the list or a sync by hand. Marketplaces accepted `public func updateAutomatically() async throws` on `LiveMarketplaceStore` and `FolderMarketplaceStore`. It is not on `main` yet. Rules: call it at each session start in a task that the table of the stores owns; a session start does not wait for the network; the end of one session does not cancel the pass of a different one; log an error of `load()`. The call and its test are in the `wip:` commit.
+    - Last step: one common move of the pins (Marketplaces, Extras, Router, Multitool). The coordinator gives the ids.
+  timestamp: 2026-12-07T01:09:40.244233+00:00
 depends_on:
 - 01M95X1572FNVVGV350CMWZ24J
 position_column: todo

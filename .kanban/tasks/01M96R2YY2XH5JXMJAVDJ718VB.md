@@ -30,8 +30,29 @@ comments:
 
     The commit after the rebase on 83ae00e5 is 84ba9866. One full `swift test --skip-build` of ac8139cf (this commit and the MCP connect commit): 3312 tests in 356 suites passed in 297 s, at a load of 65 to 80. The 2 known issues are the `withKnownIssue` tests of the harness. The 3 failures of the first run had their cause in the connect limit of the MCP servers. ac8139cf corrects that cause.
   timestamp: 2026-12-06T23:59:48.311092+00:00
-position_column: doing
-position_ordinal: '8580'
+- actor: claude-code
+  id: 01m97032erza81bgcqav6a0tjn
+  text: |-
+    ### review — findings
+    - evidence: `review sha 84ba9866~1..84ba9866`: attempted 7, failed 0, skipped 0, refuted 0, confirmed 1. 1 finding — Sources/FoundationModelsACPAgent/Tools/ShellStoreLease.swift:57.
+    - check by hand, new items: `mkdir` with 0700 and `open` with `O_CREAT | O_EXCL` and 0600 run before the store opens. Thus a new folder or log of the agent has no moment when another user can read it. In the temporary fallback folder, Multitool makes an empty log with the default mode, and the agent corrects it before the first output.
+    - check by hand, limit: in a folder that the user names, the process records of Multitool keep the default mode. They have process ids and start times, and no command output. The implement comment has this request to Multitool.
+    - check by hand, symbolic links: `lstat` and `lchmod` do not follow a link at the last part of the path. The enumerator does not go into a link. When the default store folder is itself a link, the agent gives a warning and does not change the mode of the target folder. But the file `log` in the target folder gets 0600, because that file is the log of the store.
+    - check by hand, fallback test: the comparison of `store.directory.path` and `directory.path` cannot see a folder of the user as the fallback folder. A test of 17 path forms (for example `..`, `//`, a relative path) with 3 ways to make the URL gave no difference.
+    - check by hand, failure: a mode that cannot change gives a warning with the path and the errno, and the store opens. The output then goes to a log that other users can possibly read. The card asks for this behavior.
+    - next: correct the finding.
+  timestamp: 2026-12-07T00:57:33.400027+00:00
+- actor: claude-code
+  id: 01m97037sfcd3tayfe34t3x841
+  text: |-
+    ### finish iteration 1 — findings
+    - implement: changed — the agent sets the modes of the shell store before the store opens.
+    - test: green — full `swift test` at 7f5304ac: 3335 tests in 359 suites, 0 failures, 2 known issues on purpose.
+    - commit: changed — 84ba9866 on origin/main.
+    - review: findings — 1 open finding, ShellStoreLease.swift:57.
+  timestamp: 2026-12-07T00:57:38.863692+00:00
+position_column: review
+position_ordinal: '80'
 title: Only the user can read the shell log and its folder
 ---
 ## Why
@@ -49,3 +70,13 @@ Report of the coordinator, from Multitool (2026-12-06). The log of the shell com
 - [x] A failed change of the mode gives a warning in the log with no command output in it, and the session continues.
 - [x] If the correct place for a part is Multitool (it makes the file), write what we need from it, and do not change that repository.
 - [x] Tests with a temporary home only, never the real home. The full `swift test` is green. #bug
+
+## Review Findings (2026-12-06 18:46)
+
+> Scope: `review sha 84ba9866~1..84ba9866` — reviewed the diffs only — lines this change added or modified. 7 file(s) reviewed, 2 not reviewed.
+
+> 2 file(s) not reviewed — no validator matched:
+> - `README.md` — no validator matches this file
+> - `Sources/FoundationModelsACPAgent/Resources/builtin.config.yaml` — no validator matches this file
+
+- [ ] `Sources/FoundationModelsACPAgent/Tools/ShellStoreLease.swift:57` `completeness/invariant-propagation` — The `owner` argument of `acquire` is used only when no lease holds the directory. A later lease of the same resolved directory with a different owner reuses the open store. It does not run `ShellStorePermissions.prepare()` or `protectOtherItems()` for the new owner. The same folder can be opened first as `.user` and then as `.agent`, for example when `tools.shell.storeDirectory` names the default store path. Then the agent-owned folder mode and the other items are not corrected. The fix covers the first open only. Either make the registry key include the owner, or on a cache hit with `.agent` ownership run the same `prepare()` and `protectOtherItems()` steps before returning the lease. Add a test that opens a folder as `.user` and then as `.agent` and checks the folder mode and the other item modes. If the two owners for one directory cannot happen by configuration, state that in the doc comment of `acquire`.

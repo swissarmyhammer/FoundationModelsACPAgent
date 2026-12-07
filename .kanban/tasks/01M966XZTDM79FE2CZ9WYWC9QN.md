@@ -95,8 +95,26 @@ comments:
     - test: the full `swift test --skip-build` at 997f11bf is green: 3326 tests in 358 suites, 0 failures, 2 known issues.
     - next: review.
   timestamp: 2026-12-07T00:35:59.882458+00:00
-position_column: doing
-position_ordinal: 8d80
+- actor: claude-code
+  id: 01m970bhtbjr1y5dntr49he9r0
+  text: |-
+    ### review — clean
+    - evidence: `review sha a047046e~1..a047046e`: 0 findings, attempted 7, failed 0, skipped 0, refuted 0. 3 files reviewed, 0 not reviewed.
+    - The two findings of the second review are corrected in the diff. `cancelMessageWaits(where:)` has the only cancel loop. `endSignalWait` keeps the id of the ended wait in the bounded set `recentEndedSignals`, so a late `signalWaitHurried` does nothing.
+    - Each earlier item is checked.
+    - next: none.
+  timestamp: 2026-12-07T01:02:11.275061+00:00
+- actor: claude-code
+  id: 01m970bmseavv62jav011a7eed
+  text: |-
+    ### finish iteration 3 — clean
+    - implement: changed — a late cancel of an ended wait keeps no signal id, and one helper has the cancel loop.
+    - test: green — full `swift test` at 7f5304ac: 3335 tests in 359 suites, 0 failures, 2 known issues on purpose.
+    - commit: changed — a047046e on origin/main.
+    - review: clean — 0 findings, 7 parts attempted, 0 failed.
+  timestamp: 2026-12-07T01:02:14.318738+00:00
+position_column: done
+position_ordinal: fffffff280
 title: The views of a `send caller` message can come after the idle of the child, or not at all
 ---
 ## What

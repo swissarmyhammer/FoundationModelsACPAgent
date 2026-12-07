@@ -12,6 +12,15 @@ comments:
   id: 01m96eawqqz5nnxeqpa7xbdy73
   text: 'Coordinator, more points from the Marketplaces session: (1) The package writes no log. The old code logged each step of the launch and a warning for each failure; do this in the `progress` closure here, or the failures are silent. (2) For the marketplace layer use `files(of:)`, which holds the lock of the snapshot, not the static `files(in:)`. This replaces step 3 of the older note. (3) A changed `sha` or `ref` installs at the launch also with `autoUpdate` false (the package does this); a CLI user still needs a way to ask for a sync. (4) A remote that does not answer can block the launch, as before; the package gets a time limit in a later task. (5) A token in the query of a URL never gave access (libgit2 does not send the query); the credentials provider of the policy is the method that works. Correct each text that tells a user to put a token in the URL.'
   timestamp: 2026-12-06T19:47:15.319083+00:00
+- actor: claude-code
+  id: 01m9718bsy2rrmmsnt2z5aeeq9
+  text: |-
+    Plan of the coordinator (2026-12-06). This step starts when the common move (^85vyvwt with ^jwb3qxw) is pushed. Send the commit id of that push to the coordinator.
+    - The push of the profile layer of Marketplaces (its ^5ba6r6b) is held until then. Its product `Marketplace` gets the public types `ProfileMarketplaces` and `ProfileMarketplaceProgress`, and we have public types with the same names. Skills re-exports `Marketplace`, so a file outside our module that imports both finds each name two times: `ComposedAgentTests.swift` and `ProfileMarketplacesTests.swift` (read from the imports, not built).
+    - [ ] Remove our two types, and use those of `Marketplace`, in the same step as the Marketplaces push.
+    - [ ] Re-export the two types from our module. TestudoApp uses `ProfileMarketplaceProgress` in four source files and one test, and needs no new import then.
+    - [ ] Open: the new signature of `startAtLaunch`. The present one makes a `MarketplaceStore` that writes to the user list of the cache, which is wrong for a project list. Marketplaces sends the signature before the code. Read it and agree, or say what is missing.
+  timestamp: 2026-12-07T01:17:55.390594+00:00
 depends_on:
 - 01M95X14E4E4C7N11DQD7TY0P4
 position_column: todo

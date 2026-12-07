@@ -29,10 +29,29 @@ comments:
     - The schema version stays "2", as for the changed error codes of ^f9z0jf1, and the notes of version 2 have the change. `saveProfile` and `profileNotes` do not change.
     - Next step: build and full test in the main tree.
   timestamp: 2026-12-06T23:51:41.117114+00:00
+- actor: claude-code
+  id: 01m971nvsdw0qn00dakc0grcbb
+  text: |-
+    ### review — findings
+    - evidence, scope 1: `review sha 67801553~1..67801553`: attempted 7, failed 0, skipped 0, refuted 1, confirmed 1.
+    - evidence, scope 2: `review sha ab2e786d~1..ab2e786d`: attempted 7, failed 0, skipped 0, refuted 0, confirmed 0.
+    - 1 finding — Tests/FoundationModelsACPAgentTests/ModelsConformanceTests.swift:105.
+    - The four work items at the top of the card are not checked. The review does not check them. The implementer must check each one with its evidence.
+    - next: correct the finding, and check the four work items.
+  timestamp: 2026-12-07T01:25:17.741733+00:00
+- actor: claude-code
+  id: 01m971p2are6jj8aqm1bv797bw
+  text: |-
+    ### finish iteration 1 — findings
+    - implement: changed — the conformance tests of the `models` tool and endpoint, and `deleteProfile` is an alias of `removeProfile`.
+    - test: green — full `swift test` at 7f5304ac: 3335 tests in 359 suites, 0 failures, 2 known issues on purpose.
+    - commit: changed — 67801553 and ab2e786d on origin/main.
+    - review: findings — 1 open finding, ModelsConformanceTests.swift:105.
+  timestamp: 2026-12-07T01:25:24.440839+00:00
 depends_on:
 - 01M95X1AHHJ45KKZ8PN3S0WQMM
-position_column: doing
-position_ordinal: '8980'
+position_column: review
+position_ordinal: '8280'
 title: Conformance of the `models` tool and endpoint
 ---
 - [ ] Do this task after FoundationModelsExtras has the conformance checks.
@@ -165,3 +184,19 @@ One package at a time, in the dependency order:
 9. FoundationModelsExtras again: remove the `Marketplace` targets and libgit2.
 
 #tool-consistency
+
+## Review Findings (2026-12-06 19:12)
+
+> Scope: `review sha 67801553~1..67801553` — reviewed the diffs only — lines this change added or modified. 3 file(s) reviewed, 1 not reviewed.
+
+> 1 file(s) not reviewed — no validator matched:
+> - `README.md` — no validator matches this file
+
+> Scope: `review sha ab2e786d~1..ab2e786d` — reviewed the diffs only — lines this change added or modified. 8 file(s) reviewed, 3 not reviewed. This scope gave 0 findings.
+
+> 3 file(s) not reviewed — no validator matched:
+> - `ARCHITECTURE.md` — no validator matches this file
+> - `README.md` — no validator matches this file
+> - `Tests/Fixtures/models.graphql` — no validator matches this file
+
+- [ ] `Tests/FoundationModelsACPAgentTests/ModelsConformanceTests.swift:105` `reuse/reuse` — `catalogWithFinding` rebuilds the fixture that `ModelsToolTests.readCatalog` already builds. Both make a catalog with `catalog(label)`, then write a profile file into `catalog.fixture.sessionRoot(of: catalog.fixture.firstDirectory)` with `writeProfileFile`. The only differences are the file name and its contents. This is a near-match that was not extended, so the same setup now lives in two places and can diverge. Generalize `ModelsToolTests.readCatalog` to take the file name and its contents as parameters, make it non-private, and call it from `catalogWithFinding`, or move the shared helper into `ModelsGraphProfileCatalogTests` beside `Catalog`. Keep the per-case contents (`broken` text, `requires: 999.0.0` text) at their call sites.

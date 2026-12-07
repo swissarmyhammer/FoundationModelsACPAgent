@@ -25,6 +25,25 @@ comments:
     - Open in FoundationModelsACP: a plan with no `planId` has the id `position:<n>`, which can name another plan after a reorder. That session decides between a stable id and no id. The coordinator sends the result.
     - [ ] Test: the entry id of a real search hit, given to `read session`, reads the same message.
   timestamp: 2026-12-07T00:30:36.746497+00:00
+- actor: claude-code
+  id: 01m9702gsz8jhhhez65582k588
+  text: |-
+    The signatures are final (coordinator, 2026-12-06). Multitool branch fcaf34ed, in review, not on `main`.
+    - `SessionTranscriptMessage.entryID: String?`, with `init(number:entryID:kind:author:date:title:text:)`. `TranscriptMessage.entryId` of the endpoint is nullable. Put `searchHitID` in it with no change.
+    - `SessionSearchHit.entryID` stays `String`. `messageNumber: Int?` is new: give it from `SessionEntry.messageNumbers(of:)`.
+    - The texts of the `sessions` tool change there, which matters for our tests that compare an answer of the tool. A text from a transcript, a title, an author or a host is in quotation marks when it shares a line with fields, and the order of the fields changes. A hit: `  message 40, entry agent:y, "Bob": "snippet"`. A session of a search: `@<short id> <date> – <n> hits (<folder>) "<name>"`. An external session: `<source> <id> <date> – <facts> (<folder>) "<text>"`. An error of a host is in quotation marks. The GraphQL endpoint has no such change.
+  timestamp: 2026-12-07T00:57:15.327582+00:00
+- actor: claude-code
+  id: 01m9725pgf26mjardv1szntrk1
+  text: |-
+    The port is on the Multitool `main`: aefae278 (coordinator, 2026-12-06; tested there with Extras e19286f, Router e678ef3d and the registry 6514a953, not built against us). Take it in the step after the common move, with or after the FoundationModelsACP move (^q576ppjf... full id 01M96YRF8Q68CE0AFEQ576PPJF), and after the card for the one history read.
+    - The names are as in the comments before. Until we give a source, `read session` refuses with a text that says it.
+    - `SessionSearchError.invalidCursor(String)` is there too, so ^nhc4pkf can come in the same step.
+    - The fixed character limits of `runCode` are gone; the answer uses the free tokens of the model. The public names `RenderBudget`, `ResultRendererLimits`, `renderBudget` and `resultLimits` are removed. A search of our sources, tests and docs at 7f5304ac finds none of them.
+    - The answer lines of the `sessions` tool have the form with quotation marks.
+    - Open in Multitool: with a real tokenizer, a long snippet string that also prints to the console often comes as cut JSON, and some answers are 1 token too large. No text is lost. A correction is in work; ask for its commit before the pin move.
+    - Do not write against `SessionAccessSource` and `accessSource:`; they are not final.
+  timestamp: 2026-12-07T01:33:56.624114+00:00
 position_column: todo
 position_ordinal: '9880'
 title: The sessions tool reads the messages of a transcript (read session)

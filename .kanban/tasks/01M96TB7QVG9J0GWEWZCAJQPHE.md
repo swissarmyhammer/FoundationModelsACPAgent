@@ -19,8 +19,26 @@ comments:
     - not proven: the full `swift test` did not run. The tests make the updates of a terminal, because FoundationModelsACP ff5a26ac gives only one update for each entry.
     - next: the full `swift test`, then review.
   timestamp: 2026-12-07T00:10:40.579109+00:00
-position_column: doing
-position_ordinal: 8b80
+- actor: claude-code
+  id: 01m9729271ryd1aaacdg3mzv0x
+  text: |-
+    ### review — findings
+    - evidence: `review sha 7f5304ac~1..7f5304ac`: attempted 14, failed 0, skipped 0, refuted 0, confirmed 1. 12 files reviewed, 0 not reviewed.
+    - 1 finding — Sources/FoundationModelsACPAgent/Agent/RecordedHistoryMerge.swift:192.
+    - The item of the full test is checked with this evidence: the full `swift test` is green at 7f5304ac, 3335 tests in 359 suites, 0 failures, 2 known issues on purpose (the result is from the coordinator, who has the commit id).
+    - next: correct the finding. Each finding is a requirement, also when its text says that its severity is low.
+  timestamp: 2026-12-07T01:35:46.913759+00:00
+- actor: claude-code
+  id: 01m97294mmcqffn9ffrt0pcnq6
+  text: |-
+    ### finish iteration 1 — findings
+    - implement: changed — the history pairs each entry with its updates by the id of the entry.
+    - test: green — full `swift test` at 7f5304ac: 3335 tests in 359 suites, 0 failures, 2 known issues on purpose.
+    - commit: changed — 7f5304ac on origin/main.
+    - review: findings — 1 open finding, RecordedHistoryMerge.swift:192.
+  timestamp: 2026-12-07T01:35:49.396223+00:00
+position_column: review
+position_ordinal: '8380'
 title: One recorded entry can give more than one transcript update
 ---
 ## Why
@@ -36,7 +54,7 @@ Request of the coordinator (2026-12-06), for the FoundationModelsACP card ^se7nb
 - [x] Pair by a key that the history gives, not by the position. Read the API of FoundationModelsACP. If it gives no such key, write the exact need, and the coordinator asks that session.
 - [x] The correct result with the FoundationModelsACP of today stays the same.
 - [x] Tests: an entry with zero, one and more updates, in a merge, a fork and a mail delivery.
-- [ ] The full `swift test` is green. Send the commit id to the coordinator.
+- [x] The full `swift test` is green. Send the commit id to the coordinator.
 
 ## Facts for the later move to FoundationModelsACP 8ad82ee
 - The values of `SessionUpdateBufferLimits` are `Int?`, with no limit as the default.
@@ -44,3 +62,9 @@ Request of the coordinator (2026-12-06), for the FoundationModelsACP card ^se7nb
 - The title of an imported tool call is the full text on one line.
 - `HTTPServerTransport.maximumBodyBytes` is `Int?`, with nil as the default. Check if our HTTP server needs its own value with a named source.
 - `AccumulatedTerminal.undecodableOutputCount` is new.
+
+## Review Findings (2026-12-06 19:25)
+
+> Scope: `review sha 7f5304ac~1..7f5304ac` — reviewed the diffs only — lines this change added or modified. 12 file(s) reviewed, 0 not reviewed.
+
+- [ ] `Sources/FoundationModelsACPAgent/Agent/RecordedHistoryMerge.swift:192` `duplication/duplication` — The same test is written two times in `missingTurns`: `userMessageId(of:).map(<set>.contains) == true`. Line 192 uses `mailMessageIds` and line 196 uses `held`. The two copies differ only by the set they test. A change to one copy (for example, a new rule for what counts as a user message id) can drift from the other. Extract one helper that takes the set as an argument, and call it from both lines. Add a small private helper, for example `private static func isUserMessage(_ entry: SessionEntry, in ids: Set<MessageId>) -> Bool`, that returns `userMessageId(of: entry).map(ids.contains) == true`. Replace both expressions with calls to it. This is a low-severity finding: the duplicated part is one short predicate, so fix it only if the helper reads clearly at both sites.

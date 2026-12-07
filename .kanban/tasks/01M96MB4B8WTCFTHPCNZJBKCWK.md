@@ -28,6 +28,14 @@ comments:
     - `update` of a searcher will return before the embed. `waitForSaves()` waits for the embed and then for each save, so it can take as long as the embed. Check each time limit at the end of our process.
     - Multitool will have a port `SessionQuerySearcher` for the registry query, and an optional port for the messages of `read session`. The message number comes from `SessionEntry.messageNumbers(of:)` of FoundationModelsACP 9d2425b.
   timestamp: 2026-12-06T23:36:59.065981+00:00
+- actor: claude-code
+  id: 01m971t3yzxch1enntrsmh271k
+  text: 'A fact for the move of Skills, which comes with this registry move (coordinator, 2026-12-06): Skills 3dd464c gives the finding `FAILED_RENDER`. In Swift its `ERROR` is `SkillDiagnostic.Severity.skip`, but such a skill IS in the catalog. Code that reads `.skip` as "the skill did not load" is wrong for it. A text search of our Sources at 7f5304ac finds no `.skip` of a skill diagnostic. Check again each place that reads a `SkillDiagnostic`, the doctor first.'
+  timestamp: 2026-12-07T01:27:37.183336+00:00
+- actor: claude-code
+  id: 01m972a3wxrbc7zv3zwjsd5gxq
+  text: 'A fact for the move of Agents, which comes with this registry move (coordinator, 2026-12-06): Agents 9880066 needs Extras ae6ffce or later. It adds `AgentDiagnostic.Code.failedRender`, and a `switch` over the codes with no `default` must add it. Its severity `skip` now also means "in the catalog, but does not start".'
+  timestamp: 2026-12-07T01:36:21.405369+00:00
 position_column: todo
 position_ordinal: 8d80
 title: Transcript search uses the one search of the registry
