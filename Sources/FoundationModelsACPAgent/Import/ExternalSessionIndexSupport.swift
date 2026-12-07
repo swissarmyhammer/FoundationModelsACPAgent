@@ -231,12 +231,12 @@ enum ExternalSessionPaging {
   ///
   /// - Parameters:
   ///   - rows: The ordered rows.
-  ///   - limit: The most rows of the page. A page has at least one row when rows follow the
-  ///     cursor.
+  ///   - limit: The most rows of the page, or `nil` for each row after the cursor. A page has at
+  ///     least one row when rows follow the cursor.
   ///   - cursor: The cursor of the page, or `nil` for the first page.
   /// - Returns: The rows of the page and the cursor of the next page (`nil` when no row
   ///   follows), or `nil` when the cursor is not a place in the list.
-  static func page<Row>(of rows: [Row], limit: Int, cursor: String?) -> (
+  static func page<Row>(of rows: [Row], limit: Int?, cursor: String?) -> (
     rows: [Row], nextCursor: String?
   )? {
     let start: Int
@@ -246,7 +246,9 @@ enum ExternalSessionPaging {
     } else {
       start = 0
     }
-    let end = start + min(max(limit, 1), rows.count - start)
+    let remaining = rows.count - start
+    // The sum has no overflow: it is never more than the number of the rows.
+    let end = start + (limit.map { min(max($0, 1), remaining) } ?? remaining)
     return (Array(rows[start..<end]), end < rows.count ? String(end) : nil)
   }
 }
