@@ -179,6 +179,14 @@ enum MCPComposition {
       /// The http url does not parse into a URL with a scheme.
       case invalidURL = "The url does not parse."
 
+      /// The process of the stdio server did not start.
+      case spawnFailed = "The process of the server did not start."
+
+      /// The process of the stdio server did not start, because this
+      /// process or the system has too many open files.
+      case tooManyOpenFiles =
+        "The process of the server did not start, because too many files are open."
+
       /// The connect or the wait for the ready state failed.
       case connectFailed = "The connect to the server failed."
 
@@ -201,44 +209,10 @@ enum MCPComposition {
       /// `sandboxed`.
       case stdioInSandboxedMode = "The stdio transport is off in the sandboxed tool mode."
 
-      /// The table from a connect error to its reason. Each row holds
-      /// the test that matches the type and the case of an error, and
-      /// the reason of that error. An error that no row matches is a
-      /// failure of the connect or of the ready wait.
-      private static let connectErrorReasons:
-        [(matches: @Sendable (any Error) -> Bool, reason: FailureReason)] = [
-          (
-            {
-              if case .commandNotAbsolute? = $0 as? StdioServerProcess.StdioServerProcessError {
-                true
-              } else {
-                false
-              }
-            },
-            .commandNotAbsolute
-          ),
-          (
-            {
-              if case .notAvailable? = $0 as? StdioServerProcess.StdioServerProcessError {
-                true
-              } else {
-                false
-              }
-            },
-            .stdioInSandboxedMode
-          ),
-          (
-            { if case .invalidServerURL? = $0 as? MCPCompositionError { true } else { false } },
-            .invalidURL
-          ),
-          (
-            {
-              if case .connectAttemptTimedOut? = $0 as? MCPServerError { true } else { false }
-            },
-            .connectTimedOut
-          ),
-          ({ $0 is CancellationError }, .connectCancelled),
-        ]
+      /// The `errno` values of a spawn that fails because this process or
+      /// the system has too many open files. A spawn gives `EBADF` for a
+      /// descriptor with the number `OPEN_MAX` or more.
+      private static let tooManyOpenFilesCodes: Set<Int32> = [EBADF, EMFILE, ENFILE]
 
       /// The reason of a connect that threw `error`. The reason is
       /// read from the type and the case of the error, never from its
@@ -246,7 +220,32 @@ enum MCPComposition {
       ///
       /// - Parameter error: The error the connect threw.
       init(connectError error: any Error) {
-        self = Self.connectErrorReasons.first { $0.matches(error) }?.reason ?? .connectFailed
+        switch error {
+        case let error as StdioServerProcess.StdioServerProcessError:
+          self.init(stdioError: error)
+        case MCPCompositionError.invalidServerURL:
+          self = .invalidURL
+        case MCPServerError.connectAttemptTimedOut:
+          self = .connectTimedOut
+        case is CancellationError:
+          self = .connectCancelled
+        default:
+          self = .connectFailed
+        }
+      }
+
+      /// The reason of an error of a stdio process.
+      ///
+      /// - Parameter error: The error of the process.
+      private init(stdioError error: StdioServerProcess.StdioServerProcessError) {
+        switch error {
+        case .commandNotAbsolute:
+          self = .commandNotAbsolute
+        case .notAvailable:
+          self = .stdioInSandboxedMode
+        case .spawnFailed(_, let code), .pipeCreationFailed(let code):
+          self = Self.tooManyOpenFilesCodes.contains(code) ? .tooManyOpenFiles : .spawnFailed
+        }
       }
     }
 

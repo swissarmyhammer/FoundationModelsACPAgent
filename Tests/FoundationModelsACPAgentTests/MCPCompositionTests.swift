@@ -805,6 +805,68 @@ import Testing
       ])
   }
 
+  // MARK: - The reason of a connect error
+
+  /// An absolute path that names no file, so a spawn of it fails.
+  private static let absentCommand = "/nonexistent/mcp-composition-secret-command"
+
+  /// Each error of a stdio process, and the reason of a server that fails
+  /// with it.
+  private static let stdioErrorReasons:
+    [(
+      error: StdioServerProcess.StdioServerProcessError,
+      reason: MCPComposition.ServerOutcome.FailureReason
+    )] = [
+      (.commandNotAbsolute(relativeCommand), .commandNotAbsolute),
+      (.notAvailable(mode: .sandboxed), .stdioInSandboxedMode),
+      (.spawnFailed(command: absentCommand, errno: ENOENT), .spawnFailed),
+      (.spawnFailed(command: absentCommand, errno: EACCES), .spawnFailed),
+      (.spawnFailed(command: absentCommand, errno: EBADF), .tooManyOpenFiles),
+      (.spawnFailed(command: absentCommand, errno: EMFILE), .tooManyOpenFiles),
+      (.spawnFailed(command: absentCommand, errno: ENFILE), .tooManyOpenFiles),
+      (.pipeCreationFailed(errno: EFAULT), .spawnFailed),
+      (.pipeCreationFailed(errno: EMFILE), .tooManyOpenFiles),
+      (.pipeCreationFailed(errno: ENFILE), .tooManyOpenFiles),
+    ]
+
+  /// An error of a stdio process gives its own reason.
+  @Test(arguments: stdioErrorReasons)
+  func anErrorOfAStdioProcessGivesItsOwnReason(
+    error: StdioServerProcess.StdioServerProcessError,
+    reason: MCPComposition.ServerOutcome.FailureReason
+  ) {
+    #expect(MCPComposition.ServerOutcome.FailureReason(connectError: error) == reason)
+  }
+
+  /// A real spawn of a command that is not there gives a `.failed` outcome
+  /// with the reason of a failed spawn. The text of the reason is a fixed
+  /// text, so it holds no command, argument or `env` value.
+  @Test func aStdioServerWhoseCommandIsNotThereGivesTheReasonOfAFailedSpawn() async throws {
+    let section = MCPToolSection.enabled(servers: [
+      Self.configServer(named: Self.alphaName, command: Self.absentCommand, mode: Self.echoMode)
+    ])
+
+    let connected = await MCPComposition.connectServers(
+      mode: .open, section: section, clientServers: [], timeLimit: nil)
+
+    #expect(connected.servers.isEmpty)
+    #expect(
+      connected.outcomes == [
+        Self.failedOutcome(
+          named: Self.alphaName, transport: .stdio, origin: .config, reason: .spawnFailed)
+      ])
+    #expect(
+      connected.outcomes.map(\.logMetadata) == [
+        [
+          ACPAgentTelemetry.LogMetadataKey.mcpServerName: .string(Self.alphaName),
+          ACPAgentTelemetry.LogMetadataKey.mcpServerTransport: "stdio",
+          ACPAgentTelemetry.LogMetadataKey.mcpServerOrigin: "config",
+          ACPAgentTelemetry.LogMetadataKey.mcpServerResult: "failed",
+          ACPAgentTelemetry.LogMetadataKey.mcpFailureReason: "spawnFailed",
+        ]
+      ])
+  }
+
   // MARK: - A server that does not answer
 
   /// The shell that runs the script of a stdio server that does not
