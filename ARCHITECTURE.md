@@ -156,7 +156,8 @@ The transcript search (D207) finds the sessions and the turns that hold a text. 
     the recap) gives the new session item only. `archived` and `unarchived` give the session item
     that the directory reads. `started` of a session with a history in the session table gives
     its history: the directory registers a fork after the write of its copy, so the fork is
-    indexed as its own session with its live facts.
+    indexed as its own session with its live facts. `waitUntilApplied()` includes each event that
+    the directory sent before the call, so a rename directly before a quit is in the index.
   - `session/delete` removes the items of the session, and of each session recorded inside its
     folder (a fork records in the folder of its source).
 - **The reconcile.** At launch, a task with a low priority reads the working folders of the

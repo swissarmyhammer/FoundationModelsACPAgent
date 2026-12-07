@@ -36,6 +36,10 @@ final class TranscriptSearchUpdates: Sendable {
   /// table does not hold it or holds no transcript entry for it.
   typealias LiveHistory = @Sendable (SessionId) async -> SessionMergeEngine?
 
+  /// Makes a new event stream of the session directory. The stream gets each event that the
+  /// directory sends after the call.
+  typealias DirectoryEvents = @Sendable () -> AsyncStream<SessionDirectoryEvent>
+
   /// Gives the recording root of the sessions of a working folder.
   typealias RecordingRootReader = @Sendable (URL) async throws -> URL
 
@@ -82,8 +86,24 @@ final class TranscriptSearchUpdates: Sendable {
   /// from a turn. ``waitUntilApplied()`` raises it to the priority of the waiter.
   private let worker: Task<Void, Never>
 
-  /// The task that applies the changes, the task that reads the events of the session
-  /// directory, and the task of the reconcile at launch.
+  /// The read of the events of the session directory.
+  private struct DirectoryRead: Sendable {
+    /// Makes a new event stream of the directory.
+    let makeEvents: DirectoryEvents
+
+    /// Gives the retained history of a session of the session table.
+    let liveHistory: LiveHistory
+
+    /// The task that reads the newest stream. It has a low priority.
+    var reader: Task<Void, Never>
+  }
+
+  /// The read of the events of the session directory, or `nil` before
+  /// ``start(reading:liveHistory:)``.
+  private let directoryRead = Mutex<DirectoryRead?>(nil)
+
+  /// The task that applies the changes, the task that follows the external sessions, and the
+  /// task of the reconcile at launch.
   private let tasks = Mutex<[Task<Void, Never>]>([])
 
   /// The task of the reconcile at launch, or `nil` before
@@ -122,6 +142,7 @@ final class TranscriptSearchUpdates: Sendable {
     for task in tasks.withLock({ $0 }) {
       task.cancel()
     }
+    directoryRead.withLock { $0?.reader.cancel() }
   }
 
   /// Replaces the reader of the summary of a session. A test gives a reader that fails.
@@ -142,8 +163,9 @@ final class TranscriptSearchUpdates: Sendable {
 
   /// Returns when the index applied each change that the object got before this call. The
   /// reconcile at launch is such a change from the time that it starts: the call first waits
-  /// until its task put each folder in the queue. The shutdown of the agent waits here, and then
-  /// for the saves of the index, so a quit keeps the last change.
+  /// until its task put each folder in the queue. An event that the session directory sent before
+  /// this call is such a change too (``waitUntilDirectoryEventsAreRead()``). The shutdown of the
+  /// agent waits here, and then for the saves of the index, so a quit keeps the last change.
   ///
   /// The call first raises the task that applies the changes to the priority of the caller
   /// (^6yqbvx6). That task has a low priority, and a loaded process keeps it back for many
@@ -151,10 +173,41 @@ final class TranscriptSearchUpdates: Sendable {
   /// priority waits for work of a lower priority. The raise stays after the call.
   func waitUntilApplied() async {
     worker.escalatePriority(to: Task.currentPriority)
+    await waitUntilDirectoryEventsAreRead()
     await launchReconcile.withLock { $0 }?.value
     await withCheckedContinuation { mark in
       changes.yield(.mark(mark))
     }
+  }
+
+  /// Returns when each event that the session directory sent before this call is in the queue of
+  /// changes (^wxd62e0).
+  ///
+  /// The stream of the directory takes no mark and tells no count, so this object cannot ask if
+  /// it holds an event that is not read. The call ends the stream: it makes a new stream for a new
+  /// reader, cancels the old reader, and waits for its end. A cancelled `AsyncStream` first gives
+  /// the events that it holds, and then ends. The new stream is open before the old one ends, so
+  /// no event is lost. An event that comes between the two is in both streams. The new reader
+  /// starts after the end of the old one, so the last event stays the last change.
+  ///
+  /// The call raises the old reader to the priority of the caller, for the same reason as the raise
+  /// of the task that applies the changes. The new reader has the low priority again.
+  ///
+  /// The directory keeps a limited number of events for a slow reader and drops the oldest. An
+  /// event that it dropped before this call does not come back.
+  private func waitUntilDirectoryEventsAreRead() async {
+    let old = directoryRead.withLock { read -> Task<Void, Never>? in
+      guard let current = read else {
+        return nil
+      }
+      let old = current.reader
+      old.escalatePriority(to: Task.currentPriority)
+      read?.reader = makeDirectoryReader(
+        of: current.makeEvents(), liveHistory: current.liveHistory, after: old)
+      old.cancel()
+      return old
+    }
+    await old?.value
   }
 
   /// Removes the items of each session of a deleted session folder. The call does not wait.
@@ -169,12 +222,33 @@ final class TranscriptSearchUpdates: Sendable {
   /// when the object goes away.
   ///
   /// - Parameters:
-  ///   - events: The event stream of the session directory.
+  ///   - makeEvents: Makes a new event stream of the session directory. This call makes the first
+  ///     stream before it returns, so no event after the call is lost.
   ///   - liveHistory: Gives the retained history of a session of the session table.
   func start(
-    reading events: AsyncStream<SessionDirectoryEvent>, liveHistory: @escaping LiveHistory
+    reading makeEvents: @escaping DirectoryEvents, liveHistory: @escaping LiveHistory
   ) {
-    let reader = Task(priority: .utility) { [weak self] in
+    let reader = makeDirectoryReader(of: makeEvents(), liveHistory: liveHistory, after: nil)
+    directoryRead.withLock {
+      $0 = DirectoryRead(makeEvents: makeEvents, liveHistory: liveHistory, reader: reader)
+    }
+  }
+
+  /// Makes the task that reads one event stream of the session directory. The task holds this
+  /// object weakly.
+  ///
+  /// - Parameters:
+  ///   - events: The event stream.
+  ///   - liveHistory: Gives the retained history of a session of the session table.
+  ///   - previous: The reader of the stream before this one, or `nil` for the first stream. The
+  ///     new task reads its first event after the end of this reader.
+  /// - Returns: The task.
+  private func makeDirectoryReader(
+    of events: AsyncStream<SessionDirectoryEvent>, liveHistory: @escaping LiveHistory,
+    after previous: Task<Void, Never>?
+  ) -> Task<Void, Never> {
+    Task(priority: .utility) { [weak self] in
+      await previous?.value
       for await event in events {
         guard let self else {
           return
@@ -182,7 +256,6 @@ final class TranscriptSearchUpdates: Sendable {
         await self.directoryEventArrived(event, liveHistory: liveHistory)
       }
     }
-    tasks.withLock { $0.append(reader) }
   }
 
   /// Gives one event of the session directory to the index.

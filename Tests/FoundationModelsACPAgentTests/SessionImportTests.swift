@@ -227,9 +227,7 @@ import ULID
     let request = try Self.answerWordRequest()
     let agent = imported.agent
 
-    try await pollIndexUntil {
-      try await agent.searchTranscripts(request).sessions.contains { $0.session == result.id }
-    }
+    await agent.transcriptSearchUpdates.waitUntilApplied()
 
     #expect(
       try await agent.searchTranscripts(request).sessions.contains {

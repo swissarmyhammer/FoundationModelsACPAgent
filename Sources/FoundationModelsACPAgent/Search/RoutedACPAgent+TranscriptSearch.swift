@@ -77,9 +77,9 @@ extension RoutedACPAgent {
   ///
   /// - Parameter directory: The session directory of the agent.
   nonisolated func startTranscriptSearchUpdates(reading directory: RouterSessionDirectory) {
-    transcriptSearchUpdates.start(reading: directory.events()) { [weak self] sessionId in
-      await self?.searchableHistory(of: sessionId)
-    }
+    transcriptSearchUpdates.start(
+      reading: { directory.events() },
+      liveHistory: { [weak self] sessionId in await self?.searchableHistory(of: sessionId) })
     let store = settingsStore
     transcriptSearchUpdates.startReconcile(
       folders: {

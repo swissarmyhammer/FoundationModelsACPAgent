@@ -119,12 +119,43 @@ import ULID
     return index
   }
 
-  /// Waits until a condition over the index holds, or until the poll limit.
-  ///
-  /// - Parameter condition: Tells whether the wait is over.
-  /// - Throws: The cancel of the wait.
-  private static func waitUntil(_ condition: () async -> Bool) async throws {
-    try await pollIndexUntil { await condition() }
+  /// A session directory that only sends events. Each stream gets each event after its start, as
+  /// the streams of the directory of the Router do.
+  private final class EventSource: Sendable {
+    /// The input of each stream.
+    private let inputs = Mutex<[AsyncStream<SessionDirectoryEvent>.Continuation]>([])
+
+    /// Called with the number of the streams after each new stream.
+    private let onStream: @Sendable (Int) -> Void
+
+    /// Makes a source with no stream.
+    ///
+    /// - Parameter onStream: Called with the number of the streams after each new stream.
+    init(onStream: @escaping @Sendable (Int) -> Void = { _ in }) {
+      self.onStream = onStream
+    }
+
+    /// Makes a new stream.
+    ///
+    /// - Returns: The stream.
+    func events() -> AsyncStream<SessionDirectoryEvent> {
+      let (stream, input) = AsyncStream.makeStream(of: SessionDirectoryEvent.self)
+      let count = inputs.withLock { inputs in
+        inputs.append(input)
+        return inputs.count
+      }
+      onStream(count)
+      return stream
+    }
+
+    /// Sends an event to each stream.
+    ///
+    /// - Parameter event: The event.
+    func send(_ event: SessionDirectoryEvent) {
+      for input in inputs.withLock({ $0 }) {
+        input.yield(event)
+      }
+    }
   }
 
   // MARK: - The history of a write
@@ -141,7 +172,6 @@ import ULID
     // (^6yqbvx6). That task has a low priority, and a full parallel run can hold it back past
     // the timeout of the read.
     await updates.waitUntilApplied()
-    try await Self.waitUntil { await !index.items(of: Self.sessionId).isEmpty }
 
     #expect(
       await index.items(of: Self.sessionId)
@@ -163,7 +193,6 @@ import ULID
     updates.indexHistory(Self.history(answer: "No answer."), of: Self.otherSessionId)
     updates.indexHistory(Self.history(answer: "The quokka."), of: Self.sessionId)
     await updates.waitUntilApplied()
-    try await Self.waitUntil { await !index.items(of: Self.sessionId).isEmpty }
 
     #expect(await !index.items(of: Self.sessionId).isEmpty)
   }
@@ -181,7 +210,6 @@ import ULID
     await updates.directoryEventArrived(
       .started(summary, requestedByClient: nil), liveHistory: { _ in history })
     await updates.waitUntilApplied()
-    try await Self.waitUntil { await !index.items(of: Self.sessionId).isEmpty }
 
     #expect(
       await index.items(of: Self.sessionId)
@@ -197,12 +225,10 @@ import ULID
     let updates = TranscriptSearchUpdates(index: index) { _ in summary }
     updates.indexHistory(history, of: Self.sessionId)
     await updates.waitUntilApplied()
-    try await Self.waitUntil { await !index.items(of: Self.sessionId).isEmpty }
 
     await updates.directoryEventArrived(.factsChanged(renamed), liveHistory: { _ in nil })
     let expected = Self.expectedItems(of: Self.sessionId, history: history, summary: renamed)
     await updates.waitUntilApplied()
-    try await Self.waitUntil { await index.items(of: Self.sessionId) == expected }
 
     #expect(await index.items(of: Self.sessionId) == expected)
   }
@@ -217,16 +243,77 @@ import ULID
     let updates = TranscriptSearchUpdates(index: index) { _ in current.withLock { $0 } }
     updates.indexHistory(history, of: Self.sessionId)
     await updates.waitUntilApplied()
-    try await Self.waitUntil { await !index.items(of: Self.sessionId).isEmpty }
 
     current.withLock { $0 = archived }
     await updates.directoryEventArrived(
       .archived(id: try Self.sessionId.ulid()), liveHistory: { _ in nil })
     let expected = Self.expectedItems(of: Self.sessionId, history: history, summary: archived)
     await updates.waitUntilApplied()
-    try await Self.waitUntil { await index.items(of: Self.sessionId) == expected }
 
     #expect(await index.items(of: Self.sessionId) == expected)
+  }
+
+  /// The wait for the applied changes includes each event that the directory sent before the
+  /// call, also an event that the read of the events did not get yet (^wxd62e0).
+  ///
+  /// A gate holds the read at the first event, and the rename waits in the stream behind it. The
+  /// wait opens the gate when it makes its new stream. Thus a wait that does not include the
+  /// events returns while the gate is closed, and the index then holds the old title. The read
+  /// that the gate holds also has the priority of the waiter after the gate opens.
+  @Test func theWaitIncludesTheDirectoryEventsThatAreNotRead() async throws {
+    let gate = LateAnswerGate()
+    let source = EventSource { count in
+      if count > 1 {
+        Task { await gate.open() }
+      }
+    }
+    let seen = Mutex<TaskPriority?>(nil)
+    let index = await Self.makeIndex(label: "unread-events")
+    let updates = TranscriptSearchUpdates(index: index) { _ in nil }
+    await Self.indexStale(Self.sessionId, folder: Self.folder, in: index)
+    updates.start(
+      reading: { source.events() },
+      liveHistory: { _ in
+        await gate.wait()
+        seen.withLock { $0 = Task.currentPriority }
+        return nil
+      })
+    source.send(
+      .started(
+        try Self.summary(of: Self.otherSessionId, title: Self.firstTitle), requestedByClient: nil))
+    let renamed = try Self.summary(of: Self.sessionId, title: Self.changedTitle)
+    source.send(.factsChanged(renamed))
+
+    await Task(priority: Self.waiterPriority) { await updates.waitUntilApplied() }.value
+    let item = await index.items(of: Self.sessionId).first
+    let priority = seen.withLock { $0 }
+    await gate.open()
+
+    #expect(
+      item
+        == TranscriptSearchItem(
+          session: Self.sessionId, metadata: TranscriptSessionMetadata(summary: renamed)))
+    #expect(try #require(priority) >= Self.waiterPriority)
+  }
+
+  /// The updates also read each event that the directory sends after a wait.
+  @Test func aWaitLeavesTheReadOfTheDirectoryEventsOpen() async throws {
+    let source = EventSource()
+    let index = await Self.makeIndex(label: "events-after-wait")
+    let updates = TranscriptSearchUpdates(index: index) { _ in nil }
+    await Self.indexStale(Self.sessionId, folder: Self.folder, in: index)
+    updates.start(reading: { source.events() }, liveHistory: { _ in nil })
+
+    for title in [Self.changedTitle, Self.firstTitle, Self.changedTitle] {
+      let summary = try Self.summary(of: Self.sessionId, title: title)
+      source.send(.factsChanged(summary))
+      await updates.waitUntilApplied()
+
+      #expect(
+        await index.items(of: Self.sessionId).first
+          == TranscriptSearchItem(
+            session: Self.sessionId, metadata: TranscriptSessionMetadata(summary: summary)))
+    }
   }
 
   // MARK: - The reconcile
@@ -240,7 +327,6 @@ import ULID
 
     await updates.reconcile(folders: [Self.folder], recordingRoot: { _ in emptyRoot })
     await updates.waitUntilApplied()
-    try await Self.waitUntil { await index.items(of: Self.sessionId).isEmpty }
 
     #expect(await index.items(of: Self.sessionId).isEmpty)
   }
@@ -291,7 +377,7 @@ import ULID
     let index = await Self.makeIndex(label: "reconcile-closed") { $0 != Self.closedFolder }
     let updates = TranscriptSearchUpdates(index: index) { _ in nil }
 
-    _ = try await Self.reconcileClosedAndOpenFolders(with: updates)
+    _ = await Self.reconcileClosedAndOpenFolders(with: updates)
 
     #expect(await !index.items(of: Self.otherSessionId).isEmpty)
   }
@@ -301,7 +387,7 @@ import ULID
     let index = await Self.makeIndex(label: "reconcile-no-root") { $0 != Self.closedFolder }
     let updates = TranscriptSearchUpdates(index: index) { _ in nil }
 
-    let asked = try await Self.reconcileClosedAndOpenFolders(with: updates)
+    let asked = await Self.reconcileClosedAndOpenFolders(with: updates)
 
     #expect(asked == [Self.folder])
   }
@@ -321,7 +407,6 @@ import ULID
       folder == Self.badRecordFolder ? badRoot : emptyRoot
     }
     await updates.waitUntilApplied()
-    try await Self.waitUntil { await index.items(of: Self.sessionId).isEmpty }
 
     #expect(await index.items(of: Self.otherSessionId) == stale)
   }
@@ -364,9 +449,8 @@ import ULID
   ///
   /// - Parameter updates: The updates. Its index reads ``closedFolder`` as closed.
   /// - Returns: The folders whose recording root the reconcile asked for, in order.
-  /// - Throws: The cancel of the wait.
   private static func reconcileClosedAndOpenFolders(with updates: TranscriptSearchUpdates)
-    async throws -> [URL]
+    async -> [URL]
   {
     let index = updates.index
     let emptyRoot = makeResolvedDirectory(label: "\(label)-reconcile-open-root")
@@ -379,7 +463,6 @@ import ULID
       return emptyRoot
     }
     await updates.waitUntilApplied()
-    try await waitUntil { await index.items(of: sessionId).isEmpty }
     return asked.withLock { $0 }
   }
 }

@@ -145,9 +145,11 @@ import Testing
   }
 
   /// Waits until the index of the agent applied each event of the session directory for one
-  /// session. The call adds ``settledTag`` to the session, and waits until the index holds the
-  /// session item of the tagged session. The events of the directory come to the index in
-  /// order, so each earlier event of the session is applied too.
+  /// session. The call adds ``settledTag`` to the session, and waits on the updates of the index.
+  /// The directory sends the event of the tag before `addTags` returns, so the wait includes it,
+  /// and no poll and no timeout is needed (^wxd62e0). The index then holds the session item of
+  /// the tagged session. The events of the directory come to the index in order, so each earlier
+  /// event of the session is applied too.
   ///
   /// - Parameters:
   ///   - session: A session of the directory that the index holds.
@@ -158,11 +160,8 @@ import Testing
     let tagged = try await agent.sessionDirectory.addTags([settledTag], to: try session.ulid())
     let expected = TranscriptSearchItem(
       session: session, metadata: TranscriptSessionMetadata(summary: tagged))
-    let index = agent.transcriptSearchIndex
-    try await pollIndexUntil {
-      await index.items(of: session).first == expected
-    }
-    try #require(await index.items(of: session).first == expected)
+    await agent.transcriptSearchUpdates.waitUntilApplied()
+    try #require(await agent.transcriptSearchIndex.items(of: session).first == expected)
   }
 
   /// The request of a search of ``word`` in each visible session.
