@@ -485,6 +485,15 @@ final class SubagentAnnouncer: Sendable {
       runs[runID]?.isQueued = true
       queue.yield(runID)
     }
+
+    /// Cancels the wait for the messages of each settlement in progress that the caller chooses.
+    ///
+    /// - Parameter isIncluded: Whether the call is for this settlement.
+    func cancelMessageWaits(where isIncluded: (Settlement) -> Bool) {
+      for settlement in settlements.values where isIncluded(settlement) {
+        settlement.messages.cancel()
+      }
+    }
   }
 
   /// The state of the queue and of the runs.
@@ -790,9 +799,7 @@ final class SubagentAnnouncer: Sendable {
   func hurryEnd(of runID: ULID) {
     state.withLock { state in
       state.hurried.insert(runID)
-      for settlement in state.settlements.values where settlement.runID == runID {
-        settlement.messages.cancel()
-      }
+      state.cancelMessageWaits { $0.runID == runID }
     }
   }
 
@@ -840,9 +847,7 @@ final class SubagentAnnouncer: Sendable {
       state -> (Task<Void, Never>?, [Task<Void, Never>], [(runID: ULID, run: RunState)]) in
       let wasStopped = state.isStopped
       state.isStopped = true
-      for settlement in state.settlements.values {
-        settlement.messages.cancel()
-      }
+      state.cancelMessageWaits { _ in true }
       let live = wasStopped ? [] : state.runs.map { (runID: $0.key, run: $0.value) }
       return (state.consumer, state.runs.values.compactMap(\.linkTask), live)
     }

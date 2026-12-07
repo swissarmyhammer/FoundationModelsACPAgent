@@ -493,7 +493,7 @@ actor SessionProjector {
 
 /// The state that the inbox reader of a ``SessionProjector`` owns: the
 /// translator and the open prompts.
-private struct ProjectionState {
+struct ProjectionState {
   /// One open prompt and its counts.
   struct OpenPrompt {
     /// The record of the prompt.
@@ -569,11 +569,14 @@ private struct ProjectionState {
   /// not come yet.
   var pendingCancels: Set<SignalID> = []
 
-  /// The ids of the last `signalDone` events.
+  /// The ids of the last signals that ended: the signal of each `signalDone` event, and the signal
+  /// of each wait that ended, also with its source.
   /// So a ``SessionProjector/Input/cancelSent(_:)`` that comes after the event of its signal still finds it.
   /// The same is true for a ``SessionProjector/Input/signalAwaited(_:from:handled:)``.
+  /// A ``SessionProjector/Input/signalWaitHurried(_:)`` that comes after the end of its wait does
+  /// nothing.
   /// The reader of the session and the sender of the signal are two tasks.
-  var recentSignalsDone: [SignalID] = []
+  var recentEndedSignals = RecentIDSet<SignalID>(limit: Self.recentEndedSignalsLimit)
 
   /// The ids of the sources whose outputs did not end.
   var liveSources: Set<ULID> = []
@@ -588,8 +591,8 @@ private struct ProjectionState {
   /// The ids of the sources that compact now.
   var compactingSources: Set<ULID> = []
 
-  /// The number of ids that ``recentSignalsDone`` keeps.
-  static let recentSignalsDoneLimit = 64
+  /// The number of ids that ``recentEndedSignals`` keeps.
+  static let recentEndedSignalsLimit = 64
 
   /// Handles one item of the inbox.
   ///
@@ -629,21 +632,20 @@ private struct ProjectionState {
     case .mailCancelled(let mailId):
       await endPrompt(mailId, stop: .cancelled)
     case .cancelSent(let signal):
-      if recentSignalsDone.contains(signal) {
+      if recentEndedSignals.contains(signal) {
         await endCancelledPrompts()
       } else {
         pendingCancels.insert(signal)
       }
     case .signalAwaited(let signal, let sourceId, let handled):
-      if recentSignalsDone.contains(signal) || !liveSources.contains(sourceId) {
-        hurriedSignals.remove(signal)
-        handled.resume()
+      signalWaits[signal] = (sourceId, handled)
+      if recentEndedSignals.contains(signal) || !liveSources.contains(sourceId) {
+        endSignalWait(signal)
       } else {
-        signalWaits[signal] = (sourceId, handled)
         endHurriedWaits()
       }
     case .signalWaitHurried(let signal):
-      if !recentSignalsDone.contains(signal) {
+      if !recentEndedSignals.contains(signal) {
         hurriedSignals.insert(signal)
         endHurriedWaits()
       }
@@ -823,17 +825,19 @@ private struct ProjectionState {
     }
   }
 
-  /// Ends the wait for a signal, if a sender waits for it.
+  /// Ends the wait for a signal, if a sender waits for it, and keeps the id of the signal in
+  /// ``recentEndedSignals``.
   ///
   /// - Parameter signal: The id of the signal.
   private mutating func endSignalWait(_ signal: SignalID) {
     hurriedSignals.remove(signal)
+    recentEndedSignals.insert(signal)
     signalWaits.removeValue(forKey: signal)?.handled.resume()
   }
 
   /// Ends each prompt that a `session/cancel` reached when the `signalDone`
   /// of its `cancelAll()` signal comes, and the wait for the signal.
-  /// It keeps the id of each other signal for a
+  /// It keeps the id of the signal for a
   /// ``SessionProjector/Input/cancelSent(_:)`` or a
   /// ``SessionProjector/Input/signalAwaited(_:from:handled:)`` that comes later.
   ///
@@ -842,11 +846,6 @@ private struct ProjectionState {
     endSignalWait(signal)
     if pendingCancels.remove(signal) != nil {
       await endCancelledPrompts()
-      return
-    }
-    recentSignalsDone.append(signal)
-    if recentSignalsDone.count > Self.recentSignalsDoneLimit {
-      recentSignalsDone.removeFirst()
     }
   }
 
