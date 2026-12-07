@@ -90,6 +90,14 @@ comments:
   id: 01m98z35qe8pzzph88be99t899
   text: 'DECISION of the user (2026-12-07): "Wait, show progress, let me skip". No number. The launch waits for the sync with a progress line ("Syncing marketplaces: <ids>"); a person can skip the wait; at a skip the host goes on with the installed snapshot, says so in the doctor and a progress event, and the pass continues in the background. A headless launch waits until the server answers or the connection fails (say it in the README). The host gives a skip that the app can call (a cancel of the launch sync; name the ACP method or the GraphQL field and send it to the coordinator for TestudoApp). `SKILLS_MARKETPLACE_AUTOUPDATE=0` stays the way to start with no sync. The periodic pass is removed (no `checkInterval`).'
   timestamp: 2026-12-07T19:18:37.038620+00:00
+- actor: claude-code
+  id: 01m98zhqwm23qqmy9qpk6shpk5
+  text: |-
+    Marketplaces main edc3ea3 (2600b46 profile layer + edc3ea3 review fixes; tested with Extras 7061284; no public signature changed): take it in place of 0ee6df1.
+    (1) NAME CLASH: our `public struct ProfileMarketplaces` (`Configuration/ProfileMarketplaces.swift:36`) vs `Marketplace.ProfileMarketplaces`: uses at `ComposedAgent.swift:284`, `ProfileStore.swift:359`, `RoutedACPAgent.swift:683`/`:716`, `Tools/MarketplaceStoreTable.swift:81`, `acp-agent/AgentComposition.swift:353`, `Tests/…/MarketplaceStoreTableTests.swift:56`; doc links `ComposedAgent.swift:201`, `ConfigurationLoader.swift:526`, `DefaultProfiles.swift:10`, `ProfileStore.swift:17`/`:143`, `RoutedACPAgent.swift:627`, `AgentComposition.swift:317`. Delete ours, use theirs; our `startAtLaunch(cwd:reporting:)` becomes the launch order: `prepareSnapshots()`, `updateAutomatically(reporting:)`, the profile read, `start()`, with the progress line and the skip (user decision).
+    (2) `MarketplaceRegistryMountTests.swift:96` (`registry.reset()` gone). (3) `ChildRunMarketplaceTests.swift:47` (`check marketplaces` gone). (4) `README.md:570-573`.
+    Fact: with `nextLaunch`, a launch that a preparation begins now serves only the snapshot that waited at that time. To come: the periodic pass and `checkInterval` go away (we set none), then the silent server.
+  timestamp: 2026-12-07T19:26:34.388492+00:00
 depends_on:
 - 01M95X14E4E4C7N11DQD7TY0P4
 position_column: todo

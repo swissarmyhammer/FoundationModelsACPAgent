@@ -172,6 +172,40 @@ comments:
     - Move to `SessionQuerySearcher` NOW (not the first port `SessionTranscriptSearcher`/`SessionSearchQuery(parsing:)`, which go away after us and TestudoApp).
     Done so far on wip/step-3: ProfileEmbedding forwards; TranscriptReadableChunks makes one readable chunk per message; ordinal → number (item ids, date index, catalog order); the coded chunk stores the entry id (and the position of an unidentified entry); the two new diagnostics are logged; marketplace `sha` and `resetSources()` removed.
   timestamp: 2026-12-07T19:22:19.797359+00:00
+- actor: claude-code
+  id: 01m98zngqmdp6380eqh8s9q8ay
+  text: |-
+    Kanban main 57a68aa (coordinator, 2026-12-07 ~14:00 CST): public `KanbanOperationTool` (`listTasks`, `showTask`, `searchTasks`, `addTask`, `editTask`, `removeTask`, `tagTask`, `untagTask`, `runKanban`); `renameTag` removed; `updateTask` takes `addTags`/`removeTags`; `delete*` mutations are `remove*`; each mutation keeps the endpoint's own access (user decision).
+    1. Pins: Kanban 57a68aa+, Extras aafd7a5+. 2. DELETE `Sources/FoundationModelsACPAgentKanban/KanbanOperationTool.swift` (same type name). 3. ADD `KanbanOperationTool+Session.swift`: an extension of Kanban's type with `noun = toolName` and `sessionToolFactory(host:)` (same body, mounts `try KanbanOperationTool(graph: graph)`), so the call sites of `.sessionToolFactory` and `.noun` stay. 4. `ToolCatalogTests`: two call sites become `try KanbanOperationTool(graph:)`; the variables test looks up `opString == "run kanban"`; the kanban paths are now 9 functions; in code mode one function for each operation (`tools.kanban.listTasks({ … })`, `tools.kanban.runKanban({ query, variables, operationName })`).
+    NEW LIST of heads: Marketplaces edc3ea3, Kanban 57a68aa, Agents 67d4183, Skills bd6fae3, Rules d8053fe, Router 7d3d4fc9, Multitool d36bf526, registry d00b50a, Extras fa272f1.
+  timestamp: 2026-12-07T19:28:38.132576+00:00
+- actor: claude-code
+  id: 01m98znrzx42qcfwrg140w469g
+  text: |-
+    From FoundationModelsKanban (2026-12-07), the exact change for 57a68aa:
+    - ADD `Sources/FoundationModelsACPAgentKanban/KanbanOperationTool+Session.swift`:
+    ```swift
+    import FoundationModelsACPAgent
+    import FoundationModelsKanban
+    extension KanbanOperationTool {
+      public static let noun = toolName
+      public static let sessionToolFactory: SessionToolFactory = sessionToolFactory(host: .shared)
+      public static func sessionToolFactory(host: KanbanHost) -> SessionToolFactory {
+        { context in
+          guard context.tools.kanban.mountedOptions != nil else { return [] }
+          let graph = try await host.session(
+            workingDirectory: context.workingDirectory, actor: context.actorName)
+          return [SessionOperationMount(noun: noun, tool: try KanbanOperationTool(graph: graph))]
+        }
+      }
+    }
+    ```
+    - `ToolCatalogTests.swift:843`/`:864`: `KanbanOperationTool(KanbanTool(graph: graph))` → `try KanbanOperationTool(graph: graph)`; `runOperation` is gone (op string `"run kanban"`).
+    - `theKanbanVerbTakesVariablesAsAnObject`: `operationDescriptors.first { $0.opString == "run kanban" }`; its parameters are `GraphQLArguments.parameterDescriptors`, `variables` is `.object`.
+    - (~850) the kanban paths: 9 functions in order `listTasks`, `showTask`, `searchTasks`, `addTask`, `editTask`, `removeTask`, `tagTask`, `untagTask`, `runKanban`.
+    - Stays: `perform(_:)` takes an `op` payload; one `kanban` endpoint; `runKanban` gives `{data, errors, extensions}`, refuses a subscription with `SUBSCRIPTION_NOT_IN_TOOL`, sends `viewer: nil`.
+    - New: an error of a catalog operation throws `KanbanToolError` (text "CODE: message"); a list or search that does not fit `ToolContext.modelTextBudget` gives fewer tasks with a `nextCursor` after the last shown.
+  timestamp: 2026-12-07T19:28:46.589786+00:00
 position_column: todo
 position_ordinal: 8d80
 title: Transcript search uses the one search of the registry
