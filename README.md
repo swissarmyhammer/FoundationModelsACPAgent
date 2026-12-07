@@ -1407,6 +1407,12 @@ code gives the local detail.
   `tools.mcp` server, `cluster.password`, `cluster.adminPassword` and
   `cluster.sshKeyPassphrase`. An `env` value of an MCP server is not a secret
   key.
+- **An external client changes only the board of its own sessions.** A client
+  with the trust `external` can read and change the `kanban` board of the
+  folder of a session that it owns or started, and no other board: the tunnel
+  checks the folder of the call (`requireVisibleFolder`), and Kanban gives each
+  other board `unreachableBoard`. This is a decision of the user (2026-12-07,
+  "Keep it as today"), so no `kanban` mutation refuses such a client.
 - **A settings write keeps each template of the user in its place.** A
   `config.yaml` can hold template expressions (`{{ ... }}`). A write of the
   `settings` endpoint or tool keeps each expression of the file as it is: the

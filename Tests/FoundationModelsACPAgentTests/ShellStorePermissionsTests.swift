@@ -93,25 +93,10 @@ import Testing
       in: registry, command: "printf \(secret)", workingDirectory: root)
     let folder =
       storeDirectory ?? context.settingsFolders.home.shellStoreDirectory(of: root)
-    try #require(try outputFiles(in: folder).contains { file in
+    try #require(try ShellOutputFiles.files(in: folder).contains { file in
       (try? String(contentsOf: file, encoding: .utf8))?.contains(secret) == true
     })
     return folder
-  }
-
-  /// Each regular file below the `output` folder of a store.
-  ///
-  /// - Parameter folder: The store folder.
-  /// - Returns: The files.
-  /// - Throws: When the folder does not read.
-  private static func outputFiles(in folder: URL) throws -> [URL] {
-    let output = folder.appendingPathComponent(ShellStorePermissions.outputName)
-    return try FileManager.default.subpathsOfDirectory(atPath: output.path)
-      .map { output.appendingPathComponent($0) }
-      .filter { item in
-        var status = stat()
-        return lstat(item.path, &status) == 0 && status.st_mode & S_IFMT == S_IFREG
-      }
   }
 
   /// Opens the store of a folder of the agent, and gives its lease back.
@@ -138,7 +123,7 @@ import Testing
     #expect(try Self.mode(of: folder.appendingPathComponent(ShellStorePermissions.outputName)) == 0o700)
     #expect(try Self.mode(of: folder.appendingPathComponent(".gitignore")) == 0o600)
     #expect(try Self.modes(in: folder).allSatisfy { $0.value == 0o700 || $0.value == 0o600 })
-    #expect(try !Self.outputFiles(in: folder).isEmpty)
+    #expect(try !ShellOutputFiles.files(in: folder).isEmpty)
   }
 
   /// The folder has its mode before the store opens, and an output folder that is there gets its
@@ -216,7 +201,7 @@ import Testing
     #expect(modes["notes.txt"] == Self.openFileMode)
     #expect(modes["sub"] == Self.openFolderMode)
     #expect(modes["sub/other.txt"] == Self.openFileMode)
-    let newFiles = try Self.outputFiles(in: folder).filter { $0.lastPathComponent != "old.txt" }
+    let newFiles = try ShellOutputFiles.files(in: folder).filter { $0.lastPathComponent != "old.txt" }
     #expect(!newFiles.isEmpty)
     #expect(try newFiles.allSatisfy { try Self.mode(of: $0) == 0o600 })
   }

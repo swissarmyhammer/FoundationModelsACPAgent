@@ -244,12 +244,10 @@ import Testing
   /// - Returns: The lines, file by file.
   /// - Throws: Whatever the listing or a read throws.
   private static func storedOutputLines(in directory: URL) throws -> [String] {
-    let output = directory.appendingPathComponent(ShellStorePermissions.outputName)
-    return try FileManager.default.subpathsOfDirectory(atPath: output.path)
-      .filter { $0.hasSuffix(".log") }
-      .flatMap { path in
-        try String(contentsOf: output.appendingPathComponent(path), encoding: .utf8)
-          .split(separator: "\n").map(String.init)
+    try ShellOutputFiles.files(in: directory)
+      .filter { $0.pathExtension == "log" }
+      .flatMap { file in
+        try String(contentsOf: file, encoding: .utf8).split(separator: "\n").map(String.init)
       }
   }
 
