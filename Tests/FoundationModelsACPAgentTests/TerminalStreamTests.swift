@@ -602,9 +602,9 @@ private final class SnapshotSequence: Sendable {
   /// first send: one fills the budget, and each later one goes over it.
   private static let overBudgetChunkCount = 3
 
-  /// The cap of the store behind `snapshot(for:)` in the back-pressure
-  /// test. It holds each chunk.
-  private static let storeCap = 1_024
+  /// The capture cap of the stored output of the run in the back-pressure
+  /// test. It holds each chunk, so the gap gets its replacement in full.
+  private static let captureCap = 1_024
 
   /// The upstream budget stays in force when the client reads slowly: the
   /// terminal stream takes one event at a time, and takes the next one only
@@ -623,6 +623,12 @@ private final class SnapshotSequence: Sendable {
   @Test
   func aSlowSinkKeepsTheUpstreamBudgetAndGetsAGap() async throws {
     let upstream = ShellOutputChunkStream(maxPendingBytes: Self.smallBudget)
+    // The runner writes each chunk to the stored output of the run before it
+    // offers it to the stream; the gap event reads its replacement there.
+    let output = try ShellCommandOutput(
+      commandID: Self.completionToken,
+      in: Self.makeResolvedDirectory(named: "budget"), maxSize: Self.captureCap)
+    upstream.follow(output)
     let sink = HeldSink()
     let steps = WatchedValue<[TerminalStream.ForwarderStep]>([])
     let reader = TerminalStream.start(
@@ -630,14 +636,14 @@ private final class SnapshotSequence: Sendable {
     ) { update in
       await sink.receive(update)
     }
-    Self.sendBudgetChunk(to: upstream)
+    try Self.sendBudgetChunk(to: upstream, storing: output)
     try await sink.waitUntilHolding()
     let parked = try await steps.wait(for: "the park of the forwarder after the first chunk") {
       $0.count >= 2
     }
     #expect(parked == [.awaitingUpstream, .awaitingTurn])
     for _ in 0..<Self.overBudgetChunkCount {
-      Self.sendBudgetChunk(to: upstream)
+      try Self.sendBudgetChunk(to: upstream, storing: output)
     }
     // The forwarder still waits for its turn: it took no chunk while the
     // sink held the first send.
@@ -657,11 +663,18 @@ private final class SnapshotSequence: Sendable {
     #expect(gapReplacements.count == 1)
   }
 
-  /// Sends one ``budgetChunk`` of the scripted run to `upstream`.
+  /// Stores one ``budgetChunk`` of the scripted run in its output, and sends
+  /// it to `upstream`, as the runner does.
   ///
-  /// - Parameter upstream: The host-owned stream.
-  private static func sendBudgetChunk(to upstream: ShellOutputChunkStream) {
-    upstream.send(commandID: completionToken, from: .stdout, bytes: budgetChunk, maxSize: storeCap)
+  /// - Parameters:
+  ///   - upstream: The host-owned stream.
+  ///   - output: The stored output of the run.
+  /// - Throws: When the write fails.
+  private static func sendBudgetChunk(
+    to upstream: ShellOutputChunkStream, storing output: ShellCommandOutput
+  ) throws {
+    try output.append(budgetChunk, from: .stdout)
+    upstream.send(commandID: completionToken, from: .stdout, bytes: budgetChunk)
   }
 
   // MARK: - The release of a waiting run

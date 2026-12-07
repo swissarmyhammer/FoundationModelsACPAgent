@@ -8,7 +8,9 @@ import Testing
 
 @testable import FoundationModelsACPAgent
 
-/// Only the user can read the shell log and its folder (``ShellStorePermissions``).
+/// Only the user can read the shell output, its folder, and the log of an earlier version
+/// (``ShellStorePermissions``). Multitool writes the output of each command to its own files in
+/// `<store>/output/`.
 ///
 /// Each folder is a temporary one of the test.
 @Suite struct ShellStorePermissionsTests {
@@ -91,9 +93,25 @@ import Testing
       in: registry, command: "printf \(secret)", workingDirectory: root)
     let folder =
       storeDirectory ?? context.settingsFolders.home.shellStoreDirectory(of: root)
-    let log = folder.appendingPathComponent(ShellStorePermissions.logName)
-    try #require(try String(contentsOf: log, encoding: .utf8).contains(secret))
+    try #require(try outputFiles(in: folder).contains { file in
+      (try? String(contentsOf: file, encoding: .utf8))?.contains(secret) == true
+    })
     return folder
+  }
+
+  /// Each regular file below the `output` folder of a store.
+  ///
+  /// - Parameter folder: The store folder.
+  /// - Returns: The files.
+  /// - Throws: When the folder does not read.
+  private static func outputFiles(in folder: URL) throws -> [URL] {
+    let output = folder.appendingPathComponent(ShellStorePermissions.outputName)
+    return try FileManager.default.subpathsOfDirectory(atPath: output.path)
+      .map { output.appendingPathComponent($0) }
+      .filter { item in
+        var status = stat()
+        return lstat(item.path, &status) == 0 && status.st_mode & S_IFMT == S_IFREG
+      }
   }
 
   /// Opens the store of a folder of the agent, and gives its lease back.
@@ -111,31 +129,36 @@ import Testing
 
   // MARK: - The folder of the agent
 
-  /// The default store of a session, after a command: only the user can open the folder and read
-  /// the log.
+  /// The default store of a session, after a command: only the user can open the folder and the
+  /// output folder, and read each output file.
   @Test func theDefaultStoreIsForTheUserOnly() async throws {
     let folder = try await Self.runCommand(storeDirectory: nil)
 
     #expect(try Self.mode(of: folder) == 0o700)
-    #expect(try Self.mode(of: folder.appendingPathComponent("log")) == 0o600)
+    #expect(try Self.mode(of: folder.appendingPathComponent(ShellStorePermissions.outputName)) == 0o700)
     #expect(try Self.mode(of: folder.appendingPathComponent(".gitignore")) == 0o600)
+    #expect(try Self.modes(in: folder).allSatisfy { $0.value == 0o700 || $0.value == 0o600 })
+    #expect(try !Self.outputFiles(in: folder).isEmpty)
   }
 
-  /// The folder and the log have their modes before the store opens, so a new log never has a
-  /// moment when other users can read it. The store then keeps that log.
-  @Test func theFolderAndTheLogHaveTheirModesBeforeTheStoreOpens() async throws {
-    let folder = Self.makeFolder("new").appendingPathComponent("projects/key/shell")
-    let log = folder.appendingPathComponent("log")
+  /// The folder has its mode before the store opens, and an output folder that is there gets its
+  /// mode too, so the output of a new command never has a moment when other users can read it.
+  /// The agent makes no log.
+  @Test func theFolderAndTheOutputHaveTheirModesBeforeTheStoreOpens() async throws {
+    let parent = Self.makeFolder("new")
+    let folder = parent.appendingPathComponent("projects/key/shell")
 
     ShellStorePermissions(directory: folder, owner: .agent).prepare()
 
     #expect(try Self.mode(of: folder) == 0o700)
-    #expect(try Self.modes(in: folder) == ["log": 0o600])
-    let number = try FileManager.default.attributesOfItem(atPath: log.path)[.systemFileNumber]
-    try await Self.openStore(in: folder)
-    let after = try FileManager.default.attributesOfItem(atPath: log.path)[.systemFileNumber]
-    #expect(number as? Int == after as? Int)
-    #expect(try Self.modes(in: folder) == ["log": 0o600, ".gitignore": 0o600])
+    #expect(try Self.modes(in: folder).isEmpty)
+
+    let output = folder.appendingPathComponent(ShellStorePermissions.outputName)
+    try FileManager.default.createDirectory(at: output, withIntermediateDirectories: false)
+    try #require(chmod(output.path, Self.openFolderMode) == 0)
+    ShellStorePermissions(directory: folder, owner: .agent).prepare()
+
+    #expect(try Self.mode(of: output) == 0o700)
   }
 
   /// A store that an older agent made gets the correct modes when the agent opens it, and keeps
@@ -174,10 +197,13 @@ import Testing
 
   // MARK: - The folder of the user
 
-  /// In a folder that the user names, only the mode of the log changes.
-  @Test func onlyTheLogChangesInAFolderOfTheUser() async throws {
+  /// In a folder that the user names, only the modes of the output folder and of an old log
+  /// change, and each output file is for the user only.
+  @Test func onlyTheOutputChangesInAFolderOfTheUser() async throws {
     let folder = Self.makeFolder("user")
     try Self.writeFile("log", in: folder)
+    try Self.writeFile("output/old.txt", in: folder)
+    try #require(chmod(folder.appendingPathComponent("output").path, Self.openFolderMode) == 0)
     try Self.writeFile("notes.txt", in: folder)
     try Self.writeFile("sub/other.txt", in: folder)
 
@@ -186,9 +212,13 @@ import Testing
     #expect(try Self.mode(of: folder) == Self.openFolderMode)
     let modes = try Self.modes(in: folder)
     #expect(modes["log"] == 0o600)
+    #expect(modes["output"] == 0o700)
     #expect(modes["notes.txt"] == Self.openFileMode)
     #expect(modes["sub"] == Self.openFolderMode)
     #expect(modes["sub/other.txt"] == Self.openFileMode)
+    let newFiles = try Self.outputFiles(in: folder).filter { $0.lastPathComponent != "old.txt" }
+    #expect(!newFiles.isEmpty)
+    #expect(try newFiles.allSatisfy { try Self.mode(of: $0) == 0o600 })
   }
 
   // MARK: - The two owners of one folder
@@ -303,7 +333,8 @@ import Testing
       directory: file.appendingPathComponent("shell"), owner: .user)
 
     #expect(try Self.mode(of: lease.store.directory) == 0o700)
-    #expect(try Self.modes(in: lease.store.directory) == ["log": 0o600, ".gitignore": 0o600])
+    #expect(try Self.modes(in: lease.store.directory).allSatisfy { $0.value == 0o700 || $0.value == 0o600 })
+    #expect(try Self.mode(of: lease.store.directory.appendingPathComponent(".gitignore")) == 0o600)
     await lease.release()
   }
 

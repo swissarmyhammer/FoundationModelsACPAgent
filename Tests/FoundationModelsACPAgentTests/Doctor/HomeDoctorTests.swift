@@ -7,12 +7,12 @@ import Testing
 
 /// `HomeDoctor` (task ^98a44n7): `doctor` shows the resolved home, one row
 /// for the synced root and one for the local root, and each row names its
-/// folder. An other row shows the number and the size of the shell logs.
+/// folder. An other row shows the number and the size of the shell output files.
 struct HomeDoctorTests {
   // MARK: - Constants
 
   /// The number of rows of the component: the synced root, the local root
-  /// and the shell logs.
+  /// and the shell output files.
   private static let rowCount = 3
 
   /// The name of a folder that is not on disk yet.
@@ -66,40 +66,47 @@ struct HomeDoctorTests {
     #expect(failure.fix != nil)
   }
 
-  // MARK: - The shell logs
+  // MARK: - The shell output files
 
-  /// The row of the shell logs of a home.
+  /// The row of the shell output files of a home.
   ///
   /// - Parameter home: The home.
   /// - Returns: The row.
   private static func shellLogsRow(of home: AgentHome) async throws -> HealthCheck {
     try #require(
-      await HomeDoctor(home: home).runHealthChecks().first { $0.name == "the shell logs" })
+      await HomeDoctor(home: home).runHealthChecks().first { $0.name == "the shell output" })
   }
 
-  /// Writes the log of a project.
+  /// Writes one output file of a project: a file below `output/` of its store, or the old `log`.
   ///
   /// - Parameters:
-  ///   - bytes: The size of the log.
+  ///   - bytes: The size of the file.
+  ///   - path: The path of the file in the store.
   ///   - project: The working directory of the project.
   ///   - home: The home.
   /// - Returns: The store folder of the project.
   /// - Throws: Whatever the write throws.
   @discardableResult
-  private static func writeLog(bytes: Int, of project: String, in home: AgentHome) throws -> URL {
+  private static func writeLog(
+    bytes: Int, at path: String = "output/state/shell-1.log", of project: String, in home: AgentHome
+  ) throws -> URL {
     let store = home.shellStoreDirectory(of: URL(fileURLWithPath: project, isDirectory: true))
-    try FileManager.default.createDirectory(at: store, withIntermediateDirectories: true)
-    try Data(count: bytes).write(to: store.appendingPathComponent("log"))
+    let file = store.appendingPathComponent(path)
+    try FileManager.default.createDirectory(
+      at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data(count: bytes).write(to: file)
     return store
   }
 
-  /// The row gives the number and the total size of the logs of each project, and their folder. An
-  /// other file of a store does not count, and a file between the projects is no unreadable store.
+  /// The row gives the number and the total size of the output files of each project (each file
+  /// below `output/`, and the old `log`), and their folder. An other file of a store does not
+  /// count, and a file between the projects is no unreadable store.
   @Test func theShellLogsRowGivesTheNumberAndTheSize() async throws {
     let home = AgentHomeFixture.make(label: "HomeDoctorTests-logs")
-    let store = try Self.writeLog(bytes: 1_200_000, of: "/first", in: home)
+    let store = try Self.writeLog(bytes: 700_000, of: "/first", in: home)
+    try Self.writeLog(bytes: 500_000, at: "output/state/sub/shell-2.lines", of: "/first", in: home)
     try Data(count: 5_000_000).write(to: store.appendingPathComponent("other"))
-    try Self.writeLog(bytes: 800_000, of: "/second", in: home)
+    try Self.writeLog(bytes: 800_000, at: "log", of: "/second", in: home)
     try Data().write(to: home.projectStatesDirectory.appendingPathComponent(".DS_Store"))
 
     let row = try await Self.shellLogsRow(of: home)
@@ -107,7 +114,7 @@ struct HomeDoctorTests {
     #expect(row.status == .ok)
     #expect(
       row.message
-        == "shell logs: 2, total size: 2 MB, "
+        == "shell output files: 3, total size: 2 MB, "
         + "in the folder of each project in \(home.local.path)/projects")
   }
 
@@ -120,7 +127,7 @@ struct HomeDoctorTests {
     #expect(row.status == .ok)
     #expect(
       row.message
-        == "shell logs: 0, total size: 0 bytes, "
+        == "shell output files: 0, total size: 0 bytes, "
         + "in the folder of each project in \(home.local.path)/projects")
   }
 
@@ -137,7 +144,7 @@ struct HomeDoctorTests {
     #expect(row.status == .ok)
     #expect(
       row.message
-        == "shell logs: 1, total size: 1 kB, "
+        == "shell output files: 1, total size: 1 kB, "
         + "in the folder of each project in \(home.local.path)/projects; "
         + "not readable: \(store.path)")
   }

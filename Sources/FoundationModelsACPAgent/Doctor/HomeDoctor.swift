@@ -3,7 +3,7 @@ import FoundationModelsExtras
 
 /// The `doctor` component of the home (task ^98a44n7): it shows the
 /// resolved home, one row for the synced root and one for the local root,
-/// and one row for the shell logs in the local root (``ShellLogFigures``).
+/// and one row for the shell output files in the local root (``ShellLogFigures``).
 ///
 /// Each row of a root names its folder, so a person sees which home the agent uses:
 /// the XDG folders of the CLI, or the folders that `--home` or
@@ -34,9 +34,9 @@ public struct HomeDoctor: Doctorable {
   /// already blocks.
   private static let localSubject = "local home folder"
 
-  /// The row of the shell logs. It is information only, so it always passes: there is no source
+  /// The row of the shell output files. It is information only, so it always passes: there is no source
   /// for a size that is too large.
-  private static let shellLogsCheckName = "the shell logs"
+  private static let shellLogsCheckName = "the shell output"
 
   // MARK: - Stored state
 
@@ -58,7 +58,7 @@ public struct HomeDoctor: Doctorable {
     self.home = home
   }
 
-  /// Reports the synced root, the local root and the shell logs.
+  /// Reports the synced root, the local root and the shell output files.
   ///
   /// - Returns: The three findings, in that order.
   public func runHealthChecks() async -> [HealthCheck] {

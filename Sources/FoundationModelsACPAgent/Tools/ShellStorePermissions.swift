@@ -3,10 +3,13 @@ import Foundation
 
 /// The file modes of one shell store folder: only the user can read the output of the commands.
 ///
-/// The shell capability of Multitool makes the files of the store with the default mode, which
-/// other users can read. The output of a command can have secrets. So the agent makes the folder
-/// and the log itself, with their modes, before the store opens (``prepare()``). The store keeps
-/// a log that is there: it appends to it and never replaces it.
+/// The output of a command can have secrets. The shell capability of Multitool writes the output
+/// of each command to its own files in `<store>/output/<folder of the state>/`, and makes a new
+/// folder and a new file there for the user only. It keeps the mode of a folder that is there. So
+/// the agent makes the store folder itself, with its mode, before the store opens
+/// (``prepare()``), and corrects the mode of an `output` folder that is there, also in a folder of
+/// the user. The file `log` of an earlier version holds the output of earlier commands; nothing
+/// reads or removes it, and the agent also corrects its mode.
 ///
 /// A symbolic link is never followed for a change of a mode. A change that fails gives a warning,
 /// and the session continues.
@@ -19,7 +22,7 @@ struct ShellStorePermissions {
     case agent
 
     /// An other folder that `tools.shell.storeDirectory` names. It can have other files of the user, so
-    /// only the mode of the log can change.
+    /// only the modes of the output folder and of an old log can change.
     case user
   }
 
@@ -29,9 +32,13 @@ struct ShellStorePermissions {
   /// The mode of a file that only the user can read and write.
   static let fileMode: mode_t = 0o600
 
-  /// The name of the file with the output of the commands. Multitool gives the name
-  /// (`ShellState`), and gives no public way to read it.
+  /// The name of the file with the output of the commands of an earlier version of Multitool.
+  /// Nothing reads it now, and nothing removes it.
   static let logName = "log"
+
+  /// The name of the folder with the output of each command. Multitool gives the name
+  /// (`ShellState.allOutputDirectory`), and gives no public way to read it.
+  static let outputName = "output"
 
   /// The store folder.
   let directory: URL
@@ -39,20 +46,25 @@ struct ShellStorePermissions {
   /// Whose folder it is.
   let owner: FolderOwner
 
-  /// The log of the store.
+  /// The old log of the store.
   private var log: URL {
     directory.appendingPathComponent(Self.logName, isDirectory: false)
   }
 
-  /// Makes the folder and the log with their modes when they are absent, and corrects their modes
-  /// when they are there. Call it before the store opens, so a new log never has a moment when
-  /// other users can read it.
+  /// The output folder of the store.
+  private var output: URL {
+    directory.appendingPathComponent(Self.outputName, isDirectory: true)
+  }
+
+  /// Makes the folder with its mode when it is absent, and corrects the modes of the folder of the
+  /// agent, of the output folder and of an old log when they are there. Call it before the store
+  /// opens, so the output of a new command never has a moment when other users can read it.
   func prepare() {
     makeFolder()
     if owner == .agent {
       setMode(Self.folderMode, of: directory)
     }
-    makeLog()
+    setMode(Self.folderMode, of: output)
     setMode(Self.fileMode, of: log)
   }
 
@@ -84,18 +96,8 @@ struct ShellStorePermissions {
     }
   }
 
-  /// Makes an empty log with ``fileMode`` when no item has its name.
-  private func makeLog() {
-    let descriptor = open(log.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, Self.fileMode)
-    if descriptor >= 0 {
-      close(descriptor)
-    } else if errno != EEXIST {
-      warn(log, errno)
-    }
-  }
-
   /// Sets the mode of one item, when it has an other mode. A symbolic link gives a warning and no
-  /// change, and an absent item gives nothing: its make gave the warning.
+  /// change, and an absent item gives nothing: the old log and the output folder can be absent.
   ///
   /// - Parameters:
   ///   - mode: The mode.

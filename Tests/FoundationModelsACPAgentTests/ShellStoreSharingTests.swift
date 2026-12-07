@@ -200,9 +200,9 @@ import Testing
   }
 
   /// Two sessions run a command each at the same time, on one store. Each
-  /// session reads the other's lines whole and in order, and each line of
-  /// the log is one whole record.
-  @Test func concurrentCommandsFromTwoSessionsLeaveEveryLogLineWhole() async throws {
+  /// session reads the other's lines whole and in order, and the output files
+  /// of the store hold each line of each command whole, one time.
+  @Test func concurrentCommandsFromTwoSessionsLeaveEveryOutputLineWhole() async throws {
     let agent = try await Self.makeAgent()
     let workingDirectory = Self.makeWorkingDirectory(named: "concurrent")
     let first = try await Self.openRegistry(of: agent, in: workingDirectory)
@@ -220,8 +220,7 @@ import Testing
       in: second.registry, commandID: firstCommand)
     let secondRead = try await ShellVerbSupport.getLines(
       in: first.registry, commandID: secondCommand)
-    let logLines = try Self.storedLogLines(in: Self.store(of: first).directory)
-      .filter { $0.contains(firstCommand) || $0.contains(secondCommand) }
+    let storedLines = try Self.storedOutputLines(in: Self.store(of: first).directory)
 
     #expect(
       firstRead["lines"] as? [String]
@@ -229,35 +228,29 @@ import Testing
     #expect(
       secondRead["lines"] as? [String]
         == Self.readLines(of: Self.numberedLines(tag: "b", count: count)))
-    #expect(logLines.count == Self.concurrentSessionCount * count)
-    #expect(logLines.allSatisfy(Self.isWholeRecord))
+    for tag in ["a", "b"] {
+      #expect(
+        storedLines.filter { $0.hasPrefix("\(tag)-") }.sorted()
+          == Self.numberedLines(tag: tag, count: count).sorted())
+    }
     await first.shellStoreLease?.release()
     await second.shellStoreLease?.release()
   }
 
-  /// Every line of every file in `directory`.
+  /// Every line of each output file of the store in `directory`: the files
+  /// with the raw bytes of each command (`.log`) below `output/`.
   ///
   /// - Parameter directory: The store directory.
   /// - Returns: The lines, file by file.
   /// - Throws: Whatever the listing or a read throws.
-  private static func storedLogLines(in directory: URL) throws -> [String] {
-    try FileManager.default.contentsOfDirectory(
-      at: directory, includingPropertiesForKeys: [.isRegularFileKey]
-    )
-    .filter { try $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true }
-    .flatMap { file in
-      try String(contentsOf: file, encoding: .utf8).split(separator: "\n").map(String.init)
-    }
-  }
-
-  /// Whether `line` is one whole log record
-  /// `{store}:{commandID}:{lineNumber}:{tag}-{number}`, so no other write
-  /// cut into it.
-  ///
-  /// - Parameter line: One line of the log.
-  /// - Returns: Whether the line is whole.
-  private static func isWholeRecord(_ line: String) -> Bool {
-    line.wholeMatch(of: /[^:]+:[^:]+:[0-9]+:[ab]-[0-9]+/) != nil
+  private static func storedOutputLines(in directory: URL) throws -> [String] {
+    let output = directory.appendingPathComponent(ShellStorePermissions.outputName)
+    return try FileManager.default.subpathsOfDirectory(atPath: output.path)
+      .filter { $0.hasSuffix(".log") }
+      .flatMap { path in
+        try String(contentsOf: output.appendingPathComponent(path), encoding: .utf8)
+          .split(separator: "\n").map(String.init)
+      }
   }
 
   // MARK: The lease

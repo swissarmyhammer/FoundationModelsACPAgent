@@ -1024,8 +1024,10 @@ id. These folders are not agents and give no diagnostic. The built-in level is t
 compiled-in `builtin.config.yaml`. `acp-agent config path` shows the layers of
 these folders, and `acp-agent doctor` shows the two roots of the home and
 whether each one can be written. It also shows the number and the total size of
-the shell logs in the local root. This row is information only: the command reads
-no content of a log and removes nothing.
+the shell output files in the local root: the files of each command in the
+`output` folder of the shell store of each project, and the file `log` of an
+earlier version. Nothing removes them; the user removes them by hand. This row is
+information only: the command reads no content of a file and removes nothing.
 
 ### The changes of the transcript search
 
