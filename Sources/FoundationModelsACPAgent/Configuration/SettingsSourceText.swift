@@ -39,9 +39,6 @@ struct SettingsSourceText {
   /// The end of each token, thus no token is the start of another token.
   private static let tokenSuffix = "_end"
 
-  /// The markers of the template constructs that the tree cannot keep.
-  private static let blockMarkers = ["{%", "{#"]
-
   /// The tree of the text, with a token in place of each expression, or
   /// `.null` for no text.
   let tree: YAMLValue
@@ -70,7 +67,7 @@ struct SettingsSourceText {
       return
     }
     guard !text.contains(Self.tokenPrefix),
-      !Self.blockMarkers.contains(where: { text.contains($0) })
+      !TemplateSyntax.tags(in: text).contains(where: \.isBlockOrComment)
     else {
       throw SettingsTemplateError.unkeptTemplate(keyPath: dotted)
     }
@@ -155,6 +152,117 @@ struct SettingsSourceText {
     }
     protected += text[cursor...]
     return (protected, expressions)
+  }
+
+  /// One place of the tree that holds a template: a key or a string scalar
+  /// with a template expression of the file or with template syntax.
+  struct TemplateSite: Hashable {
+    /// The keys and the list positions from the root to the place. The
+    /// position of a list item is its index in decimal.
+    let path: [String]
+
+    /// `true` when the key at the end of ``path`` holds the template, and
+    /// `false` when the value at ``path`` holds it.
+    let isKey: Bool
+  }
+
+  /// Each place of `tree` that holds a template, with the text that it holds:
+  /// a key or a string scalar with a token of an expression of the file
+  /// (with the original text of the expression in its place), or with
+  /// template syntax (``TemplateSyntax``).
+  ///
+  /// - Parameter tree: ``tree``, or a change of it.
+  /// - Returns: The text of each place.
+  func templateSites(of tree: YAMLValue) -> [TemplateSite: String] {
+    var sites: [TemplateSite: String] = [:]
+    collectTemplateSites(of: tree, at: [], into: &sites)
+    return sites
+  }
+
+  /// Adds each place of `value` that holds a template to `sites`.
+  ///
+  /// - Parameters:
+  ///   - value: A part of a tree.
+  ///   - path: The path of `value` from the root.
+  ///   - sites: The places.
+  private func collectTemplateSites(
+    of value: YAMLValue, at path: [String], into sites: inout [TemplateSite: String]
+  ) {
+    switch value {
+    case .string(let text):
+      if let shown = templateText(of: text) {
+        sites[TemplateSite(path: path, isKey: false)] = shown
+      }
+    case .array(let items):
+      for (index, item) in items.enumerated() {
+        collectTemplateSites(of: item, at: path + [String(index)], into: &sites)
+      }
+    case .dictionary(let keys):
+      for (key, child) in keys {
+        if let shown = templateText(of: key) {
+          sites[TemplateSite(path: path + [key], isKey: true)] = shown
+        }
+        collectTemplateSites(of: child, at: path + [key], into: &sites)
+      }
+    case .null, .int, .double, .bool:
+      return
+    }
+  }
+
+  /// The text of a key or a string scalar with the original text of each
+  /// expression in place of its token, when it holds a token or template
+  /// syntax.
+  ///
+  /// - Parameter text: A key or a string scalar of a tree.
+  /// - Returns: The text, or `nil` when it holds no template.
+  private func templateText(of text: String) -> String? {
+    guard Self.holdsToken(text) || TemplateSyntax.holdsTag(text) else {
+      return nil
+    }
+    return expressions.reduce(text) { shown, expression in
+      shown.replacingOccurrences(of: expression.key, with: expression.value)
+    }
+  }
+
+  /// Whether `changed` holds a token text more times than ``tree`` does: a
+  /// key or a string of the change brings the text of a token, which the
+  /// write (``text(of:)``) would replace with an expression of the file. A
+  /// caller cannot write a token of its own, thus each token of `changed`
+  /// must come from ``tree``.
+  ///
+  /// - Parameter changed: A change of ``tree``.
+  /// - Returns: `true` when the change adds a key or a string with a token.
+  func addsTokens(_ changed: YAMLValue) -> Bool {
+    let before = Self.tokenTexts(in: tree)
+    return Self.tokenTexts(in: changed).contains { text, count in count > before[text, default: 0] }
+  }
+
+  /// The count of each key and each string scalar of `value` that holds a
+  /// token.
+  ///
+  /// - Parameter value: A tree.
+  /// - Returns: The count of each text.
+  private static func tokenTexts(in value: YAMLValue) -> [String: Int] {
+    var counts: [String: Int] = [:]
+    func collect(_ value: YAMLValue) {
+      switch value {
+      case .string(let text) where holdsToken(text):
+        counts[text, default: 0] += 1
+      case .array(let items):
+        items.forEach(collect)
+      case .dictionary(let keys):
+        for (key, child) in keys {
+          if holdsToken(key) {
+            counts[key, default: 0] += 1
+          }
+          collect(child)
+        }
+      case .null, .string, .int, .double, .bool:
+        return
+      }
+    }
+    collect(value)
+    return counts
   }
 
   /// Whether `text` holds a token.

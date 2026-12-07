@@ -170,8 +170,10 @@ import Testing
   }
 
   /// A child run that writes a list with the same rendered value and an other
-  /// text gets the refusal, because the stored list changes: a template
-  /// expression in place of the text, or the text in place of the expression.
+  /// text gets the refusal: a template expression in place of the text, or the
+  /// text in place of the expression. The rule of template syntax (^m9778hf)
+  /// runs before the rule of the stored list, thus the refusal names the
+  /// template; the code is `CHILD_RUN` for both.
   @Test(arguments: [false, true])
   func aChildRunCannotChangeTheTemplateOfAList(storesTemplate: Bool) async throws {
     let template = MarketplaceSource("{{ '\(Self.first.url)' }}")
@@ -183,7 +185,7 @@ import Testing
     let applied = try await engine.setting(at: MarketplacesSettingKey.keyPath, cwd: nil)
     #expect(applied?.value == Self.firstList)
 
-    await #expect(throws: SettingsGraphError.childRunMarketplaces) {
+    await #expect(throws: SettingsGraphError.childRunTemplate) {
       try await engine.set(
         .dictionary(["marketplaces": .array([written.yamlValue])]), at: Self.toolsKeyPath,
         level: .user, cwd: nil)

@@ -174,7 +174,7 @@ import Testing
     var changes = fixture.store.changes().makeAsyncIterator()
 
     try await fixture.store.set(
-      .array([Self.first.yamlValue]), at: keyPath, level: .user, keepsMarketplaces: false)
+      .array([Self.first.yamlValue]), at: keyPath, level: .user, byChildRun: false)
 
     let expected = YAMLValue.dictionary([
       "tools": .dictionary(["marketplaces": .array([.dictionary(["url": .string(Self.first.url)])])])
@@ -190,7 +190,7 @@ import Testing
     let fixture = try Self.fixture("other", userText: Self.oldKeyYAML)
 
     try await fixture.store.set(
-      .string("dark"), at: ["theme"], level: .user, keepsMarketplaces: false)
+      .string("dark"), at: ["theme"], level: .user, byChildRun: false)
 
     let root = try YAMLValue.parse(Self.userText(in: fixture))
     #expect(root.value(at: ["theme"]) == .string("dark"))

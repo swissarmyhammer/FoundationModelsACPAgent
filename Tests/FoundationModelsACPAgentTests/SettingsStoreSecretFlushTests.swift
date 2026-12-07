@@ -133,10 +133,10 @@ import Testing
     let secrets = try YAMLValue.parse(yaml).value(at: toolsKeyPath)
     for trigger in triggers {
       try await store.set(
-        .double(trigger), at: triggerKeyPath, level: level, keepsMarketplaces: false)
+        .double(trigger), at: triggerKeyPath, level: level, byChildRun: false)
       try expectSecretsKept(in: file, as: secrets, references: references)
     }
-    try await store.clear(at: triggerKeyPath, level: level, keepsMarketplaces: false)
+    try await store.clear(at: triggerKeyPath, level: level, byChildRun: false)
     try expectSecretsKept(in: file, as: secrets, references: references)
   }
 
@@ -213,7 +213,7 @@ import Testing
 
     try await fixture.store.set(
       .double(Self.triggers[0]), at: Self.triggerKeyPath, level: .session(fixture.firstDirectory),
-      keepsMarketplaces: false)
+      byChildRun: false)
 
     let sessionText = try textOnDisk(at: sessionFile)
     for literal in Self.literalValues {
@@ -233,7 +233,7 @@ import Testing
     var changes = fixture.store.changes().makeAsyncIterator()
 
     try await fixture.store.set(
-      .double(Self.triggers[0]), at: Self.triggerKeyPath, level: .user, keepsMarketplaces: false)
+      .double(Self.triggers[0]), at: Self.triggerKeyPath, level: .user, byChildRun: false)
 
     let change = try #require(await changes.next())
     #expect(change == SettingsChange(level: .user, keyPath: Self.triggerKeyPath))

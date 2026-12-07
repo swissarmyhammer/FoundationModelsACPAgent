@@ -63,8 +63,9 @@ struct SettingsEngine: Sendable {
   let store: SettingsStore
 
   /// Tells if the call runs in a child agent run. A child run cannot
-  /// select the profile, and cannot change the marketplace list (D193). A test
-  /// gives its own answer.
+  /// select the profile, cannot change the marketplace list, and cannot add,
+  /// change or remove template syntax in a settings file (D193). A test gives
+  /// its own answer.
   var isChildRun: @Sendable () -> Bool = ChildAgentRun.isCurrent
 
   // MARK: - Reads
@@ -232,7 +233,7 @@ struct SettingsEngine: Sendable {
     try refuseChildRunProfileChange(at: keyPath)
     try SettingsSecretKeys.requireReferences(in: value, at: keyPath)
     try await SettingsGraphError.withCodedErrors {
-      try await store.set(value, at: keyPath, level: storeLevel, keepsMarketplaces: isChildRun())
+      try await store.set(value, at: keyPath, level: storeLevel, byChildRun: isChildRun())
     }
   }
 
@@ -250,7 +251,7 @@ struct SettingsEngine: Sendable {
     let storeLevel = try Self.checkedLevel(level, cwd: cwd, keyPath: keyPath)
     try refuseChildRunProfileChange(at: keyPath)
     try await SettingsGraphError.withCodedErrors {
-      try await store.clear(at: keyPath, level: storeLevel, keepsMarketplaces: isChildRun())
+      try await store.clear(at: keyPath, level: storeLevel, byChildRun: isChildRun())
     }
   }
 

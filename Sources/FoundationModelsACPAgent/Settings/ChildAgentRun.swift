@@ -16,6 +16,12 @@ enum ChildAgentRun {
     "A child agent run cannot select, save or delete a profile: the profiles are configuration of the "
     + "user. Read them with the models tool, and ask the user or the parent session to change them."
 
+  /// The text of the refusal of a change of template syntax from a child run.
+  static let templateRefusal =
+    "A child agent run cannot add, change or remove template syntax ({{, {% or {#) in a settings file, "
+    + "in a key or in a value: the result of a template can change after the write. Write a plain value, "
+    + "and ask the user or the parent session to change a template."
+
   /// Tells if the current tool call runs in a child agent run: its session
   /// has a parent session.
   ///

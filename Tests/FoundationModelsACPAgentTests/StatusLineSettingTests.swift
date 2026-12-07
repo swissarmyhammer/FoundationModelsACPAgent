@@ -58,7 +58,7 @@ import Testing
 
     try await fixture.store.set(
       .int(3), at: ["statusline", "directory", "truncation_length"], level: .user,
-      keepsMarketplaces: false)
+      byChildRun: false)
     let configuration = try await fixture.store.merged(for: fixture.firstDirectory).configuration
 
     guard case .object(let fields) = configuration.statusline.value,

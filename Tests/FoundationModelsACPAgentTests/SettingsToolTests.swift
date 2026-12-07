@@ -127,7 +127,7 @@ import Testing
     let fixture = try SettingsGraphFixture(label: "tool-perform")
     try await fixture.store.set(
       .double(Self.userTrigger), at: SettingsGraphFixture.triggerKeyPath, level: .user,
-      keepsMarketplaces: false)
+      byChildRun: false)
     let payload = GeneratedContent(
       properties: [
         "op": SettingsTool.queryOperation,
@@ -185,10 +185,10 @@ import Testing
     let fixture = try SettingsGraphFixture(label: "tool-session-read")
     try await fixture.store.set(
       .double(Self.userTrigger), at: SettingsGraphFixture.triggerKeyPath, level: .user,
-      keepsMarketplaces: false)
+      byChildRun: false)
     try await fixture.store.set(
       .double(Self.sessionTrigger), at: SettingsGraphFixture.triggerKeyPath,
-      level: .session(fixture.firstDirectory), keepsMarketplaces: false)
+      level: .session(fixture.firstDirectory), byChildRun: false)
 
     let reply = try GraphQLReply(
       await Self.sessionTool(over: fixture).call(

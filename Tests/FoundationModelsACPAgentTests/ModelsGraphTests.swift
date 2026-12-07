@@ -189,7 +189,7 @@ import Testing
   /// Selects a profile at the user level.
   static func select(_ name: String, in fixture: SettingsGraphFixture) async throws {
     try await fixture.store.set(
-      .string(name), at: ["profile"], level: .user, keepsMarketplaces: false)
+      .string(name), at: ["profile"], level: .user, byChildRun: false)
   }
 
   /// The next event of a subscription, as an object.

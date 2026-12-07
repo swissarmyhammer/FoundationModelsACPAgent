@@ -71,11 +71,11 @@ struct SettingsMarketplaceSourceStorage: MarketplaceSourceStorage {
   /// Writes the sources to `tools.marketplaces` at ``level``.
   ///
   /// - Parameter sources: The sources, in order.
-  /// - Throws: What ``SettingsStore/set(_:at:level:keepsMarketplaces:)`` throws.
+  /// - Throws: What ``SettingsStore/set(_:at:level:byChildRun:)`` throws.
   func saveSources(_ sources: [MarketplaceSource]) async throws {
     try refuseChildRun()
     try await store.set(
-      .array(sources.map(\.yamlValue)), at: Self.keyPath, level: level, keepsMarketplaces: false)
+      .array(sources.map(\.yamlValue)), at: Self.keyPath, level: level, byChildRun: false)
   }
 
   /// Removes `tools.marketplaces` from ``level``, and gives the list that the
@@ -83,11 +83,11 @@ struct SettingsMarketplaceSourceStorage: MarketplaceSourceStorage {
   /// selects the USER list for a folder that has no project list.
   ///
   /// - Returns: The list after the reset.
-  /// - Throws: What ``SettingsStore/clear(at:level:keepsMarketplaces:)`` throws, or the load
+  /// - Throws: What ``SettingsStore/clear(at:level:byChildRun:)`` throws, or the load
   ///   error of the list.
   func resetSources() async throws -> [MarketplaceSource] {
     try refuseChildRun()
-    try await store.clear(at: Self.keyPath, level: level, keepsMarketplaces: false)
+    try await store.clear(at: Self.keyPath, level: level, byChildRun: false)
     return try await loadSources()
   }
 }

@@ -93,10 +93,11 @@ import Testing
   /// - Parameters:
   ///   - calls: The calls of the child.
   ///   - label: The label of the folders.
-  /// - Returns: The sources of the marketplace list after the calls, and the
-  ///   text of the outputs of the calls.
+  /// - Returns: The sources of the marketplace list after the calls, the
+  ///   sources that a load of the full stack of the working folder gives, and
+  ///   the text of the outputs of the calls.
   private static func runChild(playing calls: [ScriptedPassStep], label: String) async throws -> (
-    sources: [MarketplaceSource], output: String
+    sources: [MarketplaceSource], loaded: [MarketplaceSource], output: String
   ) {
     let cwd = makeResolvedDirectory(label: "\(label)-repo")
     try AgentsToolTests.writeAgent(named: childAgent, in: cwd)
@@ -118,18 +119,23 @@ import Testing
       endedCalls(in: $0, otherThan: root) >= calls.count
     }
     let entries = try await fixture.harness.agent.marketplaceRegistry.marketplaces()
+    let loaded = try fixture.harness.agent.settingsStore
+      .makeConfigurationLoader(workingDirectory: cwd).load()
     let child = try #require(updates.first { $0.sessionId != root }?.sessionId)
     let output = try toolOutputText(in: updates, of: child)
     prompt.cancel()
     await fixture.close()
-    return (sources: entries.map(\.source), output: output)
+    return (
+      sources: entries.map(\.source), loaded: loaded.configuration.tools.marketplaces,
+      output: output
+    )
   }
 
   /// A child run that adds a marketplace gets the refusal `CHILD_RUN`, and the
   /// list does not change. Its list call and its check call give the
   /// marketplace of the list.
   @Test func aChildRunCanOnlyReadAndCheckTheMarketplaces() async throws {
-    let (sources, output) = try await Self.runChild(
+    let (sources, _, output) = try await Self.runChild(
       playing: [Self.addCall, Self.listCall, Self.checkCall], label: Self.label)
 
     #expect(sources == [ProfileMarketplaceFixture.source])
@@ -149,10 +155,36 @@ import Testing
       return typeof answer === "string" ? answer : JSON.stringify(answer);
       """
 
-    let (sources, output) = try await Self.runChild(
+    let (sources, _, output) = try await Self.runChild(
       playing: [try ScriptedPromptFixture.makeRunCodeCall(code: code)], label: "\(Self.label)-settings")
 
     #expect(sources == [ProfileMarketplaceFixture.source])
+    #expect(output.contains(ChildAgentRun.refusalCode), "\(output)")
+  }
+
+  /// A child run that hides a list in a template condition in the text of a key
+  /// gets the refusal (^m9778hf). The fixture list is in the defaults layer, thus
+  /// the user file stores no list. The condition is false in the render of the
+  /// user level in the store, and true in a load of the full stack, which has the
+  /// project layer. The load after the call gives the list from before the call.
+  @Test func aChildRunCannotAddAListThatALaterLoadApplies() async throws {
+    let tools: [String: Any] = [
+      ChildRunTemplateSettingTests.attackKey(condition: "dotfolder_name"): true
+    ]
+    let value = String(decoding: try JSONSerialization.data(withJSONObject: tools), as: UTF8.self)
+    let code = """
+      const answer = await tools.settings.querySettings({
+          query: "mutation($value: JSON!) { updateSetting(input: {keyPath: [\\"tools\\"], value: $value, level: USER}) { level } }",
+          variables: JSON.stringify({value: \(value)})
+      });
+      return typeof answer === "string" ? answer : JSON.stringify(answer);
+      """
+
+    let (_, loaded, output) = try await Self.runChild(
+      playing: [try ScriptedPromptFixture.makeRunCodeCall(code: code)],
+      label: "\(Self.label)-template")
+
+    #expect(loaded == [ProfileMarketplaceFixture.source])
     #expect(output.contains(ChildAgentRun.refusalCode), "\(output)")
   }
 

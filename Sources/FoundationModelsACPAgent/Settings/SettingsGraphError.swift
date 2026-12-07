@@ -63,6 +63,11 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
   /// the user.
   case childRunMarketplaces
 
+  /// `CHILD_RUN`: a child agent run tried to add, change or remove template
+  /// syntax in a settings file (D193). The result of a template can change
+  /// after the write.
+  case childRunTemplate
+
   /// `NULL_VALUE`: an `updateSetting` call gave `null` as the value. A
   /// change removes a key with `clearSetting`, not with `null`. The value
   /// is the dotted key path of the change.
@@ -102,7 +107,7 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
     case .noSessionReasoningEffort: "NO_SESSION"
     case .unknownReasoningEffort: "UNKNOWN_EFFORT"
     case .untrustedClient: "UNTRUSTED_CLIENT"
-    case .childRunProfile, .childRunMarketplaces: ChildAgentRun.refusalCode
+    case .childRunProfile, .childRunMarketplaces, .childRunTemplate: ChildAgentRun.refusalCode
     }
   }
 
@@ -138,6 +143,8 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
       ChildAgentRun.profileRefusal
     case .childRunMarketplaces:
       SettingsMarketplaceSourceStorage.childRunRefusal
+    case .childRunTemplate:
+      ChildAgentRun.templateRefusal
     case .nullValue(let keyPath):
       "The value of \(keyPath) is null, and updateSetting does not take null. To remove the key from the "
         + "level, call clearSetting with the same keyPath and level."
@@ -177,6 +184,8 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
       SettingsGraphError.invalidValue(detail: error.description)
     case SettingsStoreError.marketplacesChange:
       SettingsGraphError.childRunMarketplaces
+    case SettingsStoreError.templateChange:
+      SettingsGraphError.childRunTemplate
     case let error as SettingsStoreError:
       SettingsGraphError.noLevel(detail: error.description)
     default:

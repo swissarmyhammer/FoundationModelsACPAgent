@@ -350,7 +350,7 @@ import Testing
     let agent = fixture.harness.agent
     try await agent.settingsStore.set(
       .string(Self.lowLevel), at: Self.effortKeyPath(of: agent), level: .session(fixture.cwd),
-      keepsMarketplaces: false)
+      byChildRun: false)
 
     let second = try await Self.newSessionOptions(in: fixture)
     await fixture.close()
@@ -366,7 +366,7 @@ import Testing
     let agent = fixture.harness.agent
     try await agent.settingsStore.set(
       .string("xhigh"), at: Self.effortKeyPath(of: agent), level: .session(fixture.cwd),
-      keepsMarketplaces: false)
+      byChildRun: false)
 
     let second = try await Self.newSessionOptions(in: fixture)
     await fixture.close()

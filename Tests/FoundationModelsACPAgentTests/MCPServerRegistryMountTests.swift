@@ -54,7 +54,7 @@ import Testing
 
     #expect(try await storage.loadServers().isEmpty)
     try await fixture.store.set(
-      .bool(false), at: SettingsMCPServerStorage.keyPath, level: .user, keepsMarketplaces: false)
+      .bool(false), at: SettingsMCPServerStorage.keyPath, level: .user, byChildRun: false)
     #expect(try await storage.loadServers().isEmpty)
   }
 
