@@ -37,6 +37,10 @@ comments:
   id: 01m9715ytvh4w2vdazfgvgx5da
   text: 'Accepted by the coordinator (2026-12-06): this move is its own step, after the common move (^85vyvwt). The blocker is gone: FoundationModelsACPClient 35b2dd0 builds with FoundationModelsACP cfd3791 (970 tests there). Move the two together. The `read session` port of Multitool (^rsq4fbr) needs `searchHitID` as `String?`, so it comes with or after this step, not with the common move.'
   timestamp: 2026-12-07T01:16:36.571315+00:00
+- actor: claude-code
+  id: 01m9730ew20c91pcqn6ry5fjba
+  text: Take exactly cfd3791, NOT the head (coordinator, 2026-12-06). FoundationModelsACP `main` f7fc2aa has the search branch (one item for each message). It is a source break and belongs to step 3 with the registry (^zjbkcwk). With our old registry, an uncut long entry would lose its end in the embedding. So a `swift package update` is wrong for this step.
+  timestamp: 2026-12-07T01:48:33.538143+00:00
 position_column: todo
 position_ordinal: 9b80
 title: Move the FoundationModelsACP pin to 1a0aa1c or later

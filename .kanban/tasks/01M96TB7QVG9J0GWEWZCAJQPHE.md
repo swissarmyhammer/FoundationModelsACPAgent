@@ -37,8 +37,17 @@ comments:
     - commit: changed — 7f5304ac on origin/main.
     - review: findings — 1 open finding, RecordedHistoryMerge.swift:192.
   timestamp: 2026-12-07T01:35:49.396223+00:00
-position_column: review
-position_ordinal: '8380'
+- actor: claude-code
+  id: 01m974ect7eerymk7ntqacyc7f
+  text: |-
+    ### implement — changed
+    - evidence: commit 0ef26591 on the local `main` (not pushed), 1 file — RecordedHistoryMerge.swift.
+    - finding :192: the private helper `isUserMessage(_:in:)` takes the set of ids, and `missingTurns` uses it for the two tests. The behavior does not change, thus there is no new test.
+    - tests: `EntryUpdatesTests` passed in the full test. Full `swift test --skip-build` at 0ef26591: 3341 tests, 3 failures, all in `AgentTranscriptSearcherTests.swift:165` (a poll with a time limit, load 68 to 86). The test was not repeated, and the cause is not proved.
+    - next: review.
+  timestamp: 2026-12-07T02:13:38.759156+00:00
+position_column: doing
+position_ordinal: 8f80
 title: One recorded entry can give more than one transcript update
 ---
 ## Why
@@ -67,4 +76,4 @@ Request of the coordinator (2026-12-06), for the FoundationModelsACP card ^se7nb
 
 > Scope: `review sha 7f5304ac~1..7f5304ac` — reviewed the diffs only — lines this change added or modified. 12 file(s) reviewed, 0 not reviewed.
 
-- [ ] `Sources/FoundationModelsACPAgent/Agent/RecordedHistoryMerge.swift:192` `duplication/duplication` — The same test is written two times in `missingTurns`: `userMessageId(of:).map(<set>.contains) == true`. Line 192 uses `mailMessageIds` and line 196 uses `held`. The two copies differ only by the set they test. A change to one copy (for example, a new rule for what counts as a user message id) can drift from the other. Extract one helper that takes the set as an argument, and call it from both lines. Add a small private helper, for example `private static func isUserMessage(_ entry: SessionEntry, in ids: Set<MessageId>) -> Bool`, that returns `userMessageId(of: entry).map(ids.contains) == true`. Replace both expressions with calls to it. This is a low-severity finding: the duplicated part is one short predicate, so fix it only if the helper reads clearly at both sites.
+- [x] `Sources/FoundationModelsACPAgent/Agent/RecordedHistoryMerge.swift:192` `duplication/duplication` — The same test is written two times in `missingTurns`: `userMessageId(of:).map(<set>.contains) == true`. Line 192 uses `mailMessageIds` and line 196 uses `held`. The two copies differ only by the set they test. A change to one copy (for example, a new rule for what counts as a user message id) can drift from the other. Extract one helper that takes the set as an argument, and call it from both lines. Add a small private helper, for example `private static func isUserMessage(_ entry: SessionEntry, in ids: Set<MessageId>) -> Bool`, that returns `userMessageId(of: entry).map(ids.contains) == true`. Replace both expressions with calls to it. This is a low-severity finding: the duplicated part is one short predicate, so fix it only if the helper reads clearly at both sites.

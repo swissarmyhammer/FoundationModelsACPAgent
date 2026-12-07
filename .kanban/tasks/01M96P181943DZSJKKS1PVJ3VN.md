@@ -1,6 +1,18 @@
 ---
 assignees:
 - claude-code
+comments:
+- actor: claude-code
+  id: 01m975sas3752vdqt845vq6mbc
+  text: |-
+    ### implement — changed
+
+    Commit fdcd449d. New reasons: `spawnFailed`, and `tooManyOpenFiles` for EBADF, EMFILE and ENFILE. The local pin of Multitool is 76c4ab64, which contains 00e94576.
+
+    Why the code does not read `stdioError` from `MCPServerError`: since ac8139cf the agent calls `connect(via:)` with no policy, and Multitool then throws the `StdioServerProcessError` directly. The typed direct error is sufficient, so this card does not wait for `ConnectFailureReason` of Multitool (21adc4f9).
+
+    RED: the new tests on the old mapping gave 10 issues, each with `connectFailed`. GREEN: 58 filtered tests in 5 suites passed. Full `swift test --skip-build` of 204d3b04: 3355 tests in 361 suites passed, 2 known issues of the harness, zero warnings in the build.
+  timestamp: 2026-12-07T02:37:05.699152+00:00
 position_column: doing
 position_ordinal: '8480'
 title: A failed spawn of a stdio MCP server has its own reason
@@ -18,4 +30,4 @@ Do this after the first mount of the `marketplaces` tool is pushed. The local pi
 - [x] A failed spawn has its own reason. With EBADF, EMFILE or ENFILE, the text tells of too many open files.
 - [x] The text has no secret and no environment value.
 - [x] Tests for each row, with the real error types.
-- [ ] The full `swift test` is green.
+- [x] The full `swift test` is green.

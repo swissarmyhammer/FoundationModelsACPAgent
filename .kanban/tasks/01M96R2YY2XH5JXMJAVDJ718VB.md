@@ -51,6 +51,20 @@ comments:
     - commit: changed — 84ba9866 on origin/main.
     - review: findings — 1 open finding, ShellStoreLease.swift:57.
   timestamp: 2026-12-07T00:57:38.863692+00:00
+- actor: claude-code
+  id: 01m975t8zmw1w561d4s1zpnzzb
+  text: |-
+    ### implement — changed (the finding of the review)
+
+    Commit 9476f8cd.
+
+    - A lease with the owner `.agent` also corrects the modes of a store that is open.
+    - The path tells whose folder it is, and not the setting (`ShellStores.owner(of:agentFolder:)`). The default folder of the project is the folder of the agent, also when `tools.shell.storeDirectory` names it, and also through a symbolic link.
+
+    The first rule is also necessary, because the settings of one project can name the default folder of an other project.
+
+    Tests: the two sequences of the leases (`user`, `agent` and `agent`, `user`), and the owner of a path. RED: the sequence `user`, `agent` failed for the folder and for the other items, and the owner test failed. Full `swift test --skip-build` of 204d3b04: 3355 tests in 361 suites passed, 2 known issues of the harness.
+  timestamp: 2026-12-07T02:37:36.628667+00:00
 position_column: review
 position_ordinal: '80'
 title: Only the user can read the shell log and its folder
@@ -79,4 +93,4 @@ Report of the coordinator, from Multitool (2026-12-06). The log of the shell com
 > - `README.md` — no validator matches this file
 > - `Sources/FoundationModelsACPAgent/Resources/builtin.config.yaml` — no validator matches this file
 
-- [ ] `Sources/FoundationModelsACPAgent/Tools/ShellStoreLease.swift:57` `completeness/invariant-propagation` — The `owner` argument of `acquire` is used only when no lease holds the directory. A later lease of the same resolved directory with a different owner reuses the open store. It does not run `ShellStorePermissions.prepare()` or `protectOtherItems()` for the new owner. The same folder can be opened first as `.user` and then as `.agent`, for example when `tools.shell.storeDirectory` names the default store path. Then the agent-owned folder mode and the other items are not corrected. The fix covers the first open only. Either make the registry key include the owner, or on a cache hit with `.agent` ownership run the same `prepare()` and `protectOtherItems()` steps before returning the lease. Add a test that opens a folder as `.user` and then as `.agent` and checks the folder mode and the other item modes. If the two owners for one directory cannot happen by configuration, state that in the doc comment of `acquire`.
+- [x] `Sources/FoundationModelsACPAgent/Tools/ShellStoreLease.swift:57` `completeness/invariant-propagation` — The `owner` argument of `acquire` is used only when no lease holds the directory. A later lease of the same resolved directory with a different owner reuses the open store. It does not run `ShellStorePermissions.prepare()` or `protectOtherItems()` for the new owner. The same folder can be opened first as `.user` and then as `.agent`, for example when `tools.shell.storeDirectory` names the default store path. Then the agent-owned folder mode and the other items are not corrected. The fix covers the first open only. Either make the registry key include the owner, or on a cache hit with `.agent` ownership run the same `prepare()` and `protectOtherItems()` steps before returning the lease. Add a test that opens a folder as `.user` and then as `.agent` and checks the folder mode and the other item modes. If the two owners for one directory cannot happen by configuration, state that in the doc comment of `acquire`.

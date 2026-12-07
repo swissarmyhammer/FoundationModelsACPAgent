@@ -1,0 +1,1 @@
+{"id":"01M974FJXQXZSMVX6S217T6HVN","timestamp":"2026-12-07T02:14:17.783515Z","op":"create","item_id":"01M974FJXPS8RK7YCB51ZY9RER","forward_patch":"--- original\n+++ modified\n@@ -0,0 +1,2 @@\n+color: 7057ff\n+tag_name: test-failure\n","reverse_patch":"--- original\n+++ modified\n@@ -1,2 +0,0 @@\n-color: 7057ff\n-tag_name: test-failure\n","transaction_id":null}

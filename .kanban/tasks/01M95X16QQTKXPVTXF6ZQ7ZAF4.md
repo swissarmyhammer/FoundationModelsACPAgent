@@ -21,6 +21,47 @@ comments:
     - [ ] Re-export the two types from our module. TestudoApp uses `ProfileMarketplaceProgress` in four source files and one test, and needs no new import then.
     - [ ] Open: the new signature of `startAtLaunch`. The present one makes a `MarketplaceStore` that writes to the user list of the cache, which is wrong for a project list. Marketplaces sends the signature before the code. Read it and agree, or say what is missing.
   timestamp: 2026-12-07T01:17:55.390594+00:00
+- actor: claude-code
+  id: 01m972hw8qk12fsw05em4b8tzh
+  text: |-
+    The design of Marketplaces for the launch (2026-12-06). We said yes, with three points that Marketplaces must confirm before the code.
+    - `startAtLaunch` and `makeStore` go away. `updateAutomatically(reporting progress: @escaping @Sendable (ProfileMarketplaceProgress) -> Void) async throws` comes on `LiveMarketplaceStore` and `FolderMarketplaceStore` (`.cloning(ids:)`, then `.finished(event)` for each one).
+    - At launch: `try await folder.updateAutomatically { step in … }`, then `profiles.files(of: sources, projectRoot: root)`, with a nil root for the user list. `ProfileMarketplaces` keeps only `folders(of:projectRoot:)` and `files(of:projectRoot:)`. `ProfileMarketplaceProgress` keeps its name and its cases. Our `firstModelChoice` and `fallbackName` stay in our package.
+    - The launch obeys `autoUpdate` and the policy. Today `update()` installs each new commit also with `autoUpdate` false.
+    - A cancel of our task ends the call at once with `CancellationError`, and the pass continues. We then read the profiles from the disk. The host decides when it cancels.
+
+    Open points:
+    - [ ] A call that joins a pass of `start()` still reports `.cloning` and `.finished`.
+    - [ ] The work on the disk (an old snapshot with no `profiles` folder is written again) is complete before the first network read, and a remote that hangs does not hold it.
+    - [ ] With the automatic updates off, the call reports an event for each marketplace with no snapshot, so the app can tell why no model is there.
+  timestamp: 2026-12-07T01:40:35.735930+00:00
+- actor: claude-code
+  id: 01m972k51cr7tyt06zk2fs78m7
+  text: |-
+    The three points are accepted, and the names are final (coordinator, 2026-12-06). Both calls are on `LiveMarketplaceStore` and `FolderMarketplaceStore`:
+    ```swift
+    public func prepareSnapshots() async throws
+    public func updateAutomatically(reporting progress: @escaping @Sendable (ProfileMarketplaceProgress) -> Void) async throws
+    public enum ProfileMarketplaceProgress: Sendable, Hashable {
+      case cloning(ids: [String]); case finished(MarketplaceEvent)
+      case automaticUpdateOff(id: String, reason: AutomaticUpdateOffReason, keptVersion: String?)
+    }
+    public enum AutomaticUpdateOffReason: Sendable, Hashable { case policy, environment }
+    ```
+    - `prepareSnapshots()` is the work on the disk, with no network: it applies each snapshot that waits for the next launch, and writes each old snapshot again. It is the launch of the store; a later `start()` does not do it a second time. A cancel ends the wait at once.
+    - A call that joins a pass gets the same steps as the call that started it, also from `start()`. A marketplace whose pass ended before the call is not in `cloning`.
+    - With the automatic update off (the policy, `checkOnly`, or `SKILLS_MARKETPLACE_AUTOUPDATE=0`), each marketplace that is on gets one `automaticUpdateOff` before a network read. A nil `keptVersion` means no snapshot, thus no model. A source with `autoUpdate` false does not get this step, and its first install works.
+
+    The launch of the host, in this order:
+    1. `try await folder.prepareSnapshots()`
+    2. `try await folder.updateAutomatically { step in … }` (the host cancels when it wants)
+    3. `let files = profiles.files(of: sources, projectRoot: root)`
+    4. Later, in a task: `try await folder.start()`
+    The shared user store starts in the same way.
+
+    - [ ] The new case needs each `switch` with no `default`: `Sources/acp-agent/AgentComposition.swift:375`, and TestudoApp. With a nil `keptVersion`, the CLI tells the person why no model is there, and how to turn the update on.
+    - [ ] An error of `prepareSnapshots()` or of `load()` at launch does not stop the host: log it, and read the profiles that the disk has.
+  timestamp: 2026-12-07T01:41:17.484821+00:00
 depends_on:
 - 01M95X14E4E4C7N11DQD7TY0P4
 position_column: todo

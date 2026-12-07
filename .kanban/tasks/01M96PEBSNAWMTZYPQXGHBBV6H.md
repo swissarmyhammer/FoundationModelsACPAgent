@@ -1,8 +1,8 @@
 ---
 assignees:
 - claude-code
-position_column: todo
-position_ordinal: '9080'
+position_column: doing
+position_ordinal: '9380'
 title: '`theRootSaysIdleWithNoWorkWhenTheRedrivenRunsEnd(after: .kill)` can fail at a high load'
 ---
 ## What

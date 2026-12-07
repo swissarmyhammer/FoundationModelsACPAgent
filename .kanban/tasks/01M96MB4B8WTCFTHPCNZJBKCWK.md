@@ -36,6 +36,78 @@ comments:
   id: 01m972a3wxrbc7zv3zwjsd5gxq
   text: 'A fact for the move of Agents, which comes with this registry move (coordinator, 2026-12-06): Agents 9880066 needs Extras ae6ffce or later. It adds `AgentDiagnostic.Code.failedRender`, and a `switch` over the codes with no `default` must add it. Its severity `skip` now also means "in the catalog, but does not start".'
   timestamp: 2026-12-07T01:36:21.405369+00:00
+- actor: claude-code
+  id: 01m972twng3zv6mtssytfdh77e
+  text: |-
+    The registry is ready (coordinator, 2026-12-06): 3760fae on its `main`, with the stored format version 3, the last format of this work. This card is step 3: after the common move (^85vyvwt with ^jwb3qxw) and the FoundationModelsACP move (01M96YRF8Q68CE0AFEQ576PPJF).
+
+    **What moves together:** the registry, the newest Skills, Agents and Rules (the coordinator sends the ids), Kanban, the FoundationModelsACP search branch (one item for each message; that session merges it now), and the second port of Multitool.
+
+    **What the user gets one time:** an older stored catalog is dropped, and the next update embeds it again (about 100,000 session items for the user).
+    - [ ] Measure how long this takes, write it in the release note of the commit, and show the progress. No search waits for it.
+
+    **Work**
+    - [ ] `update` returns before the embed, and each search after `await update` has the new state. `waitForSaves()` is the one call for a process that ends.
+    - [ ] The new case `MetadataDiagnostic.embeddingTokenLimitUnknown` breaks a `switch` with no `default`.
+    - [ ] `ProfileEmbedding` forwards `tokenLimit()`, `tokenCounts(of:)` and `embeddingIdentity`.
+    - [ ] `renderIndexedText(from:)` and `renderEmbeddedText(from:)` are deprecated. A type that only overrides one probably gets NO compiler warning. Search for the two names and for `Weights`.
+    - [ ] `MetadataIndex.rankedDocument(forID:)` is removed.
+    - An old lock file gives "cannot find type 'EmbeddingIdentity'". Then Extras is too old.
+
+    **The ranking:** trigram on each short metadata text alone; BM25 and the embedding only on the long text (`renderBody(from:)`); the better rank of the two kinds; no weight. So the order of our results changes. Read the golden search tests one by one, and do not record them again without a reason for each change.
+
+    **Scale** (measured by the registry with 100,000 items, at a load of 63 to 155): the last run had 109 ms for the slowest search and 1.1 s for the start. Two runs before it, with the same code, had 547 and 789 ms, and 5.1 and 6.6 s. So the load has a large effect. Measure again with our index.
+  timestamp: 2026-12-07T01:45:31.056495+00:00
+- actor: claude-code
+  id: 01m9730tgqawfshrr3q9gn4xw1
+  text: |-
+    The FoundationModelsACP search branch is on its `main`: f7fc2aa (coordinator, 2026-12-06). Take it only together with the registry 3760fae or later.
+    - `SessionSearchChunk` has `id: SessionEntry.ID` and `number: Int`. `ordinal` and `SessionSearchChunker.maximumChunkLength` are removed.
+    - One entry gives at most one chunk, and the text is not cut. The registry cuts a long text at the token limit of the embedder.
+    - [ ] `TranscriptReadableChunks.swift:37` uses `chunk.ordinal`. The join of cut chunks in that file has no work after the move: remove it.
+    - Until this step is pushed, a fresh resolve of our `main` does not build, because our manifest follows `main` of each package. This is known. CI is thus expected to be red until then.
+  timestamp: 2026-12-07T01:48:45.463017+00:00
+- actor: claude-code
+  id: 01m973311n1xm2cpwbyvy3xx4z
+  text: |-
+    Facts for the Multitool part of step 3 (coordinator, 2026-12-06; read from our sources by Multitool, not built). The coordinator sends the commit id.
+    - [ ] `TranscriptSearchDiagnostics.log` in `Search/TranscriptSearchIndex+Catalog.swift` is the `switch` over `MetadataDiagnostic` with no default that the new case `embeddingTokenLimitUnknown` breaks.
+    - [ ] Multitool deletes `IdentifiedEmbedding` (`embeddingOwner`), which we use in `Tools/ProfileEmbedding.swift`. The replacement is `PooledEmbedding` of Extras, with `var embeddingIdentity: EmbeddingIdentity? { embedder.embeddingIdentity }`. `RoutedEmbedder` of Router has it since bb3de7fb.
+    - [ ] A SILENT FAULT: with no identity, each session embeds the tool catalog again, and no error shows it. Test that two sessions with the same profile share the vectors: count the embed calls of a test embedder.
+    - [ ] Multitool also deletes `SearchIndexCache` and the parameter `indexCache:` of `makeSessionToolsAndStaging`. Only our `ToolCatalogTests.swift` uses them.
+  timestamp: 2026-12-07T01:49:57.685618+00:00
+- actor: claude-code
+  id: 01m97496s0d48k7bmkf3ysce7s
+  text: |-
+    Answer of the registry for the metadata of a session (coordinator, 2026-12-06). It comes before step 3; the coordinator sends the id.
+    - An item whose `searchMetadata` changes and whose long text does not keeps its vectors. Caution: `description` is long text, so a change of it is a new embed.
+    - `update(items:)` renders and hashes EACH item of the catalog. For a new message use `update(upserting:)`, which touches only the items of the call.
+    - The save keeps a journal of at most 4,096 changed entries or 64 MiB. Above it, a save writes the full snapshot (662 MiB in its benchmark of 100,000 items).
+    - So do NOT copy `updated`, `archived`, `tags`, `folder` or `agent` of the session to each message. This replaces the item about `searchMetadata` in 01M971SE938YX85J4MZ2T1NTJZ.
+    - The registry adds `parents: [MetadataParent]` (the noun, the id, a `SearchMetadata`) in the initializers, and `update(parents:removing:)`. A term reads the key of the item, and when the item does not have it, the key of its parent (the reference with the role `parent`). One level, and the item wins. It is for each term, `is:`, `not:`, the dates, the default query and `unknownKeys`. The ranking does not read the parent.
+    - A change of a session is one dictionary write. The parents are not stored: we give them at the start. A searcher with no parents reports it.
+
+    **Decision: a message has its own `updated`, its date. `after:` and `before:` test the message, not the session.**
+    Why: this is the behavior of today (`SessionSearchQuery.swift` of Multitool: `after:` and `before:` keep the chunks by their date). A long session that got a message today would else match with each old message. `created`, `archived`, `tags`, `folder` and `agent` come from the session.
+    - [ ] A message with no date of its own gets the date of the parent by the rule above, and an old message can then match `after:` by mistake. Find which entries have no date today and what `after:` does with them, and keep that behavior or write the reason for a change. Test it.
+  timestamp: 2026-12-07T02:10:48.736159+00:00
+- actor: claude-code
+  id: 01m974s2qetfzhhyadkczgf6ky
+  text: |-
+    Use the registry 6dbfafe or later, not 3760fae (coordinator, 2026-12-06; the same stored format 3). It corrects the order of the results: the items that have each word of the query are first, then the "best kind", then the catalog order.
+    - [ ] Do not sort by the deprecated `Match.score`. Search our code for each sort by a score of a hit, and remove it.
+    - [ ] The metadata of the parent has this form (in work, the coordinator sends the id): `static var keysFromParent: Set<String> { get }` of `SearchableMetadata`, with no key as the default. For a message use `["archived", "tags", "folder", "agent", "created"]`. A key that is not named is never read from the parent. So a message with no date of its own has no `updated`, and this solves the open point about `after:`. Test it.
+    - `unknownKeys` knows a key when a visible item has it itself, or names it and its parent has it.
+  timestamp: 2026-12-07T02:19:28.878493+00:00
+- actor: claude-code
+  id: 01m975s5gnx0kdbv0m5ehz2f3v
+  text: |-
+    The registry `main` 459007c has the parent metadata (coordinator, 2026-12-06). Do not take it yet: one more correction comes (the trigram rule: `commit` found a value `MIT`). The coordinator sends that id; use it or later.
+    - `SearchableMetadata.keysFromParent` (default empty; for a message `["archived", "tags", "folder", "agent", "created"]`), `MetadataParent(noun:id:metadata:)`, `parents:` in the initializers with items, index and persistence, `update(parents:removing:)`, `SearchQuery.matches(_:defaultQuery:parent:)`.
+    - A new case `MetadataDiagnostic.parentMetadataMissing` also breaks the `switch` in `TranscriptSearchIndex+Catalog.swift`. It is reported one time when the type names keys, an item has a `parent` reference, and the searcher has no parent at all.
+    - `@x` reads only the references of the item itself.
+    - [ ] A rule for our lists: a list `filter` is a test and uses `SearchQuery.matches`. With an embedder, `search` ranks each embedded item and excludes nothing, so a filter through `search` is wrong. Check each list of ours.
+  timestamp: 2026-12-07T02:37:00.309652+00:00
 position_column: todo
 position_ordinal: 8d80
 title: Transcript search uses the one search of the registry

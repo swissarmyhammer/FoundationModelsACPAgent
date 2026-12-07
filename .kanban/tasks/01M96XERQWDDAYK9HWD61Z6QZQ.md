@@ -1,8 +1,8 @@
 ---
 assignees:
 - claude-code
-position_column: todo
-position_ordinal: 9a80
+position_column: doing
+position_ordinal: '9280'
 title: Search, resume and export read a history with one function
 ---
 ## Why

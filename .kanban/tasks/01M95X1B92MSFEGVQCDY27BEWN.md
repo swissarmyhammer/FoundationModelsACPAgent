@@ -48,16 +48,29 @@ comments:
     - commit: changed — 67801553 and ab2e786d on origin/main.
     - review: findings — 1 open finding, ModelsConformanceTests.swift:105.
   timestamp: 2026-12-07T01:25:24.440839+00:00
+- actor: claude-code
+  id: 01m974eaenyw6nzb8nexjsrjxn
+  text: |-
+    ### implement — changed
+    - evidence: commit 062819fe on the local `main` (not pushed), 3 files — README.md, ModelsConformanceTests.swift, ModelsToolTests.swift.
+    - finding :105: `ModelsToolTests.catalog(_:projectProfile:contents:isChildRun:)` is the one fixture. `catalogWithFinding`, `readCatalog` and three other tests of `ModelsToolTests` with the same setup use it.
+    - work item 1, complete: the pinned Extras 4ef14861 has `GraphQLCatalogConformance`, and 67801553 uses it.
+    - work item 2, complete with 67801553 and ab2e786d: `theToolAndTheEndpointHaveTheShapeOfTheContract` expects no problem, with the columns `layer`, `diagnostics` and `content`, and without `enabled`.
+    - work item 3, complete with 67801553: one test for each of list, show, list diagnostics, add, edit and remove.
+    - work item 4, NOT complete with the two pushed commits. The schema fixture was current. But the README did not list the fields `models` (with `listModels`, `allModels`, `slots`) and `cursor`, the alias `modelsChanges`, and the code `RESYNC_REQUIRED`. 062819fe adds them, thus the item is complete now. I compared the README with the fixture, `ModelsNouns` and the alias table of Extras by hand. No test does this.
+    - tests: `ModelsConformanceTests` and `ModelsToolTests` passed in the full test. Full `swift test --skip-build` at 0ef26591: 3341 tests, 3 failures, all in `AgentTranscriptSearcherTests.swift:165` (a poll with a time limit, load 68 to 86). The test was not repeated, and the cause is not proved.
+    - next: review.
+  timestamp: 2026-12-07T02:13:36.341758+00:00
 depends_on:
 - 01M95X1AHHJ45KKZ8PN3S0WQMM
-position_column: review
-position_ordinal: '8280'
+position_column: doing
+position_ordinal: '8e80'
 title: Conformance of the `models` tool and endpoint
 ---
-- [ ] Do this task after FoundationModelsExtras has the conformance checks.
-- [ ] The conformance checks pass for the noun `profile`: `layer` and `diagnostics` apply, `enabled` does not.
-- [ ] One test for each catalog operation: the tool and the endpoint give the same answer for the same input.
-- [ ] The schema fixture is current, and the docs list each operation, field, alias and code.
+- [x] Do this task after FoundationModelsExtras has the conformance checks.
+- [x] The conformance checks pass for the noun `profile`: `layer` and `diagnostics` apply, `enabled` does not.
+- [x] One test for each catalog operation: the tool and the endpoint give the same answer for the same input.
+- [x] The schema fixture is current, and the docs list each operation, field, alias and code.
 
 ## Context
 
@@ -199,4 +212,4 @@ One package at a time, in the dependency order:
 > - `README.md` — no validator matches this file
 > - `Tests/Fixtures/models.graphql` — no validator matches this file
 
-- [ ] `Tests/FoundationModelsACPAgentTests/ModelsConformanceTests.swift:105` `reuse/reuse` — `catalogWithFinding` rebuilds the fixture that `ModelsToolTests.readCatalog` already builds. Both make a catalog with `catalog(label)`, then write a profile file into `catalog.fixture.sessionRoot(of: catalog.fixture.firstDirectory)` with `writeProfileFile`. The only differences are the file name and its contents. This is a near-match that was not extended, so the same setup now lives in two places and can diverge. Generalize `ModelsToolTests.readCatalog` to take the file name and its contents as parameters, make it non-private, and call it from `catalogWithFinding`, or move the shared helper into `ModelsGraphProfileCatalogTests` beside `Catalog`. Keep the per-case contents (`broken` text, `requires: 999.0.0` text) at their call sites.
+- [x] `Tests/FoundationModelsACPAgentTests/ModelsConformanceTests.swift:105` `reuse/reuse` — `catalogWithFinding` rebuilds the fixture that `ModelsToolTests.readCatalog` already builds. Both make a catalog with `catalog(label)`, then write a profile file into `catalog.fixture.sessionRoot(of: catalog.fixture.firstDirectory)` with `writeProfileFile`. The only differences are the file name and its contents. This is a near-match that was not extended, so the same setup now lives in two places and can diverge. Generalize `ModelsToolTests.readCatalog` to take the file name and its contents as parameters, make it non-private, and call it from `catalogWithFinding`, or move the shared helper into `ModelsGraphProfileCatalogTests` beside `Catalog`. Keep the per-case contents (`broken` text, `requires: 999.0.0` text) at their call sites.
