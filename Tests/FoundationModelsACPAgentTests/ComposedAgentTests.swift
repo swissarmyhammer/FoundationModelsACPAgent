@@ -178,11 +178,8 @@ struct ComposedAgentTests {
   func theSkillsMarketplaceCacheOfAHomeWinsOverTheEnvironment() async throws {
     let repository = try SkillsMarketplaceTests.makeMarketplaceRepository()
     let workspace = makeResolvedDirectory(label: "ComposedAgentTests-marketplace-repo")
-    // The list of the project layer replaces the list of the defaults layer, thus it names the
-    // fixture marketplace of the default profiles too: the agent has no compiled profile.
     try ConfigFileFixture.write(
-      SkillsMarketplaceTests.marketplaceConfiguration(repository: repository)
-        + "\n    - url: \"\(ProfileMarketplaceFixture.source.url)\"\n",
+      SkillsMarketplaceTests.marketplaceConfigurationWithDefaultProfiles(repository: repository),
       in: workspace.appendingPathComponent(".\(Self.dotfolderName)", isDirectory: true))
     let home = AgentHomeFixture.make(label: "ComposedAgentTests-marketplace")
     let environmentCache = makeResolvedDirectory(
@@ -208,8 +205,7 @@ struct ComposedAgentTests {
     let repository = try SkillsMarketplaceTests.makeMarketplaceRepository()
     let workspace = makeResolvedDirectory(label: "ComposedAgentTests-first-clone-repo")
     try ConfigFileFixture.write(
-      SkillsMarketplaceTests.marketplaceConfiguration(repository: repository)
-        + "\n    - url: \"\(ProfileMarketplaceFixture.source.url)\"\n",
+      SkillsMarketplaceTests.marketplaceConfigurationWithDefaultProfiles(repository: repository),
       in: workspace.appendingPathComponent(".\(Self.dotfolderName)", isDirectory: true))
     let steps = Mutex<[ProfileMarketplaceProgress]>([])
 

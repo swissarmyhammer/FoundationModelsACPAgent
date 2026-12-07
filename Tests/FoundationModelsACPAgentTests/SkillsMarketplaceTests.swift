@@ -108,6 +108,19 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
     """
   }
 
+  /// The `config.yaml` text of ``marketplaceConfiguration(repository:)`` with the fixture
+  /// marketplace of the default profiles after `repository`.
+  ///
+  /// The list of a layer replaces the list of the layers below it, and the agent has no compiled
+  /// profile. Thus a composition that chooses a default profile needs the fixture in this list too.
+  ///
+  /// - Parameter repository: The work tree of the local marketplace repository.
+  /// - Returns: The configuration text.
+  static func marketplaceConfigurationWithDefaultProfiles(repository: URL) -> String {
+    marketplaceConfiguration(repository: repository)
+      + "\n    - url: \"\(ProfileMarketplaceFixture.source.url)\"\n"
+  }
+
   /// The dotfolder name of the settings folders of each context.
   static let dotfolderName = "skills-marketplace-test"
 
