@@ -183,7 +183,7 @@ extension RoutedACPAgent {
   /// `SessionEnd` of each session and the last snapshots are complete
   /// before the host process ends, for `acp-agent acp` and for
   /// `acp-agent run`. Last, the call stops each fetch of the
-  /// ``marketplaceStore``, and the watch of each `config.yaml` of the
+  /// ``marketplaceStores``, and the watch of each `config.yaml` of the
   /// ``settingsStore`` (``SettingsStore/stopWatching()``), because no session
   /// reads the settings again.
   ///
@@ -194,10 +194,10 @@ extension RoutedACPAgent {
     await stopStores()
   }
 
-  /// Stops the two stores of the agent: the ``marketplaceStore``, and the watch of the
-  /// ``settingsStore``, which the marketplace store reads.
+  /// Stops the ``marketplaceStores``, and then the watch of the ``settingsStore``, which the
+  /// marketplace stores read.
   private func stopStores() async {
-    await marketplaceStore.stop()
+    await marketplaceStores.stop()
     await settingsStore.stopWatching()
   }
 

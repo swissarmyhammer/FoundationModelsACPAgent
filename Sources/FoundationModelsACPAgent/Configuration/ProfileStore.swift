@@ -357,12 +357,38 @@ public struct ProfileLayers: Sendable {
   /// - Returns: The entries.
   private func marketplaceEntries(cwd: URL?) -> [ProfileEntry] {
     let marketplaces = ProfileMarketplaces(settingsFolders: settingsFolders)
-    let sources = marketplaceSources ?? marketplaces.sources(cwd: cwd)
-    return marketplaces.layers(of: sources).flatMap { marketplace in
-      entries(
-        in: marketplace.profilesDirectory, layer: .marketplace,
-        marketplaceId: marketplace.provenance.id)
+    let list = marketplaces.list(cwd: cwd)
+    return marketplaceEntries {
+      marketplaces.layers(of: marketplaceSources ?? list.sources, projectRoot: list.projectRoot)
     }
+  }
+
+  /// The entries of the `profiles` folder of each marketplace layer.
+  ///
+  /// The layers hold no snapshot. A sync can replace and delete a snapshot
+  /// between the read of the layers and the read of a file, and then a profile
+  /// looks as if it does not exist. Thus the call reads the layers again after the
+  /// files. When a snapshot changed, the call reads the files one more time from
+  /// the new layers.
+  ///
+  /// - Parameter readLayers: Reads the layers, the highest precedence first.
+  /// - Returns: The entries.
+  func marketplaceEntries(readingLayers readLayers: () -> [MarketplaceLayer]) -> [ProfileEntry] {
+    func snapshots(_ layers: [MarketplaceLayer]) -> [String] {
+      layers.map { $0.marketplaceRoot.resolvingSymlinksInPath().path }
+    }
+    func read(_ layers: [MarketplaceLayer]) -> [ProfileEntry] {
+      layers.flatMap { marketplace in
+        entries(
+          in: marketplace.profilesDirectory, layer: .marketplace,
+          marketplaceId: marketplace.provenance.id)
+      }
+    }
+    let layers = readLayers()
+    let before = snapshots(layers)
+    let found = read(layers)
+    let current = readLayers()
+    return snapshots(current) == before ? found : read(current)
   }
 
   /// The entries of the profile files of one folder.

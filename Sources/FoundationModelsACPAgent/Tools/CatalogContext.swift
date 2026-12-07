@@ -169,17 +169,11 @@ public struct CatalogContext: Sendable {
   /// turns on or off one server of `tools.mcp` at a time.
   public let mcpServerRegistry: MCPServerRegistry?
 
-  /// The marketplace registry of the agent and the list of the session
-  /// after a change of it, or `nil` for marketplace layers that do not
-  /// follow a registry (D190). With a mount, the skills of the session
-  /// follow each change of the registry (``SessionMarketplaces``).
-  public let marketplaceMount: MarketplaceMount?
-
-  /// The `marketplaces` endpoint of the agent
-  /// (``RoutedACPAgent/marketplacesEndpoint``), or `nil` for a catalog that has
-  /// no agent. With an endpoint, the session and its agent runs get a
-  /// `marketplaces` tool over it.
-  public let marketplacesEndpoint: MarketplacesGraph?
+  /// The marketplace stores of the agent, or `nil` for a catalog that has no
+  /// agent. With a table, the skills, the agents and the `marketplaces` tool of
+  /// the session use the store of its working directory. With no table, the
+  /// session reads the list of its configuration, and has no `marketplaces` tool.
+  let marketplaceStores: MarketplaceStoreTable?
 
   /// The source of the conflict versions of the agent registry of the
   /// session (``AgentsComposition/makeAgentRegistry(context:marketplaces:)``).
@@ -238,11 +232,8 @@ public struct CatalogContext: Sendable {
   ///     default) for no `models` tool (``modelsEndpoint``).
   ///   - mcpServerRegistry: The MCP server registry of the agent, or `nil`
   ///     (the default) for no `mcpServers` tool (``mcpServerRegistry``).
-  ///   - marketplaceMount: The marketplace registry of the agent, or `nil`
-  ///     (the default) for no registry (``marketplaceMount``).
-  ///   - marketplacesEndpoint: The `marketplaces` endpoint of the agent, or
-  ///     `nil` (the default) for no `marketplaces` tool
-  ///     (``marketplacesEndpoint``).
+  ///   - marketplaceStores: The marketplace stores of the agent, or `nil` (the
+  ///     default) for none (``marketplaceStores``).
   ///   - agentConflictVersions: The source of the conflict versions of the
   ///     agent registry (``agentConflictVersions``). The default is
   ///     `FileVersionConflictSource`.
@@ -269,13 +260,11 @@ public struct CatalogContext: Sendable {
     externalSessionHost: (any ExternalSessionHost)? = nil,
     modelsEndpoint: ModelsGraph? = nil,
     mcpServerRegistry: MCPServerRegistry? = nil,
-    marketplaceMount: MarketplaceMount? = nil,
-    marketplacesEndpoint: MarketplacesGraph? = nil,
+    marketplaceStores: MarketplaceStoreTable? = nil,
     agentConflictVersions: any AgentConflictVersionSource = FileVersionConflictSource()
   ) {
     self.agentConflictVersions = agentConflictVersions
-    self.marketplaceMount = marketplaceMount
-    self.marketplacesEndpoint = marketplacesEndpoint
+    self.marketplaceStores = marketplaceStores
     self.modelsEndpoint = modelsEndpoint
     self.mcpServerRegistry = mcpServerRegistry
     self.sessionOperationTools = sessionOperationTools

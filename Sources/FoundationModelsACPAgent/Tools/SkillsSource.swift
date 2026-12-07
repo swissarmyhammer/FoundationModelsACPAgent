@@ -13,7 +13,7 @@ public struct SkillsSource: Sendable {
   /// The marketplace layers of the session
   /// (``ToolCatalog/startSkillsMarketplaces(context:)``), or `nil` when the
   /// list is empty and the session follows no marketplace registry.
-  public let marketplaces: SessionMarketplaces?
+  public let marketplaces: (any SessionMarketplaceStore)?
 
   /// Makes a skills source.
   ///
@@ -21,7 +21,7 @@ public struct SkillsSource: Sendable {
   ///   - registry: The watched skills registry of the session.
   ///   - marketplaces: The marketplace layers of the session, or `nil`
   ///     when the session has no marketplace.
-  public init(registry: SkillsRegistry, marketplaces: SessionMarketplaces?) {
+  public init(registry: SkillsRegistry, marketplaces: (any SessionMarketplaceStore)?) {
     self.registry = registry
     self.marketplaces = marketplaces
   }

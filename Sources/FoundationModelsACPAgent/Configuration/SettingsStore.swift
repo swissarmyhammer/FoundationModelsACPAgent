@@ -394,6 +394,28 @@ public actor SettingsStore {
     }
   }
 
+  /// The value of one key in the file of one level, with no merge. The old key
+  /// path of the marketplace list reads the new key path
+  /// (``MarketplacesSettingKey``).
+  ///
+  /// - Parameters:
+  ///   - keyPath: The keys from the root.
+  ///   - level: The level.
+  /// - Returns: The value after the render of the templates of the file, or
+  ///   `nil` when the file of the level does not have the key.
+  /// - Throws: ``SettingsStoreError/noLayer(_:)`` when the settings folders
+  ///   give no folder for the level; what a read of the file throws; the
+  ///   ``SettingsLoadError`` of a file that did not load after an outside write,
+  ///   because the last good values cannot tell that the file has no such key.
+  func storedValue(at keyPath: [String], level: SettingsLevel) throws -> YAMLValue? {
+    let state = try levelState(of: level)
+    if let loadError = state.loadError {
+      throw loadError
+    }
+    let root = MarketplacesSettingKey.resolving(state.root).root
+    return root.value(at: MarketplacesSettingKey.canonical(keyPath))
+  }
+
   /// The load error of each level of a working directory whose file did
   /// not read, render or parse after an outside write. The values of such a
   /// level are the last good values.

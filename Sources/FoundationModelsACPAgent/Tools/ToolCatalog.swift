@@ -515,7 +515,7 @@ public enum ToolCatalog {
     let runCallJoins = RunCallJoinTable(
       messages: SubagentMessageProjector(directory: context.sessionDirectory))
     let mcpServerNames = await RegistrySelection.serverNames(of: built.mcpServers)
-    let marketplaces = try makeMarketplacesTool(context: context)
+    let marketplaces = try makeMarketplacesTool(skills: skillsSource)
     let agents = try await AgentsComposition.compose(
       context: context, skills: skillsSource, agentRegistry: agentRegistry,
       runTools: AgentsComposition.makeRunTools(
@@ -594,17 +594,18 @@ public enum ToolCatalog {
     }
   }
 
-  /// The `marketplaces` tool of a session, over the one `marketplaces`
-  /// endpoint of the agent (``CatalogContext/marketplacesEndpoint``). It is a
-  /// top-level tool, thus the session gives the endpoint to its clients. The
-  /// agent runs of the session get the tool too
+  /// The `marketplaces` tool of a session, over the endpoint of the marketplaces
+  /// of its working directory (``MarketplaceLease``). It is a top-level tool,
+  /// thus the session gives the endpoint to its clients. The agent runs of the
+  /// session get the tool too
   /// (``AgentsComposition/makeRunTools(registry:mcpServerNames:selection:embedder:mounted:marketplaces:)``).
   ///
-  /// - Parameter context: The catalog context of the session.
-  /// - Returns: The tool, or `nil` when the context has no endpoint.
-  /// - Throws: The error of the schema of `MarketplacesTool`.
-  static func makeMarketplacesTool(context: CatalogContext) throws -> MarketplacesTool? {
-    try context.marketplacesEndpoint.map { try MarketplacesTool(graph: $0) }
+  /// - Parameter skills: The skills source of the session.
+  /// - Returns: The tool, or `nil` when the session has no marketplaces of an
+  ///   agent.
+  /// - Throws: The error of the schema of the endpoint or of `MarketplacesTool`.
+  static func makeMarketplacesTool(skills: SkillsSource) throws -> MarketplacesTool? {
+    try (skills.marketplaces as? MarketplaceLease)?.endpoint.map { try MarketplacesTool(graph: $0.get()) }
   }
 
   /// The `mcpServers` tool of a session: a Multitool `MCPServersTool` over
@@ -1037,37 +1038,36 @@ public enum ToolCatalog {
       sessionAgent: nil)
   }
 
-  /// Makes the marketplace layers of the session over a started store of
-  /// the `tools.marketplaces` list (see ``makeSkillsSource(context:)``).
+  /// Starts the marketplace layers of the session (see
+  /// ``makeSkillsSource(context:)``).
   ///
   /// A session starts the store before it resolves its session agent,
   /// because the agent registry reads the marketplace layers of the store.
   ///
-  /// With a marketplace mount (``CatalogContext/marketplaceMount``), the
-  /// layers follow the marketplace registry of the agent: each change makes
-  /// a new store from the list of the mount, and the skills and the agents
-  /// of the running session follow (D190).
+  /// With the stores of an agent (``CatalogContext/marketplaceStores``), the
+  /// layers are the layers of the list in force of the working directory, and
+  /// they follow each change of the two lists (D190).
   ///
-  /// - Parameter context: The session whose configuration gives the list.
-  /// - Returns: The layers, or `nil` when the list is empty and the context
-  ///   has no mount.
-  static func startSkillsMarketplaces(context: CatalogContext) async -> SessionMarketplaces? {
-    let list = context.configuration.tools.marketplaces
-    guard !list.isEmpty || context.marketplaceMount != nil else {
-      return nil
+  /// - Parameter context: The session whose working directory or configuration
+  ///   gives the list.
+  /// - Returns: The layers, or `nil` when the list is empty and the context has
+  ///   no stores.
+  static func startSkillsMarketplaces(context: CatalogContext) async -> (any SessionMarketplaceStore)? {
+    let lease: MarketplaceLease
+    if let stores = context.marketplaceStores {
+      lease = await stores.lease(of: context.workingDirectory)
+    } else {
+      let list = context.configuration.tools.marketplaces
+      guard !list.isEmpty else {
+        return nil
+      }
+      lease = MarketplaceLease(
+        of: list, workingDirectory: context.workingDirectory,
+        cacheDirectory: context.settingsFolders.home.skillsMarketplaceCacheDirectory,
+        environment: context.environment)
     }
-    let cacheDirectory = context.settingsFolders.home.skillsMarketplaceCacheDirectory
-    let environment = context.environment
-    let marketplaces = SessionMarketplaces { sources in
-      ProfileMarketplaces.makeStore(
-        of: sources, cacheDirectory: cacheDirectory, environment: environment)
-    }
-    let changes = context.marketplaceMount?.registry.changes()
-    await marketplaces.replace(with: list)
-    if let changes, let mount = context.marketplaceMount {
-      marketplaces.follow(changes, sources: mount.sources)
-    }
-    return marketplaces
+    await lease.start()
+    return lease
   }
 
   /// Builds the skills registry of the session over the dotfolder stack
@@ -1086,7 +1086,7 @@ public enum ToolCatalog {
   ///   - sessionAgent: The session agent, or `nil` for the builtin floor.
   /// - Returns: The skills source.
   static func makeSkillsSource(
-    context: CatalogContext, marketplaces: SessionMarketplaces?, sessionAgent: AgentDefinition?
+    context: CatalogContext, marketplaces: (any SessionMarketplaceStore)?, sessionAgent: AgentDefinition?
   ) -> SkillsSource {
     let stack = context.settingsFolders.stack(
       for: .skills, workingDirectory: context.workingDirectory)

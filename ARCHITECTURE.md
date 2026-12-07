@@ -411,26 +411,34 @@ not depend on an endpoint.
 The marketplace engine, the `marketplaces` endpoint and the `marketplaces` tool are in
 FoundationModelsMarketplaces. This package gives them the list, the cache folder and the sessions.
 
-- **The list.** `MarketplaceRegistry` changes one marketplace at a time.
-  `SettingsMarketplaceSourceStorage` is its storage: `tools.marketplaces` at the USER level
-  of the `SettingsStore`.
-- **The store of the endpoint.** `RoutedACPAgent` holds one registry, one `LiveMarketplaceStore`
-  over it, and one `MarketplacesGraph` over that store. The endpoint has the server scope. The agent
-  does not start the store: it only checks and syncs when a call asks. The agent stops its fetches
-  in the shutdown.
-- **The tool.** `ToolCatalog.makeMarketplacesTool(context:)` makes one `MarketplacesTool` for each
-  session over the one endpoint. It is a top-level tool, and a kept tool of each agent run
+- **The lists.** A list is in one level of the `SettingsStore`: the USER level, or the project level of
+  a working directory. `SettingsMarketplaceSourceStorage` is the storage of one level. It reads and
+  writes only the file of that level. A file that does not load is an error, and not "no list".
+- **The stores.** `MarketplaceStoreTable` holds one `LiveMarketplaceStore` for the USER list, and one
+  `FolderMarketplaceStore` for each working directory of a session. `FolderMarketplaceStore` selects
+  the list in force and has the rules of a project write. This package has no such rule. The table
+  calls `load()` after a change of a settings file, and it starts the store of the USER list for a
+  folder with no project list.
+- **The lease.** Each session takes a `MarketplaceLease` of its working directory. The skills, the
+  agents and the `marketplaces` endpoint of the session use the store of the lease. The last session of
+  a folder stops its store. The shutdown of the agent stops the store of the USER list.
+- **The automatic pass.** The first start of a store reads the remote heads. Each later session start
+  does this again in a task that the table owns, thus the session does not wait for the network and its
+  end does not stop the pass. The shutdown cancels the passes and does not wait for their end, thus a
+  remote that hangs does not hold it.
+- **The endpoint.** Each folder has one `MarketplacesGraph` over its store, with the scope of the session
+  folder. `RoutedACPAgent` gives no `marketplaces` endpoint, thus a call needs a session.
+- **The tool.** `ToolCatalog.makeMarketplacesTool(skills:)` makes the `MarketplacesTool` of a session
+  over the endpoint of its lease. It is a top-level tool, and a kept tool of each agent run
   (`AgentsComposition.makeRunTools`). The tool reads the `ToolContext` of each call, thus an agent
   run gets `CHILD_RUN` for each change. The `skills` tool gets no marketplace list. `SettingsEngine`
   refuses the same change from an agent run: the `SettingsStore` compares the list that the level
   stores at `tools.marketplaces` and at the old key `tools.skills.marketplaces`, before and after
   the change. Thus a write of `tools` or `tools.skills` cannot go around the refusal, and cannot
   store a list that applies later.
-- **The layers of a session.** `SessionMarketplaces` gives the skills and the agents of a session,
-  from a `MarketplaceStore` of the merged list of its folder. It follows the changes of the registry.
-  `ProfileMarketplaces` makes each store, so that each one has the same layout, policy, transport and
-  cache folder.
-
-The session stores and the store of the endpoint share the cache folder, and the writer lock of the
-cache keeps two syncs of one marketplace apart. A session store does not see a sync of the endpoint:
-it reads the cache again at the next change of the list.
+- **The profiles.** `ProfileMarketplaces` reads the cache with no session, because the model choice and
+  the CLI have none. The cache has its own data for each project list, thus a read gives the folder of
+  the project when the project layer holds the list. At launch the USER list syncs through a
+  `MarketplaceStore`, and a project list through a `FolderMarketplaceStore`. A read of the profiles holds
+  no snapshot, thus it reads again one time when a sync changed a snapshot during the read.
+- **The doctor.** `MarketplacesDoctor` shows each damaged `state.json` of the cache. It changes nothing.

@@ -10,7 +10,7 @@ import FoundationModelsExtras
 /// parsed text (``parserMessage(_:hidingLinesOf:)``). A render error and a
 /// read error give a fixed message, because the message of the template
 /// engine can hold a part of the text or a rendered value.
-public struct SettingsLoadError: Equatable, Sendable {
+public struct SettingsLoadError: Error, Equatable, Sendable {
   /// The message of a text whose templates do not render.
   static let renderMessage = "The templates of the file do not render."
 

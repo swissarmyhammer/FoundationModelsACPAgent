@@ -146,6 +146,7 @@ extension AcpAgentCommand {
       return [
         ConfigurationDoctor(stack: loader.stack, outcome: outcome),
         HomeDoctor(home: home),
+        MarketplacesDoctor(home: home),
         ProfileDoctor(
           configuration: outcome.configuration,
           resolver: resolver

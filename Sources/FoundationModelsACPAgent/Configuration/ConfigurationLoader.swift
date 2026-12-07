@@ -532,8 +532,19 @@ public struct ConfigurationLoader: Sendable {
   /// - Throws: What ``load()`` throws for a layer that cannot be read, and
   ///   the decode error of a configuration that does not decode.
   public func marketplaceSources() throws -> [MarketplaceSource] {
+    try marketplaceList().sources
+  }
+
+  /// The list of ``marketplaceSources()``, and the layer that holds it.
+  ///
+  /// - Returns: The list, and `true` when the project layer sets it.
+  /// - Throws: What ``marketplaceSources()`` throws.
+  func marketplaceList() throws -> (sources: [MarketplaceSource], isOfProject: Bool) {
     let settings = try mergedSettings(of: stack)
-    return try Self.configuration(from: layeredRoot(over: settings.root)).tools.marketplaces
+    return (
+      try Self.configuration(from: layeredRoot(over: settings.root)).tools.marketplaces,
+      settings.source(of: MarketplacesSettingKey.keyPath) == .project
+    )
   }
 
   /// Reads, renders and merges `config.yaml` over the layers of `layers`: the one read path of

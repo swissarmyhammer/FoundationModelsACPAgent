@@ -1198,24 +1198,10 @@ extension RoutedACPAgent {
       externalSessionHost: sessionImporter,
       modelsEndpoint: modelsEndpoint,
       mcpServerRegistry: mcpServerRegistry,
-      marketplaceMount: marketplaceMount(workingDirectory: workingDirectory),
-      marketplacesEndpoint: marketplacesEndpoint,
+      marketplaceStores: marketplaceStores,
       agentConflictVersions: agentConflictVersions)
     catalog.mcpConnectTimeLimit = mcpConnectTimeLimit
     return catalog
-  }
-
-  /// The marketplace mount of a session: the registry of the agent, and
-  /// the merged `tools.marketplaces` of the working directory after
-  /// a change, so a list of the project layer stays (D190).
-  ///
-  /// - Parameter workingDirectory: The working directory of the session.
-  /// - Returns: The mount.
-  func marketplaceMount(workingDirectory: URL) -> MarketplaceMount {
-    let store = settingsStore
-    return MarketplaceMount(registry: marketplaceRegistry) {
-      try await store.merged(for: workingDirectory).configuration.tools.marketplaces
-    }
   }
 
   /// Composes one session over an already-resolved configuration.

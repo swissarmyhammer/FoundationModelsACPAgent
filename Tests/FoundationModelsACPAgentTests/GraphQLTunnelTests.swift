@@ -228,9 +228,8 @@ import Testing
   }
 
   /// A server endpoint needs no session: the server probe of the session
-  /// tools, the `settings` endpoint, the `snapshots` endpoint, the `models`
-  /// endpoint and the `marketplaces` endpoint of the agent each answer a call
-  /// with no session.
+  /// tools, the `settings` endpoint, the `snapshots` endpoint and the
+  /// `models` endpoint of the agent each answer a call with no session.
   @Test
   func theServerEndpointsAnswerACallWithNoSession() async throws {
     let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-server")
@@ -243,12 +242,10 @@ import Testing
       endpoint: SnapshotsGraph.endpointName, sessionId: nil, query: Self.cursorQuery)
     let models = try await fixture.device.execute(
       endpoint: ModelsGraph.endpointName, sessionId: nil, query: Self.cursorQuery)
-    let marketplaces = try await fixture.device.execute(
-      endpoint: MarketplacesGraph.endpointName, sessionId: nil, query: Self.cursorQuery)
 
     #expect(probe == ProbeEndpoint.answer)
     #expect(fixture.log.viewers.value.map { $0?.trust } == [.external])
-    for result in [settings, snapshots, models, marketplaces] {
+    for result in [settings, snapshots, models] {
       #expect(result.errors == nil)
       #expect(result.cursor != nil)
     }

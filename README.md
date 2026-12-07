@@ -519,10 +519,14 @@ tools:
       ref: main
 ```
 
-A session start fetches each marketplace, thus the default needs the network.
-The fetch goes into the cache folder `SKILLS_MARKETPLACE_CACHE` when that
-variable is set. A fetch that fails gives a diagnostic, and the session starts
-with no marketplace skill. To use only the local `skills` and `agents`
+A session start reads each marketplace repository again, thus the default needs
+the network. The first session waits for this. A later session starts with the
+installed commit, and gets a new commit when it arrives. The fetch goes into the
+cache folder `SKILLS_MARKETPLACE_CACHE` when that variable is set. A fetch that
+fails gives a diagnostic, and the session starts with no marketplace skill.
+
+A list in a project file replaces the list of the user in its folder only. Each
+project list has its own installed commits and its own pins. To use only the local `skills` and `agents`
 dotfolder stacks, set an empty list in the user layer or in the project layer:
 
 ```yaml
@@ -540,6 +544,11 @@ only in `acp-agent doctor`, with the two names and the path of the file.
 With an empty list there is no default profile: save a profile file in the
 `profiles` folder of the user layer (`acp-agent profiles save`).
 
+The file `state.json` of the marketplace cache has the state of each marketplace,
+and it can have a pin. When the agent cannot read the file, each sync keeps the
+installed commit. `acp-agent doctor` shows the path of the file. Correct the file
+or delete it. A pin that is only in this file goes away with it.
+
 Use the HTTPS form of a marketplace URL. The SSH form (`git@github.com:…`) is
 not supported: the skills package gives `unreachable` for it, and the session
 then has no marketplace skill.
@@ -547,8 +556,10 @@ then has no marketplace skill.
 #### The marketplaces tool
 
 The `marketplaces` tool and the `marketplaces` GraphQL endpoint read and change
-the list of the user level, one marketplace at a time. They are the only place
-of these operations: the `skills` tool and the `skills` endpoint have none.
+the list in force of the folder of the session, one marketplace at a time. They
+are the only place of these operations: the `skills` tool and the `skills`
+endpoint have none. Each marketplace has a `layer`: `USER` for the list of the
+user level, and `PROJECT` for the list of the project file.
 
 | Operation | Effect |
 |---|---|
@@ -556,16 +567,14 @@ of these operations: the `skills` tool and the `skills` endpoint have none.
 | `list diagnostics` | Give the findings about the list and the marketplaces. |
 | `add marketplace`, `edit marketplace`, `remove marketplace` | Change the list. |
 | `enable marketplace`, `disable marketplace` | Turn one marketplace on or off. A marketplace that is off stays in the list and gives nothing. |
-| `reset marketplaces` | Remove the list of the user level, thus the default list applies. |
+| `reset marketplaces` | Remove the list in force. After a project list, the list of the user applies; after the list of the user, the default list. |
 | `check marketplaces` | Read the newest commit of the repository. It installs nothing. |
 | `sync marketplace` | Install the newest commit, or the pinned commit. |
 | `pin marketplace`, `unpin marketplace` | Hold a marketplace at one commit, or release it. |
 
-A change applies to each running session: its skills and its agents follow the
-list. A list of the project level replaces the list of the user level in its
-folder, and the tool does not show or change that list. A `sync marketplace`
-writes the marketplace cache. A new session reads the new commit at its start. A
-running session keeps its commit until the list changes.
+A write with no `layer` changes the list in force. A write with the layer
+`project` in a folder with no project list first copies the list in force. The
+skills and the agents of each running session follow the change and each sync.
 
 An agent run can only read and check the marketplaces: each other operation gives
 `CHILD_RUN`. The `settings` tool gives the same refusal to an agent run for a

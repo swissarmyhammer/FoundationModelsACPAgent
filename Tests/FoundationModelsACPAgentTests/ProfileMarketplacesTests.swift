@@ -110,11 +110,15 @@ import Testing
   /// Runs the start at launch of the user level and gives each step of
   /// its first clone.
   ///
-  /// - Parameter marketplaces: The layer.
+  /// - Parameters:
+  ///   - marketplaces: The layer.
+  ///   - cwd: The working directory, or `nil` (the default) for the user level.
   /// - Returns: The steps, in order.
-  static func cloneSteps(of marketplaces: ProfileMarketplaces) async -> [ProfileMarketplaceProgress] {
+  static func cloneSteps(
+    of marketplaces: ProfileMarketplaces, cwd: URL? = nil
+  ) async -> [ProfileMarketplaceProgress] {
     let steps = Mutex<[ProfileMarketplaceProgress]>([])
-    await marketplaces.startAtLaunch(cwd: nil) { step in
+    await marketplaces.startAtLaunch(cwd: cwd) { step in
       steps.withLock { $0.append(step) }
     }
     return steps.withLock { $0 }
@@ -221,6 +225,79 @@ import Testing
     #expect(steps.first.map { if case .cloning = $0 { true } else { false } } == true)
     #expect(
       steps.last.map { if case .finished(.updated) = $0 { true } else { false } } == true)
+  }
+
+  /// The launch in a folder with a project list syncs that list, and gives its
+  /// profiles. The data of the user list does not change. With an empty project
+  /// list, the launch syncs nothing.
+  @Test func theLaunchSyncsTheProjectListInItsOwnData() async throws {
+    let folders = try Self.makeSettingsFolders(
+      configYAML: try Self.makeGitMarketplaceConfig() + "\n      alias: of-the-user\n")
+    let marketplaces = ProfileMarketplaces(settingsFolders: folders)
+    let project = makeResolvedDirectory(label: "ProfileMarketplacesTests-project")
+    let root = project.appendingPathComponent(".\(Self.dotfolderName)", isDirectory: true)
+    try ConfigFileFixture.write("tools:\n  marketplaces: []\n", in: root)
+    #expect(marketplaces.sources(cwd: project) == [])
+    #expect(await Self.cloneSteps(of: marketplaces, cwd: project).isEmpty)
+
+    let marketplace = try Self.makeGitMarketplace()
+    try ConfigFileFixture.write(marketplace.configYAML + "\n      alias: of-the-project\n", in: root)
+    let steps = await Self.cloneSteps(of: marketplaces, cwd: project)
+
+    let head = try MarketplaceStoreTableTests.head(of: marketplace.repository)
+    #expect(
+      steps == [
+        .cloning(ids: ["of-the-project"]),
+        .finished(.updated(id: "of-the-project", from: nil, to: head)),
+      ])
+    let entries = ProfileLayers(settingsFolders: folders).list(cwd: project)
+    #expect(entries.map(\.marketplaceId) == ["of-the-project"])
+    #expect(ProfileLayers(settingsFolders: folders).list(cwd: nil).isEmpty)
+    #expect(
+      MarketplaceStore.listings(
+        of: marketplaces.sources(cwd: nil), cacheDirectory: folders.home.skillsMarketplaceCacheDirectory
+      ).map(\.currentSha) == [nil])
+  }
+
+  /// A project list with the same fields as the user list gives the profiles of the
+  /// snapshot of the user before its first sync, and a list with other fields
+  /// gives none.
+  @Test func aNewProjectListGivesTheSnapshotOfTheUserForEqualFields() async throws {
+    let marketplace = try Self.makeGitMarketplace()
+    let folders = try Self.makeSettingsFolders(configYAML: marketplace.configYAML)
+    #expect(await Self.cloneSteps(of: ProfileMarketplaces(settingsFolders: folders)).count == 2)
+    let project = makeResolvedDirectory(label: "ProfileMarketplacesTests-equal")
+    let root = project.appendingPathComponent(".\(Self.dotfolderName)", isDirectory: true)
+
+    try ConfigFileFixture.write(marketplace.configYAML, in: root)
+    let equal = ProfileLayers(settingsFolders: folders).names(cwd: project)
+    try ConfigFileFixture.write(
+      marketplace.configYAML.replacingOccurrences(of: "ref: \(Self.branch)", with: "ref: other"), in: root)
+    let other = ProfileLayers(settingsFolders: folders).names(cwd: project)
+
+    #expect(equal == ["small"])
+    #expect(other == [])
+  }
+
+  /// A sync that replaces a snapshot between the read of the layers and the read of
+  /// the files does not hide a profile: the read runs one more time.
+  @Test func aSnapshotThatGoesAwayDuringTheReadIsReadAgain() throws {
+    let folders = try Self.makeSettingsFolders(configYAML: ProfileMarketplaceFixture.toolsYAML())
+    let marketplaces = ProfileMarketplaces(settingsFolders: folders)
+    let gone = MarketplaceLayer(
+      layer: DotfolderStack.Layer(
+        source: .marketplace,
+        root: makeResolvedDirectory(label: "ProfileMarketplacesTests-gone")
+          .appendingPathComponent("gone", isDirectory: true)),
+      provenance: MarketplaceProvenance(
+        id: ProfileMarketplaceFixture.marketplaceId, url: ProfileMarketplaceFixture.source.url))
+    var reads = [[gone]]
+
+    let entries = ProfileLayers(settingsFolders: folders).marketplaceEntries {
+      reads.popLast() ?? marketplaces.layers(of: [ProfileMarketplaceFixture.source], projectRoot: nil)
+    }
+
+    #expect(entries.map(\.name) == ProfileMarketplaceFixture.profileNames)
   }
 
   /// After the first clone, the `profiles` folder of a git marketplace is

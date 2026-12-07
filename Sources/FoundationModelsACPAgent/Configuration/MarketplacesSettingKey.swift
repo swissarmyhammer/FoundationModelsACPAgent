@@ -47,6 +47,15 @@ enum MarketplacesSettingKey {
     [keyPath, oldKeyPath].map { root.value(at: $0) }
   }
 
+  /// Tells if a change of a key path can change the list: the key of the list,
+  /// its old key, a key below them, or a parent of them.
+  ///
+  /// - Parameter changed: The key path of the change.
+  /// - Returns: `true` when the change can change the list.
+  static func isRelated(_ changed: [String]) -> Bool {
+    [keyPath, oldKeyPath].contains { $0.starts(with: changed) || changed.starts(with: $0) }
+  }
+
   /// Puts the list of the old key of one layer at the new key.
   ///
   /// - Parameter root: The tree of the layer.

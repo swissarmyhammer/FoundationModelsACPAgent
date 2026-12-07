@@ -58,10 +58,9 @@ import Testing
   /// The stop stops the marketplace layers, and with them their store.
   @Test func theStopStopsTheMarketplaces() async {
     let store = MarketplaceRegistryMountTests.RecordingStore(sources: [Self.marketplaceSource])
-    let marketplaces = SessionMarketplaces { _ in store }
-    await marketplaces.replace(with: [Self.marketplaceSource])
+    await store.start()
 
-    await StartedSessionParts(marketplaces: marketplaces).stop()
+    await StartedSessionParts(marketplaces: store).stop()
 
     #expect(store.events.withLock { $0 } == ["start", "stop"])
   }

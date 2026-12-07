@@ -158,61 +158,73 @@ import Testing
     #expect(!nouns.contains("marketplace"))
   }
 
-  /// Each session has one top-level `marketplaces` tool, which gives the one
-  /// `marketplaces` endpoint of the agent. The tunnel gives the same endpoint.
-  /// An add of the tool writes the user settings, and the endpoint gives the
-  /// new marketplace.
-  @Test func aSessionHasTheMarketplacesToolAndTheEndpointOfTheAgent() async throws {
+  /// Each session has one top-level `marketplaces` tool, which gives the
+  /// `marketplaces` endpoint of its folder. The agent itself gives no such
+  /// endpoint. An add of the tool in a folder with no project list writes the
+  /// user settings.
+  @Test func aSessionHasTheMarketplacesToolAndTheEndpointOfItsFolder() async throws {
     try await Self.withSession(label: "MarketplaceRegistryMountTests-tool") { agent, surface in
       let tools = surface.tools.compactMap { $0 as? MarketplacesTool }
       let tool = try #require(tools.first)
       #expect(tools.count == 1)
-      #expect(tool.graph === agent.marketplacesEndpoint)
-      for endpoints in [surface.graphQLEndpoints, agent.agentGraphQLEndpoints] {
-        let named = endpoints.filter { $0.name == MarketplacesGraph.endpointName }
-        #expect(named.count == 1)
-        #expect((named.first as AnyObject?) === agent.marketplacesEndpoint)
-      }
+      #expect(tool.graph.scope == .sessionFolder)
+      let named = surface.graphQLEndpoints.filter { $0.name == MarketplacesGraph.endpointName }
+      #expect(named.map { $0 as AnyObject === tool.graph } == [true])
+      #expect(!agent.agentGraphQLEndpoints.map(\.name).contains(MarketplacesGraph.endpointName))
 
       let answer = try await tool.call(
         arguments: GeneratedContent(
           json: #"{"op": "add marketplace", "url": "\#(Self.plain.url)", "enabled": false}"#))
 
       let expected = [
-        ProfileMarketplaceFixture.source,
-        MarketplaceSource(Self.plain.url, enabled: false),
+        ProfileMarketplaceFixture.source, MarketplaceSource(Self.plain.url, enabled: false),
       ]
       #expect(try await agent.marketplaceRegistry.marketplaces().map(\.source) == expected, "\(answer)")
-      let reply = try GraphQLReply(
-        try await agent.marketplacesEndpoint.execute(
-          query: "{ marketplaces { id enabled } }", variables: [:], operationName: nil, viewer: nil))
-      let rows = try #require(reply.data?["marketplaces"] as? [[String: Any]], "\(reply.text)")
-      #expect(rows.map { $0["id"] as? String } == [ProfileMarketplaceFixture.marketplaceId, "b"])
-      #expect(rows.map { $0["enabled"] as? Bool } == [true, false])
     }
   }
 
   /// An external client can read the marketplaces, and it cannot change them.
   @Test func anExternalClientCannotChangeTheMarketplaces() async throws {
-    let composed = try await composeStubAgent(
-      name: "MarketplaceRegistryMountTests", label: "MarketplaceRegistryMountTests-external")
-    let endpoint = composed.agent.marketplacesEndpoint
-    let external = GraphQLViewer(clientId: "external-1", trust: .external)
+    try await Self.withSession(label: "MarketplaceRegistryMountTests-external") { agent, surface in
+      let endpoint = try #require(surface.tools.compactMap { $0 as? MarketplacesTool }.first).graph
+      let external = GraphQLViewer(clientId: "external-1", trust: .external)
 
-    let added = try GraphQLReply(
-      try await endpoint.execute(
-        query: #"mutation { addMarketplace(input: {url: "\#(Self.plain.url)"}) { id } }"#,
-        variables: [:], operationName: nil, viewer: external))
-    let read = try GraphQLReply(
-      try await endpoint.execute(
-        query: "{ marketplaces { id } }", variables: [:], operationName: nil, viewer: external))
-    let entries = try await composed.agent.marketplaceRegistry.marketplaces()
-    await composed.closeOpenSessions()
+      let added = try GraphQLReply(
+        try await endpoint.execute(
+          query: #"mutation { addMarketplace(input: {url: "\#(Self.plain.url)"}) { id } }"#,
+          variables: [:], operationName: nil, viewer: external))
+      let read = try GraphQLReply(
+        try await endpoint.execute(
+          query: "{ marketplaces { id } }", variables: [:], operationName: nil, viewer: external))
 
-    #expect(added.codes == [GraphQLToolkitError.externalClientReadOnly.code], "\(added.text)")
-    let rows = try #require(read.data?["marketplaces"] as? [[String: Any]], "\(read.text)")
-    #expect(rows.map { $0["id"] as? String } == [ProfileMarketplaceFixture.marketplaceId])
-    #expect(entries.map(\.source) == [ProfileMarketplaceFixture.source])
+      #expect(added.codes == [GraphQLToolkitError.externalClientReadOnly.code], "\(added.text)")
+      let rows = try #require(read.data?["marketplaces"] as? [[String: Any]], "\(read.text)")
+      #expect(rows.map { $0["id"] as? String } == [ProfileMarketplaceFixture.marketplaceId])
+      let entries = try await agent.marketplaceRegistry.marketplaces()
+      #expect(entries.map(\.source) == [ProfileMarketplaceFixture.source])
+    }
+  }
+
+  /// The storage of a project level reads and writes only the project file. It
+  /// tells no list from an empty list, and a reset removes the list.
+  @Test func theProjectStorageHasOnlyTheListOfTheProject() async throws {
+    let fixture = try SettingsGraphFixture(label: "marketplace-storage-project")
+    let user = SettingsMarketplaceSourceStorage(store: fixture.store)
+    let project = SettingsMarketplaceSourceStorage(
+      store: fixture.store, level: .session(fixture.firstDirectory))
+    try await user.saveSources([Self.full])
+
+    #expect(try await project.storedSources() == nil)
+    #expect(try await project.loadSources() == [])
+    try await project.saveSources([])
+    #expect(try await project.storedSources() == [])
+    var disabled = Self.plain
+    disabled.enabled = false
+    try await project.saveSources([disabled])
+    #expect(try await project.storedSources() == [disabled])
+    #expect(try await project.resetSources() == [])
+    #expect(try await project.storedSources() == nil)
+    #expect(try await user.storedSources() == [Self.full])
   }
 
   /// The storage port refuses a save and a reset from a child agent run, and
@@ -249,115 +261,5 @@ import Testing
     func start() async { events.withLock { $0.append("start") } }
 
     func stop() async { events.withLock { $0.append("stop") } }
-  }
-
-  /// The stores that a provider made, in order.
-  final class MadeStores: Sendable {
-    /// The stores.
-    let stores = Mutex<[RecordingStore]>([])
-
-    /// Records a new store of `sources`, and gives it.
-    func make(_ sources: [MarketplaceSource]) -> RecordingStore {
-      let store = RecordingStore(sources: sources)
-      stores.withLock { $0.append(store) }
-      return store
-    }
-
-    /// The stores made, in order.
-    var all: [RecordingStore] { stores.withLock { $0 } }
-  }
-
-  /// The layers of a session over recording stores, and each store made.
-  private static func recordingLayers() -> (SessionMarketplaces, MadeStores) {
-    let made = MadeStores()
-    return (SessionMarketplaces { made.make($0) }, made)
-  }
-
-  /// A replace starts a new store and stops the old one, and the layers
-  /// tell their consumer to read again.
-  @Test func aReplaceSwapsTheStoreAndTellsTheConsumer() async throws {
-    let (layers, made) = Self.recordingLayers()
-    var updates = layers.layerUpdates.makeAsyncIterator()
-
-    await layers.replace(with: [Self.plain])
-    await layers.replace(with: [Self.full])
-    _ = await updates.next()
-
-    let stores = made.all
-    #expect(stores.map(\.sources) == [[Self.plain], [Self.full]])
-    #expect(stores[0].events.withLock { $0 } == ["start", "stop"])
-    #expect(stores[1].events.withLock { $0 } == ["start"])
-    await layers.stop()
-    #expect(stores[1].events.withLock { $0 } == ["start", "stop"])
-  }
-
-  /// An empty list makes no store.
-  @Test func anEmptyListMakesNoStore() async throws {
-    let (layers, made) = Self.recordingLayers()
-
-    await layers.replace(with: [])
-
-    #expect(made.all.isEmpty)
-    #expect(layers.marketplaceLayers().isEmpty)
-    await layers.stop()
-  }
-
-  /// Each change of the registry makes a new store from the list that the
-  /// source closure gives.
-  @Test func aChangeOfTheRegistryMakesANewStore() async throws {
-    let storage = InMemoryMarketplaceSourceStorage()
-    let registry = MarketplaceRegistry(storage: storage)
-    let (layers, made) = Self.recordingLayers()
-    var updates = layers.layerUpdates.makeAsyncIterator()
-    layers.follow(registry.changes()) { await storage.loadSources() }
-
-    let added = try await registry.add(Self.plain)
-    _ = await updates.next()
-
-    #expect(added.source == Self.plain)
-    #expect(made.all.map(\.sources) == [[Self.plain]])
-    await layers.stop()
-  }
-
-  /// A session whose list is empty gets the skill of a marketplace that the
-  /// registry adds after the session started.
-  @Test func aMarketplaceThatTheRegistryAddsReachesARunningSession() async throws {
-    let repository = try SkillsMarketplaceTests.makeMarketplaceRepository()
-    let cache = makeResolvedDirectory(label: "MarketplaceRegistryMountTests-cache")
-    let environment = SkillsMarketplaceTests.environment(cache: cache)
-    let storage = InMemoryMarketplaceSourceStorage()
-    let registry = MarketplaceRegistry(storage: storage)
-    var configuration = StubProfileConfiguration.configuration
-    configuration.tools.codeContext = .disabled
-    configuration.tools.marketplaces = []
-    let context = CatalogContext(
-      workingDirectory: makeResolvedDirectory(label: "MarketplaceRegistryMountTests-work"),
-      configuration: configuration,
-      profile: try await makeStubProfile(
-        cacheDirectory: makeResolvedDirectory(label: "MarketplaceRegistryMountTests-models")),
-      settingsFolders: SettingsFolders(
-        name: try DotfolderName(SkillsMarketplaceTests.dotfolderName),
-        home: .makeXDG(
-          name: try DotfolderName(SkillsMarketplaceTests.dotfolderName), environment: environment),
-        environment: [:]),
-      mode: .open, environment: environment,
-      marketplaceMount: MarketplaceMount(registry: registry) { await storage.loadSources() })
-
-    let skills = await ToolCatalog.makeSkillsSource(context: context)
-    #expect(!skills.registry.metadata().map(\.id).contains(SkillsMarketplaceTests.skillName))
-    let source = MarketplaceSource(
-      SkillsMarketplaceTests.fileURLPrefix + repository.path,
-      ref: SkillsMarketplaceTests.marketplaceBranch)
-    let added = try await registry.add(source)
-
-    var found = false
-    for _ in 0..<200 where !found {
-      found = skills.registry.metadata().map(\.id).contains(SkillsMarketplaceTests.skillName)
-      if !found { try await Task.sleep(for: .milliseconds(50)) }
-    }
-    await skills.marketplaces?.stop()
-    await skills.registry.stopWatching()
-    #expect(added.source == source)
-    #expect(found)
   }
 }

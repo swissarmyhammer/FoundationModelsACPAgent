@@ -53,16 +53,30 @@ public struct ProfileMarketplaces: Sendable {
   ///   log record tells of such a failure; the load of the configuration
   ///   reports the error itself.
   public func sources(cwd: URL?) -> [MarketplaceSource] {
+    list(cwd: cwd).sources
+  }
+
+  /// The list of ``sources(cwd:)``, and the folder of its project.
+  ///
+  /// The cache has its own data for each project list. Thus a read of the cache
+  /// needs the folder, but only when the project layer holds the list.
+  ///
+  /// - Parameter cwd: The working directory, or `nil` for the list of the user
+  ///   level.
+  /// - Returns: The list, and `cwd` when the project layer holds the list, or
+  ///   `nil` for the list of the user.
+  func list(cwd: URL?) -> (sources: [MarketplaceSource], projectRoot: URL?) {
     let loader = ConfigurationLoader(
       settingsFolders: settingsFolders,
       workingDirectory: cwd ?? SettingsStore.placeholderDirectory)
     do {
-      return try loader.marketplaceSources()
+      let list = try loader.marketplaceList()
+      return (list.sources, list.isOfProject ? cwd : nil)
     } catch {
       ACPAgentTelemetry.logger(.configuration).warning(
         "The marketplace list does not load. The profiles have no marketplace layer.",
         metadata: ACPAgentTelemetry.errorMetadata(error))
-      return []
+      return ([], nil)
     }
   }
 
@@ -78,10 +92,15 @@ public struct ProfileMarketplaces: Sendable {
   /// the layer root `<folder>/skills`, but its profiles in
   /// `<folder>/profiles`.
   ///
-  /// - Parameter sources: The marketplace list.
+  /// A later sync can delete a folder, thus read the folders again for each use.
+  ///
+  /// - Parameters:
+  ///   - sources: The marketplace list.
+  ///   - projectRoot: The folder of the project when `sources` is a project list,
+  ///     or `nil` (the default) for the list of the user.
   /// - Returns: The folders. A folder can be missing on the disk.
-  public func folders(of sources: [MarketplaceSource]) -> [URL] {
-    layers(of: sources).map(\.profilesDirectory)
+  public func folders(of sources: [MarketplaceSource], projectRoot: URL? = nil) -> [URL] {
+    layers(of: sources, projectRoot: projectRoot).map(\.profilesDirectory)
   }
 
   /// The layer of each marketplace of a list that has a layer on this
@@ -92,17 +111,33 @@ public struct ProfileMarketplaces: Sendable {
   /// of its source, or else the repository name. It is the same value as the
   /// `MarketplaceEntry.id` of the marketplace registry.
   ///
-  /// - Parameter sources: The marketplace list.
+  /// The call holds no snapshot, thus a later sync can delete one. Read the
+  /// layers again for each use.
+  ///
+  /// - Parameters:
+  ///   - sources: The marketplace list.
+  ///   - projectRoot: The folder of the project when `sources` is a project list,
+  ///     or `nil` for the list of the user.
   /// - Returns: The layers.
-  func layers(of sources: [MarketplaceSource]) -> [MarketplaceLayer] {
-    guard !sources.isEmpty else {
-      return []
-    }
-    return makeStore(of: sources).marketplaceLayers().reversed()
+  func layers(of sources: [MarketplaceSource], projectRoot: URL?) -> [MarketplaceLayer] {
+    MarketplaceStore.layers(
+      of: sources, layout: SkillMarketplaceLayout.skills, policy: Self.policy, projectRoot: projectRoot,
+      cacheDirectory: settingsFolders.home.skillsMarketplaceCacheDirectory,
+      environment: settingsFolders.environment
+    ).reversed()
+  }
+
+  /// What each marketplace store and each read of the cache permits.
+  private static var policy: MarketplacePolicy {
+    MarketplacePolicy()
   }
 
   /// Syncs each marketplace of the list of a working directory to its remote
   /// head one time at launch, and waits for the end.
+  ///
+  /// A project list syncs through a `FolderMarketplaceStore`
+  /// (``startProjectList(of:projectRoot:reporting:)``), because a
+  /// `MarketplaceStore` writes to the data of the USER list in the cache.
   ///
   /// The router reads the profiles after this call, thus the profiles are
   /// the profiles of the remote head when the network lets the store read
@@ -146,22 +181,69 @@ public struct ProfileMarketplaces: Sendable {
   public func startAtLaunch(
     cwd: URL?, reporting progress: @Sendable (ProfileMarketplaceProgress) -> Void = { _ in }
   ) async {
-    let sources = sources(cwd: cwd)
+    let (sources, projectRoot) = list(cwd: cwd)
     guard !sources.isEmpty else {
       return
     }
-    let store = makeStore(of: sources)
-    let missing = MarketplaceStore.listings(
-      of: sources, cacheDirectory: settingsFolders.home.skillsMarketplaceCacheDirectory
-    ).filter { $0.key != nil && !$0.isLocalFolder && $0.currentSha == nil }
+    let missing = listings(of: sources, projectRoot: projectRoot)
+      .filter { $0.key != nil && !$0.isLocalFolder && $0.currentSha == nil }
     if !missing.isEmpty {
       Self.report(.cloning(ids: missing.map(\.id)), to: progress)
     }
+    if let projectRoot {
+      await startProjectList(of: sources, projectRoot: projectRoot, reporting: progress)
+      return
+    }
+    let store = makeStore(of: sources)
     for event in await store.update() {
       Self.report(.finished(event), to: progress)
     }
     await store.start()
     await store.stop()
+  }
+
+  /// The listing of each marketplace of a list in the cache of the home.
+  ///
+  /// - Parameters:
+  ///   - sources: The list.
+  ///   - projectRoot: The folder of the project when `sources` is a project list,
+  ///     or `nil` for the list of the user.
+  /// - Returns: The listings, in list order.
+  private func listings(of sources: [MarketplaceSource], projectRoot: URL?) -> [MarketplaceListing] {
+    MarketplaceStore.listings(
+      of: sources, cacheDirectory: settingsFolders.home.skillsMarketplaceCacheDirectory,
+      projectRoot: projectRoot)
+  }
+
+  /// Does the automatic pass of a project list one time, and waits for the end.
+  ///
+  /// A `FolderMarketplaceStore` gives no events. Thus the call compares the
+  /// listings before and after the pass: a marketplace with an error gives
+  /// `failed`, and a marketplace with a new commit gives `updated`.
+  ///
+  /// - Parameters:
+  ///   - sources: The project list, which is not empty.
+  ///   - projectRoot: The folder of the project.
+  ///   - progress: Gets each event.
+  private func startProjectList(
+    of sources: [MarketplaceSource], projectRoot: URL,
+    reporting progress: @Sendable (ProfileMarketplaceProgress) -> Void
+  ) async {
+    let before = listings(of: sources, projectRoot: projectRoot)
+    let lease = MarketplaceLease(
+      of: sources, workingDirectory: projectRoot,
+      cacheDirectory: settingsFolders.home.skillsMarketplaceCacheDirectory,
+      environment: settingsFolders.environment)
+    await lease.start()
+    await lease.stop()
+    for (old, new) in zip(before, listings(of: sources, projectRoot: projectRoot)) {
+      if let error = new.lastError {
+        Self.report(
+          .finished(.failed(id: new.id, error: error, keptVersion: new.currentSha)), to: progress)
+      } else if let sha = new.currentSha, sha != old.currentSha {
+        Self.report(.finished(.updated(id: new.id, from: old.currentSha, to: sha)), to: progress)
+      }
+    }
   }
 
   /// The first model choice of a host: the start of the marketplaces at
@@ -205,53 +287,40 @@ public struct ProfileMarketplaces: Sendable {
       from: ProfileLayers(settingsFolders: settingsFolders).list(cwd: cwd).compactMap(\.profile))
   }
 
-  /// Makes the store of a list over the cache of the home: the store that
-  /// the skills of each session make too (``makeStore(of:cacheDirectory:environment:)``).
+  /// Makes the store of a list over the cache of the home, with the skills
+  /// layout, the default policy and the libgit2 transport. Its data in the
+  /// cache is the data of the USER list, thus only the USER list can sync with it.
   ///
   /// - Parameter sources: The list.
   /// - Returns: The store. The init reads the cache on the disk and does
   ///   no fetch.
   private func makeStore(of sources: [MarketplaceSource]) -> MarketplaceStore {
-    Self.makeStore(
-      of: sources, cacheDirectory: settingsFolders.home.skillsMarketplaceCacheDirectory,
-      environment: settingsFolders.environment)
-  }
-
-  /// Makes the marketplace store of a list: the skills layout, the default
-  /// policy and the libgit2 transport. The skills of each session and the
-  /// profiles read the marketplaces through a store of this one shape, thus
-  /// both read the same cache folders.
-  ///
-  /// - Parameters:
-  ///   - sources: The list.
-  ///   - cacheDirectory: The skills marketplace cache.
-  ///   - environment: The environment that names the read-only seed folder.
-  /// - Returns: The store.
-  static func makeStore(
-    of sources: [MarketplaceSource], cacheDirectory: URL, environment: [String: String]
-  ) -> MarketplaceStore {
-    _ = gitConfigIsolation
+    _ = Self.gitConfigIsolation
     return MarketplaceStore(
-      sources: sources, layout: SkillMarketplaceLayout.skills, cacheDirectory: cacheDirectory,
-      policy: MarketplacePolicy(), transport: LibGit2Transport(), environment: environment)
+      sources: sources, layout: SkillMarketplaceLayout.skills,
+      cacheDirectory: settingsFolders.home.skillsMarketplaceCacheDirectory,
+      policy: Self.policy, transport: LibGit2Transport(),
+      environment: settingsFolders.environment)
   }
 
   /// Makes the marketplace store that follows the list of a registry, with the
   /// layout, the policy and the transport of
-  /// ``makeStore(of:cacheDirectory:environment:)``.
+  /// ``makeStore(of:)``.
   ///
   /// - Parameters:
   ///   - registry: The registry that has the list.
   ///   - cacheDirectory: The skills marketplace cache.
   ///   - environment: The environment that names the read-only seed folder.
+  ///   - transport: The git transport. A test gives a remote that does not answer.
   /// - Returns: The store. The init reads nothing and does no fetch.
   static func makeLiveStore(
-    over registry: MarketplaceRegistry, cacheDirectory: URL, environment: [String: String]
+    over registry: MarketplaceRegistry, cacheDirectory: URL, environment: [String: String],
+    transport: any GitTransport = LibGit2Transport()
   ) -> LiveMarketplaceStore {
     _ = gitConfigIsolation
     return LiveMarketplaceStore(
       registry: registry, layout: SkillMarketplaceLayout.skills, cacheDirectory: cacheDirectory,
-      policy: MarketplacePolicy(), transport: LibGit2Transport(), environment: environment)
+      policy: policy, transport: transport, environment: environment)
   }
 
   /// The status of the isolation of libgit2 from the git config files of

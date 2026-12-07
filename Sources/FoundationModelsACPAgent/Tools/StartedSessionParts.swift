@@ -27,7 +27,7 @@ struct StartedSessionParts: Sendable {
   var skillsRegistry: SkillsRegistry? = nil
 
   /// The marketplace layers of the skills store.
-  var marketplaces: SessionMarketplaces? = nil
+  var marketplaces: (any SessionMarketplaceStore)? = nil
 
   /// The lease of the code-context manager of the working directory.
   var codeContextLease: CodeContextLease? = nil
