@@ -14,7 +14,7 @@ public enum ProfileLayer: String, Codable, CaseIterable, Sendable {
   case user
 
   /// The marketplace layer: the `profiles` folder of each marketplace of
-  /// the `tools.marketplaces` list (``ProfileMarketplaces``). It
+  /// the `tools.marketplaces` list (``SettingsProfileMarketplaces``). It
   /// holds the default profiles (``DefaultProfiles``), and it is
   /// read-only.
   case marketplace
@@ -140,7 +140,7 @@ public struct ProfileChange: Equatable, Sendable {
 /// The project folder and the user folder are the `profiles` folders of the
 /// layers of the configuration stack of ``SettingsFolders``. The marketplace
 /// layer is the `profiles` folder of each marketplace of the merged
-/// `tools.marketplaces` list (``ProfileMarketplaces``); a later
+/// `tools.marketplaces` list (``SettingsProfileMarketplaces``); a later
 /// marketplace of the list wins over an earlier one. The marketplace layer
 /// holds the default profiles, and the agent has no compiled profile (D226).
 ///
@@ -356,7 +356,7 @@ public struct ProfileLayers: Sendable {
   ///   `nil` for the list of the user level.
   /// - Returns: The entries.
   private func marketplaceEntries(cwd: URL?) -> [ProfileEntry] {
-    let marketplaces = ProfileMarketplaces(settingsFolders: settingsFolders)
+    let marketplaces = SettingsProfileMarketplaces(settingsFolders: settingsFolders)
     let list = marketplaces.list(cwd: cwd)
     return marketplaceEntries {
       marketplaces.layers(of: marketplaceSources ?? list.sources, projectRoot: list.projectRoot)

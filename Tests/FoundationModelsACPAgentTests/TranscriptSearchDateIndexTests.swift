@@ -44,7 +44,7 @@ import Testing
       : firstDate.addingTimeInterval(Double(number % dateCount) * secondsOfAnHour)
     return TranscriptSearchDateIndex.Entry(
       sessionId: SessionId(rawValue: "session-\(number % sessionCount)"), position: number,
-      ordinal: number, kind: .agent, date: date)
+      number: number, kind: .agent, date: date)
   }
 
   /// The entries of a range of numbers.

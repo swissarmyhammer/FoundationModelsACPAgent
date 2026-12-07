@@ -163,6 +163,15 @@ comments:
   id: 01m98ydnc55a86791g1dn3s29g
   text: 'Skills main 416f233 (Extras fa272f1, FolderWatch 19fddd1): `watch:` is gone; `SkillsRegistry(…, folderWatcher: hostFolderWatcher)` at `Tools/ToolCatalog.swift:1097-1104` and `Tests/…/InstructionsAssemblerTests.swift:548`; new `useSkill` and `runScript` mutations with field marks and facts (`run script` each fact; `use skill` each fact in the open mode, read-only in the sandboxed mode); schema version 3; new code `SCRIPT_REFUSED`. Extras main fa272f1 (since aafd7a5: denial extension fields, the timers, names by words, no `pinnedSha` in the state contract, the read-only mutation exception).'
   timestamp: 2026-12-07T19:06:52.165469+00:00
+- actor: claude-code
+  id: 01m98z9z8nyda5h69nmyqab9jc
+  text: |-
+    Multitool answers (coordinator, 2026-12-07 ~13:35 CST):
+    - `SessionSearchChunk`/`SessionSearchChunker` are in FoundationModelsACP (501af55, D207 (a)): `id` = the id of the ENTRY of the chunk (stable; `searchHitID` its text form); `number` = the MESSAGE number from 1 (`SessionEntry.messageNumbers(of:)`), with gaps, NOT the old ordinal. `maximumChunkLength` is gone on purpose: one item = one message, no cut; a cut for the embedder belongs to the embedder/registry.
+    - REMOVED since a95e3a06: `IdentifiedEmbedding` (ProfileEmbedding forwarding embed/tokenLimit/tokenCounts/embeddingIdentity is right); `SearchIndexCache` (`shared`, `capacity`, `defaultCapacity`, `builds`, `sharedEmbeddings`, `liveSharedEmbeddings`, `init(capacity:)`; user: no caches); the parameter `indexCache:` of `makeSessionToolsAndStaging(selection:embedder:sampleModel:)`; `APISurface.Entry.renderEmbeddedText(from:)` (it has `searchMetadata`). CHANGED `SessionSearchHit.entryID: String?`. ADDED `SessionQuerySearcher`, `SessionQueryRequest`, `SessionQueryPage`, `SessionQueryResult`, `ExternalSessionQueryResult`.
+    - Move to `SessionQuerySearcher` NOW (not the first port `SessionTranscriptSearcher`/`SessionSearchQuery(parsing:)`, which go away after us and TestudoApp).
+    Done so far on wip/step-3: ProfileEmbedding forwards; TranscriptReadableChunks makes one readable chunk per message; ordinal → number (item ids, date index, catalog order); the coded chunk stores the entry id (and the position of an unidentified entry); the two new diagnostics are logged; marketplace `sha` and `resetSources()` removed.
+  timestamp: 2026-12-07T19:22:19.797359+00:00
 position_column: todo
 position_ordinal: 8d80
 title: Transcript search uses the one search of the registry

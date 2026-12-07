@@ -103,8 +103,10 @@ import Testing
   private static func chunk(ordinal: Int = 0, entry: String, date: Date, text: String)
     -> SessionSearchChunk
   {
+    // The message number counts from 1, the place of the test from 0.
     SessionSearchChunk(
-      turn: ordinal, ordinal: ordinal, kind: .agent, author: nil, date: date, title: "", text: text,
+      id: .agentMessage(MessageId(rawValue: entry)), number: ordinal + 1, turn: ordinal,
+      kind: .agent, author: nil, date: date, title: "", text: text,
       entries: [
         SessionSearchChunk.EntryRange(
           id: .agentMessage(MessageId(rawValue: entry)), range: 0..<text.count)

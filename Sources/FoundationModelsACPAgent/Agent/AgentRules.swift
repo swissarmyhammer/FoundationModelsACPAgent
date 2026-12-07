@@ -1,3 +1,4 @@
+import FolderWatch
 import Foundation
 import FoundationModelsAgents
 import FoundationModelsRules
@@ -24,9 +25,13 @@ extension RoutedACPAgent {
   /// gives the project folders of each rule book from this one stack, not
   /// from the working folder of the book.
   ///
-  /// - Parameter settingsFolders: The settings folders of the agent.
+  /// - Parameters:
+  ///   - settingsFolders: The settings folders of the agent.
+  ///   - folderWatcher: The one folder watcher of the host, or `nil` for no watch.
   /// - Returns: The registry, not loaded.
-  static func makeRuleRegistry(settingsFolders: SettingsFolders) -> RuleRegistry {
+  static func makeRuleRegistry(
+    settingsFolders: SettingsFolders, folderWatcher: FolderWatcher?
+  ) -> RuleRegistry {
     let processDirectory = URL(
       fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
     return RuleRegistry(
@@ -34,7 +39,7 @@ extension RoutedACPAgent {
         stack: settingsFolders.stack(for: .rules, workingDirectory: processDirectory),
         agentRulesDirectoryName: SettingsFolders.rulesFolderName,
         hostBundleID: Bundle.main.bundleIdentifier,
-        watch: true))
+        folderWatcher: folderWatcher))
   }
 
   /// Makes the `rules` tool of one session: the rule book of the session

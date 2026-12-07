@@ -62,7 +62,8 @@ import Testing
     return TranscriptSearchIndex.SessionContent(
       chunks: [
         SessionSearchChunk(
-          turn: 0, ordinal: 0, kind: .agent, author: nil, date: date, title: "", text: text,
+          id: .agentMessage(MessageId(rawValue: "\(session.rawValue)-agent")), number: 1, turn: 0,
+          kind: .agent, author: nil, date: date, title: "", text: text,
           entries: [
             SessionSearchChunk.EntryRange(
               id: .agentMessage(MessageId(rawValue: "\(session.rawValue)-agent")),

@@ -26,7 +26,7 @@ extension TranscriptSearchIndex {
   /// Makes the list of sessions of the index from the items of a stored catalog.
   ///
   /// The items of a session are its session item and its chunk items. The chunk items go in
-  /// the order of their chunk ordinals, because the registry adds a new item at the end of its
+  /// the order of their message numbers, because the registry adds a new item at the end of its
   /// catalog. A session with no session item is not restored: its chunk items are stray.
   ///
   /// - Parameter items: The items of the stored catalog, in the order of the catalog.
@@ -39,8 +39,8 @@ extension TranscriptSearchIndex {
         strayIDs += sessionItems.map(\.id)
         continue
       }
-      let chunkItems = sessionItems.filter { $0.storedChunkOrdinal != nil }.sorted {
-        ($0.storedChunkOrdinal ?? .zero) < ($1.storedChunkOrdinal ?? .zero)
+      let chunkItems = sessionItems.filter { $0.storedChunkNumber != nil }.sorted {
+        ($0.storedChunkNumber ?? .zero) < ($1.storedChunkNumber ?? .zero)
       }
       sessions[session] = IndexedSession(
         session: session, metadata: metadata, chunkItems: chunkItems)
@@ -87,12 +87,12 @@ extension TranscriptSearchItem {
     return metadata
   }
 
-  /// The ordinal of a chunk item, or `nil` for a session item.
-  fileprivate var storedChunkOrdinal: Int? {
+  /// The message number of a chunk item, or `nil` for a session item.
+  fileprivate var storedChunkNumber: Int? {
     guard case .chunk(let chunk) = content else {
       return nil
     }
-    return chunk.ordinal
+    return chunk.number
   }
 }
 
@@ -130,6 +130,20 @@ enum TranscriptSearchDiagnostics {
       logger.debug(
         "The transcript search ranks with the keyword signals only.",
         metadata: [diagnosticCaseKey: "embeddingUnavailable"])
+    case .embeddingTokenLimitUnknown:
+      logger.warning(
+        """
+        The embedder of the transcript search does not tell its token limit. The end of a long \
+        message can be missing from its vector.
+        """,
+        metadata: [diagnosticCaseKey: "embeddingTokenLimitUnknown"])
+    case .parentMetadataMissing:
+      logger.warning(
+        """
+        The chunk items of the transcript search take keys from their sessions, and the searcher \
+        has no session items. A term on a key of the session passes for each chunk.
+        """,
+        metadata: [diagnosticCaseKey: "parentMetadataMissing"])
     case .unknownSelectedId, .retrievalCut:
       // The `.retrieval` mode of the index runs no selection tier, so these never come.
       logger.debug(

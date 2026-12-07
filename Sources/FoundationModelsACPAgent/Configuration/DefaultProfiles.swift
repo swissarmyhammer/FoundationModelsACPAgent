@@ -7,7 +7,7 @@ import FoundationModelsRouter
 ///
 /// The agent has no compiled profile. The default profiles `large`,
 /// `medium` and `small` are files in the `profiles` folder of the skills
-/// marketplace (``ProfileMarketplaces``), the lowest layer of the profiles
+/// marketplace (``SettingsProfileMarketplaces``), the lowest layer of the profiles
 /// (``ProfileLayers``). This type holds only their names, their order, the
 /// memory of the Mac that each one is for, and the rule that chooses one of
 /// them.

@@ -70,36 +70,6 @@ import Testing
     #expect(try await storage.loadSources() == ToolsConfiguration.defaultMarketplaces)
   }
 
-  /// A reset clears the user list, and gives the list that applies after
-  /// that: the default list.
-  @Test func aResetClearsTheUserListAndGivesTheDefaultList() async throws {
-    let fixture = try SettingsGraphFixture(label: "marketplace-storage-reset")
-    let storage = SettingsMarketplaceSourceStorage(store: fixture.store)
-    try await storage.saveSources([Self.plain])
-
-    let reset = try await storage.resetSources()
-
-    #expect(reset == ToolsConfiguration.defaultMarketplaces)
-    #expect(try await storage.loadSources() == ToolsConfiguration.defaultMarketplaces)
-    let text = try String(
-      contentsOf: ConfigCommandFixture.configURL(in: try fixture.userRoot), encoding: .utf8)
-    #expect(!text.contains("https://example.com/b.git"))
-  }
-
-  /// A reset of the registry of the agent gives the default entries.
-  @Test func aResetOfTheRegistryGivesTheDefaultEntries() async throws {
-    let composed = try await composeStubAgent(
-      name: "MarketplaceRegistryMountTests", label: "MarketplaceRegistryMountTests-reset")
-    let registry = composed.agent.marketplaceRegistry
-    let added = try await registry.add(Self.plain)
-
-    let entries = try await registry.reset()
-    await composed.closeOpenSessions()
-
-    #expect(added.source == Self.plain)
-    #expect(!entries.map(\.source).contains(Self.plain))
-  }
-
   // MARK: - The agent
 
   /// The registry of the agent writes the user settings, and the merged
@@ -206,7 +176,7 @@ import Testing
   }
 
   /// The storage of a project level reads and writes only the project file. It
-  /// tells no list from an empty list, and a reset removes the list.
+  /// tells no list from an empty list.
   @Test func theProjectStorageHasOnlyTheListOfTheProject() async throws {
     let fixture = try SettingsGraphFixture(label: "marketplace-storage-project")
     let user = SettingsMarketplaceSourceStorage(store: fixture.store)
@@ -222,20 +192,17 @@ import Testing
     disabled.enabled = false
     try await project.saveSources([disabled])
     #expect(try await project.storedSources() == [disabled])
-    #expect(try await project.resetSources() == [])
-    #expect(try await project.storedSources() == nil)
     #expect(try await user.storedSources() == [Self.full])
   }
 
-  /// The storage port refuses a save and a reset from a child agent run, and
-  /// it still gives the list.
+  /// The storage port refuses a save from a child agent run, and it still gives
+  /// the list.
   @Test func theStoragePortRefusesAChangeFromAChildRun() async throws {
     let fixture = try SettingsGraphFixture(label: "marketplace-storage-child")
     try await SettingsMarketplaceSourceStorage(store: fixture.store).saveSources([Self.plain])
     let child = SettingsMarketplaceSourceStorage(store: fixture.store, isChildRun: { true })
 
     await #expect(throws: MarketplaceChangeRefusal.childRun) { try await child.saveSources([]) }
-    await #expect(throws: MarketplaceChangeRefusal.childRun) { try await child.resetSources() }
     #expect(try await child.loadSources() == [Self.plain])
   }
 

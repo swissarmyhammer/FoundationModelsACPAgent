@@ -1,3 +1,4 @@
+import FolderWatch
 import Foundation
 import FoundationModelsACP
 import FoundationModelsAgents
@@ -166,6 +167,11 @@ public struct CatalogContext: Sendable {
   /// that lost a session by a take gets no more of its changes.
   public let sessionAccessSource: (any SessionAccessSource)?
 
+  /// The one folder watcher of the host, which each registry that watches folders gets (the
+  /// skills registry of the session), or `nil` for no watch: then a change of a folder reaches
+  /// a registry only at its next read.
+  public let folderWatcher: FolderWatcher?
+
   /// The `models` endpoint of the agent (``RoutedACPAgent/modelsEndpoint``),
   /// or `nil` for a catalog that has no agent. With an endpoint, the session
   /// gets a top-level `models` tool over it.
@@ -235,6 +241,8 @@ public struct CatalogContext: Sendable {
   ///     sessions, or `nil` (the default) for none (``transcriptSearcher``).
   ///   - sessionSharer: The sharer of the sessions, or `nil` (the default) for none
   ///     (``sessionSharer``).
+  ///   - folderWatcher: The one folder watcher of the host, or `nil` (the default) for no
+  ///     watch (``folderWatcher``).
   ///   - sessionAccessSource: The sessions of each client now, or `nil` (the
   ///     default) for no access check of a subscription (``sessionAccessSource``).
   ///   - modelsEndpoint: The `models` endpoint of the agent, or `nil` (the
@@ -268,6 +276,7 @@ public struct CatalogContext: Sendable {
     sessionSharer: (any SessionSharer)? = nil,
     externalSessionHost: (any ExternalSessionHost)? = nil,
     sessionAccessSource: (any SessionAccessSource)? = nil,
+    folderWatcher: FolderWatcher? = nil,
     modelsEndpoint: ModelsGraph? = nil,
     mcpServerRegistry: MCPServerRegistry? = nil,
     marketplaceStores: MarketplaceStoreTable? = nil,
@@ -280,6 +289,7 @@ public struct CatalogContext: Sendable {
     self.sessionOperationTools = sessionOperationTools
     self.sessionDirectory = sessionDirectory
     self.sessionAccessSource = sessionAccessSource
+    self.folderWatcher = folderWatcher
     self.transcriptExporter = transcriptExporter
     self.transcriptSearcher = transcriptSearcher
     self.sessionSharer = sessionSharer

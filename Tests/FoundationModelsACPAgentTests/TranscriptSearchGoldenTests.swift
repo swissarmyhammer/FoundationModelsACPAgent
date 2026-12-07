@@ -261,8 +261,10 @@ import Testing
     let isFirstPiece = turn.isMultiple(of: 2)
     let text = kind == .tool && isFirstPiece ? "\(toolTitle)\n\(body)" : body
     let middle = text.count / 2
+    // The message number counts from 1, the place of the test from 0.
     return SessionSearchChunk(
-      turn: turn, ordinal: ordinal, kind: kind, author: kind == .message ? messageAuthor : nil,
+      id: entry(kind: kind, name: "s\(place)-c\(ordinal)"), number: ordinal + 1, turn: turn,
+      kind: kind, author: kind == .message ? messageAuthor : nil,
       date: date(session: place, ordinal: ordinal, count: count),
       title: kind == .tool ? toolTitle : "", text: text,
       entries: [

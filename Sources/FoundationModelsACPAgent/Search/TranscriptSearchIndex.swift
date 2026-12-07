@@ -377,7 +377,7 @@ public actor TranscriptSearchIndex {
         held.chunkItems.compactMap { item -> String? in
           guard case .chunk(let chunk) = item.content else { return nil }
           let date = chunk.date.map { "\(Int64(($0.timeIntervalSince1970 * 1000).rounded()))" } ?? "-"
-          return "\(chunk.turn):\(chunk.ordinal):\(chunk.kind.rawValue):\(date):\(chunk.text.utf8.count)"
+          return "\(chunk.turn):\(chunk.number):\(chunk.kind.rawValue):\(date):\(chunk.text.utf8.count)"
         })
     }
   }

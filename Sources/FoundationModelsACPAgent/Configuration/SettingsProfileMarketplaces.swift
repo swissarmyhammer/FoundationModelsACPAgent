@@ -3,24 +3,12 @@ import Foundation
 import FoundationModelsExtras
 import FoundationModelsRouter
 import FoundationModelsSkills
+import Marketplace
 
-/// One step of the sync of the marketplaces that give the default profiles
-/// at launch (``ProfileMarketplaces/startAtLaunch(cwd:reporting:)``).
-public enum ProfileMarketplaceProgress: Sendable, Hashable {
-  /// The first clone starts. The value is the display id of each
-  /// marketplace that has no snapshot on this machine yet.
-  case cloning(ids: [String])
-
-  /// The store is done with one marketplace: it installed a snapshot
-  /// (`updated`), or it could not (`failed`). A `failed` event of the update
-  /// pass tells that the launch uses the snapshot that the machine has, which
-  /// is not current, or no snapshot.
-  case finished(MarketplaceEvent)
-}
-
-/// The marketplace layer of the profiles (D226): the `profiles` folder at
-/// the root of each marketplace of the merged `tools.marketplaces`
-/// list.
+/// The marketplace layer of the profiles of the settings (D226): the `profiles` folder at the
+/// root of each marketplace of the merged `tools.marketplaces` list. The settings give the list;
+/// the `Marketplace` module gives the layer itself (`ProfileMarketplaces`) and the steps of a sync
+/// (`ProfileMarketplaceProgress`).
 ///
 /// The default profiles are files of the skills marketplace, not files of
 /// the library. The marketplace of a git URL is a clone in the skills
@@ -33,7 +21,7 @@ public enum ProfileMarketplaceProgress: Sendable, Hashable {
 /// the first clone there is no profile in the layer, and a snapshot that an
 /// older writer wrote has no `profiles` folder: the host calls
 /// ``startAtLaunch(cwd:reporting:)`` before its first model choice.
-public struct ProfileMarketplaces: Sendable {
+public struct SettingsProfileMarketplaces: Sendable {
   /// The settings folders of the host: they give the stack of the list,
   /// the cache folder and the environment of the store.
   public let settingsFolders: SettingsFolders

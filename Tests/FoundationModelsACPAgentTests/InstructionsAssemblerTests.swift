@@ -545,7 +545,8 @@ import Testing
       id: "alpha",
       frontmatter: Self.preloadedFrontmatter,
       body: "PRELOADED-BODY-V1")
-    let registry = SkillsRegistry(roots: [fixture.skillsDirectory], mode: .open, watch: true)
+    let registry = SkillsRegistry(
+      roots: [fixture.skillsDirectory], mode: .open, folderWatcher: QuietFolderWatcher.make())
     let assembler = fixture.assembler()
 
     let before = try await assembler.assemble(skills: registry)

@@ -1099,13 +1099,14 @@ public enum ToolCatalog {
     guard let marketplaces else {
       return SkillsSource(
         registry: SkillsRegistry(
-          stack: stack, mode: context.toolMode, watch: true, templateContext: templateContext),
+          stack: stack, mode: context.toolMode, folderWatcher: context.folderWatcher,
+          templateContext: templateContext),
         marketplaces: nil)
     }
     return SkillsSource(
       registry: SkillsRegistry(
-        marketplaces: marketplaces, stack: stack, mode: context.toolMode, watch: true,
-        templateContext: templateContext),
+        marketplaces: marketplaces, stack: stack, mode: context.toolMode,
+        folderWatcher: context.folderWatcher, templateContext: templateContext),
       marketplaces: marketplaces)
   }
 

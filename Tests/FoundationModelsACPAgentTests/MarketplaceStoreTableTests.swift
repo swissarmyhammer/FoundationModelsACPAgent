@@ -53,7 +53,7 @@ import Testing
     ) -> MarketplaceStoreTable {
       MarketplaceStoreTable(
         settings: settings,
-        user: ProfileMarketplaces.makeLiveStore(
+        user: SettingsProfileMarketplaces.makeLiveStore(
           over: MarketplaceRegistry(storage: SettingsMarketplaceSourceStorage(store: settings)),
           cacheDirectory: cache, environment: [:], transport: transport))
     }
@@ -188,14 +188,11 @@ import Testing
   ///
   /// - Parameters:
   ///   - repository: The repository.
-  ///   - sha: The pinned commit, or `nil`.
   /// - Returns: The source.
-  static func source(of repository: URL, sha: String? = nil) -> MarketplaceSource {
-    var source = MarketplaceSource(
+  static func source(of repository: URL) -> MarketplaceSource {
+    MarketplaceSource(
       SkillsMarketplaceTests.fileURLPrefix + repository.path,
       ref: SkillsMarketplaceTests.marketplaceBranch)
-    source.sha = sha
-    return source
   }
 
   /// Commits one more skill.
@@ -300,7 +297,8 @@ import Testing
     let lease = await fixture.start(folder)
     #expect(Self.ids(of: lease) == [])
 
-    #expect(try await fixture.project(folder).resetSources() == [])
+    try await fixture.settings.store.clear(
+      at: MarketplacesSettingKey.keyPath, level: .session(folder), byChildRun: false)
     await Self.wait(for: lease) { Self.ids(of: $0) == ["first"] }
     try await SettingsMarketplaceSourceStorage(store: fixture.settings.store)
       .saveSources([first, second])
@@ -369,35 +367,6 @@ import Testing
   /// - Returns: The text.
   private static func yaml(of sources: [MarketplaceSource]) -> String {
     "tools:\n  marketplaces:\n" + sources.map { "    - url: \"\($0.url)\"\n" }.joined()
-  }
-
-  // MARK: - The data of each list
-
-  /// Two folders with different lists of one repository keep their own version in
-  /// the one cache, also after a restart: the pin of one folder does not change the
-  /// version of the other folder.
-  @Test func twoFoldersKeepTheirOwnVersion() async throws {
-    let repository = try SkillsMarketplaceTests.makeMarketplaceRepository()
-    let old = try Self.head(of: repository)
-    let new = try Self.commitSkill(named: "second-skill", in: repository)
-    let fixture = try await Fixture(label: "data", user: [])
-    let (pinned, moving) = (fixture.settings.firstDirectory, fixture.settings.secondDirectory)
-    try await fixture.project(pinned).saveSources([Self.source(of: repository, sha: old)])
-    try await fixture.project(moving).saveSources([Self.source(of: repository)])
-    let leases = [await fixture.start(pinned), await fixture.start(moving)]
-    #expect(leases.map(Self.commits(of:)) == [[old], [new]])
-    await fixture.table.stop()
-
-    let newest = try Self.commitSkill(named: "third-skill", in: repository)
-    let table = Fixture.makeTable(settings: fixture.settings.store, cache: fixture.cache)
-    let restarted = [await table.lease(of: moving), await table.lease(of: pinned)]
-    for lease in restarted {
-      await lease.start()
-    }
-
-    #expect(restarted.map(Self.commits(of:)) == [[newest], [old]])
-    await table.stop()
-    await fixture.stop()
   }
 
   // MARK: - A running session

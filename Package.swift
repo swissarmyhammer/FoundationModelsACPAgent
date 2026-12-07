@@ -224,6 +224,11 @@ private let metadataRegistryDependencyName = "FoundationModelsMetadataRegistry"
 /// adds no checkout.
 private let clusterDependencyName = "FoundationModelsCluster"
 
+/// The one folder watcher of the host (decision of the user, 2026-12-07): the
+/// agent makes ONE `FolderWatcher` and gives it to each package that watches
+/// folders (the rule registry, the skills registry).
+private let folderWatchDependencyName = "FolderWatch"
+
 /// The Client role: the driver of every test level above a plain unit test.
 /// Do not write a test client.
 ///
@@ -493,6 +498,7 @@ private let familyDependencyNames = [
     rankerDependencyName,
     metadataRegistryDependencyName,
     clusterDependencyName,
+    folderWatchDependencyName,
 ]
 
 /// Makes the `.package(url:branch:)` dependency of a family package hosted
@@ -723,6 +729,8 @@ let package = Package(
                 .target(name: kanbanAdapterTargetName),
                 makeFamilyProduct(name: clientDependencyName),
                 makeFamilyProduct(name: kanbanDependencyName),
+                // The fake folder events of the one host watcher — see `folderWatchDependencyName`.
+                .product(name: "\(folderWatchDependencyName)TestSupport", package: folderWatchDependencyName),
                 argumentParserProduct,
                 telemetryTestSupportProduct,
                 routerTestSupportProduct,

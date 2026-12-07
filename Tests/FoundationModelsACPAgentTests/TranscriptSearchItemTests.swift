@@ -72,9 +72,10 @@ import ULID
   /// - Parameter ordinal: The place of the chunk in the session.
   /// - Returns: The chunk.
   private static func emptyChunk(ordinal: Int) -> SessionSearchChunk {
+    // The message number counts from 1, the place of the test from 0.
     SessionSearchChunk(
-      turn: 0, ordinal: ordinal, kind: .agent, author: nil, date: nil, title: "", text: "",
-      entries: [])
+      id: .agentMessage(MessageId(rawValue: "empty-\(ordinal)")), number: ordinal + 1, turn: 0,
+      kind: .agent, author: nil, date: nil, title: "", text: "", entries: [])
   }
 
   /// The updates of the sample history: a user message, an agent message and a tool call with

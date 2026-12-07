@@ -14,13 +14,14 @@ import FoundationModelsSkills
 /// template constructs of the file, and the store logs one change of the
 /// list.
 ///
-/// A child agent run cannot change the list: a save and a reset from it
-/// throw ``MarketplaceChangeRefusal/childRun`` (D193).
+/// A child agent run cannot change the list: a save from it throws
+/// ``MarketplaceChangeRefusal/childRun`` (D193).
 ///
 /// With no list in the settings, a load of the USER level gives
 /// ``ToolsConfiguration/defaultMarketplaces``, the list that a session reads, and
 /// a load of a project level gives no source. ``storedSources()`` tells a level
-/// that has no list from a level with an empty list. A reset removes the list.
+/// that has no list from a level with an empty list. No operation removes the
+/// whole list (decision of the user: no reset of the marketplaces).
 struct SettingsMarketplaceSourceStorage: MarketplaceSourceStorage {
   /// The key path of the list.
   static let keyPath = MarketplacesSettingKey.keyPath
@@ -77,19 +78,6 @@ struct SettingsMarketplaceSourceStorage: MarketplaceSourceStorage {
     try await store.set(
       .array(sources.map(\.yamlValue)), at: Self.keyPath, level: level, byChildRun: false)
   }
-
-  /// Removes `tools.marketplaces` from ``level``, and gives the list that the
-  /// level has after that (``loadSources()``). `FolderMarketplaceStore` then
-  /// selects the USER list for a folder that has no project list.
-  ///
-  /// - Returns: The list after the reset.
-  /// - Throws: What ``SettingsStore/clear(at:level:byChildRun:)`` throws, or the load
-  ///   error of the list.
-  func resetSources() async throws -> [MarketplaceSource] {
-    try refuseChildRun()
-    try await store.clear(at: Self.keyPath, level: level, byChildRun: false)
-    return try await loadSources()
-  }
 }
 
 extension SettingsMarketplaceSourceStorage {
@@ -131,7 +119,7 @@ extension MarketplaceSource {
   /// `enabled` only when they are off.
   var yamlValue: YAMLValue {
     var fields: [String: YAMLValue] = ["url": .string(url)]
-    let optional: [(String, String?)] = [("ref", ref), ("sha", sha), ("path", path), ("alias", alias)]
+    let optional: [(String, String?)] = [("ref", ref), ("path", path), ("alias", alias)]
     for (key, value) in optional {
       if let value {
         fields[key] = .string(value)

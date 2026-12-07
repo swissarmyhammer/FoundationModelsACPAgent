@@ -6,6 +6,7 @@ import FoundationModelsACPClient
 import FoundationModelsSkills
 import Synchronization
 import Testing
+import Marketplace
 
 /// `ComposedAgent`, the public composition of the library: a host composes the
 /// agent one time, and then binds it to each `AgentSideConnection` it makes.

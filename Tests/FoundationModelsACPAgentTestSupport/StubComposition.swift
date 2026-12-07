@@ -3,6 +3,7 @@ import FoundationModelsACPAgent
 import FoundationModelsExtras
 import FoundationModelsRouter
 import FoundationModelsRules
+import Marketplace
 
 /// The download URL of OpenTestudo that the stub host gives in the cases of
 /// the `sandboxed` mode. The suites that test the OpenTestudo section share

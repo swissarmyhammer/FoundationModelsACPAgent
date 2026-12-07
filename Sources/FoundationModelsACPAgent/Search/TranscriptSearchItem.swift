@@ -12,7 +12,7 @@ import FoundationModelsMultitool
 /// trigram and cosine signals read the whole block, and the registry decides what matches.
 ///
 /// - A **chunk item** holds one chunk of `SessionSearchChunker` of FoundationModelsACP. Its id is
-///   `<session id>/<ordinal>`. Its block is the text of the chunk, with the title of a tool call
+///   `<session id>/<message number>`. Its block is the text of the chunk, with the title of a tool call
 ///   as its first line. The chunk keeps the turn, the kind, the author, the date and the wire ids
 ///   of its entries with their ranges in the text.
 /// - A **session item** holds the facts of one session (``TranscriptSessionMetadata``). Its id is
@@ -25,10 +25,10 @@ import FoundationModelsMultitool
 ///   and no item reads a session file.
 ///
 /// The ids are unique for each session id string, also for a session id that holds a "/"
-/// (^8qsp7hb). A chunk item id ends with a digit of its ordinal, and a session item id ends with
-/// "/", so a chunk item never has the id of a session item. The ordinal holds no "/", so the text
-/// after the last "/" of a chunk item id is its ordinal, and the text before it is its session
-/// id: two chunk items with the same id have the same session and the same ordinal. A session
+/// (^8qsp7hb). A chunk item id ends with a digit of its message number, and a session item id ends with
+/// "/", so a chunk item never has the id of a session item. The message number holds no "/", so the text
+/// after the last "/" of a chunk item id is its message number, and the text before it is its session
+/// id: two chunk items with the same id have the same session and the same message number. A session
 /// item id without its last "/" is its session id. The id of the old form, in which the id of a
 /// session item was the session id, gave the session item of `a/1` the id of the chunk item 1 of
 /// `a`. The id of an external item starts with `external:`, and its session id is its id: no
@@ -72,14 +72,14 @@ public struct TranscriptSearchItem: SearchableMetadata, Codable, Hashable {
   /// The text at the start of the id of an external item.
   static let externalIDPrefix = "external:"
 
-  /// The text after the session id in the id of an item: before the ordinal of the chunk in the
-  /// id of a chunk item, and at the end of the id of a session item.
+  /// The text after the session id in the id of an item: before the message number of the
+  /// chunk in the id of a chunk item, and at the end of the id of a session item.
   private static let sessionIDTerminator = "/"
 
   /// The text between two lines of a block.
   private static let lineSeparator = "\n"
 
-  /// The id of the item: `<session id>/<ordinal>` for a chunk item, and `<session id>/` for a
+  /// The id of the item: `<session id>/<message number>` for a chunk item, and `<session id>/` for a
   /// session item. The ids are unique in one catalog, for each session id string.
   public let id: String
 
@@ -95,7 +95,7 @@ public struct TranscriptSearchItem: SearchableMetadata, Codable, Hashable {
   ///   - chunk: The chunk, from `SessionSearchChunker.chunks(of:dates:)`.
   ///   - session: The session of the transcript.
   public init(chunk: SessionSearchChunk, session: SessionId) {
-    id = "\(session.rawValue)\(Self.sessionIDTerminator)\(chunk.ordinal)"
+    id = "\(session.rawValue)\(Self.sessionIDTerminator)\(chunk.number)"
     sessionId = session
     content = .chunk(chunk)
   }
@@ -255,10 +255,16 @@ private struct CodedChunk: Codable {
     let upper: Int
   }
 
+  /// The text form of the entry id of the message of the chunk
+  /// (`SessionEntry.ID.searchHitID`), or `nil` for an entry with no text form.
+  let id: String?
+  /// The position of an entry with no text form (`SessionEntry.ID.unidentified(position:)`),
+  /// or `nil` for each other entry.
+  let unidentifiedPosition: Int?
+  /// The message number of the chunk in the session.
+  let number: Int
   /// The turn of the chunk.
   let turn: Int
-  /// The place of the chunk in the session.
-  let ordinal: Int
   /// The raw value of the kind of the chunk.
   let kind: String
   /// The sender of a message from another session, or `nil`.
@@ -276,8 +282,16 @@ private struct CodedChunk: Codable {
   ///
   /// - Parameter chunk: The chunk.
   init(_ chunk: SessionSearchChunk) {
+    switch chunk.id {
+    case .unidentified(let position):
+      id = nil
+      unidentifiedPosition = position
+    default:
+      id = chunk.id.searchHitID
+      unidentifiedPosition = nil
+    }
+    number = chunk.number
     turn = chunk.turn
-    ordinal = chunk.ordinal
     kind = chunk.kind.rawValue
     author = chunk.author
     date = chunk.date
@@ -300,10 +314,28 @@ private struct CodedChunk: Codable {
       throw Self.corrupted("The kind \(kind) of a chunk is not known.", codingPath: codingPath)
     }
     return SessionSearchChunk(
-      turn: turn, ordinal: ordinal, kind: kind, author: author, date: date, title: title,
-      text: text,
+      id: try messageID(codingPath: codingPath), number: number, turn: turn, kind: kind,
+      author: author, date: date, title: title, text: text,
       entries: try entries.filter { !$0.entry.hasPrefix(Self.earlierUnidentifiedPrefix) }
         .map { try Self.entryRange(of: $0, codingPath: codingPath) })
+  }
+
+  /// The entry id of the message of the chunk.
+  ///
+  /// - Parameter codingPath: The coding path of the form, for the error.
+  /// - Returns: The id.
+  /// - Throws: `DecodingError` when the id does not read.
+  private func messageID(codingPath: [any CodingKey]) throws -> SessionEntry.ID {
+    if let id {
+      guard let entry = SessionEntry.ID(searchHitID: id) else {
+        throw Self.corrupted("The entry id \(id) of a chunk is not known.", codingPath: codingPath)
+      }
+      return entry
+    }
+    guard let unidentifiedPosition else {
+      throw Self.corrupted("A chunk has no entry id.", codingPath: codingPath)
+    }
+    return .unidentified(position: unidentifiedPosition)
   }
 
   /// The entry range of a coded entry.

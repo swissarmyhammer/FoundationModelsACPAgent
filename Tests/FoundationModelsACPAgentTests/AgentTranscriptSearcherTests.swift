@@ -104,7 +104,8 @@ import Testing
       session: session,
       chunks: [
         SessionSearchChunk(
-          turn: 0, ordinal: 0, kind: .agent, author: nil, date: nil, title: "", text: text,
+          id: .agentMessage(MessageId(rawValue: "agent-1")), number: 1, turn: 0, kind: .agent,
+          author: nil, date: nil, title: "", text: text,
           entries: [
             SessionSearchChunk.EntryRange(
               id: .agentMessage(MessageId(rawValue: "agent-1")), range: 0..<text.count)

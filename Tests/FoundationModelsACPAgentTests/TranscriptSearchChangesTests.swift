@@ -84,9 +84,10 @@ import Testing
   private static func chunk(
     turn: Int, ordinal: Int, kind: SessionSearchChunk.Kind, date: Date?, text: String
   ) -> SessionSearchChunk {
+    // The message number counts from 1, the place of the test from 0.
     SessionSearchChunk(
-      turn: turn, ordinal: ordinal, kind: kind, author: nil, date: date, title: "", text: text,
-      entries: [])
+      id: .agentMessage(MessageId(rawValue: "chunk-\(turn)-\(ordinal)")), number: ordinal + 1,
+      turn: turn, kind: kind, author: nil, date: date, title: "", text: text, entries: [])
   }
 
   /// The chunks of one prompt with its text.

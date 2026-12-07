@@ -1,4 +1,5 @@
 import ACPImport
+import FolderWatch
 import Foundation
 import FoundationModels
 import FoundationModelsACP
@@ -12,6 +13,7 @@ import FoundationModelsRouter
 import FoundationModelsRules
 import Logging
 import Synchronization
+import Marketplace
 
 /// The composed ACP agent over the Router runtime.
 ///
@@ -142,6 +144,12 @@ public actor RoutedACPAgent: Agent {
   /// row has no capabilities came before the `initialize` of that
   /// connection, and is refused.
   nonisolated let connections = ConnectionTable()
+
+  /// The one folder watcher of the host (decision of the user, 2026-12-07): each registry that
+  /// watches folders gets it (the rule registry, and the skills registry of each session). Its
+  /// grouping latency is `FolderWatcher.defaultGroupingLatency`, whose source is a measurement of
+  /// FolderWatch (`Measurements/grouping-latency.md`); the host names no number of its own.
+  nonisolated let hostFolderWatcher: FolderWatcher? = FolderWatcher()
 
   /// The parent links of the sessions: a root session has none, and a
   /// nested sub-agent session has one (``SessionTree``). It is the tree
@@ -624,7 +632,7 @@ public actor RoutedACPAgent: Agent {
   ///   - fallbackProfileName: The profile of each session load where no
   ///     layer sets `profile`, or where the name is unknown
   ///     (``SettingsStore/fallbackProfileName``), or `nil` (the default)
-  ///     for the choice of ``ProfileMarketplaces/firstModelChoice(cwd:using:reporting:)``
+  ///     for the choice of ``SettingsProfileMarketplaces/firstModelChoice(cwd:using:reporting:)``
   ///     with `router` as the fit source: the start of the marketplace of
   ///     the default profiles at launch, then the fit. A host that
   ///     loaded its start-up configuration with a choice gives that choice
@@ -680,7 +688,7 @@ public actor RoutedACPAgent: Agent {
     if let fallbackProfileName {
       chosenProfileName = fallbackProfileName
     } else {
-      chosenProfileName = await ProfileMarketplaces(settingsFolders: settingsFolders)
+      chosenProfileName = await SettingsProfileMarketplaces(settingsFolders: settingsFolders)
         .firstModelChoice(cwd: nil, using: router, reporting: marketplaceProgress)
     }
     self.toolMode = mode
@@ -713,7 +721,7 @@ public actor RoutedACPAgent: Agent {
       storage: SettingsMarketplaceSourceStorage(store: settingsStore))
     self.marketplaceStores = MarketplaceStoreTable(
       settings: settingsStore,
-      user: ProfileMarketplaces.makeLiveStore(
+      user: SettingsProfileMarketplaces.makeLiveStore(
         over: marketplaceRegistry, cacheDirectory: home.skillsMarketplaceCacheDirectory,
         environment: environment))
     self.transcriptReader = RecordedSessionTranscriptReader(
@@ -725,7 +733,8 @@ public actor RoutedACPAgent: Agent {
     self.snapshotsEndpoint = SnapshotSessionKeys.shared.makeEndpoint(
       over: hooks.snapshotStore, accessSource: connections, directory: sessionDirectory)
     self.ruleTrash = ruleTrash
-    self.ruleRegistry = Self.makeRuleRegistry(settingsFolders: settingsFolders)
+    self.ruleRegistry = Self.makeRuleRegistry(
+      settingsFolders: settingsFolders, folderWatcher: hostFolderWatcher)
     try await ruleRegistry.load()
     let progress: ResolutionProgress
     if let reporting {

@@ -60,7 +60,7 @@ import Testing
     let path = ProfileMarketplaceFixture.folder.path(percentEncoded: false)
     let url = "file://" + (path.hasSuffix("/") ? path : path + "/")
     let text = "profile: small\ntools:\n  skills:\n    marketplaces: [{url: \"\(url)\"}]\n"
-    let folders = try ProfileMarketplacesTests.makeSettingsFolders(configYAML: text)
+    let folders = try SettingsProfileMarketplacesTests.makeSettingsFolders(configYAML: text)
     let cwd = makeResolvedDirectory(label: "MarketplacesSettingKeyTests-cwd")
 
     let loaded = try ConfigurationLoader(settingsFolders: folders, workingDirectory: cwd).load()
@@ -205,9 +205,10 @@ import Testing
     let fixture = try Self.fixture("clear", userText: Self.bothKeysYAML)
     let storage = SettingsMarketplaceSourceStorage(store: fixture.store)
 
-    let sources = try await storage.resetSources()
+    try await fixture.store.clear(
+      at: MarketplacesSettingKey.keyPath, level: .user, byChildRun: false)
 
-    #expect(sources == ToolsConfiguration.defaultMarketplaces)
+    #expect(try await storage.loadSources() == ToolsConfiguration.defaultMarketplaces)
     let root = try YAMLValue.parse(Self.userText(in: fixture))
     #expect(root.value(at: MarketplacesSettingKey.keyPath) == nil)
     #expect(root.value(at: MarketplacesSettingKey.oldKeyPath) == nil)

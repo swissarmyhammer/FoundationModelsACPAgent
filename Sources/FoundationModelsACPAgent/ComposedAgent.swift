@@ -7,6 +7,7 @@ import FoundationModelsHooks
 import FoundationModelsRouter
 import FoundationModelsRules
 import HuggingFace
+import Marketplace
 
 /// The composed agent of a host: the configuration stack of a dotfolder
 /// name, a router over a model path, and the `RoutedACPAgent` that
@@ -198,7 +199,7 @@ public struct ComposedAgent: Sendable {
   ///     host shows the steps while the first launch waits.
   ///   - profileFitSource: The fit source of the choice of the profile of
   ///     a load where no layer sets `profile`
-  ///     (``ProfileMarketplaces/firstModelChoice(cwd:using:reporting:)``), or
+  ///     (``SettingsProfileMarketplaces/firstModelChoice(cwd:using:reporting:)``), or
   ///     `nil` (the default) for the router of `modelSource`. The start-up
   ///     load and each session load use the same choice. A test gives a
   ///     stub.
@@ -281,7 +282,7 @@ public struct ComposedAgent: Sendable {
         settingsFolders: settingsFolders, workingDirectory: workingDirectory,
         secretStore: secretStore),
       modelLoader: modelLoader)
-    let fallbackProfileName = await ProfileMarketplaces(settingsFolders: settingsFolders)
+    let fallbackProfileName = await SettingsProfileMarketplaces(settingsFolders: settingsFolders)
       .firstModelChoice(
         cwd: workingDirectory, using: profileFitSource ?? router, reporting: marketplaceProgress)
     let configuration = try ConfigurationLoader(

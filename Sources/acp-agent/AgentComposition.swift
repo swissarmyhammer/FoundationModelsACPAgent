@@ -5,6 +5,7 @@ import FoundationModelsACPAgentKanban
 import FoundationModelsKanban
 import FoundationModelsRouter
 import Logging
+import Marketplace
 
 /// The CLI choices every subcommand shares (cli-plan.md §5.10): the
 /// dotfolder name, and the model choice of the executable.
@@ -314,7 +315,7 @@ enum AgentComposition {
   }
 
   /// The profile of a load of the CLI where no layer sets `profile`: the
-  /// choice of ``ProfileMarketplaces/fallbackName(cwd:using:)``, the choice
+  /// choice of ``SettingsProfileMarketplaces/fallbackName(cwd:using:)``, the choice
   /// that the agent of ``compose(workingDirectory:environment:homeDirectory:reporting:)``
   /// makes after its first clone, over a router with the same cluster mode
   /// as the router of the agent: the mode of the `cluster:` section of the
@@ -350,7 +351,7 @@ enum AgentComposition {
       fitSource
       ?? ComposedAgent.makeProfileFitSource(
         for: modelSource(), home: loader.settingsFolders.home, userLevelOf: loader)
-    return await ProfileMarketplaces(settingsFolders: loader.settingsFolders).fallbackName(
+    return await SettingsProfileMarketplaces(settingsFolders: loader.settingsFolders).fallbackName(
       cwd: workingDirectory, using: source)
   }
 
@@ -380,6 +381,8 @@ enum AgentComposition {
       return "The clone of the marketplace \(id) failed: \(error)"
     case .finished(.checked(let id, _, _)), .finished(.updateAvailable(let id, _, _)):
       return "Checked the marketplace \(id)"
+    case .automaticUpdateOff(let id, _, _):
+      return "The automatic update of the marketplace \(id) is off: the launch uses its snapshot"
     }
   }
 

@@ -4,6 +4,7 @@ import FoundationModelsACPAgentTestSupport
 import FoundationModelsSkills
 import Synchronization
 import Testing
+import Marketplace
 
 @testable import FoundationModelsACPAgent
 
@@ -13,7 +14,7 @@ import Testing
 ///
 /// No test uses the network: a local folder marketplace is read directly,
 /// and a git marketplace is a local repository behind a `file://` URL.
-@Suite struct ProfileMarketplacesTests {
+@Suite struct SettingsProfileMarketplacesTests {
   /// The dotfolder name of the settings folders of each test.
   static let dotfolderName = "profile-marketplaces-test"
 
@@ -115,7 +116,7 @@ import Testing
   ///   - cwd: The working directory, or `nil` (the default) for the user level.
   /// - Returns: The steps, in order.
   static func cloneSteps(
-    of marketplaces: ProfileMarketplaces, cwd: URL? = nil
+    of marketplaces: SettingsProfileMarketplaces, cwd: URL? = nil
   ) async -> [ProfileMarketplaceProgress] {
     let steps = Mutex<[ProfileMarketplaceProgress]>([])
     await marketplaces.startAtLaunch(cwd: cwd) { step in
@@ -131,7 +132,7 @@ import Testing
     let folders = try Self.makeSettingsFolders(configYAML: ProfileMarketplaceFixture.toolsYAML())
 
     #expect(
-      ProfileMarketplaces(settingsFolders: folders).sources(cwd: nil)
+      SettingsProfileMarketplaces(settingsFolders: folders).sources(cwd: nil)
         == [ProfileMarketplaceFixture.source])
   }
 
@@ -139,7 +140,7 @@ import Testing
   @Test func theFolderOfALocalMarketplaceIsItsProfilesFolder() throws {
     let folders = try Self.makeSettingsFolders(configYAML: "{}\n")
 
-    let found = ProfileMarketplaces(settingsFolders: folders).folders(
+    let found = SettingsProfileMarketplaces(settingsFolders: folders).folders(
       of: [ProfileMarketplaceFixture.source])
 
     #expect(
@@ -158,7 +159,7 @@ import Testing
       at: marketplace.appendingPathComponent(Self.skillsFolderName, isDirectory: true),
       withIntermediateDirectories: true)
 
-    let found = ProfileMarketplaces(settingsFolders: folders).folders(
+    let found = SettingsProfileMarketplaces(settingsFolders: folders).folders(
       of: [MarketplaceSource(Self.fileScheme + marketplace.path)])
 
     #expect(
@@ -175,7 +176,7 @@ import Testing
     let library = marketplace.appendingPathComponent(Self.libraryFolderName, isDirectory: true)
     try FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)
 
-    let found = ProfileMarketplaces(settingsFolders: folders).folders(
+    let found = SettingsProfileMarketplaces(settingsFolders: folders).folders(
       of: [MarketplaceSource(Self.fileScheme + marketplace.path, path: Self.libraryFolderName)])
 
     #expect(
@@ -190,7 +191,7 @@ import Testing
     let folders = try Self.makeSettingsFolders(configYAML: "{}\n")
     let other = makeResolvedDirectory(label: "ProfileMarketplacesTests-other")
 
-    let found = ProfileMarketplaces(settingsFolders: folders).folders(
+    let found = SettingsProfileMarketplaces(settingsFolders: folders).folders(
       of: [ProfileMarketplaceFixture.source, MarketplaceSource(Self.fileScheme + other.path)])
 
     #expect(found.first?.deletingLastPathComponent().lastPathComponent == other.lastPathComponent)
@@ -200,7 +201,7 @@ import Testing
   @Test func anEmptyListHasNoFolder() throws {
     let folders = try Self.makeSettingsFolders(configYAML: "{}\n")
 
-    #expect(ProfileMarketplaces(settingsFolders: folders).folders(of: []).isEmpty)
+    #expect(SettingsProfileMarketplaces(settingsFolders: folders).folders(of: []).isEmpty)
   }
 
   // MARK: - The first clone
@@ -210,7 +211,7 @@ import Testing
   @Test func aLocalMarketplaceNeedsNoClone() async throws {
     let folders = try Self.makeSettingsFolders(configYAML: ProfileMarketplaceFixture.toolsYAML())
 
-    #expect(await Self.cloneSteps(of: ProfileMarketplaces(settingsFolders: folders)).isEmpty)
+    #expect(await Self.cloneSteps(of: SettingsProfileMarketplaces(settingsFolders: folders)).isEmpty)
   }
 
   /// A git marketplace with no snapshot is cloned: the first step names
@@ -219,7 +220,7 @@ import Testing
   @Test func aMissingGitMarketplaceIsClonedWithItsSteps() async throws {
     let folders = try Self.makeSettingsFolders(configYAML: Self.makeGitMarketplaceConfig())
 
-    let steps = await Self.cloneSteps(of: ProfileMarketplaces(settingsFolders: folders))
+    let steps = await Self.cloneSteps(of: SettingsProfileMarketplaces(settingsFolders: folders))
 
     #expect(steps.count == 2)
     #expect(steps.first.map { if case .cloning = $0 { true } else { false } } == true)
@@ -233,7 +234,7 @@ import Testing
   @Test func theLaunchSyncsTheProjectListInItsOwnData() async throws {
     let folders = try Self.makeSettingsFolders(
       configYAML: try Self.makeGitMarketplaceConfig() + "\n      alias: of-the-user\n")
-    let marketplaces = ProfileMarketplaces(settingsFolders: folders)
+    let marketplaces = SettingsProfileMarketplaces(settingsFolders: folders)
     let project = makeResolvedDirectory(label: "ProfileMarketplacesTests-project")
     let root = project.appendingPathComponent(".\(Self.dotfolderName)", isDirectory: true)
     try ConfigFileFixture.write("tools:\n  marketplaces: []\n", in: root)
@@ -265,7 +266,7 @@ import Testing
   @Test func aNewProjectListGivesTheSnapshotOfTheUserForEqualFields() async throws {
     let marketplace = try Self.makeGitMarketplace()
     let folders = try Self.makeSettingsFolders(configYAML: marketplace.configYAML)
-    #expect(await Self.cloneSteps(of: ProfileMarketplaces(settingsFolders: folders)).count == 2)
+    #expect(await Self.cloneSteps(of: SettingsProfileMarketplaces(settingsFolders: folders)).count == 2)
     let project = makeResolvedDirectory(label: "ProfileMarketplacesTests-equal")
     let root = project.appendingPathComponent(".\(Self.dotfolderName)", isDirectory: true)
 
@@ -283,7 +284,7 @@ import Testing
   /// the files does not hide a profile: the read runs one more time.
   @Test func aSnapshotThatGoesAwayDuringTheReadIsReadAgain() throws {
     let folders = try Self.makeSettingsFolders(configYAML: ProfileMarketplaceFixture.toolsYAML())
-    let marketplaces = ProfileMarketplaces(settingsFolders: folders)
+    let marketplaces = SettingsProfileMarketplaces(settingsFolders: folders)
     let gone = MarketplaceLayer(
       layer: DotfolderStack.Layer(
         source: .marketplace,
@@ -305,7 +306,7 @@ import Testing
   /// of the repository.
   @Test func aClonedGitMarketplaceGivesTheProfilesOfItsSnapshot() async throws {
     let folders = try Self.makeSettingsFolders(configYAML: Self.makeGitMarketplaceConfig())
-    let marketplaces = ProfileMarketplaces(settingsFolders: folders)
+    let marketplaces = SettingsProfileMarketplaces(settingsFolders: folders)
     _ = await Self.cloneSteps(of: marketplaces)
 
     let found = try #require(marketplaces.folders(of: marketplaces.sources(cwd: nil)).first)
@@ -319,7 +320,7 @@ import Testing
   /// the disk.
   @Test func aClonedMarketplaceIsNotClonedAgain() async throws {
     let folders = try Self.makeSettingsFolders(configYAML: Self.makeGitMarketplaceConfig())
-    let marketplaces = ProfileMarketplaces(settingsFolders: folders)
+    let marketplaces = SettingsProfileMarketplaces(settingsFolders: folders)
     _ = await Self.cloneSteps(of: marketplaces)
 
     #expect(await Self.cloneSteps(of: marketplaces).isEmpty)
@@ -332,7 +333,7 @@ import Testing
   @Test func anOldFormatSnapshotGivesItsProfilesAfterTheLaunchWithNoNetwork() async throws {
     let marketplace = try Self.makeGitMarketplace()
     let folders = try Self.makeSettingsFolders(configYAML: marketplace.configYAML)
-    let marketplaces = ProfileMarketplaces(settingsFolders: folders)
+    let marketplaces = SettingsProfileMarketplaces(settingsFolders: folders)
     _ = await Self.cloneSteps(of: marketplaces)
     let profilesFolder = try #require(marketplaces.folders(of: marketplaces.sources(cwd: nil)).first)
     try Self.makeOldFormat(profilesFolder: profilesFolder)
@@ -362,7 +363,7 @@ import Testing
             - url: \(Self.fileScheme)\(repository.path)
               ref: \(Self.branch)
         """)
-    let marketplaces = ProfileMarketplaces(settingsFolders: folders)
+    let marketplaces = SettingsProfileMarketplaces(settingsFolders: folders)
     _ = await Self.cloneSteps(of: marketplaces)
     let profilesFolder = try #require(
       marketplaces.folders(of: marketplaces.sources(cwd: nil)).first)
@@ -386,7 +387,7 @@ import Testing
   @Test func aLaunchWithNoRemoteKeepsTheCloneAndReportsTheFailure() async throws {
     let marketplace = try Self.makeGitMarketplace()
     let folders = try Self.makeSettingsFolders(configYAML: marketplace.configYAML)
-    let marketplaces = ProfileMarketplaces(settingsFolders: folders)
+    let marketplaces = SettingsProfileMarketplaces(settingsFolders: folders)
     _ = await Self.cloneSteps(of: marketplaces)
     let profilesFolder = try #require(
       marketplaces.folders(of: marketplaces.sources(cwd: nil)).first)
@@ -411,10 +412,10 @@ import Testing
   /// Sandbox, the read of `~/.gitconfig` failed each remote read.
   @Test func theStoreReadsNoGitConfigFile() throws {
     let folders = try Self.makeSettingsFolders(configYAML: Self.makeGitMarketplaceConfig())
-    let marketplaces = ProfileMarketplaces(settingsFolders: folders)
+    let marketplaces = SettingsProfileMarketplaces(settingsFolders: folders)
     _ = marketplaces.folders(of: marketplaces.sources(cwd: nil))
 
-    #expect(ProfileMarketplaces.gitConfigIsolation == 0)
+    #expect(SettingsProfileMarketplaces.gitConfigIsolation == 0)
     for level in Self.gitConfigLevels {
       var buffer = [CChar](repeating: 1, count: Self.searchPathBufferSize)
       let length = fmacp_git_config_search_path(level, &buffer, UInt(buffer.count))
@@ -435,7 +436,7 @@ import Testing
     let folders = try Self.makeSettingsFolders(
       configYAML: "tools:\n  marketplaces: []\n")
 
-    let name = await ProfileMarketplaces(settingsFolders: folders).fallbackName(
+    let name = await SettingsProfileMarketplaces(settingsFolders: folders).fallbackName(
       cwd: nil, using: ProfileFitStub.allFit)
 
     #expect(name == DefaultProfiles.smallestName)
@@ -446,7 +447,7 @@ import Testing
   @Test func theFallbackReadsTheMarketplaceProfiles() async throws {
     let folders = try Self.makeSettingsFolders(configYAML: ProfileMarketplaceFixture.toolsYAML())
 
-    let name = await ProfileMarketplaces(settingsFolders: folders).fallbackName(
+    let name = await SettingsProfileMarketplaces(settingsFolders: folders).fallbackName(
       cwd: nil, using: ProfileFitStub.allFit)
 
     #expect(name == DefaultProfiles.largestName)

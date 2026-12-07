@@ -523,7 +523,7 @@ public struct ConfigurationLoader: Sendable {
 
   /// The merged `tools.marketplaces` list of the stack: the
   /// marketplaces whose `profiles` folders are the marketplace layer of the
-  /// profiles (``ProfileMarketplaces``).
+  /// profiles (``SettingsProfileMarketplaces``).
   ///
   /// The read decodes the merged tree and resolves no profile and no
   /// secret, thus a read of the profile layers can call it with no loop.

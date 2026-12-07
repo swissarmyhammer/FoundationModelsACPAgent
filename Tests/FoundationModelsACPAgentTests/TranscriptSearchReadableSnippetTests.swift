@@ -262,15 +262,16 @@ import Testing
     #expect(hits.first?.terms == [Self.rareWord])
   }
 
-  /// The readable chunks of a long JSON output that the chunker cut hold no JSON, and each
-  /// chunk of the tool call keeps the wire id of the tool call.
-  @Test func theReadableChunksOfACutOutputHoldNoJSON() throws {
+  /// The readable chunk of a long JSON output holds no JSON. The chunker gives one chunk for each
+  /// message and cuts nothing, and each readable chunk keeps the id and the number of its chunk.
+  @Test func theReadableChunkOfALongOutputHoldsNoJSON() throws {
     let raw = try Self.chunks()
     let readable = TranscriptReadableChunks.readable(raw)
     let longEntry = SessionEntry.ID.toolCall(ToolCallId(rawValue: Self.longCall))
 
-    #expect(raw.filter { $0.entries.contains { $0.id == longEntry } }.count > 1)
-    #expect(readable.map(\.ordinal) == Array(readable.indices))
+    #expect(raw.filter { $0.entries.contains { $0.id == longEntry } }.count == 1)
+    let rawKeys = Set(raw.map { "\($0.id)/\($0.number)" })
+    #expect(readable.allSatisfy { rawKeys.contains("\($0.id)/\($0.number)") })
     for chunk in readable {
       #expect(!chunk.text.contains(#"{""#), "chunk \(chunk.text) holds JSON")
       #expect(!chunk.text.contains(#"\/"#), "chunk \(chunk.text) holds an escape")

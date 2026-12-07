@@ -79,6 +79,17 @@ comments:
   id: 01m98dwg7w0xh82x7py8z09s63
   text: 'Marketplaces (coordinator, 2026-12-07): a `cloning` step always gets its end now. If the list removes the marketplace before its first install ends, the end is `finished(.failed(id, error: "cancelled", keptVersion: nil))`. This form is good for us: the app shows it as a failed install. The reset removal of the same push breaks `MarketplaceRegistryMountTests.swift:96` (card "No reset marketplaces").'
   timestamp: 2026-12-07T14:17:52.636397+00:00
+- actor: claude-code
+  id: 01m98ynnqzbkbx6y3e7t0r18c9
+  text: |-
+    Marketplaces facts (coordinator, 2026-12-07 ~13:20 CST). Its profile layer is merged there and pushes after its run; no public signature changes.
+    LAUNCH ORDER (user: "sync … on start … 'before start' to get the model profiles"): before the host reads the model profiles and before the first session: `try await store.prepareSnapshots()` (no network), then `try await store.updateAutomatically(reporting:)` (returns when each pass ended; progress `cloning(ids:)`, `automaticUpdateOff`, `finished`), then the profile read (`ProfileMarketplaces`), then `start()`. Today nothing calls the two before the profile read, and `MarketplaceStoreTable.swift:216-231` calls `updateAutomatically()` at each session start: that goes to the host start. The user also REMOVED the periodic pass (`checkInterval` goes away): no timer.
+    FACTS: an absent network ends the pass at once with `FAILED_SYNC`, the installed snapshot stays in use. A SILENT server has no deadline today (`MarketplacePolicy.fetchTimeout` nil by default; libgit2 can block); only a cancel of our call ends our wait (the pass continues in the background; the installed snapshot is used). The launch deadline must be a value with a source in the host, or none; design to the coordinator after the first step 3 build result.
+  timestamp: 2026-12-07T19:11:14.687849+00:00
+- actor: claude-code
+  id: 01m98z35qe8pzzph88be99t899
+  text: 'DECISION of the user (2026-12-07): "Wait, show progress, let me skip". No number. The launch waits for the sync with a progress line ("Syncing marketplaces: <ids>"); a person can skip the wait; at a skip the host goes on with the installed snapshot, says so in the doctor and a progress event, and the pass continues in the background. A headless launch waits until the server answers or the connection fails (say it in the README). The host gives a skip that the app can call (a cancel of the launch sync; name the ACP method or the GraphQL field and send it to the coordinator for TestudoApp). `SKILLS_MARKETPLACE_AUTOUPDATE=0` stays the way to start with no sync. The periodic pass is removed (no `checkInterval`).'
+  timestamp: 2026-12-07T19:18:37.038620+00:00
 depends_on:
 - 01M95X14E4E4C7N11DQD7TY0P4
 position_column: todo

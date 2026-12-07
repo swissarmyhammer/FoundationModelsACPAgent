@@ -116,9 +116,10 @@ import Testing
     _ ordinal: Int, _ kind: SessionSearchChunk.Kind, entry: SessionEntry.ID, date: Date,
     text: String
   ) -> SessionSearchChunk {
+    // The message number counts from 1, the place of the test from 0.
     SessionSearchChunk(
-      turn: 0, ordinal: ordinal, kind: kind, author: nil, date: date, title: "", text: text,
-      entries: [SessionSearchChunk.EntryRange(id: entry, range: 0..<text.count)])
+      id: entry, number: ordinal + 1, turn: 0, kind: kind, author: nil, date: date, title: "",
+      text: text, entries: [SessionSearchChunk.EntryRange(id: entry, range: 0..<text.count)])
   }
 
   /// The facts of a session of the tests.
@@ -534,8 +535,8 @@ import Testing
   @Test func aMatchWithOnlyCosineGivesTheStartOfItsEntry() throws {
     let text = "The \(Self.quokkaWord) lives on an island."
     let chunk = SessionSearchChunk(
-      turn: 0, ordinal: 1, kind: .tool, author: nil, date: Self.zooDate, title: "Read map",
-      text: text,
+      id: .toolCall(ToolCallId(rawValue: "zoo-tool")), number: 2, turn: 0, kind: .tool,
+      author: nil, date: Self.zooDate, title: "Read map", text: text,
       entries: [
         SessionSearchChunk.EntryRange(
           id: .toolCall(ToolCallId(rawValue: "zoo-tool")), range: 0..<text.count)

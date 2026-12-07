@@ -78,7 +78,7 @@ final class MarketplaceLease: SessionMarketplaceStore, Sendable {
     environment: [String: String]
   ) {
     let store = FolderMarketplaceStore(
-      user: ProfileMarketplaces.makeLiveStore(
+      user: SettingsProfileMarketplaces.makeLiveStore(
         over: MarketplaceRegistry(storage: InMemoryMarketplaceSourceStorage()),
         cacheDirectory: cacheDirectory, environment: environment),
       project: InMemoryMarketplaceSourceStorage(sources: sources), projectRoot: workingDirectory)

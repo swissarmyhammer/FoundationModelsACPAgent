@@ -1218,6 +1218,7 @@ extension RoutedACPAgent {
       sessionSharer: sessionSharer(),
       externalSessionHost: sessionImporter,
       sessionAccessSource: connections,
+      folderWatcher: hostFolderWatcher,
       modelsEndpoint: modelsEndpoint,
       mcpServerRegistry: mcpServerRegistry,
       marketplaceStores: marketplaceStores,

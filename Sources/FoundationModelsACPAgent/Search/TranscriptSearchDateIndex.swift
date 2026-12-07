@@ -8,7 +8,7 @@ import FoundationModelsMultitool
 /// when it has the sessions of its page.
 ///
 /// The order: the later date first, a chunk with no date last, then the later session id, then
-/// the later chunk ordinal.
+/// the later message number.
 struct TranscriptSearchDateIndex: Sendable {
   /// The divisor that finds the middle of a range in the binary search of ``insertionPlace(of:)``.
   private static let halvingDivisor = 2
@@ -22,8 +22,8 @@ struct TranscriptSearchDateIndex: Sendable {
     /// The place of the chunk item in the chunk items of its session.
     let position: Int
 
-    /// The ordinal of the chunk in its session.
-    let ordinal: Int
+    /// The message number of the chunk in its session.
+    let number: Int
 
     /// The kind of a hit of the chunk.
     let kind: SessionSearchHit.Kind
@@ -44,8 +44,8 @@ struct TranscriptSearchDateIndex: Sendable {
       guard sessionId == other.sessionId else {
         return sessionId.rawValue > other.sessionId.rawValue
       }
-      guard ordinal == other.ordinal else {
-        return ordinal > other.ordinal
+      guard number == other.number else {
+        return number > other.number
       }
       return position > other.position
     }
@@ -82,7 +82,7 @@ struct TranscriptSearchDateIndex: Sendable {
         return nil
       }
       return Entry(
-        sessionId: session, position: position, ordinal: chunk.ordinal,
+        sessionId: session, position: position, number: chunk.number,
         kind: TranscriptSearchCandidate.kind(of: chunk.kind), date: chunk.date)
     }
   }
