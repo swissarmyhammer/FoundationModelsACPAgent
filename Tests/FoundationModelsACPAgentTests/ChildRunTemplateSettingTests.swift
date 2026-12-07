@@ -135,7 +135,7 @@ import Testing
     }
     try await Self.expectRefusal(in: fixture) { engine in
       try await engine.set(
-        .dictionary(["a": .array([.dictionary(["b": .string("{{ date }}")])])]),
+        .dictionary(["a": .array([.dictionary(["b": .string(text)])])]),
         at: ["tools", "git"],
         level: .session, cwd: fixture.firstDirectory.path)
     }

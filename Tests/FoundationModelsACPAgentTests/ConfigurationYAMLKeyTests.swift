@@ -54,6 +54,9 @@ import Testing
   /// an other key, for example `marketplaces` for `\u{FEFF}marketplaces`. A
   /// U+FEFF that is not first stays (``texts``). Each writer of a file (the
   /// settings store, the profile store and the profile file) writes this text.
+  /// `documentText(for:)` needs no such check: it shows a configuration that a
+  /// load made, and a parse never gives a leading U+FEFF; its JSON step also
+  /// drops one before the text is made.
   @Test(arguments: [
     YAMLValue.dictionary(["\u{FEFF}marketplaces": .bool(true)]),
     .dictionary(["tools": .dictionary(["git": .string("\u{FEFF}a")])]),

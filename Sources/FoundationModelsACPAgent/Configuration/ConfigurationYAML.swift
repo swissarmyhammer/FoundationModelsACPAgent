@@ -146,6 +146,24 @@ public enum ConfigurationYAML {
   /// The highest value of a character that a `\xXX` escape holds.
   private static let byteEscapeLimit: UInt32 = 0xFF
 
+  /// The `printf` form of the escape of a character up to ``byteEscapeLimit``:
+  /// `\x` and two hexadecimal digits (YAML 1.1, 5.7 Escape Sequences).
+  private static let byteEscapeFormat = "\\x%02X"
+
+  /// The `printf` form of the escape of each other character that the text
+  /// cannot hold as it is: `\u` and four hexadecimal digits. Each such
+  /// character is below U+10000 (``printableRanges``).
+  private static let unicodeEscapeFormat = "\\u%04X"
+
+  /// The characters that a double-quoted scalar holds as they are: the
+  /// printable characters of YAML 1.1 (`c-printable`, 5.1 Character Set),
+  /// with no U+0085, U+2028 and U+2029, which YAML reads as a line break, and
+  /// no U+FEFF, which the reader drops at the start of a scalar.
+  private static let printableRanges: [ClosedRange<UInt32>] = [
+    0x20...0x7E, 0xA0...0x2027, 0x202A...0xD7FF, 0xE000...0xFEFE, 0xFF00...0xFFFD,
+    0x10000...0x10FFFF,
+  ]
+
   /// The Objective-C type encoding of a double-precision float.
   private static let objCDoubleType = "d"
 
@@ -547,9 +565,9 @@ public enum ConfigurationYAML {
       } else if isPrintable(scalar) {
         escaped.unicodeScalars.append(scalar)
       } else if scalar.value <= byteEscapeLimit {
-        escaped += "\\x" + hexDigits(scalar.value, count: 2)
+        escaped += String(format: byteEscapeFormat, scalar.value)
       } else {
-        escaped += "\\u" + hexDigits(scalar.value, count: 4)
+        escaped += String(format: unicodeEscapeFormat, scalar.value)
       }
     }
     return "\"\(escaped)\""
@@ -559,27 +577,9 @@ public enum ConfigurationYAML {
   /// character of YAML that YAML does not read as a line break.
   ///
   /// - Parameter scalar: The character.
-  /// - Returns: `true` for the printable characters of the YAML 1.1 reader,
-  ///   except U+0085, U+2028, U+2029 and the byte order mark U+FEFF.
+  /// - Returns: `true` for a character of ``printableRanges``.
   private static func isPrintable(_ scalar: Unicode.Scalar) -> Bool {
-    switch scalar.value {
-    case 0x20...0x7E, 0xA0...0x2027, 0x202A...0xD7FF, 0xE000...0xFEFE, 0xFF00...0xFFFD,
-      0x10000...0x10FFFF:
-      true
-    default:
-      false
-    }
-  }
-
-  /// The upper-case hexadecimal digits of a number, with leading zeros.
-  ///
-  /// - Parameters:
-  ///   - value: The number.
-  ///   - count: The least number of digits.
-  /// - Returns: The digits.
-  private static func hexDigits(_ value: UInt32, count: Int) -> String {
-    let digits = String(value, radix: 16, uppercase: true)
-    return String(repeating: "0", count: max(0, count - digits.count)) + digits
+    printableRanges.contains { $0.contains(scalar.value) }
   }
 
   /// The indentation prefix of a level.

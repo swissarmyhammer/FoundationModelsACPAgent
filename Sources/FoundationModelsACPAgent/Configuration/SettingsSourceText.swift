@@ -175,34 +175,35 @@ struct SettingsSourceText {
   /// - Returns: The text of each place.
   func templateSites(of tree: YAMLValue) -> [TemplateSite: String] {
     var sites: [TemplateSite: String] = [:]
-    collectTemplateSites(of: tree, at: [], into: &sites)
+    Self.forEachText(of: tree) { text, site in
+      if let shown = templateText(of: text) {
+        sites[site] = shown
+      }
+    }
     return sites
   }
 
-  /// Adds each place of `value` that holds a template to `sites`.
+  /// Calls `body` with each key and each string scalar of `value`, and its
+  /// place: the one walk of ``templateSites(of:)`` and ``addsTokens(_:)``.
   ///
   /// - Parameters:
   ///   - value: A part of a tree.
   ///   - path: The path of `value` from the root.
-  ///   - sites: The places.
-  private func collectTemplateSites(
-    of value: YAMLValue, at path: [String], into sites: inout [TemplateSite: String]
+  ///   - body: Gets the text and its place.
+  private static func forEachText(
+    of value: YAMLValue, at path: [String] = [], _ body: (String, TemplateSite) -> Void
   ) {
     switch value {
     case .string(let text):
-      if let shown = templateText(of: text) {
-        sites[TemplateSite(path: path, isKey: false)] = shown
-      }
+      body(text, TemplateSite(path: path, isKey: false))
     case .array(let items):
       for (index, item) in items.enumerated() {
-        collectTemplateSites(of: item, at: path + [String(index)], into: &sites)
+        forEachText(of: item, at: path + [String(index)], body)
       }
     case .dictionary(let keys):
       for (key, child) in keys {
-        if let shown = templateText(of: key) {
-          sites[TemplateSite(path: path + [key], isKey: true)] = shown
-        }
-        collectTemplateSites(of: child, at: path + [key], into: &sites)
+        body(key, TemplateSite(path: path + [key], isKey: true))
+        forEachText(of: child, at: path + [key], body)
       }
     case .null, .int, .double, .bool:
       return
@@ -244,24 +245,11 @@ struct SettingsSourceText {
   /// - Returns: The count of each text.
   private static func tokenTexts(in value: YAMLValue) -> [String: Int] {
     var counts: [String: Int] = [:]
-    func collect(_ value: YAMLValue) {
-      switch value {
-      case .string(let text) where holdsToken(text):
+    forEachText(of: value) { text, _ in
+      if holdsToken(text) {
         counts[text, default: 0] += 1
-      case .array(let items):
-        items.forEach(collect)
-      case .dictionary(let keys):
-        for (key, child) in keys {
-          if holdsToken(key) {
-            counts[key, default: 0] += 1
-          }
-          collect(child)
-        }
-      case .null, .string, .int, .double, .bool:
-        return
       }
     }
-    collect(value)
     return counts
   }
 
