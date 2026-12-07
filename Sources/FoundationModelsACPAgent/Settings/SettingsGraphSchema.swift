@@ -321,6 +321,10 @@ struct SettingsGraphContext: GraphQLRunContext {
   /// The warnings of the call.
   let warnings = ResponseWarnings()
 
+  /// The client that makes the call, or `nil` for the agent, for example
+  /// the ``SettingsTool`` of a session.
+  let viewer: GraphQLViewer?
+
   /// The absolute path of the session folder of a call of the
   /// ``SettingsTool`` of a session, or `nil` for a call of the endpoint,
   /// which serves each session.
@@ -330,6 +334,15 @@ struct SettingsGraphContext: GraphQLRunContext {
   /// ``SettingsTool`` of a live session (D218), or `nil` for a call with no
   /// session.
   let reasoningEffort: SessionReasoningEffortAccess?
+
+  /// Refuses a change of a client with the trust `external`. Each mutation
+  /// calls this check first, before it reads its input.
+  ///
+  /// - Throws: `GraphQLToolkitError.externalClientReadOnly` for a viewer
+  ///   with the trust `external`.
+  func requireMutationAccess() throws {
+    try GraphQLViewer.requireMutationAccess(for: viewer)
+  }
 
   /// The reasoning effort access of the call.
   ///
@@ -449,13 +462,15 @@ struct SettingsGraphResolver: Sendable {
   ///     and the working directory.
   /// - Returns: The merged setting after the change, or `nil` when no layer
   ///   has the key or when the read after the change failed as a whole.
-  /// - Throws: ``SettingsGraphError/nullValue(keyPath:)`` for a `null`
-  ///   value, and what ``SettingsGraphContext/workingDirectory(given:)`` and
+  /// - Throws: `GraphQLToolkitError.externalClientReadOnly` for a viewer
+  ///   with the trust `external`, ``SettingsGraphError/nullValue(keyPath:)``
+  ///   for a `null` value, and what ``SettingsGraphContext/workingDirectory(given:)`` and
   ///   ``SettingsEngine/set(_:at:level:cwd:)`` throw. The change is then not
   ///   saved.
   func updateSetting(
     context: SettingsGraphContext, arguments: SettingsGraphUpdateArguments
   ) async throws -> SettingsGraphSetting? {
+    try context.requireMutationAccess()
     let input = arguments.input
     guard let value = input.value, value != .null else {
       throw SettingsGraphError.nullValue(keyPath: input.keyPath.joined(separator: "."))
@@ -480,12 +495,15 @@ struct SettingsGraphResolver: Sendable {
   ///     working directory.
   /// - Returns: The merged setting after the change, or `nil` when no layer
   ///   has the key or when the read after the change failed as a whole.
-  /// - Throws: What ``SettingsGraphContext/workingDirectory(given:)`` and
+  /// - Throws: `GraphQLToolkitError.externalClientReadOnly` for a viewer
+  ///   with the trust `external`, and what
+  ///   ``SettingsGraphContext/workingDirectory(given:)`` and
   ///   ``SettingsEngine/clear(at:level:cwd:)`` throw. The change is then not
   ///   saved.
   func clearSetting(
     context: SettingsGraphContext, arguments: SettingsGraphClearArguments
   ) async throws -> SettingsGraphSetting? {
+    try context.requireMutationAccess()
     let input = arguments.input
     let cwd = try context.workingDirectory(given: input.cwd)
     try await engine.clear(at: input.keyPath, level: input.level, cwd: cwd)
@@ -582,7 +600,9 @@ struct SettingsGraphResolver: Sendable {
   ///   - arguments: The input object: the new level.
   /// - Returns: The level of the session and the levels of its model after
   ///   the change.
-  /// - Throws: ``SettingsGraphError/noSessionReasoningEffort`` for a call
+  /// - Throws: `GraphQLToolkitError.externalClientReadOnly` for a viewer
+  ///   with the trust `external`,
+  ///   ``SettingsGraphError/noSessionReasoningEffort`` for a call
   ///   that is not a call of the tool of a live session,
   ///   ``SettingsGraphError/unknownReasoningEffort(level:levels:)`` for a
   ///   level that is not a level of the model, and the error of Router when
@@ -590,6 +610,7 @@ struct SettingsGraphResolver: Sendable {
   func setReasoningEffort(
     context: SettingsGraphContext, arguments: SettingsGraphSetReasoningEffortArguments
   ) async throws -> SettingsGraphReasoningEffort {
+    try context.requireMutationAccess()
     let access = try context.requiredReasoningEffort()
     return try await access.control.setReasoningEffort(arguments.input.level, of: access.session)
   }

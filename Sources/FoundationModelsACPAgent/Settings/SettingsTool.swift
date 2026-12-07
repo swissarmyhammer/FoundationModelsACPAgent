@@ -141,7 +141,7 @@ public struct SettingsTool: GraphQLEndpointTool, OperationDescribing {
       query, variables, operationName in
       try await endpoint.execute(
         query: query, variables: variables, operationName: operationName,
-        sessionDirectory: sessionDirectory)
+        sessionDirectory: sessionDirectory, viewer: nil)
     }
   }
 

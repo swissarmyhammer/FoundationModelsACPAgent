@@ -51,6 +51,12 @@ import GraphQL
 /// schema of its own. The endpoint is a class, so that this one instance has
 /// an identity.
 ///
+/// Each mutation refuses a client with the trust `external` with
+/// `EXTERNAL_CLIENT_READ_ONLY` (``SettingsGraphContext/requireMutationAccess()``),
+/// the same as the `models` endpoint: such a client can read the settings,
+/// but it cannot change them. A device of the user and a call with no viewer
+/// (the agent, and the ``SettingsTool`` of a session) can change them.
+///
 /// A secret key holds only a `keychain:<name>` reference, and no secret value
 /// goes through the endpoint (``SettingsSecretKeys``). ``SettingsTool`` runs
 /// each call of the model on this same endpoint.
@@ -125,14 +131,16 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
   ///   - variables: The values of the variables of the document.
   ///   - operationName: The operation of the document to run, or `nil`.
   ///   - viewer: The client that makes the call, or `nil` for the agent.
-  ///     Each client sees the same settings.
+  ///     Each client sees the same settings. Each mutation refuses a client
+  ///     with the trust `external` (``SettingsGraphContext/requireMutationAccess()``).
   /// - Returns: The GraphQL response as JSON text.
   /// - Throws: A fault that is not a GraphQL error.
   public func execute(
-    query: String, variables: [String: Map], operationName: String?, viewer _: GraphQLViewer?
+    query: String, variables: [String: Map], operationName: String?, viewer: GraphQLViewer?
   ) async throws -> String {
     try await execute(
-      query: query, variables: variables, operationName: operationName, sessionDirectory: nil)
+      query: query, variables: variables, operationName: operationName, sessionDirectory: nil,
+      viewer: viewer)
   }
 
   /// Runs one GraphQL document for the folder of one session, or for no
@@ -150,16 +158,19 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
   ///   - sessionDirectory: The absolute path of the session folder, or
   ///     `nil` for a call of the endpoint, where a field with no `cwd`
   ///     works on the user level only.
+  ///   - viewer: The client that makes the call, or `nil` for the agent,
+  ///     for example the ``SettingsTool`` of a session.
   /// - Returns: The GraphQL response as JSON text.
   /// - Throws: A fault that is not a GraphQL error.
   func execute(
-    query: String, variables: [String: Map], operationName: String?, sessionDirectory: String?
+    query: String, variables: [String: Map], operationName: String?, sessionDirectory: String?,
+    viewer: GraphQLViewer?
   ) async throws -> String {
     try await api.respond(
       to: query, variables: variables, operationName: operationName, rules: Self.rules,
       formattedWith: .sortedKeys,
       context: SettingsGraphContext(
-        sessionDirectory: sessionDirectory,
+        viewer: viewer, sessionDirectory: sessionDirectory,
         reasoningEffort: reasoningEffort.access(sessionDirectory: sessionDirectory)))
   }
 
@@ -173,11 +184,11 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
   /// - Returns: The GraphQL response of each event as JSON text.
   /// - Throws: A fault that is not a GraphQL error.
   public func subscribe(
-    query: String, variables: [String: Map], operationName: String?, viewer _: GraphQLViewer?
+    query: String, variables: [String: Map], operationName: String?, viewer: GraphQLViewer?
   ) async throws -> AsyncThrowingStream<String, Error> {
     try await api.subscribe(
       to: query, variables: variables, operationName: operationName, rules: Self.rules,
       formattedWith: .sortedKeys,
-      context: SettingsGraphContext(sessionDirectory: nil, reasoningEffort: nil))
+      context: SettingsGraphContext(viewer: viewer, sessionDirectory: nil, reasoningEffort: nil))
   }
 }
