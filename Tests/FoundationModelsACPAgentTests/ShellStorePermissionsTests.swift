@@ -115,15 +115,19 @@ import Testing
   // MARK: - The folder of the agent
 
   /// The default store of a session, after a command: only the user can open the folder and the
-  /// output folder, and read each output file.
+  /// output folder, and read each output file. The process record of a running command (in
+  /// `processes/`, with the default modes, removed when the command ends) is not output, and the
+  /// mode of the folder keeps other users out of it.
   @Test func theDefaultStoreIsForTheUserOnly() async throws {
     let folder = try await Self.runCommand(storeDirectory: nil)
+    let output = folder.appendingPathComponent(ShellStorePermissions.outputName)
 
     #expect(try Self.mode(of: folder) == 0o700)
-    #expect(try Self.mode(of: folder.appendingPathComponent(ShellStorePermissions.outputName)) == 0o700)
+    #expect(try Self.mode(of: output) == 0o700)
     #expect(try Self.mode(of: folder.appendingPathComponent(".gitignore")) == 0o600)
-    #expect(try Self.modes(in: folder).allSatisfy { $0.value == 0o700 || $0.value == 0o600 })
-    #expect(try !ShellOutputFiles.files(in: folder).isEmpty)
+    let files = try ShellOutputFiles.files(in: folder)
+    #expect(!files.isEmpty)
+    #expect(try files.allSatisfy { try Self.mode(of: $0) == 0o600 })
   }
 
   /// The folder has its mode before the store opens, and an output folder that is there gets its
