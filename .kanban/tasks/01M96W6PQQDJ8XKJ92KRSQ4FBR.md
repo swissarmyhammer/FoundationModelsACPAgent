@@ -44,6 +44,13 @@ comments:
     - Open in Multitool: with a real tokenizer, a long snippet string that also prints to the console often comes as cut JSON, and some answers are 1 token too large. No text is lost. A correction is in work; ask for its commit before the pin move.
     - Do not write against `SessionAccessSource` and `accessSource:`; they are not final.
   timestamp: 2026-12-07T01:33:56.624114+00:00
+- actor: claude-code
+  id: 01m98ayd691ccgzam1gq1r9r02
+  text: |-
+    Decision of the coordinator (2026-12-07): a search hit with no entry id gives `null`. The text still matches, and a client can show the session. An empty text would be a second meaning in one field, and a client could send it back as an id. `SessionSearchHit.entryID` becomes `String?` in Multitool and nullable in the endpoint. Step 2 keeps `""` with no change; the change comes with the Multitool move that has `String?`.
+    - [ ] Our session hits for "no entry" give `null` too. Which entries can give such a hit in FoundationModelsACP cfd3791: a plan with no `planId` (`.unidentified`), and the others that step 2 lists on ^576ppjf.
+    - [ ] A test: a plan with no id matches a search, and its hit has `entryID == nil`.
+  timestamp: 2026-12-07T13:26:29.321686+00:00
 position_column: todo
 position_ordinal: '9880'
 title: The sessions tool reads the messages of a transcript (read session)

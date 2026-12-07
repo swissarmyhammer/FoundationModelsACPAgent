@@ -62,6 +62,23 @@ comments:
     - [ ] The new case needs each `switch` with no `default`: `Sources/acp-agent/AgentComposition.swift:375`, and TestudoApp. With a nil `keptVersion`, the CLI tells the person why no model is there, and how to turn the update on.
     - [ ] An error of `prepareSnapshots()` or of `load()` at launch does not stop the host: log it, and read the profiles that the disk has.
   timestamp: 2026-12-07T01:41:17.484821+00:00
+- actor: claude-code
+  id: 01m977h7yphmx2fvf991q8ptfa
+  text: |-
+    A fact from ^jwb3qxw (2026-12-06, by reading): the FIRST start of a marketplace store in a folder waits for its first pass, and Marketplaces has no time limit for `remoteHead`. So a remote that hangs holds the first session start of that folder. This is not new.
+    - [ ] With this card, a session start waits only for `prepareSnapshots()` (no network). `start()` and the automatic pass run in a task. Gate test: a remote that hangs does not hold the first `session/new` of a folder, and not the shutdown.
+  timestamp: 2026-12-07T03:07:37.814961+00:00
+- actor: claude-code
+  id: 01m988rrw98z5t2y2h7z43gyts
+  text: |-
+    Do this with the card (coordinator, 2026-12-07): `MarketplacePolicy` already has `init(…, environment: [String: String] = ProcessInfo.processInfo.environment)` as its last parameter. Today we use `MarketplacePolicy()` at `ProfileMarketplaces.swift:131-133`, so the policy reads the process environment, and `layers(...)` and the store read `settingsFolders.environment`.
+    - [ ] Use `MarketplacePolicy(environment: settingsFolders.environment)`. The policy can then not be a static value.
+    - [ ] Test: a temporary environment with `SKILLS_MARKETPLACE_AUTOUPDATE=0` turns the automatic update off, and the real process environment has no effect.
+  timestamp: 2026-12-07T12:48:27.529317+00:00
+- actor: claude-code
+  id: 01m98dwg7w0xh82x7py8z09s63
+  text: 'Marketplaces (coordinator, 2026-12-07): a `cloning` step always gets its end now. If the list removes the marketplace before its first install ends, the end is `finished(.failed(id, error: "cancelled", keptVersion: nil))`. This form is good for us: the app shows it as a failed install. The reset removal of the same push breaks `MarketplaceRegistryMountTests.swift:96` (card "No reset marketplaces").'
+  timestamp: 2026-12-07T14:17:52.636397+00:00
 depends_on:
 - 01M95X14E4E4C7N11DQD7TY0P4
 position_column: todo

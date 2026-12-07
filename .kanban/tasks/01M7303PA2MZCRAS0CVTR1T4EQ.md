@@ -83,6 +83,10 @@ comments:
     ### finish iteration 3 — no-change (closed)
     Decision of testudoapp-75 (2026-11-10): close as no change. Evidence: FoundationModelsACPAgent d8fa169 (hot resume of a live root and its nested tree) and the tests in Tests/FoundationModelsACPAgentTests/HotResumeTests.swift: `aHotResumeDoesNotCancelTheOpenPrompt`, `theReplayHoldsTheHistoryOfTheChildBeforeTheResponse`, `theNewConnectionOwnsTheRootAfterAHotResume`. A nested session opens only through its root (`SessionCapabilityTests.resumeOnAChildIsRefused`). The `sessions start` root case moves to ACPA-9 (Step 6). No code changed, so there is no diff to review.
   timestamp: 2026-11-10T16:39:19.140804+00:00
+- actor: claude-code
+  id: 01m988qvqxdjcf4w1b9z4p0frq
+  text: 'Decision of the user (2026-12-07, through the coordinator, with three choices: an external connection only its own; only the owner for all; keep it as today): "Keep it as today". Each connection that knows a session id can call each ACP method on it. No owner check on an inbound request. An external take of a nested session follows the same decision for now: no new check. This card stays open with this note. The decision is about who can CALL. It does not change who gets the traffic (see the card "After a take, the old owner gets no question and no held update of the session", and the access source 01M975DGY1TPG5RXXQ7HAY96A5).'
+  timestamp: 2026-12-07T12:47:57.693502+00:00
 position_column: done
 position_ordinal: ffffc780
 title: 'ACPA-11: Attach a live nested session on session/resume with no teardown'

@@ -46,8 +46,25 @@ comments:
     - tests: `EntryUpdatesTests` passed in the full test. Full `swift test --skip-build` at 0ef26591: 3341 tests, 3 failures, all in `AgentTranscriptSearcherTests.swift:165` (a poll with a time limit, load 68 to 86). The test was not repeated, and the cause is not proved.
     - next: review.
   timestamp: 2026-12-07T02:13:38.759156+00:00
-position_column: doing
-position_ordinal: 8f80
+- actor: claude-code
+  id: 01m98brat48yqga3y9an8a7h7n
+  text: |-
+    ### review — clean
+    - evidence: `review sha 3c66ba76~1..3c66ba76`: attempted 7, failed 0, skipped 0, refuted 1, confirmed 0. 1 file reviewed, 0 not reviewed.
+    - the earlier finding (RecordedHistoryMerge.swift:192) is checked, and 3c66ba76 corrects it with the helper `isUserMessage(_:in:)`. Each item of the work is checked.
+    - next: none. The card goes to `done`.
+  timestamp: 2026-12-07T13:40:38.852766+00:00
+- actor: claude-code
+  id: 01m98brcnbgengn4cfw8xd6gcv
+  text: |-
+    ### finish iteration 2 — clean
+    - implement: changed — one helper for the two tests of a user message id.
+    - test: green — full `swift test` at 3d4a4b8e: 3363 tests in 361 suites, 0 failures, 2 known issues on purpose.
+    - commit: changed — 3c66ba76 on origin/main.
+    - review: clean — 0 findings.
+  timestamp: 2026-12-07T13:40:40.747981+00:00
+position_column: done
+position_ordinal: fffffffb80
 title: One recorded entry can give more than one transcript update
 ---
 ## Why

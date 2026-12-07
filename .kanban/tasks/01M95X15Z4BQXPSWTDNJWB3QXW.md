@@ -94,6 +94,51 @@ comments:
     - The automatic pass at each session start blocks the push. The stores are shared now, and a second `start()` does no new pass. Thus a long-running host gets a new commit only after a restart, a change of the list or a sync by hand. Marketplaces accepted `public func updateAutomatically() async throws` on `LiveMarketplaceStore` and `FolderMarketplaceStore`. It is not on `main` yet. Rules: call it at each session start in a task that the table of the stores owns; a session start does not wait for the network; the end of one session does not cancel the pass of a different one; log an error of `load()`. The call and its test are in the `wip:` commit.
     - Last step: one common move of the pins (Marketplaces, Extras, Router, Multitool). The coordinator gives the ids.
   timestamp: 2026-12-07T01:09:40.244233+00:00
+- actor: claude-code
+  id: 01m977htw2z3ycrt03s9mrz1n6
+  text: |-
+    ### implement — the hang of one test run (cause not proven)
+
+    One run of the filtered tests (703 tests, build on 7f5304ac with the pins of the common move) stopped with 0 % CPU for more than 4 minutes. I ended it. The next run of the same filter passed. This does not prove that the fault is gone.
+
+    **Evidence**
+    - Old log: `/private/tmp/claude-501/s/005059072056/scratchpad/fld-t1-hang.log`. It has exactly 35 blocks of 4096 bytes. 33 tests and 11 suites have no end line. These lines need only 3930 bytes, so the output buffer can hide almost all of them. Possibly only one test was stuck.
+    - The sample of the process had no thread in our code, in libgit2 or in a file lock. I kept only its filtered lines. So the cause was a suspended task, and not a blocking call.
+    - The 33 tests are in these suites: TranscriptSearchHostReadTests, ExternalContentCatalogTests, AgentTranscriptSearcherTests, TranscriptSearchUpdatesTests, AgentsToolTests, AgentSessionImporterTests, SessionImportTests, TranscriptSearchExternalTests, BoardContentCatalogTests, TranscriptSearchAgentUpdatesTests, SessionImportWiringTests.
+
+    **The best candidate, found by reading only:** `BoardContentCatalogTests.theAdapterGivesTheTaskOfAWriteAndTheIdOfADelete` (a40fd85b, not in this work). The catch-up of `BoardContentCatalog.follow` can give a new task before the Kanban feed reads it. When the test then deletes the task, the feed compares "no task" with "deleted task" and gives no removal. The test waits for the removal with no limit. The coordinator made a card for it.
+
+    **The waits of this work**
+    - `MarketplaceStoreTable.stop()`: a FAULT, corrected. It waited for each automatic pass, and a pass in `git_remote_connect` does not see a cancel. Now it cancels the passes, then stops the stores, and does not wait for a pass. Gate test: `aRemoteThatHangsDoesNotHoldASessionOrTheStop`. It was not the cause of the hang, because no thread was in libgit2.
+    - `updateAutomatically()` in the task of the table: nobody waits for it. It starts no new pass after a cancel.
+    - The first start of a store waits for the first fetch, as before. A remote that hangs holds the first session start (comment on ^zq7zaf4).
+    - The follow of the settings: the stream is open before its task starts. The end is the cancel in `release` or `stop`.
+    - `load()` of Marketplaces dbc5330: each read waits for the read before it, and ends with its storage. I found no cycle.
+    - `WriteQueue` of Marketplaces: `end()` is in a `defer`.
+    - The profile catalog with `layers(...)`: no asynchronous wait, and at most one more read.
+    - `waitUntilApplied()` of 3d4a4b8e: the new stream is open before the old stream ends. I found no lost wake-up. It was not in the build that stopped.
+
+    `/private/tmp/claude-501/s/005059072056/scratchpad/hang-watch.sh` runs a test, and saves the sample and the open tests when it stops.
+  timestamp: 2026-12-07T03:07:57.186122+00:00
+- actor: claude-code
+  id: 01m988b3csxvdvbbjfecfzc70k
+  text: |-
+    ### implement — changed
+    - evidence: commit 1310adb9 on the branch jwb3qxw-marketplaces-tool, on c8ec3a05 after 2f44b617. Not pushed. Items 1 to 5 are complete, and no part is `wip:`. Pins: Marketplaces dbc5330, Extras 39db949, Router e82be3df, Multitool 73c22ce3.
+    - tests: the filter of the related suites passed one time with 796 tests in 81 suites. The full `swift test` passed with 3375 tests in 363 suites, 0 failures and 2 planned known issues. The build gives 0 warnings. Log: /private/tmp/claude-501/s/005059072056/scratchpad/fld-full.log.
+    - red proof: with the old wait for the passes in `MarketplaceStoreTable.stop()`, the gate test `aRemoteThatHangsDoesNotHoldASessionOrTheStop` hangs.
+    - changes that a user sees: the `marketplaces` tool and endpoint work on the list in force of the folder of the session. The agent has no `marketplaces` endpoint with the server scope, so a call needs a session. Each later session start reads the remote heads again, and the session does not wait for this. `acp-agent doctor` shows a damaged `state.json`.
+    - not proven: the hang of one earlier run (see the comment before this one). The first session start still waits for the first fetch, so a remote that hangs holds it (^zq7zaf4). `IntegrationTests/` was not built.
+    - next: review.
+  timestamp: 2026-12-07T12:40:59.545753+00:00
+- actor: claude-code
+  id: 01m988bwz32v8q44z2bgzq8rm9
+  text: |-
+    ### test — green
+    - evidence: one full `swift test` of 1310adb9 with the watcher: 3375 tests in 363 suites, 0 failures, 0 stops, 2 planned known issues (`withKnownIssue` in ClosesHarnessesTraitTests and HarnessSmokeTests). The build of Sources and Tests gives 0 warnings. Log: /private/tmp/claude-501/s/005059072056/scratchpad/fld-full.log.
+    - commit: 1310adb9 is on main (the coordinator pushed it).
+    - next: review.
+  timestamp: 2026-12-07T12:41:25.731446+00:00
 depends_on:
 - 01M95X1572FNVVGV350CMWZ24J
 position_column: todo

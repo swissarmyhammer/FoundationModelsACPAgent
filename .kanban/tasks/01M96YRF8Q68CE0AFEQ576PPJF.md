@@ -41,6 +41,30 @@ comments:
   id: 01m9730ew20c91pcqn6ry5fjba
   text: Take exactly cfd3791, NOT the head (coordinator, 2026-12-06). FoundationModelsACP `main` f7fc2aa has the search branch (one item for each message). It is a source break and belongs to step 3 with the registry (^zjbkcwk). With our old registry, an uncut long entry would lose its end in the embedding. So a `swift package update` is wrong for this step.
   timestamp: 2026-12-07T01:48:33.538143+00:00
+- actor: claude-code
+  id: 01m98c5dws6k2pmnh7scnzvrhy
+  text: |-
+    Facts of the move to cfd3791 (step 2):
+    - Entries with no wire id (`.unidentified`): an unknown session update, and a plan update with no `planId`. In cfd3791 this is true also for a plan WITH items: `SessionMergeEngine` gives `.unidentified` to each plan with no `planId`, and `SessionSearchChunker` makes a chunk of kind `plan` for a plan with items. An unknown update gives no chunk.
+    - So a search hit can come from a plan with no `planId`. Its hit has `entryID == ""`, the same as a session hit (decision of the coordinator for this step: keep `""`; the change to `nil` comes with ^rsq4fbr when `SessionSearchHit.entryID` is `String?`).
+    - No interpolation, `String(describing:)` or log of a `SessionEntry.ID` is in Sources (search of the `\(…)` forms with entry ids). Nothing to change.
+    - The Markdown export and the search text are made by FoundationModelsACP (`SessionMarkdown.render`, `SessionSearchChunker`) from our retained history. The line of a failed output write comes from `AccumulatedTerminal.outputText`; our tests check it through our path.
+    - Not done in this step: the measure of the index size without `maximumToolTextLength` (one real session copy in a temporary home). The terminal output in files is opt-in and its own later step, as the card says.
+  timestamp: 2026-12-07T13:47:47.993558+00:00
+- actor: claude-code
+  id: 01m98dba86avw88xskb1ksdv58
+  text: |-
+    ### implement — changed
+    - evidence: commit 492ef271 on the branch 576ppjf-acp-pin (from 1310adb9). Not pushed. Files: Agent/EntryDateRecord.swift, Agent/SessionHistory.swift, Search/TranscriptSearchItem.swift, and the tests (SessionHistoryTests, EntryDateRecordTests, TranscriptSearchItemTests, TranscriptSearchTests, TranscriptSearchReadableSnippetTests, SessionTranscriptExportTests, Support/FailedTerminalOutput.swift).
+    - pins: FoundationModelsACP cfd3791, FoundationModelsACPClient 35b2dd0, swift-sdk 0286fc2. No other pin moved.
+    - `SessionHistoryFile.write` uses `storableTranscriptUpdates()`. It is the only place that writes a history; fork, import and the end of a prompt go through it. RED: without the change, the write of a history whose output file is missing did not throw and replaced the file.
+    - An entry with no wire id gets no date record and a fault in the log (kind and position, no content). Search items: no range for such an entry, and an old `position:<n>` id reads with no range.
+    - open: the measurement of the index size without `maximumToolTextLength`; the opt-in terminal output files (their own later step).
+
+    ### test — green
+    - evidence: one full `swift test` of 68582cb2 with the watcher: 3383 tests in 364 suites, 0 failures, 0 stops, 0 warnings, 2 planned known issues. Log: /private/tmp/claude-501/s/005059072056/scratchpad/s2-full.log.
+    - next: review.
+  timestamp: 2026-12-07T14:08:29.446410+00:00
 position_column: todo
 position_ordinal: 9b80
 title: Move the FoundationModelsACP pin to 1a0aa1c or later

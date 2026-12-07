@@ -34,6 +34,18 @@ comments:
     - [ ] Test this rule with a server that never answers, through stdio and through HTTP. Check the final status of the tool call on the client side, and that the next prompt of the session works. This test is not proven yet; if it fails, correct it on this card.
     - [ ] Say in the README what the user does: cancel the prompt, and then turn the server off in the settings if it happens again.
   timestamp: 2026-12-07T02:08:37.792693+00:00
+- actor: claude-code
+  id: 01m98c5gkg19tsefzyf9276p7y
+  text: |-
+    State after step 2 (pin `swift-sdk` 0286fc2 with FoundationModelsACP cfd3791):
+    - The pin moved, and no other pin moved for it. The correction is on the server side, so our client code does not change. The full test of step 2 runs with this pin.
+    - The gated HTTP test (a question before the GET event stream is open) is NOT done in step 2. It needs `LoopbackHTTPServer(beforeEventStream:wrapServerTransport:)` and `ScriptedServer.addTwiceElicitingTool` of MCPTestServer. They are not in Multitool 73c22ce3; they are in Multitool ffedd331. The test comes with the Multitool move of step 3 (decision of the coordinator).
+    - The test "a cancel of the prompt ends a call to an MCP server that never answers, and the session works after it" is NOT done. With Multitool 73c22ce3, `mcp-test-server` has no mode with a tool that never answers (`longRunning` ends after its progress steps), and no test fixture of ours runs a prompt that calls an MCP tool and then cancels. It stays open on this card.
+  timestamp: 2026-12-07T13:47:50.768851+00:00
+- actor: claude-code
+  id: 01m98f68d64vsy1w067nphre3b
+  text: 'Step 3 (Multitool a95e3a06) keeps `swift-sdk` 0286fc26 (decision of the coordinator, 2026-12-07). Multitool has not tested a8a0126: its code expects `internalError` after `disconnect()`, but a8a0126 throws `connectionClosed` there. So the test "a cancel of the prompt ends a call to an MCP server that never answers" stays open until the later move with a8a0126 (a8a0126 makes a cancel end `Server.sendAndAwait`). The gated HTTP test is part of step 3: a95e3a06 has `LoopbackHTTPServer(beforeEventStream:)` and `ScriptedServer.addTwiceElicitingTool`.'
+  timestamp: 2026-12-07T14:40:40.870732+00:00
 position_column: todo
 position_ordinal: 9f80
 title: An elicitation in the first call to an HTTP MCP server does not hang

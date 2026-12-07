@@ -108,6 +108,29 @@ comments:
     - `@x` reads only the references of the item itself.
     - [ ] A rule for our lists: a list `filter` is a test and uses `SearchQuery.matches`. With an embedder, `search` ranks each embedded item and excludes nothing, so a filter through `search` is wrong. Check each list of ours.
   timestamp: 2026-12-07T02:37:00.309652+00:00
+- actor: claude-code
+  id: 01m98a5rkbwf6rhqg7navc8pks
+  text: |-
+    The registry commit is now de0f02a or later (coordinator, 2026-12-07; still format 3). One more id comes before step 3; use that one or later.
+    - A flat query type: a `switch` over `SearchQuery.Expression` does not compile. Read with `terms`, `termsBelowNot`, `replacingTerms(with:)` and `conjuncts`.
+    - The trigram rule S, the order key, `filter:` as a test on `search`, `SearchQuery.unknownKeys(in:parents:)`, the parent metadata.
+    - A cursor that holds the ids already given, so it stays stable when the catalog changes. The card "a wrong cursor of a transcript search gives INVALID_CURSOR" uses `SearchCursor(text) == nil`.
+    - Comes next: `canSeeTarget:` for the visibility of a reference target; the group of a parent by its own id (a session item and its messages give one group); `snippet: .sentence`.
+  timestamp: 2026-12-07T13:13:01.803616+00:00
+- actor: claude-code
+  id: 01m98b16zc5xk066tgxr7k7dfn
+  text: |-
+    The registry commit for step 3 is ad82d0a or later (coordinator, 2026-12-07; format 3; 421 unit and 8 integration tests). No more registry id is planned before step 3.
+    - `canSeeTarget:` (`TargetVisibility = @Sendable (MetadataReference) -> Bool`, default nil) on `search`, `searchGroups`, `matches` and `unknownKeys(in:parents:)`. A reference to a target that the caller cannot see is removed before any test.
+    - `SearchHit.metadata` has the hidden references removed; `SearchHit.item` keeps each reference. So show references ONLY from `metadata`.
+    - [ ] Our searcher gives the closure from the access of the client: the same rule as the access source (owned, and started-by). Test: a hit never shows a reference to a session that the client cannot see.
+    - Groups: a session item and its messages that match give one group, with the reference of the messages as `parent`.
+    - `snippet: .sentence` or `.characters(n)`.
+  timestamp: 2026-12-07T13:28:01.260752+00:00
+- actor: claude-code
+  id: 01m98dwebv25xg4mqfxwk0zq40
+  text: 'Step 3 facts (coordinator, 2026-12-07): Multitool `main` 5a8dc086 or later has the registry move (registry ad82d0a), the second search port and `entryID: String?`. The step list is on the Multitool card 01M96MB2X8XRYCFGSF83SZPSZN (A1 to A6, B1 to B3); read it first. The rule gate comes from Rules as `RuleGate` (one for each session, given to the Router hook, Multitool and the tunnel). The user decided that a change of a rule itself gets no judge.'
+  timestamp: 2026-12-07T14:17:50.715494+00:00
 position_column: todo
 position_ordinal: 8d80
 title: Transcript search uses the one search of the registry

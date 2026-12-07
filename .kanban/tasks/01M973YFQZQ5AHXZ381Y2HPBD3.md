@@ -13,8 +13,25 @@ comments:
 
     Full `swift test --skip-build` of 204d3b04: 3355 tests in 361 suites passed, 2 known issues of the harness, zero warnings in the build.
   timestamp: 2026-12-07T02:36:55.786866+00:00
-position_column: doing
-position_ordinal: '9080'
+- actor: claude-code
+  id: 01m98bcmwkpcpkt399n060q4ms
+  text: |-
+    ### review — clean
+    - evidence: `review sha 204d3b04~1..204d3b04`: attempted 7, failed 0, skipped 0, refuted 0, confirmed 0. 2 files reviewed, 0 not reviewed.
+    - the card has no earlier findings, and each item of the work is checked.
+    - next: none. The card goes to `done`.
+  timestamp: 2026-12-07T13:34:15.955106+00:00
+- actor: claude-code
+  id: 01m98bcrfb0vrpgpenfzf35e6r
+  text: |-
+    ### finish iteration 1 — clean
+    - implement: changed — the paging of the external sessions takes `limit: Int?`, and `nil` gives each session after the cursor.
+    - test: green — full `swift test` at 3d4a4b8e: 3363 tests in 361 suites, 0 failures, 2 known issues on purpose.
+    - commit: changed — 204d3b04 on origin/main.
+    - review: clean — 0 findings.
+  timestamp: 2026-12-07T13:34:19.627998+00:00
+position_column: done
+position_ordinal: fffffff980
 title: The paging of the external sessions takes no limit as "each session"
 ---
 ## Why

@@ -59,8 +59,43 @@ comments:
     - not proved: the doctor gives no line for the old key when the load fails and the file has the two keys. The load error comes first.
     - next: review.
   timestamp: 2026-12-07T02:13:33.150113+00:00
-position_column: doing
-position_ordinal: 8d80
+- actor: claude-code
+  id: 01m977wsyycrnzsn9jkg902am8
+  text: |-
+    ### review — findings
+    - evidence: `review sha d27a2f64~1..d27a2f64`: attempted 21, failed 0, skipped 0, refuted 0, confirmed 1. 19 files reviewed, 2 not reviewed (ARCHITECTURE.md and README.md, no validator). The check by hand gave 1 more finding. 2 open findings — SettingsMCPServerStorage.swift:66 and SettingsStore.swift:678.
+    - check by hand, open path: a template condition in a write of `tools` adds a list that applies only at a later load (SettingsStore.swift:678). The load side is proven with `acp-agent config show` in a temporary home. The write side comes from reading the code.
+    - check by hand, closed paths: a `null` for `tools` would replace the lower level, but the endpoint refuses it with `NULL_VALUE`. The new key, the old key, a clear, the parents `tools` and `tools.skills`, and the SESSION level of a different folder are refused. A child run cannot change `profile`, and the models endpoint refuses a save and a remove of a profile.
+    - the 3 findings of the first review are corrected in d27a2f64: no default for `keepsMarketplaces`, and the check compares the list of each key.
+    - next: correct the two findings. Write the test of the template condition first.
+  timestamp: 2026-12-07T03:13:56.702583+00:00
+- actor: claude-code
+  id: 01m9789e3dfs6738pe815gq450
+  text: |-
+    ### finish iteration 2 — findings
+    - implement: changed — the store compares the stored list of each key, in the source text and in the rendered tree, and the doctor gives a warning for the old key.
+    - test: green — full `swift test` at 3d4a4b8e: 3363 tests in 361 suites, 0 failures, 2 known issues on purpose (the result is from the coordinator).
+    - commit: changed — d27a2f64 on origin/main.
+    - review: findings — 2 open findings, SettingsMCPServerStorage.swift:66 and SettingsStore.swift:678 (security).
+  timestamp: 2026-12-07T03:20:50.541469+00:00
+- actor: claude-code
+  id: 01m98f22pzgjcx79b1q2ggmn0m
+  text: |-
+    ### implement — paused (user order: no work 09:00 to 10:00)
+    - where: worktree wt-childrun, branch `child-run-templates`, rebased on origin/main 68582cb2, pins of main-68582cb2 copied and resolved. No commit yet. The full diff is also in scratchpad/fix5-paused.patch. No build or test of mine runs.
+    - RED proven, before the correction:
+      - `ChildRunMarketplaceTests.aChildRunCannotAddAListThatALaterLoadApplies`: a child run calls `updateSetting` of `tools` at the USER level, with a key that holds `{% if dotfolder_name %}` and a list. The store accepts it, and a load of the full stack gives the list of the child (`https://example.com/child.git`) in place of the list of the defaults layer.
+      - `ConfigurationYAMLKeyTests`: 111 issues. A key with a colon, a line break, `#`, a quote, a leading special character, an empty key or a control character does not parse back to the same key.
+      - `ChildRunTemplateSettingTests`: 134 issues. A child run can write template syntax in a key, in a value, in a key path, at the user and the session level, and can remove or replace a template of the user.
+    - the correction (written, not built yet):
+      - commit 1: `ConfigurationYAML` writes a key with no quotes only when it is a simple word, else double-quoted. Each scalar escapes on the Unicode scalars, also U+0085, U+2028, U+2029, U+FEFF and the control characters.
+      - commit 2: the rule for a child run (`SettingsStore.change`, parameter renamed `keepsMarketplaces` to `byChildRun`): each place of the tree that holds a template stays with the same text, and the template tags of the whole file text stay the same (new `TemplateSyntax`, a scan as the Stencil lexer does, on the Unicode scalars). Refusal `CHILD_RUN` with a text that names template syntax (`SettingsGraphError.childRunTemplate`). A part with no template stays writable.
+      - Why both checks: a check of the tree only lets a child run move an expression of the user to an other key and read its rendered value (a secret). A check of the text only does not see a move either. The text check also finds a tag in a comment (the write drops comments) and a tag with no end, which a later `}}` can end.
+    - other writers, by reading: profile writes refuse a child run (`ModelsEngine.refuseChildRun`); the `marketplaces` tool and the MCP storage refuse a child run or have no child-run tool. FINDING (not the same small cause, not corrected): the `agents` and `rules` tools have no child-run check, thus a child run can write AGENT.md files (their body is a template) and rule files at the user layer.
+    - next after resume: GREEN build and the related suites, the three commits (key quoting, rule, the `writeServers` helper of SettingsMCPServerStorage), then one full test of the head.
+  timestamp: 2026-12-07T14:38:23.967927+00:00
+position_column: review
+position_ordinal: '8180'
 title: A child run cannot change the marketplace list through the `settings` tool
 ---
 ## What
@@ -90,3 +125,17 @@ Do this after ^cmwz24j, because that card adds the new key path `tools.marketpla
 > The item below is from the check by hand that the coordinator asked for. It comes from reading the code. No test shows it yet.
 
 - [x] `Sources/FoundationModelsACPAgent/Configuration/SettingsStore.swift:675` (check by hand of the refusal) — A child run can store a marketplace list at the old key when the level has the new key. The check compares `MarketplacesSettingKey.list(in:)` before and after the change. This function gives only the list that applies now, and the new key wins over the old key. Thus a child run can set `tools.skills` to `{marketplaces: [...]}`, or set `tools` with the same list at `marketplaces` and a different list at `skills.marketplaces`, and the store writes the file. The list does not apply at that time, and a load gives the `replacedKey` warning. When a person then removes `tools.marketplaces` from the file by hand, the list of the child run applies. A set or a clear of the list through the store removes the old key, so that path is safe. Compare also the value at `MarketplacesSettingKey.oldKeyPath` before and after the change, and refuse a change that adds or changes it. Add a test: a user file with the new key, and a child run that writes `tools.skills` and `tools` with a list at the old key.
+
+## Review Findings (2026-12-06 21:01)
+
+> Scope: `review sha d27a2f64~1..d27a2f64` — reviewed the diffs only — lines this change added or modified. 19 file(s) reviewed, 2 not reviewed.
+
+> 2 file(s) not reviewed — no validator matched:
+> - `ARCHITECTURE.md` — no validator matches this file
+> - `README.md` — no validator matches this file
+
+- [ ] `Sources/FoundationModelsACPAgent/Settings/SettingsMCPServerStorage.swift:66` `duplication/duplication` — The same `store.set` call for the `tools.mcp` key at the user level, with `keepsMarketplaces: false`, is written twice in `saveServers`. The two copies differ only by the array passed in (`servers` versus `moved`). Both copies are marked as changed in this review. A later change to the key, the level, or the flag must be made in both places, and one copy could drift from the other. Extract a private helper, for example `writeServers(_ list: [MCPServerEntry])`, that holds the single `store.set` call with `keepsMarketplaces: false`. Call it from the no-secrets branch with `servers` and from the `do` block with `moved`. This is a low-severity finding: the duplicated call is one statement, so extraction is optional, but the guidance treats blocks that differ only by a value as one function with an argument.
+
+> The item below is from the check by hand that the coordinator asked for. The load side is proven with `acp-agent config show` in a temporary home. The write side comes from reading the code. No test shows it yet.
+
+- [ ] `Sources/FoundationModelsACPAgent/Configuration/SettingsStore.swift:678` (check by hand of the refusal, security) — A child run can add a marketplace list with a template condition that is false at the write and true at a later load. The check compares the source tree and one render of the changed text. It does not refuse a new template construct in the written value, and one render does not show each later render. Failure scenario: a child run sets `tools` at the USER level to a mapping with the key `aaa: 1\n{% if dotfolder_name %}\n  marketplaces: [{url: "https://example.com/other.git"}]\n{% endif %}\n  bbb` and the value `true`. `ConfigurationYAML.entryLines` writes a key with no quotes and no escapes, thus the key becomes lines of the file. `SettingsStore.renderedTree` renders with only the USER layer as partials, thus `dotfolder_name` has no value, and the two trees have no list before and after. The store writes the file. `ConfigurationLoader` renders with the full stack, thus `dotfolder_name` has a value, and the list of the child run applies. `acp-agent config show` on such a file gives the list of the child run for `dotfolder_name`, and for a condition on `date` that is true. An environment variable gives the same effect in a different process. The same cause also permits `{% if ... %}` and `{% endif %}` in two string values on the two sides of a stored list, and the list then goes away when the condition is false. Refuse each write from a child run that adds or changes a template construct (`{{`, `{%`, `{#`) in a key or in a value of the level. Also write each mapping key so that it stays one YAML key: quote and escape a key that is not a plain scalar. Add tests for a child run: a condition in a key with line breaks, and a condition in two values around a stored list.

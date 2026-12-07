@@ -11,8 +11,25 @@ comments:
 
     RED: 4 tests of `HomeDoctorTests` failed before the change. GREEN: 76 doctor tests in 11 suites passed. Each test has a temporary home. Full `swift test --skip-build` of 204d3b04: 3355 tests in 361 suites passed, 2 known issues of the harness.
   timestamp: 2026-12-07T02:37:10.832190+00:00
-position_column: doing
-position_ordinal: '8780'
+- actor: claude-code
+  id: 01m98b2x8stp93qnnwtka05g7v
+  text: |-
+    ### review — clean
+    - evidence: `review sha 528d3df4~1..528d3df4`: attempted 7, failed 0, skipped 0, refuted 0, confirmed 0. 4 files reviewed, 1 not reviewed (README.md, no validator).
+    - the card has no earlier findings, and each item of the work is checked.
+    - next: none. The card goes to `done`.
+  timestamp: 2026-12-07T13:28:56.857989+00:00
+- actor: claude-code
+  id: 01m98b31nzkbsg8rcnfwx3bbnm
+  text: |-
+    ### finish iteration 1 — clean
+    - implement: changed — `acp-agent doctor` shows the number and the total size of the shell logs, and their folder.
+    - test: green — full `swift test` at 3d4a4b8e: 3363 tests in 361 suites, 0 failures, 2 known issues on purpose.
+    - commit: changed — 528d3df4 on origin/main.
+    - review: clean — 0 findings.
+  timestamp: 2026-12-07T13:29:01.375005+00:00
+position_column: done
+position_ordinal: fffffff880
 title: The doctor shows the total size of the shell logs
 ---
 ## Why

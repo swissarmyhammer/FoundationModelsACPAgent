@@ -61,10 +61,27 @@ comments:
     - tests: `ModelsConformanceTests` and `ModelsToolTests` passed in the full test. Full `swift test --skip-build` at 0ef26591: 3341 tests, 3 failures, all in `AgentTranscriptSearcherTests.swift:165` (a poll with a time limit, load 68 to 86). The test was not repeated, and the cause is not proved.
     - next: review.
   timestamp: 2026-12-07T02:13:36.341758+00:00
+- actor: claude-code
+  id: 01m98bjy5rh79zqvw4gn19q0tf
+  text: |-
+    ### review — clean
+    - evidence: `review sha 4f07c858~1..4f07c858`: attempted 7, failed 0, skipped 0, refuted 1, confirmed 0. 2 files reviewed, 1 not reviewed (README.md, no validator).
+    - the earlier finding (ModelsConformanceTests.swift:105) is checked, and 4f07c858 corrects it: `ModelsToolTests.catalog(_:projectProfile:contents:isChildRun:)` is the one fixture. Each item of the work is checked.
+    - next: none. The card goes to `done`.
+  timestamp: 2026-12-07T13:37:42.072514+00:00
+- actor: claude-code
+  id: 01m98bk05dyqs931vy30229rpa
+  text: |-
+    ### finish iteration 2 — clean
+    - implement: changed — one fixture for a catalog with a project profile file, and the README lists each field, alias and code of the endpoint.
+    - test: green — full `swift test` at 3d4a4b8e: 3363 tests in 361 suites, 0 failures, 2 known issues on purpose.
+    - commit: changed — 4f07c858 on origin/main.
+    - review: clean — 0 findings.
+  timestamp: 2026-12-07T13:37:44.109914+00:00
 depends_on:
 - 01M95X1AHHJ45KKZ8PN3S0WQMM
-position_column: doing
-position_ordinal: '8e80'
+position_column: done
+position_ordinal: fffffffa80
 title: Conformance of the `models` tool and endpoint
 ---
 - [x] Do this task after FoundationModelsExtras has the conformance checks.

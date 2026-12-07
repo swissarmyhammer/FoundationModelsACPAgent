@@ -19,6 +19,25 @@ comments:
     - [ ] The feed has the names `changes`, `sessionChanges` and `sessionsChanges`, and `since` for `after`.
     - [ ] A wrong cursor of a search is still SEARCH_FAILED, because the port of our searcher has no error for it. Give a typed error when Multitool has the case, so it becomes INVALID_CURSOR.
   timestamp: 2026-12-07T00:57:09.715039+00:00
+- actor: claude-code
+  id: 01m988b8f1qzr5ncypqbfnjmv6
+  text: |-
+    ### implement — changed
+    - evidence: commit 2f44b617 on the branch jwb3qxw-marketplaces-tool, on c8ec3a05. Not pushed. The 8 places of `limit: .max` are now `limit: nil`: 5 in Sources and 3 in Tests. Pins: Extras 39db949, Router e82be3df, Multitool 73c22ce3, Marketplaces dbc5330.
+    - tests: the full `swift test` of the head 1310adb9 passed with 3375 tests, 0 failures and 0 warnings. The sessions endpoint version 2 needs no change of our tests.
+    - schema: the fused text of `id` in the `sessions` tool is true for each operation, also `pin session` and `fork session`.
+    - still open: Multitool 73c22ce3 has no `ConnectFailureReason`, so the item of `Tools/MCPComposition.swift` is not done. It needs a newer Multitool pin.
+    - next: review.
+  timestamp: 2026-12-07T12:41:04.737034+00:00
+- actor: claude-code
+  id: 01m988c1wbs0hd92703vejvd7k
+  text: |-
+    ### test — green
+    - evidence: one full `swift test` of 1310adb9, which includes 2f44b617, with the watcher: 3375 tests in 363 suites, 0 failures, 0 stops, 2 planned known issues. The build gives 0 warnings. Log: /private/tmp/claude-501/s/005059072056/scratchpad/fld-full.log.
+    - commit: 2f44b617 is on main (the coordinator pushed it).
+    - still open: the `ConnectFailureReason` item needs a newer Multitool pin.
+    - next: review.
+  timestamp: 2026-12-07T12:41:30.763292+00:00
 position_column: todo
 position_ordinal: 9c80
 title: Move the Extras and Multitool pins together after the text correction of Multitool

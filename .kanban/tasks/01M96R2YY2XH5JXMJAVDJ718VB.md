@@ -65,6 +65,49 @@ comments:
 
     Tests: the two sequences of the leases (`user`, `agent` and `agent`, `user`), and the owner of a path. RED: the sequence `user`, `agent` failed for the folder and for the other items, and the owner test failed. Full `swift test --skip-build` of 204d3b04: 3355 tests in 361 suites passed, 2 known issues of the harness.
   timestamp: 2026-12-07T02:37:36.628667+00:00
+- actor: claude-code
+  id: 01m978mnrd1b2gxfy0dryw3dae
+  text: |-
+    ### review — findings
+    - evidence: `review sha 9476f8cd~1..9476f8cd`: attempted 7, failed 0, skipped 0, refuted 0, confirmed 3. 5 files reviewed, 1 not reviewed (README.md, no validator). The check by hand gave 1 more finding. 4 open findings — ShellStoreLease.swift:67 (three) and ShellStoreLease.swift:86.
+    - check by hand, open path: a store path that is a link to the default folder gets the owner `.agent`, but the modes of the default folder and of its other items do not change. The file `log` gets 0600. This comes from reading the code.
+    - check by hand, closed paths: a new folder and a new log have their modes from the start. `lstat` and `lchmod` follow no link at the last part of the path. The release of a lease changes no mode.
+    - the finding of the first review is corrected in 9476f8cd for a direct path to the folder.
+    - next: correct the four findings. One helper that sets the modes of `store.directory` can correct the three findings at :67.
+  timestamp: 2026-12-07T03:26:58.829389+00:00
+- actor: claude-code
+  id: 01m978mwjy53xnk3d4t1qwg7mf
+  text: |-
+    ### finish iteration 2 — findings
+    - implement: changed — a lease with the owner `.agent` also corrects the modes of an open store, and the path tells the owner.
+    - test: green — full `swift test` at 3d4a4b8e: 3363 tests in 361 suites, 0 failures, 2 known issues on purpose (the result is from the coordinator).
+    - commit: changed — 9476f8cd on origin/main.
+    - review: findings — 4 open findings, ShellStoreLease.swift:67 (three) and ShellStoreLease.swift:86.
+  timestamp: 2026-12-07T03:27:05.822902+00:00
+- actor: claude-code
+  id: 01m98c1zy9hmnh5813g1732s61
+  text: |-
+    Picked up the findings of 2026-12-06 21:13 in the worktree of the branch `shell-lease-findings`. Discoveries:
+    - `ToolCatalog` gives the path of the setting to `acquire` as it is. `ShellStores.owner(of:agentFolder:)` compares the resolved paths. Thus a link to the default folder gets `.agent`, but `ShellStorePermissions.setMode` uses `lstat` on the link and stops with ELOOP.
+    - A link to an other folder gets `.user`. `makeLog` and the `lstat` of `log` go through the link of the folder, so only the log of the target changes. The folder and the other files keep their modes.
+    - In the existing-entry branch, the store can use the temporary folder of Multitool, but the branch corrects the named folder.
+  timestamp: 2026-12-07T13:45:55.401978+00:00
+- actor: claude-code
+  id: 01m98f7akheyz5c6qfcs8txghz
+  text: |-
+    ### implement — changed
+    - evidence: commit a77edecf on the branch `shell-lease-findings` (worktree wt-shell, base 1310adb9). Files: `Sources/FoundationModelsACPAgent/Tools/ShellStoreLease.swift`, `Tests/FoundationModelsACPAgentTests/ShellStorePermissionsTests.swift`.
+    - Finding 1 (invariant-propagation): the existing-entry branch of `acquire` with `.agent` now corrects `entry.store.directory`, the folder that the store uses. Test `aLeaseOfTheAgentCorrectsTheTemporaryStore`: a named folder that does not prepare, a `.user` lease (temporary store), a new item with 0755/0644 in the temporary folder, then a `.agent` lease. RED: 3 issues (folder mode, file mode, sub folder mode). GREEN after the change.
+    - Findings 2 and 3 (duplication, reuse): one private helper `protectStoreFolder(_:owner:)` runs `prepare()` and `protectOtherItems()` (`protectOtherItems()` does nothing for `.user`). `acquire` and `openStore` call it. `openStore` keeps only the `prepare()` before the store opens, because the folder must have its modes before the store makes a file. The helper then runs `prepare()` a second time on the same folder; this changes nothing.
+    - Finding 4 (security): a new helper `permissions(of:owner:)` gives a folder of the agent its resolved path (`key(of:)`, `realpath(3)`). `openStore` gives that path also to `ShellStore`. Test `theDefaultFolderGetsTheModesThroughALink`: a default folder with 0755, `log` and `processes/note.txt` with 0644, opened through a link. RED: 2 issues (folder mode and item modes). GREEN: folder 0700, `log`, `.gitignore`, `processes/note.txt` 0600, `processes` 0700.
+    - What the code does for each case of a link:
+      - A link to the default folder: owner `.agent` (the resolved paths are equal). The modes and the store use the resolved default folder. The link itself does not change.
+      - A link to an other folder: owner `.user`. The folder keeps its path. The log is made and gets 0600 through the link, in the target folder. The mode of the target folder and its other files do not change (test `aLinkToAnOtherFolderGivesAFolderOfTheUser`, passes before and after the change).
+      - A link in the store folder: not followed (as before, `aSymbolicLinkIsNotFollowed`).
+      - A link that points to nothing: `realpath(3)` fails, the path stays the link. `setMode` gives the ELOOP warning, as before.
+    - Filter run `ShellStorePermissionsTests|ShellStoreSharingTests`: 17 tests in 2 suites passed. Build: no warning from Sources/ or Tests/.
+    - next: rebase on origin/main 68582cb2 with its `Package.resolved`, then the one full `swift test`. Stopped at 08:42 for the pause order of 09:00-10:00; the full test is still open.
+  timestamp: 2026-12-07T14:41:15.889731+00:00
 position_column: review
 position_ordinal: '80'
 title: Only the user can read the shell log and its folder
@@ -94,3 +137,18 @@ Report of the coordinator, from Multitool (2026-12-06). The log of the shell com
 > - `Sources/FoundationModelsACPAgent/Resources/builtin.config.yaml` — no validator matches this file
 
 - [x] `Sources/FoundationModelsACPAgent/Tools/ShellStoreLease.swift:57` `completeness/invariant-propagation` — The `owner` argument of `acquire` is used only when no lease holds the directory. A later lease of the same resolved directory with a different owner reuses the open store. It does not run `ShellStorePermissions.prepare()` or `protectOtherItems()` for the new owner. The same folder can be opened first as `.user` and then as `.agent`, for example when `tools.shell.storeDirectory` names the default store path. Then the agent-owned folder mode and the other items are not corrected. The fix covers the first open only. Either make the registry key include the owner, or on a cache hit with `.agent` ownership run the same `prepare()` and `protectOtherItems()` steps before returning the lease. Add a test that opens a folder as `.user` and then as `.agent` and checks the folder mode and the other item modes. If the two owners for one directory cannot happen by configuration, state that in the doc comment of `acquire`.
+
+## Review Findings (2026-12-06 21:13)
+
+> Scope: `review sha 9476f8cd~1..9476f8cd` — reviewed the diffs only — lines this change added or modified. 5 file(s) reviewed, 1 not reviewed.
+
+> 1 file(s) not reviewed — no validator matched:
+> - `README.md` — no validator matches this file
+
+- [x] `Sources/FoundationModelsACPAgent/Tools/ShellStoreLease.swift:67` `completeness/invariant-propagation` — The new branch for an open store with owner `.agent` uses `directory` (the named folder). It does not use `entry.store.directory`, which is the folder the store really uses. When `openStore` falls back to a temporary folder, the store writes to that temporary folder. A later `.agent` lease then fixes the modes of the named folder, and the folder in use keeps its old modes. The sibling path `openStore` (ShellStoreLease.swift lines 104-110) handles this case: it reassigns `permissions` to `store.directory` and calls `protectOtherItems()` on that folder. The new branch misses it, so the fix is applied at one site only. In the existing-entry branch, build the permissions from `entry.store.directory`, and use the `.agent` owner, as `openStore` does. Add a test: a named folder that does not prepare, then a second `.agent` lease on the same store, which checks the modes of the temporary folder's items.
+- [x] `Sources/FoundationModelsACPAgent/Tools/ShellStoreLease.swift:67` `duplication/duplication` — The new lease path repeats the permission setup that openStore already performs. It builds ShellStorePermissions for the same directory and owner, then calls prepare(). The two copies can drift apart, for example if the agent-owner mode rules change in one place only. Extract one private helper, for example `prepareFolder(directory:owner:) -> ShellStorePermissions`, that builds the value, calls prepare(), and returns it. Call it from openStore and from the reuse branch of acquire. Keep protectOtherItems() in the reuse branch, or move it into the helper behind the owner check.
+- [x] `Sources/FoundationModelsACPAgent/Tools/ShellStoreLease.swift:67` `reuse/reuse` — The new existing-entry branch in `acquire` rebuilds the permission sequence that `openStore(in:owner:)` already runs: it constructs `ShellStorePermissions(directory:owner:)` and calls `prepare()`. The two copies can drift apart, so a later fix to one path can miss the other. The branch adds `protectOtherItems()`, so the two sequences are a near-match that was not generalized. Move the owner-based correction into one private helper on `ShellStores` (for example `prepareStoreFolder(_:owner:)`) that runs `prepare()` and, for `.agent`, `protectOtherItems()`. Call it from both `acquire`'s existing-entry branch and `openStore`, so the sequence exists in one place.
+
+> The item below is from the check by hand that the coordinator asked for. It comes from reading the code. No test shows it yet.
+
+- [x] `Sources/FoundationModelsACPAgent/Tools/ShellStoreLease.swift:86` (check by hand, security) — A store path that is a symbolic link to the default folder gets the owner `.agent`, but the modes of the default folder do not change. `ShellStores.owner(of:agentFolder:)` compares the resolved paths. `ToolCatalog` then gives the path of the link, and not the resolved path, to `acquire`. `ShellStorePermissions.setMode` sees a link at the last part of the path, gives an `ELOOP` warning and changes nothing. `protectOtherItems()` stops, because the type of the link is not `S_IFDIR`. Failure scenario: the default folder exists with the mode 0755 and has files with 0644, and `tools.shell.storeDirectory` names a link to that folder. After the session opens the store, the folder still has 0755 and its other files still have 0644, thus an other user can read them if the folders above permit it. Only `log` gets 0600. The test `thePathTellsWhoseFolderItIs` checks only the owner, and not the modes. When the owner is `.agent`, use the path of the default folder (`agentFolder`) for the modes, and not the path of the link. Add a test that opens the store through such a link and checks the mode of the folder, of `log` and of the other items.
