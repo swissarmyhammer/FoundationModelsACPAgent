@@ -714,6 +714,16 @@ extension RoutedACPAgent {
   /// the prompt (``discardPrompt(_:sessionId:)``), and the span and the
   /// measurement end after it.
   ///
+  /// The deferred work only starts the wait in its own task, and does not
+  /// wait for the end of the prompt itself. The connection gives `closed`
+  /// only after each deferred work ended, and the teardown of the
+  /// connection starts only after `closed`. A dropped wire frees the
+  /// sessions of the connection and does not end their prompts (ACPA-5d):
+  /// a prompt ends at its own end, at `session/close`, or at the close of
+  /// the host. So a deferred wait for the end of the prompt would hold the
+  /// teardown of the connection for as long as the prompt runs, and for
+  /// ever for a prompt that only the host close ends.
+  ///
   /// - Parameters:
   ///   - span: The span of the prompt.
   ///   - measurement: The measurement of the prompt.
@@ -730,7 +740,7 @@ extension RoutedACPAgent {
       measurement.record(stopReason: stopReason)
     }
     connection.afterRespondingToCurrentRequest(
-      endTelemetry, onDiscard: { Task { await endTelemetry() } })
+      { Task { await endTelemetry() } }, onDiscard: { Task { await endTelemetry() } })
   }
 
   /// Accepts one prompt: the work of ``prompt(_:)`` before the response.

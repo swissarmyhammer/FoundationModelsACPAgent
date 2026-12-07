@@ -94,6 +94,32 @@ import Testing
     #expect(try SessionHistoryFile.read(from: transcriptDirectory) != nil)
   }
 
+  /// A dropped wire during a prompt that does not end by itself: the
+  /// teardown of the connection ends while the prompt still runs, and the
+  /// prompt ends later at its own end. Before, the deferred telemetry work
+  /// of the prompt waited for the end of the prompt, the connection gave
+  /// `closed` only after that work, and the teardown waited for ever.
+  @Test
+  func aDroppedWireDuringAHeldPromptEndsTheTeardownBeforeThePromptEnds() async throws {
+    let hold = ScriptedHold()
+    let fixture = try await QueuedScriptedFixture.make(
+      script: [.holdUntilReleased(hold), .textDelta(Self.answerText), .endPass],
+      label: "ConnectionCloseTests-held")
+    let harness = fixture.base.harness
+    let agent = harness.agent
+    try await fixture.prompt(fixture.firstSessionId, text: Self.promptText)
+    try await fixture.passCounter.wait(for: "the pass is held") { $0.running == 1 }
+
+    await Self.dropClientEnd(of: harness)
+    await agent.waitForTeardown(of: harness.routedConnection.id)
+
+    #expect(fixture.passCounter.runningCount == 1)
+    #expect(agent.connections.owner(of: fixture.firstSessionId) == nil)
+    hold.release()
+    try await fixture.passCounter.wait(for: "the pass ended") { $0.running == 0 }
+    await agent.closeOpenSessions()
+  }
+
   @Test
   func aDroppedWireWritesOneNoticeThatNamesTheEndOfInput() async throws {
     let reasonKey = ACPAgentTelemetry.LogMetadataKey.connectionCloseReason
