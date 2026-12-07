@@ -1,3 +1,4 @@
+import FolderWatch
 import Foundation
 import FoundationModels
 import FoundationModelsACPAgentKanban
@@ -155,6 +156,7 @@ import Testing
     environment: [String: String] = [:],
     keepsCodeContext: Bool = false,
     hasSettingsStore: Bool = false,
+    folderWatcher: FolderWatcher? = nil,
     configure: (inout AgentConfiguration) -> Void = { _ in }
   ) async throws -> CatalogContext {
     var configuration = AgentConfiguration.withoutMarketplaces
@@ -178,6 +180,7 @@ import Testing
           store: SettingsStore(settingsFolders: settingsFolders, secretStore: InMemorySecretStore())
         )
         : nil,
+      folderWatcher: folderWatcher,
       agentConflictVersions: InertConflictVersionSource())
   }
 
@@ -737,7 +740,11 @@ import Testing
   // MARK: The kanban mount
 
   /// The path of the one verb of the kanban tool in the registry.
-  private static let kanbanVerbPath = "kanban.runKanban"
+  private static let kanbanVerbPaths = [
+    "kanban.listTasks", "kanban.showTask", "kanban.searchTasks", "kanban.addTask",
+    "kanban.editTask", "kanban.removeTask", "kanban.tagTask", "kanban.untagTask",
+    "kanban.runKanban",
+  ]
 
   /// A kanban mount of a session goes into the registry under the noun
   /// `kanban`. The tool is not a top-level tool, and its endpoint is still
@@ -751,7 +758,7 @@ import Testing
       profile: base.profile, settingsFolders: base.settingsFolders, mode: .open,
       sessionOperationTools: [
         SessionOperationMount(
-          noun: KanbanOperationTool.noun, tool: KanbanOperationTool(KanbanTool(graph: graph)))
+          noun: KanbanOperationTool.noun, tool: try KanbanOperationTool(graph: graph))
       ],
       agentConflictVersions: InertConflictVersionSource())
 
@@ -759,7 +766,7 @@ import Testing
     let surface = try await ToolCatalog.sessionSurface(context: context)
 
     let paths = registry.surface.entries.filter { $0.group == KanbanOperationTool.noun }.map(\.path)
-    #expect(paths == [Self.kanbanVerbPath])
+    #expect(paths == Self.kanbanVerbPaths)
     #expect(surface.tools.map(\.name) == MountOrder.defaultToolNames)
     #expect(surface.graphQLEndpoints.contains { $0.name == KanbanOperationTool.noun })
     await surface.shutdown()
@@ -772,9 +779,11 @@ import Testing
     let base = try await Self.makeContext()
     let graph = try await KanbanHost.shared.session(
       workingDirectory: base.workingDirectory, actor: "ToolCatalogTests kanban variables")
-    let tool = KanbanOperationTool(KanbanTool(graph: graph))
+    let tool = try KanbanOperationTool(graph: graph)
 
-    let parameters = try #require(tool.operationDescriptors.first).parameters
+    let parameters = try #require(
+      tool.operationDescriptors.first { $0.opString == "run kanban" }
+    ).parameters
 
     #expect(parameters == GraphQLArguments.parameterDescriptors)
     #expect(parameters.first { $0.name == "variables" }?.type == .object)
@@ -784,12 +793,12 @@ import Testing
 
   /// The skills source of a session watches its layers: a `SKILL.md` that
   /// is written in the project layer after the build reaches
-  /// `commandUpdates` as a new slash command. A registry with
-  /// `watch: false` publishes no command set for the write, thus the wait
-  /// does not end.
+  /// `commandUpdates` as a new slash command. The context gives the one
+  /// folder watcher of the process; a registry with no watcher publishes no
+  /// command set for the write, thus the wait does not end.
   @Test
   func theSkillsSourcePublishesTheCommandOfANewSkill() async throws {
-    let context = try await Self.makeContext()
+    let context = try await Self.makeContext(folderWatcher: HostFolderWatcher.shared)
     let registry = await ToolCatalog.makeSkillsSource(context: context).registry
     // The subscription comes before the write, so no command set of the
     // write is lost.

@@ -146,10 +146,10 @@ public actor RoutedACPAgent: Agent {
   nonisolated let connections = ConnectionTable()
 
   /// The one folder watcher of the host (decision of the user, 2026-12-07): each registry that
-  /// watches folders gets it (the rule registry, and the skills registry of each session). Its
-  /// grouping latency is `FolderWatcher.defaultGroupingLatency`, whose source is a measurement of
-  /// FolderWatch (`Measurements/grouping-latency.md`); the host names no number of its own.
-  nonisolated let hostFolderWatcher: FolderWatcher? = FolderWatcher()
+  /// watches folders gets it (the rule registry, and the skills registry of each session). It is
+  /// ``HostFolderWatcher/shared``, one for the process, so each agent of the process shares one
+  /// FSEvents stream.
+  nonisolated let hostFolderWatcher: FolderWatcher? = HostFolderWatcher.shared
 
   /// The parent links of the sessions: a root session has none, and a
   /// nested sub-agent session has one (``SessionTree``). It is the tree

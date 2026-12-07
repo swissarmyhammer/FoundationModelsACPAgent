@@ -3,6 +3,7 @@ import Foundation
 import FoundationModelsACP
 import FoundationModelsACPAgentKanban
 import FoundationModelsACPAgentTestSupport
+import FoundationModelsKanban
 import FoundationModelsRouter
 import FoundationModelsSkills
 import Logging
