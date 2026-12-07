@@ -62,8 +62,41 @@ comments:
 
     **Tests.** Build complete, with no warning from Sources/ or Tests/. The new and the near suites: 98 tests, 30 repeats, green. The wide filter: 1447 tests, green. The format check of the changed lines is clean. The full `swift test` was not run on this correction: the check mark above is from the first round, and the test step must run it again.
   timestamp: 2026-12-06T23:37:13.038444+00:00
+- actor: claude-code
+  id: 01m96wehc41e0rh0wtxbd3nzjk
+  text: |-
+    ### review — findings
+    - scope: `review sha 2a4519de~1..2a4519de`, and a manual check of the waits.
+    - evidence: the op gave 1 finding (14 parts attempted, 0 failed, 0 refuted; 10 files reviewed; no validator matches `ARCHITECTURE.md`): `SubagentAnnouncer.swift:793`. The manual check gave 1 finding: `SessionProjector.swift:647`.
+    - The earlier finding is corrected. `stop()`, `hurryEnd(of:)` and a cancelled report cancel the wait for the messages, and the wait ends when the parent compacts. With no compaction, the `signalDone` or the end of the source ends the wait.
+    - The manual check found no continuation that resumes two times or never. Each resume first removes the wait from `signalWaits`. The end of the source and the end of the inbox resume the waits that are left.
+    - `SubagentAnnouncer.State.hurried` has a bound. `hurriedSignals` has none, and one id can stay in it (see the finding).
+    - Outside the diff, and not a finding of this card: `cancelOpenPrompts` in `SessionLifecycle.swift` sends `cancelAll()` and waits for the end of each open prompt before `close()`. This signal also waits behind a compaction that runs. Thus a user close with an open prompt can still wait for that compaction. This code is older than this card. This comes from reading the code, and no test ran for it.
+    - The full `swift test` is green at 83ae00e5 (3299 tests in 354 suites, 0 failures, 2 known issues on purpose; the result is from the coordinator).
+    - next: correct the two open findings.
+  timestamp: 2026-12-06T23:53:54.820144+00:00
+- actor: claude-code
+  id: 01m96wemqm9tk7k0r8mfejbf60
+  text: |-
+    ### finish iteration 2 — findings
+    - implement: changed — a close, a shutdown or a cancel ends the wait of a child while its parent compacts
+    - test: green — full swift test at 83ae00e5, 3299 tests in 354 suites, 0 failures, 2 known issues on purpose
+    - commit: 2a4519de
+    - review: findings — Agent/SubagentAnnouncer.swift:793 (duplicate cancel loop), Agent/SessionProjector.swift:647 (an id can stay in `hurriedSignals`)
+  timestamp: 2026-12-06T23:53:58.260111+00:00
+- actor: claude-code
+  id: 01m96yvk8ay3hs9ekd7ax1sg66
+  text: |-
+    ### implement — changed
+    - evidence: commit a047046e — `SessionProjector.swift`, `SubagentAnnouncer.swift`, `SentOutputsWaitTests.swift`.
+    - `SubagentAnnouncer.swift:793`: one helper, `cancelMessageWaits(where:)` of the private state, has the loop. `hurryEnd(of:)` and `stop()` call it.
+    - `SessionProjector.swift:647`: a test shows the fault with no time. It gives the inbox items to `ProjectionState` in a fixed order. The two cases failed before the correction: a source that ends during the wait, and a source that is not live. For this test, `ProjectionState` is not private to its file any more.
+    - The projector now keeps the id of each ended wait in `recentEndedSignals` (before: `recentSignalsDone`). It is a `RecentIDSet` with the same limit of 64. A late `signalWaitHurried` does nothing.
+    - test: the full `swift test --skip-build` at 997f11bf is green: 3326 tests in 358 suites, 0 failures, 2 known issues.
+    - next: review.
+  timestamp: 2026-12-07T00:35:59.882458+00:00
 position_column: doing
-position_ordinal: 8b80
+position_ordinal: 8d80
 title: The views of a `send caller` message can come after the idle of the child, or not at all
 ---
 ## What
@@ -82,3 +115,16 @@ The outgoing view and the link (`recipientMessageId`) of a `send caller` message
 > Scope: `review sha 80563fc8~1..80563fc8`. The op gave 0 findings. The item below is from the manual check of the waits that the coordinator asked for. It comes from reading the code. No test shows it yet.
 
 - [x] `Sources/FoundationModelsACPAgent/Agent/SubagentAnnouncement.swift:305` (manual check of the waits) — The close or the shutdown of a parent can wait for the compaction of the parent, and only a later step of the same close cancels that compaction. `handleSentOutputs()` sends `session.cancel(MailID())` (`SessionProjector.swift:328`) and waits for its `signalDone`. Router runs the signals of a session one at a time, so this signal waits behind a compaction that runs. `tearDownSession` calls `stopAgentRuns` (`SessionLifecycle.swift:381`), which waits for each settlement (`SubagentAnnouncer.swift:815`), before it calls `entry.session.close()` (`SessionLifecycle.swift:393`). Only `close()` cancels a compaction. Thus a close with a live, announced child waits for the full summarizer call. A compaction that applies its summary also waits until no submission is open. A shutdown does not cancel the open submission before `close()`, so when that submission waits for a person, the shutdown has no bound. Before this change, the settlement sent no signal to the Router session and did not have this wait. Let the wait end when the teardown of the parent starts, or use a mark that does not wait behind a compaction. Add a test: close and shut down a root session that compacts while a child is live.
+
+## Review Findings (2026-12-06 17:47)
+
+> Scope: `review sha 2a4519de~1..2a4519de` — reviewed the diffs only — lines this change added or modified. 10 file(s) reviewed, 1 not reviewed.
+
+> 1 file(s) not reviewed — no validator matched:
+> - `ARCHITECTURE.md` — no validator matches this file
+
+- [x] `Sources/FoundationModelsACPAgent/Agent/SubagentAnnouncer.swift:793` `duplication/duplication` — The loop in hurryEnd(of:) cancels each settlement's messages task, the same as the loop in stop() at lines 843-845. The only difference is the filter `settlement.runID == runID`. Both copies must change together if the cancel rule changes, and they can drift apart. Add one private helper, for example `cancelMessageWaits(_ include: (Settlement) -> Bool)`, that holds the loop. Call it from hurryEnd with `{ $0.runID == runID }` and from stop with `{ _ in true }`. The copies are only a few lines, so this is a small change.
+
+> The item below is from the manual check of the waits that the coordinator asked for. It comes from reading the code. No test shows it yet.
+
+- [x] `Sources/FoundationModelsACPAgent/Agent/SessionProjector.swift:647` (manual check of the waits) — An id can stay in `hurriedSignals` until the projector stops. When the source ends, `endSignalWaits` resumes the wait, but the id of the signal does not go into `recentSignalsDone`. The same is true for a `signalAwaited` whose source is not live. The cancel handler of `handleSentOutputs()` stays active until the resumed task runs. A cancel in that interval puts `signalWaitHurried` in the inbox after the end of the wait. The check `!recentSignalsDone.contains(signal)` is then true, and the id goes into the set. No `signalDone` and no `signalAwaited` comes for that id, so nothing removes it. A model slot switch ends a source and keeps the projector, so the projector can hold such an id for the rest of the session. No wait hangs because of it. Keep the id of each wait that ends with its source in the bounded list of the ended signals, so that a late `signalWaitHurried` does nothing.

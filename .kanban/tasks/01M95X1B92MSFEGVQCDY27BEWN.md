@@ -9,6 +9,26 @@ comments:
     - ^zq7zaf4 goes with the profile layer push of Marketplaces, on a later word of the coordinator.
     - A sub agent started this card for some minutes and stopped. It changed no file.
   timestamp: 2026-12-06T21:05:20.843500+00:00
+- actor: claude-code
+  id: 01m96w60rr6cqkhmxnzcs96pg7
+  text: |-
+    ### implement — changed, the full test is open
+    - Commit: 5ace8abc on the local branch `import-marketplaces` (not pushed).
+    - The new suite `ModelsConformanceTests` has the full conformance check of Extras and one same-answer test for each catalog operation: list, show, list diagnostics, add, edit and remove. All of its tests passed.
+    - The full test is OPEN. The full test of 223c0609 (with this commit in it) had 3303 tests and 3 failures in `MCPCompositionTests` (`connectFailed` from the real test server), at a load of about 95. Another task corrects the cause.
+    - Open question for Extras: the check gives the problem "The field Mutation.removeProfile has no alias deleteProfile." But `deleteProfile` is an older field with its own arguments and its own type, and rule 3 says that no caller breaks. Can a package state this exception in the check? The test expects exactly this one problem until then.
+    - Next step: rebase on the correction of the MCP tests, and run one full test.
+  timestamp: 2026-12-06T23:49:15.672176+00:00
+- actor: claude-code
+  id: 01m96waesx2cewh181bq1rs5f0
+  text: |-
+    ### implement — `deleteProfile` is an alias, not compiled
+    - Decision of the coordinator: no exception in the conformance check. `deleteProfile` is a true alias of `removeProfile`, with the same `input` and the same payload. The older field is gone.
+    - Commit: the `wip:` commit on top of the local branch `import-marketplaces` (not pushed). It is NOT compiled and NOT tested. Only the syntax and the format are checked.
+    - `ModelsConformanceTests` expects no problem. The tests of the old field have the new form, and the checks for a layer, a missing file, a child run and an external client stay.
+    - The schema version stays "2", as for the changed error codes of ^f9z0jf1, and the notes of version 2 have the change. `saveProfile` and `profileNotes` do not change.
+    - Next step: build and full test in the main tree.
+  timestamp: 2026-12-06T23:51:41.117114+00:00
 depends_on:
 - 01M95X1AHHJ45KKZ8PN3S0WQMM
 position_column: doing

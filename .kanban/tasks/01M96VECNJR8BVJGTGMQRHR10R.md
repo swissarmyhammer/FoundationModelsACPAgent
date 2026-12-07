@@ -14,6 +14,10 @@ comments:
     - The coordinator tells TestudoApp, and asks Multitool for a typed timeout and for a connect that reads a cancel.
     Start this after the first part of ^4f67w8y (the typed reason `connectTimedOut`) is pushed.
   timestamp: 2026-12-06T23:36:39.626573+00:00
+- actor: claude-code
+  id: 01m96wscd5fdbnz8b0e4sdgw74
+  text: 'The first part of ^4f67w8y is pushed (ac8139cf), so this card can start. State there: the typed reasons `connectTimedOut` and `connectCancelled`, and the gate tests in `MCPConnectEndTests`. The servers still connect one after the other, so each server that does not answer adds its own limit to the start of a session. This card must solve that too.'
+  timestamp: 2026-12-06T23:59:50.181167+00:00
 position_column: todo
 position_ordinal: '9780'
 title: The MCP servers connect in the background, and a session starts at once

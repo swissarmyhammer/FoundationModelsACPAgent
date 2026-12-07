@@ -1,8 +1,26 @@
 ---
 assignees:
 - claude-code
-position_column: todo
-position_ordinal: '9580'
+comments:
+- actor: claude-code
+  id: 01m96wgc7a49zm5j9z0cfw9syv
+  text: |-
+    Research result (FoundationModelsACP ff5a26ac).
+    - The history gives a key. The documented rule of `SessionMergeEngine.transcriptUpdates` is: an empty engine that applies the updates gets the same entries with the same ids. `apply(_:)` returns `entryAdded` or `entryChanged` with the entry, so each update names the id of its entry. No new API is necessary.
+    - `SessionEntry.ID.unidentified(position:)` is the exception: it is a position. An entry with no wire id cannot get a second update. Thus the first such entry of the replay is the first such entry of the history, and so on.
+    - More places that think one entry is one update: `SessionMergeEngine.currentUpdate(of:)` sent only the first update of a listed terminal. `runningToolCallPauses`, `endsCall(of:)`, `child(endedBy:)` and the call of `BackgroundCallRestore.restores` read the merged state of a tool call from one update.
+  timestamp: 2026-12-06T23:54:55.082636+00:00
+- actor: claude-code
+  id: 01m96xd7j3s2vrebr2m6xm4rk9
+  text: |-
+    ### implement — changed
+    - evidence: commit b05818c4 on the local branch `entry-updates` (no push), 12 files. `EntryUpdates.pairs(of:with:)` applies the updates to an empty merge engine and pairs each update with the id of the entry that it changes. Entries with no wire id pair in their own order. The merge, the fork, the mail delivery and the sync of a listed terminal use it. The readers of a tool call read the merged entry.
+    - tests: the new suite `EntryUpdatesTests` (9 tests). With the pair by position, 8 tests failed with 14 issues, and the cases with one update passed. After the change, the 448 tests of 60 related suites pass. No build warning from Sources/ or Tests/. No format finding on a changed line.
+    - not proven: the full `swift test` did not run. The tests make the updates of a terminal, because FoundationModelsACP ff5a26ac gives only one update for each entry.
+    - next: the full `swift test`, then review.
+  timestamp: 2026-12-07T00:10:40.579109+00:00
+position_column: doing
+position_ordinal: 8b80
 title: One recorded entry can give more than one transcript update
 ---
 ## Why
@@ -14,10 +32,10 @@ Request of the coordinator (2026-12-06), for the FoundationModelsACP card ^se7nb
 - `Agent/SessionForkHistory.swift:208` and `:217` (not in the request, the same pattern)
 
 ## Work
-- [ ] Look for each other place that thinks one entry is one update, also with an index and not only with `zip`.
-- [ ] Pair by a key that the history gives, not by the position. Read the API of FoundationModelsACP. If it gives no such key, write the exact need, and the coordinator asks that session.
-- [ ] The correct result with the FoundationModelsACP of today stays the same.
-- [ ] Tests: an entry with zero, one and more updates, in a merge, a fork and a mail delivery.
+- [x] Look for each other place that thinks one entry is one update, also with an index and not only with `zip`.
+- [x] Pair by a key that the history gives, not by the position. Read the API of FoundationModelsACP. If it gives no such key, write the exact need, and the coordinator asks that session.
+- [x] The correct result with the FoundationModelsACP of today stays the same.
+- [x] Tests: an entry with zero, one and more updates, in a merge, a fork and a mail delivery.
 - [ ] The full `swift test` is green. Send the commit id to the coordinator.
 
 ## Facts for the later move to FoundationModelsACP 8ad82ee

@@ -50,18 +50,40 @@ comments:
     - The column did not change, because the card has more work (the folder store).
     - next: correct the two findings, then do the folder store.
   timestamp: 2026-12-06T23:04:48.129716+00:00
+- actor: claude-code
+  id: 01m96w5xv85wdsd8r552vqtzf8
+  text: |-
+    ### implement — the two findings, and the source of the folder store
+    - Findings: c9265505 on the local branch `import-marketplaces` (not pushed). The two findings are corrected.
+    - The full test of this commit is OPEN. The full test of 223c0609 (with this commit in it) had 3303 tests and 3 failures in `MCPCompositionTests`, at a load of about 95: `aClientServerThatConnectsGivesAConnectedOutcome`, `aConfigServerThatFailsAfterAConnectedConfigServerGivesAFailedOutcome` and `eachOutcomeWritesOneRecordWithItsNameTransportOriginAndResult`. Each one got `connectFailed` from the real test server. Another task corrects the cause.
+    - Folder store: a4e65c18 (`wip:`) on the local branch `jwb3qxw-marketplaces-tool`, on top of 223c0609. It is NOT compiled. Only the syntax is checked. The Marketplaces pin did not move. The calls agree with the source of `FolderMarketplaceStore` on the local branch `marketplaces-layers-step2` of FoundationModelsMarketplaces.
+    - Open points: the profiles (`ProfileMarketplaces`) still read the cache of the merged list with no session, but a project list will have its data in `<cache>/.lists/<key>/`. Thus the profiles of a project list need an API of Marketplaces, or a read through the folder store.
+    - Next step: rebase on the correction of the MCP tests and run one full test. After the push of Marketplaces, move the pin, compile the `wip:` source and test it.
+  timestamp: 2026-12-06T23:49:12.680164+00:00
+- actor: claude-code
+  id: 01m96w9jsz9ec2zser77yxed87
+  text: |-
+    Answer of Marketplaces for the snapshot of a project list (coordinator, 2026-12-06). It is ordered for the engine step 2 of ^08zmrc0, and it is not written or tested yet.
+    - `MarketplaceStore.layers(of sources: [MarketplaceSource], layout: MarketplaceLayout, projectRoot: URL? = nil, cacheDirectory: URL = MarketplaceStore.cacheDirectory(), environment: [String: String] = ProcessInfo.processInfo.environment) -> [MarketplaceLayer]`: static, synchronous, no network, writes nothing.
+    - `MarketplaceStore.listings(of:cacheDirectory:projectRoot:)` gets the new parameter `projectRoot`.
+    - `ProfileMarketplaces.layers(of:)` calls `MarketplaceStore.layers(...)` in place of a temporary store. The order is the lowest precedence first, so our `.reversed()` stays.
+    - `projectRoot` is the folder of the project ONLY when `sources` is the project list. It is nil when the user list is in force. It is the same folder as `projectRoot` of `FolderMarketplaceStore`.
+    - A project list that no session opened yet gets the snapshot of the user list when the fields are equal. With other fields, there is no layer before the first sync. Test both.
+    - For a sync of a project list use `FolderMarketplaceStore`. A `MarketplaceStore(sources:)` writes to the user list of the cache, so `startAtLaunch(cwd:)` must not make one for a project list.
+    - The source a4e65c18 (`wip`, branch `jwb3qxw-marketplaces-tool`) follows `marketplaces-layers-step2`, a copy of work in progress. The final source is `marketplaces-layers`, and then `main`. Compare the calls again when the commit id comes.
+  timestamp: 2026-12-06T23:51:12.447206+00:00
 depends_on:
 - 01M95X1572FNVVGV350CMWZ24J
 position_column: todo
 position_ordinal: 8a80
 title: Mount the `marketplaces` tool in each session
 ---
-- [ ] Do this task after FoundationModelsMarketplaces has the `marketplaces` tool.
-- [ ] `ToolCatalog` makes the `marketplaces` tool as a top-level tool, so the session gives the `marketplaces` endpoint.
-- [ ] The tool gets `SettingsMarketplaceSourceStorage` as its storage port.
-- [ ] A child agent run can read and check, and cannot change the list (D193).
-- [ ] Add `marketplaces` to the reserved names of the MCP servers.
-- [ ] The `skills` tool of the session no longer gets the marketplace option.
+- [x] Do this task after FoundationModelsMarketplaces has the `marketplaces` tool.
+- [x] `ToolCatalog` makes the `marketplaces` tool as a top-level tool, so the session gives the `marketplaces` endpoint.
+- [x] The tool gets `SettingsMarketplaceSourceStorage` as its storage port.
+- [x] A child agent run can read and check, and cannot change the list (D193).
+- [x] Add `marketplaces` to the reserved names of the MCP servers.
+- [x] The `skills` tool of the session no longer gets the marketplace option.
 - [ ] Tests and docs.
 
 ## Context
@@ -198,5 +220,5 @@ One package at a time, in the dependency order:
 > - `ARCHITECTURE.md` — no validator matches this file
 > - `README.md` — no validator matches this file
 
-- [ ] `Sources/FoundationModelsACPAgent/Agent/SessionLifecycle.swift:229` `duplication/duplication` — The new `await marketplaceStore.stop()` and `await settingsStore.stopWatching()` pair in `shutdown()` repeats the same two-line stop tail that the change also adds to `closeOpenSessions()`. If one copy changes, for example when a new store needs stopping, the other copy can drift out of sync. Move the two stop calls into one private helper, for example `stopStores()`, and call it from both `closeOpenSessions()` and `shutdown()`. Keep the call order the same. The helper is new code in this change, so the fix stays inside the change.
-- [ ] `Sources/FoundationModelsACPAgent/Settings/SettingsMarketplaceSourceStorage.swift:134` `duplication/duplication` — The new `if !enabled` block is a copy of the `if !autoUpdate` block just above it. Both write a `false` flag into `fields` when the flag is off. They differ only by the key name and the flag. The same change adds a second copy of a pattern that the function already handles with a loop over a list of pairs. Replace both `if` blocks with one loop over `[("autoUpdate", autoUpdate), ("enabled", enabled)]` that writes `.bool(false)` for each key whose flag is off. Keep the `select` branch as it is, because its value is not a boolean.
+- [x] `Sources/FoundationModelsACPAgent/Agent/SessionLifecycle.swift:229` `duplication/duplication` — The new `await marketplaceStore.stop()` and `await settingsStore.stopWatching()` pair in `shutdown()` repeats the same two-line stop tail that the change also adds to `closeOpenSessions()`. If one copy changes, for example when a new store needs stopping, the other copy can drift out of sync. Move the two stop calls into one private helper, for example `stopStores()`, and call it from both `closeOpenSessions()` and `shutdown()`. Keep the call order the same. The helper is new code in this change, so the fix stays inside the change.
+- [x] `Sources/FoundationModelsACPAgent/Settings/SettingsMarketplaceSourceStorage.swift:134` `duplication/duplication` — The new `if !enabled` block is a copy of the `if !autoUpdate` block just above it. Both write a `false` flag into `fields` when the flag is off. They differ only by the key name and the flag. The same change adds a second copy of a pattern that the function already handles with a loop over a list of pairs. Replace both `if` blocks with one loop over `[("autoUpdate", autoUpdate), ("enabled", enabled)]` that writes `.bool(false)` for each key whose flag is off. Keep the `select` branch as it is, because its value is not a boolean.

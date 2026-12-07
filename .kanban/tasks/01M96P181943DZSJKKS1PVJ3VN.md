@@ -13,9 +13,9 @@ Today `FailureReason` in `Sources/FoundationModelsACPAgent/Tools/MCPComposition.
 Do this after the first mount of the `marketplaces` tool is pushed. The local pin of Multitool is 109c6b2b.
 
 ## Work
-- [ ] Move the Multitool pin to 00e94576 or newer. The build has zero warnings from Sources/ and Tests/.
-- [ ] The table reads the `stdioError` of `MCPServerError`, so `commandNotAbsolute` and `notAvailable` still get their own reason when an `MCPServerError` carries them.
-- [ ] A failed spawn has its own reason. With EBADF, EMFILE or ENFILE, the text tells of too many open files.
-- [ ] The text has no secret and no environment value.
-- [ ] Tests for each row, with the real error types.
+- [x] Move the Multitool pin to 00e94576 or newer. The build has zero warnings from Sources/ and Tests/.
+- [x] `commandNotAbsolute` and `notAvailable` still get their own reason. (Changed solution: since ac8139cf the agent calls `connect(via:)` with no policy. It throws the stdio error directly, so no `MCPServerError` carries it in our path, and the code does not read `stdioError`.)
+- [x] A failed spawn has its own reason. With EBADF, EMFILE or ENFILE, the text tells of too many open files.
+- [x] The text has no secret and no environment value.
+- [x] Tests for each row, with the real error types.
 - [ ] The full `swift test` is green.

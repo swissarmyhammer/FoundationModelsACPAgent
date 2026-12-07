@@ -1,0 +1,63 @@
+---
+assignees:
+- claude-code
+comments:
+- actor: claude-code
+  id: 01m96xe1t3n77w9709wjet81zf
+  text: |-
+    The number of a message is NOT always the same today. Read in the code at b05818c4 during ^cajqphe; no test ran for it.
+    1. A history file of an earlier build: a resume and an export put the entries in the order of the model (`Agent/RecordedHistoryMerge.swift:41`, from `Agent/SessionHistory.swift:751`). The search reconcile at launch reads the file with no merge (`Search/TranscriptSearchApplier+Reconcile.swift:99`). Example: the file has user, tool call, answer, thought. The index gives the answer number 3. The resumed session has user, thought, tool call, answer, so the answer has number 4. An export does not write the new order to the file (`Agent/SessionTranscriptExport.swift:194`).
+    2. Missing turns and plans: a resume adds the missing turns of the journal at the end (`RecordedHistoryMerge.swift:206`), and then the recorded plans (`SessionHistory.swift:880`). The reconcile has neither. A plan from the middle can come at the end after a crash.
+    3. A history file that is missing or cannot be read: the history comes from the journal (`SessionHistory.swift:732`). The agent messages and the thoughts get new ids, so the numbers after them can change.
+    The numbers agree when the file is of this build and complete, and the index has the same history. Our private records do not change a number, because they are unknown entries. A search hit is safe by its entry id, except in case 3.
+    Proposal: the search reconcile and `read session` use the same read of the history as a resume and an export. Then one function gives the order, and case 1 and case 2 go away. Decide case 3 with the coordinator.
+  timestamp: 2026-12-07T00:11:07.459581+00:00
+- actor: claude-code
+  id: 01m96xesearjx5kv0xzyd185br
+  text: 'Decision (coordinator, 2026-12-06): search, resume, export and read use one function to read a history. This is its own card, "Search, resume and export read a history with one function", and it comes first. Rule of the Multitool port: `read session` can take the entry id beside the number. When the two do not agree, the entry id wins, and the answer says the number that the entry has now. When the id is not in the session, the answer says so and shows no other message.'
+  timestamp: 2026-12-07T00:11:31.658809+00:00
+- actor: claude-code
+  id: 01m96yhqpajvd1jfrgd3fe5rtv
+  text: |-
+    Facts of the coordinator (2026-12-06):
+    - `entryID` of `SessionTranscriptMessage` is the text form `SessionEntry.ID.searchHitID` of FoundationModelsACP (`<kind>:<wire id>`). A search hit must have the same text. With the plain wire id, each read from a search hit gives NOT_FOUND.
+    - The parameter is `entry` (aliases `entryId` and `entryID`) in `read session`, `read external session` and `Session.messages`. An unknown entry gives NOT_FOUND, and in the endpoint the session is null then.
+    - Open in FoundationModelsACP: a plan with no `planId` has the id `position:<n>`, which can name another plan after a reorder. That session decides between a stable id and no id. The coordinator sends the result.
+    - [ ] Test: the entry id of a real search hit, given to `read session`, reads the same message.
+  timestamp: 2026-12-07T00:30:36.746497+00:00
+position_column: todo
+position_ordinal: '9880'
+title: The sessions tool reads the messages of a transcript (read session)
+---
+## Why
+Request of the coordinator (2026-12-06). Multitool gets the operation `read session`, and the host gives the messages. With no source, `read session` names `export session`, so nothing breaks before this card.
+
+## Waits for
+- The commit id of Multitool from the coordinator. The port is on its branch `read-session`, not on `main`. Plan with it, and do not build yet.
+- Our move of the FoundationModelsACP pin to 9d2425b or later. Its facts are on the card "One recorded entry can give more than one transcript update" and on ^zjbkcwk. The search item change is not in that `main`.
+
+## The port
+```swift
+public protocol SessionTranscriptMessageSource: Sendable {
+  func messages(of session: ULID) async throws -> [SessionTranscriptMessage]
+  func messages(ofExternal session: ExternalSessionID) async throws -> [SessionTranscriptMessage]?  // the default gives nil
+}
+public struct SessionTranscriptMessage: Sendable, Equatable, Codable {
+  public enum Kind: String { case user, agent, message, tool, plan, thought, compaction }
+  public init(number: Int, entryID: String, kind: Kind, author: String?, date: Date?, title: String?, text: String)
+}
+```
+The host gives it as the last parameter `messageSource:` (default nil) of `SessionsTool.init` and of `SessionsGraph.endpoint(of:...)`. `SessionSearchHit` gets the new last property `messageNumber: Int?` (default nil).
+
+## Rules
+- Give ALL the messages, the thoughts too, in the order of their numbers, with the full text. Multitool selects the page, hides the thoughts and cuts the text.
+- The number comes from `SessionEntry.messageNumbers(of:)`, with ALL entries of the transcript. An entry with nil is not a message.
+- `messages(of:)` throws when we do not keep the history or cannot read it.
+- `messages(ofExternal:)` gives nil when we cannot count the messages.
+
+## Work
+- [ ] A source for the sessions of this agent and for the external sessions. Give it in `ToolCatalog.makeSessionsTool(context:)` (`Tools/ToolCatalog.swift:656`) and to the `sessions` endpoint. Look at how `SessionTranscriptExport.swift` reads a history, and use the same read.
+- [ ] `messageNumber` in each `SessionSearchHit` of `Search/TranscriptSearchCandidate.swift` (:61, :66 and :84): the same number as `read session` gives.
+- [ ] Check that the number of a message is the same in an open session, after a resume and in the search index. `RecordedHistoryMerge.swift` puts entries in an order of its own, so look there first.
+- [ ] Tests: the two ids (own and external), a history that cannot be read, an unknown entry, a thought, and a search hit whose number reads the same message.
+- [ ] Docs. The full `swift test` is green.
