@@ -1,5 +1,6 @@
 import Foundation
 import FoundationModelsACP
+import FoundationModelsExtras
 import FoundationModelsHooks
 import FoundationModelsMultitool
 import Synchronization
@@ -132,18 +133,40 @@ final class SnapshotSessionKeys: Sendable {
   /// Makes the agent `snapshots` endpoint over `store` with the key
   /// resolver of this map.
   ///
-  /// - Parameter store: The store of the endpoint.
+  /// The endpoint checks the access of an external client at each event of
+  /// a subscription with `accessSource`, so a client that lost a session by
+  /// a take gets no more of its changes. Each endpoint and capability over
+  /// one store gets the same `directory`.
+  ///
+  /// - Parameters:
+  ///   - store: The store of the endpoint.
+  ///   - accessSource: The sessions of each client now (the connection table).
+  ///   - directory: The session directory of the agent.
   /// - Returns: The endpoint.
-  func makeEndpoint(over store: SnapshotStore) -> SnapshotsGraph {
-    SnapshotsGraph(store: store, sessionKey: sessionKey(of:))
+  func makeEndpoint(
+    over store: SnapshotStore, accessSource: any SessionAccessSource,
+    directory: any SessionDirectory
+  ) -> SnapshotsGraph {
+    SnapshotsGraph(
+      store: store, sessionKey: sessionKey(of:), accessSource: accessSource, directory: directory)
   }
 
   /// Makes the `snapshots` capability of a session over `store` with the
-  /// key resolver of this map.
+  /// key resolver of this map, the access source and the directory of
+  /// ``makeEndpoint(over:accessSource:directory:)``.
   ///
-  /// - Parameter store: The store of the capability.
+  /// - Parameters:
+  ///   - store: The store of the capability.
+  ///   - accessSource: The sessions of each client now, or `nil` for a
+  ///     catalog that has no agent.
+  ///   - directory: The session directory of the agent, or `nil` for a
+  ///     catalog that has no agent.
   /// - Returns: The capability.
-  func makeCapability(over store: SnapshotStore) -> SnapshotsCapability {
-    SnapshotsCapability(store: store, sessionKey: sessionKey(of:))
+  func makeCapability(
+    over store: SnapshotStore, accessSource: (any SessionAccessSource)?,
+    directory: (any SessionDirectory)?
+  ) -> SnapshotsCapability {
+    SnapshotsCapability(
+      store: store, sessionKey: sessionKey(of:), accessSource: accessSource, directory: directory)
   }
 }

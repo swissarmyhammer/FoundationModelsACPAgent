@@ -1,6 +1,7 @@
 import Foundation
 import FoundationModelsACP
 import FoundationModelsExtras
+import FoundationModelsMultitool
 import FoundationModelsRouter
 import Synchronization
 
@@ -158,7 +159,7 @@ struct ClientPath: Sendable {
 ///
 /// The owner record and the started-by record are in memory only (D120 e):
 /// after a restart no session has an owner until a client takes it.
-final class ConnectionTable: Sendable {
+final class ConnectionTable: SessionAccessSource {
   /// The rows, the owners and the starters.
   private struct State {
     /// The rows, keyed by the connection id.
@@ -426,6 +427,27 @@ final class ConnectionTable: Sendable {
         clientOwnedSessions: Set(state.owners.keys.map(\.rawValue)),
         startedSessions: Self.sessions(in: state.starters, of: id),
         actor: state.rows[id]?.actor)
+    }
+  }
+
+  /// The sessions of a client now, for the access check of each event of a
+  /// subscription of the `sessions` and `snapshots` endpoints
+  /// (`SessionAccessSource`): the sessions that the connection owns, and the
+  /// sessions that it started (the started-by record stays after a take). It
+  /// is the same rule as the owned and the started sets of
+  /// ``viewer(of:)``. A connection with no row (it closed, or the table does
+  /// not know it) has the empty set, so a subscription of a closed connection
+  /// gets no more events.
+  ///
+  /// - Parameter clientID: The `clientId` of the viewer of the subscription.
+  /// - Returns: The ids of the sessions.
+  func sessions(ofClient clientID: String) -> Set<String> {
+    let id = ConnectionId(rawValue: clientID)
+    return state.withLock { state in
+      guard state.rows[id] != nil else {
+        return []
+      }
+      return Self.sessions(in: state.owners, of: id).union(Self.sessions(in: state.starters, of: id))
     }
   }
 

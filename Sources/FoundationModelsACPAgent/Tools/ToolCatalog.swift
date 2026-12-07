@@ -659,7 +659,8 @@ public enum ToolCatalog {
       try SessionsTool(
         directory: $0, exporter: context.transcriptExporter,
         searcher: context.transcriptSearcher, sharer: context.sessionSharer,
-        externalSessionHost: context.externalSessionHost)
+        externalSessionHost: context.externalSessionHost,
+        accessSource: context.sessionAccessSource)
     }
   }
 
@@ -863,7 +864,10 @@ public enum ToolCatalog {
     // its ACP session, with the map that the endpoint of the agent reads,
     // because one store has one change log.
     if let snapshotStore = context.snapshotStore {
-      builder.withCapability(SnapshotSessionKeys.shared.makeCapability(over: snapshotStore))
+      builder.withCapability(
+        SnapshotSessionKeys.shared.makeCapability(
+          over: snapshotStore, accessSource: context.sessionAccessSource,
+          directory: context.sessionDirectory))
     }
     if let settingsTool = settingsTool(in: context) {
       builder.withOperationTool(noun: SettingsGraph.endpointName, tool: settingsTool)

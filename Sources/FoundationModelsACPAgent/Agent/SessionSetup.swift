@@ -1217,6 +1217,7 @@ extension RoutedACPAgent {
       transcriptSearcher: AgentTranscriptSearcher(agent: self),
       sessionSharer: sessionSharer(),
       externalSessionHost: sessionImporter,
+      sessionAccessSource: connections,
       modelsEndpoint: modelsEndpoint,
       mcpServerRegistry: mcpServerRegistry,
       marketplaceStores: marketplaceStores,

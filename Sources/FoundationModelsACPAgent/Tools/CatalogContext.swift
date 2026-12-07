@@ -159,6 +159,13 @@ public struct CatalogContext: Sendable {
   /// `sessions` endpoint. With no host, they give `EXTERNAL_SESSIONS_UNAVAILABLE`.
   public let externalSessionHost: (any ExternalSessionHost)?
 
+  /// The sessions of each client now (the connection table of the agent),
+  /// or `nil` for a catalog that has no agent. The `sessions` tool and the
+  /// `snapshots` capability give it to their endpoints, which check the
+  /// access of an external client at each event of a subscription: a client
+  /// that lost a session by a take gets no more of its changes.
+  public let sessionAccessSource: (any SessionAccessSource)?
+
   /// The `models` endpoint of the agent (``RoutedACPAgent/modelsEndpoint``),
   /// or `nil` for a catalog that has no agent. With an endpoint, the session
   /// gets a top-level `models` tool over it.
@@ -228,6 +235,8 @@ public struct CatalogContext: Sendable {
   ///     sessions, or `nil` (the default) for none (``transcriptSearcher``).
   ///   - sessionSharer: The sharer of the sessions, or `nil` (the default) for none
   ///     (``sessionSharer``).
+  ///   - sessionAccessSource: The sessions of each client now, or `nil` (the
+  ///     default) for no access check of a subscription (``sessionAccessSource``).
   ///   - modelsEndpoint: The `models` endpoint of the agent, or `nil` (the
   ///     default) for no `models` tool (``modelsEndpoint``).
   ///   - mcpServerRegistry: The MCP server registry of the agent, or `nil`
@@ -258,6 +267,7 @@ public struct CatalogContext: Sendable {
     transcriptSearcher: (any SessionTranscriptSearcher)? = nil,
     sessionSharer: (any SessionSharer)? = nil,
     externalSessionHost: (any ExternalSessionHost)? = nil,
+    sessionAccessSource: (any SessionAccessSource)? = nil,
     modelsEndpoint: ModelsGraph? = nil,
     mcpServerRegistry: MCPServerRegistry? = nil,
     marketplaceStores: MarketplaceStoreTable? = nil,
@@ -269,6 +279,7 @@ public struct CatalogContext: Sendable {
     self.mcpServerRegistry = mcpServerRegistry
     self.sessionOperationTools = sessionOperationTools
     self.sessionDirectory = sessionDirectory
+    self.sessionAccessSource = sessionAccessSource
     self.transcriptExporter = transcriptExporter
     self.transcriptSearcher = transcriptSearcher
     self.sessionSharer = sessionSharer

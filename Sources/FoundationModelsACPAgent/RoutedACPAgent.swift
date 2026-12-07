@@ -722,7 +722,8 @@ public actor RoutedACPAgent: Agent {
     // endpoint reads the key of each session, and the ACP session of each
     // Router session that owns the store, from the one map that the
     // `snapshots` capability of each session reads too.
-    self.snapshotsEndpoint = SnapshotSessionKeys.shared.makeEndpoint(over: hooks.snapshotStore)
+    self.snapshotsEndpoint = SnapshotSessionKeys.shared.makeEndpoint(
+      over: hooks.snapshotStore, accessSource: connections, directory: sessionDirectory)
     self.ruleTrash = ruleTrash
     self.ruleRegistry = Self.makeRuleRegistry(settingsFolders: settingsFolders)
     try await ruleRegistry.load()
