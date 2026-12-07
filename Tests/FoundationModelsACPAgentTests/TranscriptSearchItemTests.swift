@@ -281,6 +281,28 @@ import ULID
     #expect(decoded == item)
   }
 
+  /// An index of an earlier version names an entry with no wire id as `position:<n>`. Such an
+  /// item still reads, with no range for that entry, so it gives no hit at a wrong entry.
+  @Test func anEarlierPositionIdReadsWithNoRangeForItsEntry() throws {
+    let item = Self.chunkItems(of: Self.recordedHistory())[1]
+    let agentEntry = try #require(try Self.chunk(of: item).entries.first?.id.searchHitID)
+    let coded = String(decoding: try JSONEncoder().encode(item), as: UTF8.self)
+    let earlier = coded.replacingOccurrences(of: "\"\(agentEntry)\"", with: "\"position:7\"")
+    try #require(earlier != coded)
+
+    let decoded = try JSONDecoder().decode(TranscriptSearchItem.self, from: Data(earlier.utf8))
+
+    #expect(try Self.chunk(of: decoded).entries.isEmpty)
+  }
+
+  /// The search text of a terminal whose output write failed ends with the line that tells it,
+  /// with no path.
+  @Test func theSearchTextOfAFailedTerminalOutputTellsTheLoss() throws {
+    let text = try Self.chunk(of: try #require(Self.chunkItems(of: FailedTerminalOutput.history).first)).text
+
+    #expect(text.hasPrefix(FailedTerminalOutput.lostOutputLine))
+  }
+
   /// A session item decodes back to the same item.
   @Test func aSessionItemDecodesBackToTheSameItem() throws {
     let item = TranscriptSearchItem(session: Self.sessionId, metadata: Self.metadata)
@@ -304,5 +326,5 @@ private struct Fields: Equatable {
   let kind: SessionSearchChunk.Kind
 
   /// The text form of the id of each entry of the chunk.
-  let entries: [String]
+  let entries: [String?]
 }

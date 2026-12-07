@@ -158,7 +158,8 @@ import Testing
 
   /// The wire id of a tool call.
   private static func toolEntry(_ id: String) -> String {
-    SessionEntry.ID.toolCall(ToolCallId(rawValue: id)).searchHitID
+    // A tool call always has its wire id, so its text form is never `nil`.
+    SessionEntry.ID.toolCall(ToolCallId(rawValue: id)).searchHitID ?? ""
   }
 
   // MARK: - Tests

@@ -531,7 +531,7 @@ import Testing
 
   /// A match with only the cosine signal and no matched word gives the start of its entry and
   /// no range. The snippet does not start at the title of the tool call before the entry.
-  @Test func aMatchWithOnlyCosineGivesTheStartOfItsEntry() {
+  @Test func aMatchWithOnlyCosineGivesTheStartOfItsEntry() throws {
     let text = "The \(Self.quokkaWord) lives on an island."
     let chunk = SessionSearchChunk(
       turn: 0, ordinal: 1, kind: .tool, author: nil, date: Self.zooDate, title: "Read map",
@@ -550,7 +550,7 @@ import Testing
     #expect(
       hit
         == SessionSearchHit(
-          entryID: SessionEntry.ID.toolCall(ToolCallId(rawValue: "zoo-tool")).searchHitID,
+          entryID: try #require(SessionEntry.ID.toolCall(ToolCallId(rawValue: "zoo-tool")).searchHitID),
           kind: .tool, author: nil, date: Self.zooDate, snippet: text, ranges: [], terms: []))
   }
 

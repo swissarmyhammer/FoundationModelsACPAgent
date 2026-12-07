@@ -85,10 +85,14 @@ enum SessionHistoryFile {
   /// - Parameters:
   ///   - history: The retained history of the session.
   ///   - directory: The transcript directory of the session.
-  /// - Throws: Whatever the encode, the directory or the write throws.
+  /// - Throws: `POSIXError` when the output of a terminal cannot be read: the file then keeps
+  ///   its good output, and is not replaced by a line that tells of the missing output
+  ///   (`SessionMergeEngine.storableTranscriptUpdates()`). Else whatever the encode, the
+  ///   directory or the write throws.
   static func write(_ history: SessionMergeEngine, in directory: URL) throws {
     let contents = Contents(
-      updates: history.transcriptUpdates + history.stateUpdates, recordsMailDelivery: true,
+      updates: try history.storableTranscriptUpdates() + history.stateUpdates,
+      recordsMailDelivery: true,
       recordsModelOrder: true, recordsRunOrder: true)
     let data = try JSONEncoder().encode(contents)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -238,9 +242,14 @@ final class RetainedHistory: Sendable {
     engine.withLock { history in
       let knownCount = history.entries.count
       _ = history.apply(update)
-      let dated = history.entries.dropFirst(knownCount).filter(\.isDatedInHistory).map(\.id)
-      for entry in dated {
-        _ = history.apply(EntryDateRecord(entry: entry, date: now()).update)
+      let added = history.entries.dropFirst(knownCount)
+      for (position, entry) in zip(added.indices, added) where entry.isDatedInHistory {
+        if let record = EntryDateRecord.update(
+          ofEntry: entry.id, kind: ACPAgentTelemetry.caseName(of: entry.kind), position: position,
+          date: now())
+        {
+          _ = history.apply(record)
+        }
       }
     }
   }

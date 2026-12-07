@@ -237,7 +237,14 @@ public struct TranscriptSearchItem: SearchableMetadata, Codable, Hashable {
 
 /// The coded form of a `SessionSearchChunk`: the kind as its raw value, and each entry id as its
 /// text form (`SessionEntry.ID.searchHitID`) with the bounds of its range.
+///
+/// An entry with no wire id has no text form, because its position can name another entry after
+/// a replay. The coded form holds no range for it. An index of an earlier version can hold such
+/// an entry as `position:<n>`: the read leaves that range out, and does not give it as a hit.
 private struct CodedChunk: Codable {
+  /// The start of the text form of an entry with no wire id, which an earlier version wrote.
+  static let earlierUnidentifiedPrefix = "position:"
+
   /// The coded form of one entry of a chunk with its range.
   struct CodedEntryRange: Codable {
     /// The text form of the entry id.
@@ -276,9 +283,10 @@ private struct CodedChunk: Codable {
     date = chunk.date
     title = chunk.title
     text = chunk.text
-    entries = chunk.entries.map { range in
-      CodedEntryRange(
-        entry: range.id.searchHitID, lower: range.range.lowerBound, upper: range.range.upperBound)
+    entries = chunk.entries.compactMap { range in
+      range.id.searchHitID.map { entry in
+        CodedEntryRange(entry: entry, lower: range.range.lowerBound, upper: range.range.upperBound)
+      }
     }
   }
 
@@ -293,7 +301,9 @@ private struct CodedChunk: Codable {
     }
     return SessionSearchChunk(
       turn: turn, ordinal: ordinal, kind: kind, author: author, date: date, title: title,
-      text: text, entries: try entries.map { try Self.entryRange(of: $0, codingPath: codingPath) })
+      text: text,
+      entries: try entries.filter { !$0.entry.hasPrefix(Self.earlierUnidentifiedPrefix) }
+        .map { try Self.entryRange(of: $0, codingPath: codingPath) })
   }
 
   /// The entry range of a coded entry.

@@ -65,13 +65,57 @@ struct EntryDateRecord: Equatable, Sendable {
   }
 
   /// The update of the record.
-  var update: SessionUpdate {
-    .unknown(
+  ///
+  /// The record names its entry by the text form of the id. An entry with no wire id has no text
+  /// form, so it gets no record.
+  ///
+  /// - Returns: The update, or `nil` for an entry with no wire id.
+  var update: SessionUpdate? {
+    guard let entryText = entry.searchHitID else {
+      return nil
+    }
+    return .unknown(
       Self.kind,
       .object([
-        MemberName.entry: .string(entry.searchHitID),
+        MemberName.entry: .string(entryText),
         MemberName.date: .string(date.formatted(Self.dateFormat)),
       ]))
+  }
+
+  /// The names of the log metadata of an entry that gets no record.
+  enum LogMetadataKey {
+    /// The case name of the kind of the entry.
+    static let entryKind = "entry.kind"
+
+    /// The position of the entry in the history.
+    static let entryPosition = "entry.position"
+  }
+
+  /// The update of the record of a new entry, or a fault in the log when the entry has no wire id.
+  ///
+  /// A user message and a message between sessions always have a wire id in FoundationModelsACP.
+  /// The fault makes a later change of that rule visible: the date of such an entry is lost after
+  /// a resume. The fault names the entry only by its kind and its position, with no content.
+  ///
+  /// - Parameters:
+  ///   - entry: The id of the dated entry.
+  ///   - kind: The case name of the kind of the entry.
+  ///   - position: The position of the entry in the history.
+  ///   - date: The date at which the history first held the entry.
+  /// - Returns: The update of the record, or `nil` for an entry with no wire id.
+  static func update(
+    ofEntry entry: SessionEntry.ID, kind: String, position: Int, date: Date
+  ) -> SessionUpdate? {
+    guard let update = EntryDateRecord(entry: entry, date: date).update else {
+      ACPAgentTelemetry.logger(.transcripts).critical(
+        "A dated entry has no wire id, so the history records no date for it.",
+        metadata: [
+          LogMetadataKey.entryKind: .string(kind),
+          LogMetadataKey.entryPosition: .string(String(position)),
+        ])
+      return nil
+    }
+    return update
   }
 }
 

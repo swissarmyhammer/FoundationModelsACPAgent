@@ -85,6 +85,91 @@ import Testing
       ])
   }
 
+  /// A history whose terminal output file is missing does not replace the stored history. The
+  /// write throws, and the file keeps the good output: the engine gives a line of text in place
+  /// of output that it cannot read, and a write of that line loses the output.
+  @Test func aMissingTerminalOutputFileDoesNotReplaceTheStoredHistory() throws {
+    let directory = makeResolvedDirectory(label: "SessionHistoryTests-missing-output")
+    let outputFolder = makeResolvedDirectory(label: "SessionHistoryTests-terminal-output")
+    let terminalId = TerminalId(rawValue: "terminal-1")
+    let chunks = ["one", "two"].map { text in
+      SessionUpdate.terminalOutputChunk(
+        TerminalOutputChunk(data: Data(text.utf8).base64EncodedString(), terminalId: terminalId))
+    }
+    let history = SessionMergeEngine(replaying: chunks) { _ in
+      let url = outputFolder.appendingPathComponent(UUID().uuidString, isDirectory: false)
+      try Data().write(to: url, options: .withoutOverwriting)
+      return url
+    }
+    try SessionHistoryFile.write(history, in: directory)
+    let stored = try Data(contentsOf: SessionHistoryFile.url(in: directory))
+    try FileManager.default.removeItem(at: outputFolder)
+
+    #expect(throws: POSIXError.self) { try SessionHistoryFile.write(history, in: directory) }
+    #expect(try Data(contentsOf: SessionHistoryFile.url(in: directory)) == stored)
+  }
+
+  /// The output of a terminal in zero, one or more chunks, with or without an exit status.
+  struct TerminalCase: Sendable, CustomTestStringConvertible {
+    /// The chunks of the output, in order.
+    let chunks: [String]
+
+    /// The exit code, or `nil` for a terminal that did not exit.
+    let exitCode: Int?
+
+    var testDescription: String { "\(chunks.count) chunks, exit \(exitCode.map(String.init) ?? "none")" }
+  }
+
+  /// The cases of ``aTerminalKeepsItsWholeOutputThroughTheFileAndAReplay(_:)``.
+  static let terminalCases: [TerminalCase] = [[], ["one"], ["one", "two", "three"]].flatMap { chunks in
+    [nil, 0].map { TerminalCase(chunks: chunks, exitCode: $0) }
+  }
+
+  /// The output and the exit status of the one terminal of a history.
+  ///
+  /// - Parameter history: The history.
+  /// - Returns: The output bytes and the exit status.
+  private static func terminal(in history: SessionMergeEngine) throws
+    -> (output: Data, exit: PatchField<TerminalExitStatus>)
+  {
+    for entry in history.entries {
+      if case .terminal(_, let terminal) = entry.kind {
+        return (try terminal.output.data(), terminal.exitStatus)
+      }
+    }
+    Issue.record("The history holds no terminal.")
+    return (Data(), .unchanged)
+  }
+
+  /// A terminal keeps its whole output, in order and one time, and its exit status, through the
+  /// history file (a resume and a fork read it) and through a replay to a client, also a second
+  /// replay of the same updates.
+  @Test(arguments: terminalCases)
+  func aTerminalKeepsItsWholeOutputThroughTheFileAndAReplay(_ terminalCase: TerminalCase) throws {
+    let directory = makeResolvedDirectory(label: "SessionHistoryTests-terminal")
+    let terminalId = TerminalId(rawValue: "terminal-1")
+    let exit = terminalCase.exitCode.map { PatchField.value(TerminalExitStatus(exitCode: $0)) }
+    let updates =
+      [SessionUpdate.terminalUpdate(TerminalUpdate(terminalId: terminalId, command: .value("ls")))]
+      + terminalCase.chunks.map { text in
+        .terminalOutputChunk(
+          TerminalOutputChunk(data: Data(text.utf8).base64EncodedString(), terminalId: terminalId))
+      }
+      + (exit.map { [.terminalUpdate(TerminalUpdate(terminalId: terminalId, exitStatus: $0))] } ?? [])
+    let expected = (output: Data(terminalCase.chunks.joined().utf8), exit: exit ?? .unchanged)
+
+    try SessionHistoryFile.write(SessionMergeEngine(replaying: updates), in: directory)
+    let read = try #require(try SessionHistoryFile.read(from: directory))
+    let replay = read.replayedTranscriptUpdates
+    let replayed = [
+      try Self.terminal(in: read), try Self.terminal(in: SessionMergeEngine(replaying: replay)),
+      try Self.terminal(in: SessionMergeEngine(replaying: replay + replay)),
+    ]
+
+    #expect(replayed.map(\.output) == Array(repeating: expected.output, count: 3))
+    #expect(replayed.map(\.exit) == Array(repeating: expected.exit, count: 3))
+  }
+
   /// A session directory with no history file holds no history. A session
   /// that an earlier build recorded has no file.
   @Test func aDirectoryWithNoHistoryFileHoldsNoHistory() throws {

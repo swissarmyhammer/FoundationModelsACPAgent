@@ -176,6 +176,16 @@ import Testing
           updates: replay, options: .init(title: summary.title, agentName: summary.agentName)))
   }
 
+  @Test("the export of a terminal whose output write failed tells the loss, with no path")
+  func theExportOfAFailedTerminalOutputTellsTheLoss() {
+    let markdown = SessionMarkdown.render(
+      updates: FailedTerminalOutput.history.replayedTranscriptUpdates,
+      options: SessionMarkdown.Options(
+        includeThoughts: false, title: nil, agentName: nil, labels: .english))
+
+    #expect(markdown.contains(FailedTerminalOutput.lostOutputLine))
+  }
+
   @Test("a session with no history gives the corrective")
   func aSessionWithNoHistoryGivesTheCorrective() async throws {
     let fixture = try await ScriptedPromptFixture.make(
