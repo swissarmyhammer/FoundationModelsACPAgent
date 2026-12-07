@@ -131,6 +131,38 @@ comments:
   id: 01m98dwebv25xg4mqfxwk0zq40
   text: 'Step 3 facts (coordinator, 2026-12-07): Multitool `main` 5a8dc086 or later has the registry move (registry ad82d0a), the second search port and `entryID: String?`. The step list is on the Multitool card 01M96MB2X8XRYCFGSF83SZPSZN (A1 to A6, B1 to B3); read it first. The rule gate comes from Rules as `RuleGate` (one for each session, given to the Router hook, Multitool and the tunnel). The user decided that a change of a rule itself gets no judge.'
   timestamp: 2026-12-07T14:17:50.715494+00:00
+- actor: claude-code
+  id: 01m98tjbatmdp1nmm5ygnmbc4z
+  text: |-
+    Step 3 facts (coordinator, 2026-12-07 afternoon):
+    - NEW dependency: `.package(url: "git@github.com:swissarmyhammer/FolderWatch.git", branch: "main")` (private; main 19fddd1; products `FolderWatch`, `FolderWatchTestSupport` with `GivenFolderEvents`). The host makes ONE `FolderWatcher` and gives it to each package.
+    - Rules main 08335bf (BREAKING): `AgentRules.swift:33-37` replace `watch: true` with `folderWatcher: <the one FolderWatcher of the host>`; `load()` and `ruleBook(for:)` can also throw `FolderWatchError`; a missing project `.agents/rules` and an agent `_rules` folder are watched. Rules c8c1df9: `Rule.commands`, advisories `NO_HINT`, `TOOL_IS_COMMAND`.
+    - Skills main b8536c0: its registry watches through FolderWatch (sync init reads at once, reads again on the first `.live` batch); host API lines to come.
+    - AgentViewKit 4475928a: the status line takes `folderWatcher:` (the app's concern).
+    - The list: registry d00b50a, Router a5a958a1, Marketplaces 5bc98db, Rules 08335bf, Skills b8536c0, each green with Extras main (aafd7a5 or 9d67fef); Kanban 3bdd216 on aafd7a5 (tool card in work); Agents runs its suite; Multitool moves with its inner call check.
+  timestamp: 2026-12-07T17:59:31.418876+00:00
+- actor: claude-code
+  id: 01m98tnf8fp3w4sasetjfrbjpn
+  text: 'Skills b8536c0 (coordinator): `Tools/ToolCatalog.swift:1097-1104`, the two `SkillsRegistry(...)` calls take `folderWatcher: hostFolderWatcher` in place of `watch: true` (`SkillsRegistry(stack:mode:policy:folderWatcher:templateContext:)` and `SkillsRegistry(marketplaces:stack:mode:policy:folderWatcher:templateContext:)`, also with `roots:` and `layers:`). `folderWatcher` has no default; nil watches nothing. No new error. New `registry.watchStates: [URL: FolderWatchState]` for the doctor. Use `folderWatcher:` (the `watch:` form goes away).'
+  timestamp: 2026-12-07T18:01:13.743294+00:00
+- actor: claude-code
+  id: 01m98xpeyfnv1dxydt7n68fa8j
+  text: |-
+    Step 3 facts (coordinator, 2026-12-07 ~12:45 CST): each sibling main is green with Extras main 7061284 (over aafd7a5: `GraphQLFieldDenial(code:message:extensionFields:)`, `time_to_first_token` with `generate.decode_duration`, no `pinnedSha` in the state contract).
+    - Router 48d6c00d (a stop cancels the answer's own automatic compaction): `SubagentCompactingParentTests.aCancelEndsTheOpenPromptAfterTheCompaction(openPrompt:)` line 354: `.answerRuns`: the cancel ends the prompt at once, so `#expect(owner.stopReason == nil)` before the release is false; `.answerCompacts`: states become `[.inProgress, .cancelled]`; `.mailWaits`: no change. RISK `compactionReporter` (`ACPEventTranslator.swift:420`): the `compactionFailed` of a stopped answer is only in `streamSessionEvents()` and `awaitTerminal(of:)`; join it to the prompt by `CompactionFailure.answerMail`, or the state stays `.inProgress`.
+    - Agents 21ddce3 (code 78a09b4). Kanban b81a84f: `updateTask` takes `addTags`/`removeTags`, `delete*` mutations are `remove*`; its `KanbanOperationTool` is in work (we delete ours and mount it). Marketplaces: the pin field goes with its next push. Skills: two branches wait for one Extras change.
+    - Contract: TestudoApp 7886f1b2.
+  timestamp: 2026-12-07T18:54:11.919567+00:00
+- actor: claude-code
+  id: 01m98xx6fdabq5b87jn2nv4zn8
+  text: |-
+    Marketplaces main 0ee6df1 (tested with Extras 7061284): no pin at all: no `pinnedSha` field, no `pinnedSha`/`sha` in the inputs; `MarketplaceStore.pin`/`unpin` and `MarketplaceSource.sha` are gone; `MarketplaceSource(_:ref:sha:...)` does not compile, so search Sources and Tests for `sha:`; an old `sha` key in a source file is an `UNKNOWN_KEY` warning; README.md:573 (the pin row). Its profile layer (^5ba6r6b, which ^zq7zaf4 needs) is its next work.
+    Kanban decision of the user (2026-12-07, "Keep it as today"): an external client keeps its writes to the board of a session that it owns or started; no mark and no refusal for `kanban` mutations in b6tjsc5.
+  timestamp: 2026-12-07T18:57:52.621122+00:00
+- actor: claude-code
+  id: 01m98ydnc55a86791g1dn3s29g
+  text: 'Skills main 416f233 (Extras fa272f1, FolderWatch 19fddd1): `watch:` is gone; `SkillsRegistry(…, folderWatcher: hostFolderWatcher)` at `Tools/ToolCatalog.swift:1097-1104` and `Tests/…/InstructionsAssemblerTests.swift:548`; new `useSkill` and `runScript` mutations with field marks and facts (`run script` each fact; `use skill` each fact in the open mode, read-only in the sandboxed mode); schema version 3; new code `SCRIPT_REFUSED`. Extras main fa272f1 (since aafd7a5: denial extension fields, the timers, names by words, no `pinnedSha` in the state contract, the read-only mutation exception).'
+  timestamp: 2026-12-07T19:06:52.165469+00:00
 position_column: todo
 position_ordinal: 8d80
 title: Transcript search uses the one search of the registry

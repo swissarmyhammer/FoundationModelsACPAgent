@@ -39,8 +39,19 @@ comments:
     - First build: Sources compile. One test does not compile: `TerminalStreamTests.swift:664` gives "extra argument 'maxSize' in call" (an API of the shell output store of Multitool changed).
     - Not started: the access source of this card (`ConnectionTable` as `SessionAccessSource` at `AgentHooks.swift` makeEndpoint/makeCapability and `ToolCatalog.makeSessionsTool`, with the same `directory`), the four shell tests and the doctor count of `output/`, the MCP connect card, and the gated HTTP test.
   timestamp: 2026-12-07T14:40:34.514586+00:00
-position_column: todo
-position_ordinal: a080
+- actor: claude-code
+  id: 01m98yf5j3kpve6dv79e7mxpn8
+  text: |-
+    ### Done (2026-12-07, second Mac)
+    Pushed `main` 4db28934..13362829 with Multitool a95e3a06, Extras ef3ec29, Router e678ef3d, registry 6514a953, swift-sdk 0286fc26 (Package.resolved is local; these are the tested pins).
+    - 41e0b3f6: `ConnectionTable` is the `SessionAccessSource` (owned ∪ started-by; a connection with no row has the empty set). Given with the ONE session directory to the agent `snapshots` endpoint (`RoutedACPAgent`), to the `snapshots` capability of each session and to the `sessions` tool of each session (`CatalogContext.sessionAccessSource`).
+    - Tests `SessionAccessSourceTests`: 3 rule tests of the table; 2 over the real tunnel (sessions, snapshots) with no timer (markers of a session the client still sees, before and after the change of the lost session). RED proven: with the source taken out of the two places that a client reaches, both fail.
+    - Owners in the tunnel tests come from `ConnectionTable.take` (the call that a resume makes): an external `session/resume` in the stub harness was refused by the recorded-cwd check (no recording), which is not the subject.
+    - The capability place is reached only by the model's tool (no viewer); it gets the source and the directory for one rule over one store.
+    Full run under lldb: 3425 tests in 369 suites, status 0. Review `4db28934..41e0b3f6`: 1 finding (a test helper copy) corrected in 23a38b40; 5 refuted.
+  timestamp: 2026-12-07T19:07:41.507960+00:00
+position_column: done
+position_ordinal: ffffffff8480
 title: A client stops to get the changes of a session that another client took
 ---
 ## Why

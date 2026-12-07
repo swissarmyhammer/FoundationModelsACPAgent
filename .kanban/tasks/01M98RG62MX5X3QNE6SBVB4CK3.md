@@ -1,6 +1,22 @@
 ---
 assignees:
 - claude-code
+comments:
+- actor: claude-code
+  id: 01m98sfdbc8r7zq8n6y0a642z9
+  text: |-
+    Answer to Q4 (coordinator, 2026-12-07): `RuleCheckerOptions.judgeTimeout` does NOT exist; `RuleChecker` has no time limit by design (a host that wants one cancels the task of the check, and the work is then denied with `checkFailed`). The limit is ours: cancel the check task only from a value that already has a source in the host (the timeout of the model load or of a turn of the flash slot, if one exists; name it and where it comes from). If no such value exists, there is NO time limit: the check waits, the progress line shows the wait, and a stop of the turn by the user cancels the check, which then denies with `checkFailed`. Do not make a number.
+    Step 3 facts: Extras `main` aafd7a5 has 9d67fef and part B (additions only; stays additive until our step 3); Marketplaces 5bc98db passes with it; Agents S1 375a4c0 moves to it; Rules runs its suite on it.
+  timestamp: 2026-12-07T17:40:26.604363+00:00
+- actor: claude-code
+  id: 01m98xpjmpyvfs60p2qsqtfhep
+  text: |-
+    Gate facts (coordinator, 2026-12-07 ~12:45 CST):
+    - Multitool a027151e: `MultiTool.Builder.withInnerCallCheck(_ check: @escaping InnerCallCheck)` (give it BEFORE reading `registrySource` for a refresher); `InnerCallCheck = @Sendable (InnerCall) async -> InnerCallVerdict`; `InnerCall { path ("shell.execute"), op, argumentsJSON (the FINAL arguments after the positional merge, renames and validation; for nested runCode: the code), facts, isReadOnly }`; `.allow | .deny(code:message:)`. Facts: `shell.execute` = each fact; an MCP tool with no hints = change + delete + network.
+    - Its review found 5 blockers that hold for OUR hook visitor too: check the arguments the tool RUNS with, not the raw ones (a positional form, another key, a command array); an MCP tool with no hints is not harmless; a top-level `shell` call has each fact.
+    - Rules d8053fe: the tunnel check is `RuleGateFieldCheck(gate: <the RuleGate of the session>)`; `RULE_DENIED` with `extensions.rules` and `extensions.checkId`; `RuleWork.toolCall`/`.mutation` take `facts:`. Rules 08335bf needs `folderWatcher:`.
+    - Open question to the coordinator: an external client can write to the board of the folder of a session it owns or started (Kanban `BoardReach.ownBoard`); a mark of the gate if that must stop.
+  timestamp: 2026-12-07T18:54:15.702926+00:00
 position_column: todo
 position_ordinal: bb80
 title: 'The rule gate stops work in each session: tool calls, snippets, shell and GraphQL'
