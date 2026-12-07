@@ -48,10 +48,11 @@ actor ShellStores {
   /// holds it. Only the user can read the store (``ShellStorePermissions``).
   ///
   /// The default folder of one project can be the folder that the settings of an other project
-  /// name. So a lease with the owner `.agent` also corrects the modes of a store that is open.
+  /// name. So a lease with the owner `.agent` also corrects the modes of a store that is open, in
+  /// the folder that the store uses.
   ///
   /// - Parameters:
-  ///   - directory: The resolved store directory of the session.
+  ///   - directory: The store directory of the session.
   ///   - owner: Whose folder the store directory is.
   /// - Returns: The lease.
   /// - Throws: Whatever `ShellStore(storeDirectory:)` throws when the store
@@ -64,9 +65,7 @@ actor ShellStores {
       entry.leaseCount += 1
       entries[key] = entry
       if owner == .agent {
-        let permissions = ShellStorePermissions(directory: directory, owner: owner)
-        permissions.prepare()
-        permissions.protectOtherItems()
+        Self.protectStoreFolder(entry.store.directory, owner: .agent)
       }
       return makeLease(of: entry.store, key: key)
     }
@@ -89,6 +88,10 @@ actor ShellStores {
 
   /// Opens the store of a directory, with the file modes that only the user can read.
   ///
+  /// The folder gets its modes before the store opens, so a new log never has a moment when other
+  /// users can read it. When the directory does not prepare, the store makes a temporary folder
+  /// for itself. That folder holds only the store, so it is a folder of the agent.
+  ///
   /// - Parameters:
   ///   - directory: The store directory.
   ///   - owner: Whose folder the store directory is.
@@ -98,17 +101,48 @@ actor ShellStores {
   private static func openStore(
     in directory: URL, owner: ShellStorePermissions.FolderOwner
   ) throws -> ShellStore {
-    var permissions = ShellStorePermissions(directory: directory, owner: owner)
-    permissions.prepare()
-    let store = try ShellStore(storeDirectory: directory)
-    if store.directory.path != directory.path {
-      // The directory did not prepare, and the store made a temporary one for itself. Its log has
-      // no output yet.
-      permissions = ShellStorePermissions(directory: store.directory, owner: .agent)
-      permissions.prepare()
-    }
-    permissions.protectOtherItems()
+    let named = permissions(of: directory, owner: owner)
+    named.prepare()
+    let store = try ShellStore(storeDirectory: named.directory)
+    let storeOwner = store.directory.path == named.directory.path ? owner : .agent
+    protectStoreFolder(store.directory, owner: storeOwner)
     return store
+  }
+
+  /// Gives the folder of a store the modes that only the user can read: the folder and the log,
+  /// and for a folder of the agent also each other item in it. Call it when the store is open,
+  /// because the store also makes files. A second call changes nothing.
+  ///
+  /// - Parameters:
+  ///   - directory: The folder that the store uses.
+  ///   - owner: Whose folder it is.
+  private static func protectStoreFolder(
+    _ directory: URL, owner: ShellStorePermissions.FolderOwner
+  ) {
+    let permissions = permissions(of: directory, owner: owner)
+    permissions.prepare()
+    permissions.protectOtherItems()
+  }
+
+  /// The permissions of a store folder. A folder of the agent gets its resolved path: a symbolic
+  /// link to the default folder is not a folder of the user, but ``ShellStorePermissions`` does
+  /// not follow a link for a change of a mode. A folder of the user keeps its path, so only its
+  /// log changes, also through a link.
+  ///
+  /// - Parameters:
+  ///   - directory: The store folder.
+  ///   - owner: Whose folder it is.
+  /// - Returns: The permissions.
+  private static func permissions(
+    of directory: URL, owner: ShellStorePermissions.FolderOwner
+  ) -> ShellStorePermissions {
+    switch owner {
+    case .agent:
+      ShellStorePermissions(
+        directory: URL(fileURLWithPath: key(of: directory), isDirectory: true), owner: owner)
+    case .user:
+      ShellStorePermissions(directory: directory, owner: owner)
+    }
   }
 
   /// Makes the lease of `store`, whose release counts one lease less on

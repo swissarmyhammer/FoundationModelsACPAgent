@@ -234,6 +234,42 @@ import Testing
     #expect(ShellStores.owner(of: parent, agentFolder: agentFolder) == .user)
   }
 
+  /// A store that opens through a symbolic link to the default folder: the default folder and
+  /// each item in it get the modes, and not only the log.
+  @Test func theDefaultFolderGetsTheModesThroughALink() async throws {
+    let agentFolder = Self.makeFolder("linked-default")
+    try Self.writeFile("log", in: agentFolder)
+    try Self.writeFile("processes/note.txt", in: agentFolder)
+    let link = Self.makeFolder("link-parent").appendingPathComponent("link")
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: agentFolder)
+
+    try await Self.openStore(in: link, owner: ShellStores.owner(of: link, agentFolder: agentFolder))
+
+    #expect(try Self.mode(of: agentFolder) == 0o700)
+    #expect(
+      try Self.modes(in: agentFolder) == [
+        "log": 0o600, ".gitignore": 0o600, "processes": 0o700, "processes/note.txt": 0o600,
+      ])
+  }
+
+  /// A store that opens through a symbolic link to a folder that is not the default folder: the
+  /// folder is a folder of the user, so only the mode of the log changes.
+  @Test func aLinkToAnOtherFolderGivesAFolderOfTheUser() async throws {
+    let agentFolder = Self.makeFolder("unlinked-default")
+    let userFolder = Self.makeFolder("linked-user")
+    try Self.writeFile("log", in: userFolder)
+    try Self.writeFile("notes.txt", in: userFolder)
+    let link = Self.makeFolder("user-link-parent").appendingPathComponent("link")
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: userFolder)
+
+    try await Self.openStore(in: link, owner: ShellStores.owner(of: link, agentFolder: agentFolder))
+
+    #expect(try Self.mode(of: userFolder) == Self.openFolderMode)
+    let modes = try Self.modes(in: userFolder)
+    #expect(modes["log"] == 0o600)
+    #expect(modes["notes.txt"] == Self.openFileMode)
+  }
+
   // MARK: - A change that fails
 
   /// A failed change of a mode gives one warning with no content of the file, and the store opens.
@@ -269,5 +305,23 @@ import Testing
     #expect(try Self.mode(of: lease.store.directory) == 0o700)
     #expect(try Self.modes(in: lease.store.directory) == ["log": 0o600, ".gitignore": 0o600])
     await lease.release()
+  }
+
+  /// A lease of the folder of the agent on a store that is open in the temporary folder of
+  /// Multitool corrects the modes of the temporary folder, because the store writes there.
+  @Test func aLeaseOfTheAgentCorrectsTheTemporaryStore() async throws {
+    let directory = try Self.writeFile("file", in: Self.makeFolder("no-agent-folder"))
+      .appendingPathComponent("shell")
+    let first = try await ShellStores.shared.acquire(directory: directory, owner: .user)
+    let later = try Self.writeFile("processes/note.txt", in: first.store.directory)
+    try #require(chmod(first.store.directory.path, Self.openFolderMode) == 0)
+
+    let second = try await ShellStores.shared.acquire(directory: directory, owner: .agent)
+
+    #expect(try Self.mode(of: first.store.directory) == 0o700)
+    #expect(try Self.mode(of: later) == 0o600)
+    #expect(try Self.mode(of: later.deletingLastPathComponent()) == 0o700)
+    await second.release()
+    await first.release()
   }
 }
