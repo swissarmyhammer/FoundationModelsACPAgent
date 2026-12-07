@@ -19,12 +19,21 @@ import enum GraphQL.Map
   description:
     "List each model profile that loads: its layer, if it is selected and active, its download size, its disk state and if it fits this Mac."
 )
-struct ListProfiles {}
+struct ListProfiles {
+  @Guide(description: ListPaging.limitText)
+  var limit: Int?
+
+  @Guide(description: ListPaging.cursorText)
+  var cursor: String?
+}
 
 extension ListProfiles {
-  /// Gives each profile of the session.
-  func execute(in context: ModelsToolContext) async throws -> [ModelsToolProfile] {
-    try await context.profiles()
+  /// Gives one page of the profiles of the session.
+  func execute(in context: ModelsToolContext) async throws -> ModelsToolPage<ModelsToolProfile> {
+    let page = try ListPaging.page(
+      of: try await context.profiles(), id: \.id, order: nil,
+      request: PageRequest(size: limit, cursor: cursor))
+    return ModelsToolPage(page) { $0 }
   }
 }
 
@@ -70,12 +79,23 @@ extension ListModels {
   description:
     "List a finding for each profile file that does not load, in each layer, for example a file that needs a higher agent version."
 )
-struct ListDiagnostics {}
+struct ListDiagnostics {
+  @Guide(description: ListPaging.limitText)
+  @OperationParam(aliases: ["first"])
+  var limit: Int?
+
+  @Guide(description: ListPaging.cursorText)
+  @OperationParam(aliases: ["after"])
+  var cursor: String?
+}
 
 extension ListDiagnostics {
-  /// Gives the findings of the `diagnostics` query of the endpoint.
-  func execute(in context: ModelsToolContext) async throws -> [ModelsToolDiagnostic] {
-    context.engine.diagnostics(cwd: context.sessionDirectory).map(ModelsToolDiagnostic.init)
+  /// Gives one page of the findings of the `diagnostics` query of the endpoint.
+  func execute(in context: ModelsToolContext) async throws -> ModelsToolPage<ModelsToolDiagnostic> {
+    let page = try CatalogDiagnostic.page(
+      of: context.engine.diagnostics(cwd: context.sessionDirectory),
+      request: PageRequest(size: limit, cursor: cursor))
+    return ModelsToolPage(page, ModelsToolDiagnostic.init)
   }
 }
 

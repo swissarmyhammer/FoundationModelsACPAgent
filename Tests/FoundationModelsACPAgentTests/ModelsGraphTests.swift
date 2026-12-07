@@ -176,9 +176,9 @@ import Testing
   static func profiles(_ graph: ModelsGraph, selecting fields: String = profileFields)
     async throws -> [[String: Any]]
   {
-    let reply = try await run(graph, "{ profiles { \(fields) } }")
+    let reply = try await run(graph, "{ profiles { items { \(fields) } } }")
     #expect(reply.codes.isEmpty, "\(reply.text)")
-    return try #require(reply.data?["profiles"] as? [[String: Any]])
+    return try #require((reply.data?["profiles"] as? [String: Any])?["items"] as? [[String: Any]])
   }
 
   /// The row of one profile of `profiles`.
@@ -529,7 +529,7 @@ import Testing
   /// - Parameter fixture: The fixture.
   /// - Returns: The messages.
   static func profileErrors(_ fixture: SettingsGraphFixture) async throws -> [String] {
-    try await run(Self.graph(fixture), "{ profiles { name selected } }").messages
+    try await run(Self.graph(fixture), "{ profiles { items { name selected } } }").messages
   }
 
   /// A user `profile` value that does not decode is an error of the read,

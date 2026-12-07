@@ -89,7 +89,9 @@ import Testing
   ///   - reply: The reply of the endpoint.
   private static func expectSame(_ answer: Any, as field: String, in reply: GraphQLReply) throws {
     try #require(reply.codes.isEmpty, "\(reply.text)")
-    let expected = toolForm(try #require(reply.data?[field], "\(reply.text)"))
+    // A list of the endpoint is a page; the tool rows are the items of the page.
+    let value = try #require(reply.data?[field], "\(reply.text)")
+    let expected = toolForm((value as? [String: Any])?["items"] ?? value)
     #expect(answer as? NSObject == expected as? NSObject, "\(answer) \(expected)")
   }
 
@@ -113,7 +115,7 @@ import Testing
 
     #expect(Set(rows.map { $0["id"] as? String }) == ["custom", "large", "medium", "small"])
     let reply = try await catalog.run(
-      #"{ profiles(cwd: "\#(catalog.fixture.firstDirectory.path)") { \#(Self.profileFields) } }"#)
+      #"{ profiles(cwd: "\#(catalog.fixture.firstDirectory.path)") { items { \#(Self.profileFields) } } }"#)
     try Self.expectSame(rows, as: "profiles", in: reply)
   }
 
@@ -143,7 +145,7 @@ import Testing
     #expect(findings.map { $0["code"] as? String } == ["REQUIRES_NEWER_VERSION"])
     let reply = try await catalog.run(
       """
-      { diagnostics(cwd: "\(catalog.fixture.firstDirectory.path)") { \(Self.diagnosticFields) } }
+      { diagnostics(cwd: "\(catalog.fixture.firstDirectory.path)") { items { \(Self.diagnosticFields) } } }
       """)
     try Self.expectSame(findings, as: "diagnostics", in: reply)
   }

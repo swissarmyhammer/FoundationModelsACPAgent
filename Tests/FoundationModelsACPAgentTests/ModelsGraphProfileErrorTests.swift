@@ -88,7 +88,7 @@ import Testing
   @Test(arguments: [
     (#"mutation { removeProfile(input: {id: "custom", layer: PROJECT}) { id } }"#, "MISSING_CWD"),
     (#"mutation { removeProfile(input: {id: "custom", cwd: "relative"}) { id } }"#, "INVALID_CWD"),
-    (#"{ diagnostics(cwd: "relative") { code } }"#, "INVALID_CWD"),
+    (#"{ diagnostics(cwd: "relative") { items { code } } }"#, "INVALID_CWD"),
   ])
   func aWorkingDirectoryThatIsNotUsableKeepsItsCode(document: String, code: String) async throws {
     let reply = try await Catalog("error-cwd").run(document)

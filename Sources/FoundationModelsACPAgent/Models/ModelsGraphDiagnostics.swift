@@ -118,9 +118,11 @@ extension ModelsGraphProfile {
 extension ModelsGraphResolver {
   /// `Query.diagnostics`.
   func diagnostics(context: ModelsGraphContext, arguments: ModelsGraphProfilesArguments) throws
-    -> [CatalogDiagnostic]
+    -> Page<CatalogDiagnostic>
   {
-    context.engine.diagnostics(cwd: try Self.workingDirectory(arguments.cwd))
+    try CatalogDiagnostic.page(
+      of: context.engine.diagnostics(cwd: try Self.workingDirectory(arguments.cwd)),
+      request: arguments.pageRequest())
   }
 }
 
@@ -130,6 +132,9 @@ extension ModelsGraphAPI {
   static func diagnosticsField() -> RootField {
     Field("diagnostics", at: ModelsGraphResolver.diagnostics) {
       Argument("cwd", at: \.cwd).description(cwdDescription)
+      Argument(GraphQLPage.firstArgument, at: \.first).defaultValue(ListPaging.defaultSize)
+        .description(ListPaging.firstText)
+      Argument(GraphQLPage.afterArgument, at: \.after).description(ListPaging.afterText)
     }
     .description(
       "One finding for each profile file that does not load, in each layer. FAILED_READ: the file cannot be "

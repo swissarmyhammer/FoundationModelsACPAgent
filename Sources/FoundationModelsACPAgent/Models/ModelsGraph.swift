@@ -241,9 +241,12 @@ struct ModelsGraphResolver: Sendable {
 
   /// `Query.profiles`.
   func profiles(context: ModelsGraphContext, arguments: ModelsGraphProfilesArguments) async throws
-    -> [ModelsGraphProfile]
+    -> Page<ModelsGraphProfile>
   {
-    try await context.engine.profiles(cwd: Self.workingDirectory(arguments.cwd))
+    // One row for each name: the first layer of a name wins, so the id is unique in the list.
+    try ListPaging.page(
+      of: try await context.engine.profiles(cwd: Self.workingDirectory(arguments.cwd)),
+      id: \.id.text, order: nil, request: arguments.pageRequest())
   }
 
   /// `Query.profile`.
@@ -372,6 +375,13 @@ struct ModelsGraphAPI: API {
       // the root field, because Graphiti keeps the last field of a name.
       .addDiagnostics { _ in { context, _ in context.engine.diagnostics(cwd: nil) } }
       .add {
+        Type(Page<ModelsGraphProfile>.self, as: GraphQLPage.typeName(itemType: "ModelProfile")) {
+          Field(GraphQLPage.itemsField, at: \.items)
+            .description("The profiles of the page, in the order of the list.")
+          Field(GraphQLPage.nextCursorField, at: \.nextCursor)
+            .description("The cursor of the next page, for the argument after. Null on the last page.")
+        }
+        .description("One page of the model profiles.")
         Enum(ModelsGraphSlot.self, as: "ModelSlot") {
           Value(.standard).description("The model of the main work.")
           Value(.flash).description("The fast model.")
@@ -425,6 +435,9 @@ struct ModelsGraphAPI: API {
       .addQuery {
         Field("profiles", at: ModelsGraphResolver.profiles) {
           Argument("cwd", at: \.cwd).description(cwdDescription)
+          Argument(GraphQLPage.firstArgument, at: \.first).defaultValue(ListPaging.defaultSize)
+            .description(ListPaging.firstText)
+          Argument(GraphQLPage.afterArgument, at: \.after).description(ListPaging.afterText)
         }
         .description(
           "One row for each profile file that reads: the PROJECT layer of cwd, the USER layer, then the "

@@ -124,6 +124,26 @@ struct ModelsToolRemoval: Encodable, Sendable {
   }
 }
 
+/// One page of a list in an answer of ``ModelsTool``: the items and the cursor of the next page,
+/// the same two fields as a page of the endpoint.
+struct ModelsToolPage<Item: Encodable & Sendable>: Encodable, Sendable {
+  /// The items of the page, in the order of the list.
+  let items: [Item]
+
+  /// The cursor of the next page, for the `cursor` parameter, or `nil` on the last page.
+  let nextCursor: String?
+
+  /// Makes the page of a page of the list, with each item in its tool form.
+  ///
+  /// - Parameters:
+  ///   - page: The page of the list.
+  ///   - transform: Gives the tool form of one item.
+  init<Source: Sendable>(_ page: Page<Source>, _ transform: (Source) -> Item) {
+    items = page.items.map(transform)
+    nextCursor = page.nextCursor
+  }
+}
+
 /// One finding in an answer of ``ModelsTool``: the fields of the type
 /// `Diagnostic` of the endpoint.
 struct ModelsToolDiagnostic: Encodable, Sendable {

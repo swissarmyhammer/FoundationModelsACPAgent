@@ -57,8 +57,9 @@ import Testing
   /// - Parameter graph: The endpoint.
   /// - Returns: The layers.
   private static func rowLayers(_ graph: ModelsGraph) async throws -> [String: String] {
-    let reply = try await ModelsGraphTests.run(graph, "{ profiles { name layer { name } } }")
-    let rows = try #require(reply.data?["profiles"] as? [[String: Any]], "\(reply.text)")
+    let reply = try await ModelsGraphTests.run(graph, "{ profiles { items { name layer { name } } } }")
+    let rows = try #require(
+      (reply.data?["profiles"] as? [String: Any])?["items"] as? [[String: Any]], "\(reply.text)")
     return Dictionary(
       uniqueKeysWithValues: rows.compactMap { row in
         let layer = row["layer"] as? [String: Any]

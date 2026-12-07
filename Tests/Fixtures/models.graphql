@@ -38,6 +38,28 @@ type Diagnostic {
   message: String!
 }
 
+"""One page of the findings of the load of the catalog."""
+type DiagnosticPage {
+  """The findings of the page, in the order of the list."""
+  items: [Diagnostic!]!
+
+  """
+  The cursor of the next page, for the argument after. Null on the last page.
+  """
+  nextCursor: String
+}
+
+"""One page of the model profiles."""
+type ModelProfilePage {
+  """The profiles of the page, in the order of the list."""
+  items: [ModelProfile!]!
+
+  """
+  The cursor of the next page, for the argument after. Null on the last page.
+  """
+  nextCursor: String
+}
+
 """A model slot of the profile."""
 enum ModelSlot {
   """The model of the main work."""
@@ -543,7 +565,13 @@ type Query {
     The absolute path of the working directory whose PROJECT layer applies, or null for none.
     """
     cwd: String
-  ): [Diagnostic!]!
+
+    """The most items of the page. The default is 10."""
+    first: Int = 10
+
+    """The nextCursor of the page before. Leave it out for the first page."""
+    after: String
+  ): DiagnosticPage!
 
   """
   One row for each profile file that reads: the PROJECT layer of cwd, the USER layer, then the MARKETPLACE layer; the first layer of a name wins. A file that needs a higher agent version is not a row: diagnostics gives a finding for it. To select one, give its name to the settings endpoint: updateSetting(keyPath: ["profile"], value: "<name>", level: USER). No read downloads or loads a model.
@@ -553,7 +581,13 @@ type Query {
     The absolute path of the working directory whose PROJECT layer applies, or null for none.
     """
     cwd: String
-  ): [ModelProfile!]!
+
+    """The most items of the page. The default is 10."""
+    first: Int = 10
+
+    """The nextCursor of the page before. Leave it out for the first page."""
+    after: String
+  ): ModelProfilePage!
 
   """
   One row of the profiles query, or null when that query has no row of the id.

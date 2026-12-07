@@ -232,9 +232,10 @@ import Testing
     let cwd = try await catalog.addProjectProfile()
 
     let reply = try await catalog.run(
-      #"{ profiles(cwd: "\#(cwd)") { path content layer { name } } }"#)
+      #"{ profiles(cwd: "\#(cwd)") { items { path content layer { name } } } }"#)
 
-    let rows = try #require(reply.data?["profiles"] as? [[String: Any]], "\(reply.text)")
+    let rows = try #require(
+      (reply.data?["profiles"] as? [String: Any])?["items"] as? [[String: Any]], "\(reply.text)")
     #expect(Set(rows.compactMap(Self.layerName)) == ["PROJECT", "USER", "MARKETPLACE"])
     for row in rows {
       let path = try #require(row["path"] as? String)
@@ -254,7 +255,7 @@ import Testing
       store: catalog.fixture.store, storage: ModelsGraphTests.builtinStorage(),
       fitEstimator: FileRemovingFit(file: file))
 
-    let reply = try await ModelsGraphTests.run(graph, "{ profiles { \(fields) } }")
+    let reply = try await ModelsGraphTests.run(graph, "{ profiles { items { \(fields) } } }")
 
     #expect(!FileManager.default.fileExists(atPath: file.path))
     #expect(reply.codes == codes, "\(reply.text)")
@@ -574,11 +575,11 @@ import Testing
   /// Each other name of a query and of a mutation.
   static let aliases = [
     Alias(from: "slots", to: "models", document: "{ slots { slot } }"),
-    Alias(from: "modelProfiles", to: "profiles", document: "{ modelProfiles { name } }"),
-    Alias(from: "presets", to: "profiles", document: "{ presets { name } }"),
-    Alias(from: "listProfiles", to: "profiles", document: "{ listProfiles { name } }"),
-    Alias(from: "allProfiles", to: "profiles", document: "{ allProfiles { name } }"),
-    Alias(from: "listDiagnostics", to: "diagnostics", document: "{ listDiagnostics { code } }"),
+    Alias(from: "modelProfiles", to: "profiles", document: "{ modelProfiles { items { name } } }"),
+    Alias(from: "presets", to: "profiles", document: "{ presets { items { name } } }"),
+    Alias(from: "listProfiles", to: "profiles", document: "{ listProfiles { items { name } } }"),
+    Alias(from: "allProfiles", to: "profiles", document: "{ allProfiles { items { name } } }"),
+    Alias(from: "listDiagnostics", to: "diagnostics", document: "{ listDiagnostics { items { code } } }"),
     Alias(from: "getProfile", to: "profile", document: #"{ getProfile(id: "custom") { name } }"#),
     Alias(from: "showProfile", to: "profile", document: #"{ showProfile(id: "custom") { name } }"#),
     Alias(from: "name", to: "id", document: #"{ profile(name: "custom") { name } }"#),

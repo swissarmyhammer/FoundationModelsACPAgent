@@ -29,8 +29,9 @@ import Testing
     -> [[String: Any]]
   {
     let arguments = cwd.map { #"(cwd: "\#($0.path)")"# } ?? ""
-    let reply = try await catalog.run("{ diagnostics\(arguments) \(selection) }")
-    return try #require(reply.data?["diagnostics"] as? [[String: Any]], "\(reply.text)")
+    let reply = try await catalog.run("{ diagnostics\(arguments) { items \(selection) } }")
+    return try #require(
+      (reply.data?["diagnostics"] as? [String: Any])?["items"] as? [[String: Any]], "\(reply.text)")
   }
 
   /// Checks the one diagnostic of a user file of the profile `custom`. Its
@@ -134,10 +135,11 @@ import Testing
       named: "broken", contents: ModelsGraphProfileCatalogTests.brokenText, in: userRoot)
 
     let reply = try await catalog.run(
-      "{ profileNotes { id: name path message: text } diagnostics { id path message } }")
+      "{ profileNotes { id: name path message: text } diagnostics { items { id path message } } }")
 
     let notes = try #require(reply.data?["profileNotes"] as? [[String: String]], "\(reply.text)")
-    let found = try #require(reply.data?["diagnostics"] as? [[String: String]], "\(reply.text)")
+    let found = try #require(
+      (reply.data?["diagnostics"] as? [String: Any])?["items"] as? [[String: String]], "\(reply.text)")
     #expect(notes.map { $0["id"] } == ["custom", "future"])
     #expect(Set(notes).isSubset(of: found))
     #expect(Set(found).subtracting(notes).map { $0["id"] } == ["broken"])

@@ -172,6 +172,10 @@ import Testing
     -> [[String: Any]]
   {
     let answer = try await call(catalog, payload)
+    // A paged list operation gives a page: its items and the cursor of the next page.
+    if let page = answer as? [String: Any] {
+      return try #require(page["items"] as? [[String: Any]], "\(answer)")
+    }
     return try #require(answer as? [[String: Any]], "\(answer)")
   }
 
@@ -183,7 +187,8 @@ import Testing
   /// - Returns: The text of the field of each object, with `nil` for an object
   ///   that has no such text.
   private static func values(of field: String, in answer: Any) -> Set<String?> {
-    let rows = answer as? [Any] ?? [answer]
+    let items = (answer as? [String: Any])?["items"]
+    let rows = items as? [Any] ?? answer as? [Any] ?? [answer]
     return Set(rows.map { ($0 as? [String: Any])?[field] as? String })
   }
 
@@ -212,9 +217,9 @@ import Testing
 
     #expect(
       Dictionary(uniqueKeysWithValues: parameters) == [
-        "list profiles": [], "show profile": ["id"], "add profile": Self.writeParameters,
+        "list profiles": ["limit", "cursor"], "show profile": ["id"], "add profile": Self.writeParameters,
         "edit profile": Self.writeParameters, "remove profile": ["id", "layer"], "list models": [],
-        "list diagnostics": [],
+        "list diagnostics": ["limit", "cursor"],
       ])
   }
 
@@ -341,9 +346,10 @@ import Testing
     let findings = try await Self.list(catalog, ["op": "list diagnostics"])
 
     let reply = try await catalog.run(
-      #"{ diagnostics(cwd: "\#(cwd.path)") { code severity id path message } }"#)
+      #"{ diagnostics(cwd: "\#(cwd.path)") { items { code severity id path message } } }"#)
     #expect(findings.count == 1)
-    #expect(findings as NSArray == reply.data?["diagnostics"] as? NSArray)
+    #expect(
+      findings as NSArray == (reply.data?["diagnostics"] as? [String: Any])?["items"] as? NSArray)
   }
 
   /// A row with no null field.
