@@ -761,6 +761,42 @@ import Testing
     #expect(!reply.text.contains(Self.literalKey))
   }
 
+  /// A literal password of the cluster section is refused, for each of the
+  /// three secret keys of the section (``ClusterConfiguration``).
+  @Test(arguments: ClusterSecretCase.all)
+  func aLiteralClusterSecretIsRefused(secret: ClusterSecretCase) async throws {
+    let fixture = try SettingsGraphFixture(label: "secret-cluster-\(secret.key)")
+    let keyPath = ["cluster", secret.key]
+
+    let reply = try await fixture.set(
+      .string(Self.literalKey), at: keyPath, level: SettingsGraphFixture.userLevel,
+      cwd: fixture.firstDirectory)
+
+    #expect(reply.codes == [SettingsGraphError.secretNeedsReference(keyPath: "").code])
+    #expect(reply.messages.first?.contains("cluster.\(secret.key)") == true)
+    #expect(!reply.text.contains(Self.literalKey))
+    #expect(try await fixture.store.value(at: keyPath, cwd: fixture.firstDirectory) == nil)
+  }
+
+  /// A literal password of the cluster section that a file holds does not
+  /// go through the endpoint: the read of the section shows the redacted
+  /// form, and the secret has no reference.
+  @Test(arguments: ClusterSecretCase.all)
+  func aLiteralClusterSecretOfAFileIsNotShown(secret: ClusterSecretCase) async throws {
+    let fixture = try SettingsGraphFixture(label: "secret-cluster-file-\(secret.key)")
+    try ConfigFileFixture.write(secret.yaml(literal: Self.literalKey), in: try fixture.userRoot)
+
+    let reply = try await fixture.setting(["cluster"], cwd: fixture.firstDirectory)
+
+    #expect(!reply.text.contains(Self.literalKey))
+    let setting = try reply.object("setting")
+    let cluster = setting["value"] as? [String: Any]
+    #expect(cluster?[secret.key] as? String == ConfiguredSecret.redactedForm)
+    let secrets = try #require(setting["secrets"] as? [[String: Any]])
+    #expect(secrets.map { $0["keyPath"] as? String } == ["cluster.\(secret.key)"])
+    #expect(secrets.first?["reference"] is NSNull)
+  }
+
   /// A `keychain:` reference for a secret key is accepted, and the query
   /// gives the reference and tells that the secret store has an item.
   @Test func aReferenceIsAcceptedAndTheQueryTellsIfTheStoreHasAnItem() async throws {
@@ -936,5 +972,35 @@ import Testing
 
     #expect(reply.codes == [SettingsGraphError.unreadableSecret(reference: "").code])
     #expect(reply.warningCodes.isEmpty)
+  }
+}
+
+/// One secret key of the `cluster` section, with a valid `cluster` section
+/// that holds it: a password login (`user`, `password`), or an SSH login
+/// (`adminPassword`, `sshKeyPassphrase` with its `sshKey`).
+struct ClusterSecretCase: Sendable, CustomTestStringConvertible {
+  /// Each secret key of the section.
+  static let all = [
+    ClusterSecretCase(key: "password", otherLines: ["user: admin"]),
+    ClusterSecretCase(key: "adminPassword", otherLines: []),
+    ClusterSecretCase(key: "sshKeyPassphrase", otherLines: ["sshKey: /nonexistent/id_ed25519"]),
+  ]
+
+  /// The secret key.
+  let key: String
+
+  /// The other lines of the section, with no indent.
+  let otherLines: [String]
+
+  /// The name of the case in the test report.
+  var testDescription: String { key }
+
+  /// A user `config.yaml` whose secret key holds a literal.
+  ///
+  /// - Parameter literal: The literal value.
+  /// - Returns: The text of the file.
+  func yaml(literal: String) -> String {
+    (["cluster:"] + (otherLines + ["\(key): \(literal)"]).map { "  \($0)" })
+      .joined(separator: "\n") + "\n"
   }
 }

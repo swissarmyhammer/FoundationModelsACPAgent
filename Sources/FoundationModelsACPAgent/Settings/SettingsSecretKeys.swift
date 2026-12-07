@@ -11,8 +11,12 @@ import FoundationModelsExtras
 /// that gives a literal value for a secret key is refused, and a read shows
 /// a literal that a file holds as ``ConfiguredSecret/redactedForm``.
 ///
-/// The secret keys are each key of `tools.web.apiKeys` and each key of the
-/// `headers` of each MCP server in the `tools.mcp` list. An `env` value of an
+/// The secret keys are each key of `tools.web.apiKeys`, each key of the
+/// `headers` of each MCP server in the `tools.mcp` list, and the three
+/// passwords of the `cluster` section: `cluster.password`,
+/// `cluster.adminPassword` and `cluster.sshKeyPassphrase`. Each one is a
+/// ``ConfiguredSecret`` of the configuration; ``paths`` lists them by hand.
+/// An `env` value of an
 /// MCP server is not a secret key: an `env` value is often not a secret, for
 /// example `PATH`, thus the codec keeps a literal `env` value too
 /// (``MCPServerConfiguration``).
@@ -68,6 +72,14 @@ enum SettingsSecretKeys {
       .key(MCPServerConfiguration.CodingKeys.headers.stringValue),
       .anyKey,
     ],
+  ] + clusterSecretKeys.map { key -> [Step] in
+    [.key(AgentConfiguration.CodingKeys.cluster.stringValue), .key(key.stringValue)]
+  }
+
+  /// The keys of the `cluster` section whose value is a
+  /// ``ConfiguredSecret``.
+  private static let clusterSecretKeys: [ClusterConfiguration.CodingKeys] = [
+    .password, .adminPassword, .sshKeyPassphrase,
   ]
 
   /// The key of an MCP server entry that names the server.
