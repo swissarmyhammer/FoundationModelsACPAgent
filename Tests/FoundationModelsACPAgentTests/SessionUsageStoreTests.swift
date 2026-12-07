@@ -49,10 +49,10 @@ import Testing
     return items.compactMap { $0["id"] as? String }
   }
 
-  /// Pins a session through the `sessions` endpoint.
+  /// Pins a session through the `sessions` endpoint: `updateSession` with `pinned`.
   private static func pin(_ composed: ComposedAgent, _ id: SessionId) async throws {
     let reply = try await run(
-      composed, "mutation { pinSession(input: {id: \"\(id.rawValue)\"}) \(fields) }")
+      composed, "mutation { updateSession(input: {id: \"\(id.rawValue)\", pinned: true}) \(fields) }")
     #expect(reply.codes.isEmpty, "\(reply.text)")
   }
 

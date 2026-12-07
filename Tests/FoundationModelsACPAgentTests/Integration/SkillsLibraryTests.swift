@@ -219,7 +219,7 @@ import Testing
   func aSearchGivesPlainLinesThatNameTheLoadCall() async throws {
     let text = try await Self.runSkillsCall(
       label: "search",
-      argumentsJSON: #"{"op": "search skill", "query": "understand unfamiliar code"}"#)
+      argumentsJSON: #"{"op": "search skills", "query": "understand unfamiliar code"}"#)
 
     #expect(text.contains("- \(Self.exploreID):"))
     #expect(text.contains("To load a skill, call the `skills` tool with"))

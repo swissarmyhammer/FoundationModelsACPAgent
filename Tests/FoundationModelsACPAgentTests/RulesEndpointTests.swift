@@ -30,7 +30,8 @@ import Testing
   private static let ruleFileExtension = "md"
 
   /// The query of the rules of the session, as the Rules view reads them.
-  private static let rulesQuery = "query { cursor rules { id layer { name } locked } }"
+  /// The query of the rules: one page, which holds the six built-in rules (a page has 10).
+  private static let rulesQuery = "query { cursor rules { items { id layer { name } locked } } }"
 
   /// The `addRule` mutation of ``addedRuleName``.
   private static let addMutation = """
@@ -201,7 +202,8 @@ import Testing
   /// - Parameter result: The result of ``rulesQuery``.
   /// - Returns: The ids, or an empty list when the data has no rules.
   private static func ruleIDs(of result: SAH.GraphQL.ExecutionResult) -> [String] {
-    guard case .array(let rules)? = jsonObject(of: result.data)?["rules"] else {
+    guard case .array(let rules)? = jsonObject(of: jsonObject(of: result.data)?["rules"])?["items"]
+    else {
       return []
     }
     return rules.compactMap { jsonString(of: jsonObject(of: $0)?["id"]) }

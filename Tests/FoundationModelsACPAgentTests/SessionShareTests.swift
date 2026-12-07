@@ -277,10 +277,10 @@ import Testing
 
   // MARK: - The sessions tool
 
-  @Test("share session through the sessions tool gives the link of the host")
+  @Test("add share through the sessions tool gives the link of the host")
   func shareSessionGivesTheLinkOfTheHost() async throws {
     let fixture = try await Self.toolFixture(
-      name: "share", arguments: #"{"op":"share session"}"#, store: FakeShareStore())
+      name: "share", arguments: #"{"op":"add share"}"#, store: FakeShareStore())
     defer { await fixture.close() }
 
     let output = try await Self.runShareCall(on: fixture)
@@ -288,11 +288,11 @@ import Testing
     #expect(output.contains(Self.shareURL.absoluteString), "\(output)")
   }
 
-  @Test("share session gives the host the server snapshot of the session")
+  @Test("add share gives the host the server snapshot of the session")
   func shareSessionGivesTheHostTheSnapshot() async throws {
     let store = FakeShareStore()
     let fixture = try await Self.toolFixture(
-      name: "share-snapshot", arguments: #"{"op":"share session"}"#, store: store)
+      name: "share-snapshot", arguments: #"{"op":"add share"}"#, store: store)
     defer { await fixture.close() }
     try await Self.seed(fixture.sessionId, on: fixture.harness.agent)
 
@@ -302,11 +302,11 @@ import Testing
     #expect(shared.markdown.contains(Self.thoughtText), "\(shared.markdown)")
   }
 
-  @Test("update share gives the host the options of the share with the new Keep Updated")
+  @Test("edit share gives the host the options of the share with the new Keep Updated")
   func updateShareGivesTheHostKeepUpdated() async throws {
     let store = FakeShareStore()
     let fixture = try await Self.toolFixture(
-      name: "update", arguments: #"{"op":"update share","keepUpdated":true}"#, store: store)
+      name: "update", arguments: #"{"op":"edit share","keepUpdated":true}"#, store: store)
     defer { await fixture.close() }
     await store.seed(try fixture.sessionId.ulid(), options: .defaults)
 
@@ -317,11 +317,11 @@ import Testing
     #expect(await store.updatedOptions == [expected])
   }
 
-  @Test("stop sharing calls the stop of the host for the session")
+  @Test("remove share calls the stop of the host for the session")
   func stopSharingCallsTheHost() async throws {
     let store = FakeShareStore()
     let fixture = try await Self.toolFixture(
-      name: "stop", arguments: #"{"op":"stop sharing"}"#, store: store)
+      name: "stop", arguments: #"{"op":"remove share"}"#, store: store)
     defer { await fixture.close() }
     let id = try fixture.sessionId.ulid()
     await store.seed(id, options: .defaults)
@@ -331,10 +331,10 @@ import Testing
     #expect(await store.stoppedSessions == [id])
   }
 
-  @Test("share session with no sharer gives the corrective of SHARING_UNAVAILABLE")
+  @Test("add share with no sharer gives the corrective of SHARING_UNAVAILABLE")
   func shareSessionWithNoSharerIsUnavailable() async throws {
     let fixture = try await Self.toolFixture(
-      name: "no-sharer", arguments: #"{"op":"share session"}"#, store: nil)
+      name: "no-sharer", arguments: #"{"op":"add share"}"#, store: nil)
     defer { await fixture.close() }
 
     let output = try await Self.runShareCall(on: fixture)

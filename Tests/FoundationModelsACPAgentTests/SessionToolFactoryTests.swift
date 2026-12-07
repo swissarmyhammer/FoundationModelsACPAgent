@@ -97,7 +97,7 @@ import Testing
     let graph = try await KanbanHost.shared.session(
       workingDirectory: fixture.cwd, actor: "SessionToolFactoryTests reader")
     let answer = try await graph.execute(
-      query: "{ tasks { edges { node { title } } } }", variables: [:], operationName: nil,
+      query: "{ tasks { items { title } } }", variables: [:], operationName: nil,
       viewer: nil)
     #expect(answer.contains(Self.runCodeTaskTitle), "\(answer)")
   }
@@ -294,7 +294,7 @@ struct KanbanFixture {
 
   /// The query that reads the history of the board with the actor of each
   /// change.
-  private static let historyQuery = "{ board { history { txn undone actor { id } } } }"
+  private static let historyQuery = "{ board { history { items { txn undone actor { id } } } } }"
 
   /// One change of the history.
   struct Entry {
@@ -308,7 +308,7 @@ struct KanbanFixture {
     let root = try #require(
       try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
     let board = (root["data"] as? [String: Any])?["board"] as? [String: Any]
-    let changes = board?["history"] as? [[String: Any]] ?? []
+    let changes = (board?["history"] as? [String: Any])?["items"] as? [[String: Any]] ?? []
     return changes.map { change in
       Entry(
         undone: change["undone"] as? Bool ?? false,

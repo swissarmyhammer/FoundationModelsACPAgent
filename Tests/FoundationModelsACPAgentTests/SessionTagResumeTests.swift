@@ -44,7 +44,7 @@ import Testing
       variables: [:], operationName: nil, viewer: nil)
     #expect(!undone.contains("\"errors\""), "the undo found no change of its actor")
     let history = try await endpoint.execute(
-      query: "{ board { history { ops undone } } }",
+      query: "{ board { history { items { ops undone } } } }",
       variables: [:], operationName: nil, viewer: nil)
     #expect(try Self.isUndone(operation: "addTask", in: history))
     await resume.fixture.close()
@@ -60,7 +60,7 @@ import Testing
   private static func isUndone(operation: String, in history: String) throws -> Bool {
     let root = try JSONSerialization.jsonObject(with: Data(history.utf8)) as? [String: Any]
     let board = (root?["data"] as? [String: Any])?["board"] as? [String: Any]
-    let changes = board?["history"] as? [[String: Any]] ?? []
+    let changes = (board?["history"] as? [String: Any])?["items"] as? [[String: Any]] ?? []
     return changes.contains { change in
       (change["ops"] as? [String])?.contains(operation) == true && change["undone"] as? Bool == true
     }
