@@ -198,4 +198,24 @@ import Testing
 
     #expect(denial.basis.rawValue == basis)
   }
+
+  /// The id of the rule check record of the denial goes to `checkId`.
+  @Test func theCheckIdOfTheDenialGoesToTheWire() {
+    let checkID = "01RULECHECKRECORD000000000"
+    let denial = RuleDenialMeta.ruleDenial(
+      from: OperationRuleDenial(
+        action: Self.action, basis: Self.judgedBasis, rules: [], checkID: checkID),
+      message: Self.message)
+
+    #expect(denial.checkId == checkID)
+  }
+
+  /// A denial with no check id gives no `checkId`.
+  @Test func aDenialWithNoCheckIdGivesNoCheckId() {
+    let denial = RuleDenialMeta.ruleDenial(
+      from: OperationRuleDenial(action: Self.action, basis: Self.judgedBasis, rules: []),
+      message: Self.message)
+
+    #expect(denial.checkId == nil)
+  }
 }

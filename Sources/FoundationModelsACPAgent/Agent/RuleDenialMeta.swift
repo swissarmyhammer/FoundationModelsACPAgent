@@ -6,8 +6,9 @@ import FoundationModelsExtras
 ///
 /// A tool that checks the rules puts the plain values of its denial in an
 /// `OperationRuleDenial` of FoundationModelsExtras. This type maps those values to the wire
-/// type of FoundationModelsACP. The Extras payload has no layer of the denial and no type of
-/// an error, so those wire fields stay `nil`.
+/// type of FoundationModelsACP, with the id of the rule check record of the denial when it has
+/// one. The Extras payload has no layer of the denial and no type of an error, so those wire
+/// fields stay `nil`.
 ///
 /// The layer of a rule is the `RuleLayer.prefix` of FoundationModelsRules: `builtin`,
 /// `user`, `agent` or `project`. The wire kind of the built-in layer is `builtIn`. Each other
@@ -34,6 +35,7 @@ enum RuleDenialMeta {
     SAH.RuleDenial(
       rules: denial.rules.map(entry(of:)),
       basis: SAH.RuleDenial.Basis(rawValue: denial.basis),
+      checkId: denial.checkID,
       message: message)
   }
 
