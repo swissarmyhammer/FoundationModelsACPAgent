@@ -112,29 +112,29 @@ public struct ExternalSessionContentCatalog: Sendable {
   ///   of the source, or a rebuild of its index. After a new root or a rebuild, the records of
   ///   the source come again as `changed`.
   ///
-  /// The stream holds the newest changes that its subscriber did not read, and it drops the
-  /// oldest ones. It ends when the subscriber stops it.
+  /// The changes that the subscriber did not read wait in the stream (``ContentCatalogChange``).
+  /// The stream ends when the subscriber stops it.
   ///
   /// - Returns: The stream of the changes after this call.
   public func changes()
     -> AsyncStream<ContentCatalogChange<ImportSourceAgent, ExternalSessionContentRecord>>
   {
-    let (stream, continuation) = AsyncStream.makeStream(
-      of: ContentCatalogChange<ImportSourceAgent, ExternalSessionContentRecord>.self,
-      bufferingPolicy: .bufferingNewest(SubscriberFeed<ULID>.defaultBufferLimit))
+    let (stream, buffer) = SubscriberBuffer<
+      ContentCatalogChange<ImportSourceAgent, ExternalSessionContentRecord>
+    >.makeStream()
     let events = index.indexEvents()
     let task = Task {
       for await event in events {
         for gone in event.removedSources.sorted(by: { $0.rawValue < $1.rawValue }) {
-          continuation.yield(.domainRemoved(gone))
+          buffer.yield(.domainRemoved(gone))
         }
         for change in Self.changes(of: event) {
-          continuation.yield(change)
+          buffer.yield(change)
         }
       }
-      continuation.finish()
+      buffer.finish()
     }
-    continuation.onTermination = { _ in task.cancel() }
+    buffer.onTermination { task.cancel() }
     return stream
   }
 

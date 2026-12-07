@@ -147,25 +147,29 @@ import Testing
     #expect(gate.isOpen)
   }
 
-  // MARK: The bound
+  // MARK: The kept sends
 
-  /// A gate that never opens keeps a bounded number of sends. At the bound, the oldest send
-  /// leaves, so the newest sends stay. The gate counts what it dropped.
+  /// The number of sends of the test of many kept sends.
+  private static let manySends = 10_001
+
+  /// A closed gate keeps each send, also a very large number of them. The open sends them all.
   @Test
-  func aGateThatNeverOpensKeepsTheNewestSendsOnly() async {
-    let gate = SessionAnnouncementGate(isOpen: false, pendingLimit: 2)
+  func aClosedGateKeepsEachOfManySends() async {
+    let gate = SessionAnnouncementGate(isOpen: false)
     let sent = Sent()
-    let first = await Self.submitKept(sent.send(1), to: gate, kept: 1)
-    let second = await Self.submitKept(sent.send(2), to: gate, kept: 2)
-    let third = Task { await gate.submit(sent.send(3)) }
-    await first.value
+    await withTaskGroup(of: Void.self) { group in
+      for number in 0..<Self.manySends {
+        group.addTask { await gate.submit(sent.send(number)) }
+      }
+      // A submit waits in the gate, or the gate dropped it.
+      while gate.pendingCount + gate.droppedSendCount < Self.manySends {
+        await Task.yield()
+      }
+      await gate.open()
+    }
 
-    await gate.open()
-
-    await second.value
-    await third.value
-    #expect(sent.values == [2, 3])
-    #expect(gate.droppedSendCount == 1)
+    #expect(sent.values.sorted() == Array(0..<Self.manySends))
+    #expect(gate.droppedSendCount == 0)
   }
 
   /// The end of a gate that never opened drops its kept sends and frees each submit that waits.

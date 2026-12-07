@@ -29,9 +29,9 @@ public struct ContentCatalog: Sendable {
   public let boards: BoardContentCatalog
 }
 
-/// One change of a part of the content catalog. A change stream holds the newest changes that
-/// its subscriber did not read, and it drops the oldest ones, as ``RoutedACPAgent/turnEnds()``
-/// does. A subscriber that lost changes reads the stamps again.
+/// One change of a part of the content catalog. The changes that a subscriber did not read wait
+/// in its change stream. A newer change replaces the waiting change of the same kind of the same
+/// record or domain, so the subscriber always gets the newest record.
 public enum ContentCatalogChange<Domain: Hashable & Sendable, Record: Identifiable & Sendable>:
   Sendable
 where Record.ID: Sendable {
@@ -46,6 +46,51 @@ where Record.ID: Sendable {
 }
 
 extension ContentCatalogChange: Equatable where Record: Equatable {}
+
+extension ContentCatalogChange: SubscriberEvent {
+  /// One part of a change.
+  enum ReplacementKey: Hashable, Sendable {
+    /// The record of a domain that is new or changed.
+    case changed(Domain, Record.ID)
+
+    /// The record that went away from a domain.
+    case removed(Domain, Record.ID)
+
+    /// The domain that went away.
+    case domainRemoved(Domain)
+  }
+
+  /// Each record, each id or the domain of this change.
+  var replacementKeys: [ReplacementKey] {
+    switch self {
+    case .changed(let domain, let records): records.map { .changed(domain, $0.id) }
+    case .removed(let domain, let ids): ids.map { .removed(domain, $0) }
+    case .domainRemoved(let domain): [.domainRemoved(domain)]
+    }
+  }
+
+  /// A newer change replaces each record or id of an older change of the same kind and the same
+  /// domain that it has too.
+  ///
+  /// - Parameter newer: A change that came after this one.
+  /// - Returns: This change with the remaining records or ids, or `nil` when none remains.
+  func remainder(after newer: Self) -> Self? {
+    switch (self, newer) {
+    case (.changed(let domain, let records), .changed(let newDomain, let newRecords))
+    where domain == newDomain:
+      let rest = records.without(Set(newRecords.map(\.id)), by: \.id)
+      return rest.isEmpty ? nil : .changed(domain, rest)
+    case (.removed(let domain, let ids), .removed(let newDomain, let newIDs))
+    where domain == newDomain:
+      let rest = ids.without(Set(newIDs), by: \.self)
+      return rest.isEmpty ? nil : .removed(domain, rest)
+    case (.domainRemoved(let domain), .domainRemoved(let newDomain)) where domain == newDomain:
+      return nil
+    case (.changed, _), (.removed, _), (.domainRemoved, _):
+      return self
+    }
+  }
+}
 
 extension RoutedACPAgent {
   /// The content catalog of this server for its host (D214). The host only reads through it.

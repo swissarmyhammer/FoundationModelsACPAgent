@@ -131,10 +131,7 @@ actor ExternalSessionIndex {
   private let pendingEvents = Mutex(0)
 
   /// The subscribers of the changes of the index.
-  private let feed = SubscriberFeed<ExternalSessionIndexEvent> {
-    ACPAgentTelemetry.logger(.session).debug(
-      "A subscriber of the external sessions is slow. It lost its oldest change.")
-  }
+  private let feed = SubscriberFeed<ExternalSessionIndexEvent>()
 
   /// Makes an index with no root. ``replaceRoots(_:)`` starts the build.
   ///
@@ -1253,13 +1250,16 @@ extension ExternalSessionIndex {
   /// (``folderIndexState(of:)``) in each element. A stream of a folder holds only the sessions of that folder, and keeps the
   /// files of the folder at level 1 of the read queue until it ends.
   ///
+  /// The elements that the subscriber did not read wait in the stream. A newer element replaces
+  /// the waiting rows that it has too, and a waiting element that only gives the progress. So the
+  /// first element that a late subscriber reads can have sessions.
+  ///
   /// - Parameter folder: The working folder to follow, or `nil` for each folder.
   /// - Returns: The stream. It ends when the task that reads it is cancelled.
   nonisolated func externalSessionChanges(folder: URL?) -> AsyncStream<ExternalSessionChange> {
     let events = feed.subscribe()
     let match = folder.map(ExternalSessionFolderMatch.init(folder:))
-    let (stream, output) = AsyncStream.makeStream(
-      of: ExternalSessionChange.self, bufferingPolicy: .bufferingNewest(feed.bufferLimit))
+    let (stream, output) = SubscriberBuffer<ExternalSessionChange>.makeStream()
     let relay: @Sendable () async -> Void = {
       output.yield(
         ExternalSessionChange(
@@ -1279,7 +1279,7 @@ extension ExternalSessionIndex {
       }
       output.finish()
     }
-    output.onTermination = { _ in task.cancel() }
+    output.onTermination { task.cancel() }
     return stream
   }
 

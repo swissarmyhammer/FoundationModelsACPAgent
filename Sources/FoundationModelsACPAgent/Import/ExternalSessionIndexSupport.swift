@@ -145,6 +145,70 @@ struct ExternalSessionIndexEvent: Sendable {
   }
 }
 
+/// One part of a change of the external sessions.
+enum ExternalSessionChangeKey: Hashable, Sendable {
+  /// The row of a session that is new or changed.
+  case changed(ExternalSessionID)
+
+  /// The session that went away.
+  case removed(ExternalSessionID)
+
+  /// The source whose root went away.
+  case removedSource(ImportSourceAgent)
+
+  /// The end of the build.
+  case completesBuild
+
+  /// The progress of the index. Each change has it.
+  case progress
+}
+
+extension ExternalSessionIndexEvent: SubscriberEvent {
+  /// Each row, each source and the end of the build of this event, and its progress.
+  var replacementKeys: [ExternalSessionChangeKey] {
+    changed.map { .changed($0.summary.id) } + removed.map { .removed($0.summary.id) }
+      + removedSources.map { .removedSource($0) } + (completesBuild ? [.completesBuild] : [])
+      + [.progress]
+  }
+
+  /// A newer event replaces the changed rows, the removed rows and the removed sources that it
+  /// has too, and the progress. The end of the build stays until a newer event has it: a
+  /// subscriber of one folder gets the end of the build only from this event.
+  ///
+  /// - Parameter newer: An event that came after this one.
+  /// - Returns: This event with the remaining parts, or `nil` when none remains.
+  func remainder(after newer: ExternalSessionIndexEvent) -> ExternalSessionIndexEvent? {
+    let rest = ExternalSessionIndexEvent(
+      changed: changed.without(Set(newer.changed.map(\.summary.id)), by: \.summary.id),
+      removed: removed.without(Set(newer.removed.map(\.summary.id)), by: \.summary.id),
+      indexState: indexState, completesBuild: completesBuild && !newer.completesBuild,
+      removedSources: removedSources.subtracting(newer.removedSources))
+    let isReplaced =
+      rest.changed.isEmpty && rest.removed.isEmpty && rest.removedSources.isEmpty
+      && !rest.completesBuild
+    return isReplaced ? nil : rest
+  }
+}
+
+extension ExternalSessionChange: SubscriberEvent {
+  /// Each session of this change, and its progress.
+  var replacementKeys: [ExternalSessionChangeKey] {
+    changed.map { .changed($0.id) } + removed.map { .removed($0) } + [.progress]
+  }
+
+  /// A newer change replaces the changed and the removed sessions that it has too, and the
+  /// progress.
+  ///
+  /// - Parameter newer: A change that came after this one.
+  /// - Returns: This change with the remaining sessions, or `nil` when none remains.
+  func remainder(after newer: ExternalSessionChange) -> ExternalSessionChange? {
+    var rest = self
+    rest.changed = changed.without(Set(newer.changed.map(\.id)), by: \.id)
+    rest.removed = removed.without(Set(newer.removed), by: \.self)
+    return rest.changed.isEmpty && rest.removed.isEmpty ? nil : rest
+  }
+}
+
 /// An error of a query of ``ExternalSessionIndex``.
 enum ExternalSessionIndexError: Error, Equatable, CustomStringConvertible {
   /// The query names a source agent that the index does not know.

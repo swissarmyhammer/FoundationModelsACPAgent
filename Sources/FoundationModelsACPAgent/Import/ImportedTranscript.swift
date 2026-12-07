@@ -10,7 +10,8 @@ import FoundationModelsACP
 /// - The agent messages and the tool calls after a prompt are one response. Each agent message
 ///   and each tool call is one paragraph of the response.
 /// - A tool call is a short text: `Tool <title>: <status>`, then its text output on the next
-///   lines, cut at ``outputLimit`` bytes.
+///   lines, cut at ``outputLimit`` bytes. A cut output ends with a mark that tells the model the
+///   kept and the full size.
 /// - A thought of the agent is not in the transcript.
 /// - An image is one line with its type: `[image: <type>]`.
 /// - The other updates (plans, compactions, the state of the session) are not in the
@@ -19,7 +20,12 @@ import FoundationModelsACP
 /// The transcript has no instructions entry. The restore of the new session gives the
 /// instructions of its agent, and Router then puts them first in the model transcript.
 enum ImportedTranscript {
-  /// The most bytes of the text output of a tool call that the transcript keeps.
+  /// The most bytes of the text output of a tool call that the transcript keeps: 4 KB. The source
+  /// of the number is the decision D209, the part about the model history (Q83). The retained
+  /// history of the new session keeps the full output.
+  ///
+  /// The limit is not a token budget: a copy has no model. The new session gets its model when it
+  /// opens, and the `ToolContext` of a call that copies is the context of the calling session.
   static let outputLimit = 4096
 
   /// The text between two paragraphs of a response.
@@ -62,21 +68,25 @@ enum ImportedTranscript {
     }
   }
 
-  /// The start of a text, cut at ``outputLimit`` bytes of UTF-8 on the edge of a character.
+  /// The start of a text, cut at ``outputLimit`` bytes of UTF-8 on the edge of a character, with
+  /// a mark of the cut. The mark has the form of the mark that the Router puts on a capped tool
+  /// output.
   ///
   /// - Parameter text: The text.
   /// - Returns: The text when it is short enough, else its longest start that holds at most
-  ///   ``outputLimit`` bytes.
+  ///   ``outputLimit`` bytes and the mark, for example `… [truncated: 4096 of 8192 bytes]`.
   static func cut(_ text: String) -> String {
-    guard text.utf8.count > outputLimit else { return text }
+    let fullSize = text.utf8.count
+    guard fullSize > outputLimit else { return text }
     var kept = ""
-    var size = 0
+    var keptSize = 0
     for character in text {
-      size += character.utf8.count
-      guard size <= outputLimit else { break }
+      let nextSize = keptSize + character.utf8.count
+      guard nextSize <= outputLimit else { break }
       kept.append(character)
+      keptSize = nextSize
     }
-    return kept
+    return "\(kept)… [truncated: \(keptSize) of \(fullSize) bytes]"
   }
 }
 

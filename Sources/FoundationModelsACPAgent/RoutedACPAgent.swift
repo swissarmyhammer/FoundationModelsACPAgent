@@ -102,10 +102,7 @@ public actor RoutedACPAgent: Agent {
 
   /// The sessions that `session/delete` removed, for the sessions part of the content catalog
   /// (``SessionContentCatalog/changes()``).
-  nonisolated let contentRemovalFeed = SubscriberFeed<ULID> {
-    ACPAgentTelemetry.logger(.session).warning(
-      "A subscriber of the content catalog is slow. It lost its oldest removal of a session.")
-  }
+  nonisolated let contentRemovalFeed = SubscriberFeed<ULID>()
 
   /// The source of the boards that the host gave (``useBoardContentSource(_:)``).
   nonisolated let boardContentSource = BoardContentSourceHolder()
@@ -115,10 +112,7 @@ public actor RoutedACPAgent: Agent {
   nonisolated let libraryWatches = LibraryWatches()
 
   /// The subscribers of the turn ends of the sessions of this server (``turnEnds()``).
-  nonisolated let turnEndFeed = SubscriberFeed<SessionId> {
-    ACPAgentTelemetry.logger(.session).warning(
-      "A subscriber of the turn ends is slow. It lost its oldest turn end.")
-  }
+  nonisolated let turnEndFeed = SubscriberFeed<SessionId>()
 
   /// The session directory of the router that resolved
   /// ``residentProfile`` (`Router.sessionDirectory`). Each session that
@@ -360,12 +354,6 @@ public actor RoutedACPAgent: Agent {
   /// ``useMCPConnectTimeLimit(_:)``.
   var mcpConnectTimeLimit: Duration? = MCPComposition.connectTimeLimit
 
-  /// The longest time that the launcher of a fork with no `session/fork` request waits until the
-  /// retained history of the source holds the tool call that forked (D205). Production keeps
-  /// ``defaultForkCallRecordTimeLimit``. A test sets a short value with
-  /// ``useForkCallRecordTimeLimit(_:)``.
-  var forkCallRecordTimeLimit = RoutedACPAgent.defaultForkCallRecordTimeLimit
-
   /// Records the number of open sessions in the `active_sessions` gauge
   /// (``AgentMetrics``).
   ///
@@ -466,14 +454,6 @@ public actor RoutedACPAgent: Agent {
   /// - Parameter limit: The time limit, or `nil` for no limit.
   func useMCPConnectTimeLimit(_ limit: Duration?) {
     mcpConnectTimeLimit = limit
-  }
-
-  /// Sets ``forkCallRecordTimeLimit`` for the forks that this agent builds after this call. Only
-  /// a test calls it.
-  ///
-  /// - Parameter limit: The time limit.
-  func useForkCallRecordTimeLimit(_ limit: Duration) {
-    forkCallRecordTimeLimit = limit
   }
 
   /// Binds one more wire connection to this agent (ACPA-5, D120 a), and

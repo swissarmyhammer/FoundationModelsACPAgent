@@ -300,16 +300,16 @@ public struct BoardContentCatalog: Sendable {
   /// - A change of the board gives `changed` with each task.
   /// - A removed board gives `domainRemoved`.
   ///
-  /// The stream holds the newest changes that its subscriber did not read, and it drops the
-  /// oldest ones. It ends when the subscriber stops it.
+  /// The changes that the subscriber did not read wait in the stream (``ContentCatalogChange``).
+  /// The stream ends when the subscriber stops it.
   ///
   /// - Returns: The stream of the changes after this call.
   public func changes() -> AsyncStream<ContentCatalogChange<URL, TaskContentRecord>> {
-    let (stream, continuation) = AsyncStream.makeStream(
-      of: ContentCatalogChange<URL, TaskContentRecord>.self,
-      bufferingPolicy: .bufferingNewest(SubscriberFeed<ULID>.defaultBufferLimit))
+    let (stream, buffer) = SubscriberBuffer<
+      ContentCatalogChange<URL, TaskContentRecord>
+    >.makeStream()
     guard source != nil else {
-      continuation.finish()
+      buffer.finish()
       return stream
     }
     let events = directory.events()
@@ -319,7 +319,7 @@ public struct BoardContentCatalog: Sendable {
         var watched: Set<URL> = []
         func follow(_ folder: URL) {
           guard watched.insert(folder).inserted else { return }
-          group.addTask { await part.follow(folder, into: continuation) }
+          group.addTask { await part.follow(folder, into: buffer) }
         }
         for folder in (try? await part.knownFolders()) ?? [] {
           follow(folder)
@@ -333,9 +333,9 @@ public struct BoardContentCatalog: Sendable {
         }
         group.cancelAll()
       }
-      continuation.finish()
+      buffer.finish()
     }
-    continuation.onTermination = { _ in task.cancel() }
+    buffer.onTermination { task.cancel() }
     return stream
   }
 
@@ -371,9 +371,9 @@ public struct BoardContentCatalog: Sendable {
   ///
   /// - Parameters:
   ///   - folder: The folder.
-  ///   - continuation: The continuation of the stream of the catalog.
+  ///   - buffer: The buffer of the stream of the catalog.
   private func follow(
-    _ folder: URL, into continuation: AsyncStream<ContentCatalogChange<URL, TaskContentRecord>>.Continuation
+    _ folder: URL, into buffer: SubscriberBuffer<ContentCatalogChange<URL, TaskContentRecord>>
   ) async {
     guard let source, let changes = try? await source.changes(inFolder: folder) else { return }
     // The watch starts after the call of `changes()`. A change of the board before the watch
@@ -382,9 +382,9 @@ public struct BoardContentCatalog: Sendable {
       let now = source.stamp(ofFolder: folder)
       if now != seen {
         if now == nil {
-          continuation.yield(.domainRemoved(folder))
+          buffer.yield(.domainRemoved(folder))
         } else {
-          continuation.yield(.changed(folder, (try? await records(of: folder)) ?? []))
+          buffer.yield(.changed(folder, (try? await records(of: folder)) ?? []))
         }
       }
     }
@@ -393,15 +393,15 @@ public struct BoardContentCatalog: Sendable {
       case .tasksChanged(let ids):
         let records = ((try? await records(of: folder)) ?? []).filter { ids.contains($0.id.taskID) }
         if !records.isEmpty {
-          continuation.yield(.changed(folder, records))
+          buffer.yield(.changed(folder, records))
         }
       case .tasksRemoved(let ids):
-        continuation.yield(
+        buffer.yield(
           .removed(folder, ids.sorted().map { TaskContentID(folder: folder, taskID: $0) }))
       case .boardChanged:
-        continuation.yield(.changed(folder, (try? await records(of: folder)) ?? []))
+        buffer.yield(.changed(folder, (try? await records(of: folder)) ?? []))
       case .boardRemoved:
-        continuation.yield(.domainRemoved(folder))
+        buffer.yield(.domainRemoved(folder))
       }
     }
   }

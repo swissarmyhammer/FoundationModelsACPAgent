@@ -217,25 +217,27 @@ extension SubagentAnnouncerTests {
       await session.close()
     }
 
-    /// A run that no reader drains keeps a bounded number of outputs. At the bound, the oldest
-    /// output leaves, and the announcer counts what it dropped.
-    @Test
-    func theOutputsOfARunKeepTheNewestOnesAtTheBound() async throws {
-      let session = try await Self.makeSession()
-      let announcer = SubagentAnnouncer(outputLimit: 3)
-      let sources = Sources([])
-      announcer.bind(Self.makeOutlet(sources: sources, session: { _ in session }))
-      let report = SubagentAnnouncerTests.makeReport()
+    /// The number of outputs of the test of many outputs.
+    private static let manyOutputs = 10_001
 
-      for text in ["a", "b", "c", "d", "e"] {
+    /// The projector of a child gets each output of its run, also when the run gave a very large
+    /// number of them before the client knew the child.
+    @Test
+    func theProjectorGetsEachOfManyOutputs() async throws {
+      let session = try await Self.makeSession()
+      let announcer = SubagentAnnouncer()
+      let sources = Sources([])
+      let report = SubagentAnnouncerTests.makeReport()
+      let texts = (0..<Self.manyOutputs).map { "\($0)" }
+      for text in texts {
         Self.observe(announcer, report, text)
       }
+
+      announcer.bind(Self.makeOutlet(sources: sources, session: { _ in session }))
       let source = try await sources.wait(for: "the first delivery") { !$0.isEmpty }[0]
-      let dropped = announcer.droppedOutputCount(of: report.runID)
       await announcer.stop()
 
-      #expect(await Self.drain(source).map(Self.text) == ["c", "d", "e"])
-      #expect(dropped == 2)
+      #expect(await Self.drain(source).map(Self.text) == texts)
       await session.close()
     }
 

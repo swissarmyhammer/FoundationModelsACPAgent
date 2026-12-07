@@ -14,9 +14,8 @@ extension RoutedACPAgent {
   /// turn that a message from another session started, after the agent wrote the retained
   /// history of the turn. The stream ends when the agent goes away.
   ///
-  /// The agent never waits for a subscriber. The stream holds the newest
-  /// ``SubscriberFeed/defaultBufferLimit`` turn ends that its subscriber did not read, and it
-  /// drops the oldest ones.
+  /// The agent never waits for a subscriber. The stream holds each turn end that its subscriber
+  /// did not read (``SubscriberBuffer``), so the subscriber loses no turn end.
   ///
   /// - Returns: The stream of the turn ends after this call.
   public nonisolated func turnEnds() -> AsyncStream<SessionId> {

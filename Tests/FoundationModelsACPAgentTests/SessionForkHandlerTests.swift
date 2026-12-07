@@ -98,10 +98,6 @@ import Testing
   /// event of a call that comes later.
   private static let heldText = "HELD-TEXT-BEFORE-THE-FORK"
 
-  /// The time limit of the record of the calling tool call in a test where the record never
-  /// comes.
-  private static let shortRecordTimeLimit = Duration.milliseconds(300)
-
   /// The time between two looks at the recording folder of the source.
   private static let forkNodeLookInterval = Duration.milliseconds(10)
 
@@ -671,16 +667,11 @@ import Testing
   /// Makes a source session whose agent end of the wire keeps the frame of ``heldText``, and runs
   /// turn 1 in it.
   ///
-  /// - Parameters:
-  ///   - name: The name of the test, for the directories.
-  ///   - recordTimeLimit: The time limit of the record of the calling tool call of a tool fork,
-  ///     or `nil` for the limit of the agent.
+  /// - Parameter name: The name of the test, for the directories.
   /// - Returns: The source.
   /// - Throws: Whatever the construction or the prompt throws, or a failed requirement when the
   ///   table does not hold the source.
-  private static func makeHeldRecordSource(_ name: String, recordTimeLimit: Duration? = nil)
-    async throws -> HeldRecordSource
-  {
+  private static func makeHeldRecordSource(_ name: String) async throws -> HeldRecordSource {
     let wire = HarnessWire.makeInMemory()
     let holder = FrameHoldingTransport(
       wrapping: wire.agentEnd, holdingFirstFrameContaining: heldText)
@@ -688,9 +679,6 @@ import Testing
     let fixture = try await ScriptedPromptFixture.make(
       script: try script(holding: hold), label: "\(label)-\(name)",
       wire: wire.replacingAgentEnd(with: holder))
-    if let recordTimeLimit {
-      await fixture.harness.agent.useForkCallRecordTimeLimit(recordTimeLimit)
-    }
     try await ScriptedPromptFixture.runPrompt(on: fixture, text: firstPrompt)
     let folder = try #require(
       await fixture.harness.agent.sessions[fixture.sessionId]?.transcriptDirectory)
@@ -751,33 +739,15 @@ import Testing
     }
   }
 
-  /// The JSON text of each tool call of a history, in order: the merged update of the call, with
-  /// its output.
+  /// The text of each tool output of the transcript of a Router session, in order.
   ///
-  /// - Parameter history: The history.
+  /// - Parameter transcript: The transcript.
   /// - Returns: The texts.
-  /// - Throws: The error of an encode.
-  private static func toolCallTexts(of history: SessionMergeEngine) throws -> [String] {
-    try history.entries.compactMap { entry -> String? in
-      guard case .toolCall(let call) = entry.kind else { return nil }
-      return String(decoding: try JSONEncoder().encode(call), as: UTF8.self)
+  private static func toolOutputTexts(of transcript: Transcript) -> [String] {
+    transcript.compactMap { entry in
+      guard case .toolOutput(let output) = entry else { return nil }
+      return output.segments.map(AgentsToolTests.segmentText).joined()
     }
-  }
-
-  /// Runs ``heldForkPrompt`` in a source whose record of the calling tool call never comes before
-  /// the time limit: the wire keeps the frame of ``heldText`` until the session directory
-  /// removed the refused fork node.
-  ///
-  /// - Parameter name: The name of the test, for the directories.
-  /// - Returns: The source, after the prompt.
-  /// - Throws: Whatever the source, the prompt or a wait throws.
-  private static func runForkWithNoCallRecord(_ name: String) async throws -> HeldRecordSource {
-    let source = try await makeHeldRecordSource(name, recordTimeLimit: shortRecordTimeLimit)
-    try await runHeldForkPrompt(on: source) {
-      try await waitForForkNode(in: source.recordingFolder, present: true)
-      try await waitForForkNode(in: source.recordingFolder, present: false)
-    }
-    return source
   }
 
   /// The agent text of the updates of one session.
@@ -1435,30 +1405,37 @@ import Testing
     #expect(Self.userTexts(of: history) == [Self.firstPrompt, Self.heldForkPrompt])
   }
 
-  /// When the record of the calling tool call does not come in the time limit, the `fork
-  /// session` call gives the error of the missing record to the model.
-  @Test func aToolForkWithNoCallRecordFailsWithTheMissingRecordError()
-    async throws
-  {
-    let source = try await Self.runForkWithNoCallRecord("tool-no-record-error")
-    let expected = ToolForkHistoryError.callingToolCallNotRecorded(
-      source: source.fixture.sessionId, timeLimit: Self.shortRecordTimeLimit
-    ).description
+  /// A cancel of the source ends the wait of a fork for the record of its calling tool call, while
+  /// the wire still keeps the frame before that call. The session directory then removes the fork
+  /// node and registers no fork.
+  @Test func aCancelEndsTheWaitOfAToolForkForItsCallRecord() async throws {
+    let source = try await Self.makeHeldRecordSource("tool-cancelled-wait")
 
-    let calls = try Self.toolCallTexts(
-      of: try await Self.history(of: source.fixture.sessionId, in: source.fixture))
+    try await Self.runHeldForkPrompt(on: source) {
+      try await Self.waitForForkNode(in: source.recordingFolder, present: true)
+      try await source.fixture.harness.connection.sessionCancel(
+        CancelSessionNotification(sessionId: source.fixture.sessionId))
+      try await Self.waitForForkNode(in: source.recordingFolder, present: false)
+    }
 
-    #expect(calls.contains { $0.contains(expected) })
+    #expect(try await Self.forks(in: source.fixture).isEmpty)
   }
 
-  /// When the record of the calling tool call does not come in the time limit, the session
-  /// directory registers no fork.
-  @Test func aToolForkWithNoCallRecordRegistersNoFork() async throws {
-    let source = try await Self.runForkWithNoCallRecord("tool-no-record-fork")
+  /// When the projector of the source stopped, the record of the calling tool call cannot come.
+  /// The `fork session` call then gives the error of the missing record to the model, and the
+  /// session directory registers no fork.
+  @Test func aToolForkWithNoCallRecordFailsWithTheMissingRecordError() async throws {
+    let fixture = try await Self.makeFixture("tool-no-record")
+    try await ScriptedPromptFixture.runPrompt(on: fixture, text: Self.firstPrompt)
+    let source = try #require(await fixture.harness.agent.sessions[fixture.sessionId])
+    await source.projector.stop()
 
-    let forks = try await Self.forks(in: source.fixture)
+    _ = try await source.session.respond(to: Self.forkPrompt)
 
-    #expect(forks.isEmpty)
+    let expected = ToolForkHistoryError.callingToolCallNotRecorded(source: fixture.sessionId)
+    let outputs = await Self.toolOutputTexts(of: source.session.transcript)
+    #expect(outputs.map { $0.contains(expected.description) } == [true])
+    #expect(try await Self.forks(in: fixture).isEmpty)
   }
 
   // MARK: - A fork that the agent cannot open

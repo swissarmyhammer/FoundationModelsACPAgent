@@ -345,9 +345,9 @@ public actor TranscriptSearchIndex {
   /// the tags, the recap, an archive) change no turn, so they give no change. The stream ends
   /// when the index goes away.
   ///
-  /// The index never waits for a subscriber. The stream holds the newest
-  /// ``TranscriptSearchChangeFeed/defaultBufferLimit`` changes that its subscriber did not
-  /// read, and it drops the oldest ones. A subscriber that lost changes reads ``allTurns()``.
+  /// The index never waits for a subscriber. The changes that the subscriber did not read wait
+  /// in the stream. A newer change replaces a waiting change of the same kind of the same
+  /// session, so the subscriber always gets the newest turns of each session.
   ///
   /// - Returns: The stream of the changes after this call.
   public nonisolated func changes() -> AsyncStream<TranscriptSearchChange> {

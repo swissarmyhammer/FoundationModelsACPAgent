@@ -19,15 +19,13 @@ import Synchronization
 /// ``submit(_:)`` returns after its own send ran. A caller that waits for its send resumes only
 /// when the update is out. A send must not submit to its own gate, because it would wait for itself.
 ///
-/// The gate keeps a bounded number of sends. At the bound, the oldest send leaves, and the gate
-/// counts it. A gate that never opens ends with ``discard()``, which drops the kept sends.
+/// The gate has no limit on the number of kept sends. It does not need one, because the caller of
+/// each kept send waits. The projector of a session sends one update at a time, so it has at most
+/// one kept send. A gate that never opens ends with ``discard()``, which drops the kept sends and
+/// writes their number to the log. The retained history keeps the recorded updates.
 final class SessionAnnouncementGate: Sendable {
   /// One send that the gate keeps or runs: the post of one update.
   typealias Send = @Sendable () async -> Void
-
-  /// The most sends that a closed gate keeps. A run that sends more than this before its
-  /// announcement loses its oldest sends.
-  static let defaultPendingLimit = 10_000
 
   /// Where the gate is.
   private enum Phase {
@@ -61,8 +59,8 @@ final class SessionAnnouncementGate: Sendable {
     /// The gate dropped the send.
     case drop
 
-    /// The gate kept the send. The value is the oldest send that left at the bound, if any.
-    case kept(leaving: Pending?)
+    /// The gate kept the send.
+    case kept
   }
 
   /// The state that the lock guards.
@@ -80,9 +78,6 @@ final class SessionAnnouncementGate: Sendable {
   /// The state, under its lock.
   private let state: Mutex<State>
 
-  /// The most sends that the gate keeps.
-  private let pendingLimit: Int
-
   /// The id of the session, for the notice of dropped sends, or `nil`.
   private let owner: String?
 
@@ -90,14 +85,9 @@ final class SessionAnnouncementGate: Sendable {
   ///
   /// - Parameters:
   ///   - isOpen: Whether the gate starts open.
-  ///   - pendingLimit: The most sends that the gate keeps while it is not open.
   ///   - owner: The id of the session, for the notice of dropped sends.
-  init(
-    isOpen: Bool, pendingLimit: Int = SessionAnnouncementGate.defaultPendingLimit,
-    owner: String? = nil
-  ) {
+  init(isOpen: Bool, owner: String? = nil) {
     state = Mutex(State(phase: isOpen ? .open : .closed))
-    self.pendingLimit = pendingLimit
     self.owner = owner
   }
 
@@ -123,7 +113,7 @@ final class SessionAnnouncementGate: Sendable {
     state.withLock { $0.pending.count }
   }
 
-  /// The number of sends that the gate dropped: at the bound, or at the discard.
+  /// The number of sends that the gate dropped at the discard, or after it.
   var droppedSendCount: Int {
     state.withLock { $0.dropped }
   }
@@ -143,11 +133,7 @@ final class SessionAnnouncementGate: Sendable {
           return .drop
         case .closed, .flushing:
           state.pending.append(Pending(send: send, done: done))
-          guard state.pending.count > pendingLimit else {
-            return .kept(leaving: nil)
-          }
-          state.dropped += 1
-          return .kept(leaving: state.pending.removeFirst())
+          return .kept
         }
       }
       switch verdict {
@@ -155,8 +141,9 @@ final class SessionAnnouncementGate: Sendable {
         done.resume(returning: false)
       case .drop:
         done.resume(returning: true)
-      case .kept(let leaving):
-        leaving?.done.resume(returning: true)
+      case .kept:
+        // The open or the discard resumes the caller.
+        break
       }
     }
     if !ranByGate {
@@ -177,7 +164,6 @@ final class SessionAnnouncementGate: Sendable {
     guard starts else {
       return
     }
-    reportDroppedSends()
     while let next = takeNextPending() {
       await next.send()
       next.done.resume(returning: true)

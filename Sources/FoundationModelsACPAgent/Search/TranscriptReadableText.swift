@@ -8,7 +8,7 @@ import Foundation
 ///
 /// - For JSON, the string values, unescaped, one on each line. The keys, the quotes, the
 ///   punctuation, the numbers and the literals go away. A string value that holds JSON or
-///   Markdown again gets the same rules, to ``maximumDepth`` levels.
+///   Markdown again gets the same rules, at each level.
 /// - JSON that a cut made incomplete gives the string values up to the cut.
 /// - For Markdown, the plain text: no emphasis marks, the text of a link or the alt text of an
 ///   image in place of the link, no code fence lines, no heading, quote or list marks, no table
@@ -20,9 +20,6 @@ import Foundation
 /// `}` or `]`, or more openers before one of these. Thus the `[` of a Markdown link does not
 /// start a JSON value.
 enum TranscriptReadableText {
-  /// The most levels of JSON in a JSON string value that the readable text opens.
-  static let maximumDepth = 4
-
   /// The characters after the openers of a JSON value (white space skipped) that start it.
   private static let jsonValueStarts: Set<Character> = ["\"", "}", "]"]
 
@@ -133,18 +130,47 @@ enum TranscriptReadableText {
   /// - Parameter text: The text.
   /// - Returns: The readable text, with its lines trimmed and no empty line.
   static func readable(_ text: String) -> String {
-    lines(of: text, depth: 0).joined(separator: "\n")
+    lines(of: text).joined(separator: "\n")
+  }
+
+  /// One part of a text that the read of the text did not make into lines yet.
+  private enum Part {
+    /// A text that can hold JSON.
+    case mixed(String)
+
+    /// A text with no JSON.
+    case plain(String)
   }
 
   /// The readable lines of a text.
   ///
-  /// - Parameters:
-  ///   - text: The text.
-  ///   - depth: The level of JSON in a JSON string value of the text.
+  /// A string value of JSON can hold JSON again, at any level. The value is always shorter than
+  /// the JSON that holds it, so the read ends. The parts that wait are in an array and not on the
+  /// call stack, so the levels have no limit.
+  ///
+  /// - Parameter text: The text.
   /// - Returns: The lines, trimmed, with no empty line.
-  private static func lines(of text: String, depth: Int) -> [String] {
-    var scanner = Scanner(Array(text))
+  private static func lines(of text: String) -> [String] {
     var lines: [String] = []
+    // The next part is the last one.
+    var waiting = [Part.mixed(text)]
+    while let part = waiting.popLast() {
+      switch part {
+      case .mixed(let text): waiting += parts(of: text).reversed()
+      case .plain(let text): lines += plainLines(of: text)
+      }
+    }
+    return lines
+  }
+
+  /// The parts of a text: the text around its JSON values, and the string values of its JSON
+  /// values.
+  ///
+  /// - Parameter text: The text.
+  /// - Returns: The parts, in order.
+  private static func parts(of text: String) -> [Part] {
+    var scanner = Scanner(Array(text))
+    var parts: [Part] = []
     var plain = ""
     while let character = scanner.current {
       guard jsonOpeners.contains(character), scanner.startsJSONValue() else {
@@ -152,13 +178,12 @@ enum TranscriptReadableText {
         scanner.advance()
         continue
       }
-      lines += plainLines(of: plain)
+      parts.append(.plain(plain))
       plain = ""
-      for value in scanner.stringValuesOfJSONValue() {
-        lines += depth < maximumDepth ? Self.lines(of: value, depth: depth + 1) : plainLines(of: value)
-      }
+      parts += scanner.stringValuesOfJSONValue().map(Part.mixed)
     }
-    return lines + plainLines(of: plain)
+    parts.append(.plain(plain))
+    return parts
   }
 
   /// The plain lines of a text with no JSON: the Markdown as plain text, each URL as its host,

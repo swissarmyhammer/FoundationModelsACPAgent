@@ -241,15 +241,38 @@ import Testing
     #expect(ended)
   }
 
-  /// A subscriber that does not read keeps the newest changes: the oldest change drops.
-  @Test func aSlowSubscriberKeepsTheNewestChanges() async throws {
-    let feed = TranscriptSearchChangeFeed(bufferLimit: 1)
+  /// The number of changes of the test of many changes.
+  private static let manyChanges = 1025
+
+  /// A subscriber that does not read loses no change, also for a very large number of sessions.
+  @Test func aSlowSubscriberLosesNoChange() async throws {
+    let feed = TranscriptSearchChangeFeed()
     let stream = feed.subscribe()
+    let published = (0..<Self.manyChanges).map {
+      TranscriptSearchChange.removed(session: SessionId(rawValue: "session-\($0)"))
+    }
 
-    feed.publish([.removed(session: Self.sessionId), .removed(session: Self.otherSessionId)])
-    let changes = try await Self.firstChanges(1, of: stream)
+    feed.publish(published)
+    let changes = try await Self.firstChanges(Self.manyChanges, of: stream)
 
-    #expect(changes == [.removed(session: Self.otherSessionId)])
+    #expect(changes == published)
+  }
+
+  /// A newer change replaces the change of the same kind of the same session that the subscriber
+  /// did not read, so the changes that wait do not grow with the turns of one session.
+  @Test func aNewerChangeReplacesTheWaitingChangeOfItsSession() async throws {
+    let feed = TranscriptSearchChangeFeed()
+    let stream = feed.subscribe()
+    let other = TranscriptSearchChange.indexed(session: Self.otherSessionId, turns: [])
+    let newest = TranscriptSearchChange.indexed(session: Self.sessionId, turns: Self.turns)
+
+    feed.publish([
+      .indexed(session: Self.sessionId, turns: []), other, newest,
+      .removed(session: Self.sessionId),
+    ])
+    let changes = try await Self.firstChanges(3, of: stream)
+
+    #expect(changes == [other, newest, .removed(session: Self.sessionId)])
   }
 
   // MARK: - The turns

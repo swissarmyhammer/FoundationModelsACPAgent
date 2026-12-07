@@ -105,22 +105,38 @@ public enum TranscriptSearchChange: Sendable, Hashable {
 }
 
 /// The subscribers of the changes of one index. Each subscriber gets its own stream.
-///
-/// The index never waits for a subscriber: a subscriber that falls behind by more than
-/// ``SubscriberFeed/bufferLimit`` changes loses the oldest ones, and the feed logs each lost
-/// change. That subscriber can read the full state again with
-/// ``TranscriptSearchIndex/allTurns()``.
 typealias TranscriptSearchChangeFeed = SubscriberFeed<TranscriptSearchChange>
 
-extension SubscriberFeed where Element == TranscriptSearchChange {
-  /// Makes a feed of the changes of an index with no subscriber. The feed logs each change that
-  /// a slow subscriber lost.
+extension TranscriptSearchChange: SubscriberEvent {
+  /// The kind and the session of a change.
+  enum ReplacementKey: Hashable, Sendable {
+    /// The turns of a session are in the index.
+    case indexed(SessionId)
+
+    /// The session went away from the index.
+    case removed(SessionId)
+  }
+
+  /// The kind and the session of this change.
+  var replacementKeys: [ReplacementKey] {
+    switch self {
+    case .indexed(let session, _): [.indexed(session)]
+    case .removed(let session): [.removed(session)]
+    }
+  }
+
+  /// A newer change replaces an older change of the same kind of the same session: an `indexed`
+  /// gives each turn of its session.
   ///
-  /// - Parameter bufferLimit: The number of changes that the stream of one subscriber holds.
-  convenience init(bufferLimit: Int = defaultBufferLimit) {
-    self.init(bufferLimit: bufferLimit) {
-      ACPAgentTelemetry.logger(.transcriptSearch).warning(
-        "A subscriber of the transcript search changes is slow. It lost its oldest change.")
+  /// - Parameter newer: A change that came after this one.
+  /// - Returns: `nil` when `newer` replaces this change, else this change.
+  func remainder(after newer: TranscriptSearchChange) -> TranscriptSearchChange? {
+    switch (self, newer) {
+    case (.indexed(let session, _), .indexed(let newSession, _)) where session == newSession,
+      (.removed(let session), .removed(let newSession)) where session == newSession:
+      nil
+    case (.indexed, _), (.removed, _):
+      self
     }
   }
 }

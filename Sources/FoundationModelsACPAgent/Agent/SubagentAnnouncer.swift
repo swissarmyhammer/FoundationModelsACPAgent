@@ -275,9 +275,15 @@ final class SubagentAnnouncer: Sendable {
     /// announcement.
     let gate: SessionAnnouncementGate
 
-    /// The outputs of the run, from its first event. The projector of the
-    /// child session reads them.
-    let outputs: AsyncStream<SessionOutput>
+    /// The outputs of the run, from its first event, until the announcement
+    /// gave them to the projector of the child session. `nil` after that: the
+    /// projector is then the only owner of the stream. When no projector took
+    /// it, the stream ends here and keeps no later output.
+    ///
+    /// The stream has no limit, the same as the stream that a Router session
+    /// gives its projector (`RoutedSession.streamSessionEvents()`). Its source
+    /// of growth is one run, the projector reads it, and it ends with the run.
+    var outputs: AsyncStream<SessionOutput>?
 
     /// The end that puts an output in ``outputs``.
     let outputSink: AsyncStream<SessionOutput>.Continuation
@@ -285,25 +291,23 @@ final class SubagentAnnouncer: Sendable {
     /// The live Router session of the run, from the first event.
     var session: (any RoutedSession)?
 
-    /// The number of outputs that the bound of ``outputs`` dropped.
-    var droppedOutputs = 0
-
     /// Makes the state of a run that nothing was reported for.
     ///
-    /// - Parameters:
-    ///   - runID: The id of the run.
-    ///   - outputLimit: The most outputs that the stream of the run keeps. At the limit, the
-    ///     stream drops the oldest output.
-    init(runID: ULID, outputLimit: Int) {
+    /// - Parameter runID: The id of the run.
+    init(runID: ULID) {
       gate = SessionAnnouncementGate(isOpen: false, owner: "\(runID)")
-      (outputs, outputSink) = AsyncStream.makeStream(
-        of: SessionOutput.self, bufferingPolicy: .bufferingNewest(outputLimit))
+      let (stream, sink) = AsyncStream.makeStream(of: SessionOutput.self)
+      outputs = stream
+      outputSink = sink
     }
 
     /// Where the events of the child come from, or `nil` when the session
-    /// is not known.
+    /// is not known or a projector has the outputs already.
     var source: SubagentSource? {
-      session.map { SubagentSource(session: $0, outputs: outputs) }
+      guard let session, let outputs else {
+        return nil
+      }
+      return SubagentSource(session: session, outputs: outputs)
     }
 
     /// The newest report that the observer gave.
@@ -394,9 +398,6 @@ final class SubagentAnnouncer: Sendable {
 
     /// The gate of the session of the run.
     let gate: SessionAnnouncementGate?
-
-    /// The number of outputs that the bound dropped.
-    let droppedOutputs: Int
   }
 
   /// The end of one run that is in progress.
@@ -455,8 +456,7 @@ final class SubagentAnnouncer: Sendable {
       finished.insert(runID)
       return Pruned(
         wasAnnounced: run?.sent != nil, report: run?.latest, outputs: run?.outputSink,
-        gate: run?.gate,
-        droppedOutputs: run?.droppedOutputs ?? 0)
+        gate: run?.gate)
     }
 
     /// Blocks a run after an attempt that could not go on. When a retry
@@ -508,30 +508,16 @@ final class SubagentAnnouncer: Sendable {
   /// The most runs whose ids the announcer remembers after the end of the run.
   private static let finishedRunLimit = 4096
 
-  /// The most outputs that the stream of one run keeps. A run that no reader drains loses its
-  /// oldest outputs at this bound. The announcer counts them and writes one notice at the end
-  /// of the run. The bound is large, so a run that a reader drains never reaches it.
-  static let defaultOutputLimit = 10_000
-
   /// The holds on the final status of the `agents` calls of the runs. The parent session places
   /// the hold when it sees the call. The announcer tells the holds which runs it observed. The
   /// end of the child releases the hold.
   let holds: AgentCallHolds
 
-  /// The most outputs that the stream of one run keeps.
-  private let outputLimit: Int
-
   /// Makes an announcer with an empty queue and no outlet.
   ///
-  /// - Parameters:
-  ///   - holds: The holds that the join tables of the surface share.
-  ///   - outputLimit: The most outputs that the stream of one run keeps.
-  init(
-    holds: AgentCallHolds = AgentCallHolds(),
-    outputLimit: Int = SubagentAnnouncer.defaultOutputLimit
-  ) {
+  /// - Parameter holds: The holds that the join tables of the surface share.
+  init(holds: AgentCallHolds = AgentCallHolds()) {
     self.holds = holds
-    self.outputLimit = outputLimit
     (runs, queue) = AsyncStream.makeStream(of: ULID.self)
   }
 
@@ -570,18 +556,10 @@ final class SubagentAnnouncer: Sendable {
         return SessionAnnouncementGate.discarded(owner: "\(runID)")
       }
       if state.runs[runID] == nil {
-        state.runs[runID] = RunState(runID: runID, outputLimit: outputLimit)
+        state.runs[runID] = RunState(runID: runID)
       }
       return state.runs[runID]?.gate ?? SessionAnnouncementGate.discarded(owner: "\(runID)")
     }
-  }
-
-  /// The number of outputs of a live run that the bound of its stream dropped.
-  ///
-  /// - Parameter runID: The id of the run.
-  /// - Returns: The count, or 0 for a run with no state.
-  func droppedOutputCount(of runID: ULID) -> Int {
-    state.withLock { $0.runs[runID]?.droppedOutputs ?? 0 }
   }
 
   /// Queues the report of a run, as the run is now, and keeps the output of the run. It is the
@@ -631,9 +609,7 @@ final class SubagentAnnouncer: Sendable {
       if let session, state.runs[runID]?.session == nil {
         state.runs[runID]?.session = session
       }
-      if case .dropped? = state.runs[runID]?.outputSink.yield(output) {
-        state.runs[runID]?.droppedOutputs += 1
-      }
+      state.runs[runID]?.outputSink.yield(output)
     }
   }
 
@@ -662,7 +638,7 @@ final class SubagentAnnouncer: Sendable {
       if known?.isBlocked == true, known?.isWatched == true {
         return nil
       }
-      state.runs[runID, default: RunState(runID: runID, outputLimit: outputLimit)].isWatched = true
+      state.runs[runID, default: RunState(runID: runID)].isWatched = true
       return known?.isWatched != true
     }
     defer {
@@ -696,7 +672,7 @@ final class SubagentAnnouncer: Sendable {
       guard !state.isStopped, !state.finished.contains(runID) else {
         return nil
       }
-      state.runs[runID, default: RunState(runID: runID, outputLimit: outputLimit)].latest = report
+      state.runs[runID, default: RunState(runID: runID)].latest = report
       if isFinal {
         // The end of a run is an event that retries a blocked run.
         state.runs[runID]?.isFinal = true
@@ -722,7 +698,6 @@ final class SubagentAnnouncer: Sendable {
   ///   - pruned: What the state of the run held.
   private func didPrune(_ runID: ULID, _ pruned: Pruned) {
     pruned.outputs?.finish()
-    reportDroppedOutputs(of: runID, count: pruned.droppedOutputs)
     // A gate that never opened drops its kept sends, so no send waits for it.
     pruned.gate?.discard()
     if !pruned.wasAnnounced {
@@ -734,20 +709,6 @@ final class SubagentAnnouncer: Sendable {
     if let report = pruned.report {
       settle(report)
     }
-  }
-
-  /// Writes one notice when the bound of the output stream of a run dropped outputs.
-  ///
-  /// - Parameters:
-  ///   - runID: The id of the run.
-  ///   - count: The number of dropped outputs.
-  private func reportDroppedOutputs(of runID: ULID, count: Int) {
-    guard count > 0 else {
-      return
-    }
-    ACPAgentTelemetry.logger(.subagentAnnouncement).notice(
-      "An agent run gave more outputs than its buffer keeps. The announcer dropped the oldest ones.",
-      metadata: ["run_id": "\(runID)", "dropped_outputs": "\(count)"])
   }
 
   /// Starts the end of the child of a run. The outlet sends the last updates of the child. It
@@ -844,11 +805,11 @@ final class SubagentAnnouncer: Sendable {
   /// of a run.
   func stop() async {
     let (consumer, linkTasks, live) = state.withLock {
-      state -> (Task<Void, Never>?, [Task<Void, Never>], [(runID: ULID, run: RunState)]) in
+      state -> (Task<Void, Never>?, [Task<Void, Never>], [RunState]) in
       let wasStopped = state.isStopped
       state.isStopped = true
       state.cancelMessageWaits { _ in true }
-      let live = wasStopped ? [] : state.runs.map { (runID: $0.key, run: $0.value) }
+      let live = wasStopped ? [] : Array(state.runs.values)
       return (state.consumer, state.runs.values.compactMap(\.linkTask), live)
     }
     queue.finish()
@@ -856,11 +817,10 @@ final class SubagentAnnouncer: Sendable {
     for task in linkTasks {
       task.cancel()
     }
-    for (runID, run) in live {
+    for run in live {
       // The outputs end, so the projector of each child reads to the end.
       run.outputSink.finish()
       run.gate.discard()
-      reportDroppedOutputs(of: runID, count: run.droppedOutputs)
       if let report = run.latest {
         settle(report)
       }
@@ -1058,6 +1018,7 @@ final class SubagentAnnouncer: Sendable {
       switch delivery {
       case .sent(let snapshot):
         state.runs[report.runID]?.sent = snapshot
+        state.runs[report.runID]?.outputs = nil
         gate = state.runs[report.runID]?.gate
       case .unchanged:
         break

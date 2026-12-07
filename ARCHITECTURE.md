@@ -187,8 +187,10 @@ The transcript search (D207) finds the sessions and the turns that hold a text. 
   `.removed` for a session that it removed. The index emits in `index(_:removing:)`, so a turn,
   a fork, a delete and the reconcile each give their changes. A new session item (a rename, an
   archive) gives no change. `turns(of:)` and `allTurns()` give the same turns from the items.
-  Each stream keeps the newest 1,024 changes that its subscriber did not read
-  (`TranscriptSearchChangeFeed`, a `SubscriberFeed`), so a slow subscriber never stops the index. This package does
+  Each stream keeps the changes that its subscriber did not read, and a newer change replaces the
+  waiting change of the same kind of the same session (`TranscriptSearchChangeFeed`, a
+  `SubscriberFeed` over `SubscriberBuffer`). So a slow subscriber never stops the index and loses
+  no state, and the changes that wait are at most two for each session. This package does
   not import Core Spotlight: the app writes the items and selects the kinds (Q71).
 - **The host reads the server changes (^twh8ceh).** The index of the agent stays internal.
   `RoutedACPAgent.transcriptSearchChanges` and `ComposedAgent.transcriptSearchChanges` give a

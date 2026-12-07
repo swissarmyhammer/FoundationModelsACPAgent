@@ -156,14 +156,14 @@ public struct SessionContentCatalog: Sendable {
   /// - `session/delete` gives `domainRemoved` for the session and for each session in its
   ///   folder (its children and its forks).
   ///
-  /// The stream holds the newest changes that its subscriber did not read, and it drops the
-  /// oldest ones. It ends when the subscriber stops it.
+  /// The changes that the subscriber did not read wait in the stream (``ContentCatalogChange``).
+  /// The stream ends when the subscriber stops it.
   ///
   /// - Returns: The stream of the changes after this call.
   public func changes() -> AsyncStream<ContentCatalogChange<ULID, SessionContentRecord>> {
-    let (stream, continuation) = AsyncStream.makeStream(
-      of: ContentCatalogChange<ULID, SessionContentRecord>.self,
-      bufferingPolicy: .bufferingNewest(SubscriberFeed<ULID>.defaultBufferLimit))
+    let (stream, buffer) = SubscriberBuffer<
+      ContentCatalogChange<ULID, SessionContentRecord>
+    >.makeStream()
     let events = directory.events()
     let removed = removals.subscribe()
     let part = self
@@ -172,19 +172,19 @@ public struct SessionContentCatalog: Sendable {
         group.addTask {
           for await event in events {
             if let change = await part.change(for: event) {
-              continuation.yield(change)
+              buffer.yield(change)
             }
           }
         }
         group.addTask {
           for await id in removed {
-            continuation.yield(.domainRemoved(id))
+            buffer.yield(.domainRemoved(id))
           }
         }
       }
-      continuation.finish()
+      buffer.finish()
     }
-    continuation.onTermination = { _ in task.cancel() }
+    buffer.onTermination { task.cancel() }
     return stream
   }
 

@@ -104,8 +104,8 @@ import Testing
       ])
   }
 
-  @Test("the output of a tool call is cut at 4 KB")
-  func theOutputOfAToolCallIsCut() {
+  @Test("the output of a tool call is cut at 4 KB, and the cut has a mark with the two sizes")
+  func theOutputOfAToolCallIsCutWithAMark() {
     let transcript = ImportedTranscript.make(
       from: [Self.user(Self.question)]
         + Self.toolCall(output: String(repeating: "x", count: Self.outputLimit * 2)))
@@ -113,7 +113,32 @@ import Testing
     let header = "response: Tool \(Self.callTitle): completed\n"
     #expect(
       ImportedTranscriptReading.texts(of: transcript).last
-        == header + String(repeating: "x", count: Self.outputLimit))
+        == header + String(repeating: "x", count: Self.outputLimit)
+        + "… [truncated: 4096 of 8192 bytes]")
+  }
+
+  @Test("the mark of a cut gives the kept size of a text whose characters have more than one byte")
+  func theMarkGivesTheKeptSizeOfWideCharacters() {
+    // Each character has 3 bytes: 1365 characters have 4095 bytes, and the next one does not fit.
+    let transcript = ImportedTranscript.make(
+      from: [Self.user(Self.question)] + Self.toolCall(output: String(repeating: "€", count: 2000)))
+
+    #expect(
+      ImportedTranscriptReading.texts(of: transcript).last
+        == "response: Tool \(Self.callTitle): completed\n" + String(repeating: "€", count: 1365)
+        + "… [truncated: 4095 of 6000 bytes]")
+  }
+
+  @Test("an output of exactly 4 KB has no mark")
+  func anOutputAtTheLimitHasNoMark() {
+    let output = String(repeating: "x", count: Self.outputLimit)
+
+    let transcript = ImportedTranscript.make(
+      from: [Self.user(Self.question)] + Self.toolCall(output: output))
+
+    #expect(
+      ImportedTranscriptReading.texts(of: transcript).last
+        == "response: Tool \(Self.callTitle): completed\n" + output)
   }
 
   @Test("a thought of the agent is not in the transcript")

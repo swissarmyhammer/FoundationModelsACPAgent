@@ -1028,8 +1028,10 @@ Spotlight, reads the changes of that index through
   transcript changed (after a prompt, a fork or the reconcile at launch), and
   `.removed(session:)` for a deleted session.
 - `turns(of:)` gives the turns of one session.
-- `allTurns()` gives the turns of each session, for a new Spotlight index, or
-  after a slow subscriber lost changes.
+- `allTurns()` gives the turns of each session, for a new Spotlight index.
+
+A slow subscriber loses no state: each change waits until the subscriber reads it,
+or until a newer change of the same kind of the same session replaces it.
 
 The host cannot write to the index of the server. Each turn
 (`TranscriptSearchTurn`) gives the kind of each chunk, so the host selects the

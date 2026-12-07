@@ -35,15 +35,16 @@ struct ForkLaunchID: RawRepresentable, Hashable, Sendable {
 /// folder and registers nothing. The `sessions` tool puts the text of this error in its
 /// corrective.
 enum ToolForkHistoryError: Error, CustomStringConvertible {
-  /// The retained history of the source did not record the calling tool call in the time limit.
-  case callingToolCallNotRecorded(source: SessionId, timeLimit: Duration)
+  /// The projector of the source handled each output that the source sent, or it stopped, and the
+  /// retained history of the source does not hold the calling tool call.
+  case callingToolCallNotRecorded(source: SessionId)
 
   /// The text of the error, which tells the model what to do.
   var description: String {
     switch self {
-    case .callingToolCallNotRecorded(let source, let timeLimit):
-      "The history of the session \(source.rawValue) did not record the tool call that forks it "
-        + "in \(timeLimit), so no fork was made. Try the call again."
+    case .callingToolCallNotRecorded(let source):
+      "The history of the session \(source.rawValue) did not record the tool call that forks it, "
+        + "so no fork was made. Try the call again."
     }
   }
 }
@@ -65,23 +66,6 @@ struct RequestedFork: Sendable {
 }
 
 extension RoutedACPAgent {
-  /// The default of ``forkCallRecordTimeLimit``. The record of a tool call is one step of the
-  /// projector of the source and one step of this actor, so it comes in much less time. The
-  /// limit leaves room for a projector that waits on a slow send to the client.
-  static let defaultForkCallRecordTimeLimit = Duration.seconds(
-    defaultForkCallRecordTimeLimitSeconds)
-
-  /// The length of ``defaultForkCallRecordTimeLimit``, in seconds.
-  private static let defaultForkCallRecordTimeLimitSeconds = 10
-
-  /// The time between two looks at the retained history of the source while the launcher waits
-  /// for the record of the calling tool call (``forkCallRecordTimeLimit``).
-  static let forkCallRecordLookInterval = Duration.milliseconds(
-    forkCallRecordLookIntervalMilliseconds)
-
-  /// The length of ``forkCallRecordLookInterval``, in milliseconds.
-  private static let forkCallRecordLookIntervalMilliseconds = 10
-
   /// Runs `body` while `requested` waits for its launcher: the `session/fork` request gets a new
   /// id (``ForkLaunchID``), the agent keeps the request by that id, and `body` runs with the id
   /// as the task local ``ForkLaunchID/current``. The agent removes the request when `body` ends.
@@ -137,7 +121,7 @@ extension RoutedACPAgent {
   /// - Returns: The fork, mounted and not registered.
   /// - Throws: Whatever the load of the configuration, the composition, the build, the write of
   ///   the history or the mount throws, and the error of a tool fork whose source history does
-  ///   not record the calling tool call in the time limit (``ToolForkHistoryError``). A throw
+  ///   not record the calling tool call (``ToolForkHistoryError``). A throw
   ///   after the composition releases the surface. The session directory then refuses the fork
   ///   and removes its recording folder.
   func launchFork(_ request: SessionLaunchForkRequest, for launch: ForkLaunchID?) async throws
@@ -263,9 +247,8 @@ extension RoutedACPAgent {
   ///   - fork: The fork, built.
   ///   - source: The source of the fork.
   /// - Returns: The copied history, empty when the agent does not know the cut.
-  /// - Throws: ``ToolForkHistoryError/callingToolCallNotRecorded(source:timeLimit:)`` when the
-  ///   history of the source does not record the call that forked in the time limit; the cancel
-  ///   of the wait.
+  /// - Throws: ``ToolForkHistoryError/callingToolCallNotRecorded(source:)`` when the history of
+  ///   the source does not record the call that forked; the cancel of the wait.
   private func toolForkHistory(of fork: any RoutedSession, source: ULID) async throws
     -> SessionMergeEngine
   {
@@ -299,39 +282,57 @@ extension RoutedACPAgent {
   /// recorded Router history, and the retained history has other entries.
   ///
   /// The Router announces each call of a round before the first tool body of the round runs, so
-  /// a wait for one call of the round never waits for a call that runs after the fork. The wait
-  /// looks at the table again after each sleep, and a sleep suspends this actor, so the record of
-  /// the projector runs while the launcher waits.
+  /// the event of a call of the round is sent before this call. The projector of the source records
+  /// it when it handles the event. So the launcher waits until the projector handled each output
+  /// that the source sent before (``SessionProjector/handleSentOutputs()``), and has no time limit:
+  /// a slow client or a busy machine makes the fork late, and does not make it fail. The wait ends
+  /// when the source closes, when its projector stops, and when the task of the fork is cancelled.
   ///
   /// - Parameters:
   ///   - sourceId: The source of the fork.
   ///   - kept: The ids of the tool calls of the transcript of the fork.
   /// - Returns: The history, or `nil` when the table does not hold the source or the fork leaves
   ///   out no tool call of the source: then no record is due.
-  /// - Throws: ``ToolForkHistoryError/callingToolCallNotRecorded(source:timeLimit:)`` when the
-  ///   history does not hold a call of the round in ``forkCallRecordTimeLimit``, also when the
-  ///   source left the table meanwhile; the cancel of the wait.
+  /// - Throws: ``ToolForkHistoryError/callingToolCallNotRecorded(source:)`` when the history does
+  ///   not hold a call of the round after the wait, also when the source left the table
+  ///   meanwhile; the cancel of the wait.
   private func sourceHistoryHoldingCallingRound(of sourceId: SessionId, keeping kept: Set<String>)
     async throws -> SessionMergeEngine?
   {
-    guard let source = sessions[sourceId]?.session else {
+    guard let source = sessions[sourceId] else {
       return nil
     }
-    let round = await source.transcript.toolCallIds.subtracting(kept)
+    let round = await source.session.transcript.toolCallIds.subtracting(kept)
     guard !round.isEmpty else {
       return nil
     }
-    let timeLimit = forkCallRecordTimeLimit
-    let deadline = ContinuousClock.now.advanced(by: timeLimit)
-    while true {
-      if let history = sessions[sourceId]?.history, history.holdsToolCall(among: round) {
-        return history
-      }
-      guard ContinuousClock.now < deadline else {
-        throw ToolForkHistoryError.callingToolCallNotRecorded(
-          source: sourceId, timeLimit: timeLimit)
-      }
-      try await Task.sleep(for: Self.forkCallRecordLookInterval)
+    if let history = sessions[sourceId]?.history, history.holdsToolCall(among: round) {
+      return history
     }
+    try await Self.waitForSentOutputs(of: source.projector)
+    guard let history = sessions[sourceId]?.history, history.holdsToolCall(among: round) else {
+      throw ToolForkHistoryError.callingToolCallNotRecorded(source: sourceId)
+    }
+    return history
+  }
+
+  /// Waits until a projector handled each output that its session sent before
+  /// (``SessionProjector/handleSentOutputs()``), or until the current task is cancelled.
+  ///
+  /// A cancel ends the wait of the projector only while the session compacts, and a projector can
+  /// wait for a client that does not read. So a task of its own waits for the projector, and the
+  /// caller waits for the end of a stream, which also ends at a cancel.
+  ///
+  /// - Parameter projector: The projector.
+  /// - Throws: `CancellationError` when the current task is cancelled.
+  private static func waitForSentOutputs(of projector: SessionProjector) async throws {
+    let (handled, end) = AsyncStream.makeStream(of: Void.self)
+    let wait = Task {
+      await projector.handleSentOutputs()
+      end.finish()
+    }
+    defer { wait.cancel() }
+    for await _ in handled {}
+    try Task.checkCancellation()
   }
 }

@@ -180,8 +180,7 @@ public struct LibraryContentCatalog: Sendable {
   /// stream of its own. A change of the files of a domain gives `changed` with all of its
   /// records, or `domainRemoved` when the domain has no record any more.
   ///
-  /// The stream holds the newest changes that its subscriber did not read, and it drops the
-  /// oldest ones.
+  /// The changes that the subscriber did not read wait in the stream (``ContentCatalogChange``).
   ///
   /// - Returns: The stream of the changes after this call.
   public func changes() -> AsyncStream<ContentCatalogChange<LibraryDomain, LibraryContentRecord>> {
@@ -326,10 +325,7 @@ public struct LibraryContentCatalog: Sendable {
 /// agent holds one, so a watch lives as long as the agent.
 final class LibraryWatches: Sendable {
   /// The feed of the changes.
-  let feed = SubscriberFeed<ContentCatalogChange<LibraryDomain, LibraryContentRecord>> {
-    ACPAgentTelemetry.logger(.session).warning(
-      "A subscriber of the library catalog is slow. It lost its oldest change.")
-  }
+  let feed = SubscriberFeed<ContentCatalogChange<LibraryDomain, LibraryContentRecord>>()
 
   /// The file watchers and the settings watch tasks, by domain.
   private let state = Mutex<(files: [LibraryDomain: DotfolderWatcher], settings: [LibraryDomain: Task<Void, Never>])>(

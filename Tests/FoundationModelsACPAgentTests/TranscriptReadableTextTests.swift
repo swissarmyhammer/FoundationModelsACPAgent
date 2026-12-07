@@ -23,6 +23,18 @@ import Testing
       TranscriptReadableText.readable(text) == "has ties to the shipbuilder\nwww.example.org")
   }
 
+  /// JSON in a string value of JSON gives its string values at each level: no number of levels
+  /// is too deep, and no key of a deep level is in the text.
+  @Test(arguments: [1, 6, 12])
+  func jsonAtEachLevelGivesTheInnerValue(levels: Int) throws {
+    var text = "ties to the shipbuilder"
+    for _ in 0..<levels {
+      text = String(decoding: try JSONEncoder().encode(["output": text]), as: UTF8.self)
+    }
+
+    #expect(TranscriptReadableText.readable(text) == "ties to the shipbuilder")
+  }
+
   /// JSON that a cut made incomplete gives its string values up to the cut.
   @Test func cutJSONGivesTheValuesUpToTheCut() {
     let text = #"{"items":["alpha beta","gamma del"#
