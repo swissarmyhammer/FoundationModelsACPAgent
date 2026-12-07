@@ -235,17 +235,19 @@ has no `cwd`. The tool has the rules, the codes and the parameter names of the
 endpoint below. A refused change gives the code and the message of the error. A
 field with no value is absent from an answer.
 
-The catalog fields of a profile on the `models` endpoint:
+The catalog fields of the `models` endpoint:
 
 | Field | Other names | Effect |
 |---|---|---|
 | `profiles(cwd:)` | `listProfiles`, `allProfiles`, `modelProfiles`, `presets` | Each profile. |
 | `profile(id:cwd:)` | `getProfile`, `showProfile` | One profile, or null. |
 | `diagnostics(cwd:)` | `listDiagnostics` | One finding for each profile file that does not load. |
+| `models` | `listModels`, `allModels`, `slots` | The model of each slot of the selected profile. |
+| `cursor` | none | The cursor of the newest change, for `changes(after:)`. |
 | `addProfile(input:)` | `createProfile` | Writes a new file. `PROFILE_EXISTS` when the layer has the id. |
 | `updateProfile(input:)` | `editProfile` | Changes the given keys of a file. Each other key stays. |
 | `removeProfile(input:)` | `deleteProfile` | Removes a file. Gives `id`, `layer` and the `profile` that applies after it, or null. |
-| `changes(after:)` | `profileChanges`, `profilesChanges`, `modelChanges`; `since` for `after` | Each change. |
+| `changes(after:)` | `profileChanges`, `profilesChanges`, `modelChanges`, `modelsChanges`; `since` for `after` | Each change after the cursor. `RESYNC_REQUIRED` ends it when a change after the cursor is lost: read the profiles and the cursor again. |
 
 A profile has `id`, `name`, `description`, `layer { name root }`,
 `marketplaceId`, `path` and `content`, `diagnostics`, and the fields of its

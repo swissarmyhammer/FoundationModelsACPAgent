@@ -100,11 +100,9 @@ import Testing
   /// - Parameter label: The label of the folders.
   /// - Returns: The catalog.
   private static func catalogWithFinding(_ label: String) throws -> Catalog {
-    let catalog = try ModelsToolTests.catalog(label)
-    try writeProfileFile(
-      named: "custom", contents: "requires: 999.0.0\nstandard: [\(FullProfile.standard)]",
-      in: catalog.fixture.sessionRoot(of: catalog.fixture.firstDirectory))
-    return catalog
+    try ModelsToolTests.catalog(
+      label, projectProfile: "custom",
+      contents: "requires: 999.0.0\nstandard: [\(FullProfile.standard)]")
   }
 
   /// `list profiles` gives the rows of `profiles(cwd:)`.

@@ -105,6 +105,25 @@ import Testing
       "tool-\(label)", userFile: ModelsGraphProfileCatalogTests.fileText, isChildRun: isChildRun)
   }
 
+  /// Makes a catalog with the user file of `custom`, and one profile file in
+  /// the project layer of the session folder.
+  ///
+  /// - Parameters:
+  ///   - label: The label of the folders.
+  ///   - name: The name of the profile of the project file.
+  ///   - contents: The text of the project file.
+  ///   - isChildRun: Whether each call runs in a child agent run.
+  /// - Returns: The catalog.
+  static func catalog(
+    _ label: String, projectProfile name: String, contents: String, isChildRun: Bool = false
+  ) throws -> Catalog {
+    let catalog = try catalog(label, isChildRun: isChildRun)
+    try writeProfileFile(
+      named: name, contents: contents,
+      in: catalog.fixture.sessionRoot(of: catalog.fixture.firstDirectory))
+    return catalog
+  }
+
   /// Makes a catalog with the user file of `custom`, and the file of `broken`,
   /// which does not load, in the project layer of the session folder. Thus
   /// each read operation has an answer with a row.
@@ -114,11 +133,9 @@ import Testing
   ///   - isChildRun: Whether each call runs in a child agent run.
   /// - Returns: The catalog.
   private static func readCatalog(_ label: String, isChildRun: Bool = false) throws -> Catalog {
-    let catalog = try catalog(label, isChildRun: isChildRun)
-    try writeProfileFile(
-      named: "broken", contents: ModelsGraphProfileCatalogTests.brokenText,
-      in: catalog.fixture.sessionRoot(of: catalog.fixture.firstDirectory))
-    return catalog
+    try catalog(
+      label, projectProfile: "broken", contents: ModelsGraphProfileCatalogTests.brokenText,
+      isChildRun: isChildRun)
   }
 
   /// The tool of a session in the first directory of a catalog.
@@ -224,10 +241,8 @@ import Testing
   /// `list profiles` gives each profile of the project layer of the session
   /// folder, the user layer and the marketplace layer, with a lower case layer.
   @Test func listProfilesGivesEachLayer() async throws {
-    let catalog = try Self.catalog("list")
-    try writeProfileFile(
-      named: "here", contents: ModelsGraphProfileCatalogTests.fileText,
-      in: catalog.fixture.sessionRoot(of: catalog.fixture.firstDirectory))
+    let catalog = try Self.catalog(
+      "list", projectProfile: "here", contents: ModelsGraphProfileCatalogTests.fileText)
 
     let rows = try await Self.list(catalog, ["op": "list profiles"])
 
@@ -250,10 +265,8 @@ import Testing
     ("large", ProfileMarketplaceFixture.marketplaceId), ("custom", nil), ("here", nil),
   ])
   func theReadsGiveTheMarketplaceId(id: String, marketplaceId: String?) async throws {
-    let catalog = try Self.catalog("marketplace-id")
-    try writeProfileFile(
-      named: "here", contents: ModelsGraphProfileCatalogTests.fileText,
-      in: catalog.fixture.sessionRoot(of: catalog.fixture.firstDirectory))
+    let catalog = try Self.catalog(
+      "marketplace-id", projectProfile: "here", contents: ModelsGraphProfileCatalogTests.fileText)
 
     let rows = try await Self.list(catalog, ["op": "list profiles"])
     let listed = try #require(rows.first { $0["id"] as? String == id })
@@ -268,10 +281,8 @@ import Testing
   /// `show profile` gives the full text of the file, the models and the
   /// findings of the profile.
   @Test func showProfileGivesTheWholeProfile() async throws {
-    let catalog = try Self.catalog("show")
-    let project = try catalog.fixture.sessionRoot(of: catalog.fixture.firstDirectory)
-    try writeProfileFile(
-      named: "custom", contents: "requires: 999.0.0\nstandard: [\(Self.model)]", in: project)
+    let catalog = try Self.catalog(
+      "show", projectProfile: "custom", contents: "requires: 999.0.0\nstandard: [\(Self.model)]")
 
     let profile = try await Self.object(catalog, ["op": "show profile", "id": "custom"])
 
