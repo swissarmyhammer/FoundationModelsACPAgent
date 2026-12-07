@@ -188,13 +188,8 @@ enum RecordedHistoryMerge {
     of entries: [SessionEntry], in journal: [EntryUpdates], mailMessageIds: Set<MessageId>
   ) -> [SessionUpdate] {
     let held = Set(entries.compactMap(userMessageId))
-    let starts = journal.indices.filter { index in
-      userMessageId(of: journal[index].entry).map(mailMessageIds.contains) == true
-    }
-    guard
-      let lastHeld = starts.lastIndex(where: {
-        userMessageId(of: journal[$0].entry).map(held.contains) == true
-      })
+    let starts = journal.indices.filter { isUserMessage(journal[$0].entry, in: mailMessageIds) }
+    guard let lastHeld = starts.lastIndex(where: { isUserMessage(journal[$0].entry, in: held) })
     else {
       return []
     }
@@ -215,6 +210,16 @@ enum RecordedHistoryMerge {
   /// - Returns: True for a user message.
   private static func isUserMessage(_ entry: SessionEntry) -> Bool {
     userMessageId(of: entry) != nil
+  }
+
+  /// Whether `entry` is a user message whose id a set has.
+  ///
+  /// - Parameters:
+  ///   - entry: An entry.
+  ///   - ids: The ids of user messages.
+  /// - Returns: True for a user message with an id of `ids`.
+  private static func isUserMessage(_ entry: SessionEntry, in ids: Set<MessageId>) -> Bool {
+    userMessageId(of: entry).map(ids.contains) == true
   }
 
   /// The id of a user message.
