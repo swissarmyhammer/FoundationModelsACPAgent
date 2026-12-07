@@ -1405,6 +1405,19 @@ code gives the local detail.
   `tools.mcp` server, `cluster.password`, `cluster.adminPassword` and
   `cluster.sshKeyPassphrase`. An `env` value of an MCP server is not a secret
   key.
+- **A settings write keeps each template of the user in its place.** A
+  `config.yaml` can hold template expressions (`{{ ... }}`). A write of the
+  `settings` endpoint or tool keeps each expression of the file as it is: the
+  store puts each one back in its place after the change. A change can never
+  copy an expression of the user to a new key or value: a change whose key or
+  value holds the internal text of a kept expression
+  (`acp_settings_template_<n>_end`) is refused with `TEMPLATE_NOT_KEPT`, for
+  each caller. A child agent run cannot add, change, move or remove template
+  syntax at all (`CHILD_RUN`), because a template can give a different value
+  at a later load. A key or a string that starts with U+FEFF is refused with
+  `INVALID_VALUE`, because a load drops that character and would read a
+  different key. Each other key that is not a simple word is written
+  double-quoted, so one key stays one key.
 - **A capability is on until the configuration sets it off.** Set
   `tools.<name>: false` to set one capability off. There is no switch that
   sets all tools off.
