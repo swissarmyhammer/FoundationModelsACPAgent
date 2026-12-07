@@ -100,8 +100,31 @@ comments:
     ### Back to doing (2026-12-07, second Mac)
     This card was in `review`, but its work is not done: `wip/child-run-templates` 0ce36d5e is one wip commit that was never built or tested. A review of it now gives no value. What stops it from `main`: build, the related suites, the split into three commits (the plan in the "implement — paused" comment), one full run, then review. It is security work, so it comes next after the reviews of the other cards.
   timestamp: 2026-12-07T16:26:47.443315+00:00
-position_column: doing
-position_ordinal: '9680'
+- actor: claude-code
+  id: 01m98r42z6qjg93msvv9bbav21
+  text: |-
+    ### Done (2026-12-07, second Mac)
+    Pushed `main` 1fb6df02..79893623:
+    - e1d3c09e key quoting of the level writer, and a key or string that starts with U+FEFF is refused (NEW defect: Yams `Parser.swift:449` `String(bytes:encoding:.utf8)` drops a leading U+FEFF, so `\u{FEFF}marketplaces` loaded as `marketplaces`).
+    - e7c51ba7 a child run cannot add, change or remove template syntax (`CHILD_RUN`); and for EACH caller the store refuses a change that adds a token text (NEW defect, RED proven: a `theme` value equal to `acp_settings_template_0_end` got the user's `{{ ... }}`).
+    - 2a879efc `writeServers` helper (finding of the review of d27a2f64).
+    - 8c8a7a32 README security line.
+    - 79893623 review findings.
+
+    Related suites 631 tests green; full run 3420 tests in 368 suites, all passed.
+
+    Review `1fb6df02..2a879efc`: 11 findings.
+    - [x] magic numbers ConfigurationYAML (5 lines): named constants with the YAML 1.1 source, `String(format:)`.
+    - [x] `hexDigits` copy of a telemetry helper: the helper is gone.
+    - [x] two tree walks in SettingsSourceText: one walk (`forEachText`).
+    - [x] session leg of `aTemplateInAValueIsRefused` used a fixed text: uses each text now.
+    - [x] `documentText` and U+FEFF: a comment says why it needs no check (a loaded configuration; the JSON step drops the mark).
+    - [x] `TemplateSite.path` and `isKey` "assign only": refuted; they are the `Hashable` key of the sites map, read by the compare.
+
+    Open, not of this card: the test process ended with SIGSEGV AFTER `runEnded` in 2 of 5 full runs (also on 4cac916f, before this work). Card made.
+  timestamp: 2026-12-07T17:16:46.950047+00:00
+position_column: done
+position_ordinal: ffffffff8380
 title: A child run cannot change the marketplace list through the `settings` tool
 ---
 ## What
