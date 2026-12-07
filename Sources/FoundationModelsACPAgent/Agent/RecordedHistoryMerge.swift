@@ -27,25 +27,6 @@ import FoundationModelsRouter
 /// of the journal: a build before ACPAgent 5f5af47a kept one agent message over the tool calls
 /// of a turn. A tool call is the same item when the id is the same.
 enum RecordedHistoryMerge {
-  /// The history of `read`, completed with the journal of its session. The journal is rebuilt only
-  /// when the file needs it, because the rebuild is much slower than the read of the two files.
-  ///
-  /// - Parameters:
-  ///   - read: The history in the file, with the facts of its build.
-  ///   - events: The recorded events of the session, in journal order.
-  ///   - sessionId: The session.
-  /// - Returns: The completed history (``merged(_:with:)``).
-  static func completed(
-    _ read: SessionHistoryFile.Read, with events: [TranscriptEvent], sessionId: SessionId
-  ) async -> SessionMergeEngine {
-    guard needsJournal(read, mailMessageIds: RecordedHistoryRebuild.mailMessageIds(in: events))
-    else {
-      return read.history
-    }
-    return merged(
-      read, with: await RecordedHistoryRebuild.rebuilt(from: events, sessionId: sessionId))
-  }
-
   /// Whether ``merged(_:with:)`` can change the history of a file: the file does not record the
   /// order of the model, or the journal holds a turn of a user mail after the last such turn that
   /// the file holds (``missingTurns(of:in:mailMessageIds:)``).
