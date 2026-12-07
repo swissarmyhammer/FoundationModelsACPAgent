@@ -35,10 +35,12 @@ lives. All of it is in `Sources/FoundationModelsACPAgent/Agent/`.
   until the projector of its parent handled each message that the run posted
   (`SessionProjector.handleSentOutputs()`). So each view of the child comes before its final
   `idle`. A close, a shutdown or a cancel does not wait behind a compaction of the parent: it ends
-  that wait. The projector of a parent never waits for the end of a child. It also reads the
-  `messageDelivered` events of the session directory (`DirectoryMessageFeed`,
-  `DirectoryMessageSource`), and gives the target of a directory message one incoming view with
-  `SAH.SessionMessage` in `_meta` when the target takes the mail (ACPA-6).
+  that wait. Only the close of a Router session cancels a compaction, so a `session/close` waits
+  for the end of its open prompts after that close, not before. The projector of a parent never
+  waits for the end of a child. It also reads the `messageDelivered` events of the session
+  directory (`DirectoryMessageFeed`, `DirectoryMessageSource`), and gives the target of a
+  directory message one incoming view with `SAH.SessionMessage` in `_meta` when the target takes
+  the mail (ACPA-6).
 - **The shutdown.** `SessionShutdownPause` pauses the open tool calls of a session and of the
   sessions nested in it. `SessionLifecycle` runs the order: suspend, pause, stop the runs, close.
   A user `session/close` cancels the runs, and a shutdown only stops them.

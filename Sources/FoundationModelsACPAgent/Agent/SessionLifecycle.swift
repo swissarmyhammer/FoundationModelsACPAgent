@@ -334,9 +334,13 @@ extension RoutedACPAgent {
   /// Runs the full `session/close` teardown of one session: cancel the open prompts (at the
   /// shutdown of the process: pause the open tool calls and interrupt the prompts),
   /// stop the agent runs, run the session sweep, close every descendant,
+  /// wait for the end of the cancelled prompts,
   /// finish the shell stream, shut the MCP servers down, and write the
   /// retained history to its file — in that order. The entry stays in the
   /// table, marked closed, so the session is still resumable.
+  ///
+  /// The close of the Router session is the only call that cancels a
+  /// compaction. So no step before it waits behind a compaction.
   ///
   /// A session that is nested in another one (``ActiveSession/parentSessionId``)
   /// borrows the surface of its parent. Its teardown never stops the agent
@@ -399,6 +403,9 @@ extension RoutedACPAgent {
     for descendant in entry.descendants {
       await descendant.close()
     }
+    if !isShutdown {
+      await waitForPromptEnds(of: entry)
+    }
     // The subscription of the session ended with the close, so the
     // projector sends each event of it, and then it stops.
     await entry.projector.stop(after: [entry.session.id])
@@ -415,9 +422,14 @@ extension RoutedACPAgent {
     writeHistory(of: sessionId)
   }
 
-  /// A close during open prompts cancels them as `session/cancel` would, and waits for the end of
-  /// each prompt before the close response, so a client with a spinner learns that the prompts
-  /// ended with the `idle(cancelled)` terminator.
+  /// A close during open prompts cancels them as `session/cancel` would. With no compaction, the
+  /// cancel ends each prompt whose mail is in the session before this call returns, so the prompts
+  /// end before the agent runs stop.
+  ///
+  /// Router runs the signals of a session one at a time, and a compaction is a signal too. So the
+  /// `cancelAll()` waits behind a compaction that runs, and only the close of the Router session
+  /// cancels a compaction. This call then returns at once, and the close of the Router session
+  /// ends the prompts (``waitForPromptEnds(of:)``, task ^yp31pgv).
   ///
   /// - Parameter entry: The session that closes.
   private func cancelOpenPrompts(of entry: ActiveSession) async {
@@ -427,7 +439,20 @@ extension RoutedACPAgent {
     for owner in entry.openPrompts {
       await owner.noteCancelRequested()
     }
-    entry.session.cancelAll()
+    entry.projector.cancelSent(entry.session.cancelAll())
+    // A cancelled wait for the sent outputs ends at the `signalDone` of a signal that comes after
+    // the `cancelAll()`, or at once while the session compacts.
+    let sentOutputs = Task { await entry.projector.handleSentOutputs() }
+    sentOutputs.cancel()
+    await sentOutputs.value
+  }
+
+  /// Waits for the end of each open prompt of a session whose Router session closed. So a client
+  /// with a spinner learns before the close response that the prompts ended, with the
+  /// `idle(cancelled)` terminator.
+  ///
+  /// - Parameter entry: The session that closes.
+  private func waitForPromptEnds(of entry: ActiveSession) async {
     for owner in entry.openPrompts {
       await owner.waitForPromptEnd()
     }
