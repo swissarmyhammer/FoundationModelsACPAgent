@@ -182,21 +182,18 @@ enum RuleGateWork {
   /// a work.
   ///
   /// Rules resolves the `op` of a call and the words of a `commands` hint
-  /// with the lookup (the agreed form, `RuleGate.check(_:lookup:)`). The
-  /// pinned Rules (ad7d176, the interim) has no lookup parameter yet: it
-  /// matches a hint on the tool name alone, so no spelling of an operation
-  /// takes a rule out, and this function does not give it the lookup. The
-  /// pin of the agreed form changes only this function.
+  /// with the lookup, so a short form, a verb synonym or an alias of an
+  /// operation cannot miss the hint of a rule (card ^z8700f2).
   ///
   /// - Parameters:
   ///   - work: The work.
   ///   - gate: The gate of the session.
   ///   - lookup: The lookup of the operations of the session.
   /// - Returns: The verdict.
-  static func check(_ work: RuleWork, with gate: RuleGate, lookup _: OperationLookup) async
+  static func check(_ work: RuleWork, with gate: RuleGate, lookup: OperationLookup) async
     -> RuleVerdict
   {
-    await gate.check(work)
+    await gate.check(work, lookup: lookup)
   }
 
   // MARK: - A snippet

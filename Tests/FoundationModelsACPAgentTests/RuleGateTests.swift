@@ -308,6 +308,30 @@ import Testing
     #expect(work.isRuleEdit)
   }
 
+  /// A `rules` call with a short form of an edit, `edit` or `remove`, is a
+  /// change of a rule through the lookup of the session: the lookup goes
+  /// down to the operation tool of the mounted `rules` tool, so Rules gives
+  /// the call only the hard check (card ^z8700f2).
+  @Test(arguments: ["edit", "remove"])
+  func aRulesCallWithAShortFormOfAnEditIsARuleEdit(op: String) async throws {
+    let fixture = try await RuleGateFixture.make(
+      script: Self.makeScript(judge: Self.scriptedJudge), label: "RuleGateTests-short-\(op)")
+    let session = try #require(await fixture.prompts.harness.agent.sessions[fixture.prompts.sessionId])
+    await fixture.prompts.close()
+    let tools = session.surface.tools
+    let lookup = RuleGateWork.operationLookup(of: tools)
+
+    let arguments = #"{"op":"\#(op)","id":"no-push-to-main"}"#
+
+    let work = RuleGateWork.work(
+      ofToolCall: RulesTool.toolName, argumentsJSON: arguments, among: tools, lookup: lookup)
+    let declared = RuleGateWork.declaredOperation(
+      of: RulesTool.toolName, arguments: try GeneratedContent(json: arguments), in: lookup)
+
+    #expect(work.isRuleEdit(lookup: lookup))
+    #expect(declared?.opString == "\(op) rule")
+  }
+
   // MARK: - The script
 
   /// The judge that says the rule applies to an action with
