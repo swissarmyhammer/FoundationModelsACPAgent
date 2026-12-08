@@ -58,6 +58,21 @@ struct ScheduleRecordFileStore: ScheduleStateStore {
     try encoder.encode(record).write(to: file(of: record.id), options: .atomic)
   }
 
+  /// Deletes the record file of each schedule of `ids`. The runner calls it
+  /// at the empty of the Trash, for a schedule whose file is gone for good.
+  /// An id with no file is no error.
+  ///
+  /// - Parameter ids: The ids of the schedules.
+  /// - Throws: The error of the file system for a file that is there and
+  ///   does not go.
+  func delete(_ ids: [String]) async throws {
+    for id in ids {
+      let file = file(of: id)
+      guard FileManager.default.fileExists(atPath: file.path) else { continue }
+      try FileManager.default.removeItem(at: file)
+    }
+  }
+
   /// Reads the record of one file.
   ///
   /// - Parameter file: The file.

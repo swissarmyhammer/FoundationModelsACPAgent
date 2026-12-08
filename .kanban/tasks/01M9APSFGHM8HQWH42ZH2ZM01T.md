@@ -10,6 +10,14 @@ comments:
   id: 01m9aqneh07dtbtkajrb1fq43f
   text: 'Registry main 26fcbdd (pushed): `SearchableSession(_ summary: SessionSummary)` wraps a summary; `id` = the ULID text; map a page back with `Page.map`. Keys: id; name and title; agent (matches agent.name OR agent.id), agent.id, agent.name; workingDirectory; tags; kind, state, origin; parentID; startedBy; created; updated; pinnedAt; lastUsedAt; trashed. The long texts are not keys: keep them in our own search item. Shared helper for a reference to another noun: `SearchMetadata.noun(_ noun: String, id: String, name: String?) -> [String: MetadataValue]` gives `<noun>.id`, `<noun>.name` and `<noun>` = [id, name]. USE THESE in place of our own `agent` key of `TranscriptSessionMetadata`; we give the display name of the agent to the summary. This needs the registry pin move (with the Extras move of lane H).'
   timestamp: 2026-12-08T11:47:16.128934+00:00
+- actor: claude-code
+  id: 01m9ayrcyzwxnwwh48pvgcrfrv
+  text: 'Multitool (coordinator Q-T1): the archived names stay until step 3, then all go together: the search request key `archived:` becomes `trashed` at step 3, with `ARCHIVED`/`archivedAt`. Multitool card 01M9APSJ1KB087APV8G7AH429Q removes the first search port `search(SessionSearchRequest)`; its request type may go before then: then delete our `firstPortRefused`.'
+  timestamp: 2026-12-08T13:51:12.863263+00:00
+- actor: claude-code
+  id: 01m9b2emftzt4akpk5nfqegm10
+  text: 'Registry main d498023 (only API added, 482 tests): (a) `SearchHit.matchedKeys: [String]` (sorted): the key of each query/filter test the hit passes (`#bug` → `tags`) and each short text a query word finds (`id`, `name`); a test under "not", `not:key` and the default query give none; a long-text-only match gives []. Use it: show "matched: name" when the snippet has no marked word. (b) `SearchPage.total` / `SearchGroupPage.total`: the count of the matches of this page and each page after it (first page = all matches; a count, not a score; in searchGroups it counts matches, not groups): DROP our second `searchGroups` call that counts (Find Next Hit). (c) `unknownKeys` already there: drop our extra limit-0 search. Also 136be3b: `list: PageList?` on search and searchGroups; a cursor of another list throws SearchCursorMismatch (INVALID_CURSOR). Take at the registry move (lane H bumps the registry to e090360+; d498023 if it is the head).'
+  timestamp: 2026-12-08T14:55:47.194896+00:00
 position_column: todo
 position_ordinal: c780
 title: Search keys agent.name and agent.id for the agent of a session

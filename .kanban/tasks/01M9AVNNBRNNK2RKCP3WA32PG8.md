@@ -1,6 +1,11 @@
 ---
 assignees:
 - claude-code
+comments:
+- actor: claude-code
+  id: 01m9axp948jrh3sa3hdz271w34
+  text: '`KanbanHost.purgedFiles(inFolder:)` is on Kanban main dd8b30b (code at 69cc748). Lane H pins Kanban origin/main, so it may already have it; do the doctor row after lane H.'
+  timestamp: 2026-12-08T13:32:34.824025+00:00
 position_column: todo
 position_ordinal: d380
 title: 'Doctor line: kanban files that Empty Trash removed are on disk again'

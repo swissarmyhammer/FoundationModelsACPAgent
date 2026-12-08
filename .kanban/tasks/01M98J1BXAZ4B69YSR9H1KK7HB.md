@@ -34,6 +34,10 @@ comments:
   id: 01m9aq02qzjs4yfq5xsfca5wf8
   text: 'USER DECISIONS (2026-12-08, via coordinator): GraphQL is the product surface; the standard operations are a standard of the ENDPOINT, not of the model tools. One unified GraphQL namespace for the host, grouped by catalog (for example `skills { list(filter:) show(id:) }`, `mutation { skills { trash(input:) } }`); Extras writes it in `docs/SHARED-SURFACES.md` (''The unified namespace''). HOLD: no new model-tool operation; no rename of a root field and no new golden for a rename until the coordinator says go. Stores, behaviour, error codes, pages, filters, tags, Trash behind the endpoint, tests, views, fixes and pin moves go on. Remove and revert nothing.'
   timestamp: 2026-12-08T11:35:35.935474+00:00
+- actor: claude-code
+  id: 01m9ax045k6fatmvzvvxjfjy78
+  text: 'Multitool main 3485afdd (pins Extras 89eb784, registry a97bf90): removes `elicitEndingOnCancel`; no schema, golden or tool change. A bound-run question that ends on a cancel now gives its sink `RunPlane.taskCancelledReason`, not `handlerCancelledReason`. Our code names neither (grep 2026-12-08); the ElicitationRelayTests cancel cases may read the reason text: check them at the Multitool pin move (lane H).'
+  timestamp: 2026-12-08T13:20:28.851173+00:00
 position_column: todo
 position_ordinal: b680
 title: HANDOFF 2026-12-07

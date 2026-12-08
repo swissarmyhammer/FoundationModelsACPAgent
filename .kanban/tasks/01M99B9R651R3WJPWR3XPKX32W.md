@@ -6,6 +6,10 @@ comments:
   id: 01m99yshzqb8x98rd9xd5qa7s0
   text: 'Marketplaces main eadd8ec (2026-12-07, BREAKING, needs Extras c178ffa or later; take with lane H''s pin move): the Trash of a marketplace. (1) `MarketplaceRegistry.remove(id:)` is GONE (no public delete outside `empty trash`; we have no caller). (2) Our `SettingsMarketplaceSourceStorage` must adopt Extras `TrashStorage<MarketplaceSource>` (`loadTrash()`, `save(live:trash:)` in one write), else `trash marketplace` gives MARKETPLACES_UNAVAILABLE ("This host has no Trash."). (3) Endpoint: `removeMarketplace` is an alias of `trashMarketplace(input: {id, layer})`, plus `restoreMarketplace`, `emptyTrash(input: EmptyTrashInput!)`, item fields `trashID`, `trashedAt`, `uncovered`. (4) `MarketplacesGraph` inits take `now:` (default the clock). `empty trash` deletes the cache folder of each emptied marketplace that no live list has. Our tests that remove a marketplace through the endpoint/tool must expect the Trash.'
   timestamp: 2026-12-08T04:32:36.343096+00:00
+- actor: claude-code
+  id: 01m9ayxrr2fgf81gyre6rq9m9p
+  text: 'Lane H (2026-12-08), coordinator decision D2 (yes, no migration): written, not built yet. `SettingsMarketplaceSourceStorage` adopts `TrashStorage<MarketplaceSource>`: `loadTrash()` reads `tools.marketplacesTrash` of its level; `save(live:trash:)` writes the live list and the Trash list in ONE write through a new `SettingsStore.set(_ values:level:byChildRun:)`, and refuses a child run. New roster key `ToolsConfiguration.marketplacesTrash: [TrashedItem<MarketplaceSource>]` (builtin file `marketplacesTrash: []`, README rows, schema check skips the list body); `MarketplacesSettingKey.trashKeyPath`. The record''s YAML: trashID, item, index, trashed (ISO 8601 text). Tests: MarketplaceSettingsTrashTests (trash, record, restore, empty trash, reload). NOT done: the MCP server half (`SettingsMCPServerStorage`) — D2 named only the marketplaces.'
+  timestamp: 2026-12-08T13:54:08.770880+00:00
 depends_on:
 - 01M998QVCJHXYHP4BM0Q293D42
 position_column: todo

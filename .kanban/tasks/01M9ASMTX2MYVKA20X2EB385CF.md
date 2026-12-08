@@ -1,6 +1,15 @@
 ---
 assignees:
 - claude-code
+comments:
+- actor: claude-code
+  id: 01m9az1f0c639k17wmfwcmkw2k
+  text: 'Step-3 pilot finding (Marketplaces 8c23274, Extras b801a92; coordinator 2026-12-08): for a FOLDER (sessionFolder) endpoint, the HOST completes the group with its own session-to-endpoint map: `group.with(endpoint:)`. So at step 5 our lease (marketplaces lease, code context lease, kanban board source) must complete each folder group that way. Also: Extras e711ae8 has the one form of the version of `sah` (use it in place of our own join; see TS4 ^s7rg5cv).'
+  timestamp: 2026-12-08T13:56:09.868864+00:00
+- actor: claude-code
+  id: 01m9b0dcbz3x26b0kxd7d08r73
+  text: 'Multitool main 03bf53af (pins Extras 5d50858): the collection of GraphQL catalog groups: `Capability.graphQLGroups`, `Registry.graphQLGroups`, build refusals `.duplicateGroup` and `.illegalGroupVersion`. No break. This is the M2 base for TS5 (host groups + session groups) and the doctor rows (TS6 ^ae15rp3).'
+  timestamp: 2026-12-08T14:20:08.959398+00:00
 position_column: todo
 position_ordinal: ce80
 title: 'TS5: the host composes the one schema: host groups and session groups'

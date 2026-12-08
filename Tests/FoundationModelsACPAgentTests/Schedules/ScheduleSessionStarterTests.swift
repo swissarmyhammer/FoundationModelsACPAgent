@@ -21,7 +21,7 @@ import Testing
     let directory: InMemorySessionDirectory
 
     /// The starter.
-    let starter: ScheduleSessionStarter
+    let starter: FoundationModelsACPAgent.ScheduleSessionStarter
   }
 
   /// Makes a starter over a new in-memory directory.
@@ -30,7 +30,7 @@ import Testing
   /// - Returns: The fixture.
   private static func fixture(label: String) -> Fixture {
     let directory = ScheduleTestFiles.directory(label: "ScheduleSessionStarterTests-\(label)")
-    let starter = ScheduleSessionStarter(
+    let starter = FoundationModelsACPAgent.ScheduleSessionStarter(
       directory: directory,
       emptyFoldersRoot: makeResolvedDirectory(label: "ScheduleSessionStarterTests-\(label)-folders"))
     return Fixture(directory: directory, starter: starter)
@@ -138,7 +138,7 @@ import Testing
       .appendingPathComponent("file")
     try Data().write(to: blocker)
     let directory = ScheduleTestFiles.directory(label: "ScheduleSessionStarterTests-fail")
-    let starter = ScheduleSessionStarter(directory: directory, emptyFoldersRoot: blocker)
+    let starter = FoundationModelsACPAgent.ScheduleSessionStarter(directory: directory, emptyFoldersRoot: blocker)
     let definition = try await Self.definition(
       source: .user, root: makeResolvedDirectory(label: "ScheduleSessionStarterTests-user"))
 
@@ -153,7 +153,7 @@ import Testing
       .appendingPathComponent("file")
     try Data().write(to: blocker)
     let directory = ScheduleTestFiles.directory(label: "ScheduleSessionStarterTests-none")
-    let starter = ScheduleSessionStarter(directory: directory, emptyFoldersRoot: blocker)
+    let starter = FoundationModelsACPAgent.ScheduleSessionStarter(directory: directory, emptyFoldersRoot: blocker)
     let definition = try await Self.definition(
       source: .user, root: makeResolvedDirectory(label: "ScheduleSessionStarterTests-user"))
 

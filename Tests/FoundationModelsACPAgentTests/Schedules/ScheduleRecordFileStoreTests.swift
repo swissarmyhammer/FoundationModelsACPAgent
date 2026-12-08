@@ -51,6 +51,19 @@ import Testing
     #expect(try await store.load() == [later])
   }
 
+  /// A delete removes the record of each named schedule, and keeps the
+  /// others. An id with no record is no error.
+  @Test func aDeleteRemovesOnlyTheNamedRecords() async throws {
+    let store = Self.store(label: "delete")
+    let kept = try Self.record(id: "weekly", runCount: 1)
+    try await store.save(try Self.record(id: "daily", runCount: 1))
+    try await store.save(kept)
+
+    try await store.delete(["daily", "never-saved"])
+
+    #expect(try await store.load() == [kept])
+  }
+
   /// A store whose folder is not there has no record.
   @Test func aMissingFolderHasNoRecord() async throws {
     #expect(try await Self.store(label: "missing").load().isEmpty)

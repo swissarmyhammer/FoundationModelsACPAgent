@@ -1,6 +1,11 @@
 ---
 assignees:
 - claude-code
+comments:
+- actor: claude-code
+  id: 01m9azaenan0va98y5jsaq61xp
+  text: 'Extras main 5d50858 (design part 4, coordinator decision): `GraphQLCatalogGroup.form` is `.catalog` or `.graph`. `profiles` and `settings` are `.catalog`: they give the standard fields of their columns; a missing one is a stated exception with its reason. A `.graph` group (code, git, environment, filesView, spotlight) requires none. In each form a field with a standard name has the standard meaning. The code value comes with Extras card ^4n9qmey (default `.catalog`). Applies to TS2 ^6c6gtmb and TS3 ^n4dje4q.'
+  timestamp: 2026-12-08T14:01:04.426964+00:00
 position_column: todo
 position_ordinal: c980
 title: The tool surface of 2026-12-08 (ACPAgent part)

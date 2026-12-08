@@ -742,8 +742,8 @@ import Testing
   /// The path of the one verb of the kanban tool in the registry.
   private static let kanbanVerbPaths = [
     "kanban.listTasks", "kanban.showTask", "kanban.searchTasks", "kanban.addTask",
-    "kanban.editTask", "kanban.removeTask", "kanban.tagTask", "kanban.untagTask",
-    "kanban.runKanban",
+    "kanban.editTask", "kanban.trashTask", "kanban.restoreTask", "kanban.tagTask",
+    "kanban.untagTask", "kanban.runKanban",
   ]
 
   /// A kanban mount of a session goes into the registry under the noun

@@ -18,6 +18,18 @@ comments:
   id: 01m9awjb3evxxv7h08fd9hvr4t
   text: 'FoundationModelsACP branch one-endpoint-sah (0b91a8d + review fixes; agentviewkit-0b sends the id). Rule (agreed): the agent lists `sah` in `_meta.sah.graphql` / `_sah/graphql/endpoints` ONLY after the app and ACPClient pin that commit — an old client''s decoder requires `scope` and would fail the whole array (all SAH extensions lost). At the ACP pin move our code does not compile: GraphQLTunnel.swift:82 and GraphQLTunnelSubscription.swift:98 pass `request.endpoint` (now `String?`) → use `request.endpoint ?? SAH.GraphQL.oneEndpointName`, and throw unknownEndpoint while `sah` does not exist. New: `Endpoint.form` (.scoped/.grouped/.invalid); a group name or version must not contain `,` or `:` (check when the host makes the entry).'
   timestamp: 2026-12-08T13:12:57.198975+00:00
+- actor: claude-code
+  id: 01m9ay5wrgf17cpak2tg6t4xjc
+  text: 'FoundationModelsACP branch `one-endpoint-sah` pushed at f5ea41d (its card 06mh1cz; 791 tests). Shape: `SAH.GraphQL.Group {name, scope, owner, version}` (all required); `Endpoint.scope: Scope?`, `Endpoint.groups: [Group]?`; `Endpoint.version` for `sah` = `Endpoint.composedVersion(of:)` (sorted by name then version; `name:version` joined by `,`); `SAH.GraphQL.oneEndpointName = "sah"`; `ExecuteRequest.endpoint`/`SubscribeRequest.endpoint: String?` (nil = the one endpoint; omitted on the wire; JSON null decodes to nil). `Endpoint.form` → `.scoped(Scope)` / `.grouped([Group])` / `.invalid` (both, neither, or an empty groups list; a client leaves out `.invalid` and logs it); `Group.isValidVersionPart(_:)` (no `,` or `:`), asserted in composedVersion. It merges to ACP main when we say TS4 is ready: tell agentviewkit-0b then.'
+  timestamp: 2026-12-08T13:41:06.448074+00:00
+- actor: claude-code
+  id: 01m9az1gc5t20ats8pewj67m51
+  text: 'Extras e711ae8 has the one form of the version of `sah`: use it (with `Endpoint.composedVersion(of:)` of ACP), write no copy. Folder groups are completed by the host with `group.with(endpoint:)` (see TS5 ^eb385cf).'
+  timestamp: 2026-12-08T13:56:11.269145+00:00
+- actor: claude-code
+  id: 01m9b005xw836yme883fbwt19p
+  text: 'ACP branch `one-endpoint-sah` now 641c9ba: the ONE definition of the `sah` version text is Extras e711ae8 `GraphQLCatalogGroup.composedVersion(of:)` and `isValidVersionPart(_:)`. ACP REMOVED `Endpoint.composedVersion(of:)` and `Group.isValidVersionPart(_:)`; it keeps the types, `Endpoint.form` and `oneEndpointName`. Our host makes `Endpoint.version` with the Extras function. ACP merges to main when TS4 is ready.'
+  timestamp: 2026-12-08T14:12:56.380123+00:00
 position_column: todo
 position_ordinal: cd80
 title: 'TS4: the tunnel addresses the one endpoint (host part of step 5)'

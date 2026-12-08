@@ -6,6 +6,14 @@ comments:
   id: 01m9avhfea5ptzxbjt9tavmcnk
   text: 'Extras check of the profiles SDL (step-3 rows): `cwd` optional on list, show and diagnostics; `profiles` gets `filter` (lane H); add `searchProfiles(query!, filter, first, after)`; `saveProfile(name, profile, layer, cwd)` stays a non-standard field (contract rule 3), its description points to add/update.'
   timestamp: 2026-12-08T12:55:00.298619+00:00
+- actor: claude-code
+  id: 01m9az8fj5ktdvrdaqpjt3qbyh
+  text: 'RELEASED (coordinator 2026-12-08), AFTER lane H is merged: the ADDITIVE part of step 3 only: give the groups `profiles` (this task) and `settings` (^n4dje4q). Extras b801a92: `GraphQLCatalogGroup`, `GraphQLCatalogGroupProviding`, `with(endpoint:)`; pilot: Marketplaces 8c23274. `settings` is not in the standard form: send Extras (foundationmodelsextras-4c) and the coordinator what does not fit. The rest of step 3 (exposure, marks, renames, test move) stays HELD.'
+  timestamp: 2026-12-08T13:59:59.813242+00:00
+- actor: claude-code
+  id: 01m9b00spqkr30txmcam3ced5z
+  text: 'ACCEPTED (coordinator, L1): `profileNotes` gets a standard page (first/after, default `ListPaging.defaultSize`). `models` stays an array as a stated exception, reason "the size comes from code, not from stored data".'
+  timestamp: 2026-12-08T14:13:16.631670+00:00
 position_column: todo
 position_ordinal: cb80
 title: 'TS2: give the `profiles` group (the models endpoint) with GraphQL-only exposure'

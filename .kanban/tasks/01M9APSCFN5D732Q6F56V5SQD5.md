@@ -1,6 +1,11 @@
 ---
 assignees:
 - claude-code
+comments:
+- actor: claude-code
+  id: 01m9b009njmfyjfr55kftztt5x
+  text: 'Lane I DONE: commit c729ae94 on lane/I (pushed as a branch; worktree removed). Merge after lane H (main tree). Runs: I1 26/2 suites, I2 40/6 suites, I5 26/2 after a new build. Removed maximumPageSize, boundedPageSize, TranscriptStoreError, SessionPage and the store''s own cursor code; `TranscriptStore.page(of:request:)` with `PageRequest` → `Page<SessionRecord>` via `ListPaging.page` (`PageOrder(descending: true)`, updatedAt ms). session/list uses the default size. Behaviour: records <1 ms apart now sort by id. NOT DONE (reported): (1) GraphQL lists with no paging: settings `sections`/`problems`, models `models`/`profileNotes` (proposal: page `problems` (= settings `diagnostics` at TS3) and `profileNotes`; `sections` and `models` stay); (2) `ExternalSessionPaging` (Import/ExternalSessionIndexSupport.swift) is an offset cursor following Extras `ExternalSessionQuery` (`limit: nil` = each): ask Extras for `ExternalSessionQuery.page: PageRequest`; (3) transcript search has its own cursor over several lists (separate card); (4) `SessionListTests.maximumWalkPages = 10` has no source: derive it from the count (ceil(count / size) + 1).'
+  timestamp: 2026-12-08T14:13:00.210215+00:00
 position_column: todo
 position_ordinal: c680
 title: Remove TranscriptStore.maximumPageSize; every list takes the standard page parameters
