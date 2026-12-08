@@ -67,7 +67,7 @@ import Testing
   @Test func aWordOfAChunkFindsTheChunk() async throws {
     let index = await Self.makeFilledIndex(embedder: nil)
 
-    #expect(try await index.matches(for: Self.chunkWord).first?.id == Self.agentChunkID)
+    #expect(try await index.hitIDs(for: Self.chunkWord).first == Self.agentChunkID)
   }
 
   /// A word with the same meaning as a word of a chunk, and none of the words of the chunk,
@@ -75,7 +75,7 @@ import Testing
   @Test func aWordWithTheSameMeaningFindsTheChunk() async throws {
     let index = await Self.makeFilledIndex(embedder: WordBucketEmbedding())
 
-    #expect(try await index.matches(for: Self.abodeWord).map(\.id).contains(Self.agentChunkID))
+    #expect(try await index.hitIDs(for: Self.abodeWord).contains(Self.agentChunkID))
   }
 
   // MARK: - No file
@@ -99,7 +99,7 @@ import Testing
       folder: nil, embedder: nil, modelID: nil, readableFolder: { _ in true })
     await second.load()
 
-    #expect(try await second.matches(for: Self.chunkWord).isEmpty)
+    #expect(try await second.hitIDs(for: Self.chunkWord).isEmpty)
   }
 
   // MARK: - Saves
@@ -110,6 +110,6 @@ import Testing
 
     await index.waitForSaves()
 
-    #expect(try await index.matches(for: Self.chunkWord).first?.id == Self.agentChunkID)
+    #expect(try await index.hitIDs(for: Self.chunkWord).first == Self.agentChunkID)
   }
 }

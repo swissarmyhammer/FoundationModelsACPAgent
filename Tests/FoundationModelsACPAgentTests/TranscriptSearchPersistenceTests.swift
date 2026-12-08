@@ -197,7 +197,7 @@ import Testing
     let embedder = CountingEmbedding()
     let index = await Self.makeIndex(in: folder, embedder: embedder)
 
-    let firstID = try await index.matches(for: Self.chunkWord).first?.id
+    let firstID = try await index.hitIDs(for: Self.chunkWord).first
 
     #expect(
       [firstID, String(embedder.embeddedTextCount)] == ["\(Self.sessionId.rawValue)/2", "1"])
@@ -319,7 +319,7 @@ import Testing
     let embedder = CountingEmbedding()
     let index = await Self.makeIndex(in: folder, embedder: embedder, modelID: Self.otherModelID)
 
-    let firstID = try await index.matches(for: Self.chunkWord).first?.id
+    let firstID = try await index.hitIDs(for: Self.chunkWord).first
 
     #expect(
       [firstID, String(embedder.embeddedTextCount)] == ["\(Self.sessionId.rawValue)/2", "1"])
@@ -417,18 +417,12 @@ import Testing
     let folder = await Self.makeStoredFolder(label: "token-only")
     let index = await Self.makeIndex(in: folder, readableFolder: { _ in false })
 
-    let visible = [Self.sessionId, Self.otherSessionId].reduce(
-      into: [SessionId: TranscriptSearchVisibleSession]()
-    ) { visible, session in
-      visible[session] = TranscriptSearchVisibleSession(folder: Self.folder, isArchived: false)
-    }
-
     let page = try await index.search(
-      SessionSearchRequest(
-        query: try SessionSearchQuery(parsing: "from:agent", timeZone: Self.timeZone),
-        sessions: nil, includeArchived: false, preferredFolder: nil, session: nil,
-        limit: Self.pageLimit, cursor: nil),
-      visibleSessions: visible)
+      SessionQueryRequest(
+        query: try SearchQuery(parsing: "from:agent", timeZone: Self.timeZone), visible: nil,
+        preferredFolder: nil, session: nil, limit: Self.pageLimit, cursor: nil,
+        includesExternalSessions: false),
+      shownSessions: [Self.sessionId, Self.otherSessionId])
 
     #expect(
       Set(page.sessions.map(\.session))

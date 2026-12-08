@@ -1,6 +1,7 @@
 import Foundation
 import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
+import FoundationModelsMetadataRegistry
 import FoundationModelsMultitool
 import FoundationModelsRouter
 import Testing
@@ -83,12 +84,6 @@ import Testing
 
   /// The most sessions of a page of the tests.
   private static let pageLimit = 10
-
-  /// A limit of a request that no other request of the tests uses.
-  private static let unusedLimit = 7
-
-  /// A cursor of a request that no other request of the tests uses.
-  private static let unusedCursor = "cursor-of-the-conversion"
 
   // MARK: - Fixtures
 
@@ -207,50 +202,36 @@ import Testing
     return index
   }
 
-  /// The visible sessions of a list of sessions, none of them archived.
-  ///
-  /// - Parameter sessions: The sessions.
-  /// - Returns: The visible sessions.
-  private static func visible(_ sessions: [SessionId]) -> [SessionId:
-    TranscriptSearchVisibleSession]
-  {
-    sessions.reduce(into: [:]) { visible, session in
-      visible[session] = TranscriptSearchVisibleSession(folder: folder, isArchived: false)
-    }
-  }
+  /// The sessions that the directory shows for the Multitool index: its three ULID sessions.
+  private static let shownULIDSessions: Set<SessionId> = [
+    ulidSession, secondULIDSession, thirdULIDSession,
+  ]
 
   /// The sessions that the directory shows: each session of the tests.
-  private static var visibleSessions: [SessionId: TranscriptSearchVisibleSession] {
-    visible([uuidSession, freeFormSession, ulidSession])
-  }
-
-  /// The sessions that the directory shows for the Multitool index: its three ULID sessions.
-  private static var visibleULIDSessions: [SessionId: TranscriptSearchVisibleSession] {
-    visible([ulidSession, secondULIDSession, thirdULIDSession])
-  }
+  private static let shownSessions: Set<SessionId> = [uuidSession, freeFormSession, ulidSession]
 
   /// A request of Multitool.
   ///
   /// - Parameters:
   ///   - text: The text of the query.
-  ///   - sessions: The ULIDs of the directory tokens, or `nil` for each visible session.
+  ///   - visible: The ULIDs of the sessions that the caller can see, or `nil` for each one.
   ///   - session: The ULID of the one session of the search, or `nil`.
   /// - Returns: The request.
   /// - Throws: The refusal of a query that does not parse.
   private static func multitoolRequest(
-    _ text: String = burrowWord, sessions: Set<ULID>? = nil, session: ULID? = nil
-  ) throws -> SessionSearchRequest {
-    SessionSearchRequest(
-      query: try SessionSearchQuery(parsing: text, timeZone: timeZone), sessions: sessions,
-      includeArchived: false, preferredFolder: nil, session: session, limit: pageLimit,
-      cursor: nil)
+    _ text: String = burrowWord, visible: Set<ULID>? = nil, session: ULID? = nil
+  ) throws -> SessionQueryRequest {
+    SessionQueryRequest(
+      query: try SearchQuery(parsing: text, timeZone: timeZone), visible: visible,
+      preferredFolder: nil, session: session, limit: pageLimit, cursor: nil,
+      includesExternalSessions: false)
   }
 
   /// A request by session id of the tests.
   ///
   /// - Parameters:
   ///   - text: The text of the query.
-  ///   - sessions: The sessions of the directory tokens, or `nil` for each visible session.
+  ///   - sessions: The sessions that the caller can see, or `nil` for each session.
   ///   - session: The one session of the search, or `nil`.
   ///   - limit: The most sessions of the page.
   ///   - cursor: The cursor of the page.
@@ -261,8 +242,9 @@ import Testing
     limit: Int = pageLimit, cursor: String? = nil
   ) throws -> TranscriptIndexSearchRequest {
     TranscriptIndexSearchRequest(
-      query: try SessionSearchQuery(parsing: text, timeZone: timeZone), sessions: sessions,
-      includeArchived: false, preferredFolder: nil, session: session, limit: limit, cursor: cursor)
+      query: try SearchQuery(parsing: text, timeZone: timeZone), sessions: sessions,
+      preferredFolder: nil, session: session, limit: limit, cursor: cursor,
+      includesExternalSessions: false)
   }
 
   // MARK: - The search by session id
@@ -274,7 +256,7 @@ import Testing
     let index = await Self.makeIndex(label: "uuid", embedder: embedder)
 
     let page = try await index.search(
-      Self.request(Self.quokkaWord), visibleSessions: Self.visibleSessions)
+      Self.request(Self.quokkaWord))
 
     #expect(page.sessions.first?.session == Self.uuidSession)
   }
@@ -286,7 +268,7 @@ import Testing
     let index = await Self.makeIndex(label: "free-form", embedder: embedder)
 
     let page = try await index.search(
-      Self.request(Self.wombatWord), visibleSessions: Self.visibleSessions)
+      Self.request(Self.wombatWord))
 
     #expect(page.sessions.first?.session == Self.freeFormSession)
   }
@@ -298,7 +280,7 @@ import Testing
     let index = await Self.makeIndex(label: "uuid-hit", embedder: embedder)
 
     let page = try await index.search(
-      Self.request(Self.quokkaWord), visibleSessions: Self.visibleSessions)
+      Self.request(Self.quokkaWord))
 
     #expect(page.sessions.first?.hits.first?.entryID == Self.uuidEntry)
   }
@@ -310,7 +292,7 @@ import Testing
     let index = await Self.makeIndex(label: "uuid-snippet", embedder: embedder)
 
     let page = try await index.search(
-      Self.request(Self.quokkaWord), visibleSessions: Self.visibleSessions)
+      Self.request(Self.quokkaWord))
 
     #expect(page.sessions.first?.hits.first?.snippet == Self.uuidText)
   }
@@ -322,7 +304,7 @@ import Testing
     let index = await Self.makeIndex(label: "tokens", embedder: embedder)
 
     let page = try await index.search(
-      Self.request("from:agent"), visibleSessions: Self.visibleSessions)
+      Self.request("from:agent"))
 
     #expect(
       page.sessions.map(\.session) == [Self.freeFormSession, Self.ulidSession, Self.uuidSession])
@@ -333,20 +315,19 @@ import Testing
     let index = await Self.makeIndex(label: "tokens-hit", embedder: .none)
 
     let page = try await index.search(
-      Self.request("from:agent"), visibleSessions: Self.visibleSessions)
+      Self.request("from:agent"))
 
     #expect(page.sessions.first?.hits.map(\.entryID) == [Self.freeFormEntry])
   }
 
-  /// The sessions of the directory tokens keep a UUID session.
+  /// The sessions that the caller can see keep a UUID session.
   @Test(arguments: TranscriptSearchTests.Embedder.allCases) func theSessionsFilterKeepsAUUID(
     embedder: TranscriptSearchTests.Embedder
   ) async throws {
     let index = await Self.makeIndex(label: "sessions", embedder: embedder)
 
     let page = try await index.search(
-      Self.request(Self.burrowWord, sessions: [Self.uuidSession]),
-      visibleSessions: Self.visibleSessions)
+      Self.request(Self.burrowWord, sessions: [Self.uuidSession]))
 
     #expect(page.sessions.map(\.session) == [Self.uuidSession])
   }
@@ -358,8 +339,7 @@ import Testing
     let index = await Self.makeIndex(label: "one-session", embedder: embedder)
 
     let page = try await index.search(
-      Self.request(Self.burrowWord, session: Self.freeFormSession),
-      visibleSessions: Self.visibleSessions)
+      Self.request(Self.burrowWord, session: Self.freeFormSession))
 
     #expect(page.sessions.map(\.session) == [Self.freeFormSession])
   }
@@ -368,19 +348,18 @@ import Testing
   @Test func theCursorGivesTheNextPagesOfEachId() async throws {
     let index = await Self.makeIndex(label: "cursor", embedder: .none)
     let whole = try await index.search(
-      Self.request(Self.burrowWord), visibleSessions: Self.visibleSessions)
+      Self.request(Self.burrowWord))
 
     var paged: [SessionId] = []
     var cursor: String?
     repeat {
       let page = try await index.search(
-        Self.request(Self.burrowWord, limit: 1, cursor: cursor),
-        visibleSessions: Self.visibleSessions)
+        Self.request(Self.burrowWord, limit: 1, cursor: cursor))
       paged += page.sessions.map(\.session)
       cursor = page.nextCursor
     } while cursor != nil && paged.count <= whole.sessions.count
 
-    #expect(paged == whole.sessions.map(\.session) && paged.count == Self.visibleSessions.count)
+    #expect(paged == whole.sessions.map(\.session) && paged.count == Self.shownSessions.count)
   }
 
   // MARK: - The search of Multitool
@@ -392,12 +371,12 @@ import Testing
     let index = await Self.makeIndex(label: "multitool", embedder: embedder)
 
     let page = try await index.search(
-      Self.multitoolRequest(), visibleSessions: Self.visibleSessions)
+      Self.multitoolRequest(), shownSessions: Self.shownSessions)
 
     #expect(page.sessions.map(\.session) == [try Self.ulidSession.ulid()])
   }
 
-  /// The `sessions:` ULIDs of a Multitool request keep only those sessions.
+  /// The `visible` ULIDs of a Multitool request keep only those sessions.
   @Test(arguments: TranscriptSearchTests.Embedder.allCases)
   func theMultitoolSessionsFilterKeepsItsULIDs(embedder: TranscriptSearchTests.Embedder)
     async throws
@@ -406,7 +385,7 @@ import Testing
     let kept: Set<ULID> = [try Self.ulidSession.ulid(), try Self.thirdULIDSession.ulid()]
 
     let page = try await index.search(
-      Self.multitoolRequest(sessions: kept), visibleSessions: Self.visibleULIDSessions)
+      Self.multitoolRequest(visible: kept), shownSessions: Self.shownULIDSessions)
 
     #expect(Set(page.sessions.map(\.session)) == kept)
   }
@@ -419,8 +398,7 @@ import Testing
   {
     let index = await Self.makeULIDIndex(label: "multitool-session", embedder: embedder)
     let byId = try await index.search(
-      Self.request(Self.rabbitWord, session: Self.ulidSession),
-      visibleSessions: Self.visibleULIDSessions)
+      Self.request(Self.rabbitWord, sessions: Self.shownULIDSessions, session: Self.ulidSession))
     let sessionHits = try #require(byId.sessions.first).hits
     try #require(
       Set(sessionHits.map(\.entryID)).isSuperset(
@@ -428,30 +406,10 @@ import Testing
 
     let page = try await index.search(
       Self.multitoolRequest(Self.rabbitWord, session: try Self.ulidSession.ulid()),
-      visibleSessions: Self.visibleULIDSessions)
+      shownSessions: Self.shownULIDSessions)
 
     let hitsBySession = Dictionary(
       page.sessions.map { ($0.session.description, $0.hits) }, uniquingKeysWith: +)
     #expect(hitsBySession == [Self.ulidSession.rawValue: sessionHits])
-  }
-
-  /// The conversion of a Multitool request gives each field of the request, each ULID as the
-  /// session id of its text.
-  @Test func theConversionOfAMultitoolRequestKeepsEachField() throws {
-    let query = try SessionSearchQuery(parsing: Self.burrowWord, timeZone: Self.timeZone)
-    let multitool = SessionSearchRequest(
-      query: query,
-      sessions: [try Self.secondULIDSession.ulid(), try Self.thirdULIDSession.ulid()],
-      includeArchived: true, preferredFolder: Self.folder, session: try Self.ulidSession.ulid(),
-      limit: Self.unusedLimit, cursor: Self.unusedCursor)
-
-    let converted = TranscriptIndexSearchRequest(multitool)
-
-    #expect(
-      converted
-        == TranscriptIndexSearchRequest(
-          query: query, sessions: [Self.secondULIDSession, Self.thirdULIDSession],
-          includeArchived: true, preferredFolder: Self.folder, session: Self.ulidSession,
-          limit: Self.unusedLimit, cursor: Self.unusedCursor))
   }
 }

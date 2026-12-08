@@ -7,33 +7,32 @@ import FoundationModelsMultitool
 /// One item of the catalog of the transcript search (D207 (b) (1)): a chunk of the transcript of
 /// a session, or a session itself.
 ///
-/// The `MetadataSearcher` of the registry reads the block of each item with the default
-/// `renderIndexedText(from:)`, `renderEmbeddedText(from:)` and `renderSummaryBlock()`: its BM25,
-/// trigram and cosine signals read the whole block, and the registry decides what matches.
+/// The `MetadataSearcher` of the registry reads two kinds of text of each item (`QUERY.md` of the
+/// registry, "Short metadata and long text"): the short metadata of ``searchMetadata``, which the
+/// trigram signal and the terms of a query read, and the long text (the `description` and
+/// ``renderBody(from:)``), which BM25 and the embedding read. The registry decides what matches.
 ///
-/// - A **chunk item** holds one chunk of `SessionSearchChunker` of FoundationModelsACP. Its id is
-///   `<session id>/<message number>`. Its block is the text of the chunk, with the title of a tool call
-///   as its first line. The chunk keeps the turn, the kind, the author, the date and the wire ids
-///   of its entries with their ranges in the text.
-/// - A **session item** holds the facts of one session (``TranscriptSessionMetadata``). Its id is
-///   `<session id>/`. Its block is the name, the slug, the tags, the folder, the agent name, the
-///   recap and the last summary, one on each line.
+/// - A **chunk item** holds one chunk of `SessionSearchChunker` of FoundationModelsACP: one
+///   message. Its id is `<session key>/<message number>`. Its body is the text of the chunk, with
+///   the title of a tool call as its first line. Its metadata is `from` (the kind), `author`,
+///   `created` and `updated` (the date of the chunk), and the reference to its session with the
+///   role `parent`. It takes the keys of ``keysFromParent`` from its session.
+/// - A **session item** holds the facts of one session (``TranscriptSessionMetadata``). Its id
+///   is `<session key>`, the id of the parent reference of its chunk items, so the registry puts
+///   it in the group of its chunks. Its metadata is the facts of the session. Its long text is
+///   the recap (its `description`) and the last summary.
 /// - An **external item** holds one typed session of another agent, such as Claude Code or Codex,
 ///   as the index of the external sessions gives it (D212, design section 5.2). Its id is
-///   `external:<source>/<id>`. Its block is the index fields: the title, the first prompt, the
-///   last prompt, the folder and the branch, one on each line. The item holds no text of a turn,
-///   and no item reads a session file.
+///   `external:<source>/<id>`. Its metadata is `name` (the title) and the dates. Its long text is
+///   the first prompt, the last prompt, the folder and the branch. The item holds no text of a
+///   turn, and no item reads a session file.
 ///
-/// The ids are unique for each session id string, also for a session id that holds a "/"
-/// (^8qsp7hb). A chunk item id ends with a digit of its message number, and a session item id ends with
-/// "/", so a chunk item never has the id of a session item. The message number holds no "/", so the text
-/// after the last "/" of a chunk item id is its message number, and the text before it is its session
-/// id: two chunk items with the same id have the same session and the same message number. A session
-/// item id without its last "/" is its session id. The id of the old form, in which the id of a
-/// session item was the session id, gave the session item of `a/1` the id of the chunk item 1 of
-/// `a`. The id of an external item starts with `external:`, and its session id is its id: no
-/// session of the session directory has such an id, so an external item never passes the
-/// session filters of a search, and it is never a session result.
+/// The session key is the session id with each "%" and each "/" in the percent form
+/// (``sessionKey(of:)``), so it holds no "/" (^8qsp7hb). Thus the ids are unique for each session
+/// id string: a session item id holds no "/", and a chunk item id holds one "/", after its
+/// session key and before its message number. The text before the first "/" of a chunk item id
+/// is its session key. The id of an external item starts with `external:`. No session of the
+/// session directory has such an id, so an external item is never a session result.
 public struct TranscriptSearchItem: SearchableMetadata, Codable, Hashable {
   /// What an item holds.
   public enum Content: Hashable, Sendable {
@@ -72,15 +71,29 @@ public struct TranscriptSearchItem: SearchableMetadata, Codable, Hashable {
   /// The text at the start of the id of an external item.
   static let externalIDPrefix = "external:"
 
-  /// The text after the session id in the id of an item: before the message number of the
-  /// chunk in the id of a chunk item, and at the end of the id of a session item.
-  private static let sessionIDTerminator = "/"
+  /// The text between the session key and the message number in the id of a chunk item, and
+  /// between the source and the id in the id of an external item.
+  private static let idSeparator = "/"
+
+  /// The percent form of each character that a session key does not hold, in the order of the
+  /// replacement: "%" first, so the percent form of "/" is not changed again.
+  private static let sessionKeyEscapes = [("%", "%25"), ("/", "%2F")]
+
+  /// The metadata keys that a chunk item takes from its session when it does not have them
+  /// itself (decision B5 of the Multitool card ^3szpszn): the tags, the folder, the agent and the
+  /// archive state. A chunk has its own `created` and `updated`: `after:` and `before:` test the
+  /// date of the message, and a message with no date has none.
+  public static let keysFromParent: Set<String> = [
+    SearchMetadata.Key.tags, TranscriptSearchKey.folder, TranscriptSearchKey.agent,
+    TranscriptSearchKey.archived,
+  ]
 
   /// The text between two lines of a block.
   private static let lineSeparator = "\n"
 
-  /// The id of the item: `<session id>/<message number>` for a chunk item, and `<session id>/` for a
-  /// session item. The ids are unique in one catalog, for each session id string.
+  /// The id of the item: `<session key>/<message number>` for a chunk item, `<session key>` for a
+  /// session item, and `external:<source>/<id>` for an external item. The ids are unique in one
+  /// catalog, for each session id string.
   public let id: String
 
   /// The session of the item.
@@ -95,7 +108,7 @@ public struct TranscriptSearchItem: SearchableMetadata, Codable, Hashable {
   ///   - chunk: The chunk, from `SessionSearchChunker.chunks(of:dates:)`.
   ///   - session: The session of the transcript.
   public init(chunk: SessionSearchChunk, session: SessionId) {
-    id = "\(session.rawValue)\(Self.sessionIDTerminator)\(chunk.number)"
+    id = "\(Self.sessionKey(of: session))\(Self.idSeparator)\(chunk.number)"
     sessionId = session
     content = .chunk(chunk)
   }
@@ -106,7 +119,7 @@ public struct TranscriptSearchItem: SearchableMetadata, Codable, Hashable {
   ///   - session: The session.
   ///   - metadata: The facts of the session.
   public init(session: SessionId, metadata: TranscriptSessionMetadata) {
-    id = session.rawValue + Self.sessionIDTerminator
+    id = Self.sessionKey(of: session)
     sessionId = session
     content = .session(metadata)
   }
@@ -125,7 +138,82 @@ public struct TranscriptSearchItem: SearchableMetadata, Codable, Hashable {
   /// - Parameter session: The source and the id of the session.
   /// - Returns: The id.
   static func externalID(of session: ExternalSessionID) -> String {
-    "\(externalIDPrefix)\(session.source)\(sessionIDTerminator)\(session.sourceID)"
+    "\(externalIDPrefix)\(session.source)\(idSeparator)\(session.sourceID)"
+  }
+
+  /// The key of a session in the ids of its items, and in the reference of its chunk items to
+  /// it: the session id with each "%" and each "/" in the percent form. A ULID holds neither, so
+  /// the key of a session of the server is its ULID text.
+  ///
+  /// - Parameter session: The session.
+  /// - Returns: The key.
+  static func sessionKey(of session: SessionId) -> String {
+    sessionKeyEscapes.reduce(session.rawValue) { key, escape in
+      key.replacingOccurrences(of: escape.0, with: escape.1)
+    }
+  }
+
+  /// The session key of the item with an id: the text before the first "/" of a chunk item id,
+  /// or the whole id of a session item. An external item has no session key.
+  ///
+  /// - Parameter id: The id of an item.
+  /// - Returns: The session key, or `nil` for an external item.
+  static func sessionKey(ofItemID id: String) -> String? {
+    guard !id.hasPrefix(externalIDPrefix) else {
+      return nil
+    }
+    return String(id.prefix { String($0) != idSeparator })
+  }
+
+  /// The reference of a chunk item to its session, with the role `parent`.
+  ///
+  /// - Parameter session: The session.
+  /// - Returns: The reference.
+  static func parentReference(to session: SessionId) -> MetadataReference {
+    MetadataReference(
+      noun: SessionQueryRequest.sessionNoun, id: sessionKey(of: session),
+      role: MetadataReference.Role.parent)
+  }
+
+  /// The metadata of the item (D207 (b) (1)). See the description of the type for each kind.
+  public var searchMetadata: SearchMetadata {
+    switch content {
+    case .chunk(let chunk):
+      return SearchMetadata(
+        [
+          TranscriptSearchKey.from: .text(chunk.kind.rawValue),
+          TranscriptSearchKey.author: chunk.author.map(MetadataValue.text) ?? .null,
+          SearchMetadata.Key.created: chunk.date.map(MetadataValue.date) ?? .null,
+          SearchMetadata.Key.updated: chunk.date.map(MetadataValue.date) ?? .null,
+        ], references: [Self.parentReference(to: sessionId)])
+    case .session(let metadata):
+      return metadata.searchMetadata
+    case .external(let summary):
+      return SearchMetadata([
+        SearchMetadata.Key.name: summary.title.map(MetadataValue.text) ?? .null,
+        SearchMetadata.Key.created: summary.firstDate.map(MetadataValue.date) ?? .null,
+        SearchMetadata.Key.updated: summary.lastDate.map(MetadataValue.date) ?? .null,
+      ])
+    }
+  }
+
+  /// The body of the item, which the registry reads with the `description` as the long text:
+  /// the block of a chunk, the last summary of a session (its recap is its `description`), and
+  /// the first prompt, the last prompt, the folder and the branch of an external session, one on
+  /// each line.
+  ///
+  /// - Parameter block: The block of the item.
+  /// - Returns: The body, or `nil` for an item with no body.
+  public func renderBody(from block: String) -> String? {
+    switch content {
+    case .chunk:
+      return block
+    case .session(let metadata):
+      return metadata.lastSummary.flatMap { $0.isEmpty ? nil : $0 }
+    case .external(let summary):
+      let lines = Self.externalFields(of: summary).dropFirst().map(\.text).filter { !$0.isEmpty }
+      return lines.isEmpty ? nil : lines.joined(separator: Self.lineSeparator)
+    }
   }
 
   /// Renders the item to the text of its search surface: the text of a chunk, with the title of

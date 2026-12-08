@@ -2,6 +2,7 @@ import Foundation
 import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
+import FoundationModelsMetadataRegistry
 import Testing
 import ULID
 
@@ -225,11 +226,42 @@ import ULID
 
   // MARK: - The session item
 
-  /// The id of a session item is the session id with a "/" at the end.
-  @Test func theIdOfASessionItemIsTheSessionIdAndASlash() {
+  /// The id of a session item is the session id: the id of the parent reference of its chunk
+  /// items, so the registry puts it in the group of its chunks.
+  @Test func theIdOfASessionItemIsTheIdOfTheParentOfItsChunks() {
+    let item = TranscriptSearchItem(session: Self.sessionId, metadata: Self.metadata)
+    let chunk = TranscriptSearchItem(chunk: Self.emptyChunk(ordinal: 0), session: Self.sessionId)
+
+    #expect(chunk.searchMetadata.parent?.id == item.id)
+  }
+
+  /// The session key holds no "/": a "/" and a "%" of a session id are in the percent form.
+  @Test func aSessionKeyHoldsNoSlash() {
+    #expect(TranscriptSearchItem.sessionKey(of: SessionId(rawValue: "a/1%2")) == "a%2F1%252")
+  }
+
+  /// A chunk item gives its kind and its session as metadata, and no `updated` when it has no
+  /// date. It takes the tags, the folder, the agent and the archive state from its session.
+  @Test func aChunkItemGivesItsKindDateAndParent() {
+    let item = TranscriptSearchItem(chunk: Self.emptyChunk(ordinal: 0), session: Self.sessionId)
+
+    let metadata = item.searchMetadata
+    let counts: [Int] = [
+      metadata["from"].count, metadata["updated"].count, metadata.references.count,
+    ]
+    let keys: Set<String> = ["tags", "folder", "agent", "archived"]
+    #expect(counts == [1, 0, 1])
+    #expect(TranscriptSearchItem.keysFromParent == keys)
+  }
+
+  /// A session item gives the facts of its session as metadata, the folder as its standard
+  /// path, and no reference.
+  @Test func aSessionItemGivesTheFactsOfItsSession() {
     let item = TranscriptSearchItem(session: Self.sessionId, metadata: Self.metadata)
 
-    #expect(item.id == "\(Self.sessionId.rawValue)/")
+    #expect(item.searchMetadata["folder"] == [.text("/projects/zoo")])
+    #expect(item.searchMetadata["archived"] == [.bool(false)])
+    #expect(item.searchMetadata.references.isEmpty)
   }
 
   /// The items of sessions whose ids hold a "/" have different ids: the session item of `a/1`
@@ -260,7 +292,8 @@ import ULID
   }
 
   /// The metadata of a session of the directory takes the title as the name, and the slug, the
-  /// tags, the folder, the agent name, the recap and the last summary of the session.
+  /// tags, the folder, the agent name, the recap, the last summary, the agent id, the archive
+  /// state and the dates of the session.
   @Test func theMetadataOfADirectorySessionTakesItsFacts() throws {
     let summary = SessionSummary(
       id: try Self.sessionId.ulid(), agentID: "default", agentName: "Librarian",
@@ -269,7 +302,13 @@ import ULID
       updatedAt: Self.turnDate, lastSummary: "The notes are in the archive.", isLive: false,
       recap: "Found the zebra notes in the archive.")
 
-    #expect(TranscriptSessionMetadata(summary: summary) == Self.metadata)
+    #expect(
+      TranscriptSessionMetadata(summary: summary)
+        == TranscriptSessionMetadata(
+          name: Self.metadata.name, slug: Self.metadata.slug, tags: Self.metadata.tags,
+          folder: Self.metadata.folder, agentName: Self.metadata.agentName,
+          recap: Self.metadata.recap, lastSummary: Self.metadata.lastSummary, agentID: "default",
+          isArchived: false, created: Self.turnDate, updated: Self.turnDate))
   }
 
   // MARK: - The coding

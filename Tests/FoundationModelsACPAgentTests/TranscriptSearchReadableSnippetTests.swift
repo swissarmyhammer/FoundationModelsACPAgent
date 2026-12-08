@@ -1,6 +1,7 @@
 import Foundation
 import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
+import FoundationModelsMetadataRegistry
 import FoundationModelsMultitool
 import Testing
 
@@ -144,15 +145,11 @@ import Testing
   private static func hits(of text: String, in index: TranscriptSearchIndex) async throws
     -> [SessionSearchHit]
   {
-    let request = SessionSearchRequest(
-      query: try SessionSearchQuery(parsing: text, timeZone: TimeZone(identifier: "UTC") ?? .current),
-      sessions: nil, includeArchived: false, preferredFolder: nil,
-      session: try newsSession.ulid(), limit: 50, cursor: nil)
-    let page = try await index.search(
-      request,
-      visibleSessions: [
-        newsSession: TranscriptSearchVisibleSession(folder: newsFolder, isArchived: false)
-      ])
+    let request = SessionQueryRequest(
+      query: try SearchQuery(parsing: text, timeZone: TimeZone(identifier: "UTC") ?? .current),
+      visible: nil, preferredFolder: nil, session: try newsSession.ulid(), limit: 50,
+      cursor: nil, includesExternalSessions: false)
+    let page = try await index.search(request, shownSessions: [newsSession])
     return page.sessions.flatMap(\.hits)
   }
 

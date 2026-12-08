@@ -238,7 +238,7 @@ import Testing
   ///
   /// The catalog batch is the only batch. The mount also gives a
   /// librarian, thus the searcher runs in `.auto` mode with a selection
-  /// tier, and `MetadataSearcher.search(intent:limit:)` sends the query
+  /// tier, and `MetadataSearcher.search(query:limit:snippet:)` sends the query
   /// to that tier. Only the retrieval tier embeds a query, and this
   /// mount does not reach it.
   ///

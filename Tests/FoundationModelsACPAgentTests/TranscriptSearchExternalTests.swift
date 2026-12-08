@@ -2,9 +2,9 @@ import ACPImport
 import Foundation
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
+import FoundationModelsMetadataRegistry
 import FoundationModelsMultitool
 import Testing
-import ULID
 
 @testable import FoundationModelsACPAgent
 
@@ -121,19 +121,18 @@ import ULID
     ///
     /// - Parameters:
     ///   - text: The query.
-    ///   - sessions: The session filter, or `nil` for none.
-    ///   - cursor: The cursor of the page, or `nil` for the first page.
+    ///   - includesExternalSessions: True when the page gives the sessions of other agents.
     /// - Returns: The page.
     /// - Throws: The error of the parse or of the search.
-    func search(_ text: String, sessions: Set<ULID>? = nil, cursor: String? = nil) async throws
-      -> SessionSearchPage
+    func search(_ text: String, includesExternalSessions: Bool = true) async throws
+      -> SessionQueryPage
     {
       try await searchIndex.search(
-        SessionSearchRequest(
-          query: try SessionSearchQuery(parsing: text), sessions: sessions, includeArchived: false,
+        SessionQueryRequest(
+          query: try SearchQuery(parsing: text, timeZone: .gmt), visible: nil,
           preferredFolder: nil, session: nil, limit: TranscriptSearchExternalTests.pageLimit,
-          cursor: cursor),
-        visibleSessions: [:])
+          cursor: nil, includesExternalSessions: includesExternalSessions),
+        shownSessions: [])
     }
 
     /// Changes the title of a file of the store, and waits until the index read it again. The
@@ -281,24 +280,12 @@ import ULID
     await setup.close()
   }
 
-  @Test("a search with a sessions filter gives no external result")
-  func aSessionsFilterGivesNoExternalResult() async throws {
+  @Test("a search that does not ask for the sessions of other agents gives no external result")
+  func aSearchWithNoExternalSessionsGivesNoExternalResult() async throws {
     let setup = await Setup(prepare: Self.titleFirstTypedFile)
     try await setup.until { try await !setup.search(Self.titleWord).externalSessions.isEmpty }
 
-    let page = try await setup.search(Self.titleWord, sessions: [ULID()])
-
-    #expect(page.externalSessions.isEmpty)
-    await setup.close()
-  }
-
-  @Test("a later page of a search gives no external result")
-  func aLaterPageGivesNoExternalResult() async throws {
-    let setup = await Setup(prepare: Self.titleFirstTypedFile)
-    try await setup.until { try await !setup.search(Self.titleWord).externalSessions.isEmpty }
-
-    let page = try await setup.search(
-      Self.titleWord, cursor: TranscriptSearchCursor.cursor(of: Self.pageLimit))
+    let page = try await setup.search(Self.titleWord, includesExternalSessions: false)
 
     #expect(page.externalSessions.isEmpty)
     await setup.close()

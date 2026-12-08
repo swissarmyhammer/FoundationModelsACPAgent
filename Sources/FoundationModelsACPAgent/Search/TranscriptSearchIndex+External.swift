@@ -13,9 +13,9 @@ import FoundationModelsMultitool
 /// session file: the items hold only what the index of the external sessions holds.
 ///
 /// The items go into the same `MetadataSearcher` as the other items, so the same BM25, trigram
-/// and cosine signals rank them. They are not sessions of the index: the session filters of a
-/// search never admit them, so an external item is never a session result. The search of
-/// Multitool gives them in ``FoundationModelsMultitool/SessionSearchPage/externalSessions``.
+/// and cosine signals rank them. They are not sessions of the index: the access rule of the list
+/// of the sessions never shows them, so an external item is never a session result. A search
+/// gives them in their own list (``TranscriptIndexSearchPage/externalSessions``).
 extension TranscriptSearchIndex {
   /// Replaces the external items with the items of some sessions: a session that the index
   /// holds no item for gets an item, a session whose index fields changed gets a new item, and
@@ -53,32 +53,17 @@ extension TranscriptSearchIndex {
     return externalItems.keys.sorted().compactMap { externalItems[$0]?.externalSummary }
   }
 
-  /// The external results of the matches of a search: each match of an external item that
-  /// passes the filters of the facts and of the text, in the order of the matches (the best
-  /// score first), at most ``FoundationModelsMultitool/ExternalSessionSearchResult/maximumCount``.
+  /// The result of a match of an external item, with the index field of the best match.
   ///
   /// - Parameters:
-  ///   - matches: The matches of the registry for the ranking text of the query.
-  ///   - filter: The filters of the search.
+  ///   - summary: The session of another agent of the item.
   ///   - queryTerms: The terms of the ranking text, as `Tokenizer.tokenize(text:)` gives them.
-  /// - Returns: The results.
-  static func externalResults(
-    of matches: [Match<TranscriptSearchItem>], filter: TranscriptSearchFilter,
-    queryTerms: Set<String>
-  ) -> [ExternalSessionSearchResult] {
-    var results: [ExternalSessionSearchResult] = []
-    for match in matches where results.count < ExternalSessionSearchResult.maximumCount {
-      guard let summary = match.item.externalSummary, filter.admitsFacts(of: match.item),
-        filter.admitsText(of: match.item)
-      else {
-        continue
-      }
-      results.append(
-        ExternalSessionSearchResult(
-          session: summary, score: match.score,
-          field: bestField(of: summary, queryTerms: queryTerms)))
-    }
-    return results
+  /// - Returns: The result.
+  static func externalResult(of summary: ExternalSessionSummary, queryTerms: Set<String>)
+    -> ExternalSessionQueryResult
+  {
+    ExternalSessionQueryResult(
+      session: summary, field: bestField(of: summary, queryTerms: queryTerms))
   }
 
   /// The index field of a session that holds the most query terms. A field with an equal count
@@ -139,7 +124,7 @@ extension TranscriptSearchIndex {
     for id in removing {
       externalItems.removeValue(forKey: id)
     }
-    await write(to: searcher, upserting: upserting, removing: removing)
+    await write(to: searcher, change: SearcherChange(upserting: upserting, removing: removing))
   }
 }
 

@@ -2,14 +2,16 @@ import Foundation
 import FoundationModelsACP
 import FoundationModelsExtras
 import FoundationModelsMetadataRegistry
+import FoundationModelsMultitool
 
 /// The reusable index of the transcript search (D207 (b), Q66): the chunk items and the session
 /// items of a set of sessions in one `MetadataSearcher` of the registry.
 ///
-/// The searcher is the engine, as it is: the `.retrieval` mode with the default weights. Its
-/// BM25, trigram and cosine signals, fused with RRF, decide which items match and their order.
-/// This type makes no store, no candidate step, no cosine and no fusion of its own. With no
-/// embedder, the searcher ranks with the keyword signals only.
+/// The searcher is the engine, as it is: the `.retrieval` mode. It parses nothing of a query: the
+/// caller gives a `SearchQuery` of the registry, and the registry applies each term, the default
+/// query of the catalog (``defaultQuery``) and the access rule inside the search, ranks, pages
+/// and groups the chunk items by their session. This type makes no store, no filter, no order
+/// and no score of its own. With no embedder, the searcher ranks with the keyword signals only.
 ///
 /// One code serves two folders. The agent owns one index over
 /// ``AgentHome/serverSessionSearchDirectory`` for the sessions that its server records. The Mac
@@ -61,6 +63,15 @@ public actor TranscriptSearchIndex {
 
   /// The items of one indexed session.
   struct IndexedSession: Sendable {
+    /// The metadata of the session as the parent of its chunk items: the metadata of its session
+    /// item. The chunk items take the keys of `TranscriptSearchItem.keysFromParent` from it.
+    var parent: MetadataParent {
+      MetadataParent(
+        noun: SessionQueryRequest.sessionNoun,
+        id: TranscriptSearchItem.sessionKey(of: sessionItem.sessionId),
+        metadata: sessionItem.searchMetadata)
+    }
+
     /// The session item.
     let sessionItem: TranscriptSearchItem
 
@@ -128,11 +139,12 @@ public actor TranscriptSearchIndex {
   /// catalog has no vector, and an index with an embedder drops it.
   public static let keywordOnlyModelID = "keyword-only"
 
-  /// The form of the item ids of the stored catalog, at the end of its key: the session item id
-  /// with a "/" at the end (^8qsp7hb). A stored catalog of another form has another key, so the
-  /// registry drops it at the load (`.storedCatalogDropped(reason: .embeddingModel)`), and the
-  /// next changes build it again. Change the form here when the form of the ids changes.
-  static let itemIDForm = "+item-ids-2"
+  /// The form of the item ids of the stored catalog, at the end of its key: the session key with
+  /// "%" and "/" in the percent form, and a session item id with no "/" (^8qsp7hb, ^zjbkcwk). A
+  /// stored catalog of another form has another key, so the registry drops it at the load
+  /// (`.storedCatalogDropped(reason: .embeddingModel)`), and the next changes build it again.
+  /// Change the form here when the form of the ids changes.
+  static let itemIDForm = "+item-ids-3"
 
   /// The form of the text of the chunk items of the stored catalog, at the end of its key: the
   /// readable text of ``TranscriptReadableChunks``. A stored catalog of another form holds the
@@ -154,6 +166,23 @@ public actor TranscriptSearchIndex {
 
   /// The searcher of the transcript search items.
   typealias Searcher = MetadataSearcher<TranscriptSearchItem>
+
+  /// The default query of the catalog, as data (`QUERY.md` of the registry, "The default query
+  /// of a catalog"): `not:archived -from:thought`. An archived session and a thought show only
+  /// when a query names the key.
+  static let defaultQuery = SearchQuery(
+    expression: .and([
+      .term(
+        SearchQuery.Term(
+          text: "not:\(TranscriptSearchKey.archived)",
+          test: .isNotTrue(key: TranscriptSearchKey.archived))),
+      .not(
+        .term(
+          SearchQuery.Term(
+            text: "\(TranscriptSearchKey.from):\(SessionSearchChunk.Kind.thought.rawValue)",
+            test: .field(
+              key: TranscriptSearchKey.from, value: SessionSearchChunk.Kind.thought.rawValue)))),
+    ]), timeZone: .gmt)
 
   /// The state of the load of the stored catalog.
   private enum LoadState {
@@ -181,10 +210,6 @@ public actor TranscriptSearchIndex {
   /// The external item of each typed session of another agent, by item id
   /// (`external:<source>/<id>`).
   var externalItems: [String: TranscriptSearchItem] = [:]
-
-  /// The chunk items of ``sessions``, newest first, for a query with only tokens. Each change of
-  /// the chunk items of ``sessions`` changes it in the same step.
-  private(set) var dateIndex = TranscriptSearchDateIndex()
 
   /// The last write of a change to the searcher. Each write waits for the write before it, so
   /// the changes reach the searcher in the order of the changes of ``sessions``.
@@ -292,14 +317,18 @@ public actor TranscriptSearchIndex {
       indexed.filter { session, new in sessions[session]?.chunkItems != new.chunkItems }.keys)
     let change = Self.catalogChange(
       from: sessions, indexing: indexed, removing: removedHeld)
-    dateIndex.replace(
-      Self.dateEntries(of: changedTurns.union(removedHeld), in: sessions),
-      with: Self.dateEntries(of: changedTurns, in: indexed))
+    let changedParents = indexed.values.filter { new in
+      sessions[new.sessionItem.sessionId]?.metadata != new.metadata
+    }.map(\.parent)
     sessions.merge(indexed) { _, new in new }
     for session in removedHeld {
       sessions.removeValue(forKey: session)
     }
-    await write(to: searcher, upserting: change.upserting, removing: change.removing)
+    await write(
+      to: searcher,
+      change: SearcherChange(
+        upserting: change.upserting, removing: change.removing, parents: changedParents,
+        removingParents: removedHeld.map(Self.parentID(of:))))
     publishChanges(of: changedTurns.union(removedHeld))
   }
 
@@ -318,7 +347,9 @@ public actor TranscriptSearchIndex {
     }
     let replaced = held.replacingMetadata(with: metadata)
     sessions[session] = replaced
-    await write(to: searcher, upserting: [replaced.sessionItem], removing: [])
+    await write(
+      to: searcher,
+      change: SearcherChange(upserting: [replaced.sessionItem], parents: [replaced.parent]))
   }
 
   /// Removes each item of one session. A session that the index does not hold changes nothing.
@@ -400,18 +431,6 @@ public actor TranscriptSearchIndex {
     return sortedSessionIDs.flatMap { sessions[$0]?.turns ?? [] }
   }
 
-  /// The matches of the searcher for a query: one match for each item that a signal ranked, in
-  /// the order of the fused score, highest first. The searcher has no filter, so the search asks
-  /// for as many matches as the catalog has items, and the caller filters the matches.
-  ///
-  /// - Parameter query: The search text.
-  /// - Returns: The matches of the registry.
-  /// - Throws: An error of the searcher. The `.retrieval` mode gives none.
-  public func matches(for query: String) async throws -> [Match<TranscriptSearchItem>] {
-    let searcher = await loadedSearcher()
-    return try await searcher.search(intent: query, limit: heldItemCount)
-  }
-
   /// The items of the catalog: the items of each session, in the order of the session ids. The
   /// read waits for the load.
   var catalog: [TranscriptSearchItem] {
@@ -428,32 +447,18 @@ public actor TranscriptSearchIndex {
       + externalItems.keys.sorted().compactMap { externalItems[$0] }
   }
 
-  /// The number of items that the index holds now: the session item and the chunk items of each
-  /// session, and the external items. It is the count of ``heldCatalog``, with no build of the
-  /// catalog.
-  private var heldItemCount: Int {
-    sessions.values.reduce(externalItems.count) { $0 + $1.chunkItems.count + 1 }
-  }
-
   /// The ids of the indexed sessions, in their order.
   private var sortedSessionIDs: [SessionId] {
     Self.sorted(sessions.keys)
   }
 
-  /// The entries of the date index for the chunk items of sessions.
+  /// The id of the parent of the chunk items of a session.
   ///
-  /// - Parameters:
-  ///   - ids: The sessions. A session that `sessions` does not hold gives no entry.
-  ///   - sessions: The items of each session, by session id.
-  /// - Returns: The entries.
-  private static func dateEntries(
-    of ids: Set<SessionId>, in sessions: [SessionId: IndexedSession]
-  ) -> [TranscriptSearchDateIndex.Entry] {
-    ids.flatMap { id in
-      sessions[id].map { held in
-        TranscriptSearchDateIndex.entries(of: id, chunkItems: held.chunkItems)
-      } ?? []
-    }
+  /// - Parameter session: The session.
+  /// - Returns: The id.
+  static func parentID(of session: SessionId) -> MetadataParent.ID {
+    MetadataParent.ID(
+      noun: SessionQueryRequest.sessionNoun, id: TranscriptSearchItem.sessionKey(of: session))
   }
 
   /// Session ids in their order.
@@ -505,8 +510,9 @@ public actor TranscriptSearchIndex {
   }
 
   /// Makes the searcher over the stored catalog of the folder, or over no item with no folder,
-  /// makes the list of sessions and the external items from the stored items, and removes the
-  /// stray ids from the searcher.
+  /// makes the list of sessions and the external items from the stored items, gives the parent
+  /// of each session to the searcher (the registry stores no parent), and removes the stray ids
+  /// from the searcher.
   /// Only ``loadedSearcher()`` calls it, one time.
   ///
   /// - Returns: The searcher.
@@ -519,22 +525,49 @@ public actor TranscriptSearchIndex {
     let searcher: Searcher
     if let persistence {
       searcher = await Searcher(
-        persistence: persistence, mode: .retrieval, embedder: embedder, onDiagnostic: logged)
+        persistence: persistence, mode: .retrieval, embedder: embedder,
+        defaultQuery: Self.defaultQuery, onDiagnostic: logged)
     } else {
-      searcher = Searcher(items: [], mode: .retrieval, embedder: embedder, onDiagnostic: logged)
+      searcher = Searcher(
+        items: [], mode: .retrieval, embedder: embedder, defaultQuery: Self.defaultQuery,
+        onDiagnostic: logged)
     }
     let storedItems = await searcher.items()
     let restored = Self.restoredSessions(from: storedItems.filter { !$0.isExternal })
     externalItems = Dictionary(
       storedItems.filter(\.isExternal).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     sessions = restored.sessions
-    dateIndex = TranscriptSearchDateIndex(sessions: restored.sessions)
-    await write(to: searcher, upserting: [], removing: restored.strayIDs)
+    await write(
+      to: searcher,
+      change: SearcherChange(
+        removing: restored.strayIDs, parents: restored.sessions.values.map(\.parent)))
     return searcher
   }
 
-  /// Gives the changed items of one change to the searcher (`update(upserting:removing:)`), and
-  /// returns when the searcher applied them. A change with no item does nothing.
+  /// One change that the index gives to the searcher: the changed items, and the changed
+  /// parents of the chunk items.
+  struct SearcherChange: Sendable {
+    /// The new and the changed items.
+    var upserting: [TranscriptSearchItem] = []
+
+    /// The ids of the items that are gone.
+    var removing: [String] = []
+
+    /// The new and the changed parents.
+    var parents: [MetadataParent] = []
+
+    /// The ids of the parents that are gone.
+    var removingParents: [MetadataParent.ID] = []
+
+    /// True when the change has no item and no parent.
+    var isEmpty: Bool {
+      upserting.isEmpty && removing.isEmpty && parents.isEmpty && removingParents.isEmpty
+    }
+  }
+
+  /// Gives one change to the searcher: the parents (`update(parents:removing:)`), then the items
+  /// (`update(upserting:removing:)`), and returns when the searcher applied them. A change with
+  /// no item and no parent does nothing.
   ///
   /// An actor runs another call while this one waits for the searcher. Thus each write waits
   /// for the write before it, and the searcher gets the changes in the order that the index
@@ -542,18 +575,20 @@ public actor TranscriptSearchIndex {
   ///
   /// - Parameters:
   ///   - searcher: The searcher after the load.
-  ///   - upserting: The new and the changed items.
-  ///   - removing: The ids of the items that are gone.
-  func write(to searcher: Searcher, upserting: [TranscriptSearchItem], removing: [String])
-    async
-  {
-    guard !upserting.isEmpty || !removing.isEmpty else {
+  ///   - change: The change.
+  func write(to searcher: Searcher, change: SearcherChange) async {
+    guard !change.isEmpty else {
       return
     }
     let previous = lastWrite
     let write = Task {
       await previous?.value
-      await searcher.update(upserting: upserting, removing: removing)
+      if !change.parents.isEmpty || !change.removingParents.isEmpty {
+        await searcher.update(parents: change.parents, removing: change.removingParents)
+      }
+      if !change.upserting.isEmpty || !change.removing.isEmpty {
+        await searcher.update(upserting: change.upserting, removing: change.removing)
+      }
     }
     lastWrite = write
     await write.value

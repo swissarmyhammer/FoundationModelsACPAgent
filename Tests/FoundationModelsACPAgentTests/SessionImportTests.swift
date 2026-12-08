@@ -5,6 +5,7 @@ import FoundationModels
 import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
+import FoundationModelsMetadataRegistry
 import FoundationModelsMultitool
 import Testing
 import ULID
@@ -136,11 +137,11 @@ import ULID
   ///
   /// - Returns: The request.
   /// - Throws: The refusal of a query that does not parse.
-  private static func answerWordRequest() throws -> SessionSearchRequest {
-    SessionSearchRequest(
-      query: try SessionSearchQuery(parsing: ImportSessionFiles.claudeCodeAnswerWord),
-      sessions: nil, includeArchived: false, preferredFolder: nil, session: nil,
-      limit: pageLimit, cursor: nil)
+  private static func answerWordRequest() throws -> SessionQueryRequest {
+    SessionQueryRequest(
+      query: try SearchQuery(parsing: ImportSessionFiles.claudeCodeAnswerWord, timeZone: .gmt),
+      visible: nil, preferredFolder: nil, session: nil, limit: pageLimit, cursor: nil,
+      includesExternalSessions: true)
   }
 
   // MARK: - Tests
