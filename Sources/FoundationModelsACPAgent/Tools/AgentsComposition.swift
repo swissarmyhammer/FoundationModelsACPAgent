@@ -64,7 +64,7 @@ struct AgentsMount: Sendable {
 /// of the run applied to its capabilities, by the rule of the root session
 /// (``makeRunTools(registry:mcpServerNames:selection:embedder:mounted:marketplaces:)``).
 /// It also gets the `skills` tool, and the `marketplaces` tool of the session,
-/// which lets a run only read and check the marketplaces.
+/// which lets a run only read the marketplaces.
 ///
 /// The `FoundationModelsAgents::` module selector names the tool catalog of
 /// FoundationModelsAgents. This module has a ``ToolCatalog`` of its own.

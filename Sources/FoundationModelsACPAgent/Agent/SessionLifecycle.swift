@@ -194,10 +194,11 @@ extension RoutedACPAgent {
     await stopStores()
   }
 
-  /// Stops the ``marketplaceStores``, and then the watch of the ``settingsStore``, which the
-  /// marketplace stores read.
+  /// Stops the ``marketplaceStores`` and the store of the ``marketplaceLaunch``, and then the
+  /// watch of the ``settingsStore``, which the marketplace stores read.
   private func stopStores() async {
     await marketplaceStores.stop()
+    await marketplaceLaunch.stop()
     await settingsStore.stopWatching()
   }
 

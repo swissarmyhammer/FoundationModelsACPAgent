@@ -202,10 +202,11 @@ import Testing
   /// the folder, not in its `skills` layer root.
   @Test func theMarketplacesEndpointGivesTheDescriptionOfAMarketplace() async throws {
     let reply = try await Self.marketplacesReply(
-      to: "{ marketplaces { id description } }",
+      to: "{ marketplaces { items { id description } } }",
       label: "ComposedSessionEndpointsTests-marketplaces")
 
-    let marketplaces = try #require(reply.data?["marketplaces"] as? [[String: String]], "\(reply.text)")
+    let page = try #require(reply.data?["marketplaces"] as? [String: Any], "\(reply.text)")
+    let marketplaces = try #require(page["items"] as? [[String: String]], "\(reply.text)")
     #expect(
       marketplaces == [
         [

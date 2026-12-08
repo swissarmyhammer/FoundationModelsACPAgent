@@ -15,7 +15,7 @@ import Marketplace
 ///
 /// The work has two steps, and only the first one is slow or can fail:
 ///
-/// 1. ``compose(name:workingDirectory:home:mode:sandboxProbe:openTestudoDownloadURL:agentName:environment:modelSource:stubChunkGate:stubScript:secretStore:userDeviceTokens:huggingFaceTokenProvider:modelStorage:sessionToolFactories:reporting:marketplaceProgress:profileFitSource:readableFolder:sessionShareHost:importRoots:modelLoader:ruleTrash:)``
+/// 1. ``compose(name:workingDirectory:home:mode:sandboxProbe:openTestudoDownloadURL:agentName:environment:modelSource:stubChunkGate:stubScript:secretStore:userDeviceTokens:huggingFaceTokenProvider:modelStorage:sessionToolFactories:reporting:marketplaceLaunch:profileFitSource:readableFolder:sessionShareHost:importRoots:modelLoader:ruleTrash:)``
 ///    builds the router, chooses the default profile with the fit of the
 ///    router, loads the configuration and resolves the profile.
 ///    It is `async` and `throws`. A host calls it one time, before it opens
@@ -193,13 +193,14 @@ public struct ComposedAgent: Sendable {
   ///     observes the same object while this call runs: the whole
   ///     resolution stands inside the agent's construction, so nothing
   ///     can be observed after this returns.
-  ///   - marketplaceProgress: Gets each step of the first clone of the
-  ///     marketplace of the default profiles, which the choice of the
-  ///     fallback profile waits for (D226). It does nothing by default. A
-  ///     host shows the steps while the first launch waits.
+  ///   - marketplaceLaunch: The sync of the marketplaces at launch, which the choice of the
+  ///     fallback profile waits for (D226). It gets each step, and the host shows them while
+  ///     the launch waits. A person can skip the wait with ``MarketplaceLaunchSync/skip()``
+  ///     while this call runs. The agent keeps it, and its shutdown stops it. The default is
+  ///     a sync that shows no step.
   ///   - profileFitSource: The fit source of the choice of the profile of
   ///     a load where no layer sets `profile`
-  ///     (``SettingsProfileMarketplaces/firstModelChoice(cwd:using:reporting:)``), or
+  ///     (``SettingsProfileMarketplaces/firstModelChoice(cwd:using:launch:)``), or
   ///     `nil` (the default) for the router of `modelSource`. The start-up
   ///     load and each session load use the same choice. A test gives a
   ///     stub.
@@ -257,7 +258,7 @@ public struct ComposedAgent: Sendable {
     modelStorage: (any ModelStorageSource)? = nil,
     sessionToolFactories: [SessionToolFactory] = [],
     reporting progress: ResolutionProgress? = nil,
-    marketplaceProgress: @Sendable (ProfileMarketplaceProgress) -> Void = { _ in },
+    marketplaceLaunch: MarketplaceLaunchSync = MarketplaceLaunchSync(),
     profileFitSource: (any ProfileFitEstimating)? = nil,
     readableFolder: @escaping @Sendable (URL) -> Bool = RoutedACPAgent.everyFolderIsReadable,
     sessionShareHost: SessionShareHost? = nil,
@@ -284,7 +285,7 @@ public struct ComposedAgent: Sendable {
       modelLoader: modelLoader)
     let fallbackProfileName = await SettingsProfileMarketplaces(settingsFolders: settingsFolders)
       .firstModelChoice(
-        cwd: workingDirectory, using: profileFitSource ?? router, reporting: marketplaceProgress)
+        cwd: workingDirectory, using: profileFitSource ?? router, launch: marketplaceLaunch)
     let configuration = try ConfigurationLoader(
       settingsFolders: settingsFolders,
       workingDirectory: workingDirectory, secretStore: secretStore,
@@ -310,6 +311,7 @@ public struct ComposedAgent: Sendable {
       sessionShareHost: sessionShareHost,
       importRoots: importRoots,
       fallbackProfileName: fallbackProfileName,
+      marketplaceLaunch: marketplaceLaunch,
       readableFolder: readableFolder,
       ruleTrash: ruleTrash)
     await agent.registerSessionToolFactories(sessionToolFactories)
@@ -509,7 +511,7 @@ public struct ComposedAgent: Sendable {
 
   /// Makes the router of one model path with the `cluster:` section of the
   /// user level that `loader` reads (``ConfigurationLoader/loadUserCluster()``):
-  /// the router of ``compose(name:workingDirectory:home:mode:sandboxProbe:openTestudoDownloadURL:agentName:environment:modelSource:stubChunkGate:stubScript:secretStore:userDeviceTokens:huggingFaceTokenProvider:modelStorage:sessionToolFactories:reporting:marketplaceProgress:profileFitSource:readableFolder:sessionShareHost:importRoots:modelLoader:ruleTrash:)``.
+  /// the router of ``compose(name:workingDirectory:home:mode:sandboxProbe:openTestudoDownloadURL:agentName:environment:modelSource:stubChunkGate:stubScript:secretStore:userDeviceTokens:huggingFaceTokenProvider:modelStorage:sessionToolFactories:reporting:marketplaceLaunch:profileFitSource:readableFolder:sessionShareHost:importRoots:modelLoader:ruleTrash:)``.
   ///
   /// There is one router for each process, and the composition builds it
   /// before the load of the configuration, thus it reads the section of the
@@ -595,7 +597,7 @@ public struct ComposedAgent: Sendable {
   /// Makes the fit source of the choice of the default profile for a host
   /// that has no agent, such as the `config show` and `doctor` commands of
   /// the `acp-agent` CLI. It gives the same fit as the router of
-  /// ``compose(name:workingDirectory:home:mode:sandboxProbe:openTestudoDownloadURL:agentName:environment:modelSource:stubChunkGate:stubScript:secretStore:userDeviceTokens:huggingFaceTokenProvider:modelStorage:sessionToolFactories:reporting:marketplaceProgress:profileFitSource:readableFolder:sessionShareHost:importRoots:modelLoader:ruleTrash:)``:
+  /// ``compose(name:workingDirectory:home:mode:sandboxProbe:openTestudoDownloadURL:agentName:environment:modelSource:stubChunkGate:stubScript:secretStore:userDeviceTokens:huggingFaceTokenProvider:modelStorage:sessionToolFactories:reporting:marketplaceLaunch:profileFitSource:readableFolder:sessionShareHost:importRoots:modelLoader:ruleTrash:)``:
   /// its router is the router of
   /// ``makeRouter(for:gatedBy:scriptedBy:recordingInto:hooks:home:huggingFaceTokenProvider:userLevelOf:modelLoader:)``,
   /// with the cluster mode of the `cluster:` section of the user level, and

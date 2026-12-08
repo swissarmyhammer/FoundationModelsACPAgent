@@ -49,8 +49,8 @@ public let openTestudoDownloadURL = URL(string: "https://example.test/opentestud
 ///   - profileFitSource: The fit source of the choice of the default
 ///     profile, or `nil` (the default) for the stub router of the
 ///     composition.
-///   - marketplaceProgress: Gets each step of the first clone of the
-///     marketplaces of the default profiles. It does nothing by default.
+///   - marketplaceLaunch: The sync of the marketplaces at launch. It gets each step of the
+///     sync. The default is a sync that shows no step.
 ///   - modelLoader: The loader of the models of the router, or `nil` (the default) for the
 ///     echo model of the stub path. Give `makeScriptedModelLoader(script:templateCheck:)` to
 ///     compose over the scripted model.
@@ -74,7 +74,7 @@ public func composeStubAgent(
   agentName: String? = nil,
   modelStorage: (any ModelStorageSource)? = nil,
   profileFitSource: (any ProfileFitEstimating)? = nil,
-  marketplaceProgress: @Sendable (ProfileMarketplaceProgress) -> Void = { _ in },
+  marketplaceLaunch: MarketplaceLaunchSync = MarketplaceLaunchSync(),
   modelLoader: (any ModelLoader)? = nil,
   ruleTrash: @escaping RuleEditor.Trash = RuleEditor.systemTrash
 ) async throws -> ComposedAgent {
@@ -93,7 +93,7 @@ public func composeStubAgent(
     secretStore: secretStore,
     userDeviceTokens: userDeviceTokens,
     modelStorage: modelStorage ?? offlineModelStorage(of: home),
-    marketplaceProgress: marketplaceProgress,
+    marketplaceLaunch: marketplaceLaunch,
     profileFitSource: profileFitSource,
     modelLoader: modelLoader,
     ruleTrash: ruleTrash)

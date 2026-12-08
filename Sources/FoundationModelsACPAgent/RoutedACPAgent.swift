@@ -293,6 +293,10 @@ public actor RoutedACPAgent: Agent {
   /// gives no `marketplaces` endpoint.
   nonisolated let marketplaceStores: MarketplaceStoreTable
 
+  /// The sync of the marketplaces at the launch of the host. It holds the store of the
+  /// launch, whose pass continues after a skip; the shutdown stops it.
+  nonisolated let marketplaceLaunch: MarketplaceLaunchSync
+
   /// The `mcpServers` endpoint of ``mcpServerRegistry``. The agent holds it,
   /// thus each session and the tunnel read one change log.
   public nonisolated let mcpServersEndpoint: MCPServersGraph
@@ -632,14 +636,14 @@ public actor RoutedACPAgent: Agent {
   ///   - fallbackProfileName: The profile of each session load where no
   ///     layer sets `profile`, or where the name is unknown
   ///     (``SettingsStore/fallbackProfileName``), or `nil` (the default)
-  ///     for the choice of ``SettingsProfileMarketplaces/firstModelChoice(cwd:using:reporting:)``
+  ///     for the choice of ``SettingsProfileMarketplaces/firstModelChoice(cwd:using:launch:)``
   ///     with `router` as the fit source: the start of the marketplace of
   ///     the default profiles at launch, then the fit. A host that
   ///     loaded its start-up configuration with a choice gives that choice
   ///     here, so the agent makes no second choice.
-  ///   - marketplaceProgress: Gets each step of the first clone of the
-  ///     marketplace of the default profiles, when the agent makes the
-  ///     choice of the fallback profile. It does nothing by default.
+  ///   - marketplaceLaunch: The sync of the marketplaces at launch (``marketplaceLaunch``). The
+  ///     agent runs it when it makes the choice of the fallback profile. The default is a
+  ///     sync that shows no step.
   ///   - agentConflictVersions: The source of the conflict versions of the agent registry of
   ///     each session (``CatalogContext/agentConflictVersions``). The default is
   ///     `FileVersionConflictSource`, which adds one file presenter for each watched root. A
@@ -677,7 +681,7 @@ public actor RoutedACPAgent: Agent {
     sessionShareHost: SessionShareHost? = nil,
     importRoots: [ImportSourceAgent: URL] = [:],
     fallbackProfileName: String? = nil,
-    marketplaceProgress: @Sendable (ProfileMarketplaceProgress) -> Void = { _ in },
+    marketplaceLaunch: MarketplaceLaunchSync = MarketplaceLaunchSync(),
     agentConflictVersions: any AgentConflictVersionSource = FileVersionConflictSource(),
     readableFolder: @escaping @Sendable (URL) -> Bool = RoutedACPAgent.everyFolderIsReadable,
     ruleTrash: @escaping RuleEditor.Trash = RuleEditor.systemTrash
@@ -689,8 +693,9 @@ public actor RoutedACPAgent: Agent {
       chosenProfileName = fallbackProfileName
     } else {
       chosenProfileName = await SettingsProfileMarketplaces(settingsFolders: settingsFolders)
-        .firstModelChoice(cwd: nil, using: router, reporting: marketplaceProgress)
+        .firstModelChoice(cwd: nil, using: router, launch: marketplaceLaunch)
     }
+    self.marketplaceLaunch = marketplaceLaunch
     self.toolMode = mode
     self.sandboxProbe = sandboxProbe
     self.agentConflictVersions = agentConflictVersions
