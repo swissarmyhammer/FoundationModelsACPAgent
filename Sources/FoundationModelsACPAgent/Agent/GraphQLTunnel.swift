@@ -100,6 +100,10 @@ extension RoutedACPAgent {
   /// rule gate (``tunnelRuleGate(of:)``) on each marked root field. A
   /// denied call runs no field.
   ///
+  /// An endpoint with no field marks gets the gate with no viewer
+  /// (``gateViewer(of:for:)``): the endpoint keeps its own rule of an
+  /// external viewer.
+  ///
   /// - Parameters:
   ///   - call: The document, its variables, its operation and its session.
   ///   - endpoint: The endpoint of the call.
@@ -112,10 +116,33 @@ extension RoutedACPAgent {
     let check = RuleGateFieldCheck(gate: tunnelRuleGate(of: call.sessionId))
     if let denial = await GraphQLGate.check(
       query: call.query, variables: call.variables, operationName: call.operationName,
-      endpoint: endpoint, viewer: viewer, checks: [check])
+      endpoint: endpoint, viewer: gateViewer(of: endpoint, for: viewer), checks: [check])
     {
       throw denial
     }
+  }
+
+  /// The viewer that `GraphQLGate` gets for a call of `viewer` on
+  /// `endpoint`: `nil` for an endpoint with no field marks, else `viewer`.
+  ///
+  /// Decision of the coordinator (2026-12-07, card ^bvb4ck3): "kanban
+  /// external writes: keep it as today". With no marks, the gate refuses
+  /// each mutation of an external viewer with `EXTERNAL_CLIENT_READ_ONLY`.
+  /// The `kanban` endpoint has no marks, and it lets an external client
+  /// change the board of the folder of its own sessions. So for an endpoint
+  /// with no marks the gate does not apply the rule of an external viewer,
+  /// and the endpoint applies its own rule, as before the gate. No rule
+  /// check is lost: the rule gate checks only a marked field. An endpoint
+  /// with marks gets the gate with the real viewer.
+  ///
+  /// - Parameters:
+  ///   - endpoint: The endpoint of the call.
+  ///   - viewer: The viewer of the call.
+  /// - Returns: The viewer for the gate.
+  private func gateViewer(of endpoint: any GraphQLEndpoint, for viewer: GraphQLViewer)
+    -> GraphQLViewer?
+  {
+    endpoint.fieldMarks.isNone ? nil : viewer
   }
 
   /// The endpoints that the tunnel reaches, each name one time: the

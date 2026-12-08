@@ -1,8 +1,10 @@
 import Foundation
 import FoundationModels
 import FoundationModelsACP
+import FoundationModelsACPAgentKanban
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
+import FoundationModelsKanban
 import FoundationModelsRules
 import GraphQL
 import Testing
@@ -145,6 +147,43 @@ import Testing
     #expect(!fixture.didRun(GitPushTool.tunnelMark))
   }
 
+  /// The name of the `kanban` endpoint.
+  private static let kanbanEndpointName = "kanban"
+
+  /// The `addTask` mutation of the `kanban` endpoint.
+  private static let addTaskMutation = #"mutation { addTask(input: { title: "a task" }) { title } }"#
+
+  /// An external client still writes to the board of its own session through
+  /// the tunnel (decision of the coordinator, 2026-12-07: "kanban external
+  /// writes: keep it as today"): the endpoint has no field marks, so the gate
+  /// does not refuse its mutation. In the same agent, the push to main of a
+  /// device of the user is still denied.
+  @Test
+  func anExternalClientStillWritesToTheBoardOfItsSessionAndThePushIsStillDenied() async throws {
+    let fixture = try await RuleGateFixture.make(
+      script: Self.makeScript(judge: Self.scriptedJudge), label: "RuleGateTests-kanban",
+      sessionToolFactories: [KanbanOperationTool.sessionToolFactory])
+    let agent = fixture.prompts.harness.agent
+    let external = await AgentClientHarness.makeRecording(
+      agent: agent, connectionInfo: .makeHTTP(bearerToken: TestBearerToken.other))
+    _ = try await external.connection.initialize(AgentClientHarness.makeInitializeRequest())
+    let externalSession = try await external.connection.newSession(
+      AgentClientHarness.makeNewSessionRequest(
+        cwd: makeResolvedDirectory(label: "RuleGateTests-kanban-external"))
+    ).sessionId
+
+    let write = try await external.execute(
+      endpoint: Self.kanbanEndpointName, sessionId: externalSession, query: Self.addTaskMutation)
+    let push = try await fixture.prompts.harness.execute(
+      endpoint: GitPushTool.toolName, sessionId: fixture.prompts.sessionId,
+      query: Self.pushMutation)
+    await external.close()
+    await fixture.prompts.close()
+
+    #expect(write.errorCodes.isEmpty)
+    #expect(push.errorCodes == [RuleDeniedError.errorCode])
+  }
+
   /// When the judge fails, a push to main is denied: a check never allows
   /// in silence.
   @Test
@@ -256,9 +295,13 @@ private struct RuleGateFixture {
   /// - Parameters:
   ///   - script: The script of the model.
   ///   - label: The prefix of the names of the folders.
+  ///   - sessionToolFactories: The session tool factories of the agent.
+  ///     None by default.
   /// - Returns: The fixture.
   /// - Throws: Whatever a write, the agent or the session throws.
-  static func make(script: [ScriptedPassStep], label: String) async throws -> RuleGateFixture {
+  static func make(
+    script: [ScriptedPassStep], label: String, sessionToolFactories: [SessionToolFactory] = []
+  ) async throws -> RuleGateFixture {
     let cwd = makeResolvedDirectory(label: "\(label)-repo")
     let rules = cwd.appendingPathComponent(".agents/rules", isDirectory: true)
     try FileManager.default.createDirectory(at: rules, withIntermediateDirectories: true)
@@ -266,7 +309,7 @@ private struct RuleGateFixture {
     try RuleGateTestsText.rule.write(to: ruleFile, atomically: true, encoding: .utf8)
     let prompts = try await ScriptedPromptFixture.make(
       loader: makeHookLayeredModelLoader(script: script), label: label, workingDirectory: cwd,
-      hostTools: [GitPushTool(markers: cwd)])
+      hostTools: [GitPushTool(markers: cwd)], sessionToolFactories: sessionToolFactories)
     return RuleGateFixture(markers: cwd, ruleFile: ruleFile, prompts: prompts)
   }
 
