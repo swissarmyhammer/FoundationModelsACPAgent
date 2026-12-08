@@ -30,11 +30,12 @@ public struct ScheduleSeams: Sendable {
 
 /// The one scheduler of the process (card ^6vsef6f): one `ScheduleRunner`
 /// of FoundationModelsAgents over the schedules of the user layer, with the
-/// id of this Mac, the record store of this Mac and the session starter of
-/// the host.
+/// id of this Mac, the record store of this Mac and the shared
+/// `ScheduleSessionStarter` of FoundationModelsAgents over the session host
+/// of the agent (``DirectoryScheduleSessionHost``, cards ^mjb8t4v, ^7d5gpam).
 ///
-/// ``make(settingsFolders:directory:seams:)`` makes the parts and reads no
-/// file. ``start()`` loads the registry and then starts the runner, as the
+/// ``make(settingsFolders:directory:lastReply:seams:)`` makes the parts and
+/// reads no file. ``start()`` loads the registry and then starts the runner, as the
 /// runner asks. ``stop()`` stops the runner and the watch of the registry.
 ///
 /// The registry has the layers of the agents stack below the project layer:
@@ -89,12 +90,16 @@ struct ProcessSchedules: Sendable {
   /// - Parameters:
   ///   - settingsFolders: The settings folders of the host: the agents stack
   ///     gives the layers, and the home gives the local root.
-  ///   - directory: The session directory that starts each firing.
+  ///   - directory: The session directory that opens the session of each
+  ///     firing and sends each `notify` mail.
+  ///   - lastReply: Reads the full last reply of a session: the result of
+  ///     each run.
   ///   - seams: The source of the hardware id and the clock.
   /// - Returns: The scheduler, or `nil` when this Mac has no id. Then no
   ///   schedule fires on this Mac, and the log tells why.
   static func make(
-    settingsFolders: SettingsFolders, directory: any SessionDirectory, seams: ScheduleSeams
+    settingsFolders: SettingsFolders, directory: any SessionDirectory,
+    lastReply: @escaping DirectoryScheduleSessionHost.LastReplyReader, seams: ScheduleSeams
   ) -> ProcessSchedules? {
     let machine: String
     switch MachineID.read(from: seams.hardwareID) {
@@ -110,7 +115,10 @@ struct ProcessSchedules: Sendable {
       registry: registry, machine: machine,
       store: ScheduleRecordFileStore(folder: recordsFolder(in: home)),
       starter: ScheduleSessionStarter(
-        directory: directory, emptyFoldersRoot: emptyFoldersFolder(in: home)),
+        registry: registry,
+        host: DirectoryScheduleSessionHost(
+          directory: directory, emptyFoldersRoot: emptyFoldersFolder(in: home),
+          lastReply: lastReply)),
       clock: seams.clock)
     return ProcessSchedules(registry: registry, runner: runner)
   }

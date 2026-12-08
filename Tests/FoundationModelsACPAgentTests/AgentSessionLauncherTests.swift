@@ -8,8 +8,9 @@ import Testing
 @testable import FoundationModelsACPAgent
 
 /// The launcher of the session directory of the agent (ROUTER-8, ACPA-9
-/// Step 2): `restoreSession(id:)` makes a recorded root session live with no
-/// client, and `launchRootSession(for:)` waits for Step 7.
+/// Steps 2 and 7): `restoreSession(id:)` makes a recorded root session live
+/// with no client, and `launchRootSession(for:)` makes a new root session with
+/// no client.
 @Suite struct AgentSessionLauncherTests {
   /// The label of the stub agent and of its directories.
   private static let label = "AgentSessionLauncherTests"
@@ -93,12 +94,62 @@ import Testing
     await recorded.composed.closeOpenSessions()
   }
 
-  /// The start of a new root session waits for ACPA-9 Step 7.
-  @Test func theLaunchOfARootSessionIsNotAvailableYet() async throws {
-    let recorded = try await Self.recordedSession(label: "\(Self.label)-launch")
+  /// Launches a new root session of a trigger in a new folder, through the launcher of a
+  /// recorded agent.
+  ///
+  /// - Parameter label: The label of the agent and of its directories.
+  /// - Returns: The composition and the new session.
+  /// - Throws: Whatever the composition or the launch throws.
+  private static func launchedSession(
+    label: String
+  ) async throws -> (composed: ComposedAgent, session: any RoutedSession) {
+    let recorded = try await Self.recordedSession(label: label)
+    let launcher = AgentSessionLauncher(agent: recorded.composed.agent)
+    let session = try await launcher.launchRootSession(
+      for: SessionStartRequest(
+        workingDirectory: makeResolvedDirectory(label: "\(label)-launch"), firstMessage: "hello",
+        origin: .trigger))
+    return (recorded.composed, session)
+  }
+
+  /// A new root session of the launcher is live in the session table of the agent (ACPA-9
+  /// Step 7, card ^mjb8t4v).
+  @Test func aLaunchedRootSessionIsLive() async throws {
+    let launched = try await Self.launchedSession(label: "\(Self.label)-launch-live")
+
+    let entry = await launched.composed.agent.liveRoot(SessionId(rawValue: launched.session.id.description))
+    await launched.composed.closeOpenSessions()
+
+    #expect(entry != nil)
+  }
+
+  /// A new root session of the launcher has no owner: no client opened it.
+  @Test func aLaunchedRootSessionHasNoOwner() async throws {
+    let launched = try await Self.launchedSession(label: "\(Self.label)-launch-owner")
+
+    let owner = launched.composed.agent.connections.owner(
+      of: SessionId(rawValue: launched.session.id.description))
+    await launched.composed.closeOpenSessions()
+
+    #expect(owner == nil)
+  }
+
+  /// A new root session of the launcher starts with the facts of the request.
+  @Test func aLaunchedRootSessionHasTheOriginOfTheRequest() async throws {
+    let launched = try await Self.launchedSession(label: "\(Self.label)-launch-origin")
+
+    let origin = launched.session.facts.origin
+    await launched.composed.closeOpenSessions()
+
+    #expect(origin == .trigger)
+  }
+
+  /// A request with no folder and no starter session is refused: the session has no folder.
+  @Test func aLaunchWithNoFolderIsRefused() async throws {
+    let recorded = try await Self.recordedSession(label: "\(Self.label)-launch-no-folder")
     let launcher = AgentSessionLauncher(agent: recorded.composed.agent)
 
-    await #expect(throws: SessionDirectoryError.noLauncher) {
+    await #expect(throws: RootSessionLaunchError.noFolder) {
       _ = try await launcher.launchRootSession(
         for: SessionStartRequest(firstMessage: "hello", origin: .tool))
     }
