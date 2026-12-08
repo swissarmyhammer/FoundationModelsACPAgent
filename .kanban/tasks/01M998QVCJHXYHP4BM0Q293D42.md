@@ -26,8 +26,8 @@ comments:
   id: 01m9ay7mv751p3ss5nq2q3w86b
   text: 'Lane H (2026-12-08), work in progress in the main tree on lane/H. Written (not built yet): `session/delete` = Move to Trash (`moveToTrash`: tear down our table entry, then `RouterSessionDirectory.trash`); new `Agent/SessionTrash.swift` serves `_sah/session/trash|putBack|emptyTrash` (registered with the tunnel handlers of each connection), `SAH.InitializeMeta(trash: true)`; `session/list` reads `SAH.TrashFilter` (exclude default) and marks each trashed `SessionInfo` with `SAH.Trashed`; `AgentSessionDeletionHost` → `deleteHostFiles(of:)` deletes `<root>/<id>/` host folders (fixes defect (b): the host folder of a deleted fork), the transcript search items, the content catalog record and the snapshot timeline. Router errors map: notInTrash → NOT_TRASHED, liveSession → LIVE_SESSION, unknownSession → -32002 with `sessionId` in data. FINDING: `SessionDeletionHost.deleteHostFiles(of: [ULID])` gets only ids, after the `index.md` is gone, so the host cannot find the working directory (the snapshot key) of a session that did not run in this process. Work-around: the ACP emptyTrash reads the keys of the trashed records before the call; a delete through another caller (Multitool sessions tool) keeps the timeline. Shared API proposal: `deleteHostFiles(of sessions: [SessionSummary])` or the working directory of each id. BLOCKER: Multitool main 3485afdd does not compile against Extras 25d493e (SessionsGraphTypes/Pages/Mutations/Changes still name `.archived`, `archivedAt`, `archivedSession`); a Multitool session adopts the Trash on branch `session-trash-pin` (not pushed).'
   timestamp: 2026-12-08T13:42:03.879408+00:00
-position_column: todo
-position_ordinal: bf80
+position_column: done
+position_ordinal: ffffffff8b80
 title: 'The Trash: each removable thing goes to the Trash; Empty Trash is the only delete'
 ---
 ## Decisions of the user (2026-12-07), for AFTER step 3

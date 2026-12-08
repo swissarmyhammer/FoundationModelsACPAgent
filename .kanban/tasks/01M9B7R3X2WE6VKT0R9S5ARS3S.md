@@ -1,6 +1,18 @@
 ---
 assignees:
 - claude-code
+comments:
+- actor: claude-code
+  id: 01m9bcy51tred50zmfdj7tvr1w
+  text: |-
+    Multitool branch `ask-noun-tool` (not on main; merges when our mount is ready, at the coordinator's word). It REMOVES the sandbox `elicit` globals. Prepare on a branch (after lane H merges):
+    (1) CatalogContext: `askTool = placement.userPresence == .headless ? nil : try AskTool()`.
+    (2) ToolCatalog.composeRest, after `for mount in context.sessionOperationTools { builder.withOperationTool(noun: mount.noun, tool: mount.tool) }`: `if let ask = context.askTool { builder.withAsk(ask) }`.
+    (3) ToolCatalog.makeStandaloneTools: OLD `[sessions, models, marketplaces, mcpServers]` → NEW `[sessions, models, marketplaces, mcpServers, ask]`, new parameter `ask: AskTool? = nil`, called with `ask: context.askTool`.
+    (4) Configuration/ScriptedElicitation.swift `snippet(asking:…)`: OLD `if (typeof elicit !== "function") { … }` and `const reply = await elicit(\(question));` → NEW `if (typeof tools.ask?.textAsk !== "function") { … }` and `const reply = await tools.ask.textAsk({ message: \(literal) });`; a form: `await tools.ask.formAsk({ message:, requestedSchema: })`.
+    (5) Tests (PromptExecution, PromptFollowUp, ElicitationAskerMeta, ElicitationCancelReason, HeadlessCLI): `await elicit("…")` → `await tools.ask.textAsk({ message: "…" })`; HeadlessCLI sees a new no-user hint text; a check of `source` now sees "model".
+    After Extras' short form lands, the names become `tools.ask.text` etc. Multitool sends the branch id when its full run ends. NOTE: (3) adds a direct tool in makeStandaloneTools, which TS7 ^hz0xypm later removes (the one mount).
+  timestamp: 2026-12-08T17:59:01.434062+00:00
 position_column: todo
 position_ordinal: dd80
 title: 'The `ask` tool: mount Multitool''s AskTool only when a user is present; elicit(...) → tools.ask.<op>(...)'

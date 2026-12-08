@@ -1,8 +1,8 @@
 ---
 assignees:
 - claude-code
-position_column: todo
-position_ordinal: d780
+position_column: done
+position_ordinal: ffffffff8780
 title: 'Status bar: drop the `minimal` bar preset; an unknown bar preset name falls back to the default'
 ---
 User decision (2026-12-08, D228 c, via agentviewkit-0b): the STATUS BAR preset `minimal` goes (the gauge always shows its center percent). AgentViewKit: `StatusBars.builtin` = only `default`; a `statusbar` setting that names `minimal` or any unknown preset NAME gets the default bar, with no error.

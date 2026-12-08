@@ -18,8 +18,8 @@ comments:
   id: 01m9b2q9z1bxhx2csyap9jnwch
   text: 'Extras main cd1567f (f5076db): `ExternalSessionQuery.pageRequest()` is there (^fg3v599 done); nil `limit` = `ListPaging.defaultSize`. Our index still reads nil as "each session": adopt at the next Extras pin (lane H bumps Extras to its head; if cd1567f is in it, this card can go right after lane H). Then send Multitool the commit id.'
   timestamp: 2026-12-08T15:00:31.329173+00:00
-position_column: todo
-position_ordinal: db80
+position_column: done
+position_ordinal: ffffffff8880
 title: External session index uses Extras ExternalSessionQuery.page (remove our offset cursor)
 ---
 Coordinator decision L2 (2026-12-08), from card ^6v5sqd5. Our `ExternalSessionPaging` (Import/ExternalSessionIndexSupport.swift) is an offset cursor with its own paging code, because Extras `ExternalSessionQuery.limit: nil` means "each session". Extras gives `ExternalSessionQuery.page: PageRequest` (nil size = `ListPaging.defaultSize`), cut with `ListPaging.page` (newest `displayDate` first, then the path as id). When it is on Extras main (Extras sends the id): pin it, remove our offset cursor, use the shared page. Also from ^6v5sqd5: `SessionListTests.maximumWalkPages = 10` has no source: derive it from the count (ceil(count / size) + 1). #no-made-up-limits #import

@@ -1,0 +1,1 @@
+{"id":"01M9BDDZGNAACKEW8JG7Y6RM7D","timestamp":"2026-12-08T18:07:40.053862Z","op":"create","item_id":"01M9BDDZGNK5FK45KCKXFFYKZ5","forward_patch":"--- original\n+++ modified\n@@ -0,0 +1,2 @@\n+color: 0e8a16\n+tag_name: mcp\n","reverse_patch":"--- original\n+++ modified\n@@ -1,2 +0,0 @@\n-color: 0e8a16\n-tag_name: mcp\n","transaction_id":null}
