@@ -147,9 +147,13 @@ public actor RoutedACPAgent: Agent {
 
   /// The one folder watcher of the host (decision of the user, 2026-12-07): each registry that
   /// watches folders gets it (the rule registry, and the skills registry of each session). It is
-  /// ``HostFolderWatcher/shared``, one for the process, so each agent of the process shares one
-  /// FSEvents stream.
-  nonisolated let hostFolderWatcher: FolderWatcher? = HostFolderWatcher.shared
+  /// ``HostFolderWatcher/shared`` by default, one for the process, so each agent of the process
+  /// shares one FSEvents stream. A test gives a watcher over fake folder events.
+  nonisolated let hostFolderWatcher: FolderWatcher?
+
+  /// The `doctor` component of the folder watches of this agent: it names each watch that could
+  /// not start when the agent started, and its folder. A host adds it to its doctor report.
+  public nonisolated let folderWatchDoctor: FolderWatchDoctor
 
   /// The parent links of the sessions: a root session has none, and a
   /// nested sub-agent session has one (``SessionTree``). It is the tree
@@ -652,6 +656,9 @@ public actor RoutedACPAgent: Agent {
   ///   - ruleTrash: The move of the file of a removed rule. The `rules` tool and the `rules`
   ///     endpoint of each session call it with the URL of the rule file. The default,
   ///     `RuleEditor.systemTrash`, moves the file to the Trash of the user.
+  ///   - folderWatcher: The one folder watcher of the host (``hostFolderWatcher``), or `nil` for
+  ///     no watch. The default is ``HostFolderWatcher/shared``. A test gives a watcher over fake
+  ///     folder events.
   /// - Throws: `ToolModeError.openModeInSandbox` when `mode` is `open`
   ///   and `sandboxProbe` tells that the process is sandboxed, before any
   ///   other work; `ProfileResolutionError` when the profile does not
@@ -680,7 +687,8 @@ public actor RoutedACPAgent: Agent {
     marketplaceProgress: @Sendable (ProfileMarketplaceProgress) -> Void = { _ in },
     agentConflictVersions: any AgentConflictVersionSource = FileVersionConflictSource(),
     readableFolder: @escaping @Sendable (URL) -> Bool = RoutedACPAgent.everyFolderIsReadable,
-    ruleTrash: @escaping RuleEditor.Trash = RuleEditor.systemTrash
+    ruleTrash: @escaping RuleEditor.Trash = RuleEditor.systemTrash,
+    folderWatcher: FolderWatcher? = HostFolderWatcher.shared
   ) async throws {
     try mode.validate(probe: sandboxProbe)
     let settingsFolders = SettingsFolders(name: name, home: home, environment: environment)
@@ -733,9 +741,11 @@ public actor RoutedACPAgent: Agent {
     self.snapshotsEndpoint = SnapshotSessionKeys.shared.makeEndpoint(
       over: hooks.snapshotStore, accessSource: connections, directory: sessionDirectory)
     self.ruleTrash = ruleTrash
-    self.ruleRegistry = Self.makeRuleRegistry(
-      settingsFolders: settingsFolders, folderWatcher: hostFolderWatcher)
-    try await ruleRegistry.load()
+    self.hostFolderWatcher = folderWatcher
+    let rules = try await Self.loadRuleRegistry(
+      settingsFolders: settingsFolders, folderWatcher: folderWatcher)
+    self.ruleRegistry = rules.registry
+    self.folderWatchDoctor = FolderWatchDoctor(failedWatches: rules.failedWatch.map { [$0] } ?? [])
     let progress: ResolutionProgress
     if let reporting {
       progress = reporting

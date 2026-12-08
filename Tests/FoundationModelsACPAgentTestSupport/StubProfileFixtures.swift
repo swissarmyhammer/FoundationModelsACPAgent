@@ -1,4 +1,5 @@
 import ACPImport
+import FolderWatch
 import Foundation
 import FoundationModelsACPAgent
 import FoundationModelsAgents
@@ -81,6 +82,10 @@ import Tracing
 ///   - agentConflictVersions: The conflict source of the agent registry of
 ///     each session. The default, ``InertConflictVersionSource``, adds no
 ///     file presenter. A suite of that seam gives a recording source here.
+///   - folderWatcher: The one folder watcher of the agent, or `nil` for no
+///     watch. The default is `HostFolderWatcher.shared`, the watcher of the
+///     production agent. A suite of a watch that cannot start gives a watcher
+///     over fake folder events here.
 ///   - prepareRouter: The work on the router before the agent resolves its
 ///     profile. A suite that drives the timers of its runs gives the router
 ///     a `ManualRunClock` here. It does nothing by default.
@@ -105,6 +110,7 @@ public func makeStubAgent(
   sessionShareHost: SessionShareHost? = nil,
   importRoots: [ImportSourceAgent: URL] = [:],
   agentConflictVersions: any AgentConflictVersionSource = InertConflictVersionSource(),
+  folderWatcher: FolderWatcher? = HostFolderWatcher.shared,
   prepareRouter: @Sendable (Router) async -> Void = { _ in }
 ) async throws -> RoutedACPAgent {
   // A custom home over throwaway folders, so no test reads or writes the
@@ -134,12 +140,13 @@ public func makeStubAgent(
     modelStorage: offlineModelStorage(of: home),
     sessionShareHost: sessionShareHost,
     importRoots: importRoots,
-    agentConflictVersions: agentConflictVersions)
+    agentConflictVersions: agentConflictVersions,
+    folderWatcher: folderWatcher)
 }
 
 // MARK: - The defaults layer of a stub agent
 
-/// The defaults layer that ``makeStubAgent(name:cacheDirectory:recordingsDirectory:userDirectory:loader:configuration:tracer:inlineSettleGrace:environment:secretStore:userDeviceTokens:mode:sandboxProbe:sessionShareHost:importRoots:agentConflictVersions:prepareRouter:)``
+/// The defaults layer that ``makeStubAgent(name:cacheDirectory:recordingsDirectory:userDirectory:loader:configuration:tracer:inlineSettleGrace:environment:secretStore:userDeviceTokens:mode:sandboxProbe:sessionShareHost:importRoots:agentConflictVersions:folderWatcher:prepareRouter:)``
 /// gives each agent: the lowest layer of the configuration stack, below the
 /// user layer and the project layer.
 ///

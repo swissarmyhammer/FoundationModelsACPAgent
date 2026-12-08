@@ -8,7 +8,7 @@ import FolderWatch
 /// not make its own. Its grouping latency is `FolderWatcher.defaultGroupingLatency`, whose source
 /// is a measurement of FolderWatch (`Measurements/grouping-latency.md`); the host names no number
 /// of its own.
-enum HostFolderWatcher {
+public enum HostFolderWatcher {
   /// The watcher of the process.
-  static let shared = FolderWatcher()
+  public static let shared = FolderWatcher()
 }
