@@ -52,6 +52,10 @@ let connection = await AgentSideConnection(stream: transport) { connection in
 }
 ```
 
+A host app calls `ProcessDescriptorLimit.raiseForAgent()` one time at its start, before it
+makes the agent, as the `acp-agent` CLI does: it sets the soft open file limit of the process
+to the lower of the hard limit and `OPEN_MAX`, and logs the limit before and after.
+
 The same composition, with its full commentary, is
 [`Sources/FoundationModelsACPAgent/ComposedAgent.swift`](Sources/FoundationModelsACPAgent/ComposedAgent.swift),
 the composition the `acp-agent` CLI builds every mode on.

@@ -18,6 +18,22 @@ realistic history: 1,000 sessions of 10 turns each. It gives these numbers:
 The measurement loads no model. Its embedder is a fake that takes a fixed time
 for each text (200 microseconds), as a small real model does.
 
+`DescriptorCountBenchmarks` counts the open file descriptors of each part of
+the agent: the base of the agent, one session, one stdio MCP server, one
+running shell command, one code index, and one folder watch. Each step reads
+the descriptor table of the test process with `proc_pidinfo` and
+`PROC_PIDLISTFDS` (the table that `lsof -p` reads) before and after the part
+starts, and logs the change by kind (vnode, pipe, socket, kqueue). Each read
+waits until the count stays the same for one second, so the work that an
+earlier step left running does not count in a later step. Run it alone,
+because a census counts each descriptor of the process:
+
+```sh
+swift test --package-path Benchmarks --filter DescriptorCountMeasurementTests
+```
+
+Each line of its report starts with `DescriptorCountMeasurement`.
+
 ## How to run it
 
 Run the command from the root of the repository:
@@ -34,7 +50,7 @@ swift test --package-path Benchmarks --scratch-path Benchmarks/.build
 ```
 
 The measurement writes its report with a `Logger` (swift-log) to the standard
-error of the test run. Each line of the report starts with
+error of the test run. Each line of the transcript search report starts with
 `TranscriptSearchMeasurement`.
 
 ## How it stays out of the unit tests and the CI
