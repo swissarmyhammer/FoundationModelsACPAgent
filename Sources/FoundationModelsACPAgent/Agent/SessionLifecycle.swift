@@ -231,6 +231,8 @@ extension RoutedACPAgent {
   /// the input, on `SIGTERM`, and after a prompt of the command line. With no live session it
   /// closes nothing and returns.
   public func shutdown() async {
+    // No firing starts a session after this point.
+    await processSchedules?.stop()
     sessionDirectory.suspendLiveSessions()
     await closeSessions(where: { _ in true }, isShutdown: true)
     await stopStores()

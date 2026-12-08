@@ -221,6 +221,10 @@ enum ACPAgentTelemetry {
     /// The id of a recorded transcript entry.
     static let entryId = "transcript.entry_id"
 
+    /// The id of a schedule: the name of its folder. The value is an id,
+    /// not content.
+    static let scheduleId = "schedule.id"
+
     /// The number of entries of a retained history, for example of a history that a resume
     /// rebuilt from the transcript.
     static let entryCount = "transcript.entry_count"
@@ -606,6 +610,10 @@ enum ACPAgentTelemetry {
 
     /// The shell stores: an item whose file mode could not change.
     case shellStore = "ShellStore"
+
+    /// The scheduler of the process: a Mac with no machine id, a scheduler
+    /// that did not start, and a schedule record file that did not read.
+    case schedules = "Schedules"
   }
 
   /// Makes a new logger for `category`.

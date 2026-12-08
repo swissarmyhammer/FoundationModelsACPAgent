@@ -125,6 +125,11 @@ public actor RoutedACPAgent: Agent {
   /// change to the `index.md` of the session folder.
   nonisolated let sessionDirectory: RouterSessionDirectory
 
+  /// The one scheduler of the process (card ^6vsef6f), or `nil` when this Mac
+  /// has no machine id. The init starts it after the directory has its
+  /// launcher, and ``shutdown()`` stops it first.
+  nonisolated let processSchedules: ProcessSchedules?
+
   /// The function that records that a client opened a session
   /// (``recordUse(of:)``). By default it calls `markUsed(_:)` of
   /// ``sessionDirectory``.
@@ -672,6 +677,10 @@ public actor RoutedACPAgent: Agent {
   ///   - folderWatcher: The one folder watcher of the host (``hostFolderWatcher``), or `nil` for
   ///     no watch. The default is ``HostFolderWatcher/shared``. A test gives a watcher over fake
   ///     folder events.
+  ///   - scheduleSeams: The source of the hardware id of this Mac and the clock of the
+  ///     scheduler of the process (``processSchedules``). The default,
+  ///     ``ScheduleSeams/live``, reads the `IOPlatformUUID` and the clock of the system. A
+  ///     test gives a fixed hardware id and a clock that it moves.
   /// - Throws: `ToolModeError.openModeInSandbox` when `mode` is `open`
   ///   and `sandboxProbe` tells that the process is sandboxed, before any
   ///   other work; `ProfileResolutionError` when the profile does not
@@ -702,7 +711,8 @@ public actor RoutedACPAgent: Agent {
     agentConflictVersions: any AgentConflictVersionSource = FileVersionConflictSource(),
     readableFolder: @escaping @Sendable (URL) -> Bool = RoutedACPAgent.everyFolderIsReadable,
     ruleTrash: @escaping RuleEditor.Trash = RuleEditor.systemTrash,
-    folderWatcher: FolderWatcher? = HostFolderWatcher.shared
+    folderWatcher: FolderWatcher? = HostFolderWatcher.shared,
+    scheduleSeams: ScheduleSeams = .live
   ) async throws {
     try mode.validate(probe: sandboxProbe)
     let settingsFolders = SettingsFolders(name: name, home: home, environment: environment)
@@ -721,6 +731,8 @@ public actor RoutedACPAgent: Agent {
     self.agentName = agentName
     self.name = name
     self.sessionDirectory = router.sessionDirectory
+    self.processSchedules = ProcessSchedules.make(
+      settingsFolders: settingsFolders, directory: router.sessionDirectory, seams: scheduleSeams)
     self.sessionUseRecorder = Self.makeSessionUseRecorder(directory: router.sessionDirectory)
     self.hooks = hooks
     self.userDeviceTokens = userDeviceTokens
@@ -830,6 +842,9 @@ public actor RoutedACPAgent: Agent {
     // The transcript search index follows each change of the directory, and reconciles the
     // folders of the project store in the background (D207, ^en1kt61).
     startTranscriptSearchUpdates(reading: router.sessionDirectory)
+    // The scheduler starts after the directory has its launcher: a firing that was due while
+    // the process was down fires in the first pass, through the launcher.
+    await processSchedules?.start()
   }
 
   // MARK: - The order rule

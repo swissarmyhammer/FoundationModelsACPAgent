@@ -1,0 +1,152 @@
+import Foundation
+import FoundationModelsAgents
+import FoundationModelsExtras
+
+/// The seams of the schedules of the process: the source of the hardware id
+/// and the clock of the scheduler. A test gives a fixed hardware id and a
+/// clock that the test moves.
+public struct ScheduleSeams: Sendable {
+  /// The source of the hardware id of this Mac.
+  public var hardwareID: any HardwareIDSource
+
+  /// The clock of the scheduler.
+  public var clock: any AgentScheduleClock
+
+  /// The seams of the product: the `IOPlatformUUID` of this Mac and the clock
+  /// of the system.
+  public static let live = ScheduleSeams(
+    hardwareID: IOPlatformUUIDSource(), clock: SystemScheduleClock())
+
+  /// Makes the seams.
+  ///
+  /// - Parameters:
+  ///   - hardwareID: The source of the hardware id of this Mac.
+  ///   - clock: The clock of the scheduler.
+  public init(hardwareID: any HardwareIDSource, clock: any AgentScheduleClock) {
+    self.hardwareID = hardwareID
+    self.clock = clock
+  }
+}
+
+/// The one scheduler of the process (card ^6vsef6f): one `ScheduleRunner`
+/// of FoundationModelsAgents over the schedules of the user layer, with the
+/// id of this Mac, the record store of this Mac and the session starter of
+/// the host.
+///
+/// ``make(settingsFolders:directory:seams:)`` makes the parts and reads no
+/// file. ``start()`` loads the registry and then starts the runner, as the
+/// runner asks. ``stop()`` stops the runner and the watch of the registry.
+///
+/// The registry has the layers of the agents stack below the project layer:
+/// the defaults layer and the user layer. A schedule of a project layer does
+/// not fire here yet: `ScheduleRunner` reads one registry, and a registry
+/// has a fixed list of layers, thus the open project layers need an API of
+/// FoundationModelsAgents first.
+struct ProcessSchedules: Sendable {
+  /// The folder of the schedule state in the local root of the home.
+  static let folderName = "schedules"
+
+  /// The folder of the record files in ``folderName``.
+  static let recordsFolderName = "records"
+
+  /// The folder of the empty folders of the user schedules in
+  /// ``folderName``.
+  static let emptyFoldersFolderName = "folders"
+
+  /// The registry of the schedules.
+  let registry: AgentRegistry
+
+  /// The runner of the schedules.
+  let runner: ScheduleRunner
+
+  /// Gives the folder of the record files: `<local>/schedules/records/`.
+  ///
+  /// - Parameter home: The home of the host.
+  /// - Returns: The folder.
+  static func recordsFolder(in home: AgentHome) -> URL {
+    stateFolder(in: home).appendingPathComponent(recordsFolderName, isDirectory: true)
+  }
+
+  /// Gives the folder of the empty folders of the user schedules:
+  /// `<local>/schedules/folders/`.
+  ///
+  /// - Parameter home: The home of the host.
+  /// - Returns: The folder.
+  static func emptyFoldersFolder(in home: AgentHome) -> URL {
+    stateFolder(in: home).appendingPathComponent(emptyFoldersFolderName, isDirectory: true)
+  }
+
+  /// Gives the folder of the schedule state of this Mac: `<local>/schedules/`.
+  ///
+  /// - Parameter home: The home of the host.
+  /// - Returns: The folder.
+  private static func stateFolder(in home: AgentHome) -> URL {
+    home.local.appendingPathComponent(folderName, isDirectory: true)
+  }
+
+  /// Makes the scheduler of the process. It reads no file.
+  ///
+  /// - Parameters:
+  ///   - settingsFolders: The settings folders of the host: the agents stack
+  ///     gives the layers, and the home gives the local root.
+  ///   - directory: The session directory that starts each firing.
+  ///   - seams: The source of the hardware id and the clock.
+  /// - Returns: The scheduler, or `nil` when this Mac has no id. Then no
+  ///   schedule fires on this Mac, and the log tells why.
+  static func make(
+    settingsFolders: SettingsFolders, directory: any SessionDirectory, seams: ScheduleSeams
+  ) -> ProcessSchedules? {
+    let machine: String
+    switch MachineID.read(from: seams.hardwareID) {
+    case .identified(let id):
+      machine = id
+    case .unavailable(let reason):
+      ACPAgentTelemetry.logger(.schedules).error("\(reason)")
+      return nil
+    }
+    let home = settingsFolders.home
+    let registry = AgentRegistry(layers: userLayers(of: settingsFolders), watch: true)
+    let runner = ScheduleRunner(
+      registry: registry, machine: machine,
+      store: ScheduleRecordFileStore(folder: recordsFolder(in: home)),
+      starter: ScheduleSessionStarter(
+        directory: directory, emptyFoldersRoot: emptyFoldersFolder(in: home)),
+      clock: seams.clock)
+    return ProcessSchedules(registry: registry, runner: runner)
+  }
+
+  /// Gives the layers of the agents stack below the project layer.
+  ///
+  /// The stack needs a working folder for its project layer, and this list
+  /// drops that layer. Thus the local root of the home stands in as the
+  /// working folder, and no layer of it is kept.
+  ///
+  /// - Parameter settingsFolders: The settings folders of the host.
+  /// - Returns: The layers, lowest precedence first.
+  static func userLayers(of settingsFolders: SettingsFolders) -> [DotfolderStack.Layer] {
+    settingsFolders.stack(for: .agents, workingDirectory: settingsFolders.home.local).layers
+      .filter { $0.source != .project }
+  }
+
+  /// Loads the registry, and then starts the runner. A failure is logged,
+  /// and then no schedule fires in this process.
+  func start() async {
+    do {
+      try await registry.load()
+      try await runner.start()
+    } catch {
+      ACPAgentTelemetry.logger(.schedules).error(
+        "The scheduler of the process did not start. No schedule fires in this process.",
+        metadata: [
+          ACPAgentTelemetry.LogMetadataKey.errorType:
+            "\(ACPAgentTelemetry.errorTypeName(of: error))"
+        ])
+    }
+  }
+
+  /// Stops the runner and the watch of the registry.
+  func stop() async {
+    await runner.stop()
+    await registry.stopWatching()
+  }
+}
