@@ -313,12 +313,21 @@ public actor RoutedACPAgent: Agent {
   /// built-in rules and the user rules of the rules stack of
   /// ``settingsFolders`` (D63). It watches its folders. Each session makes
   /// its rule book and its `rules` tool over it
-  /// (``makeRulesTool(workingDirectory:sessionTag:agent:)``).
+  /// (``makeSessionRules(workingDirectory:sessionTag:agent:)``).
   nonisolated let ruleRegistry: RuleRegistry
+
+  /// The one rule checker of the agent (card ^bvb4ck3, C): its judge is the
+  /// flash slot of ``residentProfile``. The gate and the `rules` tool of
+  /// each session use it (``makeSessionRules(workingDirectory:sessionTag:agent:)``).
+  nonisolated let ruleChecker: RuleChecker
+
+  /// The rule gate of a call with no session, and of a session with no
+  /// gate (``makeProcessRuleGate(registry:checker:)``).
+  nonisolated let processRuleGate: RuleGate
 
   /// The move of the file of a removed rule, from the host. The `rules` tool
   /// of each session and its endpoint use it
-  /// (``makeRulesTool(workingDirectory:sessionTag:agent:)``).
+  /// (``makeSessionRules(workingDirectory:sessionTag:agent:)``).
   nonisolated let ruleTrash: RuleEditor.Trash
 
   /// The open `_sah/graphql/subscribe` subscriptions of each connection
@@ -664,7 +673,8 @@ public actor RoutedACPAgent: Agent {
   ///   other work; `ProfileResolutionError` when the profile does not
   ///   resolve; an error of the schema builder of ``settingsEndpoint``;
   ///   `CancellationError` when the task is cancelled while
-  ///   ``ruleRegistry`` loads.
+  ///   ``ruleRegistry`` loads or ``processRuleGate`` is made; the error of
+  ///   the folder watch of the process rule book.
   public init(
     name: DotfolderName,
     router: Router,
@@ -754,6 +764,9 @@ public actor RoutedACPAgent: Agent {
     }
     residentProfile = try await configuration.profile.resolveResident(
       router: router, reporting: progress)
+    ruleChecker = Self.makeRuleChecker(profile: residentProfile)
+    processRuleGate = try await Self.makeProcessRuleGate(
+      registry: ruleRegistry, checker: ruleChecker)
     let searchIndex = TranscriptSearchIndex(
       folder: home.serverSessionSearchDirectory,
       embedder: ProfileEmbedding(embedder: residentProfile.embedding),
@@ -807,6 +820,8 @@ public actor RoutedACPAgent: Agent {
     await router.sessionDirectory.useRecapPolicy { workingDirectory in
       recapSettings.isSessionRecapOnNow(for: workingDirectory)
     }
+    // Each tool call of the model goes through the rule gate of its session (card ^bvb4ck3).
+    hooks.dispatcher.register(RuleGateHook(agent: self))
     // The transcript search index follows each change of the directory, and reconciles the
     // folders of the project store in the background (D207, ^en1kt61).
     startTranscriptSearchUpdates(reading: router.sessionDirectory)

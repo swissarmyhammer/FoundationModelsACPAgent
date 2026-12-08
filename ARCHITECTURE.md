@@ -446,3 +446,27 @@ FoundationModelsMarketplaces. This package gives them the list, the cache folder
   `MarketplaceStore`, and a project list through a `FolderMarketplaceStore`. A read of the profiles holds
   no snapshot, thus it reads again one time when a sync changed a snapshot during the read.
 - **The doctor.** `MarketplacesDoctor` shows each damaged `state.json` of the cache. It changes nothing.
+
+## The rule gate
+
+The deny rules of FoundationModelsRules stop work before it runs (card ^bvb4ck3). The code is in
+`Sources/FoundationModelsACPAgent/Agent/` (`AgentRules`, `RuleGateHook`, `RuleGateWork`, the
+tunnel) and in `Tools/` (the catalog context and the surface).
+
+- **One checker, one gate for each session.** `RoutedACPAgent` holds one `RuleChecker`: its judge is
+  the `flash` slot of the resident profile through `RoutedSelectionModel`, so Router loads the judge
+  model at the first judged check and shares the slot. The composition of a session makes the rule
+  book, the `RuleGate` and the `rules` tool before the surface (`makeSessionRules`). The gate goes
+  into the catalog context and stays on the `SessionSurface`. A nested session reads the gate of the
+  surface of its parent. `processRuleGate` is the gate of a call with no session.
+- **Three ways in, one gate.** `RuleGateHook` is a hook visitor on the dispatcher of the agent: it
+  checks each `PreToolUse` and blocks a denied call. The Multitool registry of the session gets
+  `RuleGateWork.innerCallCheck(gate:)`, so each call inside a `runCode` snippet is checked with the
+  arguments that it runs with. The GraphQL tunnel calls `GraphQLGate` of Extras with
+  `RuleGateFieldCheck` before `execute` and `subscribe`.
+- **The work of a call.** `RuleGateWork` only tells Rules what a call is: its tool, its op (resolved
+  with the aliases of an operation tool), its arguments, its facts and its app parameters. Rules
+  decides the verdict.
+
+The dependency direction does not change: the agent depends on Rules, Extras, Multitool and Hooks,
+and none of them depends on the agent.

@@ -7,6 +7,7 @@ import FoundationModelsMarketplaces
 import FoundationModelsMultitool
 import FoundationModelsHooks
 import FoundationModelsRouter
+import FoundationModelsRules
 
 /// What each builder call of the tool catalog needs: the
 /// session working directory, the session's additional roots, the decoded
@@ -197,6 +198,12 @@ public struct CatalogContext: Sendable {
   /// each presenter of the process. A host that makes many sessions in one
   /// process, for example a test run, gives a source that adds no presenter.
   public let agentConflictVersions: any AgentConflictVersionSource
+
+  /// The rule gate of the session, or `nil` for a catalog with no gate.
+  /// With a gate, the registry checks each call inside a `runCode` snippet
+  /// with it (``ToolCatalog/makeRegistry(context:)``), and the surface holds
+  /// it (``SessionSurface/ruleGate``). The session composition sets it.
+  var ruleGate: RuleGate?
 
   /// The time that the connect of one MCP server of the session can take, or `nil` for no limit
   /// (``MCPComposition/connectTimeLimit``). Only a test changes it.

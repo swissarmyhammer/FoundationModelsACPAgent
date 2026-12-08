@@ -1303,6 +1303,7 @@ extension RoutedACPAgent {
     let catalog: AgentCatalog
     let resolvedAgent: ResolvedSessionAgent
     let skills: SkillsSource
+    let rules: SessionRules
     let fullSurface: SessionSurface
     do {
       agentRegistry = try await AgentsComposition.loadedAgentRegistry(
@@ -1323,8 +1324,15 @@ extension RoutedACPAgent {
         context: catalogContext, marketplaces: marketplaces,
         sessionAgent: resolvedAgent.definition)
       started.add(skills)
+      // The rules of the session come before the surface: the registry
+      // checks each call inside a snippet with the gate (card ^bvb4ck3).
+      rules = try await makeSessionRules(
+        workingDirectory: workingDirectory, sessionTag: sessionTag,
+        agent: resolvedAgent.definition)
+      var surfaceContext = catalogContext
+      surfaceContext.ruleGate = rules.gate
       fullSurface = try await ToolCatalog.sessionSurface(
-        context: catalogContext, skills: skills, agentRegistry: agentRegistry
+        context: surfaceContext, skills: skills, agentRegistry: agentRegistry
       ).appending(hostTools: hostTools)
     } catch {
       await started.stop()
@@ -1345,13 +1353,10 @@ extension RoutedACPAgent {
           catalogContext.configuration.tools, mode: catalogContext.toolMode,
           sessionAgent: resolvedAgent.definition))
       // The `rules` tool of the session over its rule book. It gives the
-      // `rules` endpoint, the rule file editor. Nothing checks an action
-      // against the rules. The agent selection keeps the tool, because it
-      // gives an endpoint (D90 (c)).
-      let rulesTool = try await makeRulesTool(
-        workingDirectory: workingDirectory, sessionTag: sessionTag, agent: agent.definition)
+      // `rules` endpoint, the rule file editor. The agent selection keeps
+      // the tool, because it gives an endpoint (D90 (c)).
       surface = try await fullSurface.replacing(
-        tools: fullSurface.tools + [rulesTool], agents: fullSurface.agents
+        tools: fullSurface.tools + [rules.tool], agents: fullSurface.agents
       ).applying(agent: agent.definition)
       instructions = try await InstructionsAssembler(
         stack: context.loader.stack, workingDirectory: workingDirectory, toolMode: toolMode,

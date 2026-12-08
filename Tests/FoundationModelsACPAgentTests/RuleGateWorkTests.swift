@@ -1,0 +1,85 @@
+import Foundation
+import FoundationModelsExtras
+import FoundationModelsMultitool
+import FoundationModelsRules
+import Testing
+
+@testable import FoundationModelsACPAgent
+
+/// The rule work of each call that the rule gate of a session checks
+/// (``RuleGateWork``): a call inside a `runCode` snippet that the check of
+/// Multitool gives, and a snippet.
+@Suite struct RuleGateWorkTests {
+  /// The command of the shell calls of the tests.
+  private static let pushCommand = "git push origin main"
+
+  /// The arguments of a shell call with ``pushCommand``.
+  private static let pushArgumentsJSON = #"{"command":"git push origin main"}"#
+
+  /// The op of a shell call, as Multitool gives it.
+  private static let shellOp = "execute shell"
+
+  /// The code of a snippet that calls the shell.
+  private static let shellSnippet = "return await tools.shell.execute({ command: text });"
+
+  /// The arguments of a delete of a file inside a snippet.
+  private static let deleteArgumentsJSON = #"{"path":"/tmp/a"}"#
+
+  /// A shell call inside a snippet is a shell command with the command that
+  /// the call runs.
+  @Test
+  func aShellCallInsideASnippetIsTheShellCommandOfTheCall() {
+    let call = InnerCall(
+      path: RuleGateWork.shellExecutePath, op: Self.shellOp, argumentsJSON: Self.pushArgumentsJSON,
+      facts: OperationFact.allCases)
+
+    #expect(RuleGateWork.work(of: call) == .shell(command: Self.pushCommand))
+  }
+
+  /// A shell call whose command is not text gives its whole arguments as the
+  /// command, so that no hint can drop the rule.
+  @Test
+  func aShellCallWithNoCommandTextGivesItsArgumentsAsTheCommand() {
+    let arguments = #"{"command":["git","push"]}"#
+    let call = InnerCall(
+      path: RuleGateWork.shellExecutePath, op: Self.shellOp, argumentsJSON: arguments,
+      facts: OperationFact.allCases)
+
+    #expect(RuleGateWork.work(of: call) == .shell(command: arguments))
+  }
+
+  /// A nested `runCode` is a snippet with its code and no call.
+  @Test
+  func aNestedRunCodeIsASnippetWithItsCode() throws {
+    let arguments = String(decoding: try JSONEncoder().encode(Self.shellSnippet), as: UTF8.self)
+    let call = InnerCall(
+      path: RuleGateWork.runCodePath, op: RuleGateWork.runCodePath, argumentsJSON: arguments,
+      facts: [.change])
+
+    #expect(
+      RuleGateWork.work(of: call)
+        == .snippet(code: Self.shellSnippet, calls: []))
+  }
+
+  /// Each other call inside a snippet is a tool call with its arguments and
+  /// the facts that Multitool gives.
+  @Test
+  func anotherCallInsideASnippetIsAToolCallWithItsFacts() {
+    let call = InnerCall(
+      path: "files.delete", op: "delete file", argumentsJSON: Self.deleteArgumentsJSON,
+      facts: [.change, .delete])
+
+    #expect(
+      RuleGateWork.work(of: call)
+        == .toolCall(
+          tool: "files", op: "delete file", argumentsJSON: Self.deleteArgumentsJSON,
+          isReadOnly: false, facts: [.change, .delete]))
+  }
+
+  /// A snippet that names a tool has no call: the inner call check sees
+  /// each call with its real values.
+  @Test
+  func aSnippetThatNamesAToolHasNoCall() {
+    #expect(RuleGateWork.snippet(code: Self.shellSnippet) == .snippet(code: Self.shellSnippet, calls: []))
+  }
+}

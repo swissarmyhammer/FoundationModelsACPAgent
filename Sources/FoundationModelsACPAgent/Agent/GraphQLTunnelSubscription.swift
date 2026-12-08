@@ -88,16 +88,22 @@ extension RoutedACPAgent {
   /// - Parameters:
   ///   - request: The params of the call.
   ///   - caller: The connection of the call.
-  /// - Throws: A routing error; an error of the endpoint or of its stream;
-  ///   an error of the wire.
+  /// - Throws: A routing error; the denial of the gate (``passGate(_:on:viewer:)``);
+  ///   an error of the endpoint or of its stream; an error of the wire.
   private func forwardEvents(of request: SAH.GraphQL.SubscribeRequest, from caller: ConnectionId)
     async throws
   {
     let viewer = connections.viewer(of: caller)
     let endpoint = try tunnelEndpoint(
       named: request.endpoint, sessionId: request.sessionId, viewer: viewer)
+    let variables = try GraphQLTunnelJSON.variables(from: request.variables)
+    try await passGate(
+      TunnelCall(
+        query: request.query, variables: variables, operationName: request.operationName,
+        sessionId: request.sessionId),
+      on: endpoint, viewer: viewer)
     let stream = try await endpoint.subscribe(
-      query: request.query, variables: GraphQLTunnelJSON.variables(from: request.variables),
+      query: request.query, variables: variables,
       operationName: request.operationName, viewer: viewer)
     for try await text in stream {
       let next = SAH.GraphQL.NextNotification(
