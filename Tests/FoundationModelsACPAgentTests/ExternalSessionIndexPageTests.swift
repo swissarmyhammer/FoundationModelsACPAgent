@@ -20,12 +20,6 @@ import Testing
   /// The project of the query of one folder.
   private static let queriedProject = 0
 
-  /// The most pages that a walk of the cursors reads: the pages that ``fileCount`` sessions
-  /// need, and one more. A walk that reads more pages has a cursor defect, and the bound stops
-  /// a walk that does not end.
-  private static let maximumWalkPages =
-    (fileCount + ListPaging.defaultSize - 1) / ListPaging.defaultSize + 1
-
   /// A query of each session of the store, with no limit.
   private static let everySession = ExternalSessionQuery(automated: true)
 
@@ -52,16 +46,7 @@ import Testing
   private static func walk(
     _ query: ExternalSessionQuery, of index: ExternalSessionIndex
   ) async throws -> [ExternalSessionSummary] {
-    var sessions: [ExternalSessionSummary] = []
-    var query = query
-    var pageCount = 0
-    repeat {
-      let page = try await index.externalSessions(query)
-      sessions += page.sessions
-      query.cursor = page.nextCursor
-      pageCount += 1
-    } while query.cursor != nil && pageCount < maximumWalkPages
-    return sessions
+    try await ExternalSessionWalk.sessions(of: query, count: fileCount) { try await index.externalSessions($0) }
   }
 
   @Test("a query with no limit gives a page of the default size")

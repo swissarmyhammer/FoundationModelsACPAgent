@@ -18,9 +18,6 @@ import Testing
   /// The number of project folders of the store.
   private static let projectCount = 6
 
-  /// The most rows of a page that holds each file of the store.
-  private static let wideLimit = 1_000
-
   /// The growth of a changed file, in bytes.
   private static let growth: Int64 = 4_096
 
@@ -62,7 +59,22 @@ import Testing
   /// - Returns: The rows.
   /// - Throws: The error of the query.
   private static func allRows(of index: ExternalSessionIndex) async throws -> [ExternalSessionSummary] {
-    try await index.externalSessions(ExternalSessionQuery(automated: true, limit: wideLimit)).sessions
+    // The store of a test has at most ``fileCount`` files and one more that a test adds.
+    try await walk(ExternalSessionQuery(automated: true), count: fileCount + 1, of: index)
+  }
+
+  /// Reads each page of a query with its cursor.
+  ///
+  /// - Parameters:
+  ///   - query: The query of the first page.
+  ///   - count: The number of the sessions that the store gives to the query, for the bound.
+  ///   - index: The index.
+  /// - Returns: The sessions of each page.
+  /// - Throws: The error of a query.
+  private static func walk(
+    _ query: ExternalSessionQuery, count: Int, of index: ExternalSessionIndex
+  ) async throws -> [ExternalSessionSummary] {
+    try await ExternalSessionWalk.sessions(of: query, count: count) { try await index.externalSessions($0) }
   }
 
   /// The reads of one file after a number of reads.
@@ -356,20 +368,20 @@ import Testing
   func aTypedQueryGivesNoAutomatedSession() async throws {
     let (_, index) = await Self.builtStore()
 
-    let page = try await index.externalSessions(ExternalSessionQuery(limit: Self.wideLimit))
+    let sessions = try await Self.walk(ExternalSessionQuery(), count: Self.fileCount, of: index)
 
-    try #require(!page.sessions.isEmpty)
-    #expect(page.sessions.allSatisfy { !$0.isAutomated })
+    try #require(!sessions.isEmpty)
+    #expect(sessions.allSatisfy { !$0.isAutomated })
   }
 
   @Test("a query of the typed sessions gives each session with no entrypoint")
   func aTypedQueryGivesEachSessionWithNoEntrypoint() async throws {
     let (store, index) = await Self.builtStore()
 
-    let page = try await index.externalSessions(ExternalSessionQuery(limit: Self.wideLimit))
+    let sessions = try await Self.walk(ExternalSessionQuery(), count: Self.fileCount, of: index)
 
     let expected = Set(store.numbers(of: .noEntrypoint).map(store.id(of:)))
-    #expect(expected.isSubset(of: Set(page.sessions.map(\.sourceID))))
+    #expect(expected.isSubset(of: Set(sessions.map(\.sourceID))))
   }
 
   // MARK: - The folder match
@@ -393,20 +405,20 @@ import Testing
     await index.replaceRoots(store.roots)
     await index.waitUntilIdle()
 
-    let page = try await index.externalSessions(ExternalSessionQuery(folder: dashed, limit: Self.wideLimit))
+    let sessions = try await Self.walk(ExternalSessionQuery(folder: dashed), count: 2, of: index)
 
-    #expect(page.sessions.map(\.sourceID) == [store.id(of: 1)])
+    #expect(sessions.map(\.sourceID) == [store.id(of: 1)])
   }
 
   @Test("a folder query gives the sessions of the folder, the newest first")
   func aFolderQueryGivesTheNewestFirst() async throws {
     let (store, index) = await Self.builtStore()
 
-    let page = try await index.externalSessions(
-      ExternalSessionQuery(folder: store.folder(ofProject: 1), automated: true, limit: Self.wideLimit))
+    let sessions = try await Self.walk(
+      ExternalSessionQuery(folder: store.folder(ofProject: 1), automated: true), count: Self.fileCount, of: index)
 
     let expected = (0..<Self.fileCount).filter { store.project(of: $0) == 1 }.map(store.id(of:))
-    #expect(page.sessions.map(\.sourceID) == expected)
+    #expect(sessions.map(\.sourceID) == expected)
   }
 
   @Test("a folder query of a project folder with no entry finds and reads that one folder")
@@ -427,11 +439,11 @@ import Testing
       at: FakeSessionStore.root.appendingPathComponent(
         "projects/\(ImportSourceAgent.projectKey(of: newFolder))/\(id).jsonl"))
 
-    _ = try await index.externalSessions(ExternalSessionQuery(folder: newFolder, limit: Self.wideLimit))
+    _ = try await index.externalSessions(ExternalSessionQuery(folder: newFolder))
     await index.waitUntilIdle()
 
-    let page = try await index.externalSessions(ExternalSessionQuery(folder: newFolder, limit: Self.wideLimit))
-    #expect(page.sessions.map(\.sourceID) == [id])
+    let sessions = try await Self.walk(ExternalSessionQuery(folder: newFolder), count: 1, of: index)
+    #expect(sessions.map(\.sourceID) == [id])
   }
 
   @Test("a stream of a folder gives a session of that folder that a read adds")

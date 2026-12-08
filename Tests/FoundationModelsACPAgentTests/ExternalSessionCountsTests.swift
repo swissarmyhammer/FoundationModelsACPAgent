@@ -28,9 +28,9 @@ import Testing
   private static func rowCount(
     _ index: ExternalSessionIndex, folder: URL?, automated: Bool
   ) async throws -> Int {
-    try await index.externalSessions(
-      ExternalSessionQuery(folder: folder, automated: automated, limit: fileCount)
-    ).sessions.count
+    try await ExternalSessionWalk.sessions(
+      of: ExternalSessionQuery(folder: folder, automated: automated), count: fileCount
+    ) { try await index.externalSessions($0) }.count
   }
 
   /// Checks the counts of a scope against the pages of that scope.
