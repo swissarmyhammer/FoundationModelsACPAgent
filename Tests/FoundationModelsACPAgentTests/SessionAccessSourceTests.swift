@@ -240,6 +240,11 @@ import Testing
   private static func takeSnapshot(
     of session: SessionId, in folder: URL, agent: RoutedACPAgent
   ) async throws {
+    // The hooks of the session (its start and its earlier events) take their
+    // checkpoints on the queue of the dispatcher. One that runs after the
+    // write takes the new file first, and the manual take then finds no
+    // change. The drain ends each queued hook before the write.
+    await agent.hooks.dispatcher.drain()
     try "\(UUID().uuidString)\n".write(
       to: folder.appendingPathComponent("\(UUID().uuidString).txt"), atomically: true,
       encoding: .utf8)

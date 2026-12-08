@@ -1,3 +1,5 @@
+import FolderWatch
+import FolderWatchTestSupport
 import Foundation
 import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
@@ -16,8 +18,12 @@ import Testing
 /// and a temporary working directory. The client reads the `agents`
 /// endpoint through `_sah/graphql/execute` and `_sah/graphql/subscribe`.
 ///
-/// A test does not wait for a fixed time. It waits for the change event of
-/// the subscription. The time limit of each test bounds that wait.
+/// A test does not wait for a fixed time, and no real FSEvents stream runs:
+/// the agent watches through a folder watcher whose events the test gives
+/// (`GivenFolderEvents` of FolderWatch). The fixture makes each watched folder
+/// live at its marker, and each write gives the event of its folder. Then the
+/// test waits for the change event of the subscription. A real stream of
+/// fseventsd gave its event late or never under the load of a full run.
 ///
 /// The close tests of the skills registry (task ^enh25yn) use the same
 /// fixture. They wait for the reload of the skills registry of the control
@@ -45,7 +51,7 @@ import Testing
   private static let cursorQuery = "{ cursor }"
 
   /// The query of the ids of the agents of the catalog.
-  private static let agentsQuery = "{ agents { id } }"
+  private static let agentsQuery = "{ agents { items { id } } }"
 
   /// The `changes(after:)` subscription of the `agents` endpoint after the
   /// cursor in the `after` variable.
@@ -179,8 +185,10 @@ import Testing
           await fixture.agent.sessions[fixture.sessionId]?.surface.agents?.environment.skills)
         let layer = fixture.workingDirectory.appendingPathComponent(
           skillsProjectLayerName, isDirectory: true)
-        try await writeSkill(newSkillID, in: layer, waitingFor: controlRegistry)
-        try await writeSkill(laterSkillID, in: layer, waitingFor: controlRegistry)
+        try await writeSkill(
+          newSkillID, in: layer, waitingFor: controlRegistry, events: fixture.events)
+        try await writeSkill(
+          laterSkillID, in: layer, waitingFor: controlRegistry, events: fixture.events)
       })
   }
 
@@ -224,7 +232,7 @@ import Testing
   /// - Throws: Whatever the write throws; an `ExpectationFailedError` when the
   ///   reloads of `registry` stop before one of them has the skill.
   private static func writeSkill(
-    _ id: String, in layer: URL, waitingFor registry: SkillsRegistry
+    _ id: String, in layer: URL, waitingFor registry: SkillsRegistry, events: GivenFolderEvents
   ) async throws {
     // The subscription comes before the write, so no reload of the write is
     // lost.
@@ -233,6 +241,7 @@ import Testing
       id: id,
       markdown: "---\nname: \(id)\ndescription: A skill that came after the close.\n---\nDo it.\n",
       under: layer)
+    events.give(changeAt: layer.appendingPathComponent(id, isDirectory: true))
     var catalogs = reloads.makeAsyncIterator()
     var catalog = registry.metadata()
     while !catalog.contains(where: { $0.id == id }), let next = await catalogs.next() {
@@ -301,6 +310,7 @@ import Testing
     let recorder = try #require(fixture.harness.graphQLNotifications)
     try AgentFolderFixture.write(
       id: id, under: layer, description: "An agent that came after the session start.")
+    fixture.events.give(changeAt: layer.appendingPathComponent(id, isDirectory: true))
     let notifications = try await recorder.wait(for: "the change that adds \(id)") {
       addedIDs(in: $0).contains(id)
     }
@@ -328,7 +338,10 @@ import Testing
   /// - Parameter result: The result of ``agentsQuery``.
   /// - Returns: The ids, in catalog order.
   private static func agentIDs(of result: SAH.GraphQL.ExecutionResult) -> [String] {
-    guard case .array(let agents)? = jsonObject(of: result.data)?["agents"] else {
+    // The `agents` query gives a page (FoundationModelsAgents 9016ccb): the
+    // agents are its items.
+    let page = jsonObject(of: jsonObject(of: result.data)?["agents"])
+    guard case .array(let agents)? = page?["items"] else {
       return []
     }
     return agents.compactMap { jsonString(of: jsonObject(of: $0)?["id"]) }
@@ -354,19 +367,44 @@ private struct WatchFixture {
   /// The working directory of the session.
   let workingDirectory: URL
 
-  /// Makes the agent over a new root settings folder, binds the connection,
-  /// and opens one session.
+  /// The folder events of the watcher of the agent. The test gives each one.
+  let events: GivenFolderEvents
+
+  /// The task that makes each watched folder live at its marker.
+  let markers: Task<Void, Never>
+
+  /// The grouping latency of the watcher. The clock of the watcher never
+  /// moves, thus the latency has no effect: it only must be more than zero
+  /// (the precondition of `FolderWatcher`).
+  private static let groupingLatency = Duration.nanoseconds(1)
+
+  /// Makes the agent over a new root settings folder and a watcher of given
+  /// events, binds the connection, and opens one session. Each marker of the
+  /// watcher gets its event at once, thus each watched folder is live.
   ///
   /// - Parameter label: The prefix of the names of the temporary folders.
   /// - Returns: The fixture.
   /// - Throws: Whatever the agent start or the wire throws.
   static func make(label: String) async throws -> WatchFixture {
     let rootSettingsFolder = makeResolvedDirectory(label: "\(label)-root")
-    let session = try await DeviceSessionFixture.make(
-      label: label, userDirectory: rootSettingsFolder)
+    let workingDirectory = makeResolvedDirectory(label: "\(label)-cwd")
+    let events = GivenFolderEvents()
+    let markers = Task {
+      while let folder = await events.nextMarker() {
+        events.give(markerOf: URL(fileURLWithPath: folder, isDirectory: true))
+      }
+    }
+    let agent = try await makeStubAgent(
+      name: AgentClientHarness.dotfolderName,
+      cacheDirectory: makeResolvedDirectory(label: "\(label)-cache"),
+      userDirectory: rootSettingsFolder,
+      folderWatcher: FolderWatcher(
+        events: events, groupingLatency: groupingLatency, clock: GivenClock()))
+    let session = try await DeviceSessionFixture.open(on: agent, workingDirectory: workingDirectory)
     return WatchFixture(
-      agent: session.agent, harness: session.harness, sessionId: session.sessionId,
-      rootSettingsFolder: rootSettingsFolder, workingDirectory: session.workingDirectory)
+      agent: agent, harness: session.harness, sessionId: session.sessionId,
+      rootSettingsFolder: rootSettingsFolder, workingDirectory: workingDirectory, events: events,
+      markers: markers)
   }
 
   /// Opens one more session in the working directory of the fixture.

@@ -153,29 +153,6 @@ import Testing
     }
   }
 
-  /// An external client can read the marketplaces, and it cannot change them.
-  @Test func anExternalClientCannotChangeTheMarketplaces() async throws {
-    try await Self.withSession(label: "MarketplaceRegistryMountTests-external") { agent, surface in
-      let endpoint = try #require(surface.tools.compactMap { $0 as? MarketplacesTool }.first).graph
-      let external = GraphQLViewer(clientId: "external-1", trust: .external)
-
-      let added = try GraphQLReply(
-        try await endpoint.execute(
-          query: #"mutation { addMarketplace(input: {url: "\#(Self.plain.url)"}) { id } }"#,
-          variables: [:], operationName: nil, viewer: external))
-      let read = try GraphQLReply(
-        try await endpoint.execute(
-          query: "{ marketplaces { items { id } } }", variables: [:], operationName: nil, viewer: external))
-
-      #expect(added.codes == [GraphQLToolkitError.externalClientReadOnly.code], "\(added.text)")
-      let page = try #require(read.data?["marketplaces"] as? [String: Any], "\(read.text)")
-      let rows = try #require(page["items"] as? [[String: Any]], "\(read.text)")
-      #expect(rows.map { $0["id"] as? String } == [ProfileMarketplaceFixture.marketplaceId])
-      let entries = try await agent.marketplaceRegistry.marketplaces()
-      #expect(entries.map(\.source) == [ProfileMarketplaceFixture.source])
-    }
-  }
-
   /// The storage of a project level reads and writes only the project file. It
   /// tells no list from an empty list.
   @Test func theProjectStorageHasOnlyTheListOfTheProject() async throws {

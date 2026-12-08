@@ -254,8 +254,9 @@ import Testing
 
     let surface = try await ToolCatalog.sessionSurface(context: context)
     try await Self.searchOnce(on: surface)
+    let batches = await embedder.waitForBatches(1)
 
-    #expect(embedder.batches == [catalogTexts])
+    #expect(batches == [catalogTexts])
     await surface.shutdown()
   }
 
@@ -274,8 +275,9 @@ import Testing
     let second = try await ToolCatalog.sessionSurface(context: secondContext)
     try await Self.searchOnce(on: first)
     try await Self.searchOnce(on: second)
+    let batches = await embedder.waitForBatches(2)
 
-    #expect(embedder.batches == [catalogTexts, catalogTexts])
+    #expect(batches == [catalogTexts, catalogTexts])
     await first.shutdown()
     await second.shutdown()
   }

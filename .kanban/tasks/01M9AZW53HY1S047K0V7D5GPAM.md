@@ -1,6 +1,11 @@
 ---
 assignees:
 - claude-code
+comments:
+- actor: claude-code
+  id: 01m9b4pevf9fqf16t1m41yc62x
+  text: 'Lane H finding (2026-12-08): a schedule firing in the real agent cannot start its session today. `ScheduleSessionStarter.start` calls `RouterSessionDirectory.start(_:)`, which calls `AgentSessionLauncher.launchRootSession(for:)`, and that throws `SessionDirectoryError.noLauncher` ("Not available before ACPA-9 Step 7"). So each firing ends with the record `lastResult` "The session of firing N did not start: ...". ProcessSchedulesTests did not see it: they use an InMemorySessionDirectory. The new ScheduledAgentEndToEndTests (lane H) checks only that the schedule fires at the clock time through the real agent; the test of the answer of the firing waits for this card: implement the root launch (or `ScheduleSessionHost.openRootSession(for:)`) and add that test.'
+  timestamp: 2026-12-08T15:35:00.719192+00:00
 position_column: todo
 position_ordinal: da80
 title: Use the shared ScheduleSessionStarter of Agents in place of our copy
