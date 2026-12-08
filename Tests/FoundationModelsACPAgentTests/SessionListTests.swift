@@ -29,10 +29,12 @@ import Testing
   /// final record.
   private static let threePageSessionCount = 2 * ListPaging.defaultSize + 1
 
-  /// The page count a cursor walk must not go past. A walk that makes
-  /// more pages than this has a cursor defect, and the bound keeps the
-  /// test from a loop that does not stop.
-  private static let maximumWalkPages = 10
+  /// The page count a cursor walk must not go past: the pages that
+  /// ``threePageSessionCount`` sessions need at ``ListPaging/defaultSize``,
+  /// and one more. A walk that makes more pages than this has a cursor
+  /// defect, and the bound keeps the test from a loop that does not stop.
+  private static let maximumWalkPages =
+    (threePageSessionCount + ListPaging.defaultSize - 1) / ListPaging.defaultSize + 1
 
   /// A `cwd` filter string that is not absolute, so the agent must
   /// refuse it.

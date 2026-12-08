@@ -16,8 +16,9 @@ import Testing
   /// The key path of the preset.
   private static let presetKeyPath = [section, StatusLineConfiguration.presetKey]
 
-  /// The preset that the tests set.
-  private static let minimalPreset = "minimal"
+  /// Bar preset names that AgentViewKit does not have (D228 c): `minimal`, a preset that is
+  /// gone, and a name that never was a preset. The kit gives the default bar for each one.
+  private static let unknownBarPresets = ["minimal", "no-such-bar"]
 
   /// The fields of `value` when it is an object, else `nil`. A test gives
   /// the result to `#require`, so a value that is not an object stops the
@@ -44,14 +45,16 @@ import Testing
     #expect(kept?.value == .string(StatusLineConfiguration.defaultPreset))
   }
 
-  /// An update of the preset at the USER level gives the merged value.
-  @Test func anUpdateAtTheUserLevelMerges() async throws {
+  /// An unknown bar preset name is not a problem (D228 c): the update at the USER level
+  /// passes, and the merged value keeps the name for the kit, which gives the default bar.
+  @Test(arguments: unknownBarPresets)
+  func anUnknownBarPresetIsAccepted(preset: String) async throws {
     let fixture = try SettingsGraphFixture(label: "statusbar-user")
 
     let set = try await fixture.run(
       """
       mutation {
-        updateSetting(input: {keyPath: ["statusbar", "preset"], value: "minimal", level: USER}) {
+        updateSetting(input: {keyPath: ["statusbar", "preset"], value: "\(preset)", level: USER}) {
           value level
         }
       }
@@ -59,7 +62,7 @@ import Testing
 
     #expect(set.codes.isEmpty)
     let merged = try await fixture.store.value(at: Self.presetKeyPath, cwd: nil)
-    #expect(merged?.value == .string(Self.minimalPreset))
+    #expect(merged?.value == .string(preset))
   }
 
   /// A module key at the SESSION level merges for that folder, and the

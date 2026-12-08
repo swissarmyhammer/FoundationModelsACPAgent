@@ -201,11 +201,12 @@ public struct TranscriptStore: Sendable {
   }
 
   /// `date` in milliseconds since the epoch, the order value of
-  /// ``listingOrder``.
+  /// ``listingOrder`` and of the pages of the external sessions
+  /// (``LocatedExternalSession/pageOrder``).
   ///
   /// - Parameter date: The date.
   /// - Returns: The milliseconds.
-  private static func milliseconds(of date: Date) -> Int64 {
+  static func milliseconds(of date: Date) -> Int64 {
     Int64((date.timeIntervalSince1970 * millisecondsPerSecond).rounded())
   }
 }

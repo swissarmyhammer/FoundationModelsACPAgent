@@ -14,9 +14,21 @@ struct LocatedExternalSession: Sendable, Equatable {
   /// The session file.
   var file: URL { root.appendingPathComponent(summary.path) }
 
-  /// True when the first row comes before the second row: the newer date first
-  /// (``ExternalSessionSummary/displayDate``), and the path decides between two rows of the
-  /// same date.
+  /// The id of the row in a page cursor: the path of its file, relative to the root of its
+  /// source.
+  var pageID: String { summary.path }
+
+  /// The order value of the row in a page: its ``ExternalSessionSummary/displayDate`` in
+  /// milliseconds, so a cursor holds it with no loss.
+  var pageDate: Int64 { TranscriptStore.milliseconds(of: summary.displayDate) }
+
+  /// The order of a page (`ListPaging.page`): the newest date first, then the path, also
+  /// descending.
+  static let pageOrder = PageOrder<LocatedExternalSession>(descending: true) { row in
+    .integer(row.pageDate)
+  }
+
+  /// True when the first row comes before the second row in ``pageOrder``.
   ///
   /// - Parameters:
   ///   - first: The first row.
@@ -25,9 +37,7 @@ struct LocatedExternalSession: Sendable, Equatable {
   static func isNewer(_ first: LocatedExternalSession, than second: LocatedExternalSession)
     -> Bool
   {
-    let firstDate = first.summary.displayDate
-    let secondDate = second.summary.displayDate
-    return firstDate == secondDate ? first.summary.path < second.summary.path : firstDate > secondDate
+    (first.pageDate, first.pageID) > (second.pageDate, second.pageID)
   }
 }
 
@@ -221,34 +231,5 @@ enum ExternalSessionIndexError: Error, Equatable, CustomStringConvertible {
       let known = ImportSourceAgent.allCases.map(\.rawValue).joined(separator: ", ")
       return "the source \(source) is not a source of external sessions. The sources are: \(known)"
     }
-  }
-}
-
-/// The pages of an ordered list of rows. The cursor of a page is the place of its first row in
-/// the list.
-enum ExternalSessionPaging {
-  /// One page of an ordered list.
-  ///
-  /// - Parameters:
-  ///   - rows: The ordered rows.
-  ///   - limit: The most rows of the page, or `nil` for each row after the cursor. A page has at
-  ///     least one row when rows follow the cursor.
-  ///   - cursor: The cursor of the page, or `nil` for the first page.
-  /// - Returns: The rows of the page and the cursor of the next page (`nil` when no row
-  ///   follows), or `nil` when the cursor is not a place in the list.
-  static func page<Row>(of rows: [Row], limit: Int?, cursor: String?) -> (
-    rows: [Row], nextCursor: String?
-  )? {
-    let start: Int
-    if let cursor {
-      guard let place = Int(cursor), (0...rows.count).contains(place) else { return nil }
-      start = place
-    } else {
-      start = 0
-    }
-    let remaining = rows.count - start
-    // The sum has no overflow: it is never more than the number of the rows.
-    let end = start + (limit.map { min(max($0, 1), remaining) } ?? remaining)
-    return (Array(rows[start..<end]), end < rows.count ? String(end) : nil)
   }
 }
