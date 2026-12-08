@@ -42,6 +42,38 @@ extension RoutedACPAgent {
         folderWatcher: folderWatcher))
   }
 
+  /// Makes and loads the rule registry of the process
+  /// (``makeRuleRegistry(settingsFolders:folderWatcher:)``).
+  ///
+  /// A watch that cannot start does not stop the agent (card `^4nkzmfx`). Then this function
+  /// makes a registry with no watch and loads it: the registry reads the rules one time, and a
+  /// change of a rule file is not read until the agent starts again. The Rules package gives no
+  /// load with no watch, thus the fallback is here. The books of that registry watch no folder
+  /// too.
+  ///
+  /// - Parameters:
+  ///   - settingsFolders: The settings folders of the agent.
+  ///   - folderWatcher: The one folder watcher of the host, or `nil` for no watch.
+  /// - Returns: The loaded registry, and the watch that could not start, or `nil` when the watch
+  ///   started.
+  /// - Throws: `CancellationError` when the task is cancelled while the registry loads.
+  static func loadRuleRegistry(
+    settingsFolders: SettingsFolders, folderWatcher: FolderWatcher?
+  ) async throws -> (registry: RuleRegistry, failedWatch: FolderWatchDoctor.FailedWatch?) {
+    let registry = makeRuleRegistry(settingsFolders: settingsFolders, folderWatcher: folderWatcher)
+    do {
+      try await registry.load()
+      return (registry, nil)
+    } catch let error as FolderWatchError {
+      let unwatched = makeRuleRegistry(settingsFolders: settingsFolders, folderWatcher: nil)
+      try await unwatched.load()
+      return (
+        unwatched,
+        FolderWatchDoctor.FailedWatch(name: FolderWatchDoctor.ruleFoldersWatchName, error: error)
+      )
+    }
+  }
+
   /// Makes the `rules` tool of one session: the rule book of the session
   /// over ``ruleRegistry``, with no checker. The tool and its endpoint give
   /// the file of a removed rule to ``ruleTrash``.
