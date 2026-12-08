@@ -28,9 +28,6 @@ import Testing
   /// The number of project folders of the store.
   private static let projectCount = 2
 
-  /// The most rows of a page that holds each file of the store.
-  private static let wideLimit = 1_000
-
   /// A word that only the title of one typed session holds.
   private static let titleWord = "quokka"
 
@@ -112,9 +109,9 @@ import Testing
     /// - Returns: The sessions.
     /// - Throws: The error of the query.
     func readSessions() async throws -> [ExternalSessionSummary] {
-      try await externalIndex.externalSessions(
-        ExternalSessionQuery(automated: true, limit: TranscriptSearchExternalTests.wideLimit)
-      ).sessions
+      try await ExternalSessionWalk.sessions(
+        of: ExternalSessionQuery(automated: true), count: TranscriptSearchExternalTests.fileCount
+      ) { try await externalIndex.externalSessions($0) }
     }
 
     /// The page of a search of a query.

@@ -13,16 +13,17 @@ import Testing
   /// The number of project folders of a store with more than one folder.
   private static let projectCount = 6
 
-  /// The most rows of a page that holds each file of a small store.
-  private static let wideLimit = 1_000
-
   /// Each row of the index, also the automated rows.
   ///
-  /// - Parameter index: The index.
+  /// - Parameters:
+  ///   - index: The index.
+  ///   - count: The number of the files of the store, for the bound of the walk.
   /// - Returns: The rows.
   /// - Throws: The error of the query.
-  private static func allRows(of index: ExternalSessionIndex) async throws -> [ExternalSessionSummary] {
-    try await index.externalSessions(ExternalSessionQuery(automated: true, limit: wideLimit)).sessions
+  private static func allRows(of index: ExternalSessionIndex, count: Int) async throws -> [ExternalSessionSummary] {
+    try await ExternalSessionWalk.sessions(of: ExternalSessionQuery(automated: true), count: count) {
+      try await index.externalSessions($0)
+    }
   }
 
   @Test("a second stop stops each watch one time only")
@@ -143,7 +144,7 @@ import Testing
     store.clock.advance(by: ExternalSessionIndex.findInterval)
 
     // The first find still runs, so this query starts no find.
-    _ = try? await Self.allRows(of: index)
+    _ = try? await Self.allRows(of: index, count: 1)
     hold.signal()
     await index.waitUntilIdle()
 
@@ -162,10 +163,10 @@ import Testing
     store.fileSystem.add(store.file(0), at: store.url(of: 0))
     store.clock.advance(by: ExternalSessionIndex.findInterval)
 
-    _ = try await Self.allRows(of: index)
+    _ = try await Self.allRows(of: index, count: 1)
     await index.waitUntilIdle()
 
-    #expect(try await Self.allRows(of: index).contains { $0.sourceID == store.id(of: 0) })
+    #expect(try await Self.allRows(of: index, count: 1).contains { $0.sourceID == store.id(of: 0) })
     await index.stop()
   }
 }
