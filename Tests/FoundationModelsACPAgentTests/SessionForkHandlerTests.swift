@@ -710,6 +710,47 @@ import Testing
     }
   }
 
+  /// Gives the session directory of the agent of `fixture` a launcher that builds each fork as the
+  /// agent does, and tells when the build ended (``ForkLaunchWatch``).
+  ///
+  /// - Parameter fixture: The fixture.
+  /// - Returns: The launcher.
+  private static func useForkLaunchWatch(in fixture: ScriptedPromptFixture) async
+    -> ForkLaunchWatch
+  {
+    let launcher = ForkLaunchWatch(agent: fixture.harness.agent)
+    await fixture.harness.agent.sessionDirectory.use(launcher: launcher)
+    return launcher
+  }
+
+  /// The names of the fork folders in a recording folder: each folder whose name is a session
+  /// id. The fork records in the folder of its source, under its own id.
+  ///
+  /// - Parameter folder: The recording folder of the source.
+  /// - Returns: The names, or none when the folder cannot be listed.
+  private static func forkFolderNames(in folder: URL) -> Set<String> {
+    let children =
+      (try? FileManager.default.contentsOfDirectory(
+        at: folder, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
+    let folders = children.filter { child in
+      (try? child.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+    }
+    return Set(folders.map(\.lastPathComponent).filter { ULID(ulidString: $0) != nil })
+  }
+
+  /// Waits until the recording folder of the source holds a fork folder. The launcher builds the
+  /// fork, and so makes its folder, only after the composition of the fork. The wait watches the
+  /// folder with a kernel event source, so it uses no clock and no poll.
+  ///
+  /// - Parameter folder: The recording folder of the source.
+  /// - Throws: ``ConditionWaitCancelled`` when the test is cancelled first, or `CocoaError` when
+  ///   the folder cannot be opened.
+  private static func waitForForkFolder(in folder: URL) async throws {
+    try await FileWriteWatch.wait(on: folder, for: "a fork folder in the recording folder") {
+      !forkFolderNames(in: folder).isEmpty
+    }
+  }
+
   /// Whether a recording folder holds a fork node: a folder with a record file.
   ///
   /// - Parameter folder: The recording folder of the source.
@@ -1408,23 +1449,22 @@ import Testing
   /// A cancel of the source ends the wait of a fork for the record of its calling tool call, while
   /// the wire still keeps the frame before that call. The session directory then removes the fork
   /// node and registers no fork.
+  ///
+  /// The fork folder shows that the launcher built the fork after its composition, and the wire
+  /// keeps the frame until the launcher ended. So the record of the call cannot come before the
+  /// cancel ends the launcher.
   @Test func aCancelEndsTheWaitOfAToolForkForItsCallRecord() async throws {
     let source = try await Self.makeHeldRecordSource("tool-cancelled-wait")
+    let launcher = await Self.useForkLaunchWatch(in: source.fixture)
 
     try await Self.runHeldForkPrompt(on: source) {
-      try await Self.waitForForkNode(in: source.recordingFolder, present: true)
+      try await Self.waitForForkFolder(in: source.recordingFolder)
       try await source.fixture.harness.connection.sessionCancel(
         CancelSessionNotification(sessionId: source.fixture.sessionId))
-      try await Self.waitForForkNode(in: source.recordingFolder, present: false)
+      _ = try await launcher.hasEnded.wait(for: "the end of the fork launch") { $0 }
     }
 
-    let forks = try await Self.forks(in: source.fixture)
-    withKnownIssue(
-      "Under the load of a full run the directory can register a fork after the cancel (^a902gj3)",
-      isIntermittent: true
-    ) {
-      #expect(forks.isEmpty)
-    }
+    #expect(try await Self.forks(in: source.fixture).isEmpty)
   }
 
   /// When the projector of the source stopped, the record of the calling tool call cannot come.
@@ -1683,6 +1723,58 @@ private final class UnopenedForkLauncher: SessionLauncher, Sendable {
     case .sourceTools:
       return try await request.makeFork()
     }
+  }
+}
+
+/// A launcher that builds each fork as the agent does (``RoutedACPAgent/launchFork(_:for:)``),
+/// and tells the test when the build returned or threw. So a test can keep the record of the
+/// calling tool call of a tool fork back until the agent ended the build of the fork.
+private final class ForkLaunchWatch: SessionLauncher, Sendable {
+  /// Whether the build of the agent returned or threw.
+  let hasEnded = WatchedValue(false)
+
+  /// The agent of the session directory. Weak, to break the cycle agent → directory →
+  /// launcher → agent. A `weak let` is set one time, in the initializer, and the agent is an
+  /// actor. Thus the class is `Sendable` with no unchecked conformance.
+  private weak let agent: RoutedACPAgent?
+
+  /// Makes the launcher.
+  ///
+  /// - Parameter agent: The agent of the session directory.
+  init(agent: RoutedACPAgent) {
+    self.agent = agent
+  }
+
+  /// Not available.
+  ///
+  /// - Parameter request: The start request.
+  /// - Returns: Never.
+  /// - Throws: `SessionDirectoryError.noLauncher`, always.
+  func launchRootSession(for request: SessionStartRequest) async throws -> any RoutedSession {
+    throw SessionDirectoryError.noLauncher
+  }
+
+  /// Not available.
+  ///
+  /// - Parameter id: The id of the recorded session.
+  /// - Returns: Never.
+  /// - Throws: `SessionDirectoryError.noLauncher`, always.
+  func restoreSession(id: ULID) async throws -> any RoutedSession {
+    throw SessionDirectoryError.noLauncher
+  }
+
+  /// Builds the fork of `request` as the agent does, and then marks the end of the build.
+  ///
+  /// - Parameter request: The fork request of the session directory.
+  /// - Returns: The fork.
+  /// - Throws: `SessionDirectoryError.noLauncher` when the agent is gone, or the error of the
+  ///   build of the agent.
+  func forkSession(_ request: SessionLaunchForkRequest) async throws -> any RoutedSession {
+    guard let agent else {
+      throw SessionDirectoryError.noLauncher
+    }
+    defer { hasEnded.update { $0 = true } }
+    return try await agent.launchFork(request, for: ForkLaunchID.current)
   }
 }
 
