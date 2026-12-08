@@ -611,11 +611,11 @@ no endpoint of the UI, thus a run obeys `disallowedTools: [skills]`: the run
 has no `skills` tool and no skill search. The `skills:` preload of the agent
 of that run still puts the skill bodies into the instructions of the run.
 
-**Know the shell limit.** The shell has no sandbox and no gate: there is no
-permission prompt, and the agent never sends `session/request_permission` (the
-`permission` step of the stub script in tests is the only exception). A shell
-command can read, write and delete each file that the agent process can reach,
-and the network is open.
+**Know the shell limit.** The shell has no sandbox and no permission prompt:
+the agent never sends `session/request_permission` (the `permission` step of
+the stub script in tests is the only exception). Only the deny rules (below)
+can stop a command. A shell command that no rule denies can read, write and
+delete each file that the agent process can reach, and the network is open.
 
 **Only the user can read the shell log.** The output of a command can have
 secrets. When the agent opens the shell store of a project
@@ -624,6 +624,44 @@ in it the mode 0600, also when they exist already. In an other folder that
 `tools.shell.storeDirectory` names, the agent changes only the mode of the file
 `log`. The agent does not follow a symbolic link for a change of a mode. A change
 that fails gives a warning in the log of the agent, and the session continues.
+
+### The deny rules
+
+The deny rules of FoundationModelsRules stop work before it runs. The rules
+are files in the folders of the table in "The home", in
+`<cwd>/.agents/rules/`, and in `<agent folder>/_rules/` of the session agent.
+The `rules` tool and the `rules` endpoint of each session edit them.
+
+Each session has one rule gate. The gate checks:
+
+- each tool call of the model, before the tool runs. A denial is the output of
+  the call, with the id, the sentence and the reason of each rule;
+- the code of each `runCode` snippet with the hard check, and then each call
+  inside it with its real values, also a shell command that the code makes at
+  run time. A denied call gives the snippet the error `RULE_DENIED`;
+- each GraphQL field of the `_sah/graphql/*` tunnel whose endpoint marks it as
+  an operation of a tool. A denied call gives `RULE_DENIED`, with the rule ids
+  in `extensions.rules`, and no field runs. A call with no session uses the
+  rules of the working folder of the agent process.
+
+A change of a rule (`add rule`, `edit rule`, `enable rule`, `disable rule`,
+`remove rule`) gets only the hard check, so that a wrong rule cannot stop its
+own fix.
+
+The judge is the `flash` slot of the profile. It loads at the first check that
+needs it, not at the start of the agent. In the Rules measurement, that first
+check took 36 s. Each judge call takes some seconds (3 to 7 s in the Rules
+measurement). A check has no time limit. A stop of the turn ends it, and the
+work is then denied. A judge that fails denies the work; it never allows it.
+
+Know the cost of a rule with no hint. Such a rule goes to the judge for each new
+action that changes something: 30 new command texts are 30 judge calls. A
+person writes a hint (`commands: [git push]`, `apps:`, `folders:`)
+to make a check faster. The judge never writes one.
+
+Know the `tools` hint. A command in a shell is the tool `shell`, so a rule with
+`tools: [git]` is dropped for each shell command, also `git push`. Use
+`commands: [git push]` for a command.
 
 ## Shutdown and restart
 
@@ -1398,8 +1436,8 @@ code gives the local detail.
   protects the direct read only. A client that knows a session can prompt it,
   and the `settings` tool of that session reads the settings for the model
   with no viewer, as the shell of that session can read a file. The boundary
-  for the model is the gate of the deny rules of the user, not this endpoint.
-  That gate is not wired yet: today no deny rule stops such a read. Through the
+  for the model is the gate of the deny rules of the user, not this endpoint
+  (see "The deny rules"). Through the
   endpoint and through the tool, a secret key never shows a literal value: a
   read gives its `keychain:<name>` reference, or `<redacted>` for a literal
   of a file, and a change refuses a literal with `SECRET_NEEDS_REFERENCE`. The

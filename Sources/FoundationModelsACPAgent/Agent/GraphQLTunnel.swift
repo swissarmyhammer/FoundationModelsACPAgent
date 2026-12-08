@@ -3,6 +3,8 @@ import FoundationModelsACP
 import FoundationModelsCodeContext
 import FoundationModelsExtras
 import FoundationModelsMultitool
+import FoundationModelsRules
+import GraphQL
 
 /// The host of the GraphQL tunnel (ACPA-13, ACP-5, D55): the
 /// `_sah/graphql/*` extension methods of each connection.
@@ -22,8 +24,10 @@ import FoundationModelsMultitool
 /// Each call gets the `GraphQLViewer` of its connection
 /// (``ConnectionTable/viewer(of:)``). The host also checks the folder of a
 /// session-folder call (EXTRAS-9 rule 4): an `external` viewer sees only the
-/// folders of the sessions that it owns or started. A call that the agent
-/// cannot route gets a GraphQL result with one coded error
+/// folders of the sessions that it owns or started. Each call then goes
+/// through `GraphQLGate` with the rule gate of its session, or of the
+/// process for a call with no session (``passGate(_:on:viewer:)``). A call
+/// that the agent cannot route gets a GraphQL result with one coded error
 /// (``GraphQLTunnelError``), as each endpoint error.
 extension RoutedACPAgent {
   /// The GraphQL endpoints that the agent holds one time for all its
@@ -76,12 +80,41 @@ extension RoutedACPAgent {
     do {
       let endpoint = try tunnelEndpoint(
         named: request.endpoint, sessionId: request.sessionId, viewer: viewer)
+      let variables = try GraphQLTunnelJSON.variables(from: request.variables)
+      try await passGate(
+        TunnelCall(
+          query: request.query, variables: variables, operationName: request.operationName,
+          sessionId: request.sessionId),
+        on: endpoint, viewer: viewer)
       let text = try await endpoint.execute(
-        query: request.query, variables: GraphQLTunnelJSON.variables(from: request.variables),
+        query: request.query, variables: variables,
         operationName: request.operationName, viewer: viewer)
       return try GraphQLTunnelJSON.result(fromResponse: text)
     } catch {
       return GraphQLTunnelJSON.result(failingWith: error)
+    }
+  }
+
+  /// Checks one call of the tunnel with `GraphQLGate` before the endpoint
+  /// runs it (card ^bvb4ck3, D3): the rule of an external viewer, and the
+  /// rule gate (``tunnelRuleGate(of:)``) on each marked root field. A
+  /// denied call runs no field.
+  ///
+  /// - Parameters:
+  ///   - call: The document, its variables, its operation and its session.
+  ///   - endpoint: The endpoint of the call.
+  ///   - viewer: The viewer of the call.
+  /// - Throws: The `GraphQLFieldDenial` of the gate, for example
+  ///   `RULE_DENIED` with `extensions.rules` and `extensions.checkId`.
+  func passGate(_ call: TunnelCall, on endpoint: any GraphQLEndpoint, viewer: GraphQLViewer)
+    async throws
+  {
+    let check = RuleGateFieldCheck(gate: tunnelRuleGate(of: call.sessionId))
+    if let denial = await GraphQLGate.check(
+      query: call.query, variables: call.variables, operationName: call.operationName,
+      endpoint: endpoint, viewer: viewer, checks: [check])
+    {
+      throw denial
     }
   }
 
@@ -208,6 +241,21 @@ extension RoutedACPAgent {
       }
     }
   }
+}
+
+/// One call of the tunnel, as the gate reads it.
+struct TunnelCall {
+  /// The GraphQL document.
+  let query: String
+
+  /// The values of the variables of the document.
+  let variables: [String: Map]
+
+  /// The operation to run, or `nil` when the document has one operation.
+  let operationName: String?
+
+  /// The session of the call, or `nil`.
+  let sessionId: SessionId?
 }
 
 extension SessionSurface {

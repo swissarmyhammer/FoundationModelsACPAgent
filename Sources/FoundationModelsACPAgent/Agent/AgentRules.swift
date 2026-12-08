@@ -1,10 +1,15 @@
 import FolderWatch
 import Foundation
+import FoundationModelsACP
 import FoundationModelsAgents
+import FoundationModelsHooks
+import FoundationModelsRouter
 import FoundationModelsRules
 
-/// The rule files of the agent: one `RuleRegistry` for the process, and
-/// the `rules` tool (`RulesTool`) of each session.
+/// The rule files of the agent and the rule gate of each session (card
+/// ^bvb4ck3): one `RuleRegistry` and one `RuleChecker` for the process, and
+/// the rule book, the `RuleGate` and the `rules` tool (`RulesTool`) of each
+/// session.
 ///
 /// The tool is a top-level tool of the session (D100). The model lists,
 /// shows, adds, edits, disables, enables and removes the rules with it. The
@@ -12,9 +17,14 @@ import FoundationModelsRules
 /// editor of the host app, and the tunnel takes the endpoint from the tool
 /// as from each other `GraphQLEndpointTool` (D75, D76). The tool and the
 /// endpoint use one engine, thus a write of the tool comes as a change on
-/// the `changes` subscription of the endpoint. Nothing checks an action
-/// against the rules: the tool has no `RuleChecker`, so its audit and the
-/// `checks` query of the endpoint stay empty.
+/// the `changes` subscription of the endpoint.
+///
+/// The gate of a session checks each tool call of the model
+/// (``RuleGateHook``), each call inside a `runCode` snippet (the inner call
+/// check of Multitool, ``RuleGateWork/innerCallCheck(gate:)``) and each
+/// marked GraphQL field of the tunnel (`RuleGateFieldCheck`). The tool and
+/// the gate share the checker of the agent, so the audit of the tool and
+/// the `checks` query of the endpoint give the checks of the gate.
 extension RoutedACPAgent {
   /// Makes the rule registry of the process over the rules stack of
   /// `settingsFolders` (D63). The registry watches its folders. The init of
@@ -42,9 +52,52 @@ extension RoutedACPAgent {
         folderWatcher: folderWatcher))
   }
 
-  /// Makes the `rules` tool of one session: the rule book of the session
-  /// over ``ruleRegistry``, with no checker. The tool and its endpoint give
-  /// the file of a removed rule to ``ruleTrash``.
+  /// The session key of the process rule book (``processRuleGate``).
+  static let processRuleBookKey = "process"
+
+  /// Makes the one checker of the agent (card ^bvb4ck3, C): the judge is
+  /// the flash slot of `profile`, and the rank uses its embedding slot.
+  ///
+  /// The judge model loads at the first check that needs the judge, not
+  /// here: each judge call is one Router session on the flash slot
+  /// (``RoutedSelectionModel``), and Router loads the slot one time for all
+  /// its sessions. The check has no time limit (Rules has none, and the
+  /// host has no value with a source for one): a cancel of the turn
+  /// cancels the check, and the work is then denied.
+  ///
+  /// - Parameter profile: The resident profile of the agent.
+  /// - Returns: The checker.
+  static func makeRuleChecker(profile: LanguageModelProfile) -> RuleChecker {
+    RuleChecker(
+      judge: RuleJudge(model: RoutedSelectionModel(profile: profile)),
+      embedder: ProfileEmbedding(embedder: profile.embedding))
+  }
+
+  /// Makes the gate of a call with no session (Q3): the built-in, user and
+  /// project layers of a book for the working directory of the process,
+  /// with the checker of the agent.
+  ///
+  /// - Parameters:
+  ///   - registry: The rule registry of the agent.
+  ///   - checker: The checker of the agent.
+  /// - Returns: The gate.
+  /// - Throws: `CancellationError`, or the error of the folder watch of the
+  ///   book.
+  static func makeProcessRuleGate(registry: RuleRegistry, checker: RuleChecker) async throws
+    -> RuleGate
+  {
+    let processDirectory = URL(
+      fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+    let book = try await registry.ruleBook(
+      for: RuleBookContext(
+        sessionKey: processRuleBookKey, workingFolder: processDirectory, agent: nil))
+    return RuleGate(book: book, checker: checker)
+  }
+
+  /// Makes the rules of one session: the rule book of the session over
+  /// ``ruleRegistry``, its gate and its `rules` tool, both with
+  /// ``ruleChecker``. The tool and its endpoint give the file of a removed
+  /// rule to ``ruleTrash``.
   ///
   /// - Parameters:
   ///   - workingDirectory: The working directory of the session.
@@ -53,16 +106,53 @@ extension RoutedACPAgent {
   ///     the tag is the key of the book.
   ///   - agent: The session agent, or `nil` for the builtin floor. Its
   ///     `_rules/` folder is the agent layer of the book.
-  /// - Returns: The tool.
+  /// - Returns: The gate and the tool.
   /// - Throws: `CancellationError` when the task is cancelled, or the error
   ///   of the schema build of the tool or of its endpoint.
-  func makeRulesTool(
+  func makeSessionRules(
     workingDirectory: URL, sessionTag: String, agent: AgentDefinition?
-  ) async throws -> RulesTool {
+  ) async throws -> SessionRules {
     let book = try await ruleRegistry.ruleBook(
       for: RuleBookContext(
         sessionKey: sessionTag, workingFolder: workingDirectory,
         agent: agent.map { RuleBookContext.Agent(id: $0.id, folder: $0.folderURL) }))
-    return try RulesTool(book: book, checker: nil, trash: ruleTrash)
+    return SessionRules(
+      gate: RuleGate(book: book, checker: ruleChecker),
+      tool: try RulesTool(book: book, checker: ruleChecker, trash: ruleTrash))
   }
+
+  /// The rule gate and the top-level tools of the session of a hook event.
+  ///
+  /// The session is the Router session of the event, else its root session.
+  /// A session with no gate, and an event of no session of the agent, get
+  /// ``processRuleGate``: a call is never allowed with no check.
+  ///
+  /// - Parameter session: The session of the event.
+  /// - Returns: The gate and the tools.
+  func ruleGateScope(of session: HookSession) -> RuleGateScope {
+    let active = [session.sessionID, session.rootSessionID].lazy
+      .compactMap { self.sessions[SessionId(rawValue: $0)] }.first
+    return RuleGateScope(
+      gate: active?.surface.ruleGate ?? processRuleGate, tools: active?.surface.tools ?? [])
+  }
+
+  /// The rule gate of a call of the GraphQL tunnel: the gate of its
+  /// session, or ``processRuleGate`` for a call with no session or with a
+  /// session that has no gate.
+  ///
+  /// - Parameter sessionId: The session of the call, or `nil`.
+  /// - Returns: The gate.
+  func tunnelRuleGate(of sessionId: SessionId?) -> RuleGate {
+    sessionId.flatMap { sessions[$0]?.surface.ruleGate } ?? processRuleGate
+  }
+}
+
+/// The rules of one session: its gate and its `rules` tool, over one rule
+/// book.
+struct SessionRules {
+  /// The gate of the session.
+  let gate: RuleGate
+
+  /// The `rules` tool of the session.
+  let tool: RulesTool
 }

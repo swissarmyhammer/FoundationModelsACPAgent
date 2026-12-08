@@ -99,6 +99,12 @@ public struct SessionSurface: Sendable {
   /// `nil` for a surface that the catalog did not compose.
   let registryStaging: SessionRegistryStaging?
 
+  /// The rule gate of the session (card ^bvb4ck3), or `nil` for a surface
+  /// that the catalog composed with no gate, such as the empty surface of a
+  /// replay-only session. The hook of the gate and the GraphQL tunnel read
+  /// it; a nested session reads the gate of the surface of its parent.
+  let ruleGate: RuleGate?
+
   /// Makes a session surface with no MCP server outcome and no `agents`
   /// tool.
   ///
@@ -154,6 +160,8 @@ public struct SessionSurface: Sendable {
   ///     none. `nil` by default.
   ///   - codeContextEndpoint: The `codeContext` endpoint over the context of
   ///     `codeContextLease`, or `nil` for none. `nil` by default.
+  ///   - ruleGate: The rule gate of the session, or `nil` for none. `nil`
+  ///     by default.
   init(
     tools: [any FoundationModels.Tool],
     serverPool: MCPServerPool,
@@ -168,8 +176,10 @@ public struct SessionSurface: Sendable {
     runCallJoins: RunCallJoinTable,
     registryEndpoints: [any GraphQLEndpoint] = [],
     registryStaging: SessionRegistryStaging? = nil,
-    codeContextEndpoint: CodeContextGraph? = nil
+    codeContextEndpoint: CodeContextGraph? = nil,
+    ruleGate: RuleGate? = nil
   ) {
+    self.ruleGate = ruleGate
     self.codeContextEndpoint = codeContextEndpoint
     self.registryEndpoints = registryEndpoints
     self.registryStaging = registryStaging
@@ -219,7 +229,8 @@ public struct SessionSurface: Sendable {
       runCallJoins: runCallJoins,
       registryEndpoints: registryEndpoints,
       registryStaging: registryStaging,
-      codeContextEndpoint: codeContextEndpoint)
+      codeContextEndpoint: codeContextEndpoint,
+      ruleGate: ruleGate)
   }
 
   /// Makes a surface that mounts nothing: no tool, no MCP server, no
@@ -350,7 +361,7 @@ public enum ToolCatalog {
   /// (``SessionToolSelection``). `settings` and `kanban` are nouns in the
   /// registry of `runCode`; `sessions` is a top-level tool
   /// (``makeSessionsTool(context:)``); `rules` is a top-level tool of each
-  /// session (``RoutedACPAgent/makeRulesTool(workingDirectory:sessionTag:agent:)``).
+  /// session (``RoutedACPAgent/makeSessionRules(workingDirectory:sessionTag:agent:)``).
   /// `files` is not one of them (``filesGroupName``).
   static let endpointToolNames: Set<String> = [
     agentsToolName, SkillOutputProtection.skillsToolName, "sessions", "kanban", RulesTool.toolName,
@@ -556,7 +567,8 @@ public enum ToolCatalog {
       runCallJoins: runCallJoins,
       registryEndpoints: context.sessionOperationTools.flatMap { $0.tool.graphQLEndpoints },
       registryStaging: staging,
-      codeContextEndpoint: codeContextEndpoint)
+      codeContextEndpoint: codeContextEndpoint,
+      ruleGate: context.ruleGate)
   }
 
   /// The standalone tools that follow the Multitool session tools, in
@@ -702,6 +714,9 @@ public enum ToolCatalog {
   /// With a ``CatalogContext/snapshotStore``, `snapshots` mounts the
   /// `tools.snapshots` verbs (`list`, `take` and `rollback`) over the
   /// snapshot store of the agent. It has no config section.
+  /// With a ``CatalogContext/ruleGate``, the registry checks each call
+  /// inside a `runCode` snippet with that gate before the call runs
+  /// (``RuleGateWork/innerCallCheck(gate:)``).
   /// With a ``CatalogContext/settingsEndpoint``, the session gets its own
   /// ``SettingsTool`` over that one endpoint and its working directory,
   /// under the noun `settings` (`tools.settings.querySettings`, ACPA-17,
@@ -728,6 +743,11 @@ public enum ToolCatalog {
   ///   holds each MCP server that it connected and their processes.
   static func makeRegistry(context: CatalogContext) async throws -> BuiltRegistry {
     let builder = MultiTool.Builder(mode: context.toolMode, sandboxProbe: context.sandboxProbe)
+    // The check goes in before the build reads `registrySource`, so a
+    // refresh of the registry keeps it (card ^bvb4ck3, D2).
+    if let gate = context.ruleGate {
+      builder.withInnerCallCheck(RuleGateWork.innerCallCheck(gate: gate))
+    }
     if case .enabled(let options) = context.configuration.tools.files {
       builder.withFiles(
         root: context.workingDirectory,

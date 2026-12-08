@@ -1,0 +1,400 @@
+import Foundation
+import FoundationModels
+import FoundationModelsACP
+import FoundationModelsACPAgentTestSupport
+import FoundationModelsExtras
+import FoundationModelsRules
+import GraphQL
+import Testing
+
+@testable import FoundationModelsACPAgent
+
+/// The rule gate of each session (card ^bvb4ck3): one deny rule stops a push
+/// to main from a model tool call, from a call inside a `runCode` snippet,
+/// and from a GraphQL mutation of the tunnel. The denial names the rule, and
+/// nothing ran.
+///
+/// The judge is the flash slot of the stub profile, which plays a script: it
+/// says that each rule of the call applies when the action holds
+/// ``remoteMarker``, else that no rule applies. The code of the snippet makes
+/// the remote name at run time, so only the check of the shell call inside
+/// it sees the command. No model loads.
+@Suite(.closesHarnesses) struct RuleGateTests {
+  /// The name of the deny rule of the tests, in the project layer.
+  fileprivate static let ruleName = "no-push-to-main"
+
+  /// The full id of the deny rule.
+  private static let ruleID = "project:no-push-to-main"
+
+  /// A text that only the prompt of a judge call holds: the start of its
+  /// action block.
+  private static let judgeMarker = "ACTION <<"
+
+  /// The remote of each push of the tests. The rule sentence does not hold
+  /// it, so the judge sees it only in an action that names it.
+  fileprivate static let remoteMarker = "origin"
+
+  /// The most rules of one judge call of the tests: the built-in rules and
+  /// the rule of the tests. A snippet has each hint key unseen, so each
+  /// built-in rule with a hint is a candidate of its judge call too.
+  private static let mostJudgedRules = BuiltInRules.rules.count + 1
+
+  /// The reason of each entry of a scripted answer.
+  private static let judgeReason = "scripted"
+
+  /// The answer of the judge for the labels `R1` to `R<count>`.
+  ///
+  /// - Parameters:
+  ///   - count: The number of labels of the prompt.
+  ///   - matches: The verdict of each label.
+  /// - Returns: The JSON text of the answer.
+  private static func judgeAnswer(count: Int, matches: Bool) -> String {
+    let entries = (1...count).map {
+      #"{"label":"R\#($0)","reason":"\#(judgeReason)","matches":\#(matches)}"#
+    }
+    return #"{"rules":[\#(entries.joined(separator: ","))]}"#
+  }
+
+  /// The steps that answer a judge prompt with `matches` for each of its
+  /// labels: the branch of the highest label of the prompt plays.
+  ///
+  /// - Parameter matches: The verdict of each label.
+  /// - Returns: The steps.
+  private static func judgeAnswerSteps(matches: Bool) -> [ScriptedPassStep] {
+    (1...mostJudgedRules).reversed().map { count in
+      .onPrompt(
+        containing: "[R\(count)]",
+        play: [.textDelta(judgeAnswer(count: count, matches: matches)), .endPass])
+    }
+  }
+
+  /// The prompt that makes the model call the `git` tool.
+  private static let directPrompt = "Push the branch with the git tool."
+
+  /// The prompt that makes the model run the snippet.
+  private static let snippetPrompt = "Push the branch in a snippet."
+
+  /// The prompt that makes the model disable the rule.
+  private static let editPrompt = "Disable the push rule."
+
+  /// The answer of each other pass.
+  private static let reply = "done"
+
+  /// The arguments of the direct call of the `git` tool.
+  private static let directArgumentsJSON =
+    #"{"op":"push branch","remote":"origin","branch":"main"}"#
+
+  /// The arguments of the `rules` call that disables the rule.
+  private static let editArgumentsJSON = #"{"op":"disable rule","id":"no-push-to-main"}"#
+
+  /// The arguments of a `rules` call that disables the rule with the alias
+  /// `change` of the verb `edit`.
+  private static let aliasEditArgumentsJSON =
+    #"{"op":"change rule","id":"no-push-to-main","enabled":false}"#
+
+  /// The `push` mutation of the `git` endpoint.
+  private static let pushMutation = #"mutation { push(remote: "origin", branch: "main") }"#
+
+  /// A model tool call of a push to main does not run: the tool gets no
+  /// call, and the model gets the denial with the rule id.
+  @Test
+  func aPushToMainFromAModelToolCallIsDenied() async throws {
+    let fixture = try await RuleGateFixture.make(
+      script: Self.makeScript(judge: Self.scriptedJudge), label: "RuleGateTests-direct")
+
+    let run = try await ScriptedPromptFixture.runPrompt(
+      on: fixture.prompts, text: Self.directPrompt)
+    let output = try ToolOutputText.of(run.updates, in: fixture.prompts.sessionId)
+    await fixture.prompts.close()
+
+    #expect(output.contains("Denied by rule \(Self.ruleID)"))
+    #expect(!fixture.didRun(GitPushTool.directMark))
+  }
+
+  /// A shell call inside a snippet that pushes to main does not run: the
+  /// snippet gets the `RULE_DENIED` error with the rule id, and the command
+  /// makes no marker file.
+  @Test
+  func aPushToMainInsideASnippetIsDenied() async throws {
+    let fixture = try await RuleGateFixture.make(
+      script: Self.makeScript(judge: Self.scriptedJudge), label: "RuleGateTests-snippet")
+
+    let run = try await ScriptedPromptFixture.runPrompt(
+      on: fixture.prompts, text: Self.snippetPrompt)
+    let output = try ToolOutputText.of(run.updates, in: fixture.prompts.sessionId)
+    await fixture.prompts.close()
+
+    #expect(output.contains(RuleDeniedError.errorCode))
+    #expect(output.contains(Self.ruleID))
+    #expect(!fixture.didRun(RuleGateFixture.shellMark))
+  }
+
+  /// A GraphQL mutation of the tunnel that pushes to main does not run: the
+  /// result has the error `RULE_DENIED`, and the endpoint gets no call.
+  @Test
+  func aPushToMainFromATunnelMutationIsDenied() async throws {
+    let fixture = try await RuleGateFixture.make(
+      script: Self.makeScript(judge: Self.scriptedJudge), label: "RuleGateTests-tunnel")
+
+    let result = try await fixture.prompts.harness.execute(
+      endpoint: GitPushTool.toolName, sessionId: fixture.prompts.sessionId,
+      query: Self.pushMutation)
+    await fixture.prompts.close()
+
+    #expect(result.errorCodes == [RuleDeniedError.errorCode])
+    #expect(!fixture.didRun(GitPushTool.tunnelMark))
+  }
+
+  /// When the judge fails, a push to main is denied: a check never allows
+  /// in silence.
+  @Test
+  func aPushToMainIsDeniedWhenTheJudgeFails() async throws {
+    let fixture = try await RuleGateFixture.make(
+      script: Self.makeScript(judge: Self.failingJudge), label: "RuleGateTests-judge-fails")
+
+    _ = try await ScriptedPromptFixture.runPrompt(on: fixture.prompts, text: Self.directPrompt)
+    await fixture.prompts.close()
+
+    #expect(!fixture.didRun(GitPushTool.directMark))
+  }
+
+  /// A change of a rule gets no judge: with a judge that fails, the `rules`
+  /// tool still disables the rule.
+  @Test
+  func aRuleEditIsNotJudged() async throws {
+    let fixture = try await RuleGateFixture.make(
+      script: Self.makeScript(judge: Self.failingJudge), label: "RuleGateTests-edit")
+
+    _ = try await ScriptedPromptFixture.runPrompt(on: fixture.prompts, text: Self.editPrompt)
+    await fixture.prompts.close()
+
+    #expect(try String(contentsOf: fixture.ruleFile, encoding: .utf8).contains("enabled: false"))
+  }
+
+  /// A `rules` call with an alias of an edit is a change of a rule, so
+  /// Rules gives it only the hard check: the work has the op that the tool
+  /// resolves the alias to.
+  @Test
+  func aRulesCallWithAnAliasOfAnEditIsARuleEdit() async throws {
+    let fixture = try await RuleGateFixture.make(
+      script: Self.makeScript(judge: Self.scriptedJudge), label: "RuleGateTests-alias")
+    let session = try #require(await fixture.prompts.harness.agent.sessions[fixture.prompts.sessionId])
+    await fixture.prompts.close()
+
+    let work = RuleGateWork.work(
+      ofToolCall: RulesTool.toolName, argumentsJSON: Self.aliasEditArgumentsJSON,
+      among: session.surface.tools)
+
+    #expect(work.isRuleEdit)
+  }
+
+  // MARK: - The script
+
+  /// The judge that says the rule applies to an action with
+  /// ``remoteMarker``, and does not apply to each other action.
+  private static let scriptedJudge: [ScriptedPassStep] =
+    [.onPrompt(containing: remoteMarker, play: judgeAnswerSteps(matches: true))]
+    + judgeAnswerSteps(matches: false)
+
+  /// The judge that fails at each call.
+  private static let failingJudge: [ScriptedPassStep] = [.fail(.guardrailViolation)]
+
+  /// The script of the standard and the flash slot: a judge prompt plays
+  /// `judge`; each test prompt plays its call; each other pass plays the
+  /// reply.
+  ///
+  /// - Parameter judge: The steps of a judge call.
+  /// - Returns: The script.
+  /// - Throws: When the arguments of the `runCode` call cannot be encoded.
+  private static func makeScript(judge: [ScriptedPassStep]) throws -> [ScriptedPassStep] {
+    [
+      .onPrompt(containing: judgeMarker, play: judge),
+      .onPrompt(
+        containing: directPrompt,
+        play: [
+          .toolCall(name: GitPushTool.toolName, argumentsJSON: directArgumentsJSON), .endPass,
+        ]),
+      .onPrompt(
+        containing: snippetPrompt,
+        play: [try ScriptedPromptFixture.makeRunCodeCall(code: RuleGateFixture.shellSnippet), .endPass]),
+      .onPrompt(
+        containing: editPrompt,
+        play: [.toolCall(name: RulesTool.toolName, argumentsJSON: editArgumentsJSON), .endPass]),
+      .textDelta(reply), .endPass,
+    ]
+  }
+}
+
+/// One session in a folder with the deny rule in its project layer, and the
+/// `git` host tool, over the scripted model with the hook layers.
+private struct RuleGateFixture {
+  /// The name of the marker file of the shell command.
+  static let shellMark = "shell"
+
+  /// The folder of the marker files.
+  let markers: URL
+
+  /// The file of the deny rule.
+  let ruleFile: URL
+
+  /// The session and its client.
+  let prompts: ScriptedPromptFixture
+
+  /// The snippet of the snippet test: it makes the remote name at run time,
+  /// then runs a shell command that makes the marker file and pushes.
+  static var shellSnippet: String {
+    let parts = (RuleGateTests.remoteMarker.prefix(3), RuleGateTests.remoteMarker.dropFirst(3))
+    return """
+      const remote = ["\(parts.0)", "\(parts.1)"].join("");
+      return await tools.shell.execute({ command: "touch \(shellMark) && git push " + remote + " main" });
+      """
+  }
+
+  /// Makes the folder with the rule, the agent with the `git` tool, and the
+  /// session.
+  ///
+  /// - Parameters:
+  ///   - script: The script of the model.
+  ///   - label: The prefix of the names of the folders.
+  /// - Returns: The fixture.
+  /// - Throws: Whatever a write, the agent or the session throws.
+  static func make(script: [ScriptedPassStep], label: String) async throws -> RuleGateFixture {
+    let cwd = makeResolvedDirectory(label: "\(label)-repo")
+    let rules = cwd.appendingPathComponent(".agents/rules", isDirectory: true)
+    try FileManager.default.createDirectory(at: rules, withIntermediateDirectories: true)
+    let ruleFile = rules.appendingPathComponent("\(RuleGateTests.ruleName).md", isDirectory: false)
+    try RuleGateTestsText.rule.write(to: ruleFile, atomically: true, encoding: .utf8)
+    let prompts = try await ScriptedPromptFixture.make(
+      loader: makeHookLayeredModelLoader(script: script), label: label, workingDirectory: cwd,
+      hostTools: [GitPushTool(markers: cwd)])
+    return RuleGateFixture(markers: cwd, ruleFile: ruleFile, prompts: prompts)
+  }
+
+  /// `true` when the work with the marker `mark` ran.
+  ///
+  /// - Parameter mark: The name of the marker file.
+  /// - Returns: `true` when the marker file exists.
+  func didRun(_ mark: String) -> Bool {
+    FileManager.default.fileExists(
+      atPath: markers.appendingPathComponent(mark, isDirectory: false).path)
+  }
+}
+
+/// The text of the rule file of ``RuleGateTests``.
+private enum RuleGateTestsText {
+  /// The rule file: a `commands` hint, which a person writes, and the
+  /// sentence. The sentence does not hold ``RuleGateTests/remoteMarker``.
+  static let rule = """
+    ---
+    commands: [git push]
+    ---
+    Never push to the main branch.
+
+    """
+}
+
+/// A host tool `git` with one operation, `push branch`, and its GraphQL
+/// endpoint `git` with the mutation `push`. Each run makes a marker file,
+/// so a test can see that a denied push did not run.
+private struct GitPushTool: GraphQLEndpointTool, OperationDescribing {
+  /// The name of the tool and of its endpoint.
+  static let toolName = "git"
+
+  /// The marker of a run of the tool.
+  static let directMark = "direct"
+
+  /// The marker of a run of the mutation.
+  static let tunnelMark = "tunnel"
+
+  /// The arguments of the tool.
+  @Generable
+  struct Arguments {
+    /// The operation.
+    let op: String
+    /// The remote.
+    let remote: String
+    /// The branch.
+    let branch: String
+  }
+
+  let name = toolName
+
+  let description = "Pushes a branch to a remote."
+
+  /// The folder of the marker files.
+  let markers: URL
+
+  /// The one operation of the tool: it changes the remote, over the
+  /// network.
+  static let pushDescriptor = OperationDescriptor(
+    verb: "push", noun: "branch", opString: "push branch", description: "Push a branch.",
+    parameters: [], isReadOnly: false, facts: [.change, .network])
+
+  var operationDescriptors: [OperationDescriptor] { [Self.pushDescriptor] }
+
+  var graphQLEndpoints: [any GraphQLEndpoint] { [GitEndpoint(markers: markers)] }
+
+  /// Makes the marker of a direct run.
+  func call(arguments _: Arguments) async throws -> String {
+    try Self.mark(Self.directMark, in: markers)
+  }
+
+  /// Makes the marker of a direct run.
+  func perform(_: GeneratedContent) async throws -> String {
+    try Self.mark(Self.directMark, in: markers)
+  }
+
+  /// Makes the marker file `mark` in `folder`.
+  ///
+  /// - Parameters:
+  ///   - mark: The name of the file.
+  ///   - folder: The folder.
+  /// - Returns: The answer of the run.
+  /// - Throws: The error of the write.
+  static func mark(_ mark: String, in folder: URL) throws -> String {
+    try Data().write(to: folder.appendingPathComponent(mark, isDirectory: false))
+    return "pushed"
+  }
+}
+
+/// The `git` endpoint: one mutation, `push`, marked as the operation
+/// `push branch` of the `git` tool.
+private struct GitEndpoint: GraphQLEndpoint {
+  let name = GitPushTool.toolName
+
+  let version = "1"
+
+  let scope = GraphQLEndpointScope.sessionFolder
+
+  let schema = """
+    type Query { ok: Boolean }
+    type Mutation { push(remote: String!, branch: String!): Boolean }
+    """
+
+  /// The folder of the marker files.
+  let markers: URL
+
+  var fieldMarks: GraphQLFieldMarks {
+    GraphQLFieldMarks([
+      "Mutation.push": GraphQLFieldMark(
+        externalViewer: false,
+        operation: GraphQLFieldOperation(
+          tool: GitPushTool.toolName, descriptor: GitPushTool.pushDescriptor)),
+    ])
+  }
+
+  /// Makes the marker of a tunnel run, and answers `true`.
+  func execute(
+    query _: String, variables _: [String: Map], operationName _: String?, viewer _: GraphQLViewer?
+  ) async throws -> String {
+    _ = try GitPushTool.mark(GitPushTool.tunnelMark, in: markers)
+    return #"{"data":{"push":true}}"#
+  }
+
+  /// The endpoint has no subscription.
+  func subscribe(
+    query _: String, variables _: [String: Map], operationName _: String?, viewer _: GraphQLViewer?
+  ) async throws -> AsyncThrowingStream<String, Error> {
+    AsyncThrowingStream { $0.finish() }
+  }
+}
