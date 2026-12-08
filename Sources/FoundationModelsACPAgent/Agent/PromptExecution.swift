@@ -915,8 +915,9 @@ extension RoutedACPAgent {
   /// session with `cancelAll()`: the queued mail, the model work in flight,
   /// and each run, inline or in the background, with its pending requests.
   /// It then cancels each agent run that the session started, and each run
-  /// that such a run started. A scheduled agent of the session stays, with
-  /// its saved copy and its timer. A submission that waits for the
+  /// that such a run started. A schedule is a file of the agents stack, not
+  /// a work of the session, so the cancel does not touch it. A submission
+  /// that waits for the
   /// model while it generates for another session is in flight too, and
   /// the cancel reaches it: the wait ends at once, so the `idle(cancelled)`
   /// terminator does not wait for the submission of another session. A

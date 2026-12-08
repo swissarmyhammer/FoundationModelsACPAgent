@@ -9,7 +9,7 @@ import FoundationModels
 /// allows each call that only a judged rule can deny, and a test that is not about the rules
 /// does not depend on a real model judge. A rule that denies with no judge still denies.
 ///
-/// ``makeStubAgent(name:cacheDirectory:recordingsDirectory:userDirectory:loader:configuration:tracer:inlineSettleGrace:environment:secretStore:userDeviceTokens:mode:sandboxProbe:sessionShareHost:importRoots:agentConflictVersions:folderWatcher:ruleJudgeModel:prepareRouter:)``
+/// ``makeStubAgent(name:cacheDirectory:recordingsDirectory:userDirectory:loader:configuration:tracer:inlineSettleGrace:environment:secretStore:userDeviceTokens:mode:sandboxProbe:sessionShareHost:importRoots:agentConflictVersions:folderWatcher:ruleJudgeModel:scheduleSeams:prepareRouter:)``
 /// gives this judge by default. A test of the rules gives `nil`, and then its script of the
 /// flash slot answers the judge.
 public struct NoMatchRuleJudgeModel: LanguageModel {

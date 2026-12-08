@@ -11,8 +11,7 @@ import Testing
 
 /// A `session/cancel` is a command, close to a kill: it stops everything the session started, at
 /// once (task ^n8pcmtd). The child agent runs of the session and their background work stop, and
-/// the `idle` with the stop reason `cancelled` comes within seconds. The one exception is a
-/// scheduled agent of the session: it stays saved, and keeps its timer.
+/// the `idle` with the stop reason `cancelled` comes within seconds.
 ///
 /// Seen live in the bench run oneplan24 (django__django-13964): the root got the cancel, its
 /// child coder kept a full test suite running, no `cancelled` idle came, and the harness waited
@@ -213,28 +212,6 @@ import Testing
     _ = try await family.command.cancelled.wait(for: "the cancel of the held command") { $0 }
 
     #expect(family.command.cancelled.value)
-    family.hold.release()
-    await family.fixture.close()
-  }
-
-  @Test
-  func aCancelOfTheRootKeepsItsScheduledAgentSavedAndScheduled() async throws {
-    let (family, _) = try await Self.makeFamily()
-    let runner = try await family.runner()
-    let entry = try #require(await family.fixture.harness.agent.sessions[family.fixture.sessionId])
-    let owner = try #require(ULID(ulidString: family.fixture.sessionId.rawValue))
-    let task = await runner.schedule(
-      AgentScheduleRequest(
-        agent: Self.childAgent, prompt: "Report the state.", spec: .interval(seconds: 3600),
-        owner: owner))
-    let saved = ScheduleFileStore.file(
-      of: owner, in: entry.transcriptDirectory.deletingLastPathComponent())
-
-    _ = try await Self.cancel(family.fixture.sessionId, in: family)
-
-    #expect(await runner.scheduledTask(id: task.id)?.state == .active)
-    #expect(await runner.scheduledTasks(owner: owner).map(\.id) == [task.id])
-    #expect(FileManager.default.fileExists(atPath: saved.path))
     family.hold.release()
     await family.fixture.close()
   }

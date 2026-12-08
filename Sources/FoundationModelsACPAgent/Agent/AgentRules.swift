@@ -136,8 +136,8 @@ extension RoutedACPAgent {
 
   /// Makes the rules of one session: the rule book of the session over
   /// ``ruleRegistry``, its gate and its `rules` tool, both with
-  /// ``ruleChecker``. The tool and its endpoint give the file of a removed
-  /// rule to ``ruleTrash``.
+  /// ``ruleChecker``. A removed rule goes to the Trash of its layer in
+  /// FoundationModelsRules.
   ///
   /// - Parameters:
   ///   - workingDirectory: The working directory of the session.
@@ -158,7 +158,7 @@ extension RoutedACPAgent {
         agent: agent.map { RuleBookContext.Agent(id: $0.id, folder: $0.folderURL) }))
     return SessionRules(
       gate: RuleGate(book: book, checker: ruleChecker),
-      tool: try RulesTool(book: book, checker: ruleChecker, trash: ruleTrash))
+      tool: try RulesTool(book: book, checker: ruleChecker))
   }
 
   /// The rule gate and the top-level tools of the session of a hook event.

@@ -751,8 +751,8 @@ permit it is ignored.
   is a command, close to a kill. Each child is cancelled, inline or named in the `background`
   list, with its own children. Each open `agents` call of the stopped prompt gets one final
   status `cancelled` with the text "The run was cancelled.", also when its child was inline or
-  in the background of that prompt. A scheduled agent of the parent stays, and fires again at
-  its next time.
+  in the background of that prompt. A schedule is a `SCHEDULE.md` file and not a work of the
+  session, so the cancel does not touch it.
 - `session/close` on a root session cancels all the runs below it, nested ones too. Each
   working sub-agent sends `idle` with the stop reason `cancelled`, and the open `agents` call
   of the root gets the final status `cancelled`. `session/close` on a child is refused.
@@ -771,8 +771,7 @@ same message has the same two ids after a restore. Four routes make messages:
   view, comes before the final `idle` of the child.
 - The final reply of a run. A run that failed or was cancelled has no reply, so it has no
   outgoing view.
-- The result that the agent mails to the caller for a run: each firing of a scheduled agent,
-  and a restored run.
+- The result that the agent mails to the caller for a restored run.
 
 ### Cold resume
 

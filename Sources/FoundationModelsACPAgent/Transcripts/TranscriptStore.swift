@@ -89,8 +89,12 @@ public struct TranscriptStore: Sendable {
   public func sessions(
     inProject workingDirectory: URL, request: PageRequest
   ) throws -> Page<SessionRecord> {
-    try Self.page(of: sessions(inProject: workingDirectory), request: request)
+    try Self.page(
+      of: sessions(inProject: workingDirectory), request: request, list: PageList(Self.listName))
   }
+
+  /// The name of the list of the sessions in a page cursor.
+  public static let listName = "sessions"
 
   /// The listable records of one recording root: Router's record of each
   /// session folder, kept when the session had a prompt and is a root.
@@ -120,14 +124,16 @@ public struct TranscriptStore: Sendable {
   ///   - records: The records to page, in any order; the page sorts
   ///     them into listing order first.
   ///   - request: The size and the cursor of the page.
+  ///   - list: The identity of the list, for its cursors: ``listName`` and
+  ///     the parts of a filter of the caller.
   /// - Returns: The page, with `nextCursor` while more records remain.
   /// - Throws: `PageError.invalidCursor` for a cursor of another list.
   public static func page(
-    of records: [SessionRecord], request: PageRequest
+    of records: [SessionRecord], request: PageRequest, list: PageList
   ) throws(PageError) -> Page<SessionRecord> {
     try ListPaging.page(
       of: records.sorted(by: sortsBefore), id: \.sessionId.description, order: listingOrder,
-      request: request)
+      request: request, list: list)
   }
 
   // MARK: - Projects

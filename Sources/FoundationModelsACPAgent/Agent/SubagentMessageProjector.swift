@@ -41,8 +41,7 @@ import Synchronization
 ///   with no reply (a failed or a cancelled run) has no outgoing view, and its incoming view
 ///   names none.
 /// - The host mail route (``mailed(_:from:to:text:)``, ``delivered(_:to:)``). The host mailed the
-///   result of a run to its caller through the session directory: a firing of a scheduled agent,
-///   or a restored run. The send step is the receipt of the directory. The receive step is the
+///   result of a restored run to its caller through the session directory. The send step is the receipt of the directory. The receive step is the
 ///   `mailDelivered` event of the caller.
 /// - The directory route (``directoryEventArrived(_:)``, ``learnDirectoryMessage(of:takenBy:)``,
 ///   ``delivered(_:to:)``, ``withdrawn(_:from:)``). The session directory delivered a message
@@ -244,7 +243,7 @@ final class SubagentMessageProjector: Sendable {
   // MARK: - The host mail route
 
   /// The send step of a mail that the host sent for a run through the session directory: the
-  /// result of a firing of a scheduled agent, or of a restored run, mailed to its caller session.
+  /// result of a restored run, mailed to its caller session.
   /// The receive step is the `mailDelivered` event of the caller (``delivered(_:to:)``), and it
   /// can come first. All views go to the inboxes.
   ///

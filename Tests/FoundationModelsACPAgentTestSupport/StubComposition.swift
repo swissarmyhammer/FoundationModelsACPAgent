@@ -54,9 +54,6 @@ public let openTestudoDownloadURL = URL(string: "https://example.test/opentestud
 ///   - modelLoader: The loader of the models of the router, or `nil` (the default) for the
 ///     echo model of the stub path. Give `makeScriptedModelLoader(script:templateCheck:)` to
 ///     compose over the scripted model.
-///   - ruleTrash: The move of a removed rule file to give to the composition. The default is
-///     the default of the library, the real Trash. A test that removes a rule must give its
-///     own closure, so it does not write to the Trash of the user.
 /// - Returns: The composition.
 /// - Throws: `DotfolderNameError` when `name` is refused, the write error of
 ///   the defaults layer, or whatever the composition throws.
@@ -75,8 +72,7 @@ public func composeStubAgent(
   modelStorage: (any ModelStorageSource)? = nil,
   profileFitSource: (any ProfileFitEstimating)? = nil,
   marketplaceLaunch: MarketplaceLaunchSync = MarketplaceLaunchSync(),
-  modelLoader: (any ModelLoader)? = nil,
-  ruleTrash: @escaping RuleEditor.Trash = RuleEditor.systemTrash
+  modelLoader: (any ModelLoader)? = nil
 ) async throws -> ComposedAgent {
   let workspace = workspace ?? makeResolvedDirectory(label: "\(label)-repo")
   let home = home ?? AgentHomeFixture.make(label: label)
@@ -95,8 +91,7 @@ public func composeStubAgent(
     modelStorage: modelStorage ?? offlineModelStorage(of: home),
     marketplaceLaunch: marketplaceLaunch,
     profileFitSource: profileFitSource,
-    modelLoader: modelLoader,
-    ruleTrash: ruleTrash)
+    modelLoader: modelLoader)
 }
 
 /// The model storage of a test: a `ModelStorage` over the model cache of

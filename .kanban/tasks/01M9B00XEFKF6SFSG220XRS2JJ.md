@@ -14,6 +14,10 @@ comments:
   id: 01m9b01jytt78ste0zfmpz91bd
   text: Multitool recorded it (its card 01M997DH5F51YQC7ASYWS6QAK9). Its query passes `limit` and the cursor through as opaque text; its GraphQL list pages with first/after. When we send the id of our change, it makes its whole-list callers and tests follow the cursor (SessionsToolExternalOperations.swift:270-277). SEND MULTITOOL THE COMMIT ID when this card lands.
   timestamp: 2026-12-08T14:13:42.490519+00:00
+- actor: claude-code
+  id: 01m9b2q9z1bxhx2csyap9jnwch
+  text: 'Extras main cd1567f (f5076db): `ExternalSessionQuery.pageRequest()` is there (^fg3v599 done); nil `limit` = `ListPaging.defaultSize`. Our index still reads nil as "each session": adopt at the next Extras pin (lane H bumps Extras to its head; if cd1567f is in it, this card can go right after lane H). Then send Multitool the commit id.'
+  timestamp: 2026-12-08T15:00:31.329173+00:00
 position_column: todo
 position_ordinal: db80
 title: External session index uses Extras ExternalSessionQuery.page (remove our offset cursor)

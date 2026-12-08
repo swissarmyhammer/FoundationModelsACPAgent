@@ -124,46 +124,35 @@ extension RoutedACPAgent {
   /// - The items of the transcript search, and the content catalog record.
   /// - The snapshot timeline of the working directory of a deleted session,
   ///   when no other session uses it (``removeSnapshotTimeline(of:recorded:)``).
-  ///   The key of a session comes from ``SnapshotSessionKeys``, or from
-  ///   ``emptyTrashSnapshotKeys``, which `_sah/session/emptyTrash` reads
-  ///   before the delete. A session with no known key keeps its timeline.
+  ///   The key is the key of the working folder of the summary, which the
+  ///   directory read before the delete, also for a session that never ran
+  ///   in this process, and the key that the agent recorded for the session
+  ///   (``SnapshotSessionKeys``) when it has one.
+  /// - The closed entry of a deleted session in the session table.
   ///
   /// The call cannot fail: each failed removal is logged.
   ///
-  /// - Parameter ids: The ids of the deleted sessions, oldest first.
-  func deleteHostFiles(of ids: [ULID]) async {
+  /// - Parameter deleted: The summaries of the deleted sessions, read
+  ///   before the delete, oldest first.
+  func deleteHostFiles(of deleted: [SessionSummary]) async {
     let roots = await candidateTranscriptRoots()
     let remaining = Self.recordedSessions(under: roots)
     var timelineKeys: Set<String> = []
-    for id in ids {
-      let sessionId = SessionId(rawValue: id.ulidString)
-      if let key = SnapshotSessionKeys.shared.sessionKey(of: sessionId.rawValue)
-        ?? emptyTrashSnapshotKeys[id]
-      {
+    for summary in deleted {
+      let sessionId = SessionId(rawValue: summary.id.ulidString)
+      timelineKeys.insert(AgentHome.projectKey(of: summary.workingDirectory))
+      if let key = SnapshotSessionKeys.shared.sessionKey(of: sessionId.rawValue) {
         timelineKeys.insert(key)
       }
-      removeSessionTree(ulidString: id.ulidString, from: roots)
+      sessions.removeValue(forKey: sessionId)
+      removeSessionTree(ulidString: summary.id.ulidString, from: roots)
       SnapshotSessionKeys.shared.forget(sessionId)
     }
-    transcriptSearchUpdates.remove(Set(ids.map { SessionId(rawValue: $0.ulidString) }))
-    contentRemovalFeed.publish(ids.sorted())
+    transcriptSearchUpdates.remove(Set(deleted.map { SessionId(rawValue: $0.id.ulidString) }))
+    contentRemovalFeed.publish(deleted.map(\.id).sorted())
     for key in timelineKeys.sorted() {
       await removeSnapshotTimeline(of: key, recorded: remaining)
     }
-  }
-
-  /// The snapshot key of each session recorded under the candidate roots,
-  /// read before an Empty Trash removes the `index.md` files. Only the keys
-  /// of the sessions in the Trash are kept.
-  ///
-  /// - Returns: The key of each session in the Trash, by its id.
-  func trashedSnapshotKeys() async -> [ULID: String] {
-    let recorded = Self.recordedSessions(under: await candidateTranscriptRoots())
-    var keys: [ULID: String] = [:]
-    for record in recorded.records where record.facts.trashedAt != nil {
-      keys[record.sessionId] = AgentHome.projectKey(of: record.workingDirectory)
-    }
-    return keys
   }
 
   /// Adopts `descendant` as a child of `sessionId`, so `session/close`

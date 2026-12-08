@@ -8,7 +8,7 @@ extension RoutedACPAgent {
   /// Makes the links of the agent runs of one surface to this agent.
   ///
   /// A run marks its session as ended through the session directory when it reaches a real end.
-  /// A restored run, and a firing of a scheduled agent, mail the result to a root session through
+  /// A restored run mails the result to a root session through
   /// the same directory, and the message projector of the root gives the client the views of that
   /// mail (``SubagentMessageProjector/mailed(_:from:to:text:)``). A claimed
   /// `start agent` call of a live root session ends through the session of the table, and the

@@ -92,6 +92,9 @@ import Tracing
 ///     that is not about the rules does not depend on a model judge. A test
 ///     of the rules gives `nil`: then the flash slot of the scripted model
 ///     answers the judge.
+///   - scheduleSeams: The hardware id of this Mac and the clock of the
+///     scheduler of the process. The default is the live pair. A suite of
+///     the schedules gives a clock that the test moves.
 ///   - prepareRouter: The work on the router before the agent resolves its
 ///     profile. A suite that drives the timers of its runs gives the router
 ///     a `ManualRunClock` here. It does nothing by default.
@@ -118,6 +121,7 @@ public func makeStubAgent(
   agentConflictVersions: any AgentConflictVersionSource = InertConflictVersionSource(),
   folderWatcher: FolderWatcher? = HostFolderWatcher.shared,
   ruleJudgeModel: (any LanguageModel)? = NoMatchRuleJudgeModel(),
+  scheduleSeams: ScheduleSeams = .live,
   prepareRouter: @Sendable (Router) async -> Void = { _ in }
 ) async throws -> RoutedACPAgent {
   // A custom home over throwaway folders, so no test reads or writes the
@@ -149,12 +153,13 @@ public func makeStubAgent(
     importRoots: importRoots,
     agentConflictVersions: agentConflictVersions,
     folderWatcher: folderWatcher,
+    scheduleSeams: scheduleSeams,
     ruleJudgeModel: ruleJudgeModel)
 }
 
 // MARK: - The defaults layer of a stub agent
 
-/// The defaults layer that ``makeStubAgent(name:cacheDirectory:recordingsDirectory:userDirectory:loader:configuration:tracer:inlineSettleGrace:environment:secretStore:userDeviceTokens:mode:sandboxProbe:sessionShareHost:importRoots:agentConflictVersions:folderWatcher:ruleJudgeModel:prepareRouter:)``
+/// The defaults layer that ``makeStubAgent(name:cacheDirectory:recordingsDirectory:userDirectory:loader:configuration:tracer:inlineSettleGrace:environment:secretStore:userDeviceTokens:mode:sandboxProbe:sessionShareHost:importRoots:agentConflictVersions:folderWatcher:ruleJudgeModel:scheduleSeams:prepareRouter:)``
 /// gives each agent: the lowest layer of the configuration stack, below the
 /// user layer and the project layer.
 ///

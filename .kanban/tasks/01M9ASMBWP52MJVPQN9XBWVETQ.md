@@ -6,6 +6,10 @@ comments:
   id: 01m9azaenan0va98y5jsaq61xp
   text: 'Extras main 5d50858 (design part 4, coordinator decision): `GraphQLCatalogGroup.form` is `.catalog` or `.graph`. `profiles` and `settings` are `.catalog`: they give the standard fields of their columns; a missing one is a stated exception with its reason. A `.graph` group (code, git, environment, filesView, spotlight) requires none. In each form a field with a standard name has the standard meaning. The code value comes with Extras card ^4n9qmey (default `.catalog`). Applies to TS2 ^6c6gtmb and TS3 ^n4dje4q.'
   timestamp: 2026-12-08T14:01:04.426964+00:00
+- actor: claude-code
+  id: 01m9b2qcy6djwyvgs1heyybq3t
+  text: 'Extras main cd1567f: a3b8168 `GraphQLCatalogGroup.form`/`hasChanges`, rule 7 accepts a mutation with no argument, `GraphQLEndpointConformance.problems(…, hasChanges:)`; 3161337 `OperationTool.hasModelOperations` (a host does not list a tool where it is false — relevant to TS7: our models/settings tools have no model operations after step 3); the group check, toolGuidance/mapLine and generated descriptions (18f6320, 9ae2f52). Inputs for TS2/TS3 (released after lane H merges, additive part).'
+  timestamp: 2026-12-08T15:00:34.374993+00:00
 position_column: todo
 position_ordinal: c980
 title: The tool surface of 2026-12-08 (ACPAgent part)

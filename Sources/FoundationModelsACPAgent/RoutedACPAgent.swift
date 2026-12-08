@@ -334,11 +334,6 @@ public actor RoutedACPAgent: Agent {
   /// gate (``makeProcessRuleGate(registry:checker:)``).
   nonisolated let processRuleGate: RuleGate
 
-  /// The move of the file of a removed rule, from the host. The `rules` tool
-  /// of each session and its endpoint use it
-  /// (``makeSessionRules(workingDirectory:sessionTag:agent:)``).
-  nonisolated let ruleTrash: RuleEditor.Trash
-
   /// The open `_sah/graphql/subscribe` subscriptions of each connection
   /// (ACPA-13). The close of a connection cancels its subscriptions.
   nonisolated let graphQLSubscriptions = GraphQLTunnelSubscriptions()
@@ -355,12 +350,6 @@ public actor RoutedACPAgent: Agent {
   /// Each entry carries its own config, instructions, confinement,
   /// transcript directory, and idle/busy state.
   var sessions: [SessionId: ActiveSession] = [:]
-
-  /// The snapshot key of each session in the Trash, read by
-  /// `_sah/session/emptyTrash` before the delete removes the `index.md`
-  /// files. The deletion hook (``deleteHostFiles(of:)``) reads it, because
-  /// it gets only the ids of the deleted sessions. Empty between two calls.
-  var emptyTrashSnapshotKeys: [ULID: String] = [:]
 
   /// The waits of ``awaitPromptsFinished(of:)``, keyed by the session.
   /// ``promptFinished(_:sessionId:)`` resumes them when the session has no
@@ -677,9 +666,6 @@ public actor RoutedACPAgent: Agent {
   ///     for. The reconcile of the transcript search index at launch reads only such folders.
   ///     The default, ``everyFolderIsReadable(_:)``, reads each folder, as the `acp-agent` CLI
   ///     can.
-  ///   - ruleTrash: The move of the file of a removed rule. The `rules` tool and the `rules`
-  ///     endpoint of each session call it with the URL of the rule file. The default,
-  ///     `RuleEditor.systemTrash`, moves the file to the Trash of the user.
   ///   - folderWatcher: The one folder watcher of the host (``hostFolderWatcher``), or `nil` for
   ///     no watch. The default is ``HostFolderWatcher/shared``. A test gives a watcher over fake
   ///     folder events.
@@ -720,7 +706,6 @@ public actor RoutedACPAgent: Agent {
     marketplaceLaunch: MarketplaceLaunchSync = MarketplaceLaunchSync(),
     agentConflictVersions: any AgentConflictVersionSource = FileVersionConflictSource(),
     readableFolder: @escaping @Sendable (URL) -> Bool = RoutedACPAgent.everyFolderIsReadable,
-    ruleTrash: @escaping RuleEditor.Trash = RuleEditor.systemTrash,
     folderWatcher: FolderWatcher? = HostFolderWatcher.shared,
     scheduleSeams: ScheduleSeams = .live,
     ruleJudgeModel: (any LanguageModel)? = nil
@@ -778,7 +763,6 @@ public actor RoutedACPAgent: Agent {
     // `snapshots` capability of each session reads too.
     self.snapshotsEndpoint = SnapshotSessionKeys.shared.makeEndpoint(
       over: hooks.snapshotStore, accessSource: connections, directory: sessionDirectory)
-    self.ruleTrash = ruleTrash
     self.hostFolderWatcher = folderWatcher
     let rules = try await Self.loadRuleRegistry(
       settingsFolders: settingsFolders, folderWatcher: folderWatcher)

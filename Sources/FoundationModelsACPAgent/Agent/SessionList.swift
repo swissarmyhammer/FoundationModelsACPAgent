@@ -64,7 +64,10 @@ extension RoutedACPAgent {
     do {
       page = try TranscriptStore.page(
         of: records.filter { Self.passes($0, trashFilter) },
-        request: PageRequest(size: nil, cursor: cursor))
+        request: PageRequest(size: nil, cursor: cursor),
+        // The Trash filter is a part of the identity of the list: a cursor of
+        // another filter gives the invalid-cursor refusal.
+        list: PageList(TranscriptStore.listName, parts: [trashFilter.rawValue]))
     } catch PageError.invalidCursor {
       // Only a request with a cursor can have an invalid cursor.
       throw RequestError.invalidSessionListCursor(cursor ?? "")

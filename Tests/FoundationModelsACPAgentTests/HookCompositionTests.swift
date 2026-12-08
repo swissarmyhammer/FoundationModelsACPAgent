@@ -767,6 +767,28 @@ import Testing
     await fixture.close()
   }
 
+  /// An Empty Trash through the session directory, not through the ACP
+  /// method of the agent, also removes the shadow folder of the key: the
+  /// deletion host reads the working folder from the summary of the
+  /// deleted session (card ^r7z1xg9).
+  @Test
+  func anEmptyTrashThroughTheDirectoryRemovesTheTimelineOfItsSessionKey() async throws {
+    let fixture = try await Self.makeWrittenSnapshotFixture(
+      label: "HookCompositionTests-directory-empty")
+    let store = fixture.harness.agent.hooks.snapshotStore
+    let sessionKey = AgentHome.projectKey(of: fixture.cwd)
+    let directory = fixture.harness.agent.sessionDirectory
+    let id = try #require(ULID(ulidString: fixture.sessionId.rawValue))
+    _ = try await fixture.harness.connection.closeSession(
+      CloseSessionRequest(sessionId: fixture.sessionId))
+    _ = try await directory.trash(id, by: .user(clientID: "test"))
+
+    _ = try await directory.emptyTrash([id], by: .user(clientID: "test"))
+
+    #expect(!(try await store.shadowSessionKeys()).contains(sessionKey))
+    await fixture.close()
+  }
+
   /// When a second owner has the session key open, Empty Trash succeeds
   /// and the shadow folder of the key stays.
   @Test
