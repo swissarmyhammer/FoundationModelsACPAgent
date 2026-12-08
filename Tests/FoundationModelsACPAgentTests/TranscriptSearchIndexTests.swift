@@ -118,7 +118,7 @@ import Testing
   private static func firstMatchID(of query: String, in index: TranscriptSearchIndex) async throws
     -> String?
   {
-    try await index.matches(for: query).first?.id
+    try await index.hitIDs(for: query).first
   }
 
   // MARK: - The keyword signals
@@ -166,7 +166,7 @@ import Testing
 
     #expect(
       Set(
-        try await index.matches(for: "\(Self.chunkWord) \(Self.nameWord) \(Self.otherWord)").map(
+        try await index.hits(for: "\(Self.chunkWord) \(Self.nameWord) \(Self.otherWord)").map(
           \.item.sessionId))
         == [Self.otherSessionId])
   }
@@ -179,7 +179,7 @@ import Testing
       session: Self.sessionId, chunks: Self.chunks(question: "Hello there?", answer: "Hi there."),
       metadata: Self.metadata)
 
-    let matches = try await index.matches(for: "\(Self.chunkWord) hello hi there")
+    let matches = try await index.hits(for: "\(Self.chunkWord) hello hi there")
     #expect(
       Set(
         matches.filter { $0.item.sessionId == Self.sessionId && $0.id != Self.sessionItemID }
@@ -201,7 +201,7 @@ import Testing
     await index.index(
       session: Self.slashChildSessionId, chunks: childChunks, metadata: Self.metadata)
 
-    let matches = try await index.matches(
+    let matches = try await index.hits(
       for: "\(Self.chunkWord) \(Self.nameWord) \(Self.otherWord)")
 
     #expect(

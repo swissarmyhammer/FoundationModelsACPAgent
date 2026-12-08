@@ -179,7 +179,8 @@ import Testing
   }
 
   /// The session item that the reconcile gives for a recorded session has the same facts as
-  /// the summary of the session directory for the live session (D207, ^pqweam5).
+  /// the summary of the session directory for the live session (D207, ^pqweam5). The date of
+  /// the last change is the date of the record, which the live session can change later.
   @Test func theReconcileGivesTheFactsOfTheLiveSummary() async throws {
     let fixture = try await Self.fixtureAfterOnePrompt(label: "reconcile-facts")
     let entry = try #require(await fixture.harness.agent.sessions[fixture.sessionId])
@@ -190,10 +191,21 @@ import Testing
     let item = await Self.reconciledSessionItem(
       of: fixture, recordingRoot: entry.transcriptRoot, label: "reconcile-facts")
 
+    let facts = TranscriptSessionMetadata(summary: live)
+    let reconciled = try #require(item)
+    guard case .session(let reconciledFacts) = reconciled.content else {
+      Issue.record("the reconcile gave no session item")
+      return
+    }
     #expect(
-      item
+      reconciled
         == TranscriptSearchItem(
-          session: fixture.sessionId, metadata: TranscriptSessionMetadata(summary: live)))
+          session: fixture.sessionId,
+          metadata: TranscriptSessionMetadata(
+            name: facts.name, slug: facts.slug, tags: facts.tags, folder: facts.folder,
+            agentName: facts.agentName, recap: facts.recap, lastSummary: facts.lastSummary,
+            agentID: facts.agentID, isArchived: facts.isArchived, created: facts.created,
+            updated: reconciledFacts.updated)))
   }
 
   /// A recorded session with no title gets the slug that the Router gives from its record: the

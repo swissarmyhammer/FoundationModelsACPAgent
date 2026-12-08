@@ -9,9 +9,10 @@ import Testing
 
 @testable import FoundationModelsACPAgent
 
-/// The search of the transcripts for the `sessions` tool and endpoint (D207 (c), (e)): the
-/// filters on the matches of the registry, the sessions and their order, the hits with their
-/// snippets, and the pages. Each search test runs with a fake embedder and with none.
+/// The search of the transcripts for the `sessions` tool and endpoint (D207 (c), (e); ^zjbkcwk):
+/// the query of the registry over the items and their metadata, the access rule, the sessions
+/// and their order, the hits with their snippets, and the pages. Each search test runs with a
+/// fake embedder and with none.
 @Suite struct TranscriptSearchTests {
   // MARK: - Types
 
@@ -127,11 +128,15 @@ import Testing
   /// - Parameters:
   ///   - name: The name of the session.
   ///   - folder: The folder of the session.
+  ///   - isArchived: True when the session is archived.
   /// - Returns: The facts.
-  private static func metadata(name: String, folder: URL) -> TranscriptSessionMetadata {
+  private static func metadata(name: String, folder: URL, isArchived: Bool = false)
+    -> TranscriptSessionMetadata
+  {
     TranscriptSessionMetadata(
       name: name, slug: name.lowercased().replacingOccurrences(of: " ", with: "-"), tags: [],
-      folder: folder, agentName: nil, recap: "Notes of \(name).", lastSummary: nil)
+      folder: folder, agentName: nil, recap: "Notes of \(name).", lastSummary: nil,
+      isArchived: isArchived)
   }
 
   /// An index with the three sessions of the tests.
@@ -140,10 +145,12 @@ import Testing
   ///   - label: The label of the folder of the index.
   ///   - embedder: The embedder of the index.
   ///   - readableFolder: The rule "this folder is readable now".
+  ///   - archived: The archived sessions.
   /// - Returns: The index.
   private static func makeIndex(
     label: String, embedder: Embedder,
-    readableFolder: @escaping @Sendable (URL) -> Bool = { _ in true }
+    readableFolder: @escaping @Sendable (URL) -> Bool = { _ in true },
+    archived: Set<SessionId> = []
   ) async -> TranscriptSearchIndex {
     let index = TranscriptSearchIndex(
       folder: makeResolvedDirectory(label: "TranscriptSearchTests-\(label)-\(embedder.rawValue)"),
@@ -173,7 +180,8 @@ import Testing
           1, .agent, entry: .agentMessage(MessageId(rawValue: "house-agent")), date: houseDate,
           text: "The blue tiles fit the wall."),
       ],
-      metadata: metadata(name: "Kitchen plans", folder: houseFolder))
+      metadata: metadata(
+        name: "Kitchen plans", folder: houseFolder, isArchived: archived.contains(houseSession)))
     await index.index(
       session: orchardSession,
       chunks: (0..<kiwiChunkCount).map { ordinal in
@@ -187,43 +195,44 @@ import Testing
     return index
   }
 
-  /// The sessions that the directory shows, none archived but those of `archived`.
-  ///
-  /// - Parameter archived: The archived sessions.
-  /// - Returns: The visible sessions.
-  private static func visibleSessions(archived: Set<SessionId> = [])
-    -> [SessionId: TranscriptSearchVisibleSession]
-  {
-    [
-      (zooSession, zooFolder), (houseSession, houseFolder), (orchardSession, orchardFolder),
-    ].reduce(into: [:]) { visible, pair in
-      visible[pair.0] = TranscriptSearchVisibleSession(
-        folder: pair.1, isArchived: archived.contains(pair.0))
-    }
-  }
+  /// The sessions that the directory shows.
+  private static let shownSessions: Set<SessionId> = [zooSession, houseSession, orchardSession]
 
-  /// A request of the tests.
+  /// A request of the tests, in the form of the second port of Multitool.
   ///
   /// - Parameters:
   ///   - text: The text of the query.
-  ///   - sessions: The sessions of the directory tokens, or `nil` for each visible session.
-  ///   - includeArchived: True to include the archived sessions.
+  ///   - visible: The sessions that the caller can see, or `nil` for each session.
   ///   - preferredFolder: The folder whose sessions come first.
   ///   - session: The one session of the search, or `nil`.
   ///   - limit: The most sessions of the page.
   ///   - cursor: The cursor of the page.
   /// - Returns: The request.
   /// - Throws: The refusal of a query that does not parse.
-  private static func request(
-    _ text: String, sessions: Set<SessionId>? = nil, includeArchived: Bool = false,
-    preferredFolder: URL? = nil, session: SessionId? = nil, limit: Int = pageLimit,
-    cursor: String? = nil
-  ) throws -> SessionSearchRequest {
-    SessionSearchRequest(
-      query: try SessionSearchQuery(parsing: text, timeZone: timeZone),
-      sessions: try sessions.map { Set(try $0.map { try $0.ulid() }) },
-      includeArchived: includeArchived, preferredFolder: preferredFolder,
-      session: try session?.ulid(), limit: limit, cursor: cursor)
+  static func request(
+    _ text: String, visible: Set<SessionId>? = nil, preferredFolder: URL? = nil,
+    session: SessionId? = nil, limit: Int = pageLimit, cursor: String? = nil
+  ) throws -> SessionQueryRequest {
+    SessionQueryRequest(
+      query: try SearchQuery(parsing: text, timeZone: timeZone),
+      visible: try visible.map { Set(try $0.map { try $0.ulid() }) },
+      preferredFolder: preferredFolder, session: try session?.ulid(), limit: limit,
+      cursor: cursor, includesExternalSessions: false)
+  }
+
+  /// One page of a search of the index, over the sessions that the directory shows.
+  ///
+  /// - Parameters:
+  ///   - index: The index.
+  ///   - request: The request.
+  ///   - shown: The sessions that the directory shows.
+  /// - Returns: The page.
+  /// - Throws: The error of the search.
+  private static func search(
+    _ index: TranscriptSearchIndex, _ request: SessionQueryRequest,
+    shown: Set<SessionId> = shownSessions
+  ) async throws -> SessionQueryPage {
+    try await index.search(request, shownSessions: shown)
   }
 
   /// The ULIDs of sessions.
@@ -239,7 +248,7 @@ import Testing
   ///
   /// - Parameter page: The page.
   /// - Returns: The hits.
-  private static func allHits(of page: SessionSearchPage) -> [SessionSearchHit] {
+  private static func allHits(of page: SessionQueryPage) -> [SessionSearchHit] {
     page.sessions.flatMap(\.hits)
   }
 
@@ -251,8 +260,7 @@ import Testing
   {
     let index = await Self.makeIndex(label: "word", embedder: embedder)
 
-    let page = try await index.search(
-      Self.request(Self.quokkaWord), visibleSessions: Self.visibleSessions())
+    let page = try await Self.search(index, Self.request(Self.quokkaWord))
 
     #expect(page.sessions.first?.hits.first?.entryID == Self.zooAgentEntry)
   }
@@ -263,8 +271,7 @@ import Testing
   ) async throws {
     let index = await Self.makeIndex(label: "name", embedder: embedder)
 
-    let page = try await index.search(
-      Self.request(Self.zebraWord), visibleSessions: Self.visibleSessions())
+    let page = try await Self.search(index, Self.request(Self.zebraWord))
 
     #expect(page.sessions.first?.hits.first?.kind == .session)
   }
@@ -275,8 +282,7 @@ import Testing
   {
     let index = await Self.makeIndex(label: "recap", embedder: embedder)
 
-    let page = try await index.search(
-      Self.request(Self.zebraWord), visibleSessions: Self.visibleSessions())
+    let page = try await Self.search(index, Self.request(Self.zebraWord))
 
     #expect(page.sessions.first?.hits.first?.snippet == "Notes of \(Self.zebraWord) research.")
   }
@@ -289,8 +295,7 @@ import Testing
   ) async throws {
     let index = await Self.makeIndex(label: "phrase", embedder: embedder)
 
-    let page = try await index.search(
-      Self.request("\"lives on\""), visibleSessions: Self.visibleSessions())
+    let page = try await Self.search(index, Self.request("\"lives on\""))
 
     #expect(Self.allHits(of: page).map(\.entryID) == [Self.zooAgentEntry])
   }
@@ -301,8 +306,7 @@ import Testing
   {
     let index = await Self.makeIndex(label: "phrase-order", embedder: embedder)
 
-    let page = try await index.search(
-      Self.request("\"on lives\""), visibleSessions: Self.visibleSessions())
+    let page = try await Self.search(index, Self.request("\"on lives\""))
 
     #expect(page.sessions.isEmpty)
   }
@@ -313,8 +317,7 @@ import Testing
   {
     let index = await Self.makeIndex(label: "exclude", embedder: embedder)
 
-    let page = try await index.search(
-      Self.request("the island -\(Self.quokkaWord)"), visibleSessions: Self.visibleSessions())
+    let page = try await Self.search(index, Self.request("the island -\(Self.quokkaWord)"))
 
     #expect(!Self.allHits(of: page).map(\.entryID).contains(Self.zooAgentEntry))
   }
@@ -327,8 +330,7 @@ import Testing
   {
     let index = await Self.makeIndex(label: "from", embedder: embedder)
 
-    let page = try await index.search(
-      Self.request("from:agent the"), visibleSessions: Self.visibleSessions())
+    let page = try await Self.search(index, Self.request("from:agent the"))
 
     #expect(Set(Self.allHits(of: page).map(\.kind)) == [.agent])
   }
@@ -339,8 +341,7 @@ import Testing
   ) async throws {
     let index = await Self.makeIndex(label: "no-thought", embedder: embedder)
 
-    let page = try await index.search(
-      Self.request(Self.wombatWord), visibleSessions: Self.visibleSessions())
+    let page = try await Self.search(index, Self.request(Self.wombatWord))
 
     #expect(!Self.allHits(of: page).map(\.kind).contains(.thought))
   }
@@ -351,8 +352,7 @@ import Testing
   {
     let index = await Self.makeIndex(label: "thought", embedder: embedder)
 
-    let page = try await index.search(
-      Self.request("from:thought \(Self.wombatWord)"), visibleSessions: Self.visibleSessions())
+    let page = try await Self.search(index, Self.request("from:thought \(Self.wombatWord)"))
 
     #expect(page.sessions.first?.hits.first?.entryID == Self.zooThoughtEntry)
   }
@@ -365,8 +365,7 @@ import Testing
   {
     let index = await Self.makeIndex(label: "after", embedder: embedder)
 
-    let page = try await index.search(
-      Self.request("after:2026-03-01 the"), visibleSessions: Self.visibleSessions())
+    let page = try await Self.search(index, Self.request("after:2026-03-01 the"))
 
     #expect(page.sessions.map(\.session) == (try Self.ulids([Self.houseSession])))
   }
@@ -377,22 +376,20 @@ import Testing
   {
     let index = await Self.makeIndex(label: "before", embedder: embedder)
 
-    let page = try await index.search(
-      Self.request("before:\(Self.middleDay) the"), visibleSessions: Self.visibleSessions())
+    let page = try await Self.search(index, Self.request("before:\(Self.middleDay) the"))
 
     #expect(page.sessions.map(\.session) == (try Self.ulids([Self.zooSession])))
   }
 
   // MARK: - Sessions
 
-  /// The sessions of an `@<session>` token keep only that session.
+  /// An `@<session>` term keeps only the chunks of that session: their parent reference.
   @Test(arguments: Embedder.allCases) func aSessionReferenceKeepsOnlyItsSession(
     embedder: Embedder
   ) async throws {
     let index = await Self.makeIndex(label: "reference", embedder: embedder)
 
-    let page = try await index.search(
-      Self.request("the", sessions: [Self.houseSession]), visibleSessions: Self.visibleSessions())
+    let page = try await Self.search(index, Self.request("the @\(Self.houseSession.rawValue)"))
 
     #expect(page.sessions.map(\.session) == (try Self.ulids([Self.houseSession])))
   }
@@ -402,10 +399,10 @@ import Testing
     embedder: Embedder
   ) async throws {
     let index = await Self.makeIndex(label: "visible", embedder: embedder)
-    var visible = Self.visibleSessions()
-    visible[Self.zooSession] = nil
 
-    let page = try await index.search(Self.request(Self.quokkaWord), visibleSessions: visible)
+    let page = try await Self.search(
+      index, Self.request(Self.quokkaWord),
+      shown: Self.shownSessions.subtracting([Self.zooSession]))
 
     #expect(!page.sessions.map(\.session).contains(try Self.zooSession.ulid()))
   }
@@ -414,10 +411,10 @@ import Testing
   @Test(arguments: Embedder.allCases) func anArchivedSessionIsLeftOut(embedder: Embedder)
     async throws
   {
-    let index = await Self.makeIndex(label: "archived", embedder: embedder)
+    let index = await Self.makeIndex(
+      label: "archived", embedder: embedder, archived: [Self.houseSession])
 
-    let page = try await index.search(
-      Self.request("tiles"), visibleSessions: Self.visibleSessions(archived: [Self.houseSession]))
+    let page = try await Self.search(index, Self.request("tiles"))
 
     #expect(!page.sessions.map(\.session).contains(try Self.houseSession.ulid()))
   }
@@ -426,11 +423,10 @@ import Testing
   @Test(arguments: Embedder.allCases) func isArchivedIncludesAnArchivedSession(embedder: Embedder)
     async throws
   {
-    let index = await Self.makeIndex(label: "is-archived", embedder: embedder)
+    let index = await Self.makeIndex(
+      label: "is-archived", embedder: embedder, archived: [Self.houseSession])
 
-    let page = try await index.search(
-      Self.request("tiles", includeArchived: true),
-      visibleSessions: Self.visibleSessions(archived: [Self.houseSession]))
+    let page = try await Self.search(index, Self.request("tiles is:archived"))
 
     #expect(page.sessions.first?.session == (try Self.houseSession.ulid()))
   }
@@ -444,22 +440,20 @@ import Testing
   ) async throws {
     let index = await Self.makeIndex(label: "tokens", embedder: embedder)
 
-    let page = try await index.search(
-      Self.request("from:agent"), visibleSessions: Self.visibleSessions())
+    let page = try await Self.search(index, Self.request("from:agent"))
 
     #expect(
       page.sessions.map(\.session)
         == (try Self.ulids([Self.houseSession, Self.orchardSession, Self.zooSession])))
   }
 
-  /// A query with only tokens gives no session item.
+  /// A `from:` term gives no session item: a session item has no kind.
   @Test(arguments: Embedder.allCases) func aQueryWithOnlyTokensGivesNoSessionItem(
     embedder: Embedder
   ) async throws {
     let index = await Self.makeIndex(label: "tokens-session", embedder: embedder)
 
-    let page = try await index.search(
-      Self.request("is:archived"), visibleSessions: Self.visibleSessions())
+    let page = try await Self.search(index, Self.request("from:user"))
 
     #expect(!Self.allHits(of: page).map(\.kind).contains(.session))
   }
@@ -471,14 +465,15 @@ import Testing
     embedder: Embedder
   ) async throws {
     let index = await Self.makeIndex(label: "preferred", embedder: embedder)
-    let plain = try await index.search(
-      Self.request("the"), visibleSessions: Self.visibleSessions())
+    let plain = try await Self.search(index, Self.request("the"))
     let last = try #require(plain.sessions.last?.session)
-    let lastFolder = try #require(
-      Self.visibleSessions().first { (try? $0.key.ulid()) == last }?.value.folder)
+    let folders = [
+      Self.zooSession: Self.zooFolder, Self.houseSession: Self.houseFolder,
+      Self.orchardSession: Self.orchardFolder,
+    ]
+    let lastFolder = try #require(folders.first { (try? $0.key.ulid()) == last }?.value)
 
-    let preferred = try await index.search(
-      Self.request("the", preferredFolder: lastFolder), visibleSessions: Self.visibleSessions())
+    let preferred = try await Self.search(index, Self.request("the", preferredFolder: lastFolder))
 
     #expect(preferred.sessions.first?.session == last)
   }
@@ -491,8 +486,7 @@ import Testing
   {
     let index = await Self.makeIndex(label: "snippet", embedder: embedder)
 
-    let page = try await index.search(
-      Self.request(Self.quokkaWord), visibleSessions: Self.visibleSessions())
+    let page = try await Self.search(index, Self.request(Self.quokkaWord))
 
     let hit = try #require(page.sessions.first?.hits.first)
     let characters = Array(hit.snippet)
@@ -505,79 +499,33 @@ import Testing
   {
     let index = await Self.makeIndex(label: "terms", embedder: embedder)
 
-    let page = try await index.search(
-      Self.request(Self.quokkaWord), visibleSessions: Self.visibleSessions())
+    let page = try await Self.search(index, Self.request(Self.quokkaWord))
 
     #expect(page.sessions.first?.hits.first?.terms == [Self.quokkaWord])
   }
 
-  /// The snippet of a match marks a query word also when only the cosine signal scored it: the
-  /// search keeps a match only when its block holds a query word, so each snippet of a query
-  /// with words has a matched word.
-  @Test func aMatchWithOnlyCosineMarksTheQueryWord() {
-    let chunk = Self.chunk(
-      1, .agent, entry: .agentMessage(MessageId(rawValue: "zoo-agent")), date: Self.zooDate,
-      text: "The \(Self.quokkaWord) lives on an island.")
-    let item = TranscriptSearchItem(chunk: chunk, session: Self.zooSession)
-    let match = Match(
-      id: item.id, block: item.renderBlock(), score: 1, signals: Signals(bm25: 0, trigram: 0, cosine: 1),
-      item: item)
-
-    let hit = TranscriptSearchCandidate(match: match).hit(queryTerms: [Self.quokkaWord])
-
-    #expect(
-      hit
-        == SessionSearchHit(
-          entryID: Self.zooAgentEntry, kind: .agent, author: nil, date: Self.zooDate,
-          snippet: chunk.text, ranges: [4..<10], terms: [Self.quokkaWord]))
-  }
-
-  /// A match with only the cosine signal and no matched word gives the start of its entry and
-  /// no range. The snippet does not start at the title of the tool call before the entry.
-  @Test func aMatchWithOnlyCosineGivesTheStartOfItsEntry() throws {
-    let text = "The \(Self.quokkaWord) lives on an island."
-    let chunk = SessionSearchChunk(
-      id: .toolCall(ToolCallId(rawValue: "zoo-tool")), number: 2, turn: 0, kind: .tool,
-      author: nil, date: Self.zooDate, title: "Read map", text: text,
-      entries: [
-        SessionSearchChunk.EntryRange(
-          id: .toolCall(ToolCallId(rawValue: "zoo-tool")), range: 0..<text.count)
-      ])
-    let item = TranscriptSearchItem(chunk: chunk, session: Self.zooSession)
-    let match = Match(
-      id: item.id, block: item.renderBlock(), score: 1,
-      signals: Signals(bm25: 0, trigram: 0, cosine: 1), item: item)
-
-    let hit = TranscriptSearchCandidate(match: match).hit(queryTerms: [Self.abodeWord])
-
-    #expect(
-      hit
-        == SessionSearchHit(
-          entryID: try #require(SessionEntry.ID.toolCall(ToolCallId(rawValue: "zoo-tool")).searchHitID),
-          kind: .tool, author: nil, date: Self.zooDate, snippet: text, ranges: [], terms: []))
-  }
-
   /// A word with the same meaning as a word of a chunk, and none of the words of the chunk,
-  /// finds the session of the chunk through the cosine signal. Its hit is the start of the
-  /// entry with no range. With no embedder, the word finds no session.
+  /// puts the session of the chunk first through the cosine signal. Its hit is the start of the
+  /// text with no range. With no embedder, the word finds no session. With an embedder, the
+  /// registry ranks each item that has a vector and excludes none: the page is an order.
   @Test(arguments: Embedder.allCases) func aWordWithTheSameMeaningFindsTheSession(
     embedder: Embedder
   ) async throws {
     let index = await Self.makeIndex(label: "meaning", embedder: embedder)
 
-    let page = try await index.search(
-      Self.request(Self.abodeWord), visibleSessions: Self.visibleSessions())
+    let page = try await Self.search(index, Self.request(Self.abodeWord))
 
     switch embedder {
     case .none:
       #expect(page.sessions.isEmpty)
     case .wordBuckets:
-      #expect(page.sessions.map(\.session) == (try Self.ulids([Self.zooSession])))
+      #expect(page.sessions.first?.session == (try Self.zooSession.ulid()))
       #expect(
         page.sessions.first?.hits.first
           == SessionSearchHit(
             entryID: Self.zooAgentEntry, kind: .agent, author: nil, date: Self.zooDate,
-            snippet: "The \(Self.quokkaWord) lives on an island.", ranges: [], terms: []))
+            snippet: "The \(Self.quokkaWord) lives on an island.", ranges: [], terms: [],
+            messageNumber: 2))
     }
   }
 
@@ -589,8 +537,7 @@ import Testing
   {
     let index = await Self.makeIndex(label: "three", embedder: embedder)
 
-    let page = try await index.search(
-      Self.request(Self.kiwiWord), visibleSessions: Self.visibleSessions())
+    let page = try await Self.search(index, Self.request(Self.kiwiWord))
 
     #expect(page.sessions.first?.hits.count == Self.hitsOfASession)
   }
@@ -599,8 +546,7 @@ import Testing
   @Test func theHitCountCountsEachHit() async throws {
     let index = await Self.makeIndex(label: "count", embedder: .none)
 
-    let page = try await index.search(
-      Self.request("from:agent \(Self.kiwiWord)"), visibleSessions: Self.visibleSessions())
+    let page = try await Self.search(index, Self.request("from:agent \(Self.kiwiWord)"))
 
     #expect(page.sessions.first?.hitCount == Self.kiwiChunkCount)
   }
@@ -611,9 +557,7 @@ import Testing
   {
     let index = await Self.makeIndex(label: "one-session", embedder: embedder)
 
-    let page = try await index.search(
-      Self.request(Self.kiwiWord, session: Self.orchardSession),
-      visibleSessions: Self.visibleSessions())
+    let page = try await Self.search(index, Self.request(Self.kiwiWord, session: Self.orchardSession))
 
     let result = try #require(page.sessions.first)
     #expect(result.hits.count == result.hitCount)
@@ -624,14 +568,12 @@ import Testing
     async throws
   {
     let index = await Self.makeIndex(label: "cursor", embedder: embedder)
-    let whole = try await index.search(
-      Self.request("the"), visibleSessions: Self.visibleSessions())
+    let whole = try await Self.search(index, Self.request("the"))
 
     var paged: [ULID] = []
     var cursor: String?
     repeat {
-      let page = try await index.search(
-        Self.request("the", limit: 1, cursor: cursor), visibleSessions: Self.visibleSessions())
+      let page = try await Self.search(index, Self.request("the", limit: 1, cursor: cursor))
       paged += page.sessions.map(\.session)
       cursor = page.nextCursor
     } while cursor != nil && paged.count <= whole.sessions.count
@@ -643,9 +585,8 @@ import Testing
   @Test func aCursorThatTheSearchDidNotGiveIsRefused() async throws {
     let index = await Self.makeIndex(label: "bad-cursor", embedder: .none)
 
-    await #expect(throws: TranscriptSearchError.self) {
-      try await index.search(
-        Self.request("the", cursor: "not a cursor"), visibleSessions: Self.visibleSessions())
+    await #expect(throws: SessionSearchError.invalidCursor("not a cursor")) {
+      try await Self.search(index, Self.request("the", cursor: "not a cursor"))
     }
   }
 
@@ -657,8 +598,7 @@ import Testing
     let index = await Self.makeIndex(
       label: "unavailable", embedder: embedder, readableFolder: { $0 != house })
 
-    let page = try await index.search(
-      Self.request("tiles", sessions: [Self.houseSession]), visibleSessions: Self.visibleSessions())
+    let page = try await Self.search(index, Self.request("tiles", visible: [Self.houseSession]))
 
     #expect(page.unavailableFolders == [Self.houseFolder])
   }

@@ -2,6 +2,7 @@ import Foundation
 import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
+import FoundationModelsMetadataRegistry
 import FoundationModelsMultitool
 import FoundationModelsRouter
 import Testing
@@ -105,13 +106,13 @@ import Testing
   /// - Returns: The ULIDs of the sessions of the page.
   /// - Throws: An error of the search.
   private static func listedSessions(of index: TranscriptSearchIndex) async throws -> [ULID] {
-    let request = SessionSearchRequest(
-      query: try SessionSearchQuery(parsing: tokenQuery, timeZone: timeZone), sessions: nil,
-      includeArchived: false, preferredFolder: nil, session: nil, limit: pageLimit, cursor: nil)
-    let visible = [firstSession, secondSession, thirdSession].reduce(
-      into: [SessionId: TranscriptSearchVisibleSession]()
-    ) { $0[$1] = TranscriptSearchVisibleSession(folder: folder, isArchived: false) }
-    return try await index.search(request, visibleSessions: visible).sessions.map(\.session)
+    let request = SessionQueryRequest(
+      query: try SearchQuery(parsing: tokenQuery, timeZone: timeZone), visible: nil,
+      preferredFolder: nil, session: nil, limit: pageLimit, cursor: nil,
+      includesExternalSessions: false)
+    return try await index.search(
+      request, shownSessions: [firstSession, secondSession, thirdSession]
+    ).sessions.map(\.session)
   }
 
   /// The ULIDs of sessions.

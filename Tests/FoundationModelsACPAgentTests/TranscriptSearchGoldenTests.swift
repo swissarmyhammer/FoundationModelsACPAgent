@@ -2,16 +2,17 @@ import Foundation
 import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
+import FoundationModelsMetadataRegistry
 import FoundationModelsMultitool
 import Testing
 
 @testable import FoundationModelsACPAgent
 
 /// The pages of the transcript search for a fixed catalog and a fixed set of requests are the
-/// pages in the golden file (D207, ^w0dheny). The golden file holds the pages that the search
-/// gave before the change for speed, with no hit whose snippet has no matched word (the rule of
-/// the readable snippets). Thus a change of the search that keeps its results keeps this suite
-/// green: the same sessions, the same order, the same hits and snippets, and the same cursors.
+/// pages in the golden file (D207, ^w0dheny, ^zjbkcwk). The golden file holds the pages of the
+/// one search of the registry, through the query port of Multitool (`SessionQueryRequest`).
+/// Thus a change of the search that keeps its results keeps this suite green: the same
+/// sessions, the same order, the same hits and snippets, and the same cursors.
 ///
 /// The catalog has sessions in two folders, an archived session, a session that the directory
 /// does not show, chunks of each kind, dates that the sessions share, and chunks with no date.
@@ -28,11 +29,8 @@ import Testing
     /// The text of the query.
     let query: String
 
-    /// The places of the sessions of the directory tokens, or `nil` for each visible session.
-    var sessions: [Int]?
-
-    /// True to include the archived sessions.
-    var includeArchived = false
+    /// The places of the sessions that the caller can see, or `nil` for each session.
+    var visible: [Int]?
 
     /// True to put the sessions of ``secondFolder`` first.
     var prefersSecondFolder = false
@@ -170,11 +168,11 @@ import Testing
     Case(name: "session-request", query: "amber", session: 4, limit: 2),
     Case(name: "token-only", query: "from:agent"),
     Case(name: "token-only-dates", query: "from:user -delta after:2026-03-04"),
-    Case(name: "token-only-session", query: "from:plan from:tool", session: 8, limit: 2),
+    Case(name: "token-only-session", query: "from:plan || from:tool", session: 8, limit: 2),
     Case(name: "preferred-folder", query: "indigo", prefersSecondFolder: true),
     Case(name: "token-only-preferred", query: "from:message", prefersSecondFolder: true),
-    Case(name: "archived", query: "juniper", includeArchived: true),
-    Case(name: "directory-sessions", query: "kelp", sessions: [1, 2, 3, 6, 9, 13]),
+    Case(name: "archived", query: "juniper (is:archived || not:archived)"),
+    Case(name: "directory-sessions", query: "kelp", visible: [1, 2, 3, 6, 9, 13]),
   ]
 
   // MARK: - The catalog
@@ -287,7 +285,8 @@ import Testing
       metadata: TranscriptSessionMetadata(
         name: "Project \(name) \(place)", slug: "project-\(name)-\(place)", tags: [name],
         folder: folder(place), agentName: nil,
-        recap: text(session: place, ordinal: recapOrdinal), lastSummary: nil))
+        recap: text(session: place, ordinal: recapOrdinal), lastSummary: nil,
+        isArchived: place % archivePeriod == archiveRemainder))
   }
 
   /// An index with each session of the catalog. The process cannot read ``secondFolder``.
@@ -312,14 +311,8 @@ import Testing
 
   /// The sessions that the directory shows: each session but ``hiddenSession``, with the
   /// archived sessions.
-  ///
-  /// - Returns: The visible sessions.
-  private static func visibleSessions() -> [SessionId: TranscriptSearchVisibleSession] {
-    (0..<sessionCount).filter { $0 != hiddenSession }.reduce(into: [:]) { visible, place in
-      visible[session(place)] = TranscriptSearchVisibleSession(
-        folder: folder(place), isArchived: place % archivePeriod == archiveRemainder)
-    }
-  }
+  private static let shownSessions = Set(
+    (0..<sessionCount).filter { $0 != hiddenSession }.map(session))
 
   // MARK: - The pages
 
@@ -330,14 +323,13 @@ import Testing
   ///   - cursor: The cursor of the page.
   /// - Returns: The request.
   /// - Throws: The refusal of a query that does not parse.
-  private static func request(of testCase: Case, cursor: String?) throws -> SessionSearchRequest {
-    SessionSearchRequest(
-      query: try SessionSearchQuery(parsing: testCase.query, timeZone: timeZone),
-      sessions: try testCase.sessions.map { Set(try $0.map { try session($0).ulid() }) },
-      includeArchived: testCase.includeArchived,
+  private static func request(of testCase: Case, cursor: String?) throws -> SessionQueryRequest {
+    SessionQueryRequest(
+      query: try SearchQuery(parsing: testCase.query, timeZone: timeZone),
+      visible: try testCase.visible.map { Set(try $0.map { try session($0).ulid() }) },
       preferredFolder: testCase.prefersSecondFolder ? secondFolder : nil,
       session: try testCase.session.map { try session($0).ulid() }, limit: testCase.limit,
-      cursor: cursor)
+      cursor: cursor, includesExternalSessions: false)
   }
 
   /// The pages of each case: the first page, and each next page through the cursor of the
@@ -347,17 +339,16 @@ import Testing
   /// - Returns: The pages of each case, by the name of the embedder and the name of the case.
   /// - Throws: An error of the search.
   private static func pages(embedder: TranscriptSearchTests.Embedder) async throws
-    -> [String: [SessionSearchPage]]
+    -> [String: [SessionQueryPage]]
   {
     let index = await makeIndex(embedder: embedder)
-    let visible = visibleSessions()
-    var pages: [String: [SessionSearchPage]] = [:]
+    var pages: [String: [SessionQueryPage]] = [:]
     for testCase in cases {
-      var casePages: [SessionSearchPage] = []
+      var casePages: [SessionQueryPage] = []
       var cursor: String?
       repeat {
         let page = try await index.search(
-          request(of: testCase, cursor: cursor), visibleSessions: visible)
+          request(of: testCase, cursor: cursor), shownSessions: shownSessions)
         casePages.append(page)
         cursor = page.nextCursor
       } while cursor != nil && casePages.count < pageCount
@@ -370,12 +361,12 @@ import Testing
   ///
   /// - Returns: The pages of each case, by the name of the embedder and the name of the case.
   /// - Throws: An error of the read or of the decode.
-  private static func goldenPages() throws -> [String: [SessionSearchPage]] {
+  private static func goldenPages() throws -> [String: [SessionQueryPage]] {
     let file = try PackageRoot.directory()
       .appendingPathComponent("Tests/Fixtures")
       .appendingPathComponent(goldenFileName)
     return try JSONDecoder().decode(
-      [String: [SessionSearchPage]].self, from: Data(contentsOf: file))
+      [String: [SessionQueryPage]].self, from: Data(contentsOf: file))
   }
 
   // MARK: - Tests

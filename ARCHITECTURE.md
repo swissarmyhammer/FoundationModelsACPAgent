@@ -129,11 +129,17 @@ The transcript search (D207) finds the sessions and the turns that hold a text. 
 - **The items.** `TranscriptSearchItem` is one item of the catalog: a chunk of the transcript of
   a session (`SessionSearchChunker` of FoundationModelsACP makes the chunks from the retained
   history, `SessionMergeEngine+SearchChunks`), or the session itself, with its facts
-  (`TranscriptSessionMetadata`: the name, the slug, the tags, the folder, the agent, the recap
-  and the last summary).
+  (`TranscriptSessionMetadata`: the name, the slug, the tags, the folder, the agent, the recap,
+  the last summary, the archive state and the dates). Each item gives its metadata to the
+  registry (`searchMetadata`): a chunk item its kind (`from`), its author, its date and a
+  reference to its session with the role `parent`; a session item the facts of its session.
+  A chunk item takes the tags, the folder, the agent and the archive state from its session
+  (`keysFromParent`); the index gives the parents to the searcher at each load and change.
 - **The index.** `TranscriptSearchIndex` is a public actor over one `MetadataSearcher` of
-  FoundationModelsMetadataRegistry. The registry is the engine: its BM25, trigram and cosine
-  signals decide the matches. The index has no store, no ranking and no embedding of its own.
+  FoundationModelsMetadataRegistry. The registry is the engine: it parses and applies the query
+  (with the default query `not:archived -from:thought` of the catalog), ranks, pages and groups
+  the chunks by their session. The index has no store, no query parser, no filter, no ranking,
+  no score and no embedding of its own.
   The searcher keeps its catalog and its vectors in the folder of the index with the persistence
   option of the registry (`CatalogPersistence`, with the model id of the `embedding` slot), and
   the index keeps no other file. The init only keeps its arguments. The host calls `load()`
@@ -178,12 +184,17 @@ The transcript search (D207) finds the sessions and the turns that hold a text. 
   the slug follow the one rule of the Router. There is no rebuild command and no setting (D187).
 - **The search and its session ids.** A session id of the index can be any string (the ACP
   `SessionId`), because the client index of the Mac app holds the sessions of other ACP agents,
-  whose ids are UUIDs or other strings. `TranscriptSearchIndex.search(_:visibleSessions:)` with a
-  `TranscriptIndexSearchRequest` gives a `TranscriptIndexSearchPage` of
-  `TranscriptIndexSearchResult` values, each with its `SessionId`. The search of Multitool
-  (`SessionSearchRequest`, `SessionSearchPage`) uses ULIDs: its overload searches only the
-  visible sessions whose ids are ULIDs, and gives the ULID of each session. The agent
-  (`AgentTranscriptSearcher`) uses that overload.
+  whose ids are UUIDs or other strings. `TranscriptSearchIndex.search(_:)` with a
+  `TranscriptIndexSearchRequest` (a `SearchQuery` of the registry and the sessions that the
+  caller can see) gives a `TranscriptIndexSearchPage` of `TranscriptIndexSearchResult` values,
+  each with its `SessionId`. The access rule goes to the registry as `visible:` and
+  `canSeeTarget:`. With a preferred folder, each list is two searches, that folder first, with
+  one cursor (`TranscriptSearchCursor`). The query port of Multitool (`SessionQuerySearcher`,
+  `SessionQueryRequest`, `SessionQueryPage`) uses ULIDs: its overload
+  `search(_:shownSessions:)` searches only the shown sessions whose ids are ULIDs, and gives the
+  ULID of each session. The agent (`AgentTranscriptSearcher`) uses that overload; it refuses
+  the first port of Multitool (`SessionTranscriptSearcher`), which Multitool does not call for
+  a `SessionQuerySearcher`.
 - **The changes for Spotlight (D207 (i)).** `TranscriptSearchIndex.changes()` gives each
   subscriber its own `AsyncStream` of `TranscriptSearchChange`, after the index applied the
   change: `.indexed` with each turn (`TranscriptSearchTurn`: the session, the turn index, the
