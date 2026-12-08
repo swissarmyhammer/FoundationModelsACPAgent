@@ -98,15 +98,6 @@ import Testing
   /// event of a call that comes later.
   private static let heldText = "HELD-TEXT-BEFORE-THE-FORK"
 
-  /// The time between two looks at the recording folder of the source.
-  private static let forkNodeLookInterval = Duration.milliseconds(10)
-
-  /// The most looks at the recording folder of the source in one wait.
-  private static let forkNodeLookLimit = 2_000
-
-  /// The name of the record file of a session folder.
-  private static let indexFileName = "index.md"
-
   /// The snippet that the tool prompt runs.
   private static let toolCode = "1 + 1"
 
@@ -738,46 +729,56 @@ import Testing
     return Set(folders.map(\.lastPathComponent).filter { ULID(ulidString: $0) != nil })
   }
 
-  /// Waits until the recording folder of the source holds a fork folder. The launcher builds the
-  /// fork, and so makes its folder, only after the composition of the fork. The wait watches the
-  /// folder with a kernel event source, so it uses no clock and no poll.
-  ///
-  /// - Parameter folder: The recording folder of the source.
-  /// - Throws: ``ConditionWaitCancelled`` when the test is cancelled first, or `CocoaError` when
-  ///   the folder cannot be opened.
-  private static func waitForForkFolder(in folder: URL) async throws {
-    try await FileWriteWatch.wait(on: folder, for: "a fork folder in the recording folder") {
-      !forkFolderNames(in: folder).isEmpty
-    }
-  }
-
-  /// Whether a recording folder holds a fork node: a folder with a record file.
-  ///
-  /// - Parameter folder: The recording folder of the source.
-  /// - Returns: `true` when a fork node is there. A folder that does not exist holds no node.
-  /// - Throws: The error of the listing of a folder that exists.
-  private static func holdsForkNode(_ folder: URL) throws -> Bool {
-    guard FileManager.default.fileExists(atPath: folder.path) else {
-      return false
-    }
-    let children = try FileManager.default.contentsOfDirectory(
-      at: folder, includingPropertiesForKeys: nil)
-    return children.contains { child in
-      FileManager.default.fileExists(atPath: child.appendingPathComponent(indexFileName).path)
-    }
-  }
-
-  /// Waits until the recording folder of the source holds a fork node or not, with a limit on
-  /// the number of looks.
+  /// Waits until the recording folder of the source holds a fork folder, and fails when the
+  /// launcher ends first. The launcher builds the fork, and so makes its folder, only after the
+  /// composition of the fork. A launcher that ends with no folder seen (a composition error, or a
+  /// build that throws and removes its folder) ends the wait too, so the wait always ends. The
+  /// folder wait watches the folder with a kernel event source, so it uses no clock and no poll.
   ///
   /// - Parameters:
   ///   - folder: The recording folder of the source.
-  ///   - present: `true` to wait for a fork node, `false` to wait until none is there.
-  /// - Throws: The cancel of the wait, or the error of a listing of the folder.
-  private static func waitForForkNode(in folder: URL, present: Bool) async throws {
-    try await pollUntil(limit: forkNodeLookLimit, interval: forkNodeLookInterval) {
-      try holdsForkNode(folder) == present
+  ///   - launcher: The launcher of the directory.
+  /// - Throws: A failed requirement when the launcher ended before the folder came,
+  ///   ``ConditionWaitCancelled`` when the test is cancelled first, or `CocoaError` when the folder
+  ///   cannot be opened.
+  private static func waitForForkFolder(in folder: URL, builtBy launcher: ForkLaunchWatch)
+    async throws
+  {
+    let folderCameFirst = try await withThrowingTaskGroup(of: Bool.self) { group in
+      group.addTask {
+        try await FileWriteWatch.wait(on: folder, for: "a fork folder in the recording folder") {
+          !forkFolderNames(in: folder).isEmpty
+        }
+        return true
+      }
+      group.addTask {
+        _ = try await launcher.hasEnded.wait(for: "the end of the fork launch") { $0 }
+        return false
+      }
+      defer { group.cancelAll() }
+      return try await group.next() ?? false
     }
+    try #require(folderCameFirst, "the launcher ended before it made the fork folder")
+  }
+
+  /// Stops the work of the source with `session/cancel`, and waits until the stop took effect: the
+  /// task of each tool call of the stopped answer, and so the task of a tool fork, is cancelled.
+  ///
+  /// The agent sends `cancelAll()` before its handler returns. That call returns at once, and the
+  /// session runs the stop later, in the order of its signals. So the wait sends one more signal,
+  /// the cancel of a mail id that names no mail, which changes nothing, and waits for its terminal
+  /// event. The session runs its signals one at a time, so that event comes after the stop of the
+  /// answer, which cancels the model call and each tool call in it. The event always comes, also
+  /// when a tool call ignores the cancel.
+  ///
+  /// - Parameter source: The source.
+  /// - Throws: A failed requirement when the table does not hold the source, or the error of the
+  ///   wait for the terminal event.
+  private static func cancelWork(of source: HeldRecordSource) async throws {
+    let agent = source.fixture.harness.agent
+    await agent.sessionCancel(CancelSessionNotification(sessionId: source.fixture.sessionId))
+    let session = try #require(await agent.sessions[source.fixture.sessionId]).session
+    _ = try await session.awaitTerminal(of: session.cancel(MailID()))
   }
 
   /// The text of each tool output of the transcript of a Router session, in order.
@@ -1435,8 +1436,9 @@ import Testing
     async throws
   {
     let source = try await Self.makeHeldRecordSource("tool-late-record")
+    let launcher = await Self.useForkLaunchWatch(in: source.fixture)
     try await Self.runHeldForkPrompt(on: source) {
-      try await Self.waitForForkNode(in: source.recordingFolder, present: true)
+      try await Self.waitForForkFolder(in: source.recordingFolder, builtBy: launcher)
     }
     let fork = try #require(try await Self.forks(in: source.fixture).first)
 
@@ -1450,17 +1452,18 @@ import Testing
   /// the wire still keeps the frame before that call. The session directory then removes the fork
   /// node and registers no fork.
   ///
-  /// The fork folder shows that the launcher built the fork after its composition, and the wire
-  /// keeps the frame until the launcher ended. So the record of the call cannot come before the
-  /// cancel ends the launcher.
+  /// The fork folder shows that the launcher built the fork after its composition. The cancel
+  /// takes effect while the wire keeps the frame, and the frame goes only then. So the record of
+  /// the call comes after the cancel, and the wait for the end of the launcher always ends: a
+  /// launcher that ignores the cancel gets the record, and the directory registers its fork.
   @Test func aCancelEndsTheWaitOfAToolForkForItsCallRecord() async throws {
     let source = try await Self.makeHeldRecordSource("tool-cancelled-wait")
     let launcher = await Self.useForkLaunchWatch(in: source.fixture)
 
     try await Self.runHeldForkPrompt(on: source) {
-      try await Self.waitForForkFolder(in: source.recordingFolder)
-      try await source.fixture.harness.connection.sessionCancel(
-        CancelSessionNotification(sessionId: source.fixture.sessionId))
+      try await Self.waitForForkFolder(in: source.recordingFolder, builtBy: launcher)
+      try await Self.cancelWork(of: source)
+      source.holder.release()
       _ = try await launcher.hasEnded.wait(for: "the end of the fork launch") { $0 }
     }
 
@@ -1770,10 +1773,10 @@ private final class ForkLaunchWatch: SessionLauncher, Sendable {
   /// - Throws: `SessionDirectoryError.noLauncher` when the agent is gone, or the error of the
   ///   build of the agent.
   func forkSession(_ request: SessionLaunchForkRequest) async throws -> any RoutedSession {
+    defer { hasEnded.update { $0 = true } }
     guard let agent else {
       throw SessionDirectoryError.noLauncher
     }
-    defer { hasEnded.update { $0 = true } }
     return try await agent.launchFork(request, for: ForkLaunchID.current)
   }
 }
