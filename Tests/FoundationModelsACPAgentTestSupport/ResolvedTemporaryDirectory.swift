@@ -12,14 +12,18 @@ import Synchronization
 /// - A process that was stopped before its exit leaves its folders. The first use in the next
 ///   process removes each folder whose process does not run now.
 public enum TestRunFolder {
-  /// The parent of the folders of each process in `/private/tmp`.
-  public static let parent = URL(fileURLWithPath: "/private/tmp/acpa-tests", isDirectory: true)
+  /// The parent of the folders of each process in `/private/tmp`: `/private/tmp/acpa-tests-<uid>`.
+  ///
+  /// The name holds the user id, because `/private/tmp` is shared by each account of the Mac. With
+  /// one fixed folder, the folder of one account refuses the writes of another account (a remote
+  /// Mac ran the tests of two accounts at one time, 2026-12-08).
+  public static let parent = URL(fileURLWithPath: "/private/tmp/acpa-tests-\(getuid())", isDirectory: true)
 
   /// The parent of the folders of each process in the temporary directory.
   public static let temporaryParent = FileManager.default.temporaryDirectory
     .appendingPathComponent("acpa-tests", isDirectory: true)
 
-  /// The folder of this process in `/private/tmp`: `/private/tmp/acpa-tests/<pid>`. Its
+  /// The folder of this process in `/private/tmp`: `/private/tmp/acpa-tests-<uid>/<pid>`. Its
   /// resolved path is its written path.
   public static let current: URL = makeFolder(in: parent)
 
