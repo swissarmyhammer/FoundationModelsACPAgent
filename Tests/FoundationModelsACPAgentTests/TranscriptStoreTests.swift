@@ -22,6 +22,10 @@ import Testing
   /// The page size the pagination walks request.
   private static let pageSize = 2
 
+  /// A page size one above `ListPaging.defaultSize`: a caller can ask for
+  /// more than the default, because a page has no largest size.
+  private static let pageSizeAboveTheDefault = ListPaging.defaultSize + 1
+
   /// The instant the dated session records count from.
   private static let baseDate = Date(timeIntervalSince1970: 1_700_000_000)
 
@@ -121,8 +125,8 @@ import Testing
     var cursor: String?
     repeat {
       let page = try fixture.store.sessions(
-        inProject: fixture.workingDirectory, limit: pageSize, cursor: cursor)
-      pages.append(page.records.map(\.sessionId.description))
+        inProject: fixture.workingDirectory, request: PageRequest(size: pageSize, cursor: cursor))
+      pages.append(page.items.map(\.sessionId.description))
       cursor = page.nextCursor
     } while cursor != nil
     return pages
@@ -137,8 +141,9 @@ import Testing
     let unknown = fixture.workingDirectory.appendingPathComponent("absent", isDirectory: true)
 
     #expect(try fixture.store.sessions(inProject: unknown).isEmpty)
-    let page = try fixture.store.sessions(inProject: unknown, limit: Self.pageSize, cursor: nil)
-    #expect(page.records.isEmpty)
+    let page = try fixture.store.sessions(
+      inProject: unknown, request: PageRequest(size: Self.pageSize, cursor: nil))
+    #expect(page.items.isEmpty)
     #expect(page.nextCursor == nil)
   }
 
@@ -304,17 +309,17 @@ import Testing
       ids.append(id)
     }
     let firstPage = try fixture.store.sessions(
-      inProject: fixture.workingDirectory, limit: Self.pageSize, cursor: nil)
+      inProject: fixture.workingDirectory, request: PageRequest(size: Self.pageSize, cursor: nil))
     let cursor = try #require(firstPage.nextCursor)
 
     let newestPosition = ids.count + 1
     _ = try await fixture.recorded.makeRecordedSession(
       title: "inserted", updatedAt: Self.steppedDate(newestPosition))
     let secondPage = try fixture.store.sessions(
-      inProject: fixture.workingDirectory, limit: Self.pageSize, cursor: cursor)
+      inProject: fixture.workingDirectory, request: PageRequest(size: Self.pageSize, cursor: cursor))
 
-    #expect(firstPage.records.map(\.sessionId.description) == [ids[3], ids[2]].map(\.description))
-    #expect(secondPage.records.map(\.sessionId.description) == [ids[1], ids[0]].map(\.description))
+    #expect(firstPage.items.map(\.sessionId.description) == [ids[3], ids[2]].map(\.description))
+    #expect(secondPage.items.map(\.sessionId.description) == [ids[1], ids[0]].map(\.description))
     #expect(secondPage.nextCursor == nil)
   }
 
@@ -332,12 +337,12 @@ import Testing
     #expect(records.map(\.sessionId.description) == expected)
 
     let firstPage = try fixture.store.sessions(
-      inProject: fixture.workingDirectory, limit: 1, cursor: nil)
+      inProject: fixture.workingDirectory, request: PageRequest(size: 1, cursor: nil))
     let cursor = try #require(firstPage.nextCursor)
     let secondPage = try fixture.store.sessions(
-      inProject: fixture.workingDirectory, limit: 1, cursor: cursor)
-    #expect(firstPage.records.map(\.sessionId.description) == [expected[0]])
-    #expect(secondPage.records.map(\.sessionId.description) == [expected[1]])
+      inProject: fixture.workingDirectory, request: PageRequest(size: 1, cursor: cursor))
+    #expect(firstPage.items.map(\.sessionId.description) == [expected[0]])
+    #expect(secondPage.items.map(\.sessionId.description) == [expected[1]])
     #expect(secondPage.nextCursor == nil)
   }
 
@@ -349,23 +354,44 @@ import Testing
     let garbled = "not-a-cursor"
     let wrongShape = Data("hello".utf8).base64EncodedString()
 
-    #expect(throws: TranscriptStoreError.invalidCursor(garbled)) {
-      _ = try fixture.store.sessions(
-        inProject: fixture.workingDirectory, limit: Self.pageSize, cursor: garbled)
-    }
-    #expect(throws: TranscriptStoreError.invalidCursor(wrongShape)) {
-      _ = try fixture.store.sessions(
-        inProject: fixture.workingDirectory, limit: Self.pageSize, cursor: wrongShape)
+    for cursor in [garbled, wrongShape] {
+      #expect(throws: PageError.invalidCursor) {
+        _ = try fixture.store.sessions(
+          inProject: fixture.workingDirectory,
+          request: PageRequest(size: Self.pageSize, cursor: cursor))
+      }
     }
   }
 
-  @Test("the page size is bounded on both sides")
-  func pageSizeIsBoundedOnBothSides() {
-    #expect(TranscriptStore.boundedPageSize(0) == 1)
-    #expect(TranscriptStore.boundedPageSize(1) == 1)
-    #expect(
-      TranscriptStore.boundedPageSize(TranscriptStore.maximumPageSize + 1)
-        == TranscriptStore.maximumPageSize)
+  @Test("a request with no size gives a page of the default size")
+  func requestWithNoSizeGivesThePageOfTheDefaultSize() async throws {
+    let fixture = try await Self.makeFixture()
+    defer { fixture.cleanUp() }
+    for position in 0...ListPaging.defaultSize {
+      _ = try await fixture.recorded.makeRecordedSession(
+        title: "session \(position)", updatedAt: Self.steppedDate(position))
+    }
+
+    let page = try fixture.store.sessions(
+      inProject: fixture.workingDirectory, request: PageRequest(size: nil, cursor: nil))
+
+    #expect(page.items.count == ListPaging.defaultSize)
+  }
+
+  @Test("a size above the default that the caller gives is the most records of a page")
+  func sizeAboveTheDefaultIsTheMostRecordsOfAPage() async throws {
+    let fixture = try await Self.makeFixture()
+    defer { fixture.cleanUp() }
+    for position in 0...Self.pageSizeAboveTheDefault {
+      _ = try await fixture.recorded.makeRecordedSession(
+        title: "session \(position)", updatedAt: Self.steppedDate(position))
+    }
+
+    let page = try fixture.store.sessions(
+      inProject: fixture.workingDirectory,
+      request: PageRequest(size: Self.pageSizeAboveTheDefault, cursor: nil))
+
+    #expect(page.items.count == Self.pageSizeAboveTheDefault)
   }
 
   // MARK: - The transcript read

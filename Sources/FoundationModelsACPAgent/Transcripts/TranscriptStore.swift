@@ -1,45 +1,15 @@
 import Foundation
+import FoundationModelsExtras
 import FoundationModelsRouter
 
-/// Why the read side refused a request.
-public enum TranscriptStoreError: Error, Equatable, Sendable, CustomStringConvertible {
-  /// The paged listing received a cursor this store did not mint. Cursor
-  /// tokens are opaque; a client must not parse, store or build one.
-  case invalidCursor(String)
-
-  /// A human-readable reason that names the refused token.
-  public var description: String {
-    switch self {
-    case .invalidCursor(let token):
-      return "invalid session-list cursor: \(token)"
-    }
-  }
-}
-
-/// One page of the paged session listing.
-public struct SessionPage: Equatable, Sendable {
-  /// The page's records, sorted `updatedAt`-descending with a descending
-  /// `sessionId` tiebreak.
-  public let records: [SessionRecord]
-
-  /// The opaque token that fetches the next page, or `nil` on the final
-  /// page.
-  public let nextCursor: String?
-
-  /// Makes a page from its two fields.
-  ///
-  /// - Parameters:
-  ///   - records: The page's records, in listing order.
-  ///   - nextCursor: The next page's token, or `nil`.
-  public init(records: [SessionRecord], nextCursor: String?) {
-    self.records = records
-    self.nextCursor = nextCursor
-  }
-}
-
 /// The read side of the transcripts: the browse records `session/list`
-/// serves, the cursor pagination, the cross-project project read, and one
+/// serves, their pages, the cross-project project read, and one
 /// session's ordered event stream.
+///
+/// **The pages**: the store cuts a page with the shared
+/// `ListPaging.page(of:id:order:request:)` of FoundationModelsExtras, in
+/// ``listingOrder``. A `PageRequest` with no size gives
+/// `ListPaging.defaultSize` records, and there is no largest size.
 ///
 /// The listing reads the session folders of a recording root through
 /// Router's `RouterSessionDirectory.recordedSessions(in:)`, which decodes
@@ -56,19 +26,18 @@ public struct SessionPage: Equatable, Sendable {
 /// restores. The Router owns event writes, entry reconstruction, and
 /// live-session rebuild.
 public struct TranscriptStore: Sendable {
-  /// The largest page the paged listing serves.
-  public static let maximumPageSize = 100
-
-  /// The separator between the cursor's two fields.
-  private static let cursorFieldSeparator: Character = ":"
-
-  /// The number of fields a decoded cursor holds: the `updatedAt`
-  /// milliseconds and the session id.
-  private static let cursorFieldCount = 2
-
-  /// Milliseconds per second — the scale the cursor stores `updatedAt`
-  /// at, which keeps the millisecond dates of the records lossless.
+  /// Milliseconds per second — the scale of the order value of
+  /// `updatedAt`, which keeps the millisecond dates of the records
+  /// lossless.
   private static let millisecondsPerSecond: Double = 1_000
+
+  /// The listing order: `updatedAt` newest first, then the session id
+  /// descending — newest first on both keys, because a ULID sorts by its
+  /// creation instant. The order value is `updatedAt` in milliseconds, so
+  /// a cursor holds it with no loss.
+  private static let listingOrder = PageOrder<SessionRecord>(descending: true) { record in
+    .integer(milliseconds(of: record.updatedAt))
+  }
 
   /// The validated dotfolder name; the project layer is `.<name>`.
   public let name: DotfolderName
@@ -104,28 +73,23 @@ public struct TranscriptStore: Sendable {
       by: Self.sortsBefore)
   }
 
-  /// One page of ``sessions(inProject:)``, for the cursor pagination of
-  /// `session/list`.
+  /// One page of ``sessions(inProject:)``.
   ///
-  /// The cursor is an opaque token that encodes the sort key — never an
-  /// offset — so a session added between two fetches makes no duplicate
-  /// and skips no existing entry.
+  /// The cursor holds the sort key of the last record of the page —
+  /// never an offset — so a session added between two fetches makes no
+  /// duplicate and skips no existing entry.
   ///
   /// - Parameters:
   ///   - workingDirectory: The project's absolute working directory.
-  ///   - limit: The requested page size, bounded to
-  ///     `1...maximumPageSize`.
-  ///   - cursor: The previous page's `nextCursor`, or `nil` for the
-  ///     first page.
-  /// - Returns: The page and, when more sessions remain, the next
-  ///   page's token.
-  /// - Throws: ``TranscriptStoreError/invalidCursor(_:)`` for a token
-  ///   this store did not mint, and whatever ``sessions(inProject:)``
-  ///   throws.
+  ///   - request: The size and the cursor of the page. A request with no
+  ///     size gives `ListPaging.defaultSize` records.
+  /// - Returns: The page, with `nextCursor` while more sessions remain.
+  /// - Throws: `PageError.invalidCursor` for a cursor of another list,
+  ///   and whatever ``sessions(inProject:)`` throws.
   public func sessions(
-    inProject workingDirectory: URL, limit: Int, cursor: String?
-  ) throws -> SessionPage {
-    try Self.page(of: sessions(inProject: workingDirectory), limit: limit, cursor: cursor)
+    inProject workingDirectory: URL, request: PageRequest
+  ) throws -> Page<SessionRecord> {
+    try Self.page(of: sessions(inProject: workingDirectory), request: request)
   }
 
   /// The listable records of one recording root: Router's record of each
@@ -143,42 +107,27 @@ public struct TranscriptStore: Sendable {
     try RouterSessionDirectory.recordedSessions(in: root).filter(isListable)
   }
 
-  /// One page of an already-gathered record list, with the same cursor
-  /// tokens, sort order, and page-size bound as
-  /// ``sessions(inProject:limit:cursor:)``.
+  /// One page of an already-gathered record list, in ``listingOrder``,
+  /// with the same cursors as ``sessions(inProject:request:)``.
   ///
   /// `session/list` uses this for the unfiltered cross-project
   /// listing: it merges the records of every registered project and
-  /// pages the merged list with one cursor implementation, so a token
-  /// from the filtered read and a token from the cross-project read
-  /// never diverge.
+  /// pages the merged list with the one shared page function, so a
+  /// cursor from the filtered read and a cursor from the cross-project
+  /// read never diverge.
   ///
   /// - Parameters:
   ///   - records: The records to page, in any order; the page sorts
   ///     them into listing order first.
-  ///   - limit: The requested page size, bounded to
-  ///     `1...maximumPageSize`.
-  ///   - cursor: The previous page's `nextCursor`, or `nil` for the
-  ///     first page.
-  /// - Returns: The page and, when more records remain, the next
-  ///   page's token.
-  /// - Throws: ``TranscriptStoreError/invalidCursor(_:)`` for a token
-  ///   this store did not mint.
+  ///   - request: The size and the cursor of the page.
+  /// - Returns: The page, with `nextCursor` while more records remain.
+  /// - Throws: `PageError.invalidCursor` for a cursor of another list.
   public static func page(
-    of records: [SessionRecord], limit: Int, cursor: String?
-  ) throws -> SessionPage {
-    let key = try cursor.map(decodedCursorKey)
-    let sorted = records.sorted(by: sortsBefore)
-    let remaining: [SessionRecord]
-    if let key {
-      remaining = Array(sorted.drop { !sortsAfter($0, key) })
-    } else {
-      remaining = sorted
-    }
-    let size = boundedPageSize(limit)
-    let page = Array(remaining.prefix(size))
-    let nextCursor = remaining.count > size ? page.last.map(encodedCursor) : nil
-    return SessionPage(records: page, nextCursor: nextCursor)
+    of records: [SessionRecord], request: PageRequest
+  ) throws(PageError) -> Page<SessionRecord> {
+    try ListPaging.page(
+      of: records.sorted(by: sortsBefore), id: \.sessionId.description, order: listingOrder,
+      request: request)
   }
 
   // MARK: - Projects
@@ -219,11 +168,6 @@ public struct TranscriptStore: Sendable {
 
   // MARK: - The listing internals
 
-  /// `limit` bounded to `1...maximumPageSize`.
-  static func boundedPageSize(_ limit: Int) -> Int {
-    min(max(limit, 1), maximumPageSize)
-  }
-
   /// The project's resolved recording root.
   private func recordingRoot(inProject workingDirectory: URL) -> URL {
     TranscriptRoot.recordingRoot(workingDirectory: workingDirectory, name: name)
@@ -238,73 +182,24 @@ public struct TranscriptStore: Sendable {
     record.firstActivityAt != nil && record.forkParentId == nil && record.agentSpawn == nil
   }
 
-  /// The listing order: `updatedAt` descending, then `sessionId`
-  /// descending — newest first on both keys, because a ULID sorts by its
-  /// creation instant.
+  /// Whether `lhs` comes before `rhs` in ``listingOrder``: the larger
+  /// pair of the `updatedAt` milliseconds and the session id first.
+  ///
+  /// - Parameters:
+  ///   - lhs: A record.
+  ///   - rhs: Another record.
+  /// - Returns: `true` when `lhs` comes first.
   private static func sortsBefore(_ lhs: SessionRecord, _ rhs: SessionRecord) -> Bool {
-    guard lhs.updatedAt == rhs.updatedAt else {
-      return lhs.updatedAt > rhs.updatedAt
-    }
-    return lhs.sessionId.description > rhs.sessionId.description
+    (milliseconds(of: lhs.updatedAt), lhs.sessionId.description)
+      > (milliseconds(of: rhs.updatedAt), rhs.sessionId.description)
   }
 
-  // MARK: - The cursor
-
-  /// The decoded sort key a cursor token carries.
-  private struct CursorKey {
-    /// `updatedAt` in milliseconds since the epoch.
-    let updatedAtMilliseconds: Int64
-
-    /// The session id, a ULID string.
-    let sessionId: String
-  }
-
-  /// `date` at the cursor's millisecond scale.
+  /// `date` in milliseconds since the epoch, the order value of
+  /// ``listingOrder``.
+  ///
+  /// - Parameter date: The date.
+  /// - Returns: The milliseconds.
   private static func milliseconds(of date: Date) -> Int64 {
     Int64((date.timeIntervalSince1970 * millisecondsPerSecond).rounded())
-  }
-
-  /// Whether `record` sorts strictly after the cursor key in listing
-  /// order, so a page never repeats and never skips an entry that was
-  /// already listed.
-  private static func sortsAfter(_ record: SessionRecord, _ key: CursorKey) -> Bool {
-    let recordMilliseconds = milliseconds(of: record.updatedAt)
-    guard recordMilliseconds == key.updatedAtMilliseconds else {
-      return recordMilliseconds < key.updatedAtMilliseconds
-    }
-    return record.sessionId.description < key.sessionId
-  }
-
-  /// The opaque token that names `record`'s sort key.
-  private static func encodedCursor(after record: SessionRecord) -> String {
-    let raw =
-      "\(milliseconds(of: record.updatedAt))\(cursorFieldSeparator)\(record.sessionId.description)"
-    return Data(raw.utf8).base64EncodedString()
-  }
-
-  /// Decodes a token ``encodedCursor(after:)`` minted.
-  ///
-  /// - Parameter token: The client-supplied cursor.
-  /// - Returns: The token's sort key.
-  /// - Throws: ``TranscriptStoreError/invalidCursor(_:)`` when the token
-  ///   is not base64, does not hold the two fields, or names an id that
-  ///   is not a ULID.
-  private static func decodedCursorKey(_ token: String) throws -> CursorKey {
-    guard
-      let data = Data(base64Encoded: token),
-      let raw = String(data: data, encoding: .utf8)
-    else {
-      throw TranscriptStoreError.invalidCursor(token)
-    }
-    let fields = raw.split(separator: cursorFieldSeparator)
-    guard
-      fields.count == Self.cursorFieldCount,
-      let updatedAtMilliseconds = Int64(fields[0]),
-      ULID(ulidString: String(fields[1])) != nil
-    else {
-      throw TranscriptStoreError.invalidCursor(token)
-    }
-    return CursorKey(
-      updatedAtMilliseconds: updatedAtMilliseconds, sessionId: String(fields[1]))
   }
 }

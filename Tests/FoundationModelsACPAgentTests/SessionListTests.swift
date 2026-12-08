@@ -1,6 +1,7 @@
 import Foundation
 import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
+import FoundationModelsExtras
 import FoundationModelsRouter
 import Testing
 
@@ -26,7 +27,7 @@ import Testing
 
   /// The session count a three-page walk needs: two full pages and one
   /// final record.
-  private static let threePageSessionCount = 2 * TranscriptStore.maximumPageSize + 1
+  private static let threePageSessionCount = 2 * ListPaging.defaultSize + 1
 
   /// The page count a cursor walk must not go past. A walk that makes
   /// more pages than this has a cursor defect, and the bound keeps the
@@ -248,7 +249,7 @@ import Testing
     let flattened = pages.flatMap { $0 }.map(\.sessionId.rawValue)
     #expect(
       pages.map(\.count)
-        == [TranscriptStore.maximumPageSize, TranscriptStore.maximumPageSize, 1])
+        == [ListPaging.defaultSize, ListPaging.defaultSize, 1])
     #expect(flattened == ids.reversed().map(\.description))
     #expect(Set(flattened).count == flattened.count)
   }

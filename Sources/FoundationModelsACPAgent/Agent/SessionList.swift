@@ -1,11 +1,15 @@
 import Foundation
 import FoundationModelsACP
+import FoundationModelsExtras
 import FoundationModelsRouter
 
 extension RoutedACPAgent {
   /// Lists the persisted sessions: the wire surface over
-  /// `TranscriptStore`'s listable-record read and its sort-key cursor
-  /// pagination.
+  /// `TranscriptStore`'s listable-record read and its pages.
+  ///
+  /// ACP gives `session/list` a cursor and no page size, so each page
+  /// has `ListPaging.defaultSize` sessions, the default of the shared
+  /// page request.
   ///
   /// A `cwd` filter reads one project; an unknown directory gives an
   /// empty array, not an error. An unfiltered request goes
@@ -47,17 +51,17 @@ extension RoutedACPAgent {
     } else {
       records = try allListableRecords()
     }
-    let page: SessionPage
+    let cursor = params.cursor?.rawValue
+    let page: Page<SessionRecord>
     do {
       page = try TranscriptStore.page(
-        of: records,
-        limit: TranscriptStore.maximumPageSize,
-        cursor: params.cursor?.rawValue)
-    } catch TranscriptStoreError.invalidCursor(let token) {
-      throw RequestError.invalidSessionListCursor(token)
+        of: records, request: PageRequest(size: nil, cursor: cursor))
+    } catch PageError.invalidCursor {
+      // Only a request with a cursor can have an invalid cursor.
+      throw RequestError.invalidSessionListCursor(cursor ?? "")
     }
     return ListSessionsResponse(
-      sessions: page.records.compactMap { SessionInfo(record: $0) },
+      sessions: page.items.compactMap { SessionInfo(record: $0) },
       nextCursor: page.nextCursor.map(SessionListCursor.init(rawValue:)))
   }
 
