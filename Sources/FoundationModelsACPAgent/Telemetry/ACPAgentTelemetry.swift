@@ -614,6 +614,11 @@ enum ACPAgentTelemetry {
     /// The scheduler of the process: a Mac with no machine id, a scheduler
     /// that did not start, and a schedule record file that did not read.
     case schedules = "Schedules"
+
+    /// The open file limit of the process (``ProcessDescriptorLimit``): the
+    /// soft limit before and after the start of the process, and a failed
+    /// read or write of the limit.
+    case descriptorLimit = "DescriptorLimit"
   }
 
   /// Makes a new logger for `category`.
