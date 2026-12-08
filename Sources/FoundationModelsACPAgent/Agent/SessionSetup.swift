@@ -1622,7 +1622,8 @@ extension RoutedLLM {
       recordingRoot: recordingRoot,
       tools: tools,
       compaction: CompactionSettings(
-        budget: budget, prompt: .default, toolOutputProtection: HostRules.toolOutputProtection),
+        budget: budget, prompt: .default,
+        toolOutputProtection: HostRules.toolOutputProtection(among: tools)),
       repetitionDetection: repetition.detection,
       mailOnlyAnswerLimit: mailOnlyAnswerLimit,
       inlineSettleGrace: inlineSettleGrace,
@@ -1694,7 +1695,7 @@ extension RoutedLLM {
       recordingRoot: recordingRoot,
       instructions: instructions,
       tools: tools,
-      toolOutputProtection: HostRules.toolOutputProtection,
+      toolOutputProtection: HostRules.toolOutputProtection(among: tools),
       isNoOpToolCall: HostRules.isNoOpToolCall,
       userPresence: userPresence,
       hookSessionKey: hookSessionKey,
@@ -1710,8 +1711,16 @@ extension RoutedLLM {
 /// and a restored session (``RoutedACPAgent/restoreSessionWithHostChecks(id:recordingRoot:instructions:tools:userPresence:hookSessionKey:claimingRuns:transcriptReader:)``)
 /// both read the rules here, so the two cannot differ.
 private enum HostRules {
-  /// The rule that keeps the output of a skill tool call out of the fold.
-  static let toolOutputProtection: ToolOutputProtection = SkillOutputProtection.rule
+  /// The rule that keeps the output of a skill tool call out of the fold:
+  /// the `skills` tool of the session resolves each call.
+  ///
+  /// - Parameter tools: The tools of the session.
+  /// - Returns: The rule.
+  static func toolOutputProtection(among tools: [any FoundationModels.Tool])
+    -> ToolOutputProtection
+  {
+    SkillOutputProtection.rule(among: tools)
+  }
 
   /// The check that finds a tool call that changes nothing.
   static let isNoOpToolCall: NoOpToolCallCheck = NoOpToolCall.check

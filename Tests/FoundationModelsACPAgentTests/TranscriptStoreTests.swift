@@ -323,6 +323,22 @@ import Testing
     #expect(secondPage.nextCursor == nil)
   }
 
+  @Test("each page gives the count of the listed sessions as its total, not the count of the page")
+  func eachPageGivesTheCountOfTheListedSessionsAsItsTotal() async throws {
+    let fixture = try await Self.makeFixture()
+    defer { fixture.cleanUp() }
+    let sessionCount = Self.pageSize + 1
+    for position in 0..<sessionCount {
+      _ = try await fixture.recorded.makeRecordedSession(
+        title: "session \(position)", updatedAt: Self.steppedDate(position))
+    }
+
+    let page = try fixture.store.sessions(
+      inProject: fixture.workingDirectory, request: PageRequest(size: Self.pageSize, cursor: nil))
+
+    #expect(page.total == sessionCount)
+  }
+
   @Test("the sessionId breaks an updatedAt tie, across a page boundary too")
   func sessionIdBreaksAnUpdatedAtTie() async throws {
     let fixture = try await Self.makeFixture()

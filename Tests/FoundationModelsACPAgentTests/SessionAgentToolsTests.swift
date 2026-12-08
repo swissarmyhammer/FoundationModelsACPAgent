@@ -91,12 +91,13 @@ import Testing
   private static let agentsName = "agents"
 
   /// The names that always stay on the surface of a root session: the tools
-  /// that give an endpoint (D90 (c)), and `searchTools`, the discovery half
-  /// of `runCode`. `files` is not one of them: a session agent can deny it.
+  /// that give an endpoint (D90 (c)), `searchTools`, the discovery half of
+  /// `runCode`, and `graphql`, the model tool of the GraphQL groups of the
+  /// session. `files` is not one of them: a session agent can deny it.
   /// The test keeps its own copy of the list.
   private static let alwaysOnNames: Set<String> = [
     "agents", "skills", "sessions", "kanban", "rules", "settings", "models", "marketplaces", "mcpServers",
-    "runCode", "searchTools",
+    "runCode", "searchTools", "graphql",
   ]
 
   /// The names of a surface for the unit tests of the selection, with no
@@ -723,6 +724,58 @@ import Testing
     #expect(Set(recorder.staged.flatMap { $0.surface.entries.compactMap(\.group) }) == ["git"])
   }
 
+  /// A registry that the selection of a session agent filters keeps the
+  /// GraphQL field checks of the full registry, so the rule gate still holds
+  /// for each field of `graphql` after a staged swap (card ^z8700f2).
+  @Test func aStagedRegistryKeepsTheFieldChecks() throws {
+    let staged = try Self.stagedRegistryUnderASelection()
+
+    #expect(staged.graphQLFieldChecks.count == 1)
+  }
+
+  /// A registry that the selection of a session agent filters keeps the
+  /// inner call check of the full registry, so the rule gate still holds for
+  /// each call inside a snippet after a staged swap.
+  @Test func aStagedRegistryKeepsTheInnerCallCheck() throws {
+    let staged = try Self.stagedRegistryUnderASelection()
+
+    #expect(staged.innerCallCheck != nil)
+  }
+
+  /// A registry that the selection of a session agent filters keeps the
+  /// GraphQL groups of the full registry, as it keeps its endpoints.
+  @Test func aStagedRegistryKeepsTheGroups() throws {
+    let staged = try Self.stagedRegistryUnderASelection()
+
+    #expect(staged.graphQLGroups.map(\.name) == [RemotesTestGroup.name])
+  }
+
+  /// Stages a registry with the `remotes` group, one field check and an inner
+  /// call check through the staging of a surface whose session agent keeps
+  /// only `git`.
+  ///
+  /// - Returns: The registry that the staging gives the mounted `runCode`.
+  /// - Throws: Whatever the build of the registry or the agent file throws.
+  private static func stagedRegistryUnderASelection() throws -> MultiTool.Registry {
+    let recorder = RecordingStaging()
+    let staging = SessionRegistryStaging(wrapping: recorder)
+    let registry = try MultiTool.Builder(mode: .open)
+      .withGit(root: makeResolvedDirectory(label: "\(Self.label)-checks"))
+      .withOperationTool(noun: RemotesTestGroup.name, tool: RemotesTestTool(probe: RemotesProbe()))
+      .withInnerCallCheck { _ in .allow }
+      .withGraphQLFieldChecks([AllowingFieldCheck()])
+      .buildRegistry()
+    staging.select(
+      RegistrySelection(
+        definition: try Self.definition(keys: ["tools: [git]"]), topLevelNames: [],
+        mcpServerNames: []),
+      current: registry)
+
+    staging.stage(registry)
+
+    return try #require(recorder.staged.last)
+  }
+
   /// The selection of ``sourceGroupsDenial`` removes the `code_context`
   /// group from a registry of the root `runCode`. The stub session mounts
   /// no code context, thus this test gives the registry a probe group.
@@ -792,6 +845,14 @@ private final class RecordingStaging: RegistryStaging {
   /// - Parameter registry: The staged registry.
   func stage(_ registry: MultiTool.Registry) {
     registries.withLock { $0.append(registry) }
+  }
+}
+
+/// A GraphQL field check that allows each field.
+private struct AllowingFieldCheck: GraphQLFieldCheck {
+  /// Allows the field.
+  func check(_: GraphQLFieldWork) async -> GraphQLFieldDenial? {
+    nil
   }
 }
 

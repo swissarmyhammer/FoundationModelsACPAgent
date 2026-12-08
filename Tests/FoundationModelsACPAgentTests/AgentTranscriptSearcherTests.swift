@@ -200,7 +200,7 @@ import Testing
     ).sessionId
     try await indexSettled(
       [fixture.sessionId: snippetTail, second: secondSnippetTail], on: agent, folder: fixture.cwd)
-    try #"{"op":"search sessions","query":"\#(word)"}"#
+    try #"{"op":"search","query":"\#(word)"}"#
       .write(toFile: argumentsPath, atomically: true, encoding: .utf8)
     return fixture
   }

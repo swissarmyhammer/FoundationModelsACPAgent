@@ -1,4 +1,5 @@
 import FoundationModels
+import FoundationModelsExtras
 import FoundationModelsHooks
 import FoundationModelsRules
 
@@ -44,8 +45,9 @@ final class RuleGateHook: HookVisitor, @unchecked Sendable {
     let scope = await agent.ruleGateScope(of: context.session)
     let work = RuleGateWork.work(
       ofToolCall: context.event.toolName, argumentsJSON: context.event.argumentsJSON,
-      among: scope.tools)
-    guard let denial = await scope.gate.check(work).denial else {
+      among: scope.tools, lookup: scope.lookup)
+    guard let denial = await RuleGateWork.check(work, with: scope.gate, lookup: scope.lookup).denial
+    else {
       return .proceed
     }
     return .block(reason: denial.message)
@@ -61,4 +63,9 @@ struct RuleGateScope: Sendable {
   /// The top-level tools of the session, which give the operation of a
   /// call. Empty for a call with no session.
   let tools: [any FoundationModels.Tool]
+
+  /// The lookup of the operations of ``tools`` (``RuleGateWork/operationLookup(of:)``).
+  var lookup: OperationLookup {
+    RuleGateWork.operationLookup(of: tools)
+  }
 }

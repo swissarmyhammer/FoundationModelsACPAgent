@@ -73,7 +73,7 @@ import Testing
   private static let sessionsToolName = "sessions"
 
   /// The arguments of a `fork session` call with no id.
-  private static let forkSessionArguments = #"{"op":"fork session"}"#
+  private static let forkSessionArguments = #"{"op":"fork"}"#
 
   /// The prompt whose answer calls `fork session` with no id and with a first prompt.
   private static let forkWithPromptPrompt = "Fork with a first prompt"
@@ -86,7 +86,7 @@ import Testing
 
   /// The arguments of a `fork session` call with no id and with ``forkFirstPrompt``.
   private static let forkSessionWithPromptArguments =
-    #"{"op":"fork session","message":"\#(forkFirstPrompt)"}"#
+    #"{"op":"fork","message":"\#(forkFirstPrompt)"}"#
 
   /// The prompt whose answer sends ``heldText`` and then calls `fork session` with no id.
   private static let heldForkPrompt = "Fork after the held text"

@@ -61,18 +61,19 @@ import Testing
         == .snippet(code: Self.shellSnippet, calls: []))
   }
 
-  /// Each other call inside a snippet is a tool call with its arguments and
-  /// the facts that Multitool gives.
+  /// Each other call inside a snippet is a tool call with the raw `op` of
+  /// its binding, its arguments and the facts that Multitool gives. The
+  /// gate resolves the `op` with the lookup of the session.
   @Test
   func anotherCallInsideASnippetIsAToolCallWithItsFacts() {
     let call = InnerCall(
-      path: "files.delete", op: "delete file", argumentsJSON: Self.deleteArgumentsJSON,
+      path: "files.delete", op: "delete files", argumentsJSON: Self.deleteArgumentsJSON,
       facts: [.change, .delete])
 
     #expect(
       RuleGateWork.work(of: call)
         == .toolCall(
-          tool: "files", op: "delete file", argumentsJSON: Self.deleteArgumentsJSON,
+          tool: "files", op: "delete files", argumentsJSON: Self.deleteArgumentsJSON,
           isReadOnly: false, facts: [.change, .delete]))
   }
 

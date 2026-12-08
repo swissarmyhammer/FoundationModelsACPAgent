@@ -146,8 +146,12 @@ struct RegistrySelection: Sendable {
   let mcpServerNames: Set<String>
 
   /// The registry with only the entries that the session agent keeps. The
-  /// GraphQL endpoints stay those of `registry`: the endpoint list of the
-  /// client does not follow the tools of the model (D90 (c)).
+  /// GraphQL endpoints and the GraphQL groups stay those of `registry`: the
+  /// endpoint list of the client does not follow the tools of the model
+  /// (D90 (c)). The checks of the rule gate stay too: the inner call check of
+  /// each call inside a snippet, and the field checks of each marked field of
+  /// the model tool `graphql` (card ^z8700f2). A filtered registry with no
+  /// check would run each call and each field with no rule.
   ///
   /// - Parameter registry: The full registry.
   /// - Returns: The filtered registry.
@@ -160,7 +164,10 @@ struct RegistrySelection: Sendable {
       surface: APISurface(entries: entries),
       tools: registry.tools.filter { paths.contains($0.key) },
       isDirectMode: registry.isDirectMode,
-      graphQLEndpoints: registry.graphQLEndpoints)
+      graphQLEndpoints: registry.graphQLEndpoints,
+      graphQLGroups: registry.graphQLGroups,
+      graphQLFieldChecks: registry.graphQLFieldChecks,
+      innerCallCheck: registry.innerCallCheck)
   }
 
   /// The names that the selection reads over `registry`: the top-level

@@ -35,15 +35,15 @@ import Testing
   /// fetches it.
   private static let addCall = ScriptedPassStep.toolCall(
     name: MarketplacesTool.toolName,
-    argumentsJSON: #"{"op":"add marketplace","url":"\#(url)","enabled":false}"#)
+    argumentsJSON: #"{"op":"add","url":"\#(url)","enabled":false}"#)
 
   /// The call that lists the marketplaces.
   private static let listCall = ScriptedPassStep.toolCall(
-    name: MarketplacesTool.toolName, argumentsJSON: #"{"op":"list marketplaces"}"#)
+    name: MarketplacesTool.toolName, argumentsJSON: #"{"op":"list"}"#)
 
   /// The call that shows a marketplace. With no id it gives the first page of the list.
   private static let showCall = ScriptedPassStep.toolCall(
-    name: MarketplacesTool.toolName, argumentsJSON: #"{"op":"show marketplace"}"#)
+    name: MarketplacesTool.toolName, argumentsJSON: #"{"op":"show"}"#)
 
   /// The JSON text of the outputs of the tool calls of one session.
   ///
@@ -74,7 +74,7 @@ import Testing
   ///   - updates: The notifications.
   ///   - root: The root session.
   /// - Returns: The number of ended calls.
-  private static func endedCalls(in updates: [UpdateSessionNotification], otherThan root: SessionId)
+  static func endedCalls(in updates: [UpdateSessionNotification], otherThan root: SessionId)
     -> Int
   {
     Set(
@@ -148,7 +148,7 @@ import Testing
   /// refusal, and the list does not change.
   @Test func aChildRunCannotChangeTheMarketplacesWithTheSettingsTool() async throws {
     let code = """
-      const answer = await tools.settings.querySettings({
+      const answer = await tools.settings.query({
           query: "mutation { updateSetting(input: {keyPath: [\\"tools\\", \\"marketplaces\\"], value: [{url: \\"\(Self.url)\\", enabled: false}], level: USER}) { level } }"
       });
       return typeof answer === "string" ? answer : JSON.stringify(answer);
@@ -172,7 +172,7 @@ import Testing
     ]
     let value = String(decoding: try JSONSerialization.data(withJSONObject: tools), as: UTF8.self)
     let code = """
-      const answer = await tools.settings.querySettings({
+      const answer = await tools.settings.query({
           query: "mutation($value: JSON!) { updateSetting(input: {keyPath: [\\"tools\\"], value: $value, level: USER}) { level } }",
           variables: JSON.stringify({value: \(value)})
       });

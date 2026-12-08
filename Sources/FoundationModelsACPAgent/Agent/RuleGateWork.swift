@@ -1,8 +1,10 @@
 import Foundation
 import FoundationModels
+import FoundationModelsAgents
 import FoundationModelsExtras
 import FoundationModelsMultitool
 import FoundationModelsRules
+import FoundationModelsSkills
 import Operations
 
 /// The rule work of each call that the rule gate of a session checks
@@ -40,9 +42,12 @@ enum RuleGateWork {
   ///   arguments are the command: no step can read them, so no hint drops
   ///   the rule.
   /// - The nested `runCode` is a snippet (``snippet(code:)``).
-  /// - Each other call is a tool call with the arguments that it runs with
-  ///   and the facts that Multitool gives. Its tool is the first part of
-  ///   its path.
+  /// - Each other call is a tool call with the raw `op` of the binding,
+  ///   the arguments that it runs with and the facts that Multitool gives.
+  ///   Its tool is the first part of its path. The gate resolves the `op`
+  ///   with the lookup of the session (``check(_:with:lookup:)``), so a
+  ///   short form or a synonym in it cannot miss the `commands` hint of a
+  ///   rule (card ^z8700f2).
   ///
   /// - Parameter call: The call, as the check of Multitool gives it.
   /// - Returns: The work.
@@ -67,12 +72,14 @@ enum RuleGateWork {
   /// the tool call. So each call goes through all the steps of the gate,
   /// also a rule that the check of the snippet judged.
   ///
-  /// - Parameter gate: The rule gate of the session.
+  /// - Parameters:
+  ///   - gate: The rule gate of the session.
+  ///   - lookup: The lookup of the operations of the session.
   /// - Returns: The check. A denial has the code `RULE_DENIED` and the
   ///   message of the denial, which names each rule.
-  static func innerCallCheck(gate: RuleGate) -> InnerCallCheck {
+  static func innerCallCheck(gate: RuleGate, lookup: OperationLookup) -> InnerCallCheck {
     { call in
-      guard let denial = await gate.check(work(of: call)).denial else {
+      guard let denial = await check(work(of: call), with: gate, lookup: lookup).denial else {
         return .allow
       }
       return .deny(code: RuleDeniedError.errorCode, message: denial.message)
@@ -85,58 +92,111 @@ enum RuleGateWork {
   ///
   /// - `runCode` is a snippet (``snippet(code:)``).
   /// - `searchTools` only reads the catalog.
-  /// - An operation tool gives the operation that its call resolves to:
-  ///   its op, its facts, its read-only mark and its app parameters. A
-  ///   tool that cannot resolve the op gives the `op` text of the call, and
-  ///   the call counts as one that changes something.
-  /// - Each other tool is a call that changes something.
+  /// - Each other call has the raw `op` text of the call. The gate resolves
+  ///   it with the lookup of the session (``check(_:with:lookup:)``). The
+  ///   facts, the read-only mark and the app parameters come from the
+  ///   declared operation that the call resolves to
+  ///   (``declaredOperation(of:arguments:in:)``). A call that does not
+  ///   resolve changes something and has no fact (card ^z8700f2, fail
+  ///   closed).
   ///
   /// - Parameters:
   ///   - name: The name of the tool.
   ///   - argumentsJSON: The arguments of the call, as JSON text.
   ///   - tools: The top-level tools of the session.
+  ///   - lookup: The lookup of the operations of `tools`
+  ///     (``operationLookup(of:)``).
   /// - Returns: The work.
   static func work(
-    ofToolCall name: String, argumentsJSON: String, among tools: [any FoundationModels.Tool]
+    ofToolCall name: String, argumentsJSON: String, among tools: [any FoundationModels.Tool],
+    lookup: OperationLookup
   ) -> RuleWork {
-    let tool = tools.first { $0.name == name }
-    switch tool {
+    switch tools.first(where: { $0.name == name }) {
     case is MultiTool:
       return snippet(code: code(inArguments: argumentsJSON))
     case is SearchToolsTool:
       return .toolCall(tool: name, op: nil, argumentsJSON: argumentsJSON, isReadOnly: true)
     default:
-      let descriptor = tool.flatMap { descriptor(of: $0, argumentsJSON: argumentsJSON) }
+      let descriptor = (try? GeneratedContent(json: argumentsJSON)).flatMap {
+        declaredOperation(of: name, arguments: $0, in: lookup)
+      }
       return .toolCall(
-        tool: name, op: descriptor?.opString ?? text(at: opKey, in: argumentsJSON),
+        tool: name, op: text(at: opKey, in: argumentsJSON),
         argumentsJSON: argumentsJSON, isReadOnly: descriptor?.isReadOnly ?? false,
         facts: facts(of: descriptor?.facts ?? []), appParameters: descriptor?.appParameters)
     }
   }
 
-  /// The descriptor of the operation that a call of `tool` runs.
+  // MARK: - The resolution of an operation
+
+  /// The lookup of the operations of `tools`: the one resolution of the agent
+  /// for the rule gate and for the protection of a skill load (card
+  /// ^z8700f2), the shared `OperationLookup` of Extras.
+  ///
+  /// A tool that wraps an operation tool and is not `OperationDescribing`
+  /// itself (`rules`, `agents`, `models`), or that gives only the exact
+  /// match of the default (`skills`), goes in as its operation tool, so the
+  /// lookup resolves with the resolver of that tool: the model form, the
+  /// long form, and the aliases of the verbs and the nouns.
+  ///
+  /// - Parameter tools: The tools.
+  /// - Returns: The lookup.
+  static func operationLookup(of tools: [any FoundationModels.Tool]) -> OperationLookup {
+    OperationLookup(tools: tools.map(resolvingTool(of:)))
+  }
+
+  /// The tool that resolves the calls of `tool`: its operation tool when
+  /// `tool` wraps one, else `tool`.
+  ///
+  /// - Parameter tool: The tool.
+  /// - Returns: The tool for the lookup.
+  private static func resolvingTool(of tool: any FoundationModels.Tool)
+    -> any FoundationModels.Tool
+  {
+    switch tool {
+    case let rules as RulesTool: rules.operationTool
+    case let agents as AgentsTool: agents.operationTool
+    case let skills as SkillsCatalogTool: skills.operationTool
+    case let models as ModelsTool: models.operationTool
+    default: tool
+    }
+  }
+
+  /// The declared operation that a call of the tool `tool` runs.
   ///
   /// - Parameters:
-  ///   - tool: The tool.
-  ///   - argumentsJSON: The arguments of the call.
-  /// - Returns: The descriptor that the resolver of the tool gives; for an
-  ///   `OperationDescribing` tool with no resolver, the descriptor whose op
-  ///   is the `op` text of the call; else `nil`.
-  private static func descriptor(of tool: any FoundationModels.Tool, argumentsJSON: String)
-    -> OperationDescriptor?
+  ///   - tool: The name of the tool.
+  ///   - arguments: The payload of the call.
+  ///   - lookup: The lookup of the tools of the session.
+  /// - Returns: The descriptor of the operation, or `nil` when the tool is
+  ///   not an operation tool or the call does not resolve. A caller then
+  ///   fails closed: it gives no operation words.
+  static func declaredOperation(
+    of tool: String, arguments: GeneratedContent, in lookup: OperationLookup
+  ) -> OperationDescriptor? {
+    lookup.operation(tool: tool, arguments: arguments).descriptor
+  }
+
+  /// Checks one work with the gate of a session and the lookup of the
+  /// operations of the session: the one place where the agent gives the gate
+  /// a work.
+  ///
+  /// Rules resolves the `op` of a call and the words of a `commands` hint
+  /// with the lookup (the agreed form, `RuleGate.check(_:lookup:)`). The
+  /// pinned Rules (ad7d176, the interim) has no lookup parameter yet: it
+  /// matches a hint on the tool name alone, so no spelling of an operation
+  /// takes a rule out, and this function does not give it the lookup. The
+  /// pin of the agreed form changes only this function.
+  ///
+  /// - Parameters:
+  ///   - work: The work.
+  ///   - gate: The gate of the session.
+  ///   - lookup: The lookup of the operations of the session.
+  /// - Returns: The verdict.
+  static func check(_ work: RuleWork, with gate: RuleGate, lookup _: OperationLookup) async
+    -> RuleVerdict
   {
-    guard let arguments = try? GeneratedContent(json: argumentsJSON) else {
-      return nil
-    }
-    if let resolving = tool as? any RuleGateOperationResolving {
-      return resolving.ruleGateDescriptor(for: arguments)
-    }
-    guard let describing = tool as? any OperationDescribing,
-      let op = text(at: opKey, in: argumentsJSON)
-    else {
-      return nil
-    }
-    return describing.operationDescriptors.first { $0.opString == op }
+    await gate.check(work)
   }
 
   // MARK: - A snippet
@@ -202,44 +262,5 @@ enum RuleGateWork {
   /// - Returns: The facts.
   private static func facts(of facts: [OperationFact]) -> Set<ActionFact> {
     Set(facts.compactMap { ActionFact(rawValue: $0.rawValue) })
-  }
-}
-
-/// A tool that tells the operation that a payload runs, as its own call
-/// resolves the payload: with the aliases of the verbs and the nouns.
-///
-/// Extras gives the resolution only on the generic `OperationTool`, so the
-/// agent opens it here for the rule gate.
-protocol RuleGateOperationResolving {
-  /// The descriptor of the operation that `arguments` runs.
-  ///
-  /// - Parameter arguments: The payload of the call.
-  /// - Returns: The descriptor, or `nil` when the payload names no
-  ///   operation of the tool.
-  func ruleGateDescriptor(for arguments: GeneratedContent) -> OperationDescriptor?
-}
-
-extension OperationTool: RuleGateOperationResolving {
-  /// The descriptor of the operation that `operation(for:)` finds.
-  ///
-  /// - Parameter arguments: The payload of the call.
-  /// - Returns: The descriptor, or `nil` for an unknown operation.
-  func ruleGateDescriptor(for arguments: GeneratedContent) -> OperationDescriptor? {
-    guard let operation = try? operation(for: arguments) else {
-      return nil
-    }
-    return operationDescriptors.first { $0.opString == operation.opString }
-  }
-}
-
-extension RulesTool: RuleGateOperationResolving {
-  /// The descriptor of the operation of the tool, for example `edit rule`
-  /// for the alias `change rule`: Rules then gives a change of a rule only
-  /// the hard check.
-  ///
-  /// - Parameter arguments: The payload of the call.
-  /// - Returns: The descriptor, or `nil` for an unknown operation.
-  func ruleGateDescriptor(for arguments: GeneratedContent) -> OperationDescriptor? {
-    operationTool.ruleGateDescriptor(for: arguments)
   }
 }

@@ -29,7 +29,7 @@ public enum SettingsToolError: Error, Equatable, Sendable, CustomStringConvertib
 /// The tool gives its endpoint through `GraphQLEndpointTool`, so a host
 /// registers the same engine for its clients. It gives one operation through
 /// `OperationDescribing`, so that Multitool mounts it as
-/// `tools.<noun>.querySettings` (`MultiTool.Builder.withOperationTool`). A
+/// `tools.<noun>.query` (`MultiTool.Builder.withOperationTool`). A
 /// call through the tool has no viewer, and the tool does not run a
 /// subscription.
 public struct SettingsTool: GraphQLEndpointTool, OperationDescribing {
