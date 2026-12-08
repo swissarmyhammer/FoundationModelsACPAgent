@@ -14,6 +14,10 @@ comments:
   id: 01m9b9wka8rse7g6cq45d0fmb4
   text: 'Skills lex fix on main 1a8c47b (no new Extras pin). Measured on the second Mac: 5 registries over 300 skills (30 with a tag), each build + reload + read of contents and diagnostics: 17.97 s before, 9.66 s after; Skills full suite 1147 passed. Left: ~1.9 s per registry of 300 skills (discovery, YAML parse, the rest of the build). Skills makes the `SkillsRegistry(base:layers:marketplaces:templateContext:)` card if our per-session cost still shows after our run: measure one session start with Skills 1a8c47b, then tell Skills.'
   timestamp: 2026-12-08T17:05:44.776393+00:00
+- actor: claude-code
+  id: 01m9bbw2p9amsdy0knpcg885zq
+  text: 'Skills main 9078863 (aff7d4a on top of 1a8c47b; 1148 tests): the FULL fix of the rebuild fault: load and check OUTSIDE the lock; watch and marketplace rebuilds on a private serial queue, not the cooperative pool; requests during a rebuild coalesce into one more rebuild; a new registry checks no template at its build (the first fingerprint waits for its first rebuild). Lane H takes it. After lane H: measure one session start; tell Skills if the per-session cost (discovery + YAML, ~1.9 s per 300 skills) still shows, for the base-registry API.'
+  timestamp: 2026-12-08T17:40:24.905326+00:00
 position_column: todo
 position_ordinal: dc80
 title: One shared skills registry for the builtin and user layers (full run time; session start)

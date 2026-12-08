@@ -10,6 +10,10 @@ comments:
   id: 01m9b0dcbz3x26b0kxd7d08r73
   text: 'Multitool main 03bf53af (pins Extras 5d50858): the collection of GraphQL catalog groups: `Capability.graphQLGroups`, `Registry.graphQLGroups`, build refusals `.duplicateGroup` and `.illegalGroupVersion`. No break. This is the M2 base for TS5 (host groups + session groups) and the doctor rows (TS6 ^ae15rp3).'
   timestamp: 2026-12-08T14:20:08.959398+00:00
+- actor: claude-code
+  id: 01m9bbagf9t65xnnwcffmts5v3
+  text: 'Multitool main 25cdfa60: `MCPServersTool` gives its `mcpServers` GraphQL group (`GraphQLCatalogGroupProviding`, `.catalog`, scope server, static SDL with no registry); our registry store still serves it. A host that mounts MCPServersTool sees the group in `Registry.graphQLGroups`. No break. For TS5: the `mcpServers` host group comes from this tool (no group code of ours).'
+  timestamp: 2026-12-08T17:30:49.193726+00:00
 position_column: todo
 position_ordinal: ce80
 title: 'TS5: the host composes the one schema: host groups and session groups'
