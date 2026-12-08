@@ -3,7 +3,7 @@ import Logging
 import System
 
 /// The one place where the agent sets the soft open file limit (`RLIMIT_NOFILE`) of its
-/// process. The `acp-agent` CLI and a host app call ``raiseForAgent()`` at their start.
+/// process. The `acp-agent` CLI and a host app call ``adjustForAgent()`` at their start.
 ///
 /// On macOS, `posix_spawn_file_actions_adddup2` and
 /// `posix_spawn_file_actions_addclose` refuse a descriptor of `OPEN_MAX`
@@ -21,7 +21,8 @@ import System
 ///   agent, which in `acp-agent acp` are the ACP wire.
 ///
 /// ``adjust(calls:)`` sets the soft limit to the lower of the hard limit and
-/// ``spawnableDescriptorLimit``.
+/// ``spawnableDescriptorLimit``. Source: `setrlimit(2)`, section COMPATIBILITY,
+/// on `RLIMIT_NOFILE`: "Use rlim_cur = min(OPEN_MAX, rlim_max)".
 ///
 /// - A soft limit below goes up. macOS gives a soft limit of 256 to a process
 ///   that a person starts from Finder or a plain Terminal, and each session,
@@ -92,7 +93,8 @@ public enum ProcessDescriptorLimit {
     /// The soft limit went down from `from` to `to`.
     case lowered(from: rlim_t, to: rlim_t)
 
-    /// `getrlimit` failed with the error; the limit stays.
+    /// `getrlimit` failed with the error, before the write (the limit
+    /// stays) or after it (the limit that the process has is not known).
     case readFailed(Errno)
 
     /// `setrlimit` failed with the error; the soft limit `softLimit` stays,
@@ -115,7 +117,7 @@ public enum ProcessDescriptorLimit {
       switch self {
       case .unchanged: "The open file limit permits each descriptor to go to a child process."
       case .raised:
-        "The agent raised its open file limit to the lower of its hard limit and OPEN_MAX."
+        "The agent raised its open file limit."
       case .lowered:
         "The agent lowered its open file limit, so that each descriptor can go to a child process."
       case .readFailed:
@@ -155,13 +157,13 @@ public enum ProcessDescriptorLimit {
   }
 
   /// Sets the soft `RLIMIT_NOFILE` of this process by the rule of
-  /// ``adjust(calls:)``, and logs the outcome. A failed call is logged, and the process goes
-  /// on with its limit as it was.
+  /// ``adjust(calls:)``, and logs the outcome. The call raises a lower soft limit and lowers a
+  /// higher one. A failed call is logged, and the process goes on with its limit as it was.
   ///
   /// Call it one time at the start of the process, before the agent opens a session or spawns
   /// a child. A host app calls it before it makes its first agent; the `acp-agent` CLI calls it
   /// after its logging bootstrap, so the record goes to the backend of that bootstrap.
-  public static func raiseForAgent() {
+  public static func adjustForAgent() {
     let outcome = adjust(calls: .process)
     ACPAgentTelemetry.logger(.descriptorLimit).log(
       level: outcome.logLevel, outcome.logMessage, metadata: outcome.logMetadata)
@@ -169,7 +171,9 @@ public enum ProcessDescriptorLimit {
 
   /// Sets the soft limit to ``targetSoftLimit(hardLimit:)`` through
   /// `calls`: a lower soft limit goes up, and a higher one goes down. The
-  /// hard limit stays.
+  /// hard limit stays. After the write, a second read gives the soft limit
+  /// that the process has, because the kernel can give less than the write
+  /// asked for. The outcome compares that limit with the limit before.
   ///
   /// - Parameter calls: The calls that read and write the limit.
   /// - Returns: What the adjust did.
@@ -186,8 +190,22 @@ public enum ProcessDescriptorLimit {
     if let error = calls.write(rlimit(rlim_cur: target, rlim_max: limit.rlim_max)) {
       return .writeFailed(error, softLimit: limit.rlim_cur, target: target)
     }
-    return limit.rlim_cur < target
-      ? .raised(from: limit.rlim_cur, to: target) : .lowered(from: limit.rlim_cur, to: target)
+    switch calls.read() {
+    case .success(let after): return change(from: limit.rlim_cur, to: after.rlim_cur)
+    case .failure(let error): return .readFailed(error)
+    }
+  }
+
+  /// The outcome of a change of the soft limit from `previous` to `after`.
+  ///
+  /// - Parameters:
+  ///   - previous: The soft limit before the write.
+  ///   - after: The soft limit that the process has after the write.
+  /// - Returns: Raised, lowered, or unchanged.
+  private static func change(from previous: rlim_t, to after: rlim_t) -> Outcome {
+    if after > previous { return .raised(from: previous, to: after) }
+    if after < previous { return .lowered(from: previous, to: after) }
+    return .unchanged(softLimit: after)
   }
 
   /// The soft limit of the agent: the lower of `hardLimit` and

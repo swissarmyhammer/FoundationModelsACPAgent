@@ -23,10 +23,17 @@ the agent: the base of the agent, one session, one stdio MCP server, one
 running shell command, one code index, and one folder watch. Each step reads
 the descriptor table of the test process with `proc_pidinfo` and
 `PROC_PIDLISTFDS` (the table that `lsof -p` reads) before and after the part
-starts, and logs the change by kind (vnode, pipe, socket, kqueue). Each read
-waits until the count stays the same for one second, so the work that an
-earlier step left running does not count in a later step. Run it alone,
-because a census counts each descriptor of the process:
+starts, and logs the change by kind (vnode, pipe, socket, kqueue).
+
+Each step first waits for the completion signal of its part, for example the
+return of `session/new` or the await of `shutdown()`. Then a poll waits for the
+work that goes on after that signal. The poll reads the table every 100 ms. It
+stops when the count stays the same for 10 reads (one second). It also stops
+after 600 reads (60 seconds). A count that did not stay the same gets the mark
+`NOT SETTLED` in the report. Do not use a count with that mark. `SettlePolicy`
+in `DescriptorCensus.swift` gives the reason for each value.
+
+Run it alone, because a census counts each descriptor of the process:
 
 ```sh
 swift test --package-path Benchmarks --filter DescriptorCountMeasurementTests

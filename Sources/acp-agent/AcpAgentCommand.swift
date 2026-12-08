@@ -110,7 +110,7 @@ public struct AcpAgentCommand: AsyncParsableCommand {
   /// logging.
   ///
   /// The step after the telemetry bootstrap sets the open file limit of the
-  /// process (``ProcessDescriptorLimit/raiseForAgent()``), before a command
+  /// process (``ProcessDescriptorLimit/adjustForAgent()``), before a command
   /// opens a session or spawns a child. It comes after the telemetry
   /// bootstrap, so the record of the limit goes to that backend. This is the
   /// only call site of the CLI, for the same reason: a test process must not
@@ -123,7 +123,7 @@ public struct AcpAgentCommand: AsyncParsableCommand {
       do {
         var command = try parseAsRoot()
         try TelemetryBootstrap.bootstrap(telemetryFile: (command as? Acp)?.telemetryFile)
-        ProcessDescriptorLimit.raiseForAgent()
+        ProcessDescriptorLimit.adjustForAgent()
         if var asyncCommand = command as? any AsyncParsableCommand {
           try await asyncCommand.run()
         } else {

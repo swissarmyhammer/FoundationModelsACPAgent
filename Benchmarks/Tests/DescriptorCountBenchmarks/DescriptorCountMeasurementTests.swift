@@ -21,6 +21,14 @@ import Testing
 /// tool surface of ``ToolCatalog/sessionSurface(context:skills:agentRegistry:)`` with one section
 /// on.
 ///
+/// Each step first waits for the completion signal of its part: the return of
+/// `initialize`, `session/new` and `session/close`, the return of the surface (its MCP server is
+/// connected), the open of the write end of the pipe (the shell command reads it), the end of
+/// the execute call, `waitForFirstIndexPass()`, the return of `watch(_:)`, and the await of each
+/// `shutdown()` and `stop()`. Then ``DescriptorCensus/settled(by:)`` polls only for the work
+/// that goes on after that signal (``SettlePolicy/leftoverWork``). A count that does not settle
+/// is marked "NOT SETTLED" in the report.
+///
 /// The suite is serialized: a census counts each descriptor of the process, so a case that runs
 /// beside another case counts the parts of both. Run it alone:
 ///
@@ -61,16 +69,22 @@ import Testing
 
   // MARK: - The report
 
-  /// Logs the change of the descriptors over one step.
+  /// The mark of a step whose census before or after did not settle.
+  private static let notSettledMark = "NOT SETTLED"
+
+  /// Logs the change of the descriptors over one step, with the read count of each wait. A
+  /// step whose census before or after did not settle gets the mark ``notSettledMark``.
   ///
   /// - Parameters:
   ///   - step: The name of the step.
   ///   - before: The census before the step.
   ///   - after: The census after the step.
-  private static func report(
-    _ step: String, from before: DescriptorCensus, to after: DescriptorCensus
-  ) {
-    logger.info("\(step): \(after.change(since: before)) (open now: \(after.total))")
+  private static func report(_ step: String, from before: SettledCensus, to after: SettledCensus) {
+    let mark = before.isSettled && after.isSettled ? "" : " \(notSettledMark)"
+    let line =
+      "\(step): \(after.census.change(since: before.census)) (open now: \(after.total); "
+      + "reads: \(before.readCount), \(after.readCount))\(mark)"
+    logger.info("\(line)")
   }
 
   // MARK: - The session surface

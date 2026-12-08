@@ -48,20 +48,12 @@ struct DescriptorCensus: Equatable {
     }
   }
 
-  /// The room for more entries than the size call gave: the table can grow between the size
-  /// call and the read call, and the read must stay whole.
+  /// The room for more entries than the size call gave. The table can grow between the size
+  /// call and the read call. A read that fills the buffer is read again with a larger buffer.
   private static let spareEntryCount = 64
 
-  /// The time between two reads of a settled census.
-  private static let settleInterval = Duration.milliseconds(100)
-
-  /// The count of reads in a row with the same total that make a census settled: one second
-  /// with no open and no close.
-  private static let settledReadCount = 10
-
-  /// The most reads of a settled census: 60 seconds. A process that never settles gives the
-  /// last read.
-  private static let settleReadLimit = 600
+  /// The factor by which the buffer grows when a read fills it.
+  private static let bufferGrowthFactor = 2
 
   /// The count of open descriptors of each `proc_fdtype` value.
   private let countsByType: [UInt32: Int]
@@ -79,26 +71,29 @@ struct DescriptorCensus: Equatable {
     countsByType[kind.fdType, default: 0]
   }
 
-  /// The census of this process when the work that runs in the background opens and closes
-  /// no descriptor: the total is the same for ``settledReadCount`` reads in a row. Work that a
-  /// step starts (a write of a session file, a pass of an index) can go on after the step
-  /// returns, and a census during that work counts it in the next step.
+  /// Reads the census of this process until the leftover work stops: the total is the same
+  /// for `policy.stableReadCount` reads in a row.
   ///
-  /// - Returns: The settled census, or the last read when the total did not settle in
-  ///   ``settleReadLimit`` reads.
+  /// The caller first waits for the completion signal of its step, where the part has one.
+  /// This poll waits only for the work that goes on after that signal, for example the write
+  /// of a session file or the stop of a task. Without the poll, a later step counts that work.
+  ///
+  /// - Parameter policy: The interval and the counts of the poll.
+  /// - Returns: The last read, marked as settled or as not settled.
   /// - Throws: ``DescriptorCensusError`` when `proc_pidinfo` fails, or the cancel of the wait.
-  static func settled() async throws -> DescriptorCensus {
+  static func settled(by policy: SettlePolicy = .leftoverWork) async throws -> SettledCensus {
     var census = try ofThisProcess()
     var sameReads = 1
     var reads = 1
-    while sameReads < settledReadCount, reads < settleReadLimit {
-      try await Task.sleep(for: settleInterval)
+    while sameReads < policy.stableReadCount, reads < policy.readLimit {
+      try await Task.sleep(for: policy.interval)
       let next = try ofThisProcess()
       sameReads = next.total == census.total ? sameReads + 1 : 1
       reads += 1
       census = next
     }
-    return census
+    return SettledCensus(
+      census: census, isSettled: sameReads >= policy.stableReadCount, readCount: reads)
   }
 
   /// The census of the descriptors that are open now in this process.
@@ -109,16 +104,32 @@ struct DescriptorCensus: Equatable {
     let process = getpid()
     let byteCount = proc_pidinfo(process, PROC_PIDLISTFDS, 0, nil, 0)
     guard byteCount > 0 else { throw DescriptorCensusError(errorNumber: errno) }
-    let capacity = Int(byteCount) / MemoryLayout<proc_fdinfo>.stride + spareEntryCount
+    var capacity = Int(byteCount) / MemoryLayout<proc_fdinfo>.stride + spareEntryCount
+    while true {
+      let entries = try readEntries(of: process, capacity: capacity)
+      if entries.count < capacity {
+        return DescriptorCensus(
+          countsByType: Dictionary(entries.map { ($0.proc_fdtype, 1) }, uniquingKeysWith: +))
+      }
+      // A full buffer can hold less than the whole table: read again with a larger buffer.
+      capacity *= bufferGrowthFactor
+    }
+  }
+
+  /// Reads at most `capacity` entries of the descriptor table of `process`.
+  ///
+  /// - Parameters:
+  ///   - process: The process id.
+  ///   - capacity: The count of entries of the buffer.
+  /// - Returns: The entries that the read gave. A count of `capacity` means a full buffer.
+  /// - Throws: ``DescriptorCensusError`` when `proc_pidinfo` fails.
+  private static func readEntries(of process: pid_t, capacity: Int) throws -> [proc_fdinfo] {
     var entries = [proc_fdinfo](repeating: proc_fdinfo(), count: capacity)
     let readByteCount = entries.withUnsafeMutableBytes { buffer in
       proc_pidinfo(process, PROC_PIDLISTFDS, 0, buffer.baseAddress, Int32(buffer.count))
     }
     guard readByteCount > 0 else { throw DescriptorCensusError(errorNumber: errno) }
-    let entryCount = Int(readByteCount) / MemoryLayout<proc_fdinfo>.stride
-    return DescriptorCensus(
-      countsByType: Dictionary(
-        entries.prefix(entryCount).map { ($0.proc_fdtype, 1) }, uniquingKeysWith: +))
+    return Array(entries.prefix(Int(readByteCount) / MemoryLayout<proc_fdinfo>.stride))
   }
 
   /// The change from `earlier` to this census, as report text: the change of the total, then
@@ -152,5 +163,58 @@ struct DescriptorCensusError: Error, CustomStringConvertible {
   /// The text of the error.
   var description: String {
     "proc_pidinfo(PROC_PIDLISTFDS) failed: \(String(cString: strerror(errorNumber)))"
+  }
+}
+
+/// The rule of the poll of ``DescriptorCensus/settled(by:)``: how long it waits for the
+/// leftover work of a step to stop.
+struct SettlePolicy {
+  /// The time between two reads.
+  let interval: Duration
+
+  /// The count of reads in a row with the same total that makes a census settled.
+  let stableReadCount: Int
+
+  /// The most reads of one wait. At this count the wait stops, and the census is marked as
+  /// not settled.
+  let readLimit: Int
+
+  /// The policy of the measurement.
+  ///
+  /// - `interval` of 100 ms: one read costs one `proc_pidinfo` call, so 10 reads a second do
+  ///   not load the process, and a short change is still seen.
+  /// - `stableReadCount` of 10: one second with no open and no close. The leftover work of the
+  ///   steps (a session file write, the stop of a task) ends in less time. In the runs of
+  ///   2026-12-08 on the remote Mac, two runs with this window gave the same counts.
+  /// - `readLimit` of 600: 60 seconds. The wait cannot run for ever, and a step whose work
+  ///   goes on for a minute is not a step whose count can be read.
+  static let leftoverWork = SettlePolicy(
+    interval: .milliseconds(100), stableReadCount: 10, readLimit: 600)
+}
+
+/// A census that ``DescriptorCensus/settled(by:)`` read, with the mark of its wait.
+struct SettledCensus {
+  /// The last read of the wait.
+  let census: DescriptorCensus
+
+  /// `true` when the total stayed the same for the stable count of reads. `false` when the
+  /// wait stopped at its read limit: then the count can still change, and the report marks
+  /// it "NOT SETTLED".
+  let isSettled: Bool
+
+  /// The count of reads of the wait.
+  let readCount: Int
+
+  /// The count of all open descriptors of ``census``.
+  var total: Int {
+    census.total
+  }
+
+  /// The count of open descriptors of `kind` in ``census``.
+  ///
+  /// - Parameter kind: The kind.
+  /// - Returns: The count.
+  func count(of kind: DescriptorCensus.Kind) -> Int {
+    census.count(of: kind)
   }
 }

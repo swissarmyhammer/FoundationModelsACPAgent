@@ -39,6 +39,14 @@ struct ProcessDescriptorLimitTests {
   /// The error of a failed call.
   private static let failure = Errno.notPermitted
 
+  /// No hard limit: `RLIM_INFINITY` of `<sys/resource.h>`,
+  /// `(((__uint64_t)1 << 63) - 1)`. Swift does not import that macro.
+  private static let infiniteHardLimit: rlim_t = (1 << 63) - 1
+
+  /// A soft limit that the kernel gives in place of a higher written soft
+  /// limit: below `OPEN_MAX` and above ``defaultSoftLimit``.
+  private static let kernelCap: rlim_t = 4_096
+
   /// The soft limit that each start gives when the hard limit is above
   /// `OPEN_MAX`.
   private static let spawnableLimit = ProcessDescriptorLimit.spawnableDescriptorLimit
@@ -52,6 +60,96 @@ struct ProcessDescriptorLimitTests {
     _ = ProcessDescriptorLimit.adjust(calls: recorder.calls)
 
     #expect(recorder.writtenLimits.map(\.rlim_cur) == [Self.spawnableLimit])
+  }
+
+  /// The raise of the default soft limit gives the raised outcome, from 256
+  /// to `OPEN_MAX`.
+  @Test func theRaiseOfTheDefaultSoftLimitGivesTheRaisedOutcome() {
+    let recorder = LimitCallRecorder(softLimit: Self.defaultSoftLimit, hardLimit: Self.hardLimit)
+
+    let outcome = ProcessDescriptorLimit.adjust(calls: recorder.calls)
+
+    #expect(outcome == .raised(from: Self.defaultSoftLimit, to: Self.spawnableLimit))
+  }
+
+  /// With no hard limit (`RLIM_INFINITY`), the default soft limit goes up to
+  /// `OPEN_MAX`.
+  @Test func anInfiniteHardLimitRaisesTheDefaultSoftLimitToTheSpawnLimit() {
+    let recorder = LimitCallRecorder(
+      softLimit: Self.defaultSoftLimit, hardLimit: Self.infiniteHardLimit)
+
+    let outcome = ProcessDescriptorLimit.adjust(calls: recorder.calls)
+
+    #expect(outcome == .raised(from: Self.defaultSoftLimit, to: Self.spawnableLimit))
+  }
+
+  /// With no hard limit (`RLIM_INFINITY`), a soft limit above `OPEN_MAX` goes
+  /// down to `OPEN_MAX`.
+  @Test func anInfiniteHardLimitLowersASoftLimitAboveTheSpawnLimit() {
+    let recorder = LimitCallRecorder(
+      softLimit: Self.highSoftLimit, hardLimit: Self.infiniteHardLimit)
+
+    let outcome = ProcessDescriptorLimit.adjust(calls: recorder.calls)
+
+    #expect(outcome == .lowered(from: Self.highSoftLimit, to: Self.spawnableLimit))
+  }
+
+  /// A soft limit at a hard limit below `OPEN_MAX` is at its target: it
+  /// stays, and the adjust writes nothing.
+  @Test func aSoftLimitAtAHardLimitBelowTheSpawnLimitStays() {
+    let recorder = LimitCallRecorder(softLimit: Self.lowHardLimit, hardLimit: Self.lowHardLimit)
+
+    let outcome = ProcessDescriptorLimit.adjust(calls: recorder.calls)
+
+    #expect(outcome == .unchanged(softLimit: Self.lowHardLimit) && recorder.writtenLimits.isEmpty)
+  }
+
+  /// The soft limit after the adjust is the limit that the process has: a
+  /// read after the write gives it. The kernel can give less than the write
+  /// asked for.
+  @Test func theLimitAfterTheAdjustIsTheLimitThatTheProcessHas() {
+    let recorder = LimitCallRecorder(
+      softLimit: Self.defaultSoftLimit, hardLimit: Self.hardLimit, kernelCap: Self.kernelCap)
+
+    let outcome = ProcessDescriptorLimit.adjust(calls: recorder.calls)
+
+    #expect(outcome == .raised(from: Self.defaultSoftLimit, to: Self.kernelCap))
+  }
+
+  /// A write that the kernel keeps at the soft limit of before changes
+  /// nothing: the outcome is unchanged.
+  @Test func aWriteThatTheKernelKeepsAtTheOldLimitGivesTheUnchangedOutcome() {
+    let recorder = LimitCallRecorder(
+      softLimit: Self.defaultSoftLimit, hardLimit: Self.hardLimit,
+      kernelCap: Self.defaultSoftLimit)
+
+    let outcome = ProcessDescriptorLimit.adjust(calls: recorder.calls)
+
+    #expect(outcome == .unchanged(softLimit: Self.defaultSoftLimit))
+  }
+
+  /// A read after the write that fails gives its error.
+  @Test func aReadFailureAfterTheWriteGivesTheReadError() {
+    let recorder = LimitCallRecorder(
+      softLimit: Self.defaultSoftLimit, hardLimit: Self.hardLimit, rereadFailure: Self.failure)
+
+    let outcome = ProcessDescriptorLimit.adjust(calls: recorder.calls)
+
+    #expect(outcome == .readFailed(Self.failure))
+  }
+
+  /// A write that fails gives the write-failed outcome, with the soft limit
+  /// that stays and the soft limit that the write asked for.
+  @Test func aWriteFailureGivesTheWriteFailedOutcome() {
+    let recorder = LimitCallRecorder(
+      softLimit: Self.defaultSoftLimit, hardLimit: Self.hardLimit, writeFailure: Self.failure)
+
+    let outcome = ProcessDescriptorLimit.adjust(calls: recorder.calls)
+
+    #expect(
+      outcome
+        == .writeFailed(Self.failure, softLimit: Self.defaultSoftLimit, target: Self.spawnableLimit)
+    )
   }
 
   /// A soft limit at `OPEN_MAX` stays, and the adjust writes nothing.
@@ -172,17 +270,29 @@ struct ProcessDescriptorLimitTests {
   }
 }
 
-/// A stand-in for `getrlimit` and `setrlimit`: it reads a fixed limit, keeps
-/// each limit the adjust writes, and fails a call with a given error.
+/// A stand-in for `getrlimit` and `setrlimit`: the first read gives a fixed
+/// limit, a write that works changes the limit that the next read gives, and
+/// a call fails with a given error. It keeps each limit that the adjust
+/// writes.
 private final class LimitCallRecorder {
-  /// The limit that a read gives.
-  private let limit: rlimit
+  /// The limit that the next read gives.
+  private var limit: rlimit
 
-  /// The error of each read, or `nil` for a read that works.
+  /// The error of the first read, or `nil` for a read that works.
   private let readFailure: Errno?
+
+  /// The error of each read after the first, or `nil` for a read that works.
+  private let rereadFailure: Errno?
 
   /// The error of each write, or `nil` for a write that works.
   private let writeFailure: Errno?
+
+  /// The highest soft limit that a write gives the process, as a kernel
+  /// that caps the limit, or `nil` for a write that gives what it asks for.
+  private let kernelCap: rlim_t?
+
+  /// The count of reads so far.
+  private var readCount = 0
 
   /// Each limit that the adjust wrote, in order.
   private(set) var writtenLimits: [rlimit] = []
@@ -190,25 +300,48 @@ private final class LimitCallRecorder {
   /// Makes a recorder.
   ///
   /// - Parameters:
-  ///   - softLimit: The soft limit that a read gives.
-  ///   - hardLimit: The hard limit that a read gives.
-  ///   - readFailure: The error of each read, or `nil`.
+  ///   - softLimit: The soft limit that the first read gives.
+  ///   - hardLimit: The hard limit that the first read gives.
+  ///   - readFailure: The error of the first read, or `nil`.
+  ///   - rereadFailure: The error of each read after the first, or `nil`.
   ///   - writeFailure: The error of each write, or `nil`.
+  ///   - kernelCap: The highest soft limit that a write gives, or `nil`.
   init(
-    softLimit: rlim_t, hardLimit: rlim_t, readFailure: Errno? = nil, writeFailure: Errno? = nil
+    softLimit: rlim_t, hardLimit: rlim_t, readFailure: Errno? = nil,
+    rereadFailure: Errno? = nil, writeFailure: Errno? = nil, kernelCap: rlim_t? = nil
   ) {
     self.limit = rlimit(rlim_cur: softLimit, rlim_max: hardLimit)
     self.readFailure = readFailure
+    self.rereadFailure = rereadFailure
     self.writeFailure = writeFailure
+    self.kernelCap = kernelCap
   }
 
   /// The two calls of the adjust, over this recorder.
   var calls: ProcessDescriptorLimit.LimitCalls {
     ProcessDescriptorLimit.LimitCalls(
-      read: { [self] in readFailure.map { .failure($0) } ?? .success(limit) },
-      write: { [self] written in
-        writtenLimits.append(written)
-        return writeFailure
-      })
+      read: { [self] in read() },
+      write: { [self] written in write(written) })
+  }
+
+  /// Gives the limit, or the error of this read.
+  ///
+  /// - Returns: The limit, or the error.
+  private func read() -> Result<rlimit, Errno> {
+    readCount += 1
+    let failure = readCount == 1 ? readFailure : rereadFailure
+    return failure.map { .failure($0) } ?? .success(limit)
+  }
+
+  /// Records `written`, and changes the limit when the write works.
+  ///
+  /// - Parameter written: The limit that the adjust writes.
+  /// - Returns: The error of the write, or `nil`.
+  private func write(_ written: rlimit) -> Errno? {
+    writtenLimits.append(written)
+    if let writeFailure { return writeFailure }
+    let soft = kernelCap.map { min($0, written.rlim_cur) } ?? written.rlim_cur
+    limit = rlimit(rlim_cur: soft, rlim_max: written.rlim_max)
+    return nil
   }
 }
