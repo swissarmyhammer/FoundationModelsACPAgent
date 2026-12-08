@@ -57,8 +57,10 @@ public struct StatusLineConfiguration: Codable, Equatable, Sendable {
   /// The builtin presets of the status line of AgentViewKit (`StatusLines`).
   static let presets = ["default", "minimal", "full"]
 
-  /// The builtin presets of the status bar of AgentViewKit (`StatusBars`).
-  static let barPresets = ["default", "minimal"]
+  /// The builtin presets of the status bar of AgentViewKit (`StatusBars`): only `default` (the
+  /// decision of the user, D228 c). The value of `preset` is not checked: AgentViewKit gives
+  /// the default bar for a name that is not a builtin preset.
+  static let barPresets = [defaultPreset]
 
   /// The YAML spelling of the section when the decoder has no coding path.
   static let defaultSection = "statusline"
@@ -162,7 +164,8 @@ public struct StatusLineConfiguration: Codable, Equatable, Sendable {
     + presets.joined(separator: ", ")
     + "; `format` is the format string; and a module key changes one module of the preset: "
     + moduleNames.joined(separator: ", ") + ". The `statusbar` section sets the bottom bar of the "
-    + "composer with the same keys: `preset` is " + barPresets.joined(separator: ", ") + "."
+    + "composer with the same keys: `preset` is " + barPresets.joined(separator: ", ")
+    + ", and a name that is not a preset gives the default bar."
 
   /// The raw value of the section.
   public var value: JSONValue

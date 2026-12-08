@@ -1022,11 +1022,15 @@ extension ExternalSessionIndex {
   /// other sessions of the folder come later through ``externalSessionChanges(folder:)``. A
   /// query whose task is cancelled moves those files back to level 2.
   ///
+  /// The page is the shared page of Extras (`ListPaging.page`): a query with no limit gives
+  /// `ListPaging.defaultSize` sessions, and `nextCursor` while more sessions follow.
+  ///
   /// - Parameter query: The filter and the page.
   /// - Returns: The page.
   /// - Throws: ``ExternalSessionIndexError/unknownSource(_:)`` for an unknown source,
-  ///   `ExternalSessionError.invalidCursor(_:)` for a cursor that is not a cursor of the index,
-  ///   and `CancellationError` when the task is cancelled.
+  ///   `ExternalSessionError.invalidCursor(_:)` for a cursor that is not a cursor of this query,
+  ///   `PageError.pageSizeBelowOne` for a limit below 1, and `CancellationError` when the task
+  ///   is cancelled.
   nonisolated func externalSessions(_ query: ExternalSessionQuery) async throws
     -> ExternalSessionPage
   {
@@ -1126,14 +1130,35 @@ extension ExternalSessionIndex {
     _ query: ExternalSessionQuery, agents: [ImportSourceAgent], match: ExternalSessionFolderMatch?
   ) throws -> ExternalSessionPage {
     let rows = try rows(of: agents, match: match, automated: query.automated)
-    guard let page = ExternalSessionPaging.page(of: rows, limit: query.limit, cursor: query.cursor)
-    else {
+    do {
+      let page = try ListPaging.page(
+        of: rows, id: \.pageID, order: LocatedExternalSession.pageOrder,
+        request: query.pageRequest(), list: Self.pageList(of: query))
+      return ExternalSessionPage(
+        sessions: page.items.map(\.summary), indexState: indexState, nextCursor: page.nextCursor,
+        unreadableSources: agents.filter { roots[$0]?.hasNoAccess ?? true }.map(\.rawValue),
+        folderIndexState: match.map(folderIndexState(of:)))
+    } catch .invalidCursor {
       throw ExternalSessionError.invalidCursor(query.cursor ?? "")
     }
-    return ExternalSessionPage(
-      sessions: page.rows.map(\.summary), indexState: indexState, nextCursor: page.nextCursor,
-      unreadableSources: agents.filter { roots[$0]?.hasNoAccess ?? true }.map(\.rawValue),
-      folderIndexState: match.map(folderIndexState(of:)))
+  }
+
+  /// The name of the list of the external sessions in a page cursor: the name of the query
+  /// field of the endpoint.
+  static let pageListName = "externalSessions"
+
+  /// The identity of the list of a query, for its cursors: each value of the query that changes
+  /// the set of the rows. A cursor of another query gives `ExternalSessionError.invalidCursor`.
+  ///
+  /// - Parameter query: The query.
+  /// - Returns: The identity of the list.
+  static func pageList(of query: ExternalSessionQuery) -> PageList {
+    PageList(
+      pageListName,
+      parts: [
+        "source=\(query.source ?? "")", "folder=\(query.folder?.standardizedFileURL.path ?? "")",
+        "automated=\(query.automated)",
+      ])
   }
 
   /// The rows of some source agents in the state `read`, the newest first. Each query comes
