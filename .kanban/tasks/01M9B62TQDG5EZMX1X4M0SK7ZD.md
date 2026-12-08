@@ -6,6 +6,14 @@ comments:
   id: 01m9b7qzgr5t9wqhyt6akt6kdm
   text: 'Skills facts (2026-12-08): worse than one lex per load: the check runs on EACH read of the findings; each rebuild (also the first build) reads a fingerprint before and after, each reading `skillContents()` and `catalogDiagnostics`, so each rebuild lexes every body ~4 times, and each `show skill`, endpoint list or change feed lexes every body again. Skills'' fix (no cache): the render findings become part of the catalog generation, made once at build; a rebuild keeps the findings of each skill whose SKILL.md text, frontmatter and layer did not change; plus a body with no `{{`, `{%` or `{#` returns at once with no lex. A second registry over the same files still lexes once: our shared registry removes that. Skills measures and sends its id. Coordinator: until both fixes land, a full run uses `--num-workers 10` (30 processors / 3 slots); report its wall time.'
   timestamp: 2026-12-08T16:28:16.280638+00:00
+- actor: claude-code
+  id: 01m9b8w8ama7n13gfc9kmggzg3
+  text: 'BLOCKED on a Skills API (lane H, ec09ea88): `SkillsRegistry.with(templateContext:)` gives only a view of the SAME layers; there is no way to put per-session project/agent layers over a shared base. Asked Skills for `SkillsRegistry(base:layers:marketplaces:templateContext:)` (keeps the parsed builtin+user skills and findings of `base`, adds the project and agent layers, rebuilds when `base` reloads; no cache: reads the generation of `base`) and the ETA of its lex fix. A per-working-directory shared registry works today but does not help the tests (each uses its own folder). Proposal to the coordinator: take Skills'' lex fix in lane H, then the capped full run and the merge; the shared base after the Skills API.'
+  timestamp: 2026-12-08T16:48:04.948191+00:00
+- actor: claude-code
+  id: 01m9b9wka8rse7g6cq45d0fmb4
+  text: 'Skills lex fix on main 1a8c47b (no new Extras pin). Measured on the second Mac: 5 registries over 300 skills (30 with a tag), each build + reload + read of contents and diagnostics: 17.97 s before, 9.66 s after; Skills full suite 1147 passed. Left: ~1.9 s per registry of 300 skills (discovery, YAML parse, the rest of the build). Skills makes the `SkillsRegistry(base:layers:marketplaces:templateContext:)` card if our per-session cost still shows after our run: measure one session start with Skills 1a8c47b, then tell Skills.'
+  timestamp: 2026-12-08T17:05:44.776393+00:00
 position_column: todo
 position_ordinal: dc80
 title: One shared skills registry for the builtin and user layers (full run time; session start)

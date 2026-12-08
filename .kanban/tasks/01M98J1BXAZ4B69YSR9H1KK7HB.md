@@ -38,6 +38,10 @@ comments:
   id: 01m9ax045k6fatmvzvvxjfjy78
   text: 'Multitool main 3485afdd (pins Extras 89eb784, registry a97bf90): removes `elicitEndingOnCancel`; no schema, golden or tool change. A bound-run question that ends on a cancel now gives its sink `RunPlane.taskCancelledReason`, not `handlerCancelledReason`. Our code names neither (grep 2026-12-08); the ElicitationRelayTests cancel cases may read the reason text: check them at the Multitool pin move (lane H).'
   timestamp: 2026-12-08T13:20:28.851173+00:00
+- actor: claude-code
+  id: 01m9babqjew80y59s7btw5asj9
+  text: 'FolderWatch main 33b82eb (85 tests; no API change): a restart of the shared stream KEEPS the marker error of a folder that is not live (`stateChanges()` no longer flips failure → nil → failure; the log warning is not repeated). Batches unchanged. Take it at the next pin move; our FolderWatchDoctor rows can then read a steady failure.'
+  timestamp: 2026-12-08T17:14:00.654108+00:00
 position_column: todo
 position_ordinal: b680
 title: HANDOFF 2026-12-07

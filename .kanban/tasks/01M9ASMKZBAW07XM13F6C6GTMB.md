@@ -14,6 +14,10 @@ comments:
   id: 01m9b00spqkr30txmcam3ced5z
   text: 'ACCEPTED (coordinator, L1): `profileNotes` gets a standard page (first/after, default `ListPaging.defaultSize`). `models` stays an array as a stated exception, reason "the size comes from code, not from stored data".'
   timestamp: 2026-12-08T14:13:16.631670+00:00
+- actor: claude-code
+  id: 01m9b9bkhwfqf2tp621w12vyye
+  text: 'Registry main d13c18c: e747f4b `searchPage(query:filter:first:after:list:...) -> Page<SearchHit<Item>>` is the one form of the standard `search` field (needs Extras c92d66f+): use it for `searchProfiles` (and the settings `search`, TS3 ^n4dje4q). c4c2a82 removed search(intent:limit:), Match, Match.score/signals: no caller of ours (Ranker''s SelectionTier.search(intent:limit:) in our tests stays).'
+  timestamp: 2026-12-08T16:56:27.964754+00:00
 position_column: todo
 position_ordinal: cb80
 title: 'TS2: give the `profiles` group (the models endpoint) with GraphQL-only exposure'

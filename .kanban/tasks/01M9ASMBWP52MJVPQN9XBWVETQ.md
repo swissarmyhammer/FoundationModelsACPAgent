@@ -10,6 +10,10 @@ comments:
   id: 01m9b2qcy6djwyvgs1heyybq3t
   text: 'Extras main cd1567f: a3b8168 `GraphQLCatalogGroup.form`/`hasChanges`, rule 7 accepts a mutation with no argument, `GraphQLEndpointConformance.problems(…, hasChanges:)`; 3161337 `OperationTool.hasModelOperations` (a host does not list a tool where it is false — relevant to TS7: our models/settings tools have no model operations after step 3); the group check, toolGuidance/mapLine and generated descriptions (18f6320, 9ae2f52). Inputs for TS2/TS3 (released after lane H merges, additive part).'
   timestamp: 2026-12-08T15:00:34.374993+00:00
+- actor: claude-code
+  id: 01m9ba3ka63y4c6gyytm5e82zk
+  text: 'Unified search of the app (Spotlight sections), ACCEPTED by the coordinator (registry, 2026-12-08). Our PART 2: each standard `search` field that we give (searchProfiles, the settings `search`, and the transcripts if we give one) returns a page with `rows: [SearchRow!]!` (one per item, same order) and `total: Int!`, from the registry helper `SearchHit.row(noun:)` and the page total. `SearchRow { id, noun, title, snippet, matchedKeys }` is ONE shared type of Extras (part 1). Multitool serves the one root field `search(query!, first, nouns, after): SearchResult { sections, unknownKeys }` (one section per noun, fixed order, no score, "more" with that noun''s `after`). Waits for the registry and Extras ids. Applies to TS2 ^6c6gtmb and TS3 ^n4dje4q.'
+  timestamp: 2026-12-08T17:09:34.150700+00:00
 position_column: todo
 position_ordinal: c980
 title: The tool surface of 2026-12-08 (ACPAgent part)

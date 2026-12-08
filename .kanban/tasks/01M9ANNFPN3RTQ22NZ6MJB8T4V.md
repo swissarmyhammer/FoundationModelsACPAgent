@@ -1,6 +1,11 @@
 ---
 assignees:
 - claude-code
+comments:
+- actor: claude-code
+  id: 01m9b8wae8p63ndkaqgze6jmvc
+  text: 'PRODUCT FAULT (found in lane H, 2026-12-08): in the real agent no schedule firing can start its session: `AgentSessionLauncher.launchRootSession` throws `noLauncher` (no launcher of a root session with no client). So schedules never run in production. `ScheduledAgentEndToEndTests` now checks only that the schedule fires at the time of a clock the test moves; the test of the firing''s answer waits for this card (and ^7d5gpam, the shared `ScheduleSessionStarter` of Agents). Proposed as the next card after lane H.'
+  timestamp: 2026-12-08T16:48:07.112358+00:00
 position_column: todo
 position_ordinal: c580
 title: The launcher of the schedule sessions (ScheduleSessionHost)

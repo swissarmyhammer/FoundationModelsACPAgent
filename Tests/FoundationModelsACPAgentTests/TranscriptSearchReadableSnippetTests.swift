@@ -161,8 +161,11 @@ import Testing
 
   // MARK: - Tests
 
-  /// No snippet holds a raw form of JSON or Markdown or a whole URL, and each snippet has a
-  /// matched word.
+  /// No snippet holds a raw form of JSON or Markdown or a whole URL, and each snippet that
+  /// holds the word of the query marks it. With an embedder, a chunk can match by its meaning
+  /// only (the registry keeps no gate on the words, ^zjbkcwk): its snippet holds no word of the
+  /// query, thus it has no mark. Whether the embeddings are ready at the search is a matter of
+  /// time, so the test asks for a mark only where the word is.
   @Test(arguments: TranscriptSearchTests.Embedder.allCases) func snippetsHoldNoRawForms(
     embedder: TranscriptSearchTests.Embedder
   ) async throws {
@@ -175,7 +178,9 @@ import Testing
       for form in Self.rawForms {
         #expect(!hit.snippet.contains(form), "snippet \(hit.snippet) holds \(form)")
       }
-      #expect(!hit.ranges.isEmpty, "snippet \(hit.snippet) has no matched word")
+      if hit.snippet.localizedCaseInsensitiveContains(Self.quillonWord) {
+        #expect(!hit.ranges.isEmpty, "snippet \(hit.snippet) has no matched word")
+      }
     }
   }
 
