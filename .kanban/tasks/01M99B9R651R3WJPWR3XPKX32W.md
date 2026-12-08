@@ -1,0 +1,22 @@
+---
+assignees:
+- claude-code
+comments:
+- actor: claude-code
+  id: 01m99yshzqb8x98rd9xd5qa7s0
+  text: 'Marketplaces main eadd8ec (2026-12-07, BREAKING, needs Extras c178ffa or later; take with lane H''s pin move): the Trash of a marketplace. (1) `MarketplaceRegistry.remove(id:)` is GONE (no public delete outside `empty trash`; we have no caller). (2) Our `SettingsMarketplaceSourceStorage` must adopt Extras `TrashStorage<MarketplaceSource>` (`loadTrash()`, `save(live:trash:)` in one write), else `trash marketplace` gives MARKETPLACES_UNAVAILABLE ("This host has no Trash."). (3) Endpoint: `removeMarketplace` is an alias of `trashMarketplace(input: {id, layer})`, plus `restoreMarketplace`, `emptyTrash(input: EmptyTrashInput!)`, item fields `trashID`, `trashedAt`, `uncovered`. (4) `MarketplacesGraph` inits take `now:` (default the clock). `empty trash` deletes the cache folder of each emptied marketplace that no live list has. Our tests that remove a marketplace through the endpoint/tool must expect the Trash.'
+  timestamp: 2026-12-08T04:32:36.343096+00:00
+depends_on:
+- 01M998QVCJHXYHP4BM0Q293D42
+position_column: todo
+position_ordinal: c280
+title: 'The settings Trash for marketplaces and MCP servers: a trashed list beside the live list'
+---
+From the coordinator (2026-12-07). After the rule gate lane (bvb4ck3).
+
+Extras `main` 4a10b6c, `docs/SHARED-SURFACES.md`: the SETTINGS form of the Trash. `TrashedItem<Item>` and `TrashStorage<Item>`: a trashed list beside the live list in the host's storage (`tools.marketplaces`, `tools.mcp` in our `config.yaml`). A host with no Trash refuses a `trash`. `empty trash` takes `ids` and empties its own noun only. `restore` takes `id` and `trashID`.
+
+## Work
+- `SettingsMarketplaceSourceStorage` and `SettingsMCPServerStorage` get a trashed list (read the file for the exact protocol first).
+- If our storage cannot hold it as written, tell Marketplaces and Multitool (through the coordinator) before code.
+- Ask before a change of the stored format (the product is not shipped, but a migration needs a yes).

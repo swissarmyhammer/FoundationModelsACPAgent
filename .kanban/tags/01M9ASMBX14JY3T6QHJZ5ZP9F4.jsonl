@@ -1,0 +1,1 @@
+{"id":"01M9ASMBX1VQDYGC785CBPQ6CT","timestamp":"2026-12-08T12:21:37.825306Z","op":"create","item_id":"01M9ASMBX14JY3T6QHJZ5ZP9F4","forward_patch":"--- original\n+++ modified\n@@ -0,0 +1,2 @@\n+color: bfd4f2\n+tag_name: tool-surface\n","reverse_patch":"--- original\n+++ modified\n@@ -1,2 +0,0 @@\n-color: bfd4f2\n-tag_name: tool-surface\n","transaction_id":null}

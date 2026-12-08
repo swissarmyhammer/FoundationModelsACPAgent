@@ -681,6 +681,10 @@ public actor RoutedACPAgent: Agent {
   ///     scheduler of the process (``processSchedules``). The default,
   ///     ``ScheduleSeams/live``, reads the `IOPlatformUUID` and the clock of the system. A
   ///     test gives a fixed hardware id and a clock that it moves.
+  ///   - ruleJudgeModel: The model of the judge of the rules (``ruleChecker``), or `nil` (the
+  ///     default) for the flash slot of the resident profile. A test that is not about the
+  ///     rules gives a judge with a fixed answer, so that no test depends on a real model
+  ///     judge.
   /// - Throws: `ToolModeError.openModeInSandbox` when `mode` is `open`
   ///   and `sandboxProbe` tells that the process is sandboxed, before any
   ///   other work; `ProfileResolutionError` when the profile does not
@@ -712,7 +716,8 @@ public actor RoutedACPAgent: Agent {
     readableFolder: @escaping @Sendable (URL) -> Bool = RoutedACPAgent.everyFolderIsReadable,
     ruleTrash: @escaping RuleEditor.Trash = RuleEditor.systemTrash,
     folderWatcher: FolderWatcher? = HostFolderWatcher.shared,
-    scheduleSeams: ScheduleSeams = .live
+    scheduleSeams: ScheduleSeams = .live,
+    ruleJudgeModel: (any LanguageModel)? = nil
   ) async throws {
     try mode.validate(probe: sandboxProbe)
     let settingsFolders = SettingsFolders(name: name, home: home, environment: environment)
@@ -781,7 +786,7 @@ public actor RoutedACPAgent: Agent {
     }
     residentProfile = try await configuration.profile.resolveResident(
       router: router, reporting: progress)
-    ruleChecker = Self.makeRuleChecker(profile: residentProfile)
+    ruleChecker = Self.makeRuleChecker(profile: residentProfile, judgeModel: ruleJudgeModel)
     processRuleGate = try await Self.makeProcessRuleGate(
       registry: ruleRegistry, checker: ruleChecker)
     let searchIndex = TranscriptSearchIndex(

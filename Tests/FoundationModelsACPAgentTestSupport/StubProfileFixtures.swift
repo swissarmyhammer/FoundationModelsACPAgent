@@ -1,6 +1,7 @@
 import ACPImport
 import FolderWatch
 import Foundation
+import FoundationModels
 import FoundationModelsACPAgent
 import FoundationModelsAgents
 import FoundationModelsExtras
@@ -86,6 +87,11 @@ import Tracing
 ///     watch. The default is `HostFolderWatcher.shared`, the watcher of the
 ///     production agent. A suite of a watch that cannot start gives a watcher
 ///     over fake folder events here.
+///   - ruleJudgeModel: The model of the judge of the rules. The default,
+///     ``NoMatchRuleJudgeModel``, says that no rule applies, so that a test
+///     that is not about the rules does not depend on a model judge. A test
+///     of the rules gives `nil`: then the flash slot of the scripted model
+///     answers the judge.
 ///   - prepareRouter: The work on the router before the agent resolves its
 ///     profile. A suite that drives the timers of its runs gives the router
 ///     a `ManualRunClock` here. It does nothing by default.
@@ -111,6 +117,7 @@ public func makeStubAgent(
   importRoots: [ImportSourceAgent: URL] = [:],
   agentConflictVersions: any AgentConflictVersionSource = InertConflictVersionSource(),
   folderWatcher: FolderWatcher? = HostFolderWatcher.shared,
+  ruleJudgeModel: (any LanguageModel)? = NoMatchRuleJudgeModel(),
   prepareRouter: @Sendable (Router) async -> Void = { _ in }
 ) async throws -> RoutedACPAgent {
   // A custom home over throwaway folders, so no test reads or writes the
@@ -141,12 +148,13 @@ public func makeStubAgent(
     sessionShareHost: sessionShareHost,
     importRoots: importRoots,
     agentConflictVersions: agentConflictVersions,
-    folderWatcher: folderWatcher)
+    folderWatcher: folderWatcher,
+    ruleJudgeModel: ruleJudgeModel)
 }
 
 // MARK: - The defaults layer of a stub agent
 
-/// The defaults layer that ``makeStubAgent(name:cacheDirectory:recordingsDirectory:userDirectory:loader:configuration:tracer:inlineSettleGrace:environment:secretStore:userDeviceTokens:mode:sandboxProbe:sessionShareHost:importRoots:agentConflictVersions:folderWatcher:prepareRouter:)``
+/// The defaults layer that ``makeStubAgent(name:cacheDirectory:recordingsDirectory:userDirectory:loader:configuration:tracer:inlineSettleGrace:environment:secretStore:userDeviceTokens:mode:sandboxProbe:sessionShareHost:importRoots:agentConflictVersions:folderWatcher:ruleJudgeModel:prepareRouter:)``
 /// gives each agent: the lowest layer of the configuration stack, below the
 /// user layer and the project layer.
 ///

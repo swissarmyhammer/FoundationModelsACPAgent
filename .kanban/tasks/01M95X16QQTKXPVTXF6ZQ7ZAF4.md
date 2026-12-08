@@ -98,6 +98,17 @@ comments:
     (2) `MarketplaceRegistryMountTests.swift:96` (`registry.reset()` gone). (3) `ChildRunMarketplaceTests.swift:47` (`check marketplaces` gone). (4) `README.md:570-573`.
     Fact: with `nextLaunch`, a launch that a preparation begins now serves only the snapshot that waited at that time. To come: the periodic pass and `checkInterval` go away (we set none), then the silent server.
   timestamp: 2026-12-07T19:26:34.388492+00:00
+- actor: claude-code
+  id: 01m997cqr9jbsnfbtj9sh5ae6f
+  text: 'Marketplaces main 7006f76 (the silent server; in place of b35e82c): (1) `LibGit2Transport()` has NO default: write `LibGit2Transport(stream: .cancellableStream)` (a cancel, `stop()` and `fetchTimeout` then end a call to a server that sends nothing) or `.streamOfTheHost`; each `LibGit2Transport()` and each short `MarketplaceStore` init that relied on the default breaks: search `LibGit2Transport(`. (2) The registration is for the whole process, the last one wins: register our own libgit2 socket stream (if any) before the first cancellable transport. (3) The launch skip (a cancel of the call) and `stop()` now really end a fetch against a silent server. `LibGit2Transport.isCancellableStreamRegistered` tells the doctor whether the stream is in use: show it there.'
+  timestamp: 2026-12-07T21:43:39.017266+00:00
+- actor: claude-code
+  id: 01m99jaz7e7jb9km8gmzh10qer
+  text: |-
+    Lane D (2026-12-07): commit 3595943d on lane/D (merges after lane H). Pin Marketplaces 5a29bebf8f17e2032eaa6d97190051b94ce1c159. Done: the launch order in `firstModelChoice(cwd:using:launch:)` (prepareSnapshots → updateAutomatically(reporting:) → the profile read); the progress line "Syncing marketplaces: <ids>"; `MarketplaceLaunchSync.skip()` for TestudoApp (state .waiting/.synced/.skipped(ids:)/.failed(errors:)); errors are logged and do not stop the host; each transport is `LibGit2Transport(stream: .cancellableStream)`; doctor rows for the cancellable stream and the launch sync. D2 68/68, D3 24/24. API change for TestudoApp: `compose(...)`/`RoutedACPAgent.init` take `marketplaceLaunch: MarketplaceLaunchSync` in place of `marketplaceProgress:`.
+    NOT DONE: a session start still waits for the network at the first `session/new` of a folder (the card wants only prepareSnapshots, with the pass in a task); `MarketplacePolicy(environment:)` and its test; the CLI line when the automatic update is off and no snapshot exists.
+    QUESTIONS (to the coordinator): (1) one store or two: the launch syncs through its own store, not the session table store (that store needs the profile name at init); proposal: make the SettingsStore fallback name settable once, make the stores before the choice in `compose`, and give them to RoutedACPAgent; (2) the skip name `MarketplaceLaunchSync.skip()`, and whether an ACP method or GraphQL field is wanted; (3) should Marketplaces' `ProfileMarketplaceProgress` get a `skipped` case in place of our host `MarketplaceLaunchStep.skipped`?
+  timestamp: 2026-12-08T00:54:55.470036+00:00
 depends_on:
 - 01M95X14E4E4C7N11DQD7TY0P4
 position_column: todo

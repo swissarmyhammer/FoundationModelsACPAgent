@@ -1,5 +1,6 @@
 import FolderWatch
 import Foundation
+import FoundationModels
 import FoundationModelsACP
 import FoundationModelsAgents
 import FoundationModelsHooks
@@ -88,20 +89,27 @@ extension RoutedACPAgent {
   static let processRuleBookKey = "process"
 
   /// Makes the one checker of the agent (card ^bvb4ck3, C): the judge is
-  /// the flash slot of `profile`, and the rank uses its embedding slot.
+  /// `judgeModel`, or the flash slot of `profile`, and the rank uses the
+  /// embedding slot of `profile`.
   ///
-  /// The judge model loads at the first check that needs the judge, not
-  /// here: each judge call is one Router session on the flash slot
-  /// (``RoutedSelectionModel``), and Router loads the slot one time for all
-  /// its sessions. The check has no time limit (Rules has none, and the
+  /// The judge model of the flash slot loads at the first check that needs
+  /// the judge, not here: each judge call is one Router session on the flash
+  /// slot (``RoutedSelectionModel``), and Router loads the slot one time for
+  /// all its sessions. The check has no time limit (Rules has none, and the
   /// host has no value with a source for one): a cancel of the turn
   /// cancels the check, and the work is then denied.
   ///
-  /// - Parameter profile: The resident profile of the agent.
+  /// - Parameters:
+  ///   - profile: The resident profile of the agent.
+  ///   - judgeModel: The model of the judge, or `nil` for the flash slot of
+  ///     `profile`. A test that is not about the rules gives a judge with a
+  ///     fixed answer, so that no test depends on a real model judge.
   /// - Returns: The checker.
-  static func makeRuleChecker(profile: LanguageModelProfile) -> RuleChecker {
+  static func makeRuleChecker(
+    profile: LanguageModelProfile, judgeModel: (any LanguageModel)? = nil
+  ) -> RuleChecker {
     RuleChecker(
-      judge: RuleJudge(model: RoutedSelectionModel(profile: profile)),
+      judge: RuleJudge(model: judgeModel ?? RoutedSelectionModel(profile: profile)),
       embedder: ProfileEmbedding(embedder: profile.embedding))
   }
 

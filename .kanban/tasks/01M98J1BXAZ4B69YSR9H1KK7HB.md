@@ -1,6 +1,39 @@
 ---
 assignees:
 - claude-code
+comments:
+- actor: claude-code
+  id: 01m99dwjaq8cd1sb0dyaxmkvjw
+  text: 'Waiting on Multitool (2026-12-07): (1) branch `search-no-score` (card 01M99DVPYYJ6H6BG244V2A7BGD) drops `SessionSearchMatch.score` and `ExternalSessionSearchResult.score`; full id comes at its push; lane F pins it. (2) The swift-sdk fix (each server request in its own Task; notifications/cancelled cancels it; disconnect cancels and waits for each handler) is on swift-sdk branch `client-request-tasks`, NOT landed (a reconnect race in work). Four MCP tests wait on it: ElicitationRelayTests.aRunCancelAfterAURLAcceptSendsOneCompletion, .aURLCompletionWhileTheRelayWaitsForRespondSendsOneCompletionAfterTheAccept, .aClientWithoutTheCapabilityIsHeadlessAndTheToolGetsCancel, SessionLifecycleTests.afterCloseNoSpawnedStdioServerProcessRemains (the last two may not fit the swift-sdk picture: run them alone after the pin). RULE after that fix: our MCP client request handlers (elicitation) must react to a cancel (withTaskCancellationHandler), else disconnect() blocks; never `await client.disconnect()` inside a handler. Check our elicitation handler for this at the pin.'
+  timestamp: 2026-12-07T23:37:09.207045+00:00
+- actor: claude-code
+  id: 01m99nfaebc4z7ag6a3e6gbtje
+  text: 'Pins for lane H (the move to the new Extras), 2026-12-07: Extras main (4e9adf4 or later, with PageList), registry 1d610fb (SearchQuery.listPage, SearchQueryError INVALID_QUERY), Skills b15b1ab, Rules 415effb, Multitool main 2ee54ad18d6cc5dcc6e70ba439b591468bbacd4a (Extras ac8e6e5, registry cd15bb2; it has the score removal 01a24f9d; a `sessions` tool answer can end with an `ignored: <key>` line). Kanban: NO main compiles against Extras main yet (TaskTimeline.swift:74 PageCursor without `list:`) — asked the coordinator. Lane H''s work is in `git stash` "lane H: profiles filter" and its pins in scratchpad Package.resolved.laneH. Merged on wip/step-3 (not pushed yet): lanes C, E, D, G with pins Extras 1446b55, Agents 689792f, Marketplaces 5a29beb, Router da6a96f0 (scratchpad Package.resolved.merge1).'
+  timestamp: 2026-12-08T01:49:43.755495+00:00
+- actor: claude-code
+  id: 01m99sx8m0jyw6qg3q004pq0b9
+  text: 'Lane H pin set, update (2026-12-07): Multitool main ad73f932a20a90cae526940de5c753ba7cac2024 (Extras ac8e6e5, registry cd15bb2, Router 70db1e65, swift-sdk 0286fc2): `list mcp servers` / `Query.mcpServers` take `filter`; a limit below 1 gives INVALID_PAGE_SIZE (was INVALID_MCP_SERVER), also on search mcp servers — check our tests that expect INVALID_MCP_SERVER for a bad limit at that move.'
+  timestamp: 2026-12-08T03:07:14.944503+00:00
+- actor: claude-code
+  id: 01m99trbw5m969w89vvazdf8jc
+  text: 'swift-sdk client fix LANDED (2026-12-07): fork main 071ef7662d4e5611ae39aa3b2455a71aa0aeb65c (each server request in its own task; notifications/cancelled cancels the handler, no response; disconnect cancels and waits for each handler). Ours is a8a0126cb6b7: move it in lane H''s pin set (with Multitool''s next main, which pins it). Then run alone: ElicitationRelayTests.aRunCancelAfterAURLAcceptSendsOneCompletion, .aURLCompletionWhileTheRelayWaitsForRespondSendsOneCompletionAfterTheAccept, .aClientWithoutTheCapabilityIsHeadlessAndTheToolGetsCancel, SessionLifecycleTests.afterCloseNoSpawnedStdioServerProcessRemains; and check that our elicitation handlers react to a cancel (withTaskCancellationHandler) and never call `await client.disconnect()` inside a handler.'
+  timestamp: 2026-12-08T03:22:03.013630+00:00
+- actor: claude-code
+  id: 01m99y96c07e52yfddf1w74tex
+  text: 'Lane H pin set, update (2026-12-07): Multitool main 9803d1eaa28b9cf6c2fbada581208e20345f0985 pins swift-sdk 071ef7662d4e5611ae39aa3b2455a71aa0aeb65c and makes its elicitation handler end on a cancel (server cancel or client disconnect ends the question through ToolContext.endElicitation; a disconnect no longer waits for the user). Its pins: Extras ac8e6e5, registry cd15bb2, Router 70db1e65. A host handler that ignores a cancel: the call ends without its answer and a later answer has no effect. Take Multitool 9803d1e + swift-sdk 071ef76 in lane H; then run the 4 MCP tests alone.'
+  timestamp: 2026-12-08T04:23:40.160494+00:00
+- actor: claude-code
+  id: 01m9anrkr38t8zk2kwdszmcg5s
+  text: 'Multitool lane F (shared argument names) goes to main soon; take it at the next Multitool pin move and check our tests: (1) `label`/`unlabel` are now aliases of `tag`/`untag` (tag session, untag session, tag/untag mcp server; GraphQL label, labelSession, unlabel, unlabelSession): a test that expects `label` to fail now fails. (2) `export session` is never inferred: a sessions call with no op and a path gets a corrective; give `op: "export session"`. (3) One order of the path names: path, file, filePath, filename, pathname, dir, directory, folder, dirpath, id, fileId, fileID; the first one wins. (4) The export path takes only file names (path, file, filePath, filename, pathname, fileName); `dir`/`folder`/`directory`/`dirpath` no longer set it. Also: an ambiguous name (for example `dir` in a shell call) gets the corrective "dir can mean path or workingDirectory; give one of them". Multitool sends the merge commit id.'
+  timestamp: 2026-12-08T11:14:02.627506+00:00
+- actor: claude-code
+  id: 01m9apsj3t7vbakcqm4whnwv9h
+  text: 'Pin moves after step 3 (2026-12-08): (1) FolderWatch main 3ffa341 in place of 6473c56 (no API change; a missing folder that appears with other letter case or through a later symbolic link now gets its proof and events). (2) Agents S7 removes the old per-session scheduler: `ScheduledAgentEndToEndTests` and each `AgentRunner.schedule*` call stop compiling at the next Agents pin move; move those tests to the schedules tool in that same lane. (3) Marketplaces adds `ProfileMarketplaceProgress.skipped(ids:)` (card akxw489). (4) Kanban gives `KanbanHost.purgedFiles(inFolder:)` for our doctor. (5) Extras K2 (each list has `filter`) waits for our main: tell the coordinator the commit id when step 3 with the profiles `filter` (lane H) is pushed.'
+  timestamp: 2026-12-08T11:32:02.298874+00:00
+- actor: claude-code
+  id: 01m9aq02qzjs4yfq5xsfca5wf8
+  text: 'USER DECISIONS (2026-12-08, via coordinator): GraphQL is the product surface; the standard operations are a standard of the ENDPOINT, not of the model tools. One unified GraphQL namespace for the host, grouped by catalog (for example `skills { list(filter:) show(id:) }`, `mutation { skills { trash(input:) } }`); Extras writes it in `docs/SHARED-SURFACES.md` (''The unified namespace''). HOLD: no new model-tool operation; no rename of a root field and no new golden for a rename until the coordinator says go. Stores, behaviour, error codes, pages, filters, tags, Trash behind the endpoint, tests, views, fixes and pin moves go on. Remove and revert nothing.'
+  timestamp: 2026-12-08T11:35:35.935474+00:00
 position_column: todo
 position_ordinal: b680
 title: HANDOFF 2026-12-07

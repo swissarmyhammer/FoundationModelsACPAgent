@@ -172,6 +172,10 @@ struct ScriptedPromptFixture {
   ///   - importRoots: The folder of each source agent whose sessions the
   ///     importer lists. None by default. A test of the import gives fixture
   ///     roots here.
+  ///   - ruleJudgeModel: The model of the judge of the rules. The default,
+  ///     `NoMatchRuleJudgeModel`, says that no rule applies. A test of the
+  ///     rules gives `nil`, and then its script of the flash slot answers the
+  ///     judge.
   ///   - wire: The transport pair of the connection. The in-process pair
   ///     by default. A test that must stop a frame of the agent gives a
   ///     pair whose agent end keeps it back.
@@ -198,6 +202,7 @@ struct ScriptedPromptFixture {
     inlineSettleGrace: TimeInterval = CatalogContext.defaultInlineSettleGrace,
     sessionShareHost: SessionShareHost? = nil,
     importRoots: [ImportSourceAgent: URL] = [:],
+    ruleJudgeModel: (any LanguageModel)? = NoMatchRuleJudgeModel(),
     wire: HarnessWire = .makeInMemory()
   ) async throws -> ScriptedPromptFixture {
     try await make(
@@ -220,6 +225,7 @@ struct ScriptedPromptFixture {
       inlineSettleGrace: inlineSettleGrace,
       sessionShareHost: sessionShareHost,
       importRoots: importRoots,
+      ruleJudgeModel: ruleJudgeModel,
       wire: wire)
   }
 
@@ -283,6 +289,10 @@ struct ScriptedPromptFixture {
   ///   - importRoots: The folder of each source agent whose sessions the
   ///     importer lists. None by default. A test of the import gives fixture
   ///     roots here.
+  ///   - ruleJudgeModel: The model of the judge of the rules. The default,
+  ///     `NoMatchRuleJudgeModel`, says that no rule applies. A test of the
+  ///     rules gives `nil`, and then its script of the flash slot answers the
+  ///     judge.
   ///   - wire: The transport pair of the connection. The in-process pair
   ///     by default. A test that must stop a frame of the agent gives a
   ///     pair whose agent end keeps it back.
@@ -310,6 +320,7 @@ struct ScriptedPromptFixture {
     inlineSettleGrace: TimeInterval = CatalogContext.defaultInlineSettleGrace,
     sessionShareHost: SessionShareHost? = nil,
     importRoots: [ImportSourceAgent: URL] = [:],
+    ruleJudgeModel: (any LanguageModel)? = NoMatchRuleJudgeModel(),
     wire: HarnessWire = .makeInMemory()
   ) async throws -> ScriptedPromptFixture {
     let userDirectory = makeResolvedDirectory(label: "\(label)-user")
@@ -328,7 +339,8 @@ struct ScriptedPromptFixture {
       inlineSettleGrace: inlineSettleGrace,
       secretStore: secretStore,
       sessionShareHost: sessionShareHost,
-      importRoots: importRoots
+      importRoots: importRoots,
+      ruleJudgeModel: ruleJudgeModel
     ) { router in
       if let runClock {
         await router.useRunClock(runClock)
@@ -341,6 +353,11 @@ struct ScriptedPromptFixture {
     if let mailOnlyAnswerLimit {
       await agent.useMailOnlyAnswerLimit(mailOnlyAnswerLimit)
     }
+    // No time limit for the connect of an MCP server: the session waits for
+    // the connect event. The production limit of Multitool has no
+    // measurement for a loaded computer, and in a full run the test server
+    // started after it, so the session had no server.
+    await agent.useMCPConnectTimeLimit(nil)
     let harness = await AgentClientHarness.makeRecording(
       agent: agent, tapsWire: tapsWire, tapsAgentWire: tapsAgentWire, wire: wire)
     // The model must send `initialize` itself: it keeps the agent

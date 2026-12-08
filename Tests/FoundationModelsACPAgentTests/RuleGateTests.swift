@@ -309,7 +309,8 @@ private struct RuleGateFixture {
     try RuleGateTestsText.rule.write(to: ruleFile, atomically: true, encoding: .utf8)
     let prompts = try await ScriptedPromptFixture.make(
       loader: makeHookLayeredModelLoader(script: script), label: label, workingDirectory: cwd,
-      hostTools: [GitPushTool(markers: cwd)], sessionToolFactories: sessionToolFactories)
+      hostTools: [GitPushTool(markers: cwd)], sessionToolFactories: sessionToolFactories,
+      ruleJudgeModel: nil)
     return RuleGateFixture(markers: cwd, ruleFile: ruleFile, prompts: prompts)
   }
 
