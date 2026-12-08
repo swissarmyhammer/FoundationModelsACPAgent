@@ -397,10 +397,11 @@ is on by default. Set its config section to `false` to set it off.
 | `git` | The read-only `tools.git.*` verbs — `blame`, `show`, `log`, `commit`, `status`, `branches`, `changes` and `diff` — over the repository of the session working directory | `tools.git` |
 | `environment` | The read-only `tools.environment.*` verbs — `variables` (the environment variables of the agent process), `os` (the platform, the host and the user) and `now` (the date and the time) | `tools.environment` |
 | `kanban` | The `tools.kanban.runKanban` verb: one GraphQL document over the task board of the session working directory, the same schema as the `kanban` endpoint. Each session has its own actor, so `undoChange` of one session does not reverse the change of another session. It is only in the registry, not a top-level tool. The `acp-agent` executable has this tool. A host that composes the agent in its process gives `KanbanOperationTool.sessionToolFactory` of the product `FoundationModelsACPAgentKanban` to `ComposedAgent.compose(..., sessionToolFactories:)` | `tools.kanban` |
-| `snapshots` | The `tools.snapshots.*` verbs — `list`, `take` and `rollback` — over the workspace snapshots of the session. Each tool call that changes a file of a git work tree makes one checkpoint. A rollback returns the work tree to a checkpoint and adds a new checkpoint, so the history is append only. The snapshots are in the `snapshot` folder of the hook data of the home: `<local>/hooks/snapshot` of a custom home, and `$XDG_DATA_HOME/<name>/hooks/snapshot` (default `~/.local/share/acp-agent/hooks/snapshot`) of the XDG home of the CLI. The folder of a session stays after the session ends, and the agent removes no folder at start, because another process can run the session of a folder. `session/delete` removes the folder of its own session. `acp-agent snapshots list` shows the folders, and `acp-agent snapshots remove` removes the ones that you name, or each `unrecorded` one with `--unrecorded`. A folder is `recorded` when the recording root of a registered project has the session folder, with its `index.md`, of its session. Always on | none |
+| `snapshots` | The `tools.snapshots.*` verbs — `list`, `take` and `rollback` — over the workspace snapshots of the session. Each tool call that changes a file of a git work tree makes one checkpoint. A rollback returns the work tree to a checkpoint and adds a new checkpoint, so the history is append only. The snapshots are in the `snapshot` folder of the hook data of the home: `<local>/hooks/snapshot` of a custom home, and `$XDG_DATA_HOME/<name>/hooks/snapshot` (default `~/.local/share/acp-agent/hooks/snapshot`) of the XDG home of the CLI. The folder of a session stays after the session ends, and the agent removes no folder at start, because another process can run the session of a folder. Empty Trash (`_sah/session/emptyTrash`) removes the folder of a deleted session when no other session of its working directory is left. `acp-agent snapshots list` shows the folders, and `acp-agent snapshots remove` removes the ones that you name, or each `unrecorded` one with `--unrecorded`. A folder is `recorded` when the recording root of a registered project has the session folder, with its `index.md`, of its session. Always on | none |
 | `settings` | The `tools.settings.querySettings` verb: one GraphQL document over the agent settings, the same schema as the `settings` endpoint. A query gives the merged value of a key for the session folder and the level that set it. A mutation sets or clears a key on the `USER` level or on the `SESSION` level of the session folder. The verb takes no `cwd`: the session folder applies, and a `cwd` of a different folder is refused. It is only in the registry, not a top-level tool. Always on | none |
 | `skills` | The standalone `skills` tool, over the `skills` dotfolder stack and the `marketplaces` list. Always on | none |
 | `marketplaces` | The standalone `marketplaces` tool of `FoundationModelsMarketplaces`, over the marketplace list of the user level. The session gives the `marketplaces` GraphQL endpoint too, over the same list. See [The marketplaces tool](#the-marketplaces-tool). An empty list sets the marketplaces off, and the tool stays on | `tools.marketplaces` |
+| `marketplacesTrash` | Not a tool: the Trash of the marketplace list of the level. `trash marketplace` moves a marketplace from `tools.marketplaces` to this list, `restore marketplace` puts it back, and `empty trash` removes it for good. A session reads no marketplace of the Trash | `tools.marketplacesTrash` |
 | `agents` | The standalone `agents` tool of `FoundationModelsAgents` — `list agents`, `start agent`, `check agent`, `cancel agent`, `send agent` and `send caller` — over the agent folders `<id>/AGENT.md` and `agents/<id>/AGENT.md` of the `agents` dotfolder stack. Always on | none |
 
 The `skills` tool, the `marketplaces` tool and the `agents` tool are always on. A config that sets
@@ -933,7 +934,7 @@ The agent does not act on the keys.
 |---|---|---|
 | `spotlight.enabled` | `true` | All items. `false` in a folder keeps that folder out. |
 | `spotlight.sessions` | `true` | The sessions. |
-| `spotlight.archivedSessions` | `false` | The archived sessions too. |
+| `spotlight.trashedSessions` | `false` | The sessions in the Trash too. |
 | `spotlight.automatedSessions` | `false` | The automated sessions too. |
 | `spotlight.tasks` | `true` | The boards and the tasks. |
 | `spotlight.library` | `true` | The agents, the skills, the rules and the MCP servers. |
@@ -1478,8 +1479,14 @@ code gives the local detail.
   session; a closed session must be resumed first. `session/resume` of a
   closed session succeeds. `session/close` of a closed session succeeds.
   `session/delete` succeeds also when the session does not exist.
-- **`session/delete` is a real delete.** It removes the transcript directory
-  and the index record. A version that git has stays in the git history.
+- **`session/delete` moves the session to the Trash.** The agent advertises
+  the Trash (`_meta.sah.trash` in the `initialize` response) and serves
+  `_sah/session/trash`, `_sah/session/putBack` and `_sah/session/emptyTrash`.
+  `session/list` gives no session in the Trash unless `_meta.sah.trash` is
+  `only` or `include`. Empty Trash is the one delete: it removes the
+  transcript directory, the index record, the search items and, for the last
+  session of a working directory, the snapshot timeline. A version that git
+  has stays in the git history.
 - **A compaction changes only the model context.** The ACP history keeps each
   message with its id, and a compaction is one more entry in it. A resume
   replays the ACP history that the agent keeps in `session-history.json`,

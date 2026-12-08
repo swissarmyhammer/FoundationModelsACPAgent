@@ -633,6 +633,49 @@ public actor SettingsStore {
     }
   }
 
+  /// Sets the values of some keys on one level in one write, as
+  /// ``set(_:at:level:byChildRun:)`` sets one key. The checks and the write
+  /// are those of one set; the change has the key path of the first value,
+  /// and its ids name each key. The marketplace settings Trash writes its
+  /// live list and its Trash list with it (`TrashStorage.save(live:trash:)`).
+  ///
+  /// - Parameters:
+  ///   - values: The key paths and their new values, in the order of the
+  ///     write. It must hold at least one value.
+  ///   - level: The level that gets the values.
+  ///   - byChildRun: As in ``set(_:at:level:byChildRun:)``.
+  /// - Throws: What ``set(_:at:level:byChildRun:)`` throws.
+  func set(
+    _ values: [(keyPath: [String], value: YAMLValue)], level: SettingsLevel, byChildRun: Bool
+  ) async throws {
+    let values = values.map {
+      (keyPath: MarketplacesSettingKey.canonical($0.keyPath), value: $0.value)
+    }
+    guard let first = values.first else {
+      return
+    }
+    if let retired = values.lazy.compactMap({ Self.retiredKeyPath(of: $0.keyPath) }).first {
+      throw SettingsStoreError.retiredKey(keyPath: retired)
+    }
+    try await change(
+      at: first.keyPath, level: level, requiresKnownProfile: false, byChildRun: byChildRun
+    ) { tree in
+      var changed = tree
+      var added: [String] = []
+      var updated: [String] = []
+      for (keyPath, value) in values {
+        let id = SettingsTreeDifference.id(of: keyPath)
+        if changed.value(at: keyPath) == nil {
+          added.append(id)
+        } else {
+          updated.append(id)
+        }
+        changed = try changed.setting(value, at: keyPath)
+      }
+      return (tree: changed, ids: ChangedIDs(added: added, changed: updated))
+    }
+  }
+
   /// The dotted key path of the retired key or section that a key path
   /// names, or `nil` when the key path names no retired key.
   ///

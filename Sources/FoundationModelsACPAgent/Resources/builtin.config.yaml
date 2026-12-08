@@ -81,8 +81,8 @@ spotlight:
   enabled: true
   # An item for each session.
   sessions: true
-  # An item for each archived session too.
-  archivedSessions: false
+  # An item for each session in the Trash too.
+  trashedSessions: false
   # An item for each automated session too.
   automatedSessions: false
   # An item for each board and each task.
@@ -187,6 +187,13 @@ tools:
   marketplaces:
     - url: https://github.com/swissarmyhammer/skills.git
       ref: main
+
+  # The Trash of the marketplace list of the layer. "trash marketplace" moves
+  # a marketplace to this list, "restore marketplace" puts it back, and
+  # "empty trash" removes it for good. A session reads no marketplace of the
+  # Trash. Each item has "trashID", "item" (the marketplace), "index" (its
+  # place in the list) and "trashed" (the time).
+  marketplacesTrash: []
 
   # The code context tools: the symbol index, the call graph and the
   # language servers of the session working directory.

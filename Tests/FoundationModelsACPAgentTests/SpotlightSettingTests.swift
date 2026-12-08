@@ -54,12 +54,22 @@ import Testing
     #expect(decoded.spotlight == SpotlightConfiguration())
     #expect(
       [
-        decoded.spotlight.enabled, decoded.spotlight.sessions, decoded.spotlight.archivedSessions,
+        decoded.spotlight.enabled, decoded.spotlight.sessions, decoded.spotlight.trashedSessions,
         decoded.spotlight.automatedSessions, decoded.spotlight.tasks, decoded.spotlight.library,
         decoded.spotlight.externalSessions, decoded.spotlight.settings, decoded.spotlight.commands,
       ] == [true, true, false, false, true, true, true, true, true])
     let builtin = try BuiltinConfigurationFile.root()
     #expect(builtin.value(at: [SessionsConfiguration.sectionKey, "spotlight"]) == nil)
+  }
+
+  /// The key of the sessions in the Trash is `trashedSessions` (card ^q293d42): the section
+  /// decodes its value.
+  @Test func theKeyOfTheSessionsInTheTrashIsTrashedSessions() throws {
+    let data = Data(#"{"trashedSessions": true}"#.utf8)
+
+    let decoded = try JSONDecoder().decode(SpotlightConfiguration.self, from: data)
+
+    #expect(decoded.trashedSessions)
   }
 
   // MARK: - The settings endpoint

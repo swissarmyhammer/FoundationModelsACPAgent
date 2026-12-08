@@ -22,7 +22,12 @@ import FoundationModelsSkills
 /// a load of a project level gives no source. ``storedSources()`` tells a level
 /// that has no list from a level with an empty list. No operation removes the
 /// whole list (decision of the user: no reset of the marketplaces).
-struct SettingsMarketplaceSourceStorage: MarketplaceSourceStorage {
+///
+/// The storage is also the settings Trash of the list (`TrashStorage` of
+/// Extras, card ^xpkx32w): the records of the Trash are the list
+/// `tools.marketplacesTrash` of the same level, and one write saves the live
+/// list and the Trash.
+struct SettingsMarketplaceSourceStorage: MarketplaceSourceStorage, TrashStorage {
   /// The key path of the list.
   static let keyPath = MarketplacesSettingKey.keyPath
 
@@ -81,6 +86,36 @@ struct SettingsMarketplaceSourceStorage: MarketplaceSourceStorage {
 }
 
 extension SettingsMarketplaceSourceStorage {
+  /// The records of the Trash of ``level``, as the last
+  /// ``save(live:trash:)`` wrote them. A level with no Trash list has no
+  /// record.
+  ///
+  /// - Returns: The records.
+  /// - Throws: What the store throws for the file, or the decode error of the
+  ///   Trash list.
+  func loadTrash() async throws -> [TrashedItem<MarketplaceSource>] {
+    try await store.storedValue(at: MarketplacesSettingKey.trashKeyPath, level: level)?.decoded()
+      ?? []
+  }
+
+  /// Writes the live list and the Trash of ``level`` in one write of the
+  /// settings store.
+  ///
+  /// - Parameters:
+  ///   - live: The live sources, or `nil` to keep the live list as it is.
+  ///   - trash: The records of the Trash.
+  /// - Throws: ``MarketplaceChangeRefusal/childRun`` in a child run, or what
+  ///   the set of the settings store throws.
+  func save(live: [MarketplaceSource]?, trash: [TrashedItem<MarketplaceSource>]) async throws {
+    try refuseChildRun()
+    var values: [(keyPath: [String], value: YAMLValue)] = []
+    if let live {
+      values.append((Self.keyPath, .array(live.map(\.yamlValue))))
+    }
+    values.append((MarketplacesSettingKey.trashKeyPath, .array(trash.map(\.yamlValue))))
+    try await store.set(values, level: level, byChildRun: false)
+  }
+
   /// Refuses a change from a child agent run (D193). The marketplace list
   /// is configuration of the user, as the MCP servers are, and a child run
   /// has no `mcpServers` tool either. The read operations still work.
@@ -109,6 +144,18 @@ enum MarketplaceChangeRefusal: Error, Equatable, LocalizedError, CustomStringCon
   /// The corrective text for the model.
   var description: String {
     SettingsMarketplaceSourceStorage.childRunRefusal
+  }
+}
+
+extension TrashedItem where Item == MarketplaceSource {
+  /// The record in the YAML form of one entry of `tools.marketplacesTrash`:
+  /// `trashID`, `item` (the entry of the list), `index` and `trashed`, the
+  /// time as ISO 8601 text, which the decode of a `Date` reads.
+  var yamlValue: YAMLValue {
+    .dictionary([
+      "trashID": .string(trashID), "item": item.yamlValue, "index": .int(index),
+      "trashed": .string(trashed.formatted(.iso8601)),
+    ])
   }
 }
 

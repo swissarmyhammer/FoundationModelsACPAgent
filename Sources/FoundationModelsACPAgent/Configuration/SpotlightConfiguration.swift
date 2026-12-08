@@ -16,7 +16,7 @@ public struct SpotlightConfiguration: Codable, Equatable, Sendable, KeyCheckedSe
   public static let help =
     "The key paths [\"spotlight\", <key>] take true or false and turn the Spotlight items of the "
     + "app on or off: enabled (all items; false in a folder keeps that folder out), sessions, "
-    + "archivedSessions, automatedSessions, tasks, library, externalSessions, settings, commands."
+    + "trashedSessions, automatedSessions, tasks, library, externalSessions, settings, commands."
 
   /// When true, the app writes Spotlight items. When false at the user level, the app writes
   /// none. When false at the session level of a folder, the app writes no item of that folder.
@@ -25,8 +25,8 @@ public struct SpotlightConfiguration: Codable, Equatable, Sendable, KeyCheckedSe
   /// When true, the app writes an item for each session.
   public var sessions = true
 
-  /// When true, the app writes an item for each archived session too.
-  public var archivedSessions = false
+  /// When true, the app writes an item for each session in the Trash too.
+  public var trashedSessions = false
 
   /// When true, the app writes an item for each automated session too.
   public var automatedSessions = false
@@ -48,7 +48,7 @@ public struct SpotlightConfiguration: Codable, Equatable, Sendable, KeyCheckedSe
 
   /// The YAML spelling of each key.
   public enum CodingKeys: String, CodingKey, CaseIterable {
-    case enabled, sessions, archivedSessions, automatedSessions, tasks, library
+    case enabled, sessions, trashedSessions, automatedSessions, tasks, library
     case externalSessions, settings, commands
   }
 
@@ -66,7 +66,7 @@ public struct SpotlightConfiguration: Codable, Equatable, Sendable, KeyCheckedSe
     }
     enabled = try value(.enabled, enabled)
     sessions = try value(.sessions, sessions)
-    archivedSessions = try value(.archivedSessions, archivedSessions)
+    trashedSessions = try value(.trashedSessions, trashedSessions)
     automatedSessions = try value(.automatedSessions, automatedSessions)
     tasks = try value(.tasks, tasks)
     library = try value(.library, library)

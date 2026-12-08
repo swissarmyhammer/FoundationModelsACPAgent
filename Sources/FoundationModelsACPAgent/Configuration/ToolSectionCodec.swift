@@ -811,6 +811,24 @@ public struct ToolsConfiguration: Codable, Equatable, Sendable, KeyCheckedSectio
   /// (``MarketplacesSettingKey``).
   public var marketplaces = defaultMarketplaces
 
+  /// The Trash of the marketplace list of the layer (card ^xpkx32w): one
+  /// record for each marketplace that `trash marketplace` took out of
+  /// ``marketplaces``, with its trash ID, its index in the list and its trash
+  /// time (`TrashedItem` of Extras). `restore marketplace` puts it back, and
+  /// `empty trash` removes its record. A session reads no source of the
+  /// Trash.
+  ///
+  /// ```yaml
+  /// tools:
+  ///   marketplacesTrash:
+  ///     - trashID: 01M9...
+  ///       item:
+  ///         url: https://github.com/example/skills.git
+  ///       index: 0
+  ///       trashed: 2026-12-08T13:00:00Z
+  /// ```
+  public var marketplacesTrash: [TrashedItem<MarketplaceSource>] = []
+
   /// The code context capability's entry.
   public var codeContext = ToolSection<CodeContextToolOptions>.enabled(CodeContextToolOptions())
 
@@ -835,7 +853,8 @@ public struct ToolsConfiguration: Codable, Equatable, Sendable, KeyCheckedSectio
 
   /// The YAML spelling of each tool key.
   public enum CodingKeys: String, CodingKey, CaseIterable {
-    case files, shell, marketplaces, codeContext, web, git, environment, kanban, mcp
+    case files, shell, marketplaces, marketplacesTrash, codeContext, web, git, environment, kanban
+    case mcp
   }
 
   /// The key of the `skills` tool under `tools:`. The tool is always on and has
@@ -872,6 +891,10 @@ public struct ToolsConfiguration: Codable, Equatable, Sendable, KeyCheckedSectio
       ?? shell
     marketplaces =
       try container.decodeIfPresent([MarketplaceSource].self, forKey: .marketplaces) ?? marketplaces
+    marketplacesTrash =
+      try container.decodeIfPresent(
+        [TrashedItem<MarketplaceSource>].self, forKey: .marketplacesTrash)
+      ?? marketplacesTrash
     codeContext =
       try container.decodeIfPresent(
         ToolSection<CodeContextToolOptions>.self, forKey: .codeContext)
@@ -893,7 +916,8 @@ extension ToolsConfiguration {
   /// The known body keys of each mapping-bodied tool of the roster, by the
   /// tool's YAML spelling. `mcp` is not here: its body is a list of server
   /// entries, each checked against `MCPServerConfiguration.knownKeys`.
-  /// `marketplaces` is not here: its body is a list of sources. The `skills`
+  /// `marketplaces` and `marketplacesTrash` are not here: each body is a list.
+  /// The `skills`
   /// and the `agents` section are not here either, because the roster has no
   /// entry for them: ``alwaysOnBodyKeys`` holds their keys. The tests of
   /// ``BuiltinConfigurationFile`` read it to make sure that the builtin
@@ -942,7 +966,9 @@ extension ToolsConfiguration {
       try checkServerEntryKeys(inBody: body)
       return nil
     }
-    if name == CodingKeys.marketplaces.stringValue {
+    if name == CodingKeys.marketplaces.stringValue
+      || name == CodingKeys.marketplacesTrash.stringValue
+    {
       return nil
     }
     guard let bodyKeys = bodyKeys(ofTool: name) else {

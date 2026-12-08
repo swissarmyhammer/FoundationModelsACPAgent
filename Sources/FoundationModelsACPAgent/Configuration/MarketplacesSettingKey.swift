@@ -21,6 +21,13 @@ enum MarketplacesSettingKey {
     ToolsConfiguration.CodingKeys.marketplaces.stringValue,
   ]
 
+  /// The key path of the Trash of the list (card ^xpkx32w): the records of
+  /// `TrashStorage`, beside the list.
+  static let trashKeyPath = [
+    AgentConfiguration.CodingKeys.tools.stringValue,
+    ToolsConfiguration.CodingKeys.marketplacesTrash.stringValue,
+  ]
+
   /// The old key path of the list.
   static let oldKeyPath = [
     AgentConfiguration.CodingKeys.tools.stringValue, ToolsConfiguration.skillsKey,

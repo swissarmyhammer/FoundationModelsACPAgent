@@ -188,7 +188,7 @@ import Testing
     fixture.transport.answer()
     await launch.stop()
 
-    #expect(steps.all.last == .skipped(ids: [Self.marketplaceId]))
+    #expect(steps.all.last == .sync(.skipped(ids: [Self.marketplaceId])))
     #expect(names == [Self.installedProfile])
     #expect(launch.state == .skipped(ids: [Self.marketplaceId]))
   }
@@ -205,7 +205,8 @@ import Testing
     fixture.transport.answer()
     await launch.stop()
 
-    #expect(steps.all == [.syncing(ids: [Self.marketplaceId]), .skipped(ids: [Self.marketplaceId])])
+    #expect(
+      steps.all == [.syncing(ids: [Self.marketplaceId]), .sync(.skipped(ids: [Self.marketplaceId]))])
   }
 
   // MARK: - The errors
@@ -243,7 +244,7 @@ import Testing
   /// The progress line of a skip tells that the launch uses the installed snapshots.
   @Test func theProgressLineOfASkipTellsTheInstalledSnapshots() {
     #expect(
-      AgentComposition.marketplaceProgressLine(.skipped(ids: ["first"]))
+      AgentComposition.marketplaceProgressLine(.sync(.skipped(ids: ["first"])))
         == "Skipped the sync of the marketplaces first: the launch uses the installed snapshots")
   }
 }

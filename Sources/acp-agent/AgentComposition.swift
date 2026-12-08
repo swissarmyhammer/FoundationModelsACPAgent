@@ -374,8 +374,6 @@ enum AgentComposition {
     switch step {
     case .syncing(let ids):
       return "Syncing marketplaces: \(ids.joined(separator: ", "))"
-    case .skipped(let ids):
-      return "Skipped the sync of the marketplaces \(ids.joined(separator: ", ")): the launch uses the installed snapshots"
     case .sync(let progress):
       return marketplaceProgressLine(progress)
     }
@@ -397,6 +395,8 @@ enum AgentComposition {
       return "Checked the marketplace \(id)"
     case .automaticUpdateOff(let id, _, _):
       return "The automatic update of the marketplace \(id) is off: the launch uses its snapshot"
+    case .skipped(let ids):
+      return "Skipped the sync of the marketplaces \(ids.joined(separator: ", ")): the launch uses the installed snapshots"
     }
   }
 

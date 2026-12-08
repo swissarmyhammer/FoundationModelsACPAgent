@@ -1,4 +1,5 @@
 import Foundation
+import Logging
 import Marketplace
 import Synchronization
 
@@ -10,13 +11,11 @@ public enum MarketplaceLaunchStep: Sendable, Hashable {
   case syncing(ids: [String])
 
   /// One step of the sync of the store: the first clone, the end of the sync of one
-  /// marketplace, or an automatic update that is off.
+  /// marketplace, an automatic update that is off, or the skip of the wait. After a skip
+  /// (``MarketplaceLaunchSync/skip()``) the last step is `skipped(ids:)` of the store: the
+  /// launch uses the installed snapshot of these marketplaces, and their sync continues in
+  /// the background.
   case sync(ProfileMarketplaceProgress)
-
-  /// A person skipped the wait (``MarketplaceLaunchSync/skip()``). The launch uses the
-  /// installed snapshot of these marketplaces, and their sync continues in the background.
-  /// This is the last step.
-  case skipped(ids: [String])
 }
 
 /// The calls of a marketplace store that the launch of the host makes.
@@ -85,8 +84,8 @@ public final class MarketplaceLaunchSync: Sendable {
     /// The task of the wait for the sync, or `nil` when no wait runs.
     var wait: Task<Void, any Error>?
 
-    /// The id of each git marketplace whose sync did not end yet.
-    var pending: [String] = []
+    /// The ids of the `skipped(ids:)` step of the store, or `nil` before that step.
+    var skipped: [String]?
 
     /// The text of each error of the launch.
     var errors: [String] = []
@@ -114,7 +113,7 @@ public final class MarketplaceLaunchSync: Sendable {
   }
 
   /// Skips the wait for the sync. The launch goes on at once with the installed snapshots,
-  /// and its last step is ``MarketplaceLaunchStep/skipped(ids:)``. The sync continues in the
+  /// and its last step is `skipped(ids:)` of the store. The sync continues in the
   /// background. A skip before the launch makes the launch skip its wait; a skip after the
   /// end of the wait does nothing.
   public func skip() {
@@ -142,10 +141,7 @@ public final class MarketplaceLaunchSync: Sendable {
   ///   - store: The store of the list of the launch.
   ///   - ids: The id of each git marketplace that the sync reads.
   func run(over store: some LaunchMarketplaceStore, syncing ids: [String]) async {
-    run.withLock { run in
-      run.store = store
-      run.pending = ids
-    }
+    run.withLock { $0.store = store }
     do {
       try await store.prepareSnapshots()
     } catch {
@@ -155,7 +151,7 @@ public final class MarketplaceLaunchSync: Sendable {
       progress(.syncing(ids: ids))
     }
     await waitForTheSync(of: store)
-    await end(over: store)
+    await end(over: store, syncing: ids)
   }
 
   /// Waits for the sync of the store, until its end or until a skip.
@@ -192,25 +188,32 @@ public final class MarketplaceLaunchSync: Sendable {
   /// Sets the state at the end of the wait. After a skip, the store stays for the sync that
   /// continues, until ``stop()``. Else each pass ended, thus the store stops.
   ///
-  /// - Parameter store: The store.
-  private func end(over store: some LaunchMarketplaceStore) async {
-    let skipped = run.withLock { run -> [String]? in
+  /// The store gives the `skipped(ids:)` step of a skip during its wait. A skip before the
+  /// wait started gets no step of the store (`ProfileMarketplaceProgress.skipped(ids:)`):
+  /// then no sync ended, the skipped ids are each id of the launch, and this call gives the
+  /// step, so that the last step of each skip is `skipped(ids:)`.
+  ///
+  /// - Parameters:
+  ///   - store: The store.
+  ///   - ids: The id of each git marketplace that the sync reads.
+  private func end(over store: some LaunchMarketplaceStore, syncing ids: [String]) async {
+    let skip = run.withLock { run -> (ids: [String], fromStore: Bool)? in
       if run.isSkipRequested {
-        run.state = .skipped(ids: run.pending)
-        return run.pending
+        let skipped = run.skipped ?? ids
+        run.state = .skipped(ids: skipped)
+        return (skipped, run.skipped != nil)
       }
       run.state = run.errors.isEmpty ? .synced : .failed(errors: run.errors)
       run.store = nil
       return nil
     }
-    guard let skipped else {
+    guard let skip else {
       await store.stop()
       return
     }
-    ACPAgentTelemetry.logger(.configuration).warning(
-      "A person skipped the marketplace sync at launch. The launch uses the installed snapshots.",
-      metadata: [ACPAgentTelemetry.LogMetadataKey.eventKind: "\(skipped)"])
-    progress(.skipped(ids: skipped))
+    if !skip.fromStore {
+      record(.skipped(ids: skip.ids))
+    }
   }
 
   /// Records one step of the store, writes it to the log, and gives it to the progress. A
@@ -221,23 +224,20 @@ public final class MarketplaceLaunchSync: Sendable {
     // A marketplace event carries no URL and no credential, thus the log shows it whole:
     // the id, the error text and the kept version.
     let logger = ACPAgentTelemetry.logger(.configuration)
-    if case .finished(let event) = step {
-      let id = Self.id(of: event)
-      run.withLock { run in
-        run.pending.removeAll { $0 == id }
-        if case .failed(_, let error, _) = event {
-          run.errors.append("\(id): \(error)")
-        }
-      }
-    }
-    if case .finished(.failed) = step {
+    let metadata: Logger.Metadata = [ACPAgentTelemetry.LogMetadataKey.eventKind: "\(step)"]
+    switch step {
+    case .finished(.failed(let id, let error, _)):
+      run.withLock { $0.errors.append("\(id): \(error)") }
       logger.warning(
         "A marketplace is not current. The launch uses the snapshot that the machine has.",
-        metadata: [ACPAgentTelemetry.LogMetadataKey.eventKind: "\(step)"])
-    } else {
-      logger.info(
-        "The sync of the marketplaces at launch made a step.",
-        metadata: [ACPAgentTelemetry.LogMetadataKey.eventKind: "\(step)"])
+        metadata: metadata)
+    case .skipped(let ids):
+      run.withLock { $0.skipped = ids }
+      logger.warning(
+        "A person skipped the marketplace sync at launch. The launch uses the installed snapshots.",
+        metadata: metadata)
+    case .cloning, .finished, .automaticUpdateOff:
+      logger.info("The sync of the marketplaces at launch made a step.", metadata: metadata)
     }
     progress(.sync(step))
   }
@@ -252,17 +252,5 @@ public final class MarketplaceLaunchSync: Sendable {
     ACPAgentTelemetry.logger(.configuration).warning(
       "\(work) failed at launch. The launch reads the profiles that the disk has.",
       metadata: ACPAgentTelemetry.errorMetadata(error))
-  }
-
-  /// The id of the marketplace of an event.
-  ///
-  /// - Parameter event: The event.
-  /// - Returns: The id.
-  private static func id(of event: MarketplaceEvent) -> String {
-    switch event {
-    case .updated(let id, _, _), .failed(let id, _, _), .checked(let id, _, _),
-      .updateAvailable(let id, _, _):
-      return id
-    }
   }
 }
