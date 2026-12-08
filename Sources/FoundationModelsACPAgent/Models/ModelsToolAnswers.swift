@@ -88,26 +88,6 @@ struct ModelsToolProfileDetails: Encodable, Sendable {
   }
 }
 
-/// The answer of `show profile`.
-enum ModelsToolShown: Encodable, Sendable {
-  /// The profile of the id of the call.
-  case profile(ModelsToolProfileDetails)
-
-  /// Each profile, for a call with no id.
-  case profiles([ModelsToolProfile])
-
-  /// Writes the profile or the list, with no object around it.
-  ///
-  /// - Parameter encoder: The encoder.
-  /// - Throws: The error of the encoder.
-  func encode(to encoder: any Encoder) throws {
-    switch self {
-    case .profile(let profile): try profile.encode(to: encoder)
-    case .profiles(let profiles): try profiles.encode(to: encoder)
-    }
-  }
-}
-
 /// The answer of `remove profile`: the payload of `removeProfile`.
 struct ModelsToolRemoval: Encodable, Sendable {
   let id: String
@@ -121,26 +101,6 @@ struct ModelsToolRemoval: Encodable, Sendable {
     id = payload.id.text
     layer = payload.layer.toolText
     profile = payload.profile.map(ModelsToolProfile.init)
-  }
-}
-
-/// One page of a list in an answer of ``ModelsTool``: the items and the cursor of the next page,
-/// the same two fields as a page of the endpoint.
-struct ModelsToolPage<Item: Encodable & Sendable>: Encodable, Sendable {
-  /// The items of the page, in the order of the list.
-  let items: [Item]
-
-  /// The cursor of the next page, for the `cursor` parameter, or `nil` on the last page.
-  let nextCursor: String?
-
-  /// Makes the page of a page of the list, with each item in its tool form.
-  ///
-  /// - Parameters:
-  ///   - page: The page of the list.
-  ///   - transform: Gives the tool form of one item.
-  init<Source: Sendable>(_ page: Page<Source>, _ transform: (Source) -> Item) {
-    items = page.items.map(transform)
-    nextCursor = page.nextCursor
   }
 }
 

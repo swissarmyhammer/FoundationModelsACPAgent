@@ -25,15 +25,18 @@ struct ListProfiles {
 
   @Guide(description: ListPaging.cursorText)
   var cursor: String?
+
+  @Guide(description: ModelsGraphProfileMetadata.filterDescription)
+  var filter: String?
 }
 
 extension ListProfiles {
   /// Gives one page of the profiles of the session.
-  func execute(in context: ModelsToolContext) async throws -> ModelsToolPage<ModelsToolProfile> {
-    let page = try ListPaging.page(
-      of: try await context.profiles(), id: \.id, order: nil,
-      request: PageRequest(size: limit, cursor: cursor))
-    return ModelsToolPage(page) { $0 }
+  func execute(in context: ModelsToolContext) async throws -> Page<ModelsToolProfile> {
+    let page = try ModelsGraphProfileMetadata.page(
+      of: try await context.engine.profiles(cwd: context.sessionDirectory), filter: filter,
+      request: PageRequest(size: limit, cursor: cursor), cwd: context.sessionDirectory)
+    return page.map { ModelsToolProfile($0.profile) }
   }
 }
 
@@ -41,20 +44,18 @@ extension ListProfiles {
 @Operation(
   verb: "show", noun: "profile",
   description:
-    "Show one profile: also the path and the full text of its file, the model of each slot, the memory that it needs, its reasoning effort levels and its diagnostics. With no id, it gives the list of the profiles."
+    "Show one profile: also the path and the full text of its file, the model of each slot, the memory that it needs, its reasoning effort levels and its diagnostics."
 )
 struct ShowProfile {
   @Guide(description: "The id of the profile: the name of its file, with no extension.")
-  var id: String?
+  var id: String
 }
 
 extension ShowProfile {
-  /// Gives the profile of ``id``, or each profile for a call with no id.
-  func execute(in context: ModelsToolContext) async throws -> ModelsToolShown {
-    guard let id else {
-      return .profiles(try await context.profiles())
-    }
-    return .profile(try await context.profile(id))
+  /// Gives the profile of ``id``. A call with no id gets the first page of
+  /// `list profiles` from the shared operation tool of Extras.
+  func execute(in context: ModelsToolContext) async throws -> ModelsToolProfileDetails {
+    try await context.profile(id)
   }
 }
 
@@ -67,9 +68,16 @@ extension ShowProfile {
 struct ListModels {}
 
 extension ListModels {
-  /// Gives the rows of the `models` query of the endpoint.
-  func execute(in context: ModelsToolContext) async throws -> [ModelsGraphSlotModel] {
-    try await context.engine.slotModels()
+  /// Gives the rows of the `models` query of the endpoint, as one page: a
+  /// page object has a place for the note of the ignored keys (catalog
+  /// contract of Extras). The page holds each slot, thus it has no next
+  /// cursor. A page size is at least 1 (`PageError.pageSizeBelowOne`), also
+  /// for a profile with no slot model.
+  func execute(in context: ModelsToolContext) async throws -> Page<ModelsGraphSlotModel> {
+    let models = try await context.engine.slotModels()
+    return try ListPaging.page(
+      of: models, id: \.slot.rawValue, order: nil,
+      request: PageRequest(size: max(models.count, 1), cursor: nil), list: PageList("models"))
   }
 }
 
@@ -81,21 +89,20 @@ extension ListModels {
 )
 struct ListDiagnostics {
   @Guide(description: ListPaging.limitText)
-  @OperationParam(aliases: ["first"])
   var limit: Int?
 
   @Guide(description: ListPaging.cursorText)
-  @OperationParam(aliases: ["after"])
   var cursor: String?
 }
 
 extension ListDiagnostics {
   /// Gives one page of the findings of the `diagnostics` query of the endpoint.
-  func execute(in context: ModelsToolContext) async throws -> ModelsToolPage<ModelsToolDiagnostic> {
+  func execute(in context: ModelsToolContext) async throws -> Page<ModelsToolDiagnostic> {
     let page = try CatalogDiagnostic.page(
       of: context.engine.diagnostics(cwd: context.sessionDirectory),
-      request: PageRequest(size: limit, cursor: cursor))
-    return ModelsToolPage(page, ModelsToolDiagnostic.init)
+      request: PageRequest(size: limit, cursor: cursor),
+      list: PageList("diagnostics", parts: [context.sessionDirectory.path]))
+    return page.map(ModelsToolDiagnostic.init)
   }
 }
 

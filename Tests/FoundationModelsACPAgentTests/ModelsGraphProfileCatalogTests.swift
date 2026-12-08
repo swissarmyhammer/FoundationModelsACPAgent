@@ -609,6 +609,17 @@ import Testing
       document: #"mutation { removeProfile(input: {id: "custom", target: USER}) { id } }"#),
   ]
 
+  /// The `filter` of `profiles` keeps each row that passes the query.
+  @Test func theProfilesFilterKeepsTheRowsThatPass() async throws {
+    let reply = try await Catalog("graph-filter", userFile: Self.fileText).run(
+      #"{ profiles(filter: "layer:user") { items { name layer { name } } } }"#)
+
+    let page = try #require(reply.data?["profiles"] as? [String: Any], "\(reply.text)")
+    let rows = try #require(page["items"] as? [[String: Any]], "\(reply.text)")
+    #expect(!rows.isEmpty)
+    #expect(rows.allSatisfy { ($0["layer"] as? [String: Any])?["name"] as? String == "USER" })
+  }
+
   /// Each other name resolves in the endpoint.
   @Test(arguments: aliases) func anAliasResolvesInTheEndpoint(alias: Alias) async throws {
     let reply = try await Catalog("alias", userFile: Self.fileText).run(alias.document)

@@ -453,6 +453,10 @@ struct ModelsGraphProfilesArguments: Codable, Sendable {
   /// The cursor of a page of `profiles` and `diagnostics`, or `nil` for the first page.
   var after: String?
 
+  /// The filter of `profiles` in the one query syntax of the search, or `nil`
+  /// for each profile (``ModelsGraphProfileMetadata``).
+  var filter: String?
+
   /// The page request of `first` and `after`.
   ///
   /// - Returns: The request.

@@ -2,6 +2,7 @@ import Foundation
 import FoundationModels
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
+import FoundationModelsMetadataRegistry
 import FoundationModelsRouter
 import Operations
 import Testing
@@ -217,7 +218,7 @@ import Testing
 
     #expect(
       Dictionary(uniqueKeysWithValues: parameters) == [
-        "list profiles": ["limit", "cursor"], "show profile": ["id"], "add profile": Self.writeParameters,
+        "list profiles": ["limit", "cursor", "filter"], "show profile": ["id"], "add profile": Self.writeParameters,
         "edit profile": Self.writeParameters, "remove profile": ["id", "layer"], "list models": [],
         "list diagnostics": ["limit", "cursor"],
       ])
@@ -261,6 +262,40 @@ import Testing
       ])
     let selected = rows.filter { $0["selected"] as? Bool == true }
     #expect(selected.map { $0["id"] as? String } == ["large"])
+  }
+
+  /// `list profiles` with a `filter` keeps each profile that passes the
+  /// query, in the order of the list.
+  @Test(arguments: [
+    ("layer:marketplace", ["large", "medium", "small"]), ("selected:true", ["large"]),
+    ("layer:user", ["custom"]),
+  ])
+  func listProfilesKeepsTheProfilesThatPassTheFilter(filter: String, ids: [String]) async throws {
+    let catalog = try Self.catalog(
+      "filter", projectProfile: "here", contents: ModelsGraphProfileCatalogTests.fileText)
+
+    let rows = try await Self.list(catalog, ["op": "list profiles", "filter": filter])
+
+    #expect(rows.compactMap { $0["id"] as? String } == ids)
+  }
+
+  /// A filter that does not parse gives the one code of a bad query.
+  @Test func aFilterThatDoesNotParseIsAnInvalidQuery() async throws {
+    let payload: [String: Any] = ["op": "list profiles", "filter": "(layer:user"]
+
+    #expect(try await Self.code(Self.catalog("filter-bad"), payload) == SearchQueryError.code)
+  }
+
+  /// A cursor of one filter does not open the list of another filter.
+  @Test func aCursorOfAnotherFilterIsInvalid() async throws {
+    let catalog = try Self.catalog("filter-cursor")
+    let first = try await Self.object(
+      catalog, ["op": "list profiles", "filter": "layer:marketplace", "limit": 1])
+    let cursor = try #require(first["nextCursor"] as? String, "\(first)")
+
+    let payload: [String: Any] = ["op": "list profiles", "filter": "layer:user", "cursor": cursor]
+
+    #expect(try await Self.code(catalog, payload) == "INVALID_CURSOR")
   }
 
   /// `list profiles` and `show profile` give the marketplace id of a

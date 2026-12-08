@@ -120,9 +120,12 @@ extension ModelsGraphResolver {
   func diagnostics(context: ModelsGraphContext, arguments: ModelsGraphProfilesArguments) throws
     -> Page<CatalogDiagnostic>
   {
-    try CatalogDiagnostic.page(
-      of: context.engine.diagnostics(cwd: try Self.workingDirectory(arguments.cwd)),
-      request: arguments.pageRequest())
+    let cwd = try Self.workingDirectory(arguments.cwd)
+    // The working directory is a part of the identity of the list: a cursor of
+    // another project layer gives INVALID_CURSOR.
+    return try CatalogDiagnostic.page(
+      of: context.engine.diagnostics(cwd: cwd), request: arguments.pageRequest(),
+      list: PageList("diagnostics", parts: cwd.map { [$0.path] } ?? []))
   }
 }
 

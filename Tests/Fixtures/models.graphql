@@ -49,15 +49,20 @@ type DiagnosticPage {
   nextCursor: String
 }
 
-"""One page of the model profiles."""
+"""One page of a list of ModelProfile items."""
 type ModelProfilePage {
-  """The profiles of the page, in the order of the list."""
+  """The items of the page, in the order of the list."""
   items: [ModelProfile!]!
 
   """
   The cursor of the next page, for the argument after. Null on the last page.
   """
   nextCursor: String
+
+  """
+  The filter keys that no item of the list has, sorted. Empty unless a filtered first page is empty.
+  """
+  unknownKeys: [String!]!
 }
 
 """A model slot of the profile."""
@@ -587,6 +592,11 @@ type Query {
 
     """The nextCursor of the page before. Leave it out for the first page."""
     after: String
+
+    """
+    Optional. A filter in the query syntax of search, for example layer:user, selected:true or fit:fits. The list keeps each profile that passes, in its order, and does not rank.
+    """
+    filter: String
   ): ModelProfilePage!
 
   """

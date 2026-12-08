@@ -11,14 +11,6 @@ struct ModelsToolContext: Sendable {
   /// operation, because an operation has no `cwd`.
   let sessionDirectory: URL
 
-  /// Each profile of the session, as `list profiles` gives it.
-  ///
-  /// - Returns: The profiles, in the order of the endpoint.
-  /// - Throws: What the store throws for a level file.
-  func profiles() async throws -> [ModelsToolProfile] {
-    try await engine.profiles(cwd: sessionDirectory).map(ModelsToolProfile.init)
-  }
-
   /// One profile of the session, as `show profile` gives it.
   ///
   /// - Parameter id: The id of the profile.
