@@ -143,8 +143,12 @@ import Testing
 
   /// Each form of the skill load that the `skills` tool resolves to
   /// `use skill` is protected: the model form, the long form, a case and a
-  /// style of the long form, and each verb alias of the tool.
-  @Test(arguments: ["use", "use skill", "Use Skill", "use_skill", "call skill", "invoke skill"])
+  /// style of the long form, the family forms `run skill` and `start skill`,
+  /// and each verb alias of the tool.
+  @Test(arguments: [
+    "use", "use skill", "Use Skill", "use_skill", "run skill", "start skill", "call skill",
+    "invoke skill",
+  ])
   func aSkillLoadIsProtected(operation: String) async throws {
     let call = try Self.call("skills", #"{"op": "\#(operation)", "id": "explore"}"#)
     let lookup = try await Self.sessionLookup()
@@ -152,17 +156,27 @@ import Testing
     #expect(SkillOutputProtection.isSkillLoad(call, in: lookup))
   }
 
-  /// The one-word family forms `start` and `run` of a skill load are
-  /// protected. They resolve to `use skill` only with the family form of
-  /// Extras 9f0582a, which the pin 3f5d137 does not have yet.
-  @Test(arguments: ["start", "run"])
-  func aOneWordFamilyFormOfASkillLoadIsProtected(operation: String) async throws {
-    let call = try Self.call("skills", #"{"op": "\#(operation)", "id": "explore"}"#)
+  /// One word `run` is the declared verb of `run script`, so the tool runs a
+  /// script and loads no skill: the output is not protected.
+  @Test func oneWordRunIsRunScriptAndNotASkillLoad() async throws {
+    let call = try Self.call("skills", #"{"op": "run", "id": "explore"}"#)
     let lookup = try await Self.sessionLookup()
 
-    withKnownIssue("The one-word family form comes with Extras 9f0582a (not in the pin 3f5d137).") {
-      #expect(SkillOutputProtection.isSkillLoad(call, in: lookup))
-    }
+    #expect(RuleGateWork.declaredOperation(
+      of: call.toolName, arguments: call.arguments, in: lookup)?.opString == "run script")
+    #expect(!SkillOutputProtection.isSkillLoad(call, in: lookup))
+  }
+
+  /// One word `start` names `use skill` and `run script` both, so the tool
+  /// resolves it to no operation and refuses it: it loads nothing, and the
+  /// output is not protected.
+  @Test func oneWordStartResolvesToNoOperation() async throws {
+    let call = try Self.call("skills", #"{"op": "start", "id": "explore"}"#)
+    let lookup = try await Self.sessionLookup()
+
+    #expect(RuleGateWork.declaredOperation(
+      of: call.toolName, arguments: call.arguments, in: lookup) == nil)
+    #expect(!SkillOutputProtection.isSkillLoad(call, in: lookup))
   }
 
   @Test(arguments: [
