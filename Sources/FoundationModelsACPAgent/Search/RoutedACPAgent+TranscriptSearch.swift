@@ -41,33 +41,6 @@ extension RoutedACPAgent {
     return entry.history
   }
 
-  /// The sessions whose items a delete removes from the transcript search index: the deleted
-  /// session, and each session recorded inside its folder under one of the roots. A folder
-  /// whose sessions do not read is logged, and the delete removes the items of the deleted
-  /// session only.
-  ///
-  /// - Parameters:
-  ///   - sessionId: The deleted session.
-  ///   - folderName: The name of the folder of the session under a recording root.
-  ///   - roots: The candidate recording roots of the delete.
-  /// - Returns: The sessions.
-  static func transcriptSearchSessions(
-    deleting sessionId: SessionId, folderName: String, under roots: [URL]
-  ) -> Set<SessionId> {
-    let nested = roots.flatMap { root in
-      let folder = root.appendingPathComponent(folderName, isDirectory: true)
-      do {
-        return try RecordedSessionFolder.all(under: folder).map(\.sessionId)
-      } catch {
-        ACPAgentTelemetry.logger(.transcriptSearch).warning(
-          "The sessions in a deleted folder cannot be read. The search keeps their items.",
-          metadata: ACPAgentTelemetry.errorMetadata(error, sessionId: sessionId))
-        return []
-      }
-    }
-    return Set([sessionId] + nested)
-  }
-
   /// Starts the updates of the transcript search index: the read of the events of the session
   /// directory, the reconcile at launch, and the follow of the index of the external sessions,
   /// in the background with a low priority. The reconcile reads the working folders of the

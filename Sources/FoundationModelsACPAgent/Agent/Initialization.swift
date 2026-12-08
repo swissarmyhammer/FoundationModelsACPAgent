@@ -261,7 +261,7 @@ extension RoutedACPAgent {
     do {
       return try ExtensionMeta.inject(
         AdvertisedSAHObject(
-          extensions: SAH.InitializeMeta(graphql: graphQLEndpointList()), mode: toolMode),
+          extensions: SAH.InitializeMeta(graphql: graphQLEndpointList(), trash: true), mode: toolMode),
         into: nil, member: SAH.metaKey)
     } catch {
       assertionFailure("the SAH object of initialize did not encode: \(error)")

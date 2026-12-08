@@ -132,7 +132,7 @@ import Testing
 
   // MARK: - The delete
 
-  /// `session/delete` removes each item of the session.
+  /// Empty Trash removes each item of the session.
   @Test func aDeleteRemovesTheItemsOfTheSession() async throws {
     let fixture = try await Self.fixtureAfterOnePrompt(label: "delete")
     let index = fixture.harness.agent.transcriptSearchIndex
@@ -141,6 +141,8 @@ import Testing
 
     _ = try await fixture.harness.connection.deleteSession(
       DeleteSessionRequest(sessionId: fixture.sessionId))
+    _ = try await fixture.harness.connection.emptyTrash(
+      SAH.Trash.EmptyTrashRequest(sessionIds: [fixture.sessionId]))
     await Self.waitUntilApplied(on: fixture)
     await fixture.close()
 

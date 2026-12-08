@@ -215,14 +215,36 @@ import Testing
     await resume.fixture.close()
   }
 
-  // MARK: - The real delete
+  // MARK: - The Trash and the real delete
 
-  /// Delete removes the session folder — the transcript and the
+  /// `session/delete` moves the session to the Trash (card ^q293d42): the
+  /// session folder stays, and its record has the trash time.
+  @Test
+  func deleteMovesTheSessionToTheTrashAndKeepsItsFolder() async throws {
+    let resume = try await ResumeSessionFixture.make(label: "SessionLifecycleTests-trash")
+    let root = try resume.recordingRoot
+    try await resume.runPrompt("first")
+    try await ResumeSessionFixture.waitForRecordedResponses(
+      under: root, sessionId: resume.fixture.sessionId, count: 1,
+      agent: resume.fixture.harness.agent)
+    let sessionId = resume.fixture.sessionId.rawValue
+
+    _ = try await resume.fixture.harness.connection.deleteSession(
+      DeleteSessionRequest(sessionId: resume.fixture.sessionId))
+
+    let record = try RouterSessionDirectory.recordedSessions(in: root).first {
+      $0.sessionId.description == sessionId
+    }
+    #expect(record?.facts.trashedAt != nil)
+    await resume.fixture.close()
+  }
+
+  /// Empty Trash removes the session folder — the transcript and the
   /// `index.md` record in it — so the recording root lists the session no
   /// more, and a resume of the deleted session then fails: the absence
   /// does the work.
   @Test
-  func deleteRemovesTheSessionFolderAndItsRecordAndResumeThenFails() async throws {
+  func emptyTrashRemovesTheSessionFolderAndItsRecordAndResumeThenFails() async throws {
     let resume = try await ResumeSessionFixture.make(label: "SessionLifecycleTests-delete")
     let root = try resume.recordingRoot
     try await resume.runPrompt("first")
@@ -233,13 +255,11 @@ import Testing
       await resume.fixture.harness.agent.sessions[resume.fixture.sessionId]?
         .transcriptDirectory)
     let sessionId = resume.fixture.sessionId.rawValue
-    #expect(
-      try RouterSessionDirectory.recordedSessions(in: root).contains {
-        $0.sessionId.description == sessionId
-      })
-
     _ = try await resume.fixture.harness.connection.deleteSession(
       DeleteSessionRequest(sessionId: resume.fixture.sessionId))
+
+    _ = try await resume.fixture.harness.connection.emptyTrash(
+      SAH.Trash.EmptyTrashRequest(sessionIds: [resume.fixture.sessionId]))
 
     #expect(!FileManager.default.fileExists(atPath: transcriptDirectory.path))
     #expect(
@@ -254,6 +274,84 @@ import Testing
       #expect(error.code == .invalidParams)
     }
     await resume.fixture.close()
+  }
+
+  /// Empty Trash refuses a session that is not in the Trash with
+  /// `NOT_TRASHED`, and deletes nothing.
+  @Test
+  func emptyTrashRefusesASessionThatIsNotInTheTrash() async throws {
+    let resume = try await ResumeSessionFixture.make(label: "SessionLifecycleTests-not-trashed")
+    let root = try resume.recordingRoot
+    try await resume.runPrompt("first")
+    try await ResumeSessionFixture.waitForRecordedResponses(
+      under: root, sessionId: resume.fixture.sessionId, count: 1,
+      agent: resume.fixture.harness.agent)
+    _ = try await resume.fixture.harness.connection.closeSession(
+      CloseSessionRequest(sessionId: resume.fixture.sessionId))
+
+    do {
+      _ = try await resume.fixture.harness.connection.emptyTrash(
+        SAH.Trash.EmptyTrashRequest(sessionIds: [resume.fixture.sessionId]))
+      Issue.record("expected NOT_TRASHED")
+    } catch let error as RequestError {
+      #expect(
+        SAH.Trash.EmptyTrashError(error) == .notTrashed(sessionIds: [resume.fixture.sessionId]))
+    }
+    await resume.fixture.close()
+  }
+
+  /// Put Back takes the session out of the Trash: its record has no trash
+  /// time again.
+  @Test
+  func putBackTakesTheSessionOutOfTheTrash() async throws {
+    let resume = try await ResumeSessionFixture.make(label: "SessionLifecycleTests-put-back")
+    let root = try resume.recordingRoot
+    try await resume.runPrompt("first")
+    try await ResumeSessionFixture.waitForRecordedResponses(
+      under: root, sessionId: resume.fixture.sessionId, count: 1,
+      agent: resume.fixture.harness.agent)
+    let sessionId = resume.fixture.sessionId.rawValue
+    _ = try await resume.fixture.harness.connection.trashSession(
+      SAH.Trash.TrashRequest(sessionId: resume.fixture.sessionId))
+
+    _ = try await resume.fixture.harness.connection.putBackSession(
+      SAH.Trash.PutBackRequest(sessionId: resume.fixture.sessionId))
+
+    let record = try RouterSessionDirectory.recordedSessions(in: root).first {
+      $0.sessionId.description == sessionId
+    }
+    #expect(record != nil && record?.facts.trashedAt == nil)
+    await resume.fixture.close()
+  }
+
+  /// The `initialize` response advertises the session Trash in
+  /// `_meta.sah.trash`, so a client sends the Trash methods.
+  @Test
+  func initializeAdvertisesTheTrash() async throws {
+    let agent = try await AgentClientHarness.makeAgent()
+    let harness = await AgentClientHarness.makeRecording(agent: agent)
+
+    let response = try await harness.connection.initialize(
+      AgentClientHarness.makeInitializeRequest())
+    await harness.close()
+
+    #expect(SAH.InitializeMeta.extract(from: response.meta)?.trash == true)
+  }
+
+  /// A Trash method with an id that no session has gives resource-not-found
+  /// (`-32002`).
+  @Test
+  func trashOfAnUnknownSessionIsNotFound() async throws {
+    let fixture = try await Self.makeFixture(script: [.endPass])
+
+    do {
+      _ = try await fixture.harness.connection.trashSession(
+        SAH.Trash.TrashRequest(sessionId: SessionId(rawValue: syntheticSessionIdValue)))
+      Issue.record("expected resource-not-found")
+    } catch let error as RequestError {
+      #expect(error.code == .resourceNotFound)
+    }
+    await fixture.close()
   }
 
   /// Deleting an active session closes it first — the collector sees one

@@ -14,14 +14,21 @@ extension RoutedACPAgent {
   /// ACP v2, so it is never capability-gated — only the order rule
   /// applies.
   ///
+  /// The filter of the Trash in `_meta.sah.trash` (`SAH.TrashFilter`)
+  /// chooses the sessions: with no filter, or `exclude`, a session in the
+  /// Trash is not listed; `only` lists only the sessions in the Trash;
+  /// `include` lists both. Each listed session in the Trash has its trash
+  /// time in `_meta.sah.trashed.at` (`SAH.Trashed`).
+  ///
   /// - Parameter params: The request: the optional `cwd` filter and
   ///   the optional opaque `cursor` from a previous response.
   /// - Returns: One page of `SessionInfo` records, sorted `updatedAt`
   ///   descending with a descending `sessionId` tiebreak, and the next
   ///   page's cursor when more sessions remain.
   /// - Throws: The order rule's invalid-request error, an
-  ///   invalid-params error for a relative `cwd` or for a cursor this
-  ///   agent did not mint, or whatever the store read throws.
+  ///   invalid-params error for a relative `cwd`, for a cursor this
+  ///   agent did not mint or for a Trash filter that is not known, or
+  ///   whatever the store read throws.
   public func listSessions(_ params: ListSessionsRequest) async throws -> ListSessionsResponse {
     try listSessions(params, from: .direct)
   }
@@ -39,6 +46,7 @@ extension RoutedACPAgent {
     -> ListSessionsResponse
   {
     try requireInitialized(before: ACPMethod.sessionList, from: caller)
+    let trashFilter = try SAH.TrashFilter.extract(from: params.meta)
     let records: [SessionRecord]
     if let cwd = params.cwd {
       records = try listableRecords(
@@ -50,7 +58,7 @@ extension RoutedACPAgent {
     let page: SessionPage
     do {
       page = try TranscriptStore.page(
-        of: records,
+        of: records.filter { Self.passes($0, trashFilter) },
         limit: TranscriptStore.maximumPageSize,
         cursor: params.cursor?.rawValue)
     } catch TranscriptStoreError.invalidCursor(let token) {
@@ -59,6 +67,23 @@ extension RoutedACPAgent {
     return ListSessionsResponse(
       sessions: page.records.compactMap { SessionInfo(record: $0) },
       nextCursor: page.nextCursor.map(SessionListCursor.init(rawValue:)))
+  }
+
+  /// Whether a record passes the filter of the Trash of `session/list`.
+  ///
+  /// - Parameters:
+  ///   - record: The record of one session.
+  ///   - filter: The filter of the request.
+  /// - Returns: `true` when the list gives the session.
+  private static func passes(_ record: SessionRecord, _ filter: SAH.TrashFilter) -> Bool {
+    switch filter {
+    case .exclude:
+      record.facts.trashedAt == nil
+    case .only:
+      record.facts.trashedAt != nil
+    case .include:
+      true
+    }
   }
 
   /// The listable records of one project, read from the recording root
@@ -111,6 +136,9 @@ extension SessionInfo {
   /// record is not a request, so there is no client to answer: dropping
   /// is the whole remedy.
   ///
+  /// A session in the Trash has its trash time in `_meta.sah.trashed.at`
+  /// (`SAH.Trashed`).
+  ///
   /// - Parameter record: The record of one session folder.
   init?(record: SessionRecord) {
     guard let cwd = AbsolutePath(absolute: record.workingDirectory.standardizedFileURL.path) else {
@@ -123,7 +151,9 @@ extension SessionInfo {
         AbsolutePath(absolute: directory.path)
       },
       title: record.facts.title,
-      updatedAt: PromptExecution.rfc3339(record.updatedAt))
+      updatedAt: PromptExecution.rfc3339(record.updatedAt),
+      // The inject encodes one date into a new object, which does not fail.
+      meta: record.facts.trashedAt.flatMap { try? SAH.Trashed(at: $0).inject(into: nil) })
   }
 }
 

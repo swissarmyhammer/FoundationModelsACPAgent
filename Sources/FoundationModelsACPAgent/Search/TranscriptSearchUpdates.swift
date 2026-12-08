@@ -278,9 +278,11 @@ final class TranscriptSearchUpdates: Sendable {
       changes.yield(.history(session, history, summary: summary))
     case .factsChanged(let summary):
       changes.yield(.facts(summary))
-    case .archived(let id), .unarchived(let id):
+    case .trashed(let id), .putBack(let id):
       changes.yield(.factsOfSession(id))
-    case .stateChanged, .messageQueued, .messageDelivered:
+    case .stateChanged, .messageQueued, .messageDelivered, .deleted:
+      // Empty Trash removes the items of a deleted session through the deletion host of the
+      // agent (`SessionDeletionHost`), so `deleted` changes no item here.
       return
     }
   }

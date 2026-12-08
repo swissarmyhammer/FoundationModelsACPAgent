@@ -356,6 +356,12 @@ public actor RoutedACPAgent: Agent {
   /// transcript directory, and idle/busy state.
   var sessions: [SessionId: ActiveSession] = [:]
 
+  /// The snapshot key of each session in the Trash, read by
+  /// `_sah/session/emptyTrash` before the delete removes the `index.md`
+  /// files. The deletion hook (``deleteHostFiles(of:)``) reads it, because
+  /// it gets only the ids of the deleted sessions. Empty between two calls.
+  var emptyTrashSnapshotKeys: [ULID: String] = [:]
+
   /// The waits of ``awaitPromptsFinished(of:)``, keyed by the session.
   /// ``promptFinished(_:sessionId:)`` resumes them when the session has no
   /// open prompt and the end work of the last prompt is done, and
@@ -829,6 +835,9 @@ public actor RoutedACPAgent: Agent {
     await router.sessionDirectory.useRecordingRoots { await directoryRoots() }
     // The directory restores a recorded root session through the agent (ACPA-9).
     await router.sessionDirectory.use(launcher: AgentSessionLauncher(agent: self))
+    // Empty Trash deletes the files of the agent of each deleted session through the agent
+    // (card ^q293d42).
+    await router.sessionDirectory.use(deletionHost: AgentSessionDeletionHost(agent: self))
     // The settings tool of each session reads and sets the reasoning effort of that session
     // through the agent (D218).
     settingsEndpoint.bind(reasoningEffort: AgentReasoningEffortControl(agent: self))

@@ -449,9 +449,9 @@ extension RequestError {
   static let unforkableSessionText =
     "This session records nothing to disk, so it cannot be forked."
 
-  /// The text of the refusal of a fork of an archived session.
-  static let archivedForkSourceText =
-    "This session is archived. Unarchive it before you fork it."
+  /// The text of the refusal of a fork of a session in the Trash.
+  static let trashedForkSourceText =
+    "This session is in the Trash. Put it back before you fork it."
 
   /// The text of the refusal of a fork of a session that the session directory does not know.
   static let unknownForkSourceText = "The session directory does not know this session."
@@ -485,7 +485,7 @@ extension RequestError {
   ///
   /// - A cut out of range: ``forkCutOutOfRange(_:in:id:)``.
   /// - A source that records nothing to disk: invalid params with ``unforkableSessionText``.
-  /// - An archived source: invalid params with ``archivedForkSourceText``.
+  /// - A source in the Trash: invalid params with ``trashedForkSourceText``.
   /// - A source that the directory does not know: invalid params with ``unknownForkSourceText``.
   /// - Each other error: an internal error with the error in `data`.
   ///
@@ -504,8 +504,8 @@ extension RequestError {
       return forkCutOutOfRange(point, in: source, id: id)
     case .forkUnsupported:
       return forkRefusal(text: unforkableSessionText, id: id)
-    case .archivedSession:
-      return forkRefusal(text: archivedForkSourceText, id: id)
+    case .trashedSession:
+      return forkRefusal(text: trashedForkSourceText, id: id)
     case .unknownSession:
       return forkRefusal(text: unknownForkSourceText, id: id)
     default:

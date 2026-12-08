@@ -33,11 +33,14 @@ public final class RoutedACPConnection: Agent {
   }
 
   /// The `_sah/graphql/*` methods of the GraphQL tunnel for this connection
-  /// (ACPA-13). The connection reads this value one time, when its factory
+  /// (ACPA-13), and the `_sah/session/*` methods of the session Trash (card
+  /// ^q293d42). The connection reads this value one time, when its factory
   /// returns this `Agent`; each handler names ``id`` on its call, so each
   /// call gets the viewer of this connection.
   public var extensionHandlers: ExtensionHandlers {
-    agent.graphQLTunnelHandlers(for: id)
+    var handlers = agent.graphQLTunnelHandlers(for: id)
+    agent.registerTrashHandlers(in: &handlers, for: id)
+    return handlers
   }
 
   /// Serves `initialize` for this connection.

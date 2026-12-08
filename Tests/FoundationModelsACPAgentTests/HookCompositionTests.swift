@@ -748,9 +748,9 @@ import Testing
     return fixture
   }
 
-  /// `session/delete` of the only session of a working directory removes
-  /// the shadow folder of the key of that directory after a turn that made
-  /// a checkpoint.
+  /// Empty Trash of the only session of a working directory removes the
+  /// shadow folder of the key of that directory after a turn that made a
+  /// checkpoint.
   @Test
   func aSessionDeleteRemovesTheTimelineOfItsSessionKey() async throws {
     let fixture = try await Self.makeWrittenSnapshotFixture(label: "HookCompositionTests-delete")
@@ -761,15 +761,14 @@ import Testing
         .isEmpty)
     #expect(try await store.shadowSessionKeys().contains(sessionKey))
 
-    _ = try await fixture.harness.connection.deleteSession(
-      DeleteSessionRequest(sessionId: fixture.sessionId))
+    try await Self.deleteForGood(fixture.sessionId, on: fixture)
 
     #expect(!(try await store.shadowSessionKeys()).contains(sessionKey))
     await fixture.close()
   }
 
-  /// When a second owner has the session key open, `session/delete`
-  /// succeeds and the shadow folder of the key stays.
+  /// When a second owner has the session key open, Empty Trash succeeds
+  /// and the shadow folder of the key stays.
   @Test
   func aSessionDeleteKeepsTheTimelineThatASecondOwnerHasOpen() async throws {
     let fixture = try await Self.makeWrittenSnapshotFixture(
@@ -779,8 +778,7 @@ import Testing
     try await store.open(
       sessionKey: sessionKey, owner: Self.secondOwner, workingDirectory: fixture.cwd)
 
-    _ = try await fixture.harness.connection.deleteSession(
-      DeleteSessionRequest(sessionId: fixture.sessionId))
+    try await Self.deleteForGood(fixture.sessionId, on: fixture)
 
     #expect(try await store.shadowSessionKeys().contains(sessionKey))
     await store.release(sessionKey: sessionKey, owner: Self.secondOwner)
@@ -800,14 +798,29 @@ import Testing
     _ = try await fixture.harness.connection.closeSession(
       CloseSessionRequest(sessionId: fixture.sessionId))
 
-    _ = try await fixture.harness.connection.deleteSession(DeleteSessionRequest(sessionId: second))
+    try await Self.deleteForGood(second, on: fixture)
     let keptAfterTheFirstDelete = try await store.shadowSessionKeys().contains(sessionKey)
-    _ = try await fixture.harness.connection.deleteSession(
-      DeleteSessionRequest(sessionId: fixture.sessionId))
+    try await Self.deleteForGood(fixture.sessionId, on: fixture)
 
     #expect(keptAfterTheFirstDelete)
     #expect(!(try await store.shadowSessionKeys()).contains(sessionKey))
     await fixture.close()
+  }
+
+  /// Moves a session to the Trash with `session/delete`, and then deletes it
+  /// for good with Empty Trash (card ^q293d42).
+  ///
+  /// - Parameters:
+  ///   - sessionId: The session.
+  ///   - fixture: The fixture of the session.
+  /// - Throws: The error of a request.
+  private static func deleteForGood(
+    _ sessionId: SessionId, on fixture: ScriptedPromptFixture
+  ) async throws {
+    _ = try await fixture.harness.connection.deleteSession(
+      DeleteSessionRequest(sessionId: sessionId))
+    _ = try await fixture.harness.connection.emptyTrash(
+      SAH.Trash.EmptyTrashRequest(sessionIds: [sessionId]))
   }
 
   /// `session/close` keeps the shadow folder of the session key, so the

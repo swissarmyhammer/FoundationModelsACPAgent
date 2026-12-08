@@ -201,7 +201,7 @@ import Testing
       folder: Self.targetFolder)
     for event: SessionDirectoryEvent in [
       .started(summary, requestedByClient: nil), .factsChanged(summary),
-      .stateChanged(id: target, state: .working, lastSummary: nil), .archived(id: target),
+      .stateChanged(id: target, state: .working, lastSummary: nil), .trashed(id: target),
     ] {
       await projector.directoryEventArrived(event)
     }

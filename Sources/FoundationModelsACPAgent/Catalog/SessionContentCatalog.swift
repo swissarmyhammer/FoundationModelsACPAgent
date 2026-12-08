@@ -38,8 +38,9 @@ public struct SessionContentRecord: Sendable, Equatable, Codable, Identifiable {
   /// The date of the last use by a client, or `nil`.
   public let lastUsedAt: Date?
 
-  /// The date of the archive, or `nil` for a session that is not archived.
-  public let archivedAt: Date?
+  /// The date when the session went to the Trash, or `nil` for a session that is not in the
+  /// Trash.
+  public let trashedAt: Date?
 
   /// True when the session is pinned.
   public let isPinned: Bool
@@ -65,7 +66,7 @@ public struct SessionContentRecord: Sendable, Equatable, Codable, Identifiable {
     origin = summary.origin
     createdAt = summary.createdAt
     lastUsedAt = summary.lastUsedAt
-    archivedAt = summary.archivedAt
+    trashedAt = summary.trashedAt
     isPinned = summary.isPinned
     recap = summary.recap
     lastSummary = summary.lastSummary
@@ -200,7 +201,7 @@ public struct SessionContentCatalog: Sendable {
     switch event {
     case .started(let summary, _), .factsChanged(let summary):
       record = readableFolder(summary.workingDirectory) ? SessionContentRecord(summary) : nil
-    case .stateChanged(let id, _, _), .archived(let id), .unarchived(let id):
+    case .stateChanged(let id, _, _), .trashed(let id), .putBack(let id):
       record = try? await self.record(id)
     default:
       record = nil

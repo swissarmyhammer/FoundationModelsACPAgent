@@ -109,7 +109,7 @@ import ULID
     await fixture.close()
   }
 
-  /// `session/delete` gives "this domain went away".
+  /// Empty Trash gives "this domain went away".
   @Test func aDeleteGivesTheRemovalOfTheDomain() async throws {
     let fixture = try await Self.makeFixture("delete")
     let id = try Self.id(of: fixture)
@@ -117,6 +117,8 @@ import ULID
 
     _ = try await fixture.harness.connection.deleteSession(
       DeleteSessionRequest(sessionId: fixture.sessionId))
+    _ = try await fixture.harness.connection.emptyTrash(
+      SAH.Trash.EmptyTrashRequest(sessionIds: [fixture.sessionId]))
 
     let change = await Self.firstChange(of: changes) {
       if case .domainRemoved(id) = $0 { return true }

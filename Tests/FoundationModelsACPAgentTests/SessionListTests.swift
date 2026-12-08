@@ -140,6 +140,51 @@ import Testing
     return pages
   }
 
+  // MARK: - The Trash filter
+
+  /// Records one live session and one session in the Trash of a project,
+  /// and lists the project with the Trash filter `filter`.
+  ///
+  /// - Parameters:
+  ///   - filter: The Trash filter of the request, or `nil` for none.
+  ///   - label: The suffix that names the directories.
+  /// - Returns: The listed sessions, and the ids of the live session and
+  ///   of the session in the Trash.
+  /// - Throws: Whatever the record or `session/list` throws.
+  private static func listWithTrash(
+    _ filter: SAH.TrashFilter?, label: String
+  ) async throws -> (sessions: [SessionInfo], live: ULID, trashed: ULID) {
+    let fixture = try await Self.makeWireFixture()
+    let project = try await Self.makeProject(in: fixture, label: label)
+    let live = try await project.makeRecordedSession(title: "live", updatedAt: Self.baseDate)
+    let trashed = try await project.makeRecordedSession(title: "trashed")
+    _ = try await project.directory.trash(trashed, by: .user(clientID: label))
+    var request = Self.listRequest(cwd: project.workingDirectory)
+    request.meta = try filter?.inject(into: nil)
+
+    let response = try await fixture.connection.listSessions(request)
+    await fixture.close()
+    return (response.sessions, live, trashed)
+  }
+
+  /// With no Trash filter, the list gives no session in the Trash.
+  @Test
+  func aListWithNoTrashFilterGivesNoSessionInTheTrash() async throws {
+    let listed = try await Self.listWithTrash(nil, label: "trash-none")
+
+    #expect(listed.sessions.map(\.sessionId.rawValue) == [listed.live.description])
+  }
+
+  /// The Trash filter `only` gives only the sessions in the Trash, each
+  /// with its trash time in `_meta.sah.trashed.at`.
+  @Test
+  func theTrashFilterOnlyGivesTheSessionsInTheTrashWithTheirTrashTime() async throws {
+    let listed = try await Self.listWithTrash(.only, label: "trash-only")
+
+    #expect(listed.sessions.map(\.sessionId.rawValue) == [listed.trashed.description])
+    #expect(SAH.Trashed.extract(from: listed.sessions.first?.meta) != nil)
+  }
+
   // MARK: - The SessionInfo join
 
   @Test

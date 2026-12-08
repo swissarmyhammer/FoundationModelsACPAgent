@@ -1,5 +1,6 @@
 import Foundation
 import FoundationModelsACP
+import FoundationModelsExtras
 import FoundationModelsHooks
 import FoundationModelsRouter
 import Logging
@@ -44,74 +45,125 @@ extension RoutedACPAgent {
     return CloseSessionResponse()
   }
 
-  /// Deletes one session outright: a real delete of its session folder,
-  /// which holds its `index.md` and its transcript, not a tombstone.
-  /// Version control keeps what git recorded, so the response and the
-  /// docs never claim the content is unrecoverable.
+  /// Moves one session to the Trash: `session/delete` is Move to Trash on
+  /// this agent, which advertises the Trash (`SAH.InitializeMeta.trash`).
+  /// The session stays recorded. `_sah/session/putBack` gives it back, and
+  /// `_sah/session/emptyTrash` is the one delete (card ^q293d42).
   ///
   /// An active session is closed first, with the full `session/close`
-  /// semantics (``closeSession(_:)``, descendants included), then
-  /// deleted. An id that never existed, or one already deleted, gives silent
-  /// success: "nothing to remove" is not an error.
+  /// semantics (``closeSession(_:)``, descendants included). An id that
+  /// never existed, or one already deleted, gives silent success: "nothing
+  /// to remove" is not an error. A session in the Trash already stays
+  /// there, with no error.
   ///
-  /// The sessions of one working directory share one snapshot timeline. The
-  /// delete removes that timeline when it deletes the last session of the
-  /// working directory: no other session in the table and no other session
-  /// recorded under a candidate root has the key
-  /// (``removeSnapshotTimeline(of:recorded:)``). Only a delete removes it:
-  /// `session/close` and the start of the agent keep it.
-  ///
-  /// The delete removes the items of the session from the transcript search index, and the
-  /// items of each session recorded inside its folder: a fork records in the folder of its
-  /// source, so the delete removes its files too.
-  ///
-  /// - Parameter params: The request naming the session to delete.
+  /// - Parameter params: The request naming the session to move to the
+  ///   Trash.
   /// - Returns: The empty response.
-  /// - Throws: The order rule's invalid-request error.
+  /// - Throws: The order rule's invalid-request error, or the error of the
+  ///   session directory.
   public func deleteSession(_ params: DeleteSessionRequest) async throws -> DeleteSessionResponse {
     try await deleteSession(params, from: .direct)
   }
 
-  /// Deletes one session for one connection: the work of
+  /// Moves one session to the Trash for one connection: the work of
   /// ``deleteSession(_:)``.
   ///
   /// - Parameters:
-  ///   - params: The request naming the session to delete.
+  ///   - params: The request naming the session to move to the Trash.
   ///   - caller: The connection of the request.
   /// - Returns: The empty response.
-  /// - Throws: The order rule's invalid-request error.
+  /// - Throws: The order rule's invalid-request error, or the error of the
+  ///   session directory.
   func deleteSession(
     _ params: DeleteSessionRequest, from caller: ConnectionId
   ) async throws -> DeleteSessionResponse {
     try requireInitialized(before: ACPMethod.sessionDelete, from: caller)
     try requirePermitted(ACPMethod.sessionDelete, on: params.sessionId)
-    guard let rootId = ULID(ulidString: params.sessionId.rawValue) else {
-      // A non-ULID id names no session this agent ever minted; a real
-      // delete of nothing is silent success.
+    guard let id = ULID(ulidString: params.sessionId.rawValue) else {
+      // A non-ULID id names no session this agent ever minted.
       return DeleteSessionResponse()
     }
-    var roots = await candidateTranscriptRoots()
-    let entry = sessions[params.sessionId]
-    if let entry {
-      roots.append(entry.transcriptDirectory.deletingLastPathComponent())
-      await tearDownSession(params.sessionId, entry: entry)
-      sessions.removeValue(forKey: params.sessionId)
-      recordActiveSessions()
-    }
-    let recorded = Self.recordedSessions(under: roots)
-    let sessionKey = snapshotKey(
-      of: params.sessionId, workingDirectory: entry?.workingDirectory, recorded: recorded)
-    let searchSessions = Self.transcriptSearchSessions(
-      deleting: params.sessionId, folderName: rootId.ulidString, under: roots)
-    removeSessionTree(ulidString: rootId.ulidString, from: roots)
-    transcriptSearchUpdates.remove(searchSessions)
-    contentRemovalFeed.publish(searchSessions.compactMap { ULID(ulidString: $0.rawValue) }.sorted())
-    SnapshotSessionKeys.shared.forget(params.sessionId)
-    if let sessionKey {
-      await removeSnapshotTimeline(
-        of: sessionKey, recorded: recorded.excluding(sessionId: params.sessionId))
+    do {
+      try await moveToTrash(params.sessionId, id: id, by: caller)
+    } catch SessionDirectoryError.unknownSession {
+      return DeleteSessionResponse()
     }
     return DeleteSessionResponse()
+  }
+
+  /// Moves the session `id` to the Trash of the session directory. An
+  /// entry of the session table closes first, as `session/close` closes it,
+  /// and leaves the table: a session in the Trash is not live.
+  ///
+  /// - Parameters:
+  ///   - sessionId: The session.
+  ///   - id: The ULID of the session.
+  ///   - caller: The connection of the request, for the audit of the
+  ///     directory.
+  /// - Throws: `SessionDirectoryError.unknownSession` when no session has
+  ///   the id, or another error of the session directory.
+  func moveToTrash(_ sessionId: SessionId, id: ULID, by caller: ConnectionId) async throws {
+    if let entry = sessions[sessionId] {
+      await tearDownSession(sessionId, entry: entry)
+      sessions.removeValue(forKey: sessionId)
+      recordActiveSessions()
+    }
+    try await sessionDirectory.trash(id, by: .user(clientID: caller.rawValue))
+  }
+
+  // MARK: - The files of the agent at Empty Trash
+
+  /// Deletes the files that the agent keeps for each deleted session of
+  /// `ids`: the deletion hook of the session directory
+  /// (``AgentSessionDeletionHost``). The directory calls it after Empty
+  /// Trash removed the recordings, so the `index.md` of each id is gone.
+  ///
+  /// - The host folder `<root>/<id>/` under each candidate root: a fork
+  ///   records in the folder of its source, and its own folder holds only
+  ///   the files of the agent.
+  /// - The items of the transcript search, and the content catalog record.
+  /// - The snapshot timeline of the working directory of a deleted session,
+  ///   when no other session uses it (``removeSnapshotTimeline(of:recorded:)``).
+  ///   The key of a session comes from ``SnapshotSessionKeys``, or from
+  ///   ``emptyTrashSnapshotKeys``, which `_sah/session/emptyTrash` reads
+  ///   before the delete. A session with no known key keeps its timeline.
+  ///
+  /// The call cannot fail: each failed removal is logged.
+  ///
+  /// - Parameter ids: The ids of the deleted sessions, oldest first.
+  func deleteHostFiles(of ids: [ULID]) async {
+    let roots = await candidateTranscriptRoots()
+    let remaining = Self.recordedSessions(under: roots)
+    var timelineKeys: Set<String> = []
+    for id in ids {
+      let sessionId = SessionId(rawValue: id.ulidString)
+      if let key = SnapshotSessionKeys.shared.sessionKey(of: sessionId.rawValue)
+        ?? emptyTrashSnapshotKeys[id]
+      {
+        timelineKeys.insert(key)
+      }
+      removeSessionTree(ulidString: id.ulidString, from: roots)
+      SnapshotSessionKeys.shared.forget(sessionId)
+    }
+    transcriptSearchUpdates.remove(Set(ids.map { SessionId(rawValue: $0.ulidString) }))
+    contentRemovalFeed.publish(ids.sorted())
+    for key in timelineKeys.sorted() {
+      await removeSnapshotTimeline(of: key, recorded: remaining)
+    }
+  }
+
+  /// The snapshot key of each session recorded under the candidate roots,
+  /// read before an Empty Trash removes the `index.md` files. Only the keys
+  /// of the sessions in the Trash are kept.
+  ///
+  /// - Returns: The key of each session in the Trash, by its id.
+  func trashedSnapshotKeys() async -> [ULID: String] {
+    let recorded = Self.recordedSessions(under: await candidateTranscriptRoots())
+    var keys: [ULID: String] = [:]
+    for record in recorded.records where record.facts.trashedAt != nil {
+      keys[record.sessionId] = AgentHome.projectKey(of: record.workingDirectory)
+    }
+    return keys
   }
 
   /// Adopts `descendant` as a child of `sessionId`, so `session/close`
@@ -585,16 +637,6 @@ extension RoutedACPAgent {
     /// Whether each root could be read. When one could not, a session of
     /// any working directory can be missing from ``records``.
     let isComplete: Bool
-
-    /// These records with no record of `sessionId`.
-    ///
-    /// - Parameter sessionId: The session to leave out.
-    /// - Returns: The other records, with the same completeness.
-    func excluding(sessionId: SessionId) -> RecordedSessions {
-      RecordedSessions(
-        records: records.filter { $0.sessionId.description != sessionId.rawValue },
-        isComplete: isComplete)
-    }
 
     /// Whether a recorded session works in a folder whose key is
     /// `sessionKey`.

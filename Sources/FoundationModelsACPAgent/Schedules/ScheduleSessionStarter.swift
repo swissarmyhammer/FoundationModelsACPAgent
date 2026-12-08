@@ -13,7 +13,7 @@ import ULID
 struct ScheduleSessionStarter: ScheduleFiringStarter {
   /// The text of the result of a run whose session was archived before its
   /// first turn ended.
-  static let archivedResult = "No result: the session of the run was archived before its turn ended."
+  static let trashedResult = "No result: the session of the run went to the Trash before its turn ended."
 
   /// The text of the result of a run whose directory stopped before its
   /// first turn ended.
@@ -110,8 +110,8 @@ struct ScheduleSessionStarter: ScheduleFiringStarter {
         return lastSummary ?? emptyResult
       case .idle:
         continue
-      case .archived:
-        return archivedResult
+      case .trashed:
+        return trashedResult
       }
     }
     return directoryStoppedResult

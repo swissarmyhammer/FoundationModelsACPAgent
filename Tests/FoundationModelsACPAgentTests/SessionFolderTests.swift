@@ -128,7 +128,7 @@ import Testing
 
   // MARK: - The delete
 
-  /// `session/delete` removes the folder of its own session and nothing
+  /// Empty Trash removes the folder of its own session and nothing
   /// else: the folder of the other session stays, and the recording root
   /// holds no other file.
   @Test func aDeleteRemovesOnlyTheFolderOfItsOwnSession() async throws {
@@ -139,6 +139,8 @@ import Testing
 
     _ = try await fixture.harness.connection.deleteSession(
       DeleteSessionRequest(sessionId: fixture.sessionId))
+    _ = try await fixture.harness.connection.emptyTrash(
+      SAH.Trash.EmptyTrashRequest(sessionIds: [fixture.sessionId]))
     await fixture.close()
 
     let root = try Self.recordingRoot(of: fixture.cwd)

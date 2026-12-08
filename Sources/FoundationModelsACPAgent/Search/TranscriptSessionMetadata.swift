@@ -89,7 +89,9 @@ public struct TranscriptSessionMetadata: Codable, Hashable, Sendable {
       name: summary.title ?? "", slug: summary.slug, tags: Array(summary.tags),
       folder: summary.workingDirectory, agentName: summary.agentName, recap: summary.recap,
       lastSummary: summary.lastSummary, agentID: summary.agentID,
-      isArchived: summary.state == .archived, created: summary.createdAt,
+      // A session in the Trash has the search key `archived`, the key that the search
+      // request of Multitool names (`archived:`), so the default query hides it.
+      isArchived: summary.state == .trashed, created: summary.createdAt,
       updated: summary.updatedAt)
   }
 

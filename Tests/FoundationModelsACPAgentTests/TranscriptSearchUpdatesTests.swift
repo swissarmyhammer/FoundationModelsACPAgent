@@ -233,8 +233,9 @@ import ULID
     #expect(await index.items(of: Self.sessionId) == expected)
   }
 
-  /// An archive gives the new session item that the directory reads, and the chunk items stay.
-  @Test func anArchiveChangesOnlyTheSessionItem() async throws {
+  /// A move to the Trash gives the new session item that the directory reads, and the chunk
+  /// items stay.
+  @Test func aMoveToTheTrashChangesOnlyTheSessionItem() async throws {
     let summary = try Self.summary(of: Self.sessionId, title: Self.firstTitle)
     let archived = try Self.summary(of: Self.sessionId, title: Self.changedTitle)
     let current = Mutex(summary)
@@ -246,7 +247,7 @@ import ULID
 
     current.withLock { $0 = archived }
     await updates.directoryEventArrived(
-      .archived(id: try Self.sessionId.ulid()), liveHistory: { _ in nil })
+      .trashed(id: try Self.sessionId.ulid()), liveHistory: { _ in nil })
     let expected = Self.expectedItems(of: Self.sessionId, history: history, summary: archived)
     await updates.waitUntilApplied()
 
