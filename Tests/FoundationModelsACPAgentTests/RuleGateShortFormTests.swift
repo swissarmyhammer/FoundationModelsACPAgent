@@ -140,12 +140,8 @@ import Testing
   /// the binding, is denied by the rule whose hint names `files edit file`,
   /// and the file keeps its text.
   @Test func aSnippetCallIsDeniedByTheLongFormHint() async throws {
-    let code = """
-      return await tools.files.edit({ path: "\(Self.editedFileName)", find: ["before"], \
-      replace: ["after"] });
-      """
     let (output, fixture) = try await Self.run(
-      try ScriptedPromptFixture.makeRunCodeCall(code: code), name: "snippet")
+      try ScriptedPromptFixture.makeRunCodeCall(code: Self.editSnippet), name: "snippet")
 
     #expect(output.contains(Self.filesRuleID), "\(output)")
     #expect(try fixture.editedFileText() == Self.originalText)
@@ -167,6 +163,76 @@ import Testing
 
     #expect(response.contains(RuleDeniedError.errorCode), "\(response)")
     #expect(!fixture.probe.current.ranFields.contains(RemotesTestGroup.forgetField))
+  }
+
+  /// The snippet that edits ``editedFileName``.
+  private static let editSnippet = """
+    return await tools.files.edit({ path: "\(editedFileName)", find: ["before"], \
+    replace: ["after"] });
+    """
+
+  /// The `push` mutation of the `remotes` group.
+  private static let pushMutation =
+    #"mutation { remotes { push(remote: "upstream", branch: "topic") } }"#
+
+  /// Under the `tools: [files]` filter of a session agent, the registry of
+  /// the session is a filtered copy. It keeps the checks of the gate: a
+  /// snippet call that a rule denies is still denied, and a mutation of a
+  /// group of `graphql` is still checked and denied.
+  @Test func theFilterOfASessionAgentKeepsTheChecksOfTheGate() async throws {
+    let prompt = "Edit the file under the filter."
+    let fixture = try await ShortFormFixture.make(
+      script: Self.script(
+        prompt: prompt, call: try ScriptedPromptFixture.makeRunCodeCall(code: Self.editSnippet)),
+      label: "\(Self.label)-filter", sessionAgentKeys: ["tools: [files]"])
+
+    let run = try await ScriptedPromptFixture.runPrompt(on: fixture.prompts, text: prompt)
+    let output = try ToolOutputText.of(run.updates, in: fixture.prompts.sessionId)
+    let tool = try await GraphQLToolCalls.tool(of: fixture.prompts)
+    let response = try await tool.call(arguments: GraphQLArguments(query: Self.pushMutation))
+    await fixture.prompts.close()
+
+    #expect(output.contains(Self.filesRuleID), "\(output)")
+    #expect(try fixture.editedFileText() == Self.originalText)
+    #expect(response.contains(RuleDeniedError.errorCode), "\(response)")
+    #expect(!fixture.probe.current.ranFields.contains(RemotesTestGroup.pushField))
+  }
+
+  /// The registry of a child agent run is a filtered copy of the registry of
+  /// the root session. It keeps the inner call check: a snippet call of the
+  /// child that a rule denies is still denied, and the file keeps its text.
+  @Test func theRegistryOfAChildRunKeepsTheInnerCallCheck() async throws {
+    let childAgent = "file-editor"
+    let rootMarker = "ROOT-STARTS-A-FILE-EDITING-CHILD"
+    let childMarker = "CHILD-EDITS-THE-FILE"
+    let script: [ScriptedPassStep] = [
+      .onPrompt(containing: Self.judgeMarker, play: Self.judgeSteps),
+      .onPrompt(
+        containing: childMarker,
+        play: [try ScriptedPromptFixture.makeRunCodeCall(code: Self.editSnippet), .endPass]),
+      .onPrompt(
+        containing: rootMarker,
+        play: [AgentsToolTests.startAgentCall(agent: childAgent, prompt: childMarker), .endPass]),
+      .textDelta("done"), .endPass,
+    ]
+    let fixture = try await ShortFormFixture.make(
+      script: script, label: "\(Self.label)-child", childAgent: childAgent)
+    let root = fixture.prompts.sessionId
+    let prompt = Task {
+      try await fixture.prompts.harness.connection.prompt(
+        AgentClientHarness.makePromptRequest(sessionId: root, text: rootMarker))
+    }
+
+    let updates = try await fixture.prompts.collector.wait(for: "the call of the child ends") {
+      ChildRunMarketplaceTests.endedCalls(in: $0, otherThan: root) >= 1
+    }
+    let child = try #require(updates.first { $0.sessionId != root }?.sessionId)
+    let output = try ToolOutputText.of(updates, in: child)
+    prompt.cancel()
+    await fixture.prompts.close()
+
+    #expect(output.contains(Self.filesRuleID), "\(output)")
+    #expect(try fixture.editedFileText() == Self.originalText)
   }
 
   /// A marked mutation of a group of the model tool `graphql` has no
@@ -201,6 +267,9 @@ private struct ShortFormFixture {
   /// The probe of the `remotes` group of the session.
   let probe: RemotesProbe
 
+  /// The id of the session agent `AGENT.md` of a fixture with one.
+  static let sessionAgentID = "gate-probe"
+
   /// `true` when the `edit note` operation ran.
   var didEditNote: Bool {
     FileManager.default.fileExists(atPath: NotesTestTool.markerFile(in: cwd).path)
@@ -222,10 +291,27 @@ private struct ShortFormFixture {
   /// - Parameters:
   ///   - script: The script of the model.
   ///   - label: The prefix of the names of the folders.
+  ///   - sessionAgentKeys: The frontmatter keys of a session agent
+  ///     `AGENT.md` in the folder, or `nil` for no session agent.
+  ///   - childAgent: The id of a project agent that the session can start,
+  ///     or `nil` for none.
   /// - Returns: The fixture.
   /// - Throws: Whatever a write, the agent or the session throws.
-  static func make(script: [ScriptedPassStep], label: String) async throws -> ShortFormFixture {
+  static func make(
+    script: [ScriptedPassStep], label: String, sessionAgentKeys: [String]? = nil,
+    childAgent: String? = nil
+  ) async throws -> ShortFormFixture {
     let cwd = makeResolvedDirectory(label: "\(label)-repo")
+    if let sessionAgentKeys {
+      try AgentFolderFixture.writeDocument(
+        AgentFolderFixture.document(
+          id: sessionAgentID, description: "The session agent of the test.",
+          extraKeys: sessionAgentKeys, body: AgentFolderFixture.defaultBody),
+        in: cwd)
+    }
+    if let childAgent {
+      try AgentsToolTests.writeAgent(named: childAgent, in: cwd)
+    }
     let rules = cwd.appendingPathComponent(".agents/rules", isDirectory: true)
     try FileManager.default.createDirectory(at: rules, withIntermediateDirectories: true)
     try ShortFormRuleText.notes.write(

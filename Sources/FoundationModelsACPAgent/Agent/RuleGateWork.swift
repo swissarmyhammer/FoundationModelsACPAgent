@@ -5,6 +5,7 @@ import FoundationModelsExtras
 import FoundationModelsMultitool
 import FoundationModelsRules
 import FoundationModelsSkills
+import GraphQL
 import Operations
 
 /// The rule work of each call that the rule gate of a session checks
@@ -33,6 +34,9 @@ enum RuleGateWork {
   /// The key of the operation in the arguments of an operation tool.
   private static let opKey = "op"
 
+  /// The key of the document in the arguments of a call of `graphql`.
+  private static let queryKey = "query"
+
   // MARK: - A call inside a snippet
 
   /// The work of one call inside a running snippet.
@@ -48,6 +52,8 @@ enum RuleGateWork {
   ///   with the lookup of the session (``check(_:with:lookup:)``), so a
   ///   short form or a synonym in it cannot miss the `commands` hint of a
   ///   rule (card ^z8700f2).
+  /// - A `tools.graphql` call reads only when its document reads only
+  ///   (``graphQLDocumentReadsOnly(argumentsJSON:)``).
   ///
   /// - Parameter call: The call, as the check of Multitool gives it.
   /// - Returns: The work.
@@ -57,6 +63,8 @@ enum RuleGateWork {
       .shell(command: text(at: commandKey, in: call.argumentsJSON) ?? call.argumentsJSON)
     case runCodePath:
       snippet(code: code(inArguments: call.argumentsJSON))
+    case ToolCatalog.graphQLToolName:
+      graphQLCall(tool: tool(ofPath: call.path), argumentsJSON: call.argumentsJSON)
     default:
       .toolCall(
         tool: tool(ofPath: call.path), op: call.op, argumentsJSON: call.argumentsJSON,
@@ -92,6 +100,8 @@ enum RuleGateWork {
   ///
   /// - `runCode` is a snippet (``snippet(code:)``).
   /// - `searchTools` only reads the catalog.
+  /// - `graphql` reads only when its document reads only
+  ///   (``graphQLDocumentReadsOnly(argumentsJSON:)``).
   /// - Each other call has the raw `op` text of the call. The gate resolves
   ///   it with the lookup of the session (``check(_:with:lookup:)``). The
   ///   facts, the read-only mark and the app parameters come from the
@@ -116,6 +126,8 @@ enum RuleGateWork {
       return snippet(code: code(inArguments: argumentsJSON))
     case is SearchToolsTool:
       return .toolCall(tool: name, op: nil, argumentsJSON: argumentsJSON, isReadOnly: true)
+    case is UnifiedGraphQLTool:
+      return graphQLCall(tool: name, argumentsJSON: argumentsJSON)
     default:
       let descriptor = (try? GeneratedContent(json: argumentsJSON)).flatMap {
         declaredOperation(of: name, arguments: $0, in: lookup)
@@ -125,6 +137,42 @@ enum RuleGateWork {
         argumentsJSON: argumentsJSON, isReadOnly: descriptor?.isReadOnly ?? false,
         facts: facts(of: descriptor?.facts ?? []), appParameters: descriptor?.appParameters)
     }
+  }
+
+  // MARK: - A GraphQL document
+
+  /// The work of a call of `graphql`: a tool call with no operation, which
+  /// reads only when its document reads only. The rule gate checks each
+  /// field of a mutation on its own, with the field checks of the registry.
+  ///
+  /// - Parameters:
+  ///   - tool: The name of the tool.
+  ///   - argumentsJSON: The arguments of the call.
+  /// - Returns: The work.
+  private static func graphQLCall(tool: String, argumentsJSON: String) -> RuleWork {
+    .toolCall(
+      tool: tool, op: nil, argumentsJSON: argumentsJSON,
+      isReadOnly: graphQLDocumentReadsOnly(argumentsJSON: argumentsJSON))
+  }
+
+  /// `true` when the GraphQL document of a call reads only: it parses, it has
+  /// at least one operation, and each operation is a query or a
+  /// subscription. A mutation, a document that does not parse, or arguments
+  /// with no document give `false`, so the gate reads the call as one that
+  /// changes something (fail closed). A document with a query and a mutation
+  /// gives `false`, because the operation name can choose the mutation.
+  ///
+  /// - Parameter argumentsJSON: The arguments of the call, with the document
+  ///   at `query`.
+  /// - Returns: `true` for a document that reads only.
+  static func graphQLDocumentReadsOnly(argumentsJSON: String) -> Bool {
+    guard let query = text(at: queryKey, in: argumentsJSON),
+      let document = try? parse(source: query)
+    else {
+      return false
+    }
+    let operations = document.definitions.compactMap { $0 as? GraphQL.OperationDefinition }
+    return !operations.isEmpty && operations.allSatisfy { $0.operation != .mutation }
   }
 
   // MARK: - The resolution of an operation
