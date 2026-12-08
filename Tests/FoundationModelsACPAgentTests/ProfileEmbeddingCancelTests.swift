@@ -21,10 +21,13 @@ import Testing
 /// the model after the gate opens. So the test ends in both cases, with no
 /// time limit.
 ///
-/// Today the embed does not return at the cancel: the waits that ignore a
-/// cancel are upstream of Router and of this package (the embed lock of
-/// mlx-swift-lm, and the sub-batches of `EmbedTelemetry` of Extras). The
-/// test is a known issue until Extras fixes the root.
+/// Today the embed does not return at the cancel. Extras (^2rk04ry) checks
+/// the cancel before each sub-batch, at the wait for the Core ML lock and at
+/// the start of the MLX perform, but the hold of this test is inside the
+/// call of the model, after those checks: the same case as the embed lock of
+/// mlx-swift-lm (`AsyncMutex.lock` has no cancel handler), where a cancelled
+/// embed waits for the current holder of the lock. The test is a known issue
+/// until a call of the model ends on a cancel.
 @Suite struct ProfileEmbeddingCancelTests {
   /// A cancelled embed returns with a cancel before the model lets the call
   /// go.
@@ -42,7 +45,9 @@ import Testing
     gate.open()
     let result = await embed.result
 
-    withKnownIssue("An embed does not return at a cancel (Extras embed cancel, card pending)") {
+    withKnownIssue(
+      "An embed does not return at a cancel (Extras ^2rk04ry; mlx-swift-lm AsyncMutex has no cancel handler)"
+    ) {
       #expect(throws: CancellationError.self) { try result.get() }
     }
   }
