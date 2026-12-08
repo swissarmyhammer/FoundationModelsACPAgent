@@ -199,8 +199,8 @@ struct ComposedAgentTests {
   }
 
   /// The first model choice of a composition waits for the first clone of
-  /// a git marketplace that has no snapshot, and gives its first step to
-  /// the progress of the host (D226).
+  /// a git marketplace that has no snapshot, and gives its clone step to
+  /// the launch sync of the host (D226).
   @Test
   func theFirstModelChoiceReportsTheFirstClone() async throws {
     let repository = try SkillsMarketplaceTests.makeMarketplaceRepository()
@@ -208,13 +208,14 @@ struct ComposedAgentTests {
     try ConfigFileFixture.write(
       SkillsMarketplaceTests.marketplaceConfigurationWithDefaultProfiles(repository: repository),
       in: workspace.appendingPathComponent(".\(Self.dotfolderName)", isDirectory: true))
-    let steps = Mutex<[ProfileMarketplaceProgress]>([])
+    let steps = Mutex<[MarketplaceLaunchStep]>([])
 
     _ = try await composeStubAgent(
       name: Self.dotfolderName, label: "ComposedAgentTests-first-clone", workspace: workspace,
-      marketplaceProgress: { step in steps.withLock { $0.append(step) } })
+      marketplaceLaunch: MarketplaceLaunchSync { step in steps.withLock { $0.append(step) } })
 
-    #expect(steps.withLock { $0.first.map { if case .cloning = $0 { true } else { false } } } == true)
+    #expect(
+      steps.withLock { $0.contains { if case .sync(.cloning) = $0 { true } else { false } } })
   }
 
   /// The isolation of a host home (task ^98a44n7): with a custom home, and

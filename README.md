@@ -124,11 +124,20 @@ beside its `skills` folder, or in `<folder>/<path>/profiles` when the source
 has a `path`. Its agents are in the `agents` folder beside `profiles`, with
 their partials in `_partials`. The `MARKETPLACE.md` of a marketplace is beside its `profiles`
 folder, and the `marketplaces` endpoint gives its `description`. The first launch has no clone, thus no
-profile: the first model choice of the agent waits for the first clone of each
-marketplace that has no snapshot yet, and the `acp-agent` CLI writes each step
-of that clone to stderr. A later launch reads the clone on the disk and makes
-no network request for it. `acp-agent config show` and `acp-agent doctor`
-make no clone. When no layer has the selected profile or the fallback profile
+profile. Thus each launch syncs the marketplaces before it reads the profiles:
+first the work on the disk, with no network (a snapshot that waits for the
+launch, and a snapshot that an older version wrote), then the sync of each git
+marketplace to its remote head. The launch waits for the sync and shows the
+progress: the `acp-agent` CLI writes `Syncing marketplaces: <ids>` and each step
+to stderr. A host app can let a person skip the wait
+(`MarketplaceLaunchSync.skip()`): the launch then uses the installed snapshots,
+the sync continues in the background, and the doctor of the host tells of the
+skip. The CLI has no skip: a headless launch waits until each server answers or
+its connection fails. An error of the sync does not stop the launch: the log
+tells it, and the launch reads the profiles that the disk has. To launch with
+no install of a new commit, set `SKILLS_MARKETPLACE_AUTOUPDATE=0`: the launch then
+only checks the remotes. `acp-agent config show` and
+`acp-agent doctor` make no clone. When no layer has the selected profile or the fallback profile
 (for example with no network on the first launch, or with
 `marketplaces: []`), the load gives a warning, `doctor` shows it, and the agent
 does not start: save a profile file to the user layer, or list a marketplace
@@ -563,20 +572,17 @@ user level, and `PROJECT` for the list of the project file.
 
 | Operation | Effect |
 |---|---|
-| `list marketplaces`, `show marketplace` | Read the list, and one marketplace with the ids of its skills, agents and profiles. |
+| `list marketplaces`, `show marketplace` | Read the list one page at a time (`limit`, `cursor`; the answer is `{"items": [...], "nextCursor": ...}`), and one marketplace with the ids of its skills, agents and profiles. `show marketplace` with no `id` gives the first page. |
 | `list diagnostics` | Give the findings about the list and the marketplaces. |
 | `add marketplace`, `edit marketplace`, `remove marketplace` | Change the list. |
 | `enable marketplace`, `disable marketplace` | Turn one marketplace on or off. A marketplace that is off stays in the list and gives nothing. |
-| `reset marketplaces` | Remove the list in force. After a project list, the list of the user applies; after the list of the user, the default list. |
-| `check marketplaces` | Read the newest commit of the repository. It installs nothing. |
 | `sync marketplace` | Install the newest commit, or the pinned commit. |
-| `pin marketplace`, `unpin marketplace` | Hold a marketplace at one commit, or release it. |
 
 A write with no `layer` changes the list in force. A write with the layer
 `project` in a folder with no project list first copies the list in force. The
 skills and the agents of each running session follow the change and each sync.
 
-An agent run can only read and check the marketplaces: each other operation gives
+An agent run can only read the marketplaces: each other operation gives
 `CHILD_RUN`. The `settings` tool gives the same refusal to an agent run for a
 change that adds, changes or removes a list at `tools.marketplaces` or at its old
 name, also through a parent of them, and also when that list does not apply. An

@@ -165,10 +165,11 @@ import Testing
           variables: [:], operationName: nil, viewer: external))
       let read = try GraphQLReply(
         try await endpoint.execute(
-          query: "{ marketplaces { id } }", variables: [:], operationName: nil, viewer: external))
+          query: "{ marketplaces { items { id } } }", variables: [:], operationName: nil, viewer: external))
 
       #expect(added.codes == [GraphQLToolkitError.externalClientReadOnly.code], "\(added.text)")
-      let rows = try #require(read.data?["marketplaces"] as? [[String: Any]], "\(read.text)")
+      let page = try #require(read.data?["marketplaces"] as? [String: Any], "\(read.text)")
+      let rows = try #require(page["items"] as? [[String: Any]], "\(read.text)")
       #expect(rows.map { $0["id"] as? String } == [ProfileMarketplaceFixture.marketplaceId])
       let entries = try await agent.marketplaceRegistry.marketplaces()
       #expect(entries.map(\.source) == [ProfileMarketplaceFixture.source])

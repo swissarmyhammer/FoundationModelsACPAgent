@@ -33,7 +33,7 @@ import Testing
     ///   - transport: The git transport of the table.
     /// - Throws: The error of the settings.
     init(
-      label: String, user: [MarketplaceSource], transport: any GitTransport = LibGit2Transport()
+      label: String, user: [MarketplaceSource], transport: any GitTransport = SettingsProfileMarketplaces.makeTransport()
     ) async throws {
       settings = try SettingsGraphFixture(label: label)
       cache = makeResolvedDirectory(label: "MarketplaceStoreTableTests-\(label)-cache")
@@ -49,7 +49,7 @@ import Testing
     ///   - transport: The git transport.
     /// - Returns: The table.
     static func makeTable(
-      settings: SettingsStore, cache: URL, transport: any GitTransport = LibGit2Transport()
+      settings: SettingsStore, cache: URL, transport: any GitTransport = SettingsProfileMarketplaces.makeTransport()
     ) -> MarketplaceStoreTable {
       MarketplaceStoreTable(
         settings: settings,
@@ -110,7 +110,8 @@ import Testing
   }
 
   /// A git transport whose remote can stop to answer. A call then waits for
-  /// ``answer()`` and does not see a cancel, as `git_remote_connect` does.
+  /// ``answer()`` and does not see a cancel, as `git_remote_connect` does with the
+  /// stream of libgit2 on a server that sends nothing.
   final class HangingTransport: GitTransport {
     /// Gives one value for each call that waits.
     let waiting: AsyncStream<Void>
@@ -157,7 +158,7 @@ import Testing
       url: String, ref: String, credentials: (@Sendable (URL) async -> MarketplaceCredential?)?
     ) async throws -> String {
       await waitForAnswer()
-      return try await LibGit2Transport().remoteHead(url: url, ref: ref, credentials: credentials)
+      return try await SettingsProfileMarketplaces.makeTransport().remoteHead(url: url, ref: ref, credentials: credentials)
     }
 
     func fetch(
@@ -165,7 +166,7 @@ import Testing
       credentials: (@Sendable (URL) async -> MarketplaceCredential?)?
     ) async throws -> String {
       await waitForAnswer()
-      return try await LibGit2Transport().fetch(
+      return try await SettingsProfileMarketplaces.makeTransport().fetch(
         url: url, revision: revision, intoBareRepository: repositoryURL, credentials: credentials)
     }
   }

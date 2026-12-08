@@ -255,7 +255,7 @@ enum AgentComposition {
       stubScript: stubScript(),
       sessionToolFactories: [KanbanOperationTool.sessionToolFactory],
       reporting: progress,
-      marketplaceProgress: reportMarketplaceProgress,
+      marketplaceLaunch: MarketplaceLaunchSync(reporting: reportMarketplaceProgress),
       importRoots: importRoots(environment: environment, homeDirectory: homeDirectory))
     // The boards of the content catalog (D214) read the folders through the shared host.
     composed.useBoardContentSource(KanbanBoardContentSource())
@@ -355,30 +355,44 @@ enum AgentComposition {
       cwd: workingDirectory, using: source)
   }
 
-  /// Writes one step of the first clone of the marketplace of the default
-  /// profiles to stderr, as one line. The first launch of the agent
-  /// (``compose(workingDirectory:environment:homeDirectory:reporting:)``)
-  /// waits for the clone before its first model choice, and this line tells
-  /// the user why. stdout is not used: in `acp` mode it is the wire.
+  /// Writes one step of the sync of the marketplaces at launch to stderr, as one line. The
+  /// launch of the agent (``compose(workingDirectory:environment:homeDirectory:reporting:)``)
+  /// waits for the sync before its first model choice, and this line tells the user why.
+  /// The CLI has no skip: a headless launch waits until each server answers or its
+  /// connection fails. stdout is not used: in `acp` mode it is the wire.
   ///
   /// - Parameter step: The step.
-  @Sendable static func reportMarketplaceProgress(_ step: ProfileMarketplaceProgress) {
+  @Sendable static func reportMarketplaceProgress(_ step: MarketplaceLaunchStep) {
     FileHandle.standardError.write(Data((marketplaceProgressLine(step) + "\n").utf8))
   }
 
-  /// The line of one step of the first clone of the marketplace of the
-  /// default profiles.
+  /// The line of one step of the sync of the marketplaces at launch.
+  ///
+  /// - Parameter step: The step.
+  /// - Returns: The line, with no line end.
+  static func marketplaceProgressLine(_ step: MarketplaceLaunchStep) -> String {
+    switch step {
+    case .syncing(let ids):
+      return "Syncing marketplaces: \(ids.joined(separator: ", "))"
+    case .skipped(let ids):
+      return "Skipped the sync of the marketplaces \(ids.joined(separator: ", ")): the launch uses the installed snapshots"
+    case .sync(let progress):
+      return marketplaceProgressLine(progress)
+    }
+  }
+
+  /// The line of one step of the store in the sync of the marketplaces at launch.
   ///
   /// - Parameter step: The step.
   /// - Returns: The line, with no line end.
   static func marketplaceProgressLine(_ step: ProfileMarketplaceProgress) -> String {
     switch step {
     case .cloning(let ids):
-      return "Cloning the marketplace of the default model profiles: \(ids.joined(separator: ", "))"
+      return "Cloning the marketplaces \(ids.joined(separator: ", "))"
     case .finished(.updated(let id, _, let sha)):
-      return "Cloned the marketplace \(id) at \(sha.prefix(shortShaLength))"
+      return "Installed the marketplace \(id) at \(sha.prefix(shortShaLength))"
     case .finished(.failed(let id, let error, _)):
-      return "The clone of the marketplace \(id) failed: \(error)"
+      return "The sync of the marketplace \(id) failed: \(error)"
     case .finished(.checked(let id, _, _)), .finished(.updateAvailable(let id, _, _)):
       return "Checked the marketplace \(id)"
     case .automaticUpdateOff(let id, _, _):

@@ -10,7 +10,7 @@ import Testing
 
 /// The marketplace list is user configuration, as the MCP servers are
 /// (D193). The `marketplaces` tool of a root session changes it. A child agent
-/// run gets that tool too, but it can only read and check the list: the tool
+/// run gets that tool too, but it can only read the list: the tool
 /// refuses each change with a corrective.
 @Suite(.closesHarnesses) struct ChildRunMarketplaceTests {
   /// The prefix of the folders of each fixture of this suite.
@@ -41,10 +41,9 @@ import Testing
   private static let listCall = ScriptedPassStep.toolCall(
     name: MarketplacesTool.toolName, argumentsJSON: #"{"op":"list marketplaces"}"#)
 
-  /// The call that checks the marketplaces. The list has only the fixture
-  /// folder, thus the call uses no network.
-  private static let checkCall = ScriptedPassStep.toolCall(
-    name: MarketplacesTool.toolName, argumentsJSON: #"{"op":"check marketplaces"}"#)
+  /// The call that shows a marketplace. With no id it gives the first page of the list.
+  private static let showCall = ScriptedPassStep.toolCall(
+    name: MarketplacesTool.toolName, argumentsJSON: #"{"op":"show marketplace"}"#)
 
   /// The JSON text of the outputs of the tool calls of one session.
   ///
@@ -132,11 +131,11 @@ import Testing
   }
 
   /// A child run that adds a marketplace gets the refusal `CHILD_RUN`, and the
-  /// list does not change. Its list call and its check call give the
+  /// list does not change. Its list call and its show call give the
   /// marketplace of the list.
-  @Test func aChildRunCanOnlyReadAndCheckTheMarketplaces() async throws {
+  @Test func aChildRunCanOnlyReadTheMarketplaces() async throws {
     let (sources, _, output) = try await Self.runChild(
-      playing: [Self.addCall, Self.listCall, Self.checkCall], label: Self.label)
+      playing: [Self.addCall, Self.listCall, Self.showCall], label: Self.label)
 
     #expect(sources == [ProfileMarketplaceFixture.source])
     #expect(output.contains("\(ChildAgentRun.refusalCode): "), "\(output)")

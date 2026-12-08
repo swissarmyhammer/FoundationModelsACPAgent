@@ -20,7 +20,7 @@ import Marketplace
 /// A read reads the cache on the disk and makes no network request. Before
 /// the first clone there is no profile in the layer, and a snapshot that an
 /// older writer wrote has no `profiles` folder: the host calls
-/// ``startAtLaunch(cwd:reporting:)`` before its first model choice.
+/// ``firstModelChoice(cwd:using:launch:)``, which syncs the list before its profile read.
 public struct SettingsProfileMarketplaces: Sendable {
   /// The settings folders of the host: they give the stack of the list,
   /// the cache folder and the environment of the store.
@@ -120,74 +120,75 @@ public struct SettingsProfileMarketplaces: Sendable {
     MarketplacePolicy()
   }
 
-  /// Syncs each marketplace of the list of a working directory to its remote
-  /// head one time at launch, and waits for the end.
+  /// Syncs the marketplaces of the list of a working directory at the launch of the host,
+  /// in the launch order that the user decided (2026-12-07: "Wait, show progress, let me
+  /// skip"):
+  /// 1. `prepareSnapshots()` of the store: the work on the disk, with no network. It writes
+  ///    again each snapshot that an older writer wrote. Such a snapshot has no `profiles`
+  ///    folder until then.
+  /// 2. `updateAutomatically(reporting:)` of the store: the launch waits for the sync of
+  ///    each git marketplace, and `launch` gets each step. A person can skip the wait with
+  ///    ``MarketplaceLaunchSync/skip()``. The pass then continues in the background, and the
+  ///    host goes on with the installed snapshot.
   ///
-  /// A project list syncs through a `FolderMarketplaceStore`
-  /// (``startProjectList(of:projectRoot:reporting:)``), because a
-  /// `MarketplaceStore` writes to the data of the USER list in the cache.
+  /// Then the caller reads the profiles. An error does not stop the host: the log and
+  /// ``MarketplaceLaunchSync/state`` tell it, and the profiles are those that the disk has.
   ///
-  /// The router reads the profiles after this call, thus the profiles are
-  /// the profiles of the remote head when the network lets the store read
-  /// it. The call has three parts:
-  /// 1. `progress` gets ``ProfileMarketplaceProgress/cloning(ids:)`` with
-  ///    each git marketplace that has no snapshot on this machine yet. The
-  ///    first launch has no clone, thus no profile.
-  /// 2. `MarketplaceStore.update()` brings each git marketplace to its
-  ///    remote head: the first clone, and the fetch of a clone whose remote
-  ///    head differs from its snapshot. `progress` gets each event as
-  ///    ``ProfileMarketplaceProgress/finished(_:)``. A marketplace that is
-  ///    already at its head gives no event. A failed update keeps the
-  ///    snapshot that the machine has, which is not current, or no snapshot
-  ///    after a failed first clone. A log record tells of each failure with
-  ///    its error text, thus the host can tell why a profile is missing.
-  /// 3. `MarketplaceStore.start()` writes again each snapshot that an older
-  ///    writer wrote, from the cached repository, with no network.
-  ///    Such a snapshot has no `profiles` folder until then. Its pass reads
-  ///    the remote head again and fetches nothing after a good update.
+  /// A project list syncs through a `FolderMarketplaceStore`, because a store of the user
+  /// list writes to the data of the USER list in the cache.
   ///
-  /// Then the call stops the store. The skills of each session keep the
-  /// snapshots up to date after the launch.
+  /// Each store of the process reads no git config file of the user or of the system
+  /// (``gitConfigIsolation``). In the App Sandbox such a read failed each remote read, thus
+  /// no clone moved to its remote head.
   ///
-  /// Each store of the process reads no git config file of the user or of
-  /// the system (``gitConfigIsolation``). In the App Sandbox such a read
-  /// failed each remote read, thus no clone moved to its remote head.
-  ///
-  /// The skills of each session write the same cache folders. Each write of
-  /// a marketplace folder holds the writer lock of the store on that folder,
-  /// also across processes, thus two stores never write one folder at the
-  /// same time. A store that finds the lock held does not wait: that pass
-  /// fails, and the folder keeps its last good snapshot. The first model
-  /// choice runs before the first session of the host, thus in this
-  /// process no session store writes at the same time.
+  /// The skills of each session write the same cache folders. Each write of a marketplace
+  /// folder holds the writer lock of the store on that folder, also across processes, thus
+  /// two stores never write one folder at the same time. A store that finds the lock held
+  /// does not wait: that pass fails, and the folder keeps its last good snapshot.
   ///
   /// - Parameters:
-  ///   - cwd: The working directory of the list, or `nil` for the list of
-  ///     the user level.
-  ///   - progress: Gets the marketplaces of the first clone and each event
-  ///     of the update. A log record tells of each step too.
-  public func startAtLaunch(
-    cwd: URL?, reporting progress: @Sendable (ProfileMarketplaceProgress) -> Void = { _ in }
+  ///   - cwd: The working directory of the list, or `nil` for the list of the user level.
+  ///   - launch: The launch sync of the host. It gets each step, and it holds the store
+  ///     until ``MarketplaceLaunchSync/stop()``.
+  ///   - transport: The git transport of the store.
+  func syncAtLaunch(
+    cwd: URL?, launch: MarketplaceLaunchSync, transport: any GitTransport = makeTransport()
   ) async {
     let (sources, projectRoot) = list(cwd: cwd)
     guard !sources.isEmpty else {
       return
     }
-    let missing = listings(of: sources, projectRoot: projectRoot)
-      .filter { $0.key != nil && !$0.isLocalFolder && $0.currentSha == nil }
-    if !missing.isEmpty {
-      Self.report(.cloning(ids: missing.map(\.id)), to: progress)
+    let ids = listings(of: sources.filter(\.enabled), projectRoot: projectRoot)
+      .filter { $0.key != nil && !$0.isLocalFolder }
+      .map(\.id)
+    let store = makeLaunchStore(of: sources, projectRoot: projectRoot, transport: transport)
+    await launch.run(over: store, syncing: ids)
+  }
+
+  /// Makes the store of the launch of a list: a `LiveMarketplaceStore` for the list of the
+  /// user, or a `FolderMarketplaceStore` for a project list.
+  ///
+  /// - Parameters:
+  ///   - sources: The list.
+  ///   - projectRoot: The folder of the project when `sources` is a project list, or `nil`
+  ///     for the list of the user.
+  ///   - transport: The git transport.
+  /// - Returns: The store. The init reads nothing and does no fetch.
+  private func makeLaunchStore(
+    of sources: [MarketplaceSource], projectRoot: URL?, transport: any GitTransport
+  ) -> any LaunchMarketplaceStore {
+    let cacheDirectory = settingsFolders.home.skillsMarketplaceCacheDirectory
+    let environment = settingsFolders.environment
+    guard let projectRoot else {
+      return Self.makeLiveStore(
+        over: MarketplaceRegistry(storage: InMemoryMarketplaceSourceStorage(sources: sources)),
+        cacheDirectory: cacheDirectory, environment: environment, transport: transport)
     }
-    if let projectRoot {
-      await startProjectList(of: sources, projectRoot: projectRoot, reporting: progress)
-      return
-    }
-    let store = makeStore(of: sources)
-    for event in await store.update() {
-      Self.report(.finished(event), to: progress)
-    }
-    await store.start()
-    await store.stop()
+    return FolderMarketplaceStore(
+      user: Self.makeLiveStore(
+        over: MarketplaceRegistry(storage: InMemoryMarketplaceSourceStorage()),
+        cacheDirectory: cacheDirectory, environment: environment, transport: transport),
+      project: InMemoryMarketplaceSourceStorage(sources: sources), projectRoot: projectRoot)
   }
 
   /// The listing of each marketplace of a list in the cache of the home.
@@ -203,39 +204,8 @@ public struct SettingsProfileMarketplaces: Sendable {
       projectRoot: projectRoot)
   }
 
-  /// Does the automatic pass of a project list one time, and waits for the end.
-  ///
-  /// A `FolderMarketplaceStore` gives no events. Thus the call compares the
-  /// listings before and after the pass: a marketplace with an error gives
-  /// `failed`, and a marketplace with a new commit gives `updated`.
-  ///
-  /// - Parameters:
-  ///   - sources: The project list, which is not empty.
-  ///   - projectRoot: The folder of the project.
-  ///   - progress: Gets each event.
-  private func startProjectList(
-    of sources: [MarketplaceSource], projectRoot: URL,
-    reporting progress: @Sendable (ProfileMarketplaceProgress) -> Void
-  ) async {
-    let before = listings(of: sources, projectRoot: projectRoot)
-    let lease = MarketplaceLease(
-      of: sources, workingDirectory: projectRoot,
-      cacheDirectory: settingsFolders.home.skillsMarketplaceCacheDirectory,
-      environment: settingsFolders.environment)
-    await lease.start()
-    await lease.stop()
-    for (old, new) in zip(before, listings(of: sources, projectRoot: projectRoot)) {
-      if let error = new.lastError {
-        Self.report(
-          .finished(.failed(id: new.id, error: error, keptVersion: new.currentSha)), to: progress)
-      } else if let sha = new.currentSha, sha != old.currentSha {
-        Self.report(.finished(.updated(id: new.id, from: old.currentSha, to: sha)), to: progress)
-      }
-    }
-  }
-
-  /// The first model choice of a host: the start of the marketplaces at
-  /// launch (``startAtLaunch(cwd:reporting:)``), then
+  /// The first model choice of a host: the sync of the marketplaces at launch
+  /// (``syncAtLaunch(cwd:launch:transport:)``), then the profile read of
   /// ``fallbackName(cwd:using:)``.
   ///
   /// - Parameters:
@@ -243,13 +213,29 @@ public struct SettingsProfileMarketplaces: Sendable {
   ///     the user level.
   ///   - source: The source of the fit of a profile, or `nil` when no fit
   ///     can be read.
-  ///   - progress: Gets each step of the first clone.
+  ///   - launch: The launch sync of the host. It gets each step of the sync, and a person
+  ///     can skip the wait through it.
   /// - Returns: The name of a default profile.
   public func firstModelChoice(
-    cwd: URL?, using source: (any ProfileFitEstimating)?,
-    reporting progress: @Sendable (ProfileMarketplaceProgress) -> Void = { _ in }
+    cwd: URL?, using source: (any ProfileFitEstimating)?, launch: MarketplaceLaunchSync
   ) async -> String {
-    await startAtLaunch(cwd: cwd, reporting: progress)
+    await firstModelChoice(cwd: cwd, using: source, launch: launch, transport: Self.makeTransport())
+  }
+
+  /// The work of ``firstModelChoice(cwd:using:launch:)`` over a git transport. A test gives
+  /// a transport that holds a call.
+  ///
+  /// - Parameters:
+  ///   - cwd: The working directory of the list, or `nil` for the list of the user level.
+  ///   - source: The source of the fit of a profile, or `nil`.
+  ///   - launch: The launch sync of the host.
+  ///   - transport: The git transport of the store of the launch.
+  /// - Returns: The name of a default profile.
+  func firstModelChoice(
+    cwd: URL?, using source: (any ProfileFitEstimating)?, launch: MarketplaceLaunchSync,
+    transport: any GitTransport
+  ) async -> String {
+    await syncAtLaunch(cwd: cwd, launch: launch, transport: transport)
     return await fallbackName(cwd: cwd, using: source)
   }
 
@@ -275,40 +261,39 @@ public struct SettingsProfileMarketplaces: Sendable {
       from: ProfileLayers(settingsFolders: settingsFolders).list(cwd: cwd).compactMap(\.profile))
   }
 
-  /// Makes the store of a list over the cache of the home, with the skills
-  /// layout, the default policy and the libgit2 transport. Its data in the
-  /// cache is the data of the USER list, thus only the USER list can sync with it.
-  ///
-  /// - Parameter sources: The list.
-  /// - Returns: The store. The init reads the cache on the disk and does
-  ///   no fetch.
-  private func makeStore(of sources: [MarketplaceSource]) -> MarketplaceStore {
-    _ = Self.gitConfigIsolation
-    return MarketplaceStore(
-      sources: sources, layout: SkillMarketplaceLayout.skills,
-      cacheDirectory: settingsFolders.home.skillsMarketplaceCacheDirectory,
-      policy: Self.policy, transport: LibGit2Transport(),
-      environment: settingsFolders.environment)
-  }
-
-  /// Makes the marketplace store that follows the list of a registry, with the
-  /// layout, the policy and the transport of
-  /// ``makeStore(of:)``.
+  /// Makes the marketplace store that follows the list of a registry, with the skills
+  /// layout and the default policy.
   ///
   /// - Parameters:
   ///   - registry: The registry that has the list.
   ///   - cacheDirectory: The skills marketplace cache.
   ///   - environment: The environment that names the read-only seed folder.
-  ///   - transport: The git transport. A test gives a remote that does not answer.
+  ///   - transport: The git transport. The default is ``makeTransport()``. A test gives a
+  ///     remote that does not answer.
   /// - Returns: The store. The init reads nothing and does no fetch.
   static func makeLiveStore(
     over registry: MarketplaceRegistry, cacheDirectory: URL, environment: [String: String],
-    transport: any GitTransport = LibGit2Transport()
+    transport: any GitTransport = makeTransport()
   ) -> LiveMarketplaceStore {
     _ = gitConfigIsolation
     return LiveMarketplaceStore(
       registry: registry, layout: SkillMarketplaceLayout.skills, cacheDirectory: cacheDirectory,
       policy: policy, transport: transport, environment: environment)
+  }
+
+  /// Makes the git transport of each marketplace store of the host: libgit2 with the
+  /// cancellable socket stream of the Marketplace module.
+  ///
+  /// With this stream, a cancel, a skip of the launch sync (``MarketplaceLaunchSync/skip()``)
+  /// and a `stop()` of a store end a call to a server that keeps the connection open and
+  /// sends nothing. The registration is for the whole process, and the last one wins. The host
+  /// registers no socket stream of its own, thus the stream stays in use.
+  /// `LibGit2Transport.isCancellableStreamRegistered` tells it, and the doctor shows it
+  /// (``MarketplacesDoctor``).
+  ///
+  /// - Returns: The transport.
+  static func makeTransport() -> LibGit2Transport {
+    LibGit2Transport(stream: .cancellableStream)
   }
 
   /// The status of the isolation of libgit2 from the git config files of
@@ -330,28 +315,4 @@ public struct SettingsProfileMarketplaces: Sendable {
     }
     return status
   }()
-
-  /// Gives one step of the sync to the progress and to the log. A failure is
-  /// a warning, with its error text and the snapshot that the launch keeps.
-  ///
-  /// - Parameters:
-  ///   - step: The step.
-  ///   - progress: The progress.
-  private static func report(
-    _ step: ProfileMarketplaceProgress, to progress: @Sendable (ProfileMarketplaceProgress) -> Void
-  ) {
-    // A marketplace event carries no URL and no credential, thus the log
-    // shows it whole: the id, the error text and the kept version.
-    let logger = ACPAgentTelemetry.logger(.configuration)
-    if case .finished(.failed) = step {
-      logger.warning(
-        "A profile marketplace is not current. The launch uses the snapshot that the machine has.",
-        metadata: [ACPAgentTelemetry.LogMetadataKey.eventKind: "\(step)"])
-    } else {
-      logger.info(
-        "The sync of the profile marketplaces made a step.",
-        metadata: [ACPAgentTelemetry.LogMetadataKey.eventKind: "\(step)"])
-    }
-    progress(step)
-  }
 }

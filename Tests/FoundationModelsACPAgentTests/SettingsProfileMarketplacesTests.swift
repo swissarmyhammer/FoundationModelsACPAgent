@@ -108,20 +108,22 @@ import Marketplace
     }
   }
 
-  /// Runs the start at launch of the user level and gives each step of
-  /// its first clone.
+  /// Runs the sync at launch of a list and gives each step of its store.
   ///
   /// - Parameters:
   ///   - marketplaces: The layer.
   ///   - cwd: The working directory, or `nil` (the default) for the user level.
-  /// - Returns: The steps, in order.
+  /// - Returns: The steps of the store, in order.
   static func cloneSteps(
     of marketplaces: SettingsProfileMarketplaces, cwd: URL? = nil
   ) async -> [ProfileMarketplaceProgress] {
     let steps = Mutex<[ProfileMarketplaceProgress]>([])
-    await marketplaces.startAtLaunch(cwd: cwd) { step in
-      steps.withLock { $0.append(step) }
+    let launch = MarketplaceLaunchSync { step in
+      if case .sync(let progress) = step {
+        steps.withLock { $0.append(progress) }
+      }
     }
+    await marketplaces.syncAtLaunch(cwd: cwd, launch: launch)
     return steps.withLock { $0 }
   }
 
@@ -339,7 +341,8 @@ import Marketplace
     try Self.makeOldFormat(profilesFolder: profilesFolder)
     try FileManager.default.removeItem(at: marketplace.repository)
 
-    _ = await marketplaces.firstModelChoice(cwd: nil, using: ProfileFitStub.allFit)
+    _ = await marketplaces.firstModelChoice(
+      cwd: nil, using: ProfileFitStub.allFit, launch: MarketplaceLaunchSync())
 
     #expect(
       FileManager.default.fileExists(
