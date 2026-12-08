@@ -30,6 +30,10 @@ comments:
   id: 01m9b005xw836yme883fbwt19p
   text: 'ACP branch `one-endpoint-sah` now 641c9ba: the ONE definition of the `sah` version text is Extras e711ae8 `GraphQLCatalogGroup.composedVersion(of:)` and `isValidVersionPart(_:)`. ACP REMOVED `Endpoint.composedVersion(of:)` and `Group.isValidVersionPart(_:)`; it keeps the types, `Endpoint.form` and `oneEndpointName`. Our host makes `Endpoint.version` with the Extras function. ACP merges to main when TS4 is ready.'
   timestamp: 2026-12-08T14:12:56.380123+00:00
+- actor: claude-code
+  id: 01m9bdx3zvzwahfbe87xph0xn8
+  text: 'Multitool main 5c1e5e7f: the one endpoint `sah` = `ComposedGraphQLEndpoint(groups:gate:)` (name `sah`, scope server, version = `GraphQLCatalogGroup.composedVersion(of:)`, `with(session:gate:)` for each call). The host builds it from its own groups plus the session groups'' static SDL. No break. The doctor function and the wire group list follow on Multitool card 01M9BDR3H9VS8RSRT0CRZVW336, after Extras gives `GraphQLCatalogGroup.owner`. TS4/TS5 still wait for the coordinator''s release of step 5.'
+  timestamp: 2026-12-08T18:15:56.155795+00:00
 position_column: todo
 position_ordinal: cd80
 title: 'TS4: the tunnel addresses the one endpoint (host part of step 5)'
