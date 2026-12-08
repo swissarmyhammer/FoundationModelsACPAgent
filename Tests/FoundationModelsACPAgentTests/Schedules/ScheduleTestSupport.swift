@@ -3,6 +3,7 @@ import FoundationModelsACPAgentTestSupport
 import FoundationModelsAgents
 import FoundationModelsExtras
 import Synchronization
+import Testing
 
 @testable import FoundationModelsACPAgent
 
@@ -184,6 +185,32 @@ enum ScheduleTestFiles {
     return registry.scheduleCatalog().definition(named: id)
   }
 
+  /// Loads the default agent of a new user layer whose root `AGENT.md` is
+  /// the default agent.
+  ///
+  /// - Parameter label: The label of the layer folder.
+  /// - Returns: The default agent.
+  /// - Throws: The error of the write or the load, or a failed `#require`
+  ///   when the default agent did not load.
+  static func defaultAgent(label: String) async throws -> AgentDefinition {
+    let root = makeResolvedDirectory(label: "\(label)-agent-layer")
+    try AgentFolderFixture.writeAgent(named: AgentCatalog.defaultAgentID, in: root)
+    let registry = AgentRegistry(layers: [DotfolderStack.Layer(source: .user, root: root)])
+    try await registry.load()
+    return try #require(registry.catalog().defaultAgent)
+  }
+
+  /// Gives a path under a file, thus no folder can be made at the path.
+  ///
+  /// - Returns: The path.
+  /// - Throws: The error of the write of the file.
+  static func blockedFolder() throws -> URL {
+    let blocker = makeResolvedDirectory(label: "ScheduleTestFiles-blocker")
+      .appendingPathComponent("file")
+    try Data().write(to: blocker)
+    return blocker.appendingPathComponent("folders", isDirectory: true)
+  }
+
   /// Makes the settings folders of a test over a new throwaway home.
   ///
   /// - Parameter label: The label of the folders.
@@ -207,6 +234,18 @@ enum ScheduleTestFiles {
         defaultWorkingDirectory: makeResolvedDirectory(label: "\(label)-default")))
   }
 
+  /// Gives the reader of the last reply of a session of an in-memory
+  /// directory: the in-memory directory keeps no reply text, thus its last
+  /// summary stands in.
+  ///
+  /// - Parameter directory: The directory.
+  /// - Returns: The reader.
+  static func lastReply(
+    in directory: InMemorySessionDirectory
+  ) -> DirectoryScheduleSessionHost.LastReplyReader {
+    { try await directory.summary(of: $0)?.lastSummary }
+  }
+
   /// Gives the run of a start.
   ///
   /// - Parameter start: The start of a firing.
@@ -225,20 +264,6 @@ enum ScheduleTestFiles {
   static func failure(of start: ScheduleFiringStart) -> String? {
     if case .failed(let reason) = start {
       return reason
-    }
-    return nil
-  }
-
-  /// Waits for the next `started` event of `events`.
-  ///
-  /// - Parameter events: The events of a directory.
-  /// - Returns: The summary of the started session, or `nil` when the
-  ///   stream ended first.
-  static func nextStart(in events: AsyncStream<SessionDirectoryEvent>) async -> SessionSummary? {
-    for await event in events {
-      if case .started(let summary, _) = event {
-        return summary
-      }
     }
     return nil
   }

@@ -13,9 +13,11 @@ import FoundationModelsRouter
 ///   (``RoutedACPAgent/restoreColdRoot(_:sessionId:context:workingDirectory:additionalRoots:clientMCPServers:userPresence:)``).
 ///   The session goes into the session table of the agent with no owner. A
 ///   later `session/resume` of a client takes it with the hot resume.
-/// - ``launchRootSession(for:)`` comes in ACPA-9 Step 7. Until then it
-///   throws `SessionDirectoryError.noLauncher`, as a directory with no
-///   launcher does.
+/// - ``launchRootSession(for:)`` makes a new root session with no client
+///   (ACPA-9 Step 7, card ^mjb8t4v): a firing of a schedule, or a start of
+///   the `sessions` tool. The agent composes it as `session/new` does and
+///   mounts it with no owner
+///   (``RoutedACPAgent/launchRootSession(for:)``).
 /// - ``forkSession(_:)`` builds each fork of the directory with a surface of
 ///   the agent, and puts it in the session table before the directory
 ///   registers it (D205,
@@ -41,13 +43,15 @@ final class AgentSessionLauncher: SessionLauncher, @unchecked Sendable {
     self.agent = agent
   }
 
-  /// Not available before ACPA-9 Step 7.
+  /// Makes a new root session for a start request of the directory, with no client
+  /// (``RoutedACPAgent/launchRootSession(for:)``).
   ///
-  /// - Parameter request: The start request.
-  /// - Returns: Never.
-  /// - Throws: `SessionDirectoryError.noLauncher`, always.
+  /// - Parameter request: The start request, exactly as the directory got it.
+  /// - Returns: The new session, in the session table of the agent.
+  /// - Throws: `SessionDirectoryError.noLauncher` when the agent is gone, or the error of
+  ///   ``RoutedACPAgent/launchRootSession(for:)``.
   func launchRootSession(for request: SessionStartRequest) async throws -> any RoutedSession {
-    throw SessionDirectoryError.noLauncher
+    try await liveAgent().launchRootSession(for: request)
   }
 
   /// Makes the recorded root session `id` live with no client, or gives

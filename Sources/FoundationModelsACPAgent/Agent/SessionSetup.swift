@@ -795,41 +795,9 @@ extension RoutedACPAgent {
       clientMCPServers: params.mcpServers ?? [],
       userPresence: userPresence,
       requestedAgent: requestedAgent)
-
-    // The session comes from the slot of its agent (`model:`), else from
-    // the profile's standard slot, never from the router.
-    // `grammar` stays absent: a plain session, not a guided one.
-    // `agentSpawn` stays nil.
-    // An agent run starts from the standalone `agents` tool of the surface, never from `session/new`.
-    // The budget starts automatic compaction.
-    // The fractions come from the `compaction:` section.
-    // The limit comes from the resolved context of the model, never from configuration.
-    // The repetition detector takes the `repetition:` section.
-    // The settle period is the one that the surface gave the agent runs.
-    // The hooks see the key of the working directory.
-    // Each session of that folder shares the key, so they share one snapshot timeline.
-    let hookLineage = HookLineage(workingDirectory: workingDirectory, origin: .new)
-    let handle = ConfigOptions.handle(for: composition.startSlot, of: residentProfile)
-    let session = handle
-      .makeBudgetedSession(
-        instructions: composition.instructions,
-        workingDirectory: workingDirectory,
-        recordingRoot: composition.transcriptRoot,
-        tools: composition.surface.tools,
-        compaction: composition.configuration.compaction,
-        repetition: composition.configuration.repetition,
-        inlineSettleGrace: composition.surface.inlineSettleGrace,
-        userPresence: userPresence,
-        mailOnlyAnswerLimit: mailOnlyAnswerLimit,
-        hookLineage: hookLineage,
-        agentID: composition.agent?.choice.id,
-        agentName: composition.agent?.name,
-        reasoningEffort: startEffort(of: composition, on: handle),
-        transcriptReader: transcriptReader)
+    let session = makeRootSession(
+      composition: composition, workingDirectory: workingDirectory, userPresence: userPresence)
     let sessionId = SessionId(rawValue: session.id.description)
-    SnapshotSessionKeys.shared.record(hookLineage.sessionKey, for: sessionId)
-    recordSessionTag(of: composition, for: sessionId)
-    recordSessionAgent(of: composition, for: sessionId)
 
     // The connection of the request owns the new session and is its starter (D120 c).
     // This happens before the mount sends anything for the session.
@@ -852,6 +820,60 @@ extension RoutedACPAgent {
     sessions[activation.sessionId]?.retainedHistory.seed(from: response)
     announceName(of: session, sessionId: activation.sessionId)
     return response
+  }
+
+  /// Makes one new root Router session over a composition, and records its
+  /// snapshot key, its tag and its agent. `session/new` and the launcher of
+  /// the session directory (``launchRootSession(for:)``) make each new root
+  /// session through it, so the two cannot differ.
+  ///
+  /// The session comes from the slot of its agent (`model:`), else from the
+  /// standard slot of the profile, never from the router. `grammar` stays
+  /// absent: a plain session, not a guided one. `agentSpawn` stays nil: an
+  /// agent run starts from the standalone `agents` tool of the surface. The
+  /// budget starts automatic compaction: the fractions come from the
+  /// `compaction:` section, and the limit comes from the resolved context of
+  /// the model, never from configuration. The repetition detector takes the
+  /// `repetition:` section. The settle period is the one that the surface
+  /// gave the agent runs. The hooks see the key of the working directory:
+  /// each session of that folder shares the key, so they share one snapshot
+  /// timeline.
+  ///
+  /// - Parameters:
+  ///   - composition: What the composition pipeline built for the session.
+  ///   - workingDirectory: The validated working directory of the session.
+  ///   - userPresence: The user presence of the session.
+  ///   - start: The start request of the session directory, whose facts the
+  ///     session starts with, or `nil` (the default) for `session/new`.
+  /// - Returns: The new session. The directory registered it when the model
+  ///   vended it.
+  func makeRootSession(
+    composition: SessionComposition, workingDirectory: URL, userPresence: UserPresence,
+    start: SessionStartRequest? = nil
+  ) -> any RoutedSession {
+    let hookLineage = HookLineage(workingDirectory: workingDirectory, origin: .new)
+    let handle = ConfigOptions.handle(for: composition.startSlot, of: residentProfile)
+    let session = handle.makeBudgetedSession(
+      instructions: composition.instructions,
+      workingDirectory: workingDirectory,
+      recordingRoot: composition.transcriptRoot,
+      tools: composition.surface.tools,
+      compaction: composition.configuration.compaction,
+      repetition: composition.configuration.repetition,
+      inlineSettleGrace: composition.surface.inlineSettleGrace,
+      userPresence: userPresence,
+      mailOnlyAnswerLimit: mailOnlyAnswerLimit,
+      hookLineage: hookLineage,
+      agentID: composition.agent?.choice.id,
+      agentName: composition.agent?.name,
+      reasoningEffort: startEffort(of: composition, on: handle),
+      start: start,
+      transcriptReader: transcriptReader)
+    let sessionId = SessionId(rawValue: session.id.description)
+    SnapshotSessionKeys.shared.record(hookLineage.sessionKey, for: sessionId)
+    recordSessionTag(of: composition, for: sessionId)
+    recordSessionAgent(of: composition, for: sessionId)
+    return session
   }
 
   /// The start level of the reasoning effort of a new root session (D218):
@@ -1499,6 +1521,11 @@ extension RoutedLLM {
   ///     default) for none.
   ///   - reasoningEffort: The reasoning effort level of the session, or
   ///     `nil` (the default) for the default level of the model.
+  ///   - start: The start request of the session directory, or `nil` (the
+  ///     default) for none. The session starts with its facts: the tags,
+  ///     the title, `startedBy`, the origin and `requestedByClient`. The
+  ///     launcher contract of Router asks for them before the session
+  ///     registers, so its one `started` event holds them.
   ///   - transcriptReader: The reader that a tool of the session uses to
   ///     read the transcript of a session.
   /// - Returns: A new session over this model, with automatic compaction on.
@@ -1516,16 +1543,24 @@ extension RoutedLLM {
     agentID: String? = nil,
     agentName: String? = nil,
     reasoningEffort: String? = nil,
+    start: SessionStartRequest? = nil,
     transcriptReader: (any SessionTranscriptReader)?
   ) -> any RoutedSession {
-    makeSession(
-      configuration: budgetedConfiguration(
-        instructions: instructions, workingDirectory: workingDirectory,
-        recordingRoot: recordingRoot, tools: tools, compaction: compaction,
-        repetition: repetition, inlineSettleGrace: inlineSettleGrace,
-        userPresence: userPresence, mailOnlyAnswerLimit: mailOnlyAnswerLimit,
-        hookLineage: hookLineage, agentID: agentID, agentName: agentName,
-        reasoningEffort: reasoningEffort, transcriptReader: transcriptReader))
+    var configuration = budgetedConfiguration(
+      instructions: instructions, workingDirectory: workingDirectory,
+      recordingRoot: recordingRoot, tools: tools, compaction: compaction,
+      repetition: repetition, inlineSettleGrace: inlineSettleGrace,
+      userPresence: userPresence, mailOnlyAnswerLimit: mailOnlyAnswerLimit,
+      hookLineage: hookLineage, agentID: agentID, agentName: agentName,
+      reasoningEffort: reasoningEffort, transcriptReader: transcriptReader)
+    if let start {
+      configuration.tags = start.tags
+      configuration.title = start.title
+      configuration.startedBy = start.startedBy
+      configuration.origin = start.origin
+      configuration.requestedByClient = start.requestedByClient
+    }
+    return makeSession(configuration: configuration)
   }
 
   /// The configuration of one session with the derived auto-compaction budget.

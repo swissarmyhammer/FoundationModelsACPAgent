@@ -727,8 +727,11 @@ public actor RoutedACPAgent: Agent {
     self.agentName = agentName
     self.name = name
     self.sessionDirectory = router.sessionDirectory
+    // The result of each firing is the full last reply of its session, from the Router directory.
+    let routerDirectory = router.sessionDirectory
     self.processSchedules = ProcessSchedules.make(
-      settingsFolders: settingsFolders, directory: router.sessionDirectory, seams: scheduleSeams)
+      settingsFolders: settingsFolders, directory: routerDirectory,
+      lastReply: { try await routerDirectory.lastReply(of: $0) }, seams: scheduleSeams)
     self.sessionUseRecorder = Self.makeSessionUseRecorder(directory: router.sessionDirectory)
     self.hooks = hooks
     self.userDeviceTokens = userDeviceTokens

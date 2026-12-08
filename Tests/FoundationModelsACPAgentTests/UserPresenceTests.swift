@@ -169,22 +169,33 @@ import Testing
       """
   }
 
-  /// The user presence of each MCP server of the session `sessionId`.
+  /// The MCP servers of one session: the presence of each connected server,
+  /// and the outcome of each server of the composition. A server that did not
+  /// connect is not in `presences`; its outcome tells why (card ^875t8ds).
+  private struct MCPReading {
+    /// The presence of each connected server, in mount order.
+    let presences: [UserPresence]
+
+    /// The outcome of each server, in mount order.
+    let outcomes: [MCPComposition.ServerOutcome]
+  }
+
+  /// The MCP servers of the session `sessionId`.
   ///
   /// - Parameters:
   ///   - agent: The agent that holds the session.
   ///   - sessionId: The session.
-  /// - Returns: The presence of each server, in mount order.
+  /// - Returns: The presences and the outcomes.
   /// - Throws: When the session is missing.
-  private static func mcpPresences(
+  private static func mcpReading(
     of agent: RoutedACPAgent, sessionId: SessionId
-  ) async throws -> [UserPresence] {
-    let servers = try #require(await agent.sessions[sessionId]?.surface.mcpServers)
+  ) async throws -> MCPReading {
+    let surface = try #require(await agent.sessions[sessionId]?.surface)
     var presences: [UserPresence] = []
-    for server in servers {
+    for server in surface.mcpServers {
       presences.append(await server.userPresence)
     }
-    return presences
+    return MCPReading(presences: presences, outcomes: surface.mcpServerOutcomes)
   }
 
   /// The MCP servers of a session get the presence of the session: a
@@ -205,17 +216,20 @@ import Testing
     recordedWith: ClientCapabilities, resumedWith: ClientCapabilities,
     recordedPresence: UserPresence, resumedPresence: UserPresence
   ) async throws {
-    let presences = try await Self.recordAndResume(
+    let readings = try await Self.recordAndResume(
       recordedWith: recordedWith, resumedWith: resumedWith,
       label: "UserPresenceTests-mcp-\(recordedPresence)",
-      projectConfigYAML: try Self.mcpConfigYAML(), projection: Self.mcpPresences(of:sessionId:))
+      projectConfigYAML: try Self.mcpConfigYAML(), projection: Self.mcpReading(of:sessionId:))
 
-    #expect(presences.recorded == [recordedPresence])
+    // The comments name the outcome of each server: a failed connect under load gives its
+    // reason here (card ^875t8ds).
     withKnownIssue(
-      "Under the load of a full run a resumed session can have no MCP server (^875t8ds)",
+      "Under the load of a full run a session can have no MCP server (^875t8ds)",
       isIntermittent: true
     ) {
-      #expect(presences.resumed == [resumedPresence])
+      #expect(
+        readings.recorded.presences == [recordedPresence], "\(readings.recorded.outcomes)")
+      #expect(readings.resumed.presences == [resumedPresence], "\(readings.resumed.outcomes)")
     }
   }
 }

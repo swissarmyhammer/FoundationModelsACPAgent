@@ -13,6 +13,10 @@ comments:
     (5) Tests (PromptExecution, PromptFollowUp, ElicitationAskerMeta, ElicitationCancelReason, HeadlessCLI): `await elicit("…")` → `await tools.ask.textAsk({ message: "…" })`; HeadlessCLI sees a new no-user hint text; a check of `source` now sees "model".
     After Extras' short form lands, the names become `tools.ask.text` etc. Multitool sends the branch id when its full run ends. NOTE: (3) adds a direct tool in makeStandaloneTools, which TS7 ^hz0xypm later removes (the one mount).
   timestamp: 2026-12-08T17:59:01.434062+00:00
+- actor: claude-code
+  id: 01m9bea0qgkj3vnnhr97sptwvn
+  text: 'Multitool `ask-noun-tool` pushed at b49ce901 (merged with main 5c1e5e7f; 4347 tests in 349 suites, 7 known issues). COMING CHANGE: with Extras'' golden window (99f06b8, our lane K), the snippet paths are SHORT: `tools.ask.text`, `.number`, `.confirm`, `.choose`, `.chooseMany`, `.form` (not `textAsk` …), and the direct op is `ask({ op: "text", … })`. Build parts (4)/(5) on the short names. Multitool re-merges the branch on its Extras pin and sends the new id. Do this card after lane K (the Extras golden window) is on main.'
+  timestamp: 2026-12-08T18:22:58.800988+00:00
 position_column: todo
 position_ordinal: dd80
 title: 'The `ask` tool: mount Multitool''s AskTool only when a user is present; elicit(...) → tools.ask.<op>(...)'
