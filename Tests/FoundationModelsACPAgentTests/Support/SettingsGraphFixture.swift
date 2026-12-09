@@ -226,7 +226,8 @@ struct SettingsGraphFixture {
   ///   response is not a JSON object.
   func run(_ document: String, variables: [String: Map] = [:]) async throws -> GraphQLReply {
     try GraphQLReply(
-      await graph.execute(query: document, variables: variables, operationName: nil, viewer: nil))
+      await graph.execute(
+        query: document, variables: variables, operationName: nil, viewer: PersonViewer.device))
   }
 
   /// Reads one setting through the endpoint.

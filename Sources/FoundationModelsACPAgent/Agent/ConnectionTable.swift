@@ -413,20 +413,25 @@ final class ConnectionTable: SessionAccessSource {
   /// the sessions that any connection owns, and the sessions that it
   /// started. One locked read gives all of them, so the sets agree.
   ///
-  /// A connection with no row (it closed) reads as `external`, as
-  /// ``take(_:by:holding:)`` reads it.
+  /// A connection with no row (it closed, or the table does not know it)
+  /// has no viewer: its caller is not known, and the tunnel refuses its call
+  /// with `UNKNOWN_CALLER` before the endpoint (the user's rule "the gate
+  /// fails closed"; card `^xh0zmsz`).
   ///
   /// - Parameter id: The id of the connection of the call.
-  /// - Returns: The viewer.
-  func viewer(of id: ConnectionId) -> GraphQLViewer {
+  /// - Returns: The viewer, or `nil` for a connection with no row.
+  func viewer(of id: ConnectionId) -> GraphQLViewer? {
     state.withLock { state in
-      GraphQLViewer(
+      guard let row = state.rows[id] else {
+        return nil
+      }
+      return GraphQLViewer(
         clientId: id.rawValue,
-        trust: state.rows[id]?.trust ?? .external,
+        trust: row.trust,
         ownedSessions: Self.sessions(in: state.owners, of: id),
         clientOwnedSessions: Set(state.owners.keys.map(\.rawValue)),
         startedSessions: Self.sessions(in: state.starters, of: id),
-        actor: state.rows[id]?.actor)
+        actor: row.actor)
     }
   }
 

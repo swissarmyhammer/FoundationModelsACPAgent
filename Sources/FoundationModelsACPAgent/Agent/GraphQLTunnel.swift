@@ -76,7 +76,9 @@ extension RoutedACPAgent {
   func executeGraphQL(
     _ request: SAH.GraphQL.ExecuteRequest, from caller: ConnectionId
   ) async -> SAH.GraphQL.ExecutionResult {
-    let viewer = connections.viewer(of: caller)
+    guard let viewer = connections.viewer(of: caller) else {
+      return GraphQLTunnelJSON.result(failingWith: Self.closedConnectionDenial)
+    }
     do {
       let endpoint = try tunnelEndpoint(
         named: request.endpoint, sessionId: request.sessionId, viewer: viewer)
@@ -100,9 +102,10 @@ extension RoutedACPAgent {
   /// rule gate (``tunnelRuleGate(of:)``) on each marked root field. A
   /// denied call runs no field.
   ///
-  /// An endpoint with no field marks gets the gate with no viewer
-  /// (``gateViewer(of:for:)``): the endpoint keeps its own rule of an
-  /// external viewer.
+  /// The gate gets the real viewer of the call for each endpoint, and it
+  /// refuses a mutation whose caller is not known (`refusesUnknownCaller`;
+  /// card `^xh0zmsz`). The user removed the external client, so the earlier
+  /// exception of an endpoint with no field marks (card `^bvb4ck3`) is gone.
   ///
   /// - Parameters:
   ///   - call: The document, its variables, its operation and its session.
@@ -116,34 +119,19 @@ extension RoutedACPAgent {
     let check = RuleGateFieldCheck(gate: tunnelRuleGate(of: call.sessionId))
     if let denial = await GraphQLGate.check(
       query: call.query, variables: call.variables, operationName: call.operationName,
-      endpoint: endpoint, viewer: gateViewer(of: endpoint, for: viewer), checks: [check])
+      endpoint: endpoint, viewer: viewer, checks: [check], refusesUnknownCaller: true)
     {
       throw denial
     }
   }
 
-  /// The viewer that `GraphQLGate` gets for a call of `viewer` on
-  /// `endpoint`: `nil` for an endpoint with no field marks, else `viewer`.
-  ///
-  /// Decision of the coordinator (2026-12-07, card ^bvb4ck3): "kanban
-  /// external writes: keep it as today". With no marks, the gate refuses
-  /// each mutation of an external viewer with `EXTERNAL_CLIENT_READ_ONLY`.
-  /// The `kanban` endpoint has no marks, and it lets an external client
-  /// change the board of the folder of its own sessions. So for an endpoint
-  /// with no marks the gate does not apply the rule of an external viewer,
-  /// and the endpoint applies its own rule, as before the gate. No rule
-  /// check is lost: the rule gate checks only a marked field. An endpoint
-  /// with marks gets the gate with the real viewer.
-  ///
-  /// - Parameters:
-  ///   - endpoint: The endpoint of the call.
-  ///   - viewer: The viewer of the call.
-  /// - Returns: The viewer for the gate.
-  private func gateViewer(of endpoint: any GraphQLEndpoint, for viewer: GraphQLViewer)
-    -> GraphQLViewer?
-  {
-    endpoint.fieldMarks.isNone ? nil : viewer
-  }
+  /// The refusal of a call of a connection with no row in the connection
+  /// table (it closed, or the table does not know it): its caller is not
+  /// known, so the tunnel runs no part of the call (the user's rule "the gate
+  /// fails closed"; card `^xh0zmsz`). The code is the one of `GraphQLGate`.
+  static let closedConnectionDenial = GraphQLFieldDenial(
+    code: GraphQLFieldDenial.unknownCallerCode,
+    message: "This connection is closed, so the call can't run. Open a new connection and try again.")
 
   /// The endpoints that the tunnel reaches, each name one time: the
   /// endpoints of the agent, then the endpoints of the live sessions. It

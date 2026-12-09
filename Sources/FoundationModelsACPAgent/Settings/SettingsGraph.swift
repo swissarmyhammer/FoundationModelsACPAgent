@@ -145,15 +145,23 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
   ///   - sessionDirectory: The absolute path of the session folder, or
   ///     `nil` for a call of the endpoint, where a field with no `cwd`
   ///     works on the user level only.
-  ///   - viewer: The client that makes the call, or `nil` for the agent,
-  ///     for example the ``SettingsTool`` of a session.
+  ///   - viewer: The client that makes the call: a person gives a viewer, and
+  ///     a model run (for example the ``SettingsTool`` of a session) gives
+  ///     `nil` and calls inside its `ToolContext`. A mutation with neither
+  ///     gets `UNKNOWN_CALLER` (``KnownCallerGate``).
   /// - Returns: The GraphQL response as JSON text.
   /// - Throws: A fault that is not a GraphQL error.
   func execute(
     query: String, variables: [String: Map], operationName: String?, sessionDirectory: String?,
     viewer: GraphQLViewer?
   ) async throws -> String {
-    try await api.respond(
+    if let denial = try await KnownCallerGate.denial(
+      of: query, variables: variables, operationName: operationName, on: self, viewer: viewer,
+      isChildRun: ChildAgentRun.isCurrent())
+    {
+      return denial
+    }
+    return try await api.respond(
       to: query, variables: variables, operationName: operationName,
       formattedWith: .sortedKeys,
       context: SettingsGraphContext(

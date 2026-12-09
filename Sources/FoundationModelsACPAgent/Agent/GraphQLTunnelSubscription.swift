@@ -93,7 +93,9 @@ extension RoutedACPAgent {
   private func forwardEvents(of request: SAH.GraphQL.SubscribeRequest, from caller: ConnectionId)
     async throws
   {
-    let viewer = connections.viewer(of: caller)
+    guard let viewer = connections.viewer(of: caller) else {
+      throw Self.closedConnectionDenial
+    }
     let endpoint = try tunnelEndpoint(
       named: request.endpoint, sessionId: request.sessionId, viewer: viewer)
     let variables = try GraphQLTunnelJSON.variables(from: request.variables)

@@ -142,10 +142,12 @@ import Testing
   /// - Parameters:
   ///   - graph: The endpoint.
   ///   - document: The GraphQL document.
-  ///   - viewer: The client that makes the call, or `nil` for the agent.
+  ///   - viewer: The client that makes the call. The default is a person
+  ///     (``PersonViewer/device``): a call with no viewer outside a model run
+  ///     cannot change the models (`UNKNOWN_CALLER`).
   /// - Returns: The parsed reply.
   static func run(
-    _ graph: ModelsGraph, _ document: String, viewer: GraphQLViewer? = nil
+    _ graph: ModelsGraph, _ document: String, viewer: GraphQLViewer? = PersonViewer.device
   ) async throws -> GraphQLReply {
     try GraphQLReply(
       try await graph.execute(query: document, variables: [:], operationName: nil, viewer: viewer))

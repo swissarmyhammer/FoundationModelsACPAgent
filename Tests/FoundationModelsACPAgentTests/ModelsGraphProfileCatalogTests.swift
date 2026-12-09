@@ -141,9 +141,9 @@ import Testing
     ///
     /// - Parameters:
     ///   - document: The document.
-    ///   - viewer: The client, or `nil` for the agent.
+    ///   - viewer: The client. The default is a person (``PersonViewer/device``).
     /// - Returns: The reply.
-    func run(_ document: String, viewer: GraphQLViewer? = nil) async throws -> GraphQLReply {
+    func run(_ document: String, viewer: GraphQLViewer? = PersonViewer.device) async throws -> GraphQLReply {
       try await ModelsGraphTests.run(graph, document, viewer: viewer)
     }
 
@@ -298,7 +298,7 @@ import Testing
       try await catalog.graph.execute(
         query: "mutation($input: AddProfileInput!) { addProfile(input: $input) { description } }",
         variables: ["input": ["id": "custom", "content": .string(Self.fileText)]],
-        operationName: nil, viewer: nil))
+        operationName: nil, viewer: PersonViewer.device))
 
     #expect(reply.codes.isEmpty, "\(reply.text)")
     #expect(try catalog.userText() == Self.fileText)

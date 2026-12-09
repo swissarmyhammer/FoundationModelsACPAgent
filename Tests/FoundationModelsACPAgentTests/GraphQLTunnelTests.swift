@@ -183,6 +183,22 @@ import Testing
     #expect(fixture.log.viewers.value.isEmpty)
   }
 
+  /// A call of a connection that has no row in the connection table (it
+  /// closed) has no known caller: the tunnel gives `UNKNOWN_CALLER`, and no
+  /// endpoint runs (card `^xh0zmsz`). It is no longer read as `external`.
+  @Test
+  func aCallOfAConnectionWithNoRowGivesUnknownCaller() async throws {
+    let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-closed")
+
+    let result = await fixture.device.agent.executeGraphQL(
+      SAH.GraphQL.ExecuteRequest(
+        endpoint: Self.folderProbeName, sessionId: fixture.deviceSession, query: Self.probeQuery),
+      from: ConnectionId(rawValue: "GraphQLTunnelTests-closed-connection"))
+
+    #expect(result.errorCodes == [GraphQLFieldDenial.unknownCallerCode])
+    #expect(fixture.log.viewers.value.isEmpty)
+  }
+
   /// An `external` connection that names the session of another
   /// connection, in a folder that it cannot see, on a session-folder
   /// endpoint, gets `NOT_FOUND` (EXTRAS-9 rule 4). The resolver never

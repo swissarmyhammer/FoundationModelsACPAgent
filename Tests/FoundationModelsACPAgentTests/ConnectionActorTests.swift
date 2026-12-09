@@ -27,7 +27,7 @@ import Testing
 
     table.recordActorClaim(Self.claimed, of: Self.connection)
 
-    #expect(table.viewer(of: Self.connection).actor == Self.claimed)
+    #expect(table.viewer(of: Self.connection)?.actor == Self.claimed)
   }
 
   /// A `userDevice` connection with no claim acts as the local user of the
@@ -39,7 +39,7 @@ import Testing
     table.recordActorClaim(nil, of: Self.connection)
 
     #expect(
-      table.viewer(of: Self.connection).actor
+      table.viewer(of: Self.connection)?.actor
         == GraphQLActor(id: "local/casey", name: "Casey Example"))
   }
 
@@ -52,7 +52,7 @@ import Testing
 
     table.recordActorClaim(GraphQLActor.fromMeta(bad), of: Self.connection)
 
-    #expect(table.viewer(of: Self.connection).actor?.id == "local/casey")
+    #expect(table.viewer(of: Self.connection)?.actor?.id == "local/casey")
   }
 
   /// An `external` connection never gets the claimed identity: it acts as
@@ -64,7 +64,7 @@ import Testing
     table.recordActorClaim(Self.claimed, of: Self.connection)
 
     #expect(
-      table.viewer(of: Self.connection).actor
+      table.viewer(of: Self.connection)?.actor
         == GraphQLActor(
           id: "external/connection-1", name: "External client connection-1"))
   }
@@ -77,8 +77,8 @@ import Testing
     table.recordActorClaim(Self.claimed, of: .direct)
     table.recordActorClaim(Self.claimed, of: ConnectionId(rawValue: "unknown"))
 
-    #expect(table.viewer(of: .direct).actor == nil)
-    #expect(table.viewer(of: ConnectionId(rawValue: "unknown")).actor == nil)
+    #expect(table.viewer(of: .direct)?.actor == nil)
+    #expect(table.viewer(of: ConnectionId(rawValue: "unknown")) == nil)
   }
 
   /// A second `initialize` replaces the actor: the last claim wins.
@@ -90,7 +90,7 @@ import Testing
     table.recordActorClaim(Self.claimed, of: Self.connection)
     table.recordActorClaim(other, of: Self.connection)
 
-    #expect(table.viewer(of: Self.connection).actor == other)
+    #expect(table.viewer(of: Self.connection)?.actor == other)
   }
 
   /// Makes a table with one row of `trust` and the fixed local user.

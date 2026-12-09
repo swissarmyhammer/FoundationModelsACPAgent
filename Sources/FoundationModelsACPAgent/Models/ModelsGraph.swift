@@ -89,6 +89,9 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
   /// The change feed.
   private let feed: ModelsGraphChangeFeed
 
+  /// Tells if a call runs in a child agent run, for the gate of each call (``KnownCallerGate``).
+  private let isChildRun: @Sendable () -> Bool
+
   /// Makes the endpoint.
   ///
   /// - Parameters:
@@ -146,6 +149,7 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
     diskPollInterval: Duration = ModelsGraph.defaultDiskPollInterval,
     isChildRun: @escaping @Sendable () -> Bool
   ) {
+    self.isChildRun = isChildRun
     engine = ModelsEngine(
       store: store,
       profileStore: profiles
@@ -170,15 +174,23 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
   ///   - query: The GraphQL document.
   ///   - variables: The values of the variables of the document.
   ///   - operationName: The operation of the document to run, or `nil`.
-  ///   - viewer: The client that makes the call, or `nil` for the agent. Each
-  ///     client sees the same models. A client with the trust `external`
-  ///     cannot change a profile.
+  ///   - viewer: The client that makes the call: a person gives a viewer, and
+  ///     a model run gives `nil` and calls inside its `ToolContext`. A
+  ///     mutation with neither gets `UNKNOWN_CALLER` (``KnownCallerGate``).
+  ///     Each client sees the same models. A client with the trust
+  ///     `external` cannot change a profile.
   /// - Returns: The GraphQL response as JSON text.
   /// - Throws: A fault that is not a GraphQL error.
   public func execute(
     query: String, variables: [String: Map], operationName: String?, viewer: GraphQLViewer?
   ) async throws -> String {
-    try await ModelsGraphAPI(schema: try ModelsGraphAPI.builtSchema.get()).respond(
+    if let denial = try await KnownCallerGate.denial(
+      of: query, variables: variables, operationName: operationName, on: self, viewer: viewer,
+      isChildRun: isChildRun())
+    {
+      return denial
+    }
+    return try await ModelsGraphAPI(schema: try ModelsGraphAPI.builtSchema.get()).respond(
       to: query, variables: variables, operationName: operationName,
       formattedWith: .sortedKeys, context: context(of: viewer))
   }

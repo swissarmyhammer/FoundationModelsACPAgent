@@ -279,10 +279,10 @@ import Testing
     #expect(try await Self.level(of: Self.triggerKeyPath, on: fixture.device) != Self.userLevel)
   }
 
-  /// A call with no viewer, the agent itself, sets the MCP servers of the
-  /// user.
+  /// A call with no viewer outside a model run has no known caller: the
+  /// endpoint refuses its change with `UNKNOWN_CALLER` (card `^xh0zmsz`).
   @Test
-  func aCallWithNoViewerUpdatesTheMCPServers() async throws {
+  func aCallWithNoViewerAndNoToolContextIsRefused() async throws {
     let fixture = try await ViewerFixture.make()
     let variables = try GraphQLTunnelJSON.variables(
       from: .object([
@@ -292,8 +292,7 @@ import Testing
     let text = try await fixture.agent.settingsEndpoint.execute(
       query: Self.userUpdateMutation, variables: variables, operationName: nil, viewer: nil)
 
-    #expect(!text.contains("\"errors\""), "\(text)")
-    #expect(try await Self.level(of: Self.mcpKeyPath, on: fixture.device) == Self.userLevel)
+    #expect(try GraphQLReply(text).codes == [GraphQLFieldDenial.unknownCallerCode], "\(text)")
   }
 
   // MARK: - Helpers
