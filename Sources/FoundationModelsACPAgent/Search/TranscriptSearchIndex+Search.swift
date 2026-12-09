@@ -89,7 +89,8 @@ extension TranscriptSearchIndex {
     return SessionQueryPage(
       sessions: page.sessions.compactMap(Self.multitoolResult(of:)),
       externalSessions: page.externalSessions, nextCursor: page.nextCursor,
-      unavailableFolders: page.unavailableFolders, unknownKeys: page.unknownKeys)
+      unavailableFolders: page.unavailableFolders, unknownKeys: page.unknownKeys,
+      total: page.total)
   }
 
   /// The ACP session id of a ULID: its text.
@@ -149,7 +150,8 @@ extension TranscriptSearchIndex {
       limitsTargets: request.sessions != nil)
   }
 
-  /// The page of a request with no `session`: the two lists, each in its groups.
+  /// The page of a request with no `session`: the two lists, each in its groups, and the number
+  /// of the sessions that match (``TranscriptGroupSearch/matchCount(of:)``).
   ///
   /// - Parameters:
   ///   - request: The request.
@@ -188,11 +190,13 @@ extension TranscriptSearchIndex {
       unavailableFolders: unavailableFolders(of: results.map(\.session)),
       unknownKeys: try await search.unknownKeys(
         visible: externalPlace == nil
-          ? scope.sessionList.everyItem : scope.sessionList.or(scope.externalList)))
+          ? scope.sessionList.everyItem : scope.sessionList.or(scope.externalList)),
+      total: try await search.matchCount(of: scope.sessionList))
   }
 
   /// The page of a `session` request (Find Next Hit): the hits of the one session, paged by the
-  /// limit, with their count. A session that the request cannot see gives no result.
+  /// limit, with their count. A session that the request cannot see gives no result. The total
+  /// is 1 when the session matches, else 0.
   ///
   /// - Parameters:
   ///   - session: The session.
@@ -210,13 +214,13 @@ extension TranscriptSearchIndex {
     let hits = try await search.hits(
       of: list, from: cursor.sessions, limit: max(1, request.limit),
       snippet: .characters(Self.snippetLength))
+    let hitCount = try await search.hitCount(of: list)
     let results =
       hits.hits.isEmpty
       ? []
       : [
         TranscriptIndexSearchResult(
-          session: session, hitCount: try await search.hitCount(of: list),
-          hits: hits.hits.map(\.sessionSearchHit))
+          session: session, hitCount: hitCount, hits: hits.hits.map(\.sessionSearchHit))
       ]
     return TranscriptIndexSearchPage(
       sessions: results, externalSessions: [],
@@ -226,7 +230,7 @@ extension TranscriptSearchIndex {
         ).text
       },
       unavailableFolders: unavailableFolders(of: results.map(\.session)),
-      unknownKeys: hits.unknownKeys)
+      unknownKeys: hits.unknownKeys, total: hitCount > 0 ? 1 : 0)
   }
 
   /// The result of one group of the list of the sessions.
@@ -275,6 +279,11 @@ struct TranscriptSearchList: Sendable {
     let members = groups[group]
     let member = member
     return { id in member(id).map(members.contains) ?? false }
+  }
+
+  /// The number of the members of each group together.
+  var memberCount: Int {
+    groups.reduce(0) { $0 + $1.count }
   }
 
   /// The access rule of each group together.
@@ -469,6 +478,25 @@ struct TranscriptGroupSearch: Sendable {
       query: query, limit: 1, hitsPerGroup: 0, snippet: nil, visible: list.visible(group: 0),
       canSeeTarget: canSeeTarget)
     return page.groups.first?.hitCount ?? 0
+  }
+
+  /// The number of the sessions of a list that match: the groups of one search of the registry
+  /// over each group of the list, with no hit and no snippet. A list cannot give more groups
+  /// than it has members, so the number of its members is the limit of the search, and the
+  /// search gives each group on one page.
+  ///
+  /// - Parameter list: The list.
+  /// - Returns: The number of the sessions that match.
+  /// - Throws: The errors of the searcher.
+  func matchCount(of list: TranscriptSearchList) async throws -> Int {
+    let members = list.memberCount
+    guard members > 0 else {
+      return 0
+    }
+    return try await searcher.searchGroups(
+      query: query, limit: members, hitsPerGroup: 0, snippet: nil, visible: list.everyItem,
+      canSeeTarget: canSeeTarget
+    ).groups.count
   }
 
   /// The keys of the query that no item has which the caller can see. A search with the limit 0

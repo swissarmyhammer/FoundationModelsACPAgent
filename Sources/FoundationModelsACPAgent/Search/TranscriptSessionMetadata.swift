@@ -89,8 +89,8 @@ public struct TranscriptSessionMetadata: Codable, Hashable, Sendable {
       name: summary.title ?? "", slug: summary.slug, tags: Array(summary.tags),
       folder: summary.workingDirectory, agentName: summary.agentName, recap: summary.recap,
       lastSummary: summary.lastSummary, agentID: summary.agentID,
-      // A session in the Trash has the search key `archived`, the key that the search
-      // request of Multitool names (`archived:`), so the default query hides it.
+      // A session in the Trash has the search key `trashed` of the registry, so the default
+      // of each catalog (`not:trashed`) hides it.
       isArchived: summary.state == .trashed, created: summary.createdAt,
       updated: summary.updatedAt)
   }
@@ -107,14 +107,14 @@ public struct TranscriptSessionMetadata: Codable, Hashable, Sendable {
 
   /// The metadata of the session item (D207 (b) (1)), and of the session as the parent of its
   /// chunk items: `name` (the title), `aliases` (the slug), `tags`, `folder` (the standard path),
-  /// `agent` (the agent id), `archived`, `description` (the recap), `created` and `updated`. A
+  /// `agent` (the agent id), `trashed`, `description` (the recap), `created` and `updated`. A
   /// fact that the session does not have gives no key.
   var searchMetadata: SearchMetadata {
     var values: [String: MetadataValue] = [
       SearchMetadata.Key.aliases: .text(slug),
       SearchMetadata.Key.tags: .list(tags.map(MetadataValue.text)),
       TranscriptSearchKey.folder: .text(folder.standardizedFileURL.path),
-      TranscriptSearchKey.archived: .bool(isArchived),
+      SearchMetadata.Key.trashed: .bool(isArchived),
     ]
     values[SearchMetadata.Key.name] = name.isEmpty ? nil : .text(name)
     values[SearchMetadata.Key.description] = recap.map(MetadataValue.text)
@@ -134,9 +134,6 @@ enum TranscriptSearchKey {
 
   /// The id of the agent of a session.
   static let agent = "agent"
-
-  /// True for an archived session.
-  static let archived = "archived"
 
   /// The kind of a chunk: `user`, `agent`, `message`, `tool`, `plan` or `thought`.
   static let from = "from"
