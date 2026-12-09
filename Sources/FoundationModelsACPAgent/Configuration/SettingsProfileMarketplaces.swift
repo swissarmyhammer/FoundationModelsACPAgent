@@ -183,12 +183,14 @@ public struct SettingsProfileMarketplaces: Sendable {
     guard let projectRoot else {
       return Self.makeLiveStore(
         over: MarketplaceRegistry(storage: InMemoryMarketplaceSourceStorage(sources: sources)),
-        cacheDirectory: cacheDirectory, environment: environment, factsFile: nil, transport: transport)
+        cacheDirectory: cacheDirectory, environment: environment,
+        stack: DotfolderStack(layers: []), transport: transport)
     }
     return FolderMarketplaceStore(
       user: Self.makeLiveStore(
         over: MarketplaceRegistry(storage: InMemoryMarketplaceSourceStorage()),
-        cacheDirectory: cacheDirectory, environment: environment, factsFile: nil, transport: transport),
+        cacheDirectory: cacheDirectory, environment: environment,
+        stack: DotfolderStack(layers: []), transport: transport),
       project: InMemoryMarketplaceSourceStorage(sources: sources), projectRoot: projectRoot)
   }
 
@@ -269,36 +271,27 @@ public struct SettingsProfileMarketplaces: Sendable {
   ///   - registry: The registry that has the list.
   ///   - cacheDirectory: The skills marketplace cache.
   ///   - environment: The environment that names the read-only seed folder.
-  ///   - factsFile: The facts file of the marketplaces (``factsFile(of:)``), which keeps the
-  ///     tags and the `enabled` of a marketplace of a list that the user cannot write, or `nil`
-  ///     for a store that keeps no facts (a store of the launch sync).
+  ///   - stack: The dotfolder stack whose highest user layer holds the facts file of the
+  ///     marketplaces, which keeps the tags and the `enabled` of a marketplace of a list that the
+  ///     user cannot write (``factsStack(of:)``), or a stack with no layer for a store that keeps
+  ///     no facts (a store of the launch sync).
   ///   - transport: The git transport. The default is ``makeTransport()``. A test gives a
   ///     remote that does not answer.
   /// - Returns: The store. The init reads nothing and does no fetch.
   static func makeLiveStore(
     over registry: MarketplaceRegistry, cacheDirectory: URL, environment: [String: String],
-    factsFile: URL?, transport: any GitTransport = makeTransport()
+    stack: any DotfolderStacking, transport: any GitTransport = makeTransport()
   ) -> LiveMarketplaceStore {
     _ = gitConfigIsolation
     return LiveMarketplaceStore(
       registry: registry, layout: SkillMarketplaceLayout.skills, cacheDirectory: cacheDirectory,
-      policy: policy, transport: transport, environment: environment, factsFile: factsFile)
+      policy: policy, transport: transport, environment: environment, stack: stack)
   }
 
-  /// The facts file of the marketplaces of the user: `marketplaces.facts.yaml` in the root of the
-  /// user layer of the configuration (``SettingsFolders/userConfigurationLayer``). The endpoint of
-  /// each session watches it through that layer (``factsStack(of:)``).
-  ///
-  /// - Parameter settingsFolders: The settings folders of the host.
-  /// - Returns: The URL of the file, which need not be there.
-  static func factsFile(of settingsFolders: SettingsFolders) -> URL {
-    CatalogItemFacts.fileURL(
-      layerRoot: settingsFolders.userConfigurationLayer.root, nouns: MarketplacesGraph.endpointName)
-  }
-
-  /// The dotfolder stack whose one layer holds the facts file of the marketplaces
-  /// (``factsFile(of:)``): the user layer of the configuration. An endpoint watches the file
-  /// through this layer.
+  /// The dotfolder stack whose one layer holds the facts file of the marketplaces: the user layer
+  /// of the configuration (``SettingsFolders/userConfigurationLayer``). The file is
+  /// `marketplaces.facts.yaml` in its root (Marketplaces 9d4cee1), and the endpoint of each
+  /// session watches it through this layer.
   ///
   /// - Parameter settingsFolders: The settings folders of the host.
   /// - Returns: The stack.

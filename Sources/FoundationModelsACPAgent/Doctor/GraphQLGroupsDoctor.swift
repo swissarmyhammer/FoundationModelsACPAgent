@@ -89,10 +89,9 @@ extension ToolCatalog {
     let skills = makeSkillsSource(context: context, marketplaces: lease, sessionAgent: nil)
     started.add(skills)
     let marketplaces = await part(MarketplacesTool.toolName) {
-      // The doctor reads the schema only: a stack with no layer watches no facts file.
+      // The doctor reads the schema only: the store of the lease keeps no facts and watches none.
       try MarketplacesTool(
-        graph: MarketplacesGraph(
-          store: lease.store, stack: DotfolderStack(layers: []), watchService: HostDotfolderWatch.shared))
+        graph: MarketplacesGraph(store: lease.store, watchService: HostDotfolderWatch.shared))
     }
     let skillsTool = await part(SkillOutputProtection.skillsToolName) {
       try await AgentEnvironment.makeSkillsTool(

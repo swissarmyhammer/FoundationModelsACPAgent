@@ -67,9 +67,9 @@ import Testing
         user: SettingsProfileMarketplaces.makeLiveStore(
           over: MarketplaceRegistry(storage: SettingsMarketplaceSourceStorage(store: settings)),
           cacheDirectory: cache, environment: [:],
-          factsFile: SettingsProfileMarketplaces.factsFile(of: settingsFolders), transport: transport),
-        factsStack: factsWatcher == nil
-          ? DotfolderStack(layers: []) : SettingsProfileMarketplaces.factsStack(of: settingsFolders),
+          stack: factsWatcher == nil
+            ? DotfolderStack(layers: []) : SettingsProfileMarketplaces.factsStack(of: settingsFolders),
+          transport: transport),
         watchService: factsWatcher.map(HostDotfolderWatch.service(over:)) ?? HostDotfolderWatch.shared)
     }
 
@@ -418,7 +418,8 @@ import Testing
 
     try CatalogItemFacts(layerRoot: layerRoot, nouns: MarketplacesGraph.endpointName)
       .setEnabled(false, of: id)
-    events.give(changeAt: SettingsProfileMarketplaces.factsFile(of: fixture.settings.settingsFolders))
+    events.give(
+      changeAt: CatalogItemFacts.fileURL(layerRoot: layerRoot, nouns: MarketplacesGraph.endpointName))
 
     let change = try GraphQLReply(try #require(try await changes.next())).object("changes")
     #expect(change["changed"] as? [String] == [id])

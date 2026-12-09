@@ -80,7 +80,7 @@ final class MarketplaceLease: SessionMarketplaceStore, Sendable {
     let store = FolderMarketplaceStore(
       user: SettingsProfileMarketplaces.makeLiveStore(
         over: MarketplaceRegistry(storage: InMemoryMarketplaceSourceStorage()),
-        cacheDirectory: cacheDirectory, environment: environment, factsFile: nil),
+        cacheDirectory: cacheDirectory, environment: environment, stack: DotfolderStack(layers: [])),
       project: InMemoryMarketplaceSourceStorage(sources: sources), projectRoot: workingDirectory)
     self.init(store: store, startStores: { try await store.start() }, release: { await store.stop() })
   }
@@ -153,13 +153,8 @@ public actor MarketplaceStoreTable {
   /// The store of the USER list. Each folder store reads it.
   nonisolated let user: LiveMarketplaceStore
 
-  /// The dotfolder stack whose layer holds the facts file of ``user``
-  /// (``SettingsProfileMarketplaces/factsStack(of:)``). The endpoint of each folder watches the
-  /// file through it.
-  private let factsStack: DotfolderStack
-
   /// The dotfolder watch service of the host, through which the endpoint of each folder watches
-  /// ``factsStack``.
+  /// the facts file of the stack of ``user``.
   private let watchService: DotfolderWatchService
 
   /// The entry of each working directory, by its standardized path.
@@ -180,16 +175,10 @@ public actor MarketplaceStoreTable {
   /// - Parameters:
   ///   - settings: The settings store of the agent.
   ///   - user: The store of the USER list.
-  ///   - factsStack: The dotfolder stack whose layer holds the facts file of `user`. A stack with
-  ///     no such layer gives no watch of the file.
   ///   - watchService: The dotfolder watch service of the host.
-  init(
-    settings: SettingsStore, user: LiveMarketplaceStore, factsStack: DotfolderStack,
-    watchService: DotfolderWatchService
-  ) {
+  init(settings: SettingsStore, user: LiveMarketplaceStore, watchService: DotfolderWatchService) {
     self.settings = settings
     self.user = user
-    self.factsStack = factsStack
     self.watchService = watchService
   }
 
@@ -323,7 +312,7 @@ public actor MarketplaceStoreTable {
     return Entry(
       store: store,
       endpoint: Result {
-        try MarketplacesGraph(store: store, stack: factsStack, watchService: watchService)
+        try MarketplacesGraph(store: store, watchService: watchService)
       },
       follow: follow)
   }

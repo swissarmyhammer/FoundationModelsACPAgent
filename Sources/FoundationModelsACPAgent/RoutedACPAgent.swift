@@ -790,17 +790,17 @@ public actor RoutedACPAgent: Agent {
     self.mcpServersEndpoint = MCPServersGraph.endpoint(of: mcpServerRegistry)
     self.marketplaceRegistry = MarketplaceRegistry(
       storage: SettingsMarketplaceSourceStorage(store: settingsStore))
-    // The facts file of the user is watched through the dotfolder watch service of the host. An
-    // agent with no watch gives a stack with no layer: then no endpoint watches the file, and the
-    // service of the process stands in only for the required argument.
+    // The facts file of the user is in the user layer of the configuration, and the endpoint of
+    // each session watches it through the dotfolder watch service of the host. An agent with no
+    // watch (a test) gives a stack with no layer: then the store keeps no facts and no endpoint
+    // watches, and the service of the process stands in only for the required argument.
     self.marketplaceStores = MarketplaceStoreTable(
       settings: settingsStore,
       user: SettingsProfileMarketplaces.makeLiveStore(
         over: marketplaceRegistry, cacheDirectory: home.skillsMarketplaceCacheDirectory,
         environment: environment,
-        factsFile: SettingsProfileMarketplaces.factsFile(of: settingsFolders)),
-      factsStack: dotfolderWatch == nil
-        ? DotfolderStack(layers: []) : SettingsProfileMarketplaces.factsStack(of: settingsFolders),
+        stack: dotfolderWatch == nil
+          ? DotfolderStack(layers: []) : SettingsProfileMarketplaces.factsStack(of: settingsFolders)),
       watchService: dotfolderWatch ?? HostDotfolderWatch.shared)
     self.transcriptReader = RecordedSessionTranscriptReader(
       recordingRoots: Self.recordingRoots(known: knownRecordingRoots, store: settingsStore))
