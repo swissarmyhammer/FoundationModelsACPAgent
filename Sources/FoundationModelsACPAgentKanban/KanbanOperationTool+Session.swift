@@ -8,9 +8,9 @@ extension KanbanOperationTool {
   /// The noun of the registry mount: the name of the tool, `kanban`.
   public static let noun = toolName
 
-  /// The factory of the `kanban` tool of each session, over ``KanbanHost/shared``. See
-  /// ``sessionToolFactory(host:)``.
-  public static let sessionToolFactory: SessionToolFactory = sessionToolFactory(host: .shared)
+  /// The factory of the `kanban` tool of each session, over the one host of the process,
+  /// ``HostKanban/shared``. See ``sessionToolFactory(host:)``.
+  public static let sessionToolFactory: SessionToolFactory = sessionToolFactory(host: HostKanban.shared)
 
   /// The factory of the `kanban` tool of each session. It asks `host` for a view of the board of
   /// the folder of the session. The host keeps one engine for each folder, and the view lives as

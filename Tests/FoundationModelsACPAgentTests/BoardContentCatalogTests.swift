@@ -196,7 +196,7 @@ import FoundationModelsACPAgentKanban
     let lion = try #require(try await part.records(of: folder).first { $0.title == "Feed the lion" })
 
     _ = try await fixture.modelExecute(
-      #"mutation { deleteTask(input: { id: "\#(lion.id.taskID)" }) { id } }"#, in: session)
+      #"mutation { trashTask(input: { id: "\#(lion.id.taskID)" }) { id } }"#, in: session)
     let removed = await Self.firstChange(of: changes) {
       guard case .removed(folder, let ids) = $0 else { return false }
       return ids.contains(lion.id)

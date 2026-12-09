@@ -2,16 +2,19 @@ import Foundation
 import FoundationModelsACPAgent
 import FoundationModelsKanban
 
-/// The source of the boards of the content catalog (D214, part 3) over the shared `KanbanHost`
-/// of the process: the read, the stamp and the change stream of the board of a folder with no
-/// session. A host gives it to `useBoardContentSource(_:)`. The read and the stamp never write. The change stream writes only when it merges an
+/// The source of the boards of the content catalog (D214, part 3) over the one `KanbanHost` of
+/// the process (``HostKanban/shared``): the read, the stamp and the change stream of the board of
+/// a folder with no session. A host gives it to `useBoardContentSource(_:)`. The read and the stamp never write. The change stream writes only when it merges an
 /// iCloud conflict version of a log, as `KanbanHost.boardChanges(inFolder:)` does.
 public struct KanbanBoardContentSource: BoardContentSource {
   /// The host of the boards.
   public let host: KanbanHost
 
-  /// Makes the source over the shared host of the process.
-  public init(host: KanbanHost = .shared) {
+  /// Makes the source over a host of the boards.
+  ///
+  /// - Parameter host: The host of the boards. The default is the one host of the process,
+  ///   ``HostKanban/shared``.
+  public init(host: KanbanHost = HostKanban.shared) {
     self.host = host
   }
 

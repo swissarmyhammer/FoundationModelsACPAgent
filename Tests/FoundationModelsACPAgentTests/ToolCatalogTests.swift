@@ -781,7 +781,7 @@ import Testing
   /// tunnel reaches it.
   @Test func aKanbanMountHasNoRegistryVerbAndKeepsItsEndpoint() async throws {
     let base = try await Self.makeContext()
-    let graph = try await KanbanHost.shared.session(
+    let graph = try await HostKanban.shared.session(
       workingDirectory: base.workingDirectory, actor: "ToolCatalogTests kanban")
     let context = CatalogContext(
       workingDirectory: base.workingDirectory, configuration: base.configuration,

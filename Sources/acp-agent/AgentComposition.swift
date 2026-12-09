@@ -280,7 +280,8 @@ enum AgentComposition {
       reporting: progress,
       marketplaceLaunch: MarketplaceLaunchSync(reporting: reportMarketplaceProgress),
       importRoots: compositionImportRoots(environment: environment, homeDirectory: homeDirectory))
-    // The boards of the content catalog (D214) read the folders through the shared host.
+    // The boards of the content catalog (D214) read the folders through the one host of the
+    // process (`HostKanban.shared`), the host of the `kanban` tool of each session.
     composed.useBoardContentSource(KanbanBoardContentSource())
     return composed
   }

@@ -27,7 +27,7 @@ import Testing
     let context = SessionToolContext(
       workingDirectory: resume.fixture.cwd, agentName: AgentClientHarness.dotfolderName,
       sessionTag: recordedTag)
-    let before = try await KanbanHost.shared.session(
+    let before = try await HostKanban.shared.session(
       workingDirectory: context.workingDirectory, actor: context.actorName)
     _ = try await before.execute(
       query: "mutation { addTask(input: { title: \"before the resume\" }) { title } }",

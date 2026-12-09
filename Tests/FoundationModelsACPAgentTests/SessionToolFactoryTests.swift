@@ -78,7 +78,7 @@ import Testing
 
   /// A session of an agent with the public factory of the `kanban` tool
   /// runs the `kanban` group of `tools.graphql` in `runCode`, and the task
-  /// that the call adds is on the board of ``KanbanHost/shared`` for the
+  /// that the call adds is on the board of ``HostKanban/shared`` for the
   /// folder of the session. Each kanban operation is GraphQL only (Kanban
   /// 54dd0cf5). A host such as Testudo gives the factory in this way.
   @Test
@@ -95,7 +95,7 @@ import Testing
     _ = try await ScriptedPromptFixture.runPrompt(on: fixture, text: "add the task")
     await fixture.close()
 
-    let graph = try await KanbanHost.shared.session(
+    let graph = try await HostKanban.shared.session(
       workingDirectory: fixture.cwd, actor: "SessionToolFactoryTests reader")
     let answer = try await graph.execute(
       query: "{ tasks { items { title } } }", variables: [:], operationName: nil,
