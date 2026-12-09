@@ -86,12 +86,12 @@ import Testing
 
   /// A model's `graphql` reads the `list` of each catalog group of the session: the groups of
   /// the noun tools (`marketplaces`, `mcpServers`, `kanban`, `skills`, `sessions`) and the
-  /// groups with no noun tool in the registry (`rules`, `agents`, `schedules`). The `list` of a
-  /// group is a page with a `total`, except the `list` of `sessions`, which is a list of
-  /// sessions (its page is `sessionPage`).
+  /// groups with no noun tool in the registry (`rules`, `agents`, `schedules`). The `list` of
+  /// each group is a page with a `total`, also the `list` of `sessions` (its endpoint version 5,
+  /// Multitool c4387c7a).
   @Test(arguments: [
     ("rules", "total"), ("agents", "total"), ("schedules", "total"), ("marketplaces", "total"),
-    ("mcpServers", "total"), ("kanban", "total"), ("skills", "total"), ("sessions", "id"),
+    ("mcpServers", "total"), ("kanban", "total"), ("skills", "total"), ("sessions", "total"),
   ])
   func aModelReadsTheListOfEachGroup(group: String, field: String) async throws {
     let response = try await Self.response(

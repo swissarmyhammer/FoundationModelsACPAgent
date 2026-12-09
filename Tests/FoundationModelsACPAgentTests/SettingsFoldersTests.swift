@@ -606,15 +606,13 @@ struct SettingsFoldersTests {
     let registry = await ToolCatalog.makeSkillsSource(context: context).registry
     #expect(registry.records().first { $0.id == Self.builtinSkillID }?.layer == .defaults)
 
-    let outcome = try SkillWriter(registry: registry).add(
+    let result = try SkillWriter(registry: registry).add(
       name: Self.builtinSkillID, skillMarkdown: Self.userBuiltinSkillMarkdown)
 
     let expected = Self.userSkillsLayer(of: fixture)
       .appendingPathComponent(Self.builtinSkillID, isDirectory: true)
       .appendingPathComponent(Self.skillFileName)
-    #expect(
-      outcome == .success(
-        SkillWriteResult(name: Self.builtinSkillID, layer: .user, path: expected.path)))
+    #expect(result == SkillWriteResult(name: Self.builtinSkillID, layer: .user, path: expected.path))
   }
 
   /// Makes a catalog context over the folders of `fixture`, with no

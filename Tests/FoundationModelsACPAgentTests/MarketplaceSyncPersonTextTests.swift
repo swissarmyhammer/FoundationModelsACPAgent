@@ -26,7 +26,7 @@ import Testing
 
   /// One failed step for each URL: the error text of git holds the URL.
   static let failedSteps: [MarketplaceEvent] = zip(failedIds, [userinfoURL, queryURL]).map { id, url in
-    .failed(id: id, error: "failed to fetch '\(url)': authentication required", keptVersion: nil)
+    .failed(id: id, error: "failed to fetch '\(url)': authentication required", keptVersion: nil, cause: .other)
   }
 
   /// The person text of a git error masks the userinfo and the query of each URL, and

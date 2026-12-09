@@ -414,7 +414,7 @@ enum AgentComposition {
       return "Cloning the marketplaces \(ids.joined(separator: ", "))"
     case .finished(.updated(let id, _, let sha)):
       return "Installed the marketplace \(id) at \(sha.prefix(shortShaLength))"
-    case .finished(.failed(let id, let error, _)):
+    case .finished(.failed(let id, let error, _, _)):
       return "The sync of the marketplace \(id) failed: \(MarketplaceSyncPersonText.of(error: error))"
     case .finished(.checked(let id, _, _)), .finished(.updateAvailable(let id, _, _)):
       return "Checked the marketplace \(id)"

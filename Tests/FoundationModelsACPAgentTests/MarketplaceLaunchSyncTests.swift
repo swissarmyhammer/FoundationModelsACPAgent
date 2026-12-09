@@ -258,7 +258,7 @@ import Testing
   /// the URL.
   @Test func theLogRecordOfAFailedStepHoldsTheIdAndTheKindAndNoErrorText() async throws {
     let failed = ProfileMarketplaceProgress.finished(
-      .failed(id: Self.marketplaceId, error: Self.credentialErrorText, keptVersion: nil))
+      .failed(id: Self.marketplaceId, error: Self.credentialErrorText, keptVersion: nil, cause: .other))
     let store = ScriptedLaunchStore(steps: [failed])
     let idsKey = ACPAgentTelemetry.LogMetadataKey.marketplaceIds
 

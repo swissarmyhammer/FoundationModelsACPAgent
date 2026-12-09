@@ -1,8 +1,9 @@
 import FoundationModelsACPAgent
 import FoundationModelsKanban
 
-/// The session mount of the `kanban` tool of FoundationModelsKanban (`KanbanOperationTool`): the
-/// catalog operations of the noun `task` and `run kanban`.
+/// The session mount of the `kanban` tool of FoundationModelsKanban (`KanbanOperationTool`). The
+/// tool has no model operation (Kanban 54dd0cf5): the mount gives its `kanban` group to the
+/// `graphql` tool, and its endpoint to the tunnel.
 extension KanbanOperationTool {
   /// The noun of the registry mount: the name of the tool, `kanban`.
   public static let noun = toolName

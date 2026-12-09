@@ -225,7 +225,7 @@ public final class MarketplaceLaunchSync: Sendable {
     let logger = ACPAgentTelemetry.logger(.configuration)
     let metadata = Self.logMetadata(of: step)
     switch step {
-    case .finished(.failed(let id, let error, _)):
+    case .finished(.failed(let id, let error, _, _)):
       run.withLock { $0.errors.append("\(id): \(error)") }
       logger.warning(
         "A marketplace is not current. The launch uses the snapshot that the machine has.",
@@ -276,7 +276,7 @@ public final class MarketplaceLaunchSync: Sendable {
   private static func marketplaceId(of event: MarketplaceEvent) -> String {
     switch event {
     case .checked(let id, _, _), .updateAvailable(let id, _, _), .updated(let id, _, _),
-      .failed(let id, _, _):
+      .failed(let id, _, _, _):
       id
     }
   }

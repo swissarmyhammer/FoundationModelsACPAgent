@@ -399,7 +399,7 @@ import Marketplace
     let steps = await Self.cloneSteps(of: marketplaces)
 
     #expect(steps.count == 1)
-    guard case .finished(.failed(_, let error, let keptVersion)) = steps.first else {
+    guard case .finished(.failed(_, let error, let keptVersion, _)) = steps.first else {
       Issue.record("The launch gave no failure: \(steps)")
       return
     }

@@ -7,6 +7,7 @@ import FoundationModelsACPAgentTestSupport
 import FoundationModelsCodeContext
 import FoundationModelsExtras
 import FoundationModelsKanban
+import FoundationModelsMarketplaces
 import FoundationModelsMultitool
 import FoundationModelsRouter
 import FoundationModelsSkills
@@ -770,17 +771,12 @@ import Testing
 
   // MARK: The kanban mount
 
-  /// The path of the one verb of the kanban tool in the registry.
-  private static let kanbanVerbPaths = [
-    "kanban.listTasks", "kanban.showTask", "kanban.searchTasks", "kanban.addTask",
-    "kanban.editTask", "kanban.trashTask", "kanban.restoreTask", "kanban.tagTask",
-    "kanban.untagTask", "kanban.run",
-  ]
-
-  /// A kanban mount of a session goes into the registry under the noun
-  /// `kanban`. The tool is not a top-level tool, and its endpoint is still
-  /// on the surface, so the tunnel reaches it.
-  @Test func aKanbanMountIsInTheRegistryAndNotATopLevelTool() async throws {
+  /// A kanban mount of a session puts no verb into the registry: each kanban
+  /// operation is GraphQL only (Kanban 54dd0cf5, an empty model view), so the
+  /// model reaches the board through the `kanban` group of `graphql`. The tool
+  /// is not a top-level tool, and its endpoint is still on the surface, so the
+  /// tunnel reaches it.
+  @Test func aKanbanMountHasNoRegistryVerbAndKeepsItsEndpoint() async throws {
     let base = try await Self.makeContext()
     let graph = try await KanbanHost.shared.session(
       workingDirectory: base.workingDirectory, actor: "ToolCatalogTests kanban")
@@ -797,27 +793,51 @@ import Testing
     let surface = try await ToolCatalog.sessionSurface(context: context)
 
     let paths = registry.surface.entries.filter { $0.group == KanbanOperationTool.noun }.map(\.path)
-    #expect(paths == Self.kanbanVerbPaths)
+    #expect(paths.isEmpty)
     #expect(surface.tools.map(\.name) == MountOrder.defaultToolNames)
     #expect(surface.graphQLEndpoints.contains { $0.name == KanbanOperationTool.noun })
     await surface.shutdown()
   }
 
-  /// The kanban verb takes the parameters of the shared GraphQL arguments,
-  /// so `variables` is an object or JSON text, and a script can send
-  /// `variables: { body }` with no `JSON.stringify` (kanban24 14997).
-  @Test func theKanbanVerbTakesVariablesAsAnObject() async throws {
+  /// A `marketplaces` mount of a session puts no verb into the registry: each marketplaces
+  /// operation is GraphQL only (Marketplaces 04b35ae), so `runCode` and `searchTools` reach no
+  /// marketplaces verb, and the model uses the `marketplaces` group of `graphql`.
+  @Test func aMarketplacesMountHasNoRegistryVerb() async throws {
     let base = try await Self.makeContext()
-    let graph = try await KanbanHost.shared.session(
-      workingDirectory: base.workingDirectory, actor: "ToolCatalogTests kanban variables")
-    let tool = try KanbanOperationTool(graph: graph)
+    let graph = try MarketplacesGraph(
+      defaultSources: [], cacheDirectory: try Self.makeTemporaryDirectory(label: "marketplaces"),
+      environment: [:])
+    let context = CatalogContext(
+      workingDirectory: base.workingDirectory, configuration: base.configuration,
+      profile: base.profile, settingsFolders: base.settingsFolders, mode: .open,
+      sessionOperationTools: [
+        SessionOperationMount(noun: MarketplacesTool.toolName, tool: try MarketplacesTool(graph: graph))
+      ],
+      agentConflictVersions: InertConflictVersionSource())
 
-    let parameters = try #require(
-      tool.operationDescriptors.first { $0.opString == "run kanban" }
-    ).parameters
+    let registry = try await ToolCatalog.makeRegistry(context: context).registry
 
-    #expect(parameters == GraphQLArguments.parameterDescriptors)
-    #expect(parameters.first { $0.name == "variables" }?.type == .object)
+    #expect(!registry.surface.entries.contains { $0.group == MarketplacesTool.toolName })
+  }
+
+  /// The operations that a model sees in the `skills` tool of an open session: the model view
+  /// of Skills f78b46e. The other twelve operations are GraphQL only. A `runCode` snippet reaches
+  /// the same view (`tools.skills.*`) by the one-mount rule.
+  private static let skillsModelOperations: Set<String> = [
+    "use skill", "run script", "search skills", "list resource", "read resource",
+  ]
+
+  /// The `skills` tool of a session gives a model only the operations of its model view: an
+  /// operation that is GraphQL only (an add, an update, a trash) is not an operation of the tool
+  /// or of `runCode`.
+  @Test func theSkillsToolHasOnlyTheModelOperations() async throws {
+    let context = try await Self.makeContext()
+
+    let surface = try await ToolCatalog.sessionSurface(context: context)
+    await surface.shutdown()
+
+    let skills = try #require(surface.tools.compactMap { $0 as? SkillsCatalogTool }.first)
+    #expect(Set(skills.modelOperationDescriptors.map(\.opString)) == Self.skillsModelOperations)
   }
 
   // MARK: The files capability
