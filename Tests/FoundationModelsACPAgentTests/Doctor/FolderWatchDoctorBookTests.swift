@@ -30,15 +30,15 @@ import Testing
   ///
   /// - Parameter diagnostics: The diagnostics of the rule books.
   /// - Returns: The rows.
-  private static func rows(_ diagnostics: [RuleDiagnostic]) async -> [HealthCheck] {
-    await FolderWatchDoctor(failedWatches: [], ruleBookDiagnostics: diagnostics).runHealthChecks()
+  private static func rows(_ diagnostics: [RuleDiagnostic]) -> [HealthCheck] {
+    FolderWatchDoctor(failedWatches: [], ruleBookDiagnostics: diagnostics).watchStartChecks()
   }
 
   /// A failed watch of a rule book gives a warning that names its folder, in the category of the
   /// folder watches, with the fix.
   @Test
-  func aFailedWatchOfABookGivesAWarningThatNamesTheFolder() async {
-    let rows = await Self.rows([Self.failedWatch(of: "/work/repo/.sah/rules")])
+  func aFailedWatchOfABookGivesAWarningThatNamesTheFolder() {
+    let rows = Self.rows([Self.failedWatch(of: "/work/repo/.sah/rules")])
 
     #expect(rows.count == 1)
     let row = rows.first
@@ -52,8 +52,8 @@ import Testing
   /// Two open sessions on one folder give one row for the folder, and a second folder gives a row of
   /// its own.
   @Test
-  func eachFolderGivesOneRow() async {
-    let rows = await Self.rows([
+  func eachFolderGivesOneRow() {
+    let rows = Self.rows([
       Self.failedWatch(of: "/work/repo/.sah/rules"), Self.failedWatch(of: "/work/repo/.sah/rules"),
       Self.failedWatch(of: "/work/other/.sah/rules"),
     ])
@@ -66,8 +66,8 @@ import Testing
 
   /// A diagnostic that is not about a folder watch gives no row, so the doctor gives its one pass row.
   @Test
-  func anotherDiagnosticGivesNoRow() async {
-    let rows = await Self.rows([Self.otherDiagnostic])
+  func anotherDiagnosticGivesNoRow() {
+    let rows = Self.rows([Self.otherDiagnostic])
 
     #expect(rows.count == 1)
     #expect(rows.first?.status == .ok)
@@ -75,13 +75,13 @@ import Testing
 
   /// A failed watch of the registry and of a book give a row each.
   @Test
-  func theRegistryAndABookGiveARowEach() async {
+  func theRegistryAndABookGiveARowEach() {
     let registry = FolderWatchDoctor.FailedWatch(
       name: FolderWatchDoctor.ruleFoldersWatchName,
       error: .streamNotStarted(path: "/home/me/.sah/rules"))
-    let rows = await FolderWatchDoctor(
+    let rows = FolderWatchDoctor(
       failedWatches: [registry], ruleBookDiagnostics: [Self.failedWatch(of: "/work/repo/.sah/rules")]
-    ).runHealthChecks()
+    ).watchStartChecks()
 
     #expect(rows.map(\.name) == [FolderWatchDoctor.ruleFoldersWatchName, FolderWatchDoctor.ruleBookWatchName])
     #expect(rows.allSatisfy { $0.status == .warning })
