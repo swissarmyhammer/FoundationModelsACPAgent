@@ -89,7 +89,7 @@ public enum ToolSection<Options: ToolSectionOptions>: Codable, Equatable, Sendab
 // MARK: - The option bodies
 
 /// The `tools.files:` body — the three flags and the exclude list of
-/// `withFiles(root:additionalRoots:readOnly:allowSymlinks:recordsChanges:excludePatterns:)`
+/// `withFiles(root:additionalRoots:readOnly:allowSymlinks:recordsChanges:excludePatterns:folderWatch:)`
 /// that config may set. The root set is session state, not
 /// config, so it is not here.
 ///

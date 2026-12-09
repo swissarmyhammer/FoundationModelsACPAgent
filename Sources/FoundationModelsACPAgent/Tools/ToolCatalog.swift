@@ -772,7 +772,7 @@ public enum ToolCatalog {
   ///
   /// Each enabled section becomes one builder call:
   /// `files` is confined to the session root set through
-  /// `withFiles(root:additionalRoots:)`, its change feed watches with the
+  /// `withFiles(root:additionalRoots:folderWatch:)`, its change feed watches with the
   /// folder watcher of the host (``CatalogContext/folderWatcher``), and its
   /// search verbs skip each path that `tools.files.exclude` names (an exclude list that is
   /// `nil` excludes no path; the loader puts the dotfolder default in
@@ -841,7 +841,7 @@ public enum ToolCatalog {
     if case .enabled(let options) = context.configuration.tools.files {
       // The change feed of `files` watches the session folder with the one
       // folder watcher of the host, so the process has one FSEvents stream.
-      // A context with no watcher gives `nil`: no watch of the disk, and a
+      // A context with no watcher gives `.none`: no watch of the disk, and a
       // change through the tools still reaches the change feed.
       builder.withFiles(
         root: context.workingDirectory,
@@ -850,7 +850,7 @@ public enum ToolCatalog {
         allowSymlinks: options.allowSymlinks,
         recordsChanges: options.recordsChanges,
         excludePatterns: options.exclude ?? [],
-        folderWatcher: context.folderWatcher)
+        folderWatch: context.folderWatcher.map(FilesFolderWatch.watcher) ?? .none)
     }
     let shell = try await composeShell(into: builder, context: context)
     // Until the built registry owns them, an error stops the parts that the
