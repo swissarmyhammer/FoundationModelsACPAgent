@@ -9,7 +9,7 @@ import FoundationModelsRules
 /// (card ^ae15rp3, Part C): the doctor builds the groups of the working directory
 /// (``ToolCatalog/doctorGroups(context:)``) and gives them to Multitool's
 /// `ComposedGraphQLDoctor`. The rows are a pass for each group, an error when the groups do not
-/// compose one schema, and a warning for each group that the doctor left out.
+/// compose one schema, and a warning for each group whose part did not build.
 public struct GraphQLGroupsDoctor: Doctorable {
   /// The parts of the working directory that the groups need, with no model.
   let context: CatalogGroupContext
@@ -47,14 +47,6 @@ extension ToolCatalog {
     public let leftOut: [LeftOutGraphQLGroup]
   }
 
-  /// The reason of each group that needs a part of a live agent, by the name of the group.
-  static let doctorAgentOnlyGroups: [(name: String, reason: String)] = [
-    ("sessions", "the doctor has no session directory of a running agent"),
-    ("snapshots", "the doctor has no snapshot store of a running agent"),
-    ("schedules", "the doctor has no scheduler of a running agent"),
-    ("kanban", "the doctor opens no task board, because an open makes the board of the folder"),
-  ]
-
   /// Builds the groups of the one GraphQL endpoint `sah` of a working directory, with no model,
   /// no network and no MCP connect.
   ///
@@ -67,9 +59,11 @@ extension ToolCatalog {
   ///   folders, the `rules` tool over the rule book of the working directory with a checker
   ///   that has no judge, and the loaded agent registry.
   ///
-  /// A group that needs a part of a live agent (``doctorAgentOnlyGroups``) is left out when
-  /// `context` has no such part, and a part that does not build is left out with its error. The
-  /// build then stops each part that it started.
+  /// A group that needs a part of a running agent (sessions, snapshots, schedules) is in the
+  /// result only when `context` gives that part, and the kanban group only when `context` gives
+  /// its tool: the doctor opens no task board, because an open makes the board of the folder. The
+  /// doctor does not report such a group, because no user can correct its absence. A part that
+  /// does not build is left out with its error. The build then stops each part that it started.
   ///
   /// - Parameter context: The parts of the working directory.
   /// - Returns: The groups and the groups left out.
@@ -128,11 +122,7 @@ extension ToolCatalog {
       }
     }
     await started.stop()
-    let names = Set(groups.map(\.name))
-    let missing = doctorAgentOnlyGroups.filter { !names.contains($0.name) }
-      .filter { group in !leftOut.contains { $0.name == group.name } }
-      .map { LeftOutGraphQLGroup(name: $0.name, reason: $0.reason) }
-    return DoctorGroups(groups: groups, leftOut: leftOut + missing)
+    return DoctorGroups(groups: groups, leftOut: leftOut)
   }
 
   /// The MCP server registry of the doctor: the `tools.mcp` lists of the settings of the folders,

@@ -9,17 +9,15 @@ import Testing
 /// The groups of the one GraphQL endpoint `sah` of a working directory, for the `doctor` command
 /// (card ^ae15rp3, Part C): the doctor builds them from the parts that need no model
 /// (``CatalogGroupContext``), with no network and no MCP connect, and gives them to Multitool's
-/// `ComposedGraphQLDoctor`. A group that needs a part of a live agent is left out, with the
-/// reason.
+/// `ComposedGraphQLDoctor`. A group that needs a part of a running agent is not in the result,
+/// and the doctor does not report it: no user can correct its absence, and `doctor` exits 0 on a
+/// healthy folder.
 @Suite struct GraphQLGroupsDoctorTests {
   /// The groups that the doctor builds for a working directory: the capability groups of the
   /// registry and the catalog groups that need no live agent.
   private static let builtGroups: Set<String> = [
     "files", "git", "environment", "marketplaces", "mcpServers", "skills", "rules", "agents",
   ]
-
-  /// The groups that need a part of a live agent: the doctor leaves them out.
-  private static let leftOutGroups: Set<String> = ["sessions", "snapshots", "schedules", "kanban"]
 
   /// The context of the groups of a new working directory, with no part of an agent.
   ///
@@ -43,23 +41,22 @@ import Testing
     #expect(Set(groups.groups.map(\.name)) == Self.builtGroups)
   }
 
-  /// The doctor leaves out each group that needs a part of a live agent, with a reason.
-  @Test func theDoctorLeavesOutEachGroupThatNeedsAnAgent() async throws {
+  /// A healthy folder has no left-out group: a group that needs a part of a running agent is
+  /// not reported.
+  @Test func aHealthyFolderHasNoLeftOutGroup() async throws {
     let groups = await ToolCatalog.doctorGroups(context: try Self.context(label: "left-out"))
 
-    #expect(Set(groups.leftOut.map(\.name)) == Self.leftOutGroups)
-    #expect(groups.leftOut.allSatisfy { !$0.reason.isEmpty })
+    #expect(groups.leftOut.isEmpty, "\(groups.leftOut)")
   }
 
-  /// The component gives one pass for each built group, one warning for each group left out,
-  /// and no error: the groups compose one schema.
+  /// The component gives one pass for each built group, and no warning and no error on a healthy
+  /// folder: the groups compose one schema.
   @Test func theComponentGivesARowForEachGroup() async throws {
     let doctor = GraphQLGroupsDoctor(context: try Self.context(label: "rows"))
 
     let checks = await doctor.runHealthChecks()
 
     #expect(checks.filter { $0.status == .ok }.count == Self.builtGroups.count, "\(checks)")
-    #expect(checks.filter { $0.status == .warning }.count == Self.leftOutGroups.count, "\(checks)")
-    #expect(!checks.contains { $0.status == .error }, "\(checks)")
+    #expect(checks.allSatisfy { $0.status == .ok }, "\(checks)")
   }
 }
