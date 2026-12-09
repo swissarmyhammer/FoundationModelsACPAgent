@@ -90,31 +90,13 @@ import Testing
   // MARK: - The endpoint contract
 
   /// The endpoint has the name `settings`, the server scope, an SDL schema
-  /// that builds, and the response conventions of the toolkit, it rewrites
-  /// an alias name of a query and of a subscription, and it obeys the
-  /// endpoint conventions, each code included.
-  ///
-  /// The subscription probe resumes after a cursor that a change of the
-  /// user level follows, thus its first response comes at once.
+  /// that builds, and the response conventions of the toolkit, and it obeys
+  /// the endpoint conventions, each code included.
   @Test func theEndpointConforms() async throws {
     let fixture = try SettingsGraphFixture(label: "conformance")
-    let queryProbe = GraphQLAliasProbe(
-      query:
-        "query($cwd: String!) { setting(key: [\"compaction\", \"trigger\"], cwd: $cwd) { level } }",
-      variables: ["cwd": .string(fixture.firstDirectory.path)],
-      from: "key", to: "keyPath")
-    let cursor = try await fixture.cursor(cwd: nil)
-    _ = try await fixture.set(
-      .number(Number(Self.userTrigger)), at: SettingsGraphFixture.triggerKeyPath,
-      level: SettingsGraphFixture.userLevel, cwd: nil)
-    let subscriptionProbe = GraphQLAliasProbe(
-      query: "subscription($after: String) { settingsChanges(after: $after) { cursor } }",
-      variables: ["after": .string(cursor)],
-      from: "settingsChanges", to: "changes", kind: .subscription)
 
     let problems = await GraphQLEndpointConformance.problems(
-      of: fixture.graph, scope: .server, probes: [queryProbe, subscriptionProbe],
-      codes: Self.endpointCodes)
+      of: fixture.graph, scope: .server, codes: Self.endpointCodes)
 
     #expect(problems.isEmpty)
     #expect(fixture.graph.name == SettingsGraph.endpointName)
@@ -531,59 +513,24 @@ import Testing
     #expect(result["level"] as? String == SettingsGraphFixture.userLevel)
   }
 
-  /// A mutation name that a call writes in place of `updateSetting` or
-  /// `clearSetting`, such as `setSetting` or `unset`, reaches the mutation
-  /// of the schema.
-  @Test func aMutationAliasReachesTheMutation() async throws {
-    let fixture = try SettingsGraphFixture(label: "mutation-alias")
+  /// A document is strict: each old name of a mutation, an argument, an
+  /// `input` field or the subscription fails validation, and the correction
+  /// names the name of the schema.
+  @Test(arguments: SettingsOldName.all)
+  func anOldNameGetsTheCorrection(oldName: SettingsOldName) async throws {
+    let fixture = try SettingsGraphFixture(label: "old-names")
     var variables = SettingsGraphFixture.variables(
       keyPath: SettingsGraphFixture.triggerKeyPath, cwd: fixture.firstDirectory)
     variables["level"] = .string(SettingsGraphFixture.userLevel)
     variables["value"] = .number(Number(Self.userTrigger))
 
-    let set = try await fixture.run(
-      SettingsGraphFixture.updateDocument(named: "setSetting"), variables: variables)
-    variables["value"] = nil
-    let clear = try await fixture.run(
-      SettingsGraphFixture.clearDocument(named: "unset"), variables: variables)
+    let reply = try await oldName.run(in: fixture, variables: variables)
 
-    #expect(set.codes.isEmpty)
-    #expect(try set.object("setSetting")["level"] as? String == SettingsGraphFixture.userLevel)
-    #expect(clear.codes.isEmpty)
-    let stored = try await fixture.store.value(
-      at: SettingsGraphFixture.triggerKeyPath, cwd: fixture.firstDirectory)
+    #expect(Set(reply.codes) == [GraphQLReply.validationFailedCode], "\(reply.text)")
+    #expect(
+      reply.corrections.contains { $0.contains("\"\(oldName.to)\"") }, "\(reply.text)")
+    let stored = try await fixture.store.value(at: SettingsGraphFixture.triggerKeyPath, cwd: nil)
     #expect(stored == nil)
-  }
-
-  /// The old names `set` and `clear` are aliases of `updateSetting` and
-  /// `clearSetting`: each gives the same result as the new name, and the
-  /// response tells the rewrite in `extensions.rewrites`.
-  @Test func theOldSetAndClearNamesGiveTheSameResult() async throws {
-    let fixture = try SettingsGraphFixture(label: "old-names")
-    var variables = SettingsGraphFixture.variables(
-      keyPath: SettingsGraphFixture.triggerKeyPath, cwd: fixture.firstDirectory)
-    variables["level"] = .string(SettingsGraphFixture.sessionLevel)
-    variables["value"] = .number(Number(Self.sessionTrigger))
-    try await fixture.store.set(
-      .double(Self.userTrigger), at: SettingsGraphFixture.triggerKeyPath, level: .user,
-      byChildRun: false)
-
-    let update = try await fixture.run(SettingsGraphFixture.setMutation, variables: variables)
-    let set = try await fixture.run(
-      SettingsGraphFixture.updateDocument(named: "set"), variables: variables)
-    variables["value"] = nil
-    let clear = try await fixture.run(
-      SettingsGraphFixture.clearDocument(named: "clear"), variables: variables)
-
-    #expect(set.codes.isEmpty)
-    #expect(clear.codes.isEmpty)
-    let updated = try update.object(SettingsGraphFixture.updateField)
-    let viaSet = try set.object("set")
-    #expect(viaSet["value"] as? Double == updated["value"] as? Double)
-    #expect(viaSet["level"] as? String == updated["level"] as? String)
-    #expect(set.rewrites.contains(["set", SettingsGraphFixture.updateField]))
-    #expect(try clear.object("clear")["level"] as? String == SettingsGraphFixture.userLevel)
-    #expect(clear.rewrites.contains(["clear", SettingsGraphFixture.clearField]))
   }
 
   /// A change that would lose a template construct of the file is refused
@@ -972,6 +919,82 @@ import Testing
 
     #expect(reply.codes == [SettingsGraphError.unreadableSecret(reference: "").code])
     #expect(reply.warningCodes.isEmpty)
+  }
+}
+
+/// One old name of the `settings` endpoint: a name that the endpoint rewrote
+/// before the strict documents of Extras.
+struct SettingsOldName: Sendable, CustomTestStringConvertible {
+  /// Each old name: of the two mutations, of the arguments `keyPath` and
+  /// `cwd`, of the `input` field `keyPath`, and of the subscription.
+  static let all =
+    ["set", "setSetting", "update"].map { name in
+      SettingsOldName(
+        from: name, to: SettingsGraphFixture.updateField,
+        document: SettingsGraphFixture.updateDocument(named: name))
+    }
+    + ["clear", "unset", "remove", "removeSetting"].map { name in
+      SettingsOldName(
+        from: name, to: SettingsGraphFixture.clearField,
+        document: SettingsGraphFixture.clearDocument(named: name))
+    }
+    + ["key", "keys"].map { name in
+      SettingsOldName(
+        from: name, to: "keyPath",
+        document: "query($keyPath: [String!]!) { setting(\(name): $keyPath) { level } }")
+    }
+    + ["workingDirectory", "directory", "folder"].map { name in
+      SettingsOldName(
+        from: name, to: "cwd",
+        document:
+          "query($keyPath: [String!]!, $cwd: String) { setting(keyPath: $keyPath, \(name): $cwd) { level } }"
+      )
+    } + [
+      SettingsOldName(
+        from: "key", to: "keyPath",
+        document: """
+          mutation($keyPath: [String!]!, $value: JSON!, $level: SettingLevel!) {
+            updateSetting(input: {key: $keyPath, value: $value, level: $level}) { level }
+          }
+          """),
+      SettingsOldName(
+        from: "settingsChanges", to: "changes",
+        document: "subscription { settingsChanges { cursor } }", isSubscription: true),
+    ]
+
+  /// The old name.
+  let from: String
+
+  /// The name of the schema.
+  let to: String
+
+  /// The document that uses the old name.
+  let document: String
+
+  /// `true` for a subscription document.
+  var isSubscription = false
+
+  /// The old name and its document, for the report of the test.
+  var testDescription: String { "\(from): \(document)" }
+
+  /// Runs the document with each variable that it declares: a variable that
+  /// a document does not use fails validation.
+  ///
+  /// - Parameters:
+  ///   - fixture: The endpoint.
+  ///   - variables: The variables of the test.
+  /// - Returns: The reply, or the first reply of a subscription.
+  func run(in fixture: SettingsGraphFixture, variables: [String: Map]) async throws
+    -> GraphQLReply
+  {
+    let declared = variables.filter { document.contains("$\($0.key)") }
+    if isSubscription {
+      var events = try await fixture.graph.subscribe(
+        query: document, variables: declared, operationName: nil, viewer: nil
+      ).makeAsyncIterator()
+      return try GraphQLReply(try #require(try await events.next()))
+    }
+    return try await fixture.run(document, variables: declared)
   }
 }
 

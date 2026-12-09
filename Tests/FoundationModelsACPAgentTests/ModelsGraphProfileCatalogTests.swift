@@ -10,7 +10,8 @@ import Testing
 
 /// The catalog shape of the noun `profile` on the `models` endpoint (TestudoApp
 /// D250, D251): `profile(id:cwd:)`, `addProfile`, `updateProfile`,
-/// `removeProfile`, and the aliases of the one name table.
+/// `removeProfile`, and the correction of each old name, because a document is
+/// strict.
 @Suite struct ModelsGraphProfileCatalogTests {
   // MARK: - Fixture
 
@@ -518,7 +519,7 @@ import Testing
     #expect(
       notes.data?["profileNotes"] as? [[String: String]]
         == [["name": "newer", "requires": "999.0.0"]], "\(notes.text)")
-    #expect(notes.rewrites.isEmpty)
+    #expect(notes.codes.isEmpty)
   }
 
   // MARK: - The callers that cannot write
@@ -555,24 +556,34 @@ import Testing
     #expect(try !FileManager.default.fileExists(atPath: catalog.userFile("other").path))
   }
 
-  // MARK: - The aliases
+  // MARK: - The old names
 
-  /// One other name of a field, an argument or an `input` field.
+  /// One old name of a field, an argument or an `input` field: a name that
+  /// the endpoint rewrote before the strict documents of Extras.
   struct Alias: Sendable, CustomTestStringConvertible {
-    /// The other name.
+    /// The old name.
     let from: String
 
     /// The name of the schema.
     let to: String
 
-    /// The document that uses the other name.
+    /// The document that uses the old name.
     let document: String
 
-    /// The other name and its document, for the report of the test.
+    /// The old name and its document, for the report of the test.
     var testDescription: String { "\(from): \(document)" }
+
+    /// Checks that a reply refuses the old name with a correction that
+    /// names the name of the schema.
+    ///
+    /// - Parameter reply: The reply of ``document``.
+    func expectCorrection(in reply: GraphQLReply) {
+      #expect(Set(reply.codes) == [GraphQLReply.validationFailedCode], "\(reply.text)")
+      #expect(reply.corrections.contains { $0.contains("\"\(to)\"") }, "\(reply.text)")
+    }
   }
 
-  /// Each other name of a query and of a mutation.
+  /// Each old name of a query and of a mutation.
   static let aliases = [
     Alias(from: "slots", to: "models", document: "{ slots { slot } }"),
     Alias(from: "modelProfiles", to: "profiles", document: "{ modelProfiles { items { name } } }"),
@@ -620,34 +631,35 @@ import Testing
     #expect(rows.allSatisfy { ($0["layer"] as? [String: Any])?["name"] as? String == "USER" })
   }
 
-  /// Each other name resolves in the endpoint.
-  @Test(arguments: aliases) func anAliasResolvesInTheEndpoint(alias: Alias) async throws {
+  /// A document is strict: each old name fails validation, and the
+  /// correction names the name of the schema.
+  @Test(arguments: aliases) func anOldNameGetsTheCorrection(alias: Alias) async throws {
     let reply = try await Catalog("alias", userFile: Self.fileText).run(alias.document)
 
-    #expect(reply.codes.isEmpty, "\(reply.text)")
-    #expect(reply.rewrites == [[alias.from, alias.to]])
+    alias.expectCorrection(in: reply)
   }
 
-  /// Each other name of the subscription, with `since` for `after`, resumes
-  /// after a cursor.
-  @Test(arguments: ["modelChanges", "profileChanges", "profilesChanges"])
-  func aSubscriptionAliasResumesAfterACursor(alias: String) async throws {
-    let catalog = try Catalog("alias-changes")
-    var live = try await catalog.graph.subscribe(
-      query: ModelsGraphTests.changesDocument, variables: [:], operationName: nil, viewer: nil
-    ).makeAsyncIterator()
-    let cursor = try #require(try await catalog.run("{ cursor }").data?["cursor"] as? String)
-    let added = try await catalog.run(Self.mutations[0])
-    try #require(added.codes.isEmpty, "\(added.text)")
-    _ = try await ModelsGraphTests.next(&live)
+  /// Each old name of the subscription and of its argument `after`.
+  static let subscriptionAliases = [
+    Alias(from: "modelChanges", to: "changes", document: "subscription { modelChanges { reason } }"),
+    Alias(from: "profileChanges", to: "changes", document: "subscription { profileChanges { reason } }"),
+    Alias(
+      from: "profilesChanges", to: "changes", document: "subscription { profilesChanges { reason } }"),
+    Alias(from: "since", to: "after", document: #"subscription { changes(since: "0") { reason } }"#),
+  ]
 
+  /// A subscription document is strict: each old name ends the stream with
+  /// one response whose correction names the name of the schema.
+  @Test(arguments: subscriptionAliases)
+  func anOldSubscriptionNameGetsTheCorrection(alias: Alias) async throws {
+    let catalog = try Catalog("alias-changes")
     var events = try await catalog.graph.subscribe(
-      query: #"subscription { \#(alias)(since: "\#(cursor)") { reason } }"#, variables: [:],
-      operationName: nil, viewer: nil
+      query: alias.document, variables: [:], operationName: nil, viewer: nil
     ).makeAsyncIterator()
 
     let reply = try GraphQLReply(try #require(try await events.next()))
-    #expect(try reply.object(alias)["reason"] as? String == "PROFILE")
+
+    alias.expectCorrection(in: reply)
   }
 
   // MARK: - The schema

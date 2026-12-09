@@ -66,10 +66,6 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
   /// open.
   public static let defaultDiskPollInterval: Duration = .seconds(30)
 
-  /// The other names that a call can write: the aliases of each noun of the
-  /// endpoint (``ModelsNouns``).
-  static let rules = GraphQLNameRules(nouns: ModelsNouns.all)
-
   /// The name of the endpoint.
   public let name = endpointName
 
@@ -77,10 +73,10 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
   /// object `ProfileLayer { name root }`: the old selection `{ layer }`
   /// becomes `{ layer { name } }`. In version 1 it was an enum value. Version
   /// 2 also has the error codes of the catalog contract: `READ_ONLY`,
-  /// `INVALID_NAME` and `NO_PROFILE_FILE` of version 1 are gone. In version 2,
-  /// `deleteProfile` is an alias of `removeProfile`, with its `input` and its
-  /// payload. In version 1 it was a field with the arguments `name`, `layer`
-  /// and `cwd`, and it gave `true`.
+  /// `INVALID_NAME` and `NO_PROFILE_FILE` of version 1 are gone. Version 2
+  /// has no `deleteProfile`: `removeProfile` does its work. In version 1 it
+  /// was a field with the arguments `name`, `layer` and `cwd`, and it gave
+  /// `true`.
   public let version = "2"
 
   /// The scope of the endpoint: the server.
@@ -182,7 +178,7 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
     query: String, variables: [String: Map], operationName: String?, viewer: GraphQLViewer?
   ) async throws -> String {
     try await ModelsGraphAPI(schema: try ModelsGraphAPI.builtSchema.get()).respond(
-      to: query, variables: variables, operationName: operationName, rules: Self.rules,
+      to: query, variables: variables, operationName: operationName,
       formattedWith: .sortedKeys, context: context(of: viewer))
   }
 
@@ -199,7 +195,7 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
     query: String, variables: [String: Map], operationName: String?, viewer: GraphQLViewer?
   ) async throws -> AsyncThrowingStream<String, Error> {
     try await ModelsGraphAPI(schema: try ModelsGraphAPI.builtSchema.get()).subscribe(
-      to: query, variables: variables, operationName: operationName, rules: Self.rules,
+      to: query, variables: variables, operationName: operationName,
       formattedWith: .sortedKeys, context: context(of: viewer))
   }
 
