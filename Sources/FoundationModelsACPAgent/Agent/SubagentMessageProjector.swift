@@ -59,9 +59,6 @@ final class SubagentMessageProjector: Sendable {
   /// Gives one update to the stream of a session. It never waits.
   typealias Inbox = @Sendable (SessionUpdate) -> Void
 
-  /// The most entries that each table of the object keeps. At the limit the oldest entry leaves.
-  fileprivate static let tableLimit = 1024
-
   /// The state, under its lock.
   private let state = Mutex(State())
 
@@ -98,11 +95,23 @@ final class SubagentMessageProjector: Sendable {
     state.withLock { $0.inboxes[session] = inbox }
   }
 
-  /// Detaches the inbox of a session. A view for the session then goes nowhere.
+  /// Detaches the inbox of a session at the end of the session. A view for the session then goes
+  /// nowhere. Each entry of a message or a run of the session ends when no other session of the
+  /// entry is attached. An entry whose other session is attached stays, because that session can
+  /// still do the open step of the message.
   ///
-  /// - Parameter session: The session.
+  /// - Parameter session: The session that ended.
   func detach(_ session: SessionId) {
-    state.withLock { _ = $0.inboxes.removeValue(forKey: session) }
+    state.withLock { $0.end(session) }
+  }
+
+  /// The number of entries that the object keeps for the messages and the runs, in all its
+  /// tables.
+  ///
+  /// The tests use it to measure the life of the entries: an entry has no other effect that a
+  /// client sees when it ends. No production code reads it.
+  var entryCount: Int {
+    state.withLock { $0.entryCount }
   }
 
   // MARK: - The mail route
@@ -271,8 +280,8 @@ final class SubagentMessageProjector: Sendable {
     let run = Run(child: child, caller: caller)
     let token = token.uppercased()
     perform(as: nil) { state in
-      state.runs.store(run, for: token)
-      let waiting = state.waitingRunMessages.remove(token) ?? []
+      state.runs[token] = run
+      let waiting = state.waitingRunMessages.removeValue(forKey: token)?.messages ?? []
       return waiting.flatMap { state.runMessage($0, of: run) }
     }
   }
@@ -293,8 +302,8 @@ final class SubagentMessageProjector: Sendable {
     let token = token.uppercased()
     return perform(as: caller) { state in
       guard let run = state.runs[token] else {
-        state.waitingRunMessages.store(
-          (state.waitingRunMessages[token] ?? []) + [waiting], for: token)
+        state.waitingRunMessages[token, default: WaitingRunMessages(caller: caller)]
+          .messages.append(waiting)
         return []
       }
       return state.runMessage(waiting, of: run)
@@ -304,7 +313,7 @@ final class SubagentMessageProjector: Sendable {
   // MARK: - The final message of a run
 
   /// The send step of the final message of a run: the end of the run. A run that is not bound
-  /// sends nothing.
+  /// sends nothing. The run ends when its final message is complete.
   ///
   /// - Parameters:
   ///   - token: The completion token of the `start agent` call that started the run.
@@ -317,18 +326,24 @@ final class SubagentMessageProjector: Sendable {
         return []
       }
       let key = Self.finalKey(of: token)
-      guard let text, !text.allSatisfy(\.isWhitespace) else {
-        return state.sendNothing(
+      let deliveries: [Delivery]
+      if let text, !text.allSatisfy(\.isWhitespace) {
+        deliveries = state.send(
+          Message(
+            key: key, sender: run.child, recipient: run.caller, text: text,
+            namesIncomingAtSend: true))
+      } else {
+        deliveries = state.sendNothing(
           Message(key: key, sender: run.child, recipient: run.caller, text: ""))
       }
-      return state.send(
-        Message(
-          key: key, sender: run.child, recipient: run.caller, text: text,
-          namesIncomingAtSend: true))
+      state.endRunIfSettled(token)
+      return deliveries
     }
   }
 
   /// The receive step of the final message of a run: the caller journaled the end of the run.
+  /// The caller journals the end after each message of the run, so the run ends when its final
+  /// message is complete.
   ///
   /// - Parameters:
   ///   - token: The completion token of the `start agent` call that started the run.
@@ -336,8 +351,11 @@ final class SubagentMessageProjector: Sendable {
   ///   - text: The text that the caller got: the report of the end.
   /// - Returns: The updates for the transcript of `caller`.
   func receivedFinal(ofRun token: String, by caller: SessionId, text: String) -> [SessionUpdate] {
-    perform(as: caller) {
-      $0.receive(key: Self.finalKey(of: token.uppercased()), by: caller, text: text)
+    let token = token.uppercased()
+    return perform(as: caller) { state in
+      let deliveries = state.receive(key: Self.finalKey(of: token), by: caller, text: text)
+      state.endRunIfSettled(token)
+      return deliveries
     }
   }
 
@@ -378,9 +396,16 @@ final class SubagentMessageProjector: Sendable {
 
 // MARK: - The types of the state
 
+/// An entry of the state of a ``SubagentMessageProjector`` whose life follows the life of its
+/// sessions. It ends when the last of its sessions ends.
+private protocol SessionBound: Sendable {
+  /// The sessions of the entry.
+  var sessions: [SessionId] { get }
+}
+
 extension SubagentMessageProjector {
   /// One message between two sessions.
-  fileprivate struct Message: Sendable {
+  fileprivate struct Message: SessionBound {
     /// The key of the message. The ids of both views derive from it.
     let key: String
 
@@ -396,6 +421,9 @@ extension SubagentMessageProjector {
     /// Whether the outgoing view names the incoming view when it goes out. A message whose
     /// receive step can come after the sender session ended needs this.
     var namesIncomingAtSend = false
+
+    /// The two sessions of the message.
+    var sessions: [SessionId] { [sender, recipient] }
 
     /// The id of the outgoing view, in the transcript of the sender.
     var outgoingId: MessageId { MessageId(rawValue: "out-\(key)") }
@@ -438,12 +466,40 @@ extension SubagentMessageProjector {
   }
 
   /// A run that is bound to its two sessions.
-  fileprivate struct Run: Sendable {
+  fileprivate struct Run: SessionBound {
     /// The session of the run.
     let child: SessionId
 
     /// The session that started the run.
     let caller: SessionId
+
+    /// The two sessions of the run.
+    var sessions: [SessionId] { [child, caller] }
+  }
+
+  /// The end of one session, and the sessions that are still attached.
+  fileprivate struct SessionEnd {
+    /// The session that ended.
+    let session: SessionId
+
+    /// The sessions that are still attached.
+    let attached: Set<SessionId>
+
+    /// Whether an entry ends with the session: the entry names the session, and no other session
+    /// of the entry is attached.
+    ///
+    /// - Parameter entry: The entry.
+    /// - Returns: `true` when the entry ends.
+    func ends(_ entry: some SessionBound) -> Bool {
+      entry.sessions.contains(session) && attached.isDisjoint(with: entry.sessions)
+    }
+
+    /// Removes each entry of a table that ends with the session.
+    ///
+    /// - Parameter table: The table.
+    func sweep<Entry: SessionBound>(_ table: inout [String: Entry]) {
+      table = table.filter { !ends($0.value) }
+    }
   }
 
   /// A message of a run that waits for the bind of the run.
@@ -455,13 +511,34 @@ extension SubagentMessageProjector {
     let text: String
   }
 
+  /// The messages of a run that wait for the bind of the run.
+  fileprivate struct WaitingRunMessages: SessionBound {
+    /// The session that got the messages, which is the caller of the run.
+    let caller: SessionId
+
+    /// The session of the entry: the caller.
+    var sessions: [SessionId] { [caller] }
+
+    /// The messages, in the order that they came.
+    var messages: [WaitingRunMessage] = []
+  }
+
+  /// A key that is done. A second send of the key sends nothing.
+  fileprivate struct DoneKey: SessionBound {
+    /// The sessions of the message of the key.
+    let sessions: [SessionId]
+  }
+
   /// A receive step that came before its send step.
-  fileprivate struct Receipt: Sendable {
+  fileprivate struct Receipt: SessionBound {
     /// The session that got the message.
     let session: SessionId
 
     /// The text that the session got, or `nil` for the text of the sender.
     let text: String?
+
+    /// The session of the entry: the session that got the message.
+    var sessions: [SessionId] { [session] }
   }
 
   /// An update, and the session whose transcript holds it.
@@ -476,60 +553,92 @@ extension SubagentMessageProjector {
     let update: SessionUpdate
   }
 
-  /// An empty table with the limit of the tables of the object.
-  fileprivate static func newTable<Value: Sendable>() -> BoundedTable<Value> {
-    BoundedTable(limit: tableLimit)
-  }
-
   /// The state that the lock guards.
   fileprivate struct State: Sendable {
     /// The inbox of each attached session.
     var inboxes: [SessionId: Inbox] = [:]
 
     /// The bound runs, by completion token in upper case.
-    var runs: BoundedTable<Run> = SubagentMessageProjector.newTable()
+    var runs: [String: Run] = [:]
 
     /// The messages of runs that are not bound yet, by completion token in upper case.
-    var waitingRunMessages: BoundedTable<[WaitingRunMessage]> = SubagentMessageProjector.newTable()
+    var waitingRunMessages: [String: WaitingRunMessages] = [:]
 
     /// The messages whose send step is done and whose receive step is not, by key.
-    var awaitingReceipt: BoundedTable<Message> = SubagentMessageProjector.newTable()
+    var awaitingReceipt: [String: Message] = [:]
 
     /// The messages that have no outgoing view, and whose receive step is not done, by key.
-    var withoutOutgoingView: BoundedTable<Message> = SubagentMessageProjector.newTable()
+    var withoutOutgoingView: [String: Message] = [:]
 
     /// The receive steps that came before their send step, by key.
-    var earlyReceipts: BoundedTable<Receipt> = SubagentMessageProjector.newTable()
+    var earlyReceipts: [String: Receipt] = [:]
 
     /// The keys whose send step is done.
-    var sentKeys = RecentIDSet<String>(limit: SubagentMessageProjector.tableLimit)
+    var sentKeys: [String: DoneKey] = [:]
 
     /// The messages of the directory that wait for the take of their mail, or for the read in the
     /// inbox of the target, by key.
-    var directoryMessages: BoundedTable<DirectoryMessage> = SubagentMessageProjector.newTable()
+    var directoryMessages: [String: DirectoryMessage] = [:]
 
     /// The keys of the directory messages that are done: shown, or left to the host mail route.
-    var directoryKeys = RecentIDSet<String>(limit: SubagentMessageProjector.tableLimit)
+    var directoryKeys: [String: DoneKey] = [:]
 
     /// The host mails that the route will send through the directory, the oldest first.
     var expectedHostMails: [ExpectedHostMail] = []
+
+    /// The number of entries in all the tables.
+    var entryCount: Int {
+      runs.count + waitingRunMessages.count + awaitingReceipt.count + withoutOutgoingView.count
+        + earlyReceipts.count + sentKeys.count + directoryMessages.count + directoryKeys.count
+        + expectedHostMails.count
+    }
 
     /// Whether the object knows the key of a message.
     ///
     /// - Parameter key: The key.
     /// - Returns: `true` when a route sent the key, or the directory gave it.
     func knows(_ key: String) -> Bool {
-      sentKeys.contains(key) || directoryKeys.contains(key) || directoryMessages[key] != nil
+      sentKeys[key] != nil || directoryKeys[key] != nil || directoryMessages[key] != nil
     }
 
-    /// Records a host mail before its send. At the limit the oldest record leaves.
+    /// Ends the entries of a session that ended: its inbox, and each entry of a message or a run
+    /// of the session whose other sessions are not attached.
+    ///
+    /// - Parameter session: The session that ended.
+    mutating func end(_ session: SessionId) {
+      inboxes.removeValue(forKey: session)
+      let end = SessionEnd(session: session, attached: Set(inboxes.keys))
+      end.sweep(&runs)
+      end.sweep(&waitingRunMessages)
+      end.sweep(&awaitingReceipt)
+      end.sweep(&withoutOutgoingView)
+      end.sweep(&earlyReceipts)
+      end.sweep(&sentKeys)
+      end.sweep(&directoryMessages)
+      end.sweep(&directoryKeys)
+      expectedHostMails.removeAll(where: end.ends)
+    }
+
+    /// Ends a run whose final message is complete: the end of the run sent it, and the caller
+    /// journaled it. The caller journals the end after each message of the run, so no message of
+    /// the run needs the bind after that. A run whose final message is open stays.
+    ///
+    /// - Parameter token: The completion token of the run, in upper case.
+    mutating func endRunIfSettled(_ token: String) {
+      let key = SubagentMessageProjector.finalKey(of: token)
+      guard sentKeys[key] != nil, awaitingReceipt[key] == nil, withoutOutgoingView[key] == nil
+      else {
+        return
+      }
+      runs.removeValue(forKey: token)
+      waitingRunMessages.removeValue(forKey: token)
+    }
+
+    /// Records a host mail before its send.
     ///
     /// - Parameter mail: The mail.
     mutating func expectHostMail(_ mail: ExpectedHostMail) {
       expectedHostMails.append(mail)
-      if expectedHostMails.count > SubagentMessageProjector.tableLimit {
-        expectedHostMails.removeFirst()
-      }
     }
 
     /// Takes the record of a host mail.
@@ -551,15 +660,15 @@ extension SubagentMessageProjector {
     /// - Parameter message: The message.
     /// - Returns: The deliveries. None, unless a take came first.
     mutating func register(_ message: DirectoryMessage) -> [Delivery] {
-      guard !directoryKeys.contains(message.key), !sentKeys.contains(message.key) else {
+      guard directoryKeys[message.key] == nil, sentKeys[message.key] == nil else {
         return []
       }
       if let hostMail = message.hostMail, takeHostMail(hostMail) {
-        directoryKeys.insert(message.key)
+        markDone(message)
         return []
       }
-      guard let receipt = earlyReceipts.remove(message.key) else {
-        directoryMessages.store(message, for: message.key)
+      guard let receipt = earlyReceipts.removeValue(forKey: message.key) else {
+        directoryMessages[message.key] = message
         return []
       }
       return deliverDirectoryView(of: message, to: receipt.session)
@@ -574,7 +683,7 @@ extension SubagentMessageProjector {
     mutating func deliverDirectoryView(of message: DirectoryMessage, to session: SessionId)
       -> [Delivery]
     {
-      directoryKeys.insert(message.key)
+      markDone(message)
       return [delivery(to: session, message.incomingView)]
     }
 
@@ -587,21 +696,28 @@ extension SubagentMessageProjector {
     /// - Returns: The delivery of the incoming view, or none when no directory message with the
     ///   key waits.
     mutating func receiveWithdrawn(key: String, by receiver: SessionId) -> [Delivery] {
-      guard let message = directoryMessages.remove(key) else {
+      guard let message = directoryMessages.removeValue(forKey: key) else {
         return []
       }
       return deliverDirectoryView(of: message, to: receiver)
     }
 
-    /// Records that the send step of a key is done.
+    /// Records that a directory message is done: shown, or left to the host mail route.
     ///
-    /// - Parameter key: The key of the message.
-    /// - Returns: `true` the first time. `false` when the key was done already.
-    mutating func markSent(_ key: String) -> Bool {
-      guard !sentKeys.contains(key) else {
+    /// - Parameter message: The message.
+    mutating func markDone(_ message: DirectoryMessage) {
+      directoryKeys[message.key] = DoneKey(sessions: [message.recipient])
+    }
+
+    /// Records that the send step of a message is done.
+    ///
+    /// - Parameter message: The message.
+    /// - Returns: `true` the first time. `false` when the key of the message was done already.
+    mutating func markSent(_ message: Message) -> Bool {
+      guard sentKeys[message.key] == nil else {
         return false
       }
-      sentKeys.insert(key)
+      sentKeys[message.key] = DoneKey(sessions: message.sessions)
       return true
     }
 
@@ -638,12 +754,12 @@ extension SubagentMessageProjector {
     /// - Parameter message: The message.
     /// - Returns: The deliveries, in order. None for a key that was done.
     mutating func send(_ message: Message) -> [Delivery] {
-      guard markSent(message.key) else {
+      guard markSent(message) else {
         return []
       }
       let outgoing = delivery(to: message.sender, message.outgoingView)
-      guard let receipt = earlyReceipts.remove(message.key) else {
-        awaitingReceipt.store(message, for: message.key)
+      guard let receipt = earlyReceipts.removeValue(forKey: message.key) else {
+        awaitingReceipt[message.key] = message
         return [outgoing]
       }
       return [outgoing]
@@ -657,11 +773,11 @@ extension SubagentMessageProjector {
     /// - Parameter message: The message. Its text is not used.
     /// - Returns: The deliveries. None for a key that was done.
     mutating func sendNothing(_ message: Message) -> [Delivery] {
-      guard markSent(message.key) else {
+      guard markSent(message) else {
         return []
       }
-      guard let receipt = earlyReceipts.remove(message.key) else {
-        withoutOutgoingView.store(message, for: message.key)
+      guard let receipt = earlyReceipts.removeValue(forKey: message.key) else {
+        withoutOutgoingView[message.key] = message
         return []
       }
       return incomingOnly(of: message, receivedBy: receipt.session, text: receipt.text ?? "")
@@ -676,17 +792,17 @@ extension SubagentMessageProjector {
     /// - Returns: The deliveries, in order. None when the send step did not come yet, and none
     ///   for a key that is not a message or was done.
     mutating func receive(key: String, by receiver: SessionId, text: String?) -> [Delivery] {
-      if let message = awaitingReceipt.remove(key) {
+      if let message = awaitingReceipt.removeValue(forKey: key) {
         return completion(of: message, receivedBy: receiver, text: text ?? message.text)
       }
-      if let message = withoutOutgoingView.remove(key) {
+      if let message = withoutOutgoingView.removeValue(forKey: key) {
         return incomingOnly(of: message, receivedBy: receiver, text: text ?? "")
       }
-      if let message = directoryMessages.remove(key) {
+      if let message = directoryMessages.removeValue(forKey: key) {
         return deliverDirectoryView(of: message, to: receiver)
       }
-      if !sentKeys.contains(key) {
-        earlyReceipts.store(Receipt(session: receiver, text: text), for: key)
+      if sentKeys[key] == nil {
+        earlyReceipts[key] = Receipt(session: receiver, text: text)
       }
       return []
     }
@@ -724,4 +840,16 @@ extension SubagentMessageProjector {
       return sent + receive(key: waiting.key, by: run.caller, text: nil)
     }
   }
+}
+
+/// A directory message waits for its target only.
+extension DirectoryMessage: SessionBound {
+  /// The session of the entry: the target of the message.
+  fileprivate var sessions: [SessionId] { [recipient] }
+}
+
+/// A host mail waits for its two sessions.
+extension ExpectedHostMail: SessionBound {
+  /// The two sessions of the mail.
+  fileprivate var sessions: [SessionId] { [sender, recipient] }
 }
