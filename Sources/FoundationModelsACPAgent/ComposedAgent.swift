@@ -1,5 +1,6 @@
 import ACPImport
 import Foundation
+import FoundationModels
 import FoundationModelsACP
 import FoundationModelsCluster
 import FoundationModelsExtras
@@ -227,6 +228,10 @@ public struct ComposedAgent: Sendable {
   ///     test gives `.stub` and a scripted loader, for example
   ///     `makeScriptedModelLoader(script:templateCheck:)` of the test support, so the whole
   ///     composition runs over the scripted model.
+  ///   - ruleJudgeModel: The model of the judge of the rules, or `nil` (the default) for the
+  ///     flash slot of the resident profile, as in production. A host test that is not about
+  ///     the rules gives a judge with a fixed answer, so that no test depends on the scripted
+  ///     flash slot as a judge.
   /// - Returns: The composed agent, the model path it was built over, and
   ///   the configuration the load resolved.
   /// - Throws: `ToolModeError.openModeInSandbox` when `mode` is `.open` in
@@ -258,7 +263,8 @@ public struct ComposedAgent: Sendable {
     readableFolder: @escaping @Sendable (URL) -> Bool = RoutedACPAgent.everyFolderIsReadable,
     sessionShareHost: SessionShareHost? = nil,
     importRoots: [ImportSourceAgent: URL] = [:],
-    modelLoader: (any ModelLoader)? = nil
+    modelLoader: (any ModelLoader)? = nil,
+    ruleJudgeModel: (any LanguageModel)? = nil
   ) async throws -> ComposedAgent {
     // The check comes first, so a wrong mode fails before the router
     // builds and before any tool registers.
@@ -306,7 +312,8 @@ public struct ComposedAgent: Sendable {
       importRoots: importRoots,
       fallbackProfileName: fallbackProfileName,
       marketplaceLaunch: marketplaceLaunch,
-      readableFolder: readableFolder)
+      readableFolder: readableFolder,
+      ruleJudgeModel: ruleJudgeModel)
     await agent.registerSessionToolFactories(sessionToolFactories)
     return ComposedAgent(
       agent: agent, modelSource: modelSource, configuration: configuration)

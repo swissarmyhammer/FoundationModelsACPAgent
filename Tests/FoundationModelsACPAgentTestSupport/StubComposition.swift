@@ -1,4 +1,5 @@
 import Foundation
+import FoundationModels
 import FoundationModelsACPAgent
 import FoundationModelsExtras
 import FoundationModelsRouter
@@ -54,6 +55,10 @@ public let openTestudoDownloadURL = URL(string: "https://example.test/opentestud
 ///   - modelLoader: The loader of the models of the router, or `nil` (the default) for the
 ///     echo model of the stub path. Give `makeScriptedModelLoader(script:templateCheck:)` to
 ///     compose over the scripted model.
+///   - ruleJudgeModel: The judge of the rules. The default is ``NoMatchRuleJudgeModel``, a
+///     judge that says that no rule applies, as `makeStubAgent` gives: a test that is not about
+///     the rules does not depend on the scripted flash slot as a judge. A test of the rules
+///     gives its own judge, or `nil` for the flash slot of the profile.
 /// - Returns: The composition.
 /// - Throws: `DotfolderNameError` when `name` is refused, the write error of
 ///   the defaults layer, or whatever the composition throws.
@@ -72,7 +77,8 @@ public func composeStubAgent(
   modelStorage: (any ModelStorageSource)? = nil,
   profileFitSource: (any ProfileFitEstimating)? = nil,
   marketplaceLaunch: MarketplaceLaunchSync = MarketplaceLaunchSync(),
-  modelLoader: (any ModelLoader)? = nil
+  modelLoader: (any ModelLoader)? = nil,
+  ruleJudgeModel: (any LanguageModel)? = NoMatchRuleJudgeModel()
 ) async throws -> ComposedAgent {
   let workspace = workspace ?? makeResolvedDirectory(label: "\(label)-repo")
   let home = home ?? AgentHomeFixture.make(label: label)
@@ -91,7 +97,8 @@ public func composeStubAgent(
     modelStorage: modelStorage ?? offlineModelStorage(of: home),
     marketplaceLaunch: marketplaceLaunch,
     profileFitSource: profileFitSource,
-    modelLoader: modelLoader)
+    modelLoader: modelLoader,
+    ruleJudgeModel: ruleJudgeModel)
 }
 
 /// The model storage of a test: a `ModelStorage` over the model cache of
