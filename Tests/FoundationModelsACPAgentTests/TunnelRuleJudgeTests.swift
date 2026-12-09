@@ -119,45 +119,34 @@ import Testing
     #expect(!codes.contains(RuleDeniedError.errorCode), "\(codes)")
   }
 
-  /// A stub composition with no judge gets the judge that matches no rule
-  /// (``NoMatchRuleJudgeModel``), so a person's setting edit with no field mark is not denied,
-  /// also when the flash slot of the stub profile cannot judge. This is the composition of a UI
-  /// launch of an app, which cannot link the test support.
-  @Test func aStubCompositionWithNoJudgeDeniesNoUnmarkedSettingEdit() async throws {
+  /// Sends a person's setting edit with no field mark (``secretHeaderMutation``) through the
+  /// tunnel of a stub composition with `ruleJudgeModel`.
+  ///
+  /// - Parameters:
+  ///   - ruleJudgeModel: The judge that the composition gets, or `nil` for the flash slot.
+  ///   - name: The name of the test, for the folders.
+  /// - Returns: The result of the mutation.
+  /// - Throws: Whatever the composition or the wire throws.
+  private static func unmarkedSettingEdit(
+    judgedBy ruleJudgeModel: (any LanguageModel)?, name: String
+  ) async throws -> SAH.GraphQL.ExecutionResult {
     let composed = try await composeStubAgent(
-      name: AgentClientHarness.dotfolderName, label: "\(Self.label)-no-judge",
-      secretStore: InMemorySecretStore(), ruleJudgeModel: nil)
+      name: AgentClientHarness.dotfolderName, label: "\(label)-\(name)",
+      secretStore: InMemorySecretStore(), ruleJudgeModel: ruleJudgeModel)
     let session = try await DeviceSessionFixture.open(
-      on: composed.agent, workingDirectory: makeResolvedDirectory(label: "\(Self.label)-no-judge-cwd"))
-
-    let codes = try await session.harness.execute(
-      endpoint: Self.mcpServersEndpoint, sessionId: session.sessionId,
-      query: Self.secretHeaderMutation, variables: nil
-    ).errorCodes
+      on: composed.agent, workingDirectory: makeResolvedDirectory(label: "\(label)-\(name)-cwd"))
+    let result = try await session.harness.execute(
+      endpoint: mcpServersEndpoint, sessionId: session.sessionId, query: secretHeaderMutation,
+      variables: nil)
     await session.harness.close()
-
-    #expect(!codes.contains(RuleDeniedError.errorCode), "\(codes)")
+    return result
   }
 
-  /// A composition over the live model source with no judge keeps the flash slot of its profile
-  /// as the judge. When the flash slot cannot judge, the gate denies a person's setting edit with
-  /// no field mark (`checkFailed`). A live composition reads the Hugging Face metadata over the
-  /// network, so this agent takes the judge of the live source over the stub router: its flash
-  /// slot is the echo model, which cannot judge.
-  @Test func aLiveSourceWithNoJudgeDeniesAnUnmarkedSettingEditWhenTheFlashSlotCannotJudge()
-    async throws
-  {
-    let agent = try await makeStubAgent(
-      name: AgentClientHarness.dotfolderName,
-      cacheDirectory: makeResolvedDirectory(label: "\(Self.label)-live-cache"),
-      ruleJudgeModel: ComposedAgent.ruleJudgeModel(nil, for: .live))
-    let session = try await DeviceSessionFixture.open(
-      on: agent, workingDirectory: makeResolvedDirectory(label: "\(Self.label)-live-cwd"))
-
-    let result = try await session.harness.execute(
-      endpoint: Self.mcpServersEndpoint, sessionId: session.sessionId,
-      query: Self.secretHeaderMutation, variables: nil)
-    await session.harness.close()
+  /// A composition over the stub model source with no judge judges with the flash slot, as each
+  /// model source does. The stub model cannot judge, so the gate denies a person's setting edit
+  /// with no field mark (`checkFailed`). No model source turns the rules off.
+  @Test func aStubCompositionWithNoJudgeDeniesAnUnmarkedSettingEdit() async throws {
+    let result = try await Self.unmarkedSettingEdit(judgedBy: nil, name: "no-judge")
 
     let messages = (result.errors ?? []).compactMap {
       jsonString(of: jsonObject(of: $0)?["message"])
@@ -165,6 +154,16 @@ import Testing
     #expect(
       messages.contains { message in Self.checkFailedHeads.contains { message.hasPrefix($0) } },
       "\(result.errorCodes) \(messages)")
+  }
+
+  /// A composition over the stub model source that test code gives ``NoMatchRuleJudgeModel``
+  /// allows a person's setting edit with no field mark. This is the composition of the UI test of
+  /// an app, which cannot link the test support.
+  @Test func aStubCompositionWithTheNoMatchJudgeAllowsAnUnmarkedSettingEdit() async throws {
+    let result = try await Self.unmarkedSettingEdit(
+      judgedBy: NoMatchRuleJudgeModel(), name: "no-match-judge")
+
+    #expect(!result.errorCodes.contains(RuleDeniedError.errorCode), "\(result.errorCodes)")
   }
 
   /// A setting edit of a person, the secret store reference of a web API key, and a clear of a

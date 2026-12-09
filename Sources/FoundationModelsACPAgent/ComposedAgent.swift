@@ -229,9 +229,10 @@ public struct ComposedAgent: Sendable {
   ///     `makeScriptedModelLoader(script:templateCheck:)` of the test support, so the whole
   ///     composition runs over the scripted model.
   ///   - ruleJudgeModel: The model of the judge of the rules, or `nil` (the default) for the
-  ///     judge of `modelSource` (``ruleJudgeModel(_:for:)``): the flash slot of the resident
-  ///     profile for ``ModelSource/live``, as in production, and ``NoMatchRuleJudgeModel`` for
-  ///     ``ModelSource/stub``. A host test of the rules gives its own judge.
+  ///     flash slot of the resident profile, as in production. `nil` gives the flash slot for
+  ///     each model source, also ``ModelSource/stub``. Only test code gives a judge: a host test
+  ///     that is not about the rules gives ``NoMatchRuleJudgeModel``, so that no test depends on
+  ///     the scripted flash slot as a judge.
   /// - Returns: The composed agent, the model path it was built over, and
   ///   the configuration the load resolved.
   /// - Throws: `ToolModeError.openModeInSandbox` when `mode` is `.open` in
@@ -313,7 +314,7 @@ public struct ComposedAgent: Sendable {
       fallbackProfileName: fallbackProfileName,
       marketplaceLaunch: marketplaceLaunch,
       readableFolder: readableFolder,
-      ruleJudgeModel: Self.ruleJudgeModel(ruleJudgeModel, for: modelSource))
+      ruleJudgeModel: ruleJudgeModel)
     await agent.registerSessionToolFactories(sessionToolFactories)
     return ComposedAgent(
       agent: agent, modelSource: modelSource, configuration: configuration)
@@ -433,42 +434,6 @@ public struct ComposedAgent: Sendable {
   /// the open work first.
   public func shutdownAfterConnectionTeardown() async {
     await agent.shutdownAfterConnectionTeardown()
-  }
-
-  /// The judge of the rules of a composition over `modelSource`: `ruleJudgeModel` when the
-  /// caller gives one, else the default judge of the model source.
-  ///
-  /// - ``ModelSource/live`` gives `nil`: the agent judges with the flash slot of its resident
-  ///   profile (``RoutedACPAgent/makeRuleChecker(profile:judgeModel:)``).
-  /// - ``ModelSource/stub`` gives ``NoMatchRuleJudgeModel``. The stub model echoes or plays a
-  ///   script, so it cannot judge: each judge answer fails to decode, and the gate denies each
-  ///   call that a judged rule can deny (`checkFailed`). A process over the stub source, for
-  ///   example a UI launch of an app, cannot link the test support, thus the library gives the
-  ///   judge.
-  ///
-  /// A person's normal launch cannot reach the stub source. Only the code of a host chooses it,
-  /// with the `modelSource:` argument of
-  /// ``compose(name:workingDirectory:home:mode:sandboxProbe:openTestudoDownloadURL:agentName:environment:modelSource:stubChunkGate:stubScript:secretStore:userDeviceTokens:huggingFaceTokenProvider:modelStorage:sessionToolFactories:reporting:marketplaceLaunch:profileFitSource:readableFolder:sessionShareHost:importRoots:modelLoader:ruleJudgeModel:)``.
-  /// No setting, configuration file or environment value of this library sets it. The shipped
-  /// `acp-agent` executable always gives ``ModelSource/live``; only the test executable
-  /// `acp-agent-stub` gives ``ModelSource/stub``. The Testudo app gives
-  /// ``ModelSource/stub`` only to the launch of a UI test, which has the launch argument
-  /// `-TestudoStubModelScript` with the script of the stub model.
-  ///
-  /// - Parameters:
-  ///   - ruleJudgeModel: The judge that the caller gives, or `nil` for the default judge.
-  ///   - modelSource: The model path of the composition.
-  /// - Returns: The judge to give to ``RoutedACPAgent``, or `nil` for the flash slot.
-  static func ruleJudgeModel(
-    _ ruleJudgeModel: (any LanguageModel)?, for modelSource: ModelSource
-  ) -> (any LanguageModel)? {
-    if let ruleJudgeModel {
-      return ruleJudgeModel
-    }
-    switch modelSource {
-    case .live: return nil
-    case .stub: return NoMatchRuleJudgeModel()
-    }
   }
 
   /// Makes the router of one model path.

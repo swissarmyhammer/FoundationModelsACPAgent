@@ -9,15 +9,15 @@ import FoundationModels
 /// allows each call that only a judged rule can deny. A rule that denies with no judge still
 /// denies.
 ///
-/// Two users get this judge:
-///
-/// - A composition over the stub model source with no judge of its own
-///   (``ComposedAgent/ruleJudgeModel(_:for:)``). The stub model cannot judge, and a process of
-///   that composition, for example a UI launch of an app, cannot link the test support.
-/// - A test that is not about the rules. `makeStubAgent` and `composeStubAgent` of the test
-///   support give this judge by default, so the test does not depend on a real model judge. A
-///   test of the rules gives its own judge, or `nil` to `makeStubAgent` for the flash slot of
-///   its script.
+/// It is ONLY for a test build. A host gives it ONLY from test code, through the
+/// `ruleJudgeModel:` parameter of
+/// ``ComposedAgent/compose(name:workingDirectory:home:mode:sandboxProbe:openTestudoDownloadURL:agentName:environment:modelSource:stubChunkGate:stubScript:secretStore:userDeviceTokens:huggingFaceTokenProvider:modelStorage:sessionToolFactories:reporting:marketplaceLaunch:profileFitSource:readableFolder:sessionShareHost:importRoots:modelLoader:ruleJudgeModel:)``,
+/// for example the code of a UI test of an app, which cannot link the test support. The library
+/// never chooses it: no model source, setting, launch argument or environment value gives it,
+/// so a release build has no switch that turns the rules off. `makeStubAgent` and
+/// `composeStubAgent` of the test support give it by default, so a test that is not about the
+/// rules does not depend on a real model judge. A test of the rules gives its own judge, or
+/// `nil` for the flash slot.
 public struct NoMatchRuleJudgeModel: LanguageModel {
   /// The executor that answers each judge prompt.
   public typealias Executor = NoMatchRuleJudgeExecutor

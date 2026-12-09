@@ -676,8 +676,7 @@ public actor RoutedACPAgent: Agent {
   ///   - ruleJudgeModel: The model of the judge of the rules (``ruleChecker``), or `nil` (the
   ///     default) for the flash slot of the resident profile. A test that is not about the
   ///     rules gives a judge with a fixed answer, so that no test depends on a real model
-  ///     judge. A composition over the stub model source gives ``NoMatchRuleJudgeModel``
-  ///     (``ComposedAgent/ruleJudgeModel(_:for:)``).
+  ///     judge.
   /// - Throws: `ToolModeError.openModeInSandbox` when `mode` is `open`
   ///   and `sandboxProbe` tells that the process is sandboxed, before any
   ///   other work; `ProfileResolutionError` when the profile does not
