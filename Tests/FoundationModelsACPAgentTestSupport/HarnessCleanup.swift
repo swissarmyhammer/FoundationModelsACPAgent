@@ -52,6 +52,11 @@ public final class HarnessRegistry: Sendable {
   /// test (``endAfterTheTest(_:)``), in the order of their registration.
   private let agentsToEnd = Mutex<[RoutedACPAgent]>([])
 
+  /// The actions that end a resource of the test, for example the writer of a named pipe that
+  /// the test held, which the trait runs at the end of the test on each path, before it closes a
+  /// harness or ends an agent (``runAtTheEndOfTheTest(_:)``).
+  private let endActions = Mutex<[@Sendable () -> Void]>([])
+
   /// The gate that the test takes a slot of when it makes its first
   /// harness.
   private let gate: SlotQueue
@@ -159,6 +164,41 @@ public final class HarnessRegistry: Sendable {
     agentsToEnd.withLock { $0.append(agent) }
   }
 
+  /// Keeps `action`, so that the trait runs it at the end of the test, on each path: when the
+  /// body returns, when it throws, and after a failed expectation (card ^waw3sd1). The actions
+  /// run before the close of a harness and the end of an agent, so a child process of a session
+  /// that waits on a resource of the test ends first.
+  ///
+  /// - Parameter action: The action. It must not wait for the agent.
+  public func runAtTheEndOfTheTest(_ action: @escaping @Sendable () -> Void) {
+    endActions.withLock { $0.append(action) }
+  }
+
+  /// Runs each action of ``runAtTheEndOfTheTest(_:)``, the last one first, and lets go of them.
+  func runEndActions() {
+    let actions = endActions.withLock { actions in
+      defer { actions.removeAll() }
+      return actions
+    }
+    for action in actions.reversed() {
+      action()
+    }
+  }
+
+  /// Keeps `action` for the end of the test that runs now (``runAtTheEndOfTheTest(_:)``). A test
+  /// with no registry has no ``ClosesHarnessesTrait``, so nothing can run the action; the call
+  /// records an issue: the suite must carry the trait.
+  ///
+  /// - Parameter action: The action.
+  public static func runAtTheEndOfTheCurrentTest(_ action: @escaping @Sendable () -> Void) {
+    guard let registry = current else {
+      Issue.record(
+        "A fixture leaves a resource to end at the end of the test, and the suite has no .closesHarnesses trait.")
+      return
+    }
+    registry.runAtTheEndOfTheTest(action)
+  }
+
   /// Ends each agent of ``endAfterTheTest(_:)``, the last one first, and lets go of them.
   func endAgents() async {
     let agents = agentsToEnd.withLock { agents in
@@ -232,8 +272,9 @@ public struct ClosesHarnessesTrait: SuiteTrait, TestTrait, TestScoping {
   /// Runs the test with a new ``HarnessRegistry``. When the test throws,
   /// it closes each harness that the test made, and then the error goes
   /// on. After the test, also when it throws, it ends each agent that a
-  /// fixture left to it (``HarnessRegistry/endAfterTheTest(_:)``). When the
-  /// test ends, it releases the slot of the gate that the first harness of
+  /// fixture left to it (``HarnessRegistry/endAfterTheTest(_:)``). Before
+  /// that, on each path, it runs each end action of the test
+  /// (``HarnessRegistry/runAtTheEndOfTheTest(_:)``). When the test ends, it releases the slot of the gate that the first harness of
   /// the test took, also when the test throws.
   ///
   /// A test that returns closes its own harnesses. Some tests keep a run
@@ -250,10 +291,12 @@ public struct ClosesHarnessesTrait: SuiteTrait, TestTrait, TestScoping {
         try await function()
       }
     } catch {
+      registry.runEndActions()
       await registry.closeAll()
       await registry.endAgents()
       throw error
     }
+    registry.runEndActions()
     await registry.endAgents()
     registry.removeAll()
   }
