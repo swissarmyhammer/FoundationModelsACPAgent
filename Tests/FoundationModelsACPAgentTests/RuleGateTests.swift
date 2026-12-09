@@ -332,6 +332,24 @@ import Testing
     #expect(declared?.opString == "\(op) rule")
   }
 
+  /// An `agents` call with the short form `start` resolves to `start agent` through the lookup
+  /// of the session: the `agents` tool resolves its own calls (`OperationDescribing`), so the
+  /// lookup asks the mounted tool and needs no map to its operation tool.
+  @Test func anAgentsCallWithTheShortFormStartResolvesToStartAgent() async throws {
+    let fixture = try await RuleGateFixture.make(
+      script: Self.makeScript(judge: Self.scriptedJudge), label: "RuleGateTests-agents-start")
+    let session = try #require(await fixture.prompts.harness.agent.sessions[fixture.prompts.sessionId])
+    await fixture.prompts.close()
+    let lookup = RuleGateWork.operationLookup(of: session.surface.tools)
+
+    let declared = RuleGateWork.declaredOperation(
+      of: ToolCatalog.agentsToolName,
+      arguments: try GeneratedContent(json: #"{"op":"start","name":"helper","prompt":"go"}"#),
+      in: lookup)
+
+    #expect(declared?.opString == "start agent")
+  }
+
   // MARK: - The script
 
   /// The judge that says the rule applies to an action with

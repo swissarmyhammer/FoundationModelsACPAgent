@@ -55,6 +55,9 @@ import ULID
     return Fixture(directory: directory, host: host)
   }
 
+  /// The title of the schedule of each test.
+  private static let title = "The daily report"
+
   /// Makes the request of one firing of the default agent.
   ///
   /// - Parameter folder: The folder of the firing.
@@ -62,7 +65,7 @@ import ULID
   /// - Throws: The error of the load of the agent.
   private static func request(folder: ScheduleFiringFolder) async throws -> ScheduleSessionRequest {
     ScheduleSessionRequest(
-      schedule: schedule,
+      schedule: schedule, title: title,
       agent: try await ScheduleTestFiles.defaultAgent(label: "DirectoryScheduleSessionHostTests"),
       prompt: ScheduleTestFiles.prompt, folder: folder)
   }
@@ -120,6 +123,28 @@ import ULID
     let session = try await Self.openedSession(in: .newFolder, of: fixture)
 
     #expect(session.agentID == AgentCatalog.defaultAgentID)
+  }
+
+  /// The session of a firing of the built-in default agent (a request with
+  /// no agent) runs the default agent.
+  @Test func aFiringOfTheBuiltInDefaultAgentRunsTheDefaultAgent() async throws {
+    let fixture = Self.fixture(label: "builtin")
+    let request = ScheduleSessionRequest(
+      schedule: Self.schedule, title: Self.title, agent: nil, prompt: ScheduleTestFiles.prompt,
+      folder: .newFolder)
+
+    let run = try #require(ScheduleTestFiles.run(of: await fixture.host.openRootSession(for: request)))
+
+    #expect(try await fixture.directory.summary(of: run.id)?.agentID == AgentCatalog.defaultAgentID)
+  }
+
+  /// The session of a firing has the title of its schedule.
+  @Test func theSessionOfAFiringHasTheTitleOfItsSchedule() async throws {
+    let fixture = Self.fixture(label: "title")
+
+    let session = try await Self.openedSession(in: .newFolder, of: fixture)
+
+    #expect(session.title == Self.title)
   }
 
   /// The result of a run is the full last reply of its session when its
