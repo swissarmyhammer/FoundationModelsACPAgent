@@ -225,6 +225,10 @@ enum ACPAgentTelemetry {
     /// not content.
     static let scheduleId = "schedule.id"
 
+    /// The display id of each marketplace that a marketplace sync step names. The value is
+    /// a list of ids, never an error text or a URL.
+    static let marketplaceIds = "marketplace.ids"
+
     /// The number of entries of a retained history, for example of a history that a resume
     /// rebuilt from the transcript.
     static let entryCount = "transcript.entry_count"
