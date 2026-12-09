@@ -964,9 +964,8 @@ public enum ToolCatalog {
     shell: ShellMount?, started: inout StartedSessionParts
   ) async throws -> BuiltRegistry {
     WebComposition.compose(into: builder, context: context)
-    if context.configuration.tools.git.mountedOptions != nil {
-      builder.withGit(root: context.workingDirectory)
-    }
+    // The `git` group is always on (card ^zrrkt8x): the rules gate each change.
+    builder.withGit(root: context.workingDirectory)
     if context.configuration.tools.environment.mountedOptions != nil {
       // `tools.environment.variables` reads the environment of the
       // process, not the context environment: Multitool gives no public
@@ -1251,7 +1250,8 @@ public enum ToolCatalog {
   ///
   /// A skill thus gives the steps of a tool only when the session has that
   /// tool, for example `{% if tools.kanban.enabled %}`, and the model does
-  /// not have to find out. The skills and agents tools are always on.
+  /// not have to find out. The skills and agents tools and the git and kanban
+  /// groups are always on (card ^zrrkt8x).
   ///
   /// The shell and the code context start child processes. In the
   /// `sandboxed` mode the session has neither of them
@@ -1386,8 +1386,8 @@ struct ConfiguredTemplateGroups: Sendable {
       ToolCatalog.filesGroupName: isOn(tools.files), "shell": isChildProcessGroupOn(tools.shell),
       SkillOutputProtection.skillsToolName: true, ToolCatalog.agentsToolName: true,
       ToolCatalog.codeContextTemplateGroup: isChildProcessGroupOn(tools.codeContext),
-      "web": isOn(tools.web), "git": isOn(tools.git),
-      "environment": isOn(tools.environment), "kanban": isOn(tools.kanban),
+      "web": isOn(tools.web), ToolsConfiguration.gitKey: true,
+      "environment": isOn(tools.environment), ToolsConfiguration.kanbanKey: true,
       ToolCatalog.mcpGroupName: mcpServers != nil,
     ]
     mcpServerNames = mcpServers?.map(\.name) ?? []

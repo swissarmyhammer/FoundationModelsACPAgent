@@ -765,12 +765,18 @@ import Testing
     var testDescription: String { entry }
   }
 
-  /// Each entry that tries to turn off the skills tool or the `agents`
-  /// tool.
+  /// Each entry that tries to turn off the skills tool, the `agents` tool,
+  /// the `git` group or the `kanban` group. The `git` and `kanban` groups are
+  /// always on (card ^zrrkt8x): a file that still turns them off loads, with
+  /// the warning, and the group stays on.
   static let alwaysOnOffEntries = [
     AlwaysOnEntry(entry: "skills: false", tool: "skills"),
     AlwaysOnEntry(entry: "agents: false", tool: "agents"),
     AlwaysOnEntry(entry: "agents:\n    enabled: false", tool: "agents"),
+    AlwaysOnEntry(entry: "git: false", tool: "git"),
+    AlwaysOnEntry(entry: "git:\n    enabled: false", tool: "git"),
+    AlwaysOnEntry(entry: "kanban: false", tool: "kanban"),
+    AlwaysOnEntry(entry: "kanban:\n    enabled: false", tool: "kanban"),
   ]
 
   /// An entry that tries to turn off a tool that is always on loads. It
@@ -795,7 +801,8 @@ import Testing
   /// list, give no warning.
   @Test(arguments: [
     "skills: true", "marketplaces: []", "agents: true",
-    "agents:\n    enabled: true",
+    "agents:\n    enabled: true", "git: true", "git:\n    enabled: true", "kanban: true",
+    "kanban:\n    enabled: true",
   ])
   func anEntryThatKeepsAnAlwaysOnToolOnGivesNoWarning(entry: String) throws {
     let fixture = Fixture()

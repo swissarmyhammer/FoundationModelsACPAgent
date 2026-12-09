@@ -459,8 +459,8 @@ extension ToolSection where Options: SwitchableToolOptions {
 
 /// The body of a tool section whose only key is `enabled`: whether the
 /// capability mounts. The capability is on by default, and the scalar
-/// `<name>: false` of the shared codec turns it off too. ``GitToolOptions``
-/// and ``EnvironmentToolOptions`` are names of this type.
+/// `<name>: false` of the shared codec turns it off too.
+/// ``EnvironmentToolOptions`` is a name of this type.
 public struct SwitchOnlyToolOptions: SwitchableToolOptions, KeyCheckedSection {
   /// Whether the capability mounts.
   public var enabled: Bool
@@ -491,20 +491,6 @@ public struct SwitchOnlyToolOptions: SwitchableToolOptions, KeyCheckedSection {
   }
 }
 
-/// The `tools.git:` body: whether the git capability mounts.
-///
-/// ```yaml
-/// tools:
-///   git:
-///     enabled: true
-/// ```
-///
-/// The git verbs — `tools.git.blame`, `show`, `log`, `commit`, `status`,
-/// `branches`, `changes` and `diff` — only read the repository, thus the
-/// capability is on by default. Its root is the session working directory,
-/// so the section has no root key.
-public typealias GitToolOptions = SwitchOnlyToolOptions
-
 /// The `tools.environment:` body: whether the environment capability mounts.
 ///
 /// ```yaml
@@ -519,20 +505,6 @@ public typealias GitToolOptions = SwitchOnlyToolOptions
 /// the agent process, secrets too: set `enabled: false` to keep them out of
 /// the model context. The section has no variable filter.
 public typealias EnvironmentToolOptions = SwitchOnlyToolOptions
-
-/// The `tools.kanban:` body: whether the kanban tool mounts.
-///
-/// ```yaml
-/// tools:
-///   kanban:
-///     enabled: true
-/// ```
-///
-/// The kanban tool reads and changes the task board of the session working
-/// directory. The host that has the tool mounts it as a verb group of the
-/// Multitool registry, with its own actor for each session. This section
-/// only switches it. A host that has no kanban tool ignores the section.
-public typealias KanbanToolOptions = SwitchOnlyToolOptions
 
 // MARK: - The mcp entry
 
@@ -836,17 +808,9 @@ public struct ToolsConfiguration: Codable, Equatable, Sendable, KeyCheckedSectio
   /// `tools.web.fetch`, with the keyless providers when no key is set.
   public var web = ToolSection<WebToolOptions>.enabled(WebToolOptions())
 
-  /// The git capability's entry: the read-only `tools.git` verbs over the
-  /// session working directory.
-  public var git = ToolSection<GitToolOptions>.enabled(GitToolOptions())
-
   /// The environment capability's entry: the read-only
   /// `tools.environment` verbs `variables`, `os` and `now`.
   public var environment = ToolSection<EnvironmentToolOptions>.enabled(EnvironmentToolOptions())
-
-  /// The kanban entry: the task board tool of the host, when the host has
-  /// one (``KanbanToolOptions``).
-  public var kanban = ToolSection<KanbanToolOptions>.enabled(KanbanToolOptions())
 
   /// The mcp entry — the one list-bodied section.
   public var mcp = MCPToolSection.enabled(servers: [])
@@ -872,7 +836,7 @@ public struct ToolsConfiguration: Codable, Equatable, Sendable, KeyCheckedSectio
 
   /// The YAML spelling of each tool key.
   public enum CodingKeys: String, CodingKey, CaseIterable {
-    case files, shell, marketplaces, marketplacesTrash, codeContext, web, git, environment, kanban
+    case files, shell, marketplaces, marketplacesTrash, codeContext, web, environment
     case mcp, mcpTrash
   }
 
@@ -887,19 +851,35 @@ public struct ToolsConfiguration: Codable, Equatable, Sendable, KeyCheckedSectio
   /// warning for it.
   static let agentsKey = "agents"
 
-  /// The body keys of the `agents` section. `enabled` is the one key: the
-  /// value `true` changes nothing, and the value `false` gives a warning.
-  static let agentsBodyKeys: Set<String> = [SwitchOnlyToolOptions.CodingKeys.enabled.stringValue]
+  /// The key of the `git` group under `tools:`. The group is always on (the
+  /// user's decision of 2026-12-09, card ^zrrkt8x): its verbs only read the
+  /// repository, and the rules gate each change. The key stays known, as
+  /// ``agentsKey`` does, so a file that still has it loads.
+  static let gitKey = "git"
+
+  /// The key of the `kanban` group under `tools:`. The group is always on (the
+  /// user's decision of 2026-12-09, card ^zrrkt8x): the rules gate each change
+  /// of the board. The key stays known, as ``agentsKey`` does, so a file that
+  /// still has it loads.
+  static let kanbanKey = "kanban"
+
+  /// The body keys of a section of a tool that is always on and that had a
+  /// switch: `agents`, `git` and `kanban`. `enabled` is the one key: the value
+  /// `true` changes nothing, and the value `false` gives a warning.
+  static let switchBodyKeys: Set<String> = [SwitchOnlyToolOptions.CodingKeys.enabled.stringValue]
 
   /// The body keys of each tool that is always on and is not in the roster.
-  static let alwaysOnBodyKeys: [String: Set<String>] = [skillsKey: [], agentsKey: agentsBodyKeys]
+  static let alwaysOnBodyKeys: [String: Set<String>] = [
+    skillsKey: [], agentsKey: switchBodyKeys, gitKey: switchBodyKeys, kanbanKey: switchBodyKeys,
+  ]
 
   /// The default roster: every built-in on, with its defaults.
   public init() {}
 
   /// Decodes each named tool and keeps the enabled default for each
-  /// absent or null one. A key that names no tool, the `skills` key and the
-  /// `agents` key are not read here: the loader checks them before the decode.
+  /// absent or null one. A key that names no tool, and the keys of the tools
+  /// that are always on (``alwaysOnBodyKeys``), are not read here: the loader
+  /// checks them before the decode.
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     files =
@@ -919,14 +899,10 @@ public struct ToolsConfiguration: Codable, Equatable, Sendable, KeyCheckedSectio
         ToolSection<CodeContextToolOptions>.self, forKey: .codeContext)
       ?? codeContext
     web = try container.decodeIfPresent(ToolSection<WebToolOptions>.self, forKey: .web) ?? web
-    git = try container.decodeIfPresent(ToolSection<GitToolOptions>.self, forKey: .git) ?? git
     environment =
       try container.decodeIfPresent(
         ToolSection<EnvironmentToolOptions>.self, forKey: .environment)
       ?? environment
-    kanban =
-      try container.decodeIfPresent(ToolSection<KanbanToolOptions>.self, forKey: .kanban)
-      ?? kanban
     mcp = try container.decodeIfPresent(MCPToolSection.self, forKey: .mcp) ?? mcp
     mcpTrash =
       try container.decodeIfPresent([TrashedItem<MCPServerConfiguration>].self, forKey: .mcpTrash)
@@ -939,7 +915,8 @@ extension ToolsConfiguration {
   /// tool's YAML spelling. `mcp` is not here: its body is a list of server
   /// entries, each checked against `MCPServerConfiguration.knownKeys`.
   /// `marketplaces`, `marketplacesTrash` and `mcpTrash` are not here: each
-  /// body is a list. The `skills` and the `agents` section are not here
+  /// body is a list. The sections of the tools that are always on (`skills`,
+  /// `agents`, `git` and `kanban`) are not here
   /// either, because the roster has no entry for them: ``alwaysOnBodyKeys``
   /// holds their keys. The tests of
   /// ``BuiltinConfigurationFile`` read it to make sure that the builtin
@@ -949,9 +926,7 @@ extension ToolsConfiguration {
     CodingKeys.shell.stringValue: ShellToolOptions.knownKeys,
     CodingKeys.codeContext.stringValue: CodeContextToolOptions.knownKeys,
     CodingKeys.web.stringValue: WebToolOptions.knownKeys,
-    CodingKeys.git.stringValue: GitToolOptions.knownKeys,
     CodingKeys.environment.stringValue: EnvironmentToolOptions.knownKeys,
-    CodingKeys.kanban.stringValue: KanbanToolOptions.knownKeys,
   ]
 
   /// The key checks of the `tools:` body, run by the
@@ -1014,8 +989,8 @@ extension ToolsConfiguration {
   }
 
   /// Whether one entry tries to turn off a tool that is always on: the
-  /// scalar `skills: false`, the scalar `agents: false`, or the body
-  /// `agents: {enabled: false}`.
+  /// scalar `false` of `skills`, `agents`, `git` or `kanban`, or the body
+  /// `{enabled: false}` of `agents`, `git` or `kanban`.
   ///
   /// - Parameters:
   ///   - name: The key of the tool under `tools:`.
@@ -1023,9 +998,11 @@ extension ToolsConfiguration {
   /// - Returns: `true` when the entry asks for the tool to be off.
   private static func turnsOffAnAlwaysOnTool(_ name: String, body: YAMLValue) -> Bool {
     switch (name, body) {
-    case (skillsKey, .bool(false)), (agentsKey, .bool(false)):
+    case (skillsKey, .bool(false)), (agentsKey, .bool(false)), (gitKey, .bool(false)),
+      (kanbanKey, .bool(false)):
       return true
-    case (agentsKey, .dictionary(let keys)):
+    case (agentsKey, .dictionary(let keys)), (gitKey, .dictionary(let keys)),
+      (kanbanKey, .dictionary(let keys)):
       return keys[SwitchOnlyToolOptions.CodingKeys.enabled.stringValue] == .bool(false)
     default:
       return false

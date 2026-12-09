@@ -525,10 +525,11 @@ struct SettingsFoldersTests {
   }
 
   /// A skill renders with the tool groups of the session config, so that a
-  /// skill gives its kanban steps only when the kanban tool is on.
+  /// skill gives its files steps only when the files tool is on. The `kanban`
+  /// group is always on (card ^zrrkt8x), so its steps always render.
   @Test(arguments: [true, false])
-  func aSkillRendersWithTheToolGroupsOfTheSession(kanbanEnabled: Bool) async throws {
-    let fixture = Fixture(label: "skills-tools-\(kanbanEnabled)")
+  func aSkillRendersWithTheToolGroupsOfTheSession(filesEnabled: Bool) async throws {
+    let fixture = Fixture(label: "skills-tools-\(filesEnabled)")
     try writeSkillFixture(
       id: Self.sharedSkillID,
       markdown: Self.sharedSkillMarkdown(
@@ -537,14 +538,14 @@ struct SettingsFoldersTests {
           + "{% if tools.files.enabled %} files{% endif %}"),
       under: fixture.projectLayer(of: ToolCatalog.skillsDotfolderName))
     var configuration = AgentConfiguration.withoutMarketplaces
-    if !kanbanEnabled { configuration.tools.kanban = .disabled }
+    if !filesEnabled { configuration.tools.files = .disabled }
     let context = try await Self.catalogContext(
       of: fixture, hasRoot: false, configuration: configuration)
 
     let skills = await ToolCatalog.makeSkillsSource(context: context).registry.metadata()
 
     let skill = try #require(skills.first { $0.id == Self.sharedSkillID })
-    #expect(skill.description == (kanbanEnabled ? "kanban files" : "no kanban files"))
+    #expect(skill.description == (filesEnabled ? "kanban files" : "kanban"))
   }
 
   /// The record of the built-in skill in the skills source of `fixture`.

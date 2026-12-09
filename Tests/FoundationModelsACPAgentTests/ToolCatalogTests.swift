@@ -418,9 +418,16 @@ import Testing
 
   // MARK: The code context group
 
-  /// The code context tools mount inside Multitool, and not as direct
-  /// session tools. Multitool gives each operation of the three fused
-  /// tools its own verb in the `tools.code_context` group.
+  /// The verbs of the `tools.code_context` group: the operations that CodeContext 1d00151
+  /// exposes to a model (`search code` and `search symbols` of `code_search`, `detect projects`
+  /// of `code_index`). Each other operation is GraphQL only, through the `code` group.
+  private static let codeContextVerbs: Set<String> = [
+    "code_context.searchCode", "code_context.searchSymbols", "code_context.detectProjects",
+  ]
+
+  /// The code context tools mount inside Multitool, and not as direct session tools. Multitool
+  /// gives each model operation of the three fused tools its own verb in the
+  /// `tools.code_context` group, and no verb to an operation that is GraphQL only.
   @Test func aDefaultRegistryMountsTheCodeContextGroup() async throws {
     let context = try await Self.makeContext(keepsCodeContext: true)
 
@@ -428,11 +435,7 @@ import Testing
 
     let prefix = "\(ToolCatalog.codeContextGroupName)."
     let verbs = built.registry.surface.entries.map(\.path).filter { $0.hasPrefix(prefix) }
-    let operationCount = CodeContextTools.operationNames.values.map(\.count).reduce(0, +)
-    #expect(verbs.count == operationCount)
-    for verb in ["getSymbol", "getCallgraph", "getBlastradius"] {
-      #expect(verbs.contains(prefix + verb))
-    }
+    #expect(Set(verbs) == Self.codeContextVerbs)
     let lease = try #require(built.codeContextLease)
     await lease.release()
   }
@@ -545,22 +548,6 @@ import Testing
     for verbPath in GitVerbSupport.verbPaths {
       #expect(paths.contains(verbPath), "the surface has no \(verbPath)")
     }
-  }
-
-  /// `tools.git: false` and `tools.git.enabled: false` each mount no
-  /// `tools.git` namespace, and the other capabilities stay.
-  @Test(arguments: [
-    ToolSection<GitToolOptions>.disabled, .enabled(GitToolOptions(enabled: false)),
-  ])
-  func aGitSectionThatIsOffMountsNoGitNamespace(section: ToolSection<GitToolOptions>) async throws {
-    let context = try await Self.makeContext { configuration in
-      configuration.tools.git = section
-    }
-
-    let registry = try await ToolCatalog.makeRegistry(context: context).registry
-
-    #expect(!registry.surface.entries.contains { $0.group == GitVerbSupport.gitNoun })
-    #expect(registry.surface.entries.contains { $0.path == Self.readVerbPath })
   }
 
   /// In a git repository, `tools.git.status` reads the session working

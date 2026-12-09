@@ -195,6 +195,18 @@ import Testing
         == AgentConfiguration.CodingKeys.allCases.map(\.stringValue))
   }
 
+  /// The `tools` setting offers no `git` key and no `kanban` key: the two groups are always on
+  /// and have no switch (card ^zrrkt8x).
+  @Test func theToolsSettingHasNoGitOrKanbanKey() async throws {
+    let fixture = try SettingsGraphFixture(label: "tools-keys")
+
+    let reply = try await fixture.run(#"{ setting(keyPath: ["tools"]) { value } }"#)
+
+    let value = (reply.data?["setting"] as? [String: Any])?["value"] as? [String: Any]
+    let keys = Set(try #require(value).keys)
+    #expect(keys.isDisjoint(with: ["git", "kanban"]), "\(keys)")
+  }
+
   // MARK: - The theme
 
   /// The key path of the theme: one top-level string.
