@@ -3,6 +3,7 @@ import FoundationModelsACPAgentTestSupport
 import FoundationModelsSkills
 import Marketplace
 import Synchronization
+import TelemetryTestSupport
 import Testing
 
 @testable import FoundationModelsACPAgent
@@ -23,6 +24,15 @@ import Testing
 
   /// The profile that a later commit adds.
   static let newProfile = "other"
+
+  /// The secret of the remote URL in ``credentialURL``.
+  static let credential = "s3cret"
+
+  /// A remote URL that holds a credential.
+  static let credentialURL = "https://user:\(credential)@host/repo.git"
+
+  /// The text of a git error that holds ``credentialURL``.
+  static let credentialErrorText = "failed to fetch \(credentialURL): authentication required"
 
   /// The text of a profile file.
   static let profileText = "standard:\n  - mlx-community/Qwen3-4B-4bit\nrequires: \"0.1.0\"\n"
@@ -98,14 +108,21 @@ import Testing
     /// The error of ``prepareSnapshots()``, or `nil`.
     private let prepareError: (any Error)?
 
+    /// The steps that ``updateAutomatically(reporting:)`` tells, in order.
+    private let steps: [ProfileMarketplaceProgress]
+
     /// True after a call of ``updateAutomatically(reporting:)``.
     private let updated = Mutex(false)
 
     /// Makes a store.
     ///
-    /// - Parameter prepareError: The error of ``prepareSnapshots()``, or `nil`.
-    init(prepareError: (any Error)? = nil) {
+    /// - Parameters:
+    ///   - prepareError: The error of ``prepareSnapshots()``, or `nil`.
+    ///   - steps: The steps that ``updateAutomatically(reporting:)`` tells. The default
+    ///     tells no step.
+    init(prepareError: (any Error)? = nil, steps: [ProfileMarketplaceProgress] = []) {
       self.prepareError = prepareError
+      self.steps = steps
     }
 
     /// True after a call of ``updateAutomatically(reporting:)``.
@@ -123,6 +140,7 @@ import Testing
       reporting progress: @escaping @Sendable (ProfileMarketplaceProgress) -> Void
     ) async throws {
       updated.withLock { $0 = true }
+      steps.forEach(progress)
     }
 
     func stop() async {}
@@ -230,6 +248,30 @@ import Testing
     await launch.run(over: ScriptedLaunchStore(), syncing: [Self.marketplaceId])
 
     #expect(launch.state == .synced)
+  }
+
+  // MARK: - The log
+
+  /// The log record of a failed marketplace step holds the id of the marketplace and the
+  /// kind of the step, and never the error text: a git error text can hold a remote URL with
+  /// a credential. The capture records an issue for each record that holds the credential or
+  /// the URL.
+  @Test func theLogRecordOfAFailedStepHoldsTheIdAndTheKindAndNoErrorText() async throws {
+    let failed = ProfileMarketplaceProgress.finished(
+      .failed(id: Self.marketplaceId, error: Self.credentialErrorText, keptVersion: nil))
+    let store = ScriptedLaunchStore(steps: [failed])
+    let idsKey = ACPAgentTelemetry.LogMetadataKey.marketplaceIds
+
+    let records = try await TelemetryCapture.run(
+      forbidding: [Self.credential, Self.credentialURL]
+    ) { context in
+      await MarketplaceLaunchSync().run(over: store, syncing: [Self.marketplaceId])
+      return context.logRecords
+    }
+
+    let record = try #require(records.first { $0.metadata[idsKey] != nil })
+    #expect(record.metadata[idsKey] == .array([.string(Self.marketplaceId)]))
+    #expect(record.metadata[ACPAgentTelemetry.LogMetadataKey.eventKind] == "finished.failed")
   }
 
   // MARK: - The progress line
