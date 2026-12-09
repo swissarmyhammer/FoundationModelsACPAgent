@@ -5,13 +5,22 @@ import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
 import Testing
 
-/// The index of the external sessions on the real disk (D212, section 7): a Claude Code root of
-/// 5,000 generated session files in a temporary folder. The first row of a folder comes in less
-/// than 1 s, and the build of the index adds less than 100 MB to the memory of the process.
+/// The index of the external sessions on the real disk (D212): a Claude Code root of 5,000
+/// generated session files in a temporary folder. The first row of a folder comes in less than
+/// 1 s, and the build of the index adds less than 100 MB to the memory of the process.
 ///
-/// The memory is the physical footprint of the process, read at each change that the build sends
-/// and at its end. The test does not read the peak of the process: the other suites of the
-/// process (real models) set that peak before this test runs.
+/// The two limits are targets of the D212 design (TestudoApp
+/// `features/session-import-redesign.md`, section 4.6, "Targets"; section 7 asks for this test):
+/// "The first row of a folder with 5,000 files, no index: < 1 s" and "Process memory added by
+/// the index, during a build and after it: < 100 MB".
+///
+/// The memory is the physical footprint of a process, read at each change that the build sends
+/// and at its end. Thus the build runs in a child process of its own (an exit test), and that
+/// process does no other work. In the shared test process, the live-model suites load models and
+/// embed their catalogs at the same time, and the footprint of the process counts that memory
+/// too. Measured on the remote Mac m3u1 (2026-12-09), with the same build of the index in one run
+/// beside the live-model suites: 1,052 MB in the shared process, 37 MB in the child process. A
+/// full run there read 863 MB in the shared process.
 ///
 /// The unit suites test the index on a fake file system. This suite reads real files, through
 /// the public host of the agent (``RoutedACPAgent/externalSessionHost``).
@@ -31,14 +40,28 @@ import Testing
   /// Of each 100 files, the number that are automated (`sdk-cli`). The others are typed.
   private static let automatedShare = 93
 
-  /// The time limit of the first row of a folder (section 7).
+  /// The time limit of the first row of a folder (the D212 design, section 4.6).
   private static let firstRowLimit = Duration.seconds(1)
 
-  /// The limit of the increase of the memory (section 7): 100 MB.
+  /// The limit of the increase of the memory (the D212 design, section 4.6): 100 MB.
   private static let memoryLimit: UInt64 = 100 * 1_048_576
 
   @Test("the first row of a folder comes in less than 1 s, and the build adds less than 100 MB")
-  func theRealDiskIndexIsFastAndSmall() async throws {
+  func theRealDiskIndexIsFastAndSmall() async {
+    let child = await #expect(
+      processExitsWith: .success, observing: [\.standardOutputContent]
+    ) {
+      try await ExternalSessionRealDiskTests.buildTheIndexAndCheckIt()
+    }
+    print(String(decoding: child?.standardOutputContent ?? [], as: UTF8.self), terminator: "")
+  }
+
+  /// Writes the store, builds the index of it, and checks the limits. Runs in the child process
+  /// of the exit test only: the issues of its expectations go to the test in the parent process,
+  /// and its standard output goes to the parent as the observed value.
+  ///
+  /// - Throws: The error of a write of the store, of the agent, or of the query.
+  private static func buildTheIndexAndCheckIt() async throws {
     let base = TestRunFolder.temporary.appendingPathComponent(
       "ExternalSessionRealDiskTests-\(UUID().uuidString)", isDirectory: true)
     defer { try? FileManager.default.removeItem(at: base) }
@@ -136,7 +159,7 @@ import Testing
 
   // MARK: - The memory
 
-  /// The physical footprint of the process now.
+  /// The physical footprint of this process now.
   ///
   /// - Returns: The footprint, in bytes, or 0 when the read fails.
   private static func footprint() -> UInt64 {
