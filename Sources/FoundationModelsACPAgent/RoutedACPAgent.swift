@@ -116,6 +116,9 @@ public actor RoutedACPAgent: Agent {
   /// The subscribers of the turn ends of the sessions of this server (``turnEnds()``).
   nonisolated let turnEndFeed = SubscriberFeed<SessionId>()
 
+  /// The subscribers of the registrations of the sessions in ``sessions`` (``registrations()``).
+  nonisolated let registrationFeed = SubscriberFeed<SessionId>()
+
   /// The session directory of the router that resolved
   /// ``residentProfile`` (`Router.sessionDirectory`). Each session that
   /// the profile vends or restores registers in it, so the agent changes

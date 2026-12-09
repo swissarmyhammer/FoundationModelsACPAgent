@@ -142,6 +142,17 @@ struct SessionBuild {
 }
 
 extension RoutedACPAgent {
+  /// Makes a new stream of the sessions that the agent registers in ``sessions``. Each call gives
+  /// a new stream of its own. The stream gives the id of each session after its entry is in the
+  /// table and in the ``ActiveSession/children`` of its parent. It gives each registration after
+  /// this call, and it ends when the agent goes away. A caller that subscribes and then reads the
+  /// table misses no registration.
+  ///
+  /// - Returns: The stream of the registrations after this call.
+  nonisolated func registrations() -> AsyncStream<SessionId> {
+    registrationFeed.subscribe()
+  }
+
   /// The gate that holds the updates of a nested session until the announcer opens it.
   ///
   /// The agents tool starts a nested session, so its surface has an announcer. A surface with
@@ -292,6 +303,7 @@ extension RoutedACPAgent {
     if let parent {
       sessions[parent]?.children.append(sessionId)
     }
+    registrationFeed.publish([sessionId])
     recordActiveSessions()
     await projector.attach(
       outputs, from: SessionProjector.Source(id: session.id, session: session))

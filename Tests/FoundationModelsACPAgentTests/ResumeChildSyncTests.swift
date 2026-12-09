@@ -252,17 +252,24 @@ import Testing
   /// The gate of the child holds the update of the change until the sync opens it, and the call
   /// that made the change waits with it, so the call runs in a task of its own.
   ///
+  /// The ledger notes the work before it sends an update. A child that the restore holds as
+  /// `running` sends no update, and the call ends at once. A child that changes its state sends an
+  /// update, and the gate of the child keeps it. So the wait ends at the first of the two events
+  /// (``SessionAnnouncementGate/waitForKeep(_:whileRunning:)``). It uses no clock and no poll.
+  /// When the stream of the keeps ends first, the wait fails.
+  ///
   /// - Parameter child: The entry of the restored child.
   /// - Returns: The task of the call. The test awaits it after the sync, and cancels it when the
   ///   test ends early.
-  /// - Throws: An issue when the ledger does not note the work in time. The task of the call
-  ///   gets a cancel then.
+  /// - Throws: An issue when the keeps of the gate ended first, or when the ledger does not note
+  ///   the work. The task of the call gets a cancel then.
   private static func startWork(of child: ActiveSession) async throws -> Task<Void, Never> {
+    let gate = child.announcement
+    let keptWithTheChange = gate.pendingCount + 1
     let work = Task { await child.stateLedger.workStarted(on: ULID()) }
     do {
-      try await pollUntil(limit: workPollLimit, interval: workPollInterval) {
-        await !child.stateLedger.isIdle
-      }
+      let end = await gate.waitForKeep(keptWithTheChange, whileRunning: work)
+      try #require(end != .keepsEnded, "the keeps of the gate of the child ended first")
       try #require(await !child.stateLedger.isIdle)
     } catch {
       work.cancel()
