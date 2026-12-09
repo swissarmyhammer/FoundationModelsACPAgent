@@ -809,7 +809,7 @@ import Testing
     let base = try await Self.makeContext()
     let graph = try MarketplacesGraph(
       defaultSources: [], cacheDirectory: try Self.makeTemporaryDirectory(label: "marketplaces"),
-      environment: [:])
+      environment: [:], stack: DotfolderStack(layers: []), watchService: HostDotfolderWatch.shared)
     let context = CatalogContext(
       workingDirectory: base.workingDirectory, configuration: base.configuration,
       profile: base.profile, settingsFolders: base.settingsFolders, mode: .open,
