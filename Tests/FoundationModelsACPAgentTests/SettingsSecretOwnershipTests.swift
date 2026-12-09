@@ -289,6 +289,78 @@ import Testing
     #expect(reply.codes.isEmpty, "\(reply.text)")
   }
 
+  // MARK: - Free item names (D101) and shared items
+
+  /// A write of a free item name passes: a key can name an item that no
+  /// other key owns or names.
+  @Test func aWriteOfAFreeItemNamePasses() async throws {
+    let fixture = try SettingsGraphFixture(label: "secret-free-name")
+
+    let reply = try await fixture.set(
+      .string(Self.reference("tavily-api-key")), at: SettingsGraphFixture.tavilyKeyPath,
+      level: SettingsGraphFixture.userLevel, cwd: nil)
+
+    #expect(reply.codes.isEmpty, "\(reply.text)")
+  }
+
+  /// A write that names an item that another key names already is refused.
+  @Test func aWriteOfAnItemThatAnotherKeyNamesIsRefused() async throws {
+    let fixture = try SettingsGraphFixture(label: "secret-shared-item")
+    try await fixture.store.set(
+      .string(Self.reference("shared-token")), at: SettingsGraphFixture.tavilyKeyPath,
+      level: .user, byChildRun: false)
+
+    let reply = try await fixture.set(
+      Self.httpServers(header: Self.reference("shared-token")), at: Self.mcpKeyPath,
+      level: SettingsGraphFixture.userLevel, cwd: nil)
+
+    #expect(reply.codes == [SettingsGraphError.secretSharedItemCode], "\(reply.text)")
+  }
+
+  // MARK: - args
+
+  /// An argument of an MCP server that holds a token.
+  private static let tokenArgument = "--token=ghp-literal-argument-5e9a"
+
+  /// A settings read of the endpoint does not give an argument of an MCP
+  /// server: an argument can hold a token (D100 (d)).
+  @Test func aReadOfTheEndpointRedactsTheArguments() async throws {
+    let fixture = try SettingsGraphFixture(label: "secret-args-endpoint")
+    try await fixture.store.set(
+      Self.argumentServers, at: Self.mcpKeyPath, level: .user, byChildRun: false)
+
+    let reply = try await fixture.setting(Self.mcpKeyPath, cwd: nil)
+
+    #expect(!reply.text.contains(Self.tokenArgument), "\(reply.text)")
+  }
+
+  /// A settings read of the tool does not give an argument of an MCP
+  /// server.
+  @Test func aReadOfTheToolRedactsTheArguments() async throws {
+    let fixture = try SettingsGraphFixture(label: "secret-args-tool")
+    try await fixture.store.set(
+      Self.argumentServers, at: Self.mcpKeyPath, level: .user, byChildRun: false)
+
+    let reply = try GraphQLReply(
+      await SettingsTool(endpoint: fixture.graph, fieldChecks: []).call(
+        arguments: GraphQLArguments(
+          query: SettingsGraphFixture.settingQuery,
+          variables: SettingsGraphFixture.variables(keyPath: Self.mcpKeyPath, cwd: nil))))
+
+    #expect(!reply.text.contains(Self.tokenArgument), "\(reply.text)")
+  }
+
+  /// A server list with one stdio server whose `args` hold
+  /// ``tokenArgument``.
+  private static var argumentServers: YAMLValue {
+    .array([
+      .dictionary([
+        "name": .string(serverName), "command": .string("/usr/local/bin/github-mcp"),
+        "args": .array([.string(tokenArgument)]),
+      ])
+    ])
+  }
+
   // MARK: - The names of the items
 
   /// The item of a web API key is the name that the app gives it:

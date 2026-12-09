@@ -121,6 +121,11 @@ public enum SettingsStoreError: Error, Equatable, Sendable, CustomStringConverti
   /// it can name no item.
   case secretNotOwnItem(keyPath: String, reference: String, ownItem: String?)
 
+  /// The change writes a `keychain:<name>` reference to an item that
+  /// another key of the settings names already (card ^42v3rrv). `keyPath`
+  /// is the dotted key path of the secret key, and `reference` is the name.
+  case secretSharedItem(keyPath: String, reference: String)
+
   /// A human-readable reason that names the level or the key.
   public var description: String {
     switch self {
@@ -138,8 +143,12 @@ public enum SettingsStoreError: Error, Equatable, Sendable, CustomStringConverti
         "the change of \"\(keyPath)\" changes the template syntax of the file, and the caller cannot change it"
     case .secretNotOwnItem(let keyPath, let reference, let ownItem):
       return
-        "\"\(keyPath)\" names \"\(ConfiguredSecret.referencePrefix)\(reference)\", the Keychain item of an "
-        + "other key; " + SecretItemName.ownItemHint(ownItem)
+        "\"\(keyPath)\" names \"\(ConfiguredSecret.referencePrefix)\(reference)\", the own Keychain item "
+        + "of another key; " + SecretItemName.ownItemHint(ownItem)
+    case .secretSharedItem(let keyPath, let reference):
+      return
+        "\"\(keyPath)\" names \"\(ConfiguredSecret.referencePrefix)\(reference)\", a Keychain item that "
+        + "another key names; " + SecretItemName.sharedItemHint
     case .noLayer(.user):
       return "the settings folders give no folder for the user level"
     case .noLayer(.session(let workingDirectory)):
@@ -787,8 +796,8 @@ public actor SettingsStore {
     {
       throw SettingsStoreError.marketplacesChange(keyPath: SettingsTreeDifference.id(of: keyPath))
     }
-    try check(root, of: level, requiresKnownProfile: requiresKnownProfile)
-    try Self.requireOwnItems(addedBy: state.root, to: root)
+    let merged = try check(root, of: level, requiresKnownProfile: requiresKnownProfile)
+    try Self.requireOwnItems(addedBy: state.root, to: root, merged: merged)
     try Self.write(text, to: state.file)
     let clearsLoadError = state.loadError != nil
     state.root = root
@@ -804,24 +813,40 @@ public actor SettingsStore {
   }
 
   /// Refuses a change that writes a `keychain:<name>` reference to the
-  /// Keychain item of another key (``SecretItemName``, card ^42v3rrv), from
-  /// each caller: the `settings` endpoint, the MCP server registry and each
-  /// other writer of the store. A reference that the level held before the
-  /// change does not refuse it, so an old file does not stop the change of
-  /// another key; the configuration load does not resolve such a reference.
+  /// Keychain item of another key (card ^42v3rrv), from each caller: the
+  /// `settings` endpoint, the MCP server registry and each other writer of
+  /// the store. The item of another key is its own item name
+  /// (``SecretItemName/namesOtherItem(_:ownItem:)``), or an item that
+  /// another key of the merged settings names already
+  /// (``SettingsSecretKeys/sharedReferenceNames(in:)``). A free item name
+  /// (D101) passes. A reference that the level held before the change does
+  /// not refuse it, so an old file does not stop the change of another key;
+  /// the configuration load does not resolve such a reference.
   ///
   /// - Parameters:
   ///   - before: The rendered tree of the level before the change.
   ///   - after: The rendered tree of the level after the change.
+  ///   - merged: The merged tree of the levels after the change.
   /// - Throws: ``SettingsStoreError/secretNotOwnItem(keyPath:reference:ownItem:)``
-  ///   for the first secret key that the change points at the item of an
-  ///   other key.
-  private static func requireOwnItems(addedBy before: YAMLValue, to after: YAMLValue) throws {
-    guard let slot = SettingsSecretKeys.otherItemSlots(addedBy: before, to: after).first else {
-      return
+  ///   for the first added reference to the own item of another key, or
+  ///   ``SettingsStoreError/secretSharedItem(keyPath:reference:)`` for the
+  ///   first added reference to an item that another key names.
+  private static func requireOwnItems(
+    addedBy before: YAMLValue, to after: YAMLValue, merged: YAMLValue
+  ) throws {
+    let added = SettingsSecretKeys.addedReferenceSlots(addedBy: before, to: after)
+    if let slot = added.first(where: \.namesOtherItem) {
+      throw SettingsStoreError.secretNotOwnItem(
+        keyPath: slot.keyPath, reference: slot.referenceName ?? "", ownItem: slot.ownItem)
     }
-    throw SettingsStoreError.secretNotOwnItem(
-      keyPath: slot.keyPath, reference: slot.referenceName ?? "", ownItem: slot.ownItem)
+    let shared = SettingsSecretKeys.sharedReferenceNames(in: merged)
+    let sharedSlot = added.first { slot in
+      slot.checksOwnItem && shared.contains(slot.referenceName ?? "")
+    }
+    if let slot = sharedSlot {
+      throw SettingsStoreError.secretSharedItem(
+        keyPath: slot.keyPath, reference: slot.referenceName ?? "")
+    }
   }
 
   /// Refuses a change that adds, changes or removes template syntax: each
@@ -857,10 +882,12 @@ public actor SettingsStore {
   ///     user level.
   ///   - requiresKnownProfile: `true` when the change selects the
   ///     profile (``ConfigurationLoader/check(dotfolderRoot:requiresKnownProfile:)``).
+  /// - Returns: The merged tree of the levels after the change.
   /// - Throws: `ConfigurationError`, `YAMLValueDecodingError`,
   ///   ``ProfileStoreError`` or ``ProfileFileError``.
+  @discardableResult
   private func check(_ root: YAMLValue, of level: SettingsLevel, requiresKnownProfile: Bool)
-    throws
+    throws -> YAMLValue
   {
     let lowerLevels: [SettingsLevel] = level == .user ? [] : [.user]
     let lowerTrees = try lowerLevels.map { try levelState(of: $0).tree }
@@ -869,6 +896,7 @@ public actor SettingsStore {
       workingDirectory: level.workingDirectory ?? Self.placeholderDirectory
     )
     .check(dotfolderRoot: merged.root, requiresKnownProfile: requiresKnownProfile)
+    return merged.root
   }
 
   /// Writes `text` to `file` with an atomic write, and makes the folder of

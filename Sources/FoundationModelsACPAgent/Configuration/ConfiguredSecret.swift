@@ -122,9 +122,11 @@ public struct ConfiguredSecret: Codable, Hashable, Sendable {
   /// This secret with the value of its reference from `store`. A literal
   /// does not change.
   ///
-  /// A reference to the item of another key is not read: it adds one
+  /// A reference to the own item of another key is not read: it adds one
   /// ``ConfigurationWarning/otherItemSecret(keyPath:reference:ownItem:)``,
-  /// and the key acts as not set (card ^42v3rrv). A reference with no item
+  /// and the key acts as not set (card ^42v3rrv). A reference to an item
+  /// that another key names too is not read either: it adds one
+  /// ``ConfigurationWarning/sharedSecret(keyPath:reference:)``. A reference with no item
   /// adds one
   /// ``ConfigurationWarning/unresolvedSecret(keyPath:reference:)`` to
   /// `warnings`. A reference whose lookup throws adds one
@@ -136,19 +138,26 @@ public struct ConfiguredSecret: Codable, Hashable, Sendable {
   ///   - store: The store that gives the value of the reference.
   ///   - keyPath: The dotted key path of the secret, for the warning.
   ///   - ownItem: The own item of the key (``SecretItemName``), or `nil`
-  ///     for a key that can name no item.
+  ///     for a key that can name no own item.
+  ///   - sharedNames: The items that two or more keys of the configuration
+  ///     name (``SecretReferenceGuard/sharedNames``).
   ///   - warnings: The warnings of the load.
   /// - Returns: The secret with its value, or `nil` when the reference
-  ///   names another item, the store has no item, or the lookup failed.
+  ///   names the item of another key, the store has no item, or the lookup
+  ///   failed.
   func resolved(
     through store: any SecretStore, keyPath: String, ownItem: String?,
-    warnings: inout [ConfigurationWarning]
+    sharedNames: Set<String>, warnings: inout [ConfigurationWarning]
   ) -> ConfiguredSecret? {
     guard let name = reference else {
       return self
     }
     guard !namesOtherItem(than: ownItem) else {
       warnings.append(.otherItemSecret(keyPath: keyPath, reference: name, ownItem: ownItem))
+      return nil
+    }
+    guard !sharedNames.contains(name) else {
+      warnings.append(.sharedSecret(keyPath: keyPath, reference: name))
       return nil
     }
     let value: String?
@@ -253,18 +262,19 @@ extension Dictionary where Key == String, Value == ConfiguredSecret {
   ///   - section: The dotted key path of the map. The key path of one
   ///     secret is the section, a dot, and the key.
   ///   - ownItem: Gives the own item of one key of the map.
+  ///   - sharedNames: The items that two or more keys name.
   ///   - warnings: The warnings of the load.
   /// - Returns: The map with each reference resolved.
   func resolvingSecrets(
     through store: any SecretStore, section: String, ownItem: (String) -> String?,
-    warnings: inout [ConfigurationWarning]
+    sharedNames: Set<String>, warnings: inout [ConfigurationWarning]
   ) -> [String: ConfiguredSecret] {
     Dictionary(
       uniqueKeysWithValues: keys.sorted().compactMap { key in
         self[key]?
           .resolved(
             through: store, keyPath: section + LoadedConfiguration.keyPathSeparator + key,
-            ownItem: ownItem(key), warnings: &warnings
+            ownItem: ownItem(key), sharedNames: sharedNames, warnings: &warnings
           )
           .map { (key, $0) }
       })

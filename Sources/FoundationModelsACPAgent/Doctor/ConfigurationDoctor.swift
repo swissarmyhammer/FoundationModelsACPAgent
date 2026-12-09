@@ -117,12 +117,14 @@ public struct ConfigurationDoctor: Doctorable {
   /// repaired in the secret store, or by the removal of its key. A secret
   /// reference whose lookup failed is repaired when the store can read the
   /// item, or by the removal of its key. A secret reference that names the
-  /// item of another key is repaired by the reference of its own item
-  /// (``SecretItemName``), or by the removal of its key. A profile name that
-  /// no layer has is repaired by the name of an available profile, or by the
-  /// removal of the key. A load with no profile at all is repaired by the
-  /// first clone of the marketplace, or by a profile file. Each other
-  /// warning is repaired by the removal of its key.
+  /// own item of another key, or an item that another key names too, is
+  /// repaired by an item of its own (``SecretItemName``), or by the removal
+  /// of its key. A project MCP server that the project rules refuse is
+  /// repaired by another name or an item of its own, or by its removal. A
+  /// profile name that no layer has is repaired by the name of an available
+  /// profile, or by the removal of the key. A load with no profile at all is
+  /// repaired by the first clone of the marketplace, or by a profile file.
+  /// Each other warning is repaired by the removal of its key.
   ///
   /// - Parameter warning: The warning the loader returned.
   /// - Returns: The fix text.
@@ -138,6 +140,14 @@ public struct ConfigurationDoctor: Doctorable {
       return "\(SecretItemName.ownItemHint(ownItem)); or \(removal)"
     case .otherItemSecret(_, _, nil):
       return "\(SecretItemName.ownItemHint(nil)); or \(removal)"
+    case .sharedSecret:
+      return "\(SecretItemName.sharedItemHint); or \(removal)"
+    case .projectServerChanged(let name):
+      return
+        "give the server of the project another name than \"\(name)\", or remove it from the "
+        + "\(ConfigurationLoader.configFileName) of the project"
+    case .projectUserItem:
+      return "give the server of the project a Keychain item of its own, or \(removal)"
     case .retiredKey(let section, _) where section == AgentConfiguration.CodingKeys.profile.stringValue:
       return removal + ", and select a profile with \"profile: <name>\""
     case .unknownProfile(_, let available, _):
