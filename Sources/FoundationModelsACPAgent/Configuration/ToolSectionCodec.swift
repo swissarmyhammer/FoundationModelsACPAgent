@@ -851,10 +851,29 @@ public struct ToolsConfiguration: Codable, Equatable, Sendable, KeyCheckedSectio
   /// The mcp entry — the one list-bodied section.
   public var mcp = MCPToolSection.enabled(servers: [])
 
+  /// The Trash of the MCP servers of the layer (card ^qjhygat): one record
+  /// for each server that `trash mcp server` took out of ``mcp``, with its
+  /// trash ID, its index in the list and its trash time (`TrashedItem` of
+  /// Extras). `restore mcp server` puts it back, and `empty trash` removes
+  /// its record. A session connects no server of the Trash. Each secret of a
+  /// record is an item of its trash ID (`mcp.trash.<trashID>.header.<n>`).
+  ///
+  /// ```yaml
+  /// tools:
+  ///   mcpTrash:
+  ///     - trashID: 01M9...
+  ///       item:
+  ///         name: remote
+  ///         url: https://example.com/mcp
+  ///       index: 0
+  ///       trashed: 2026-12-08T13:00:00Z
+  /// ```
+  public var mcpTrash: [TrashedItem<MCPServerConfiguration>] = []
+
   /// The YAML spelling of each tool key.
   public enum CodingKeys: String, CodingKey, CaseIterable {
     case files, shell, marketplaces, marketplacesTrash, codeContext, web, git, environment, kanban
-    case mcp
+    case mcp, mcpTrash
   }
 
   /// The key of the `skills` tool under `tools:`. The tool is always on and has
@@ -909,6 +928,9 @@ public struct ToolsConfiguration: Codable, Equatable, Sendable, KeyCheckedSectio
       try container.decodeIfPresent(ToolSection<KanbanToolOptions>.self, forKey: .kanban)
       ?? kanban
     mcp = try container.decodeIfPresent(MCPToolSection.self, forKey: .mcp) ?? mcp
+    mcpTrash =
+      try container.decodeIfPresent([TrashedItem<MCPServerConfiguration>].self, forKey: .mcpTrash)
+      ?? mcpTrash
   }
 }
 
@@ -916,10 +938,10 @@ extension ToolsConfiguration {
   /// The known body keys of each mapping-bodied tool of the roster, by the
   /// tool's YAML spelling. `mcp` is not here: its body is a list of server
   /// entries, each checked against `MCPServerConfiguration.knownKeys`.
-  /// `marketplaces` and `marketplacesTrash` are not here: each body is a list.
-  /// The `skills`
-  /// and the `agents` section are not here either, because the roster has no
-  /// entry for them: ``alwaysOnBodyKeys`` holds their keys. The tests of
+  /// `marketplaces`, `marketplacesTrash` and `mcpTrash` are not here: each
+  /// body is a list. The `skills` and the `agents` section are not here
+  /// either, because the roster has no entry for them: ``alwaysOnBodyKeys``
+  /// holds their keys. The tests of
   /// ``BuiltinConfigurationFile`` read it to make sure that the builtin
   /// file names each key.
   static let optionKeys: [String: Set<String>] = [
@@ -968,6 +990,7 @@ extension ToolsConfiguration {
     }
     if name == CodingKeys.marketplaces.stringValue
       || name == CodingKeys.marketplacesTrash.stringValue
+      || name == CodingKeys.mcpTrash.stringValue
     {
       return nil
     }

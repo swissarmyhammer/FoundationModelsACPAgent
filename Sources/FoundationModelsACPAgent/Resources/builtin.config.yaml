@@ -237,3 +237,10 @@ tools:
   # value of "env" or "headers" keychain:<name> gets the value from the
   # Keychain item <name>.
   mcp: []
+
+  # The Trash of the MCP servers of the layer. "trash mcp server" moves a
+  # server to this list, "restore mcp server" puts it back, and "empty trash"
+  # removes it for good. A session connects no server of the Trash. Each item
+  # has "trashID", "item" (the server), "index" (its place in the list) and
+  # "trashed" (the time).
+  mcpTrash: []

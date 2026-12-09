@@ -8,7 +8,8 @@ import Testing
 /// The storage port of the MCP server registry keeps the secret store in
 /// step with `tools.mcp` (D101): an item of the MCP scheme
 /// (`mcp.<server>.header.<n>`, `mcp.<server>.env.<n>`) that no server uses
-/// after a change is deleted, and a rename moves the items of the server.
+/// after a change is deleted, and a rename moves the items of the server. A
+/// server goes for good only through the Trash: a trash, then an empty.
 @Suite struct MCPServerSecretCleanupTests {
   /// A registry over a fresh user settings file and the given store.
   ///
@@ -26,6 +27,18 @@ import Testing
     return (registry, storage)
   }
 
+  /// Moves a server to the Trash and empties the Trash: the only way to
+  /// delete a server for good.
+  ///
+  /// - Parameters:
+  ///   - name: The name of the server.
+  ///   - registry: The registry.
+  /// - Throws: The error of the registry.
+  private static func trashForGood(_ name: String, in registry: MCPServerRegistry) async throws {
+    try await registry.trash(named: name, at: Date(timeIntervalSince1970: 0))
+    try await registry.emptyTrash()
+  }
+
   /// An http server with no header.
   private static func http(_ name: String) -> MCPServerEntry {
     MCPServerEntry(name: name, transport: .http(url: "https://example.com/mcp", headers: [:]))
@@ -36,15 +49,15 @@ import Testing
     MCPServerEntry(name: name, transport: .stdio(command: "/usr/bin/true", args: [], env: [:]))
   }
 
-  /// A remove deletes the items of the server, and keeps the items of the
-  /// other servers.
-  @Test func aRemoveDeletesTheItemsOfTheServer() async throws {
+  /// A trash and an empty of the Trash delete the items of the server, and
+  /// keep the items of the other servers.
+  @Test func anEmptyTrashDeletesTheItemsOfTheServer() async throws {
     let secrets = InMemoryWritableSecretStore()
     let (registry, _) = try Self.registry(label: "mcp-cleanup-remove", secrets: secrets)
     try await registry.add(Self.http("remote"), secrets: [.header("Authorization"): "t1"])
     try await registry.add(Self.stdio("local"), secrets: [.env("TOKEN"): "t2"])
 
-    try await registry.remove(named: "remote")
+    try await Self.trashForGood("remote", in: registry)
 
     #expect(try secrets.value(forReference: "mcp.remote.header.Authorization") == nil)
     #expect(try secrets.value(forReference: "mcp.local.env.TOKEN") == "t2")
@@ -122,7 +135,7 @@ import Testing
         transport: .http(
           url: "https://example.com/mcp", headers: ["Authorization": "keychain:github.token"])))
 
-    try await registry.remove(named: "remote")
+    try await Self.trashForGood("remote", in: registry)
 
     #expect(try secrets.value(forReference: "github.token") == "g1")
   }
