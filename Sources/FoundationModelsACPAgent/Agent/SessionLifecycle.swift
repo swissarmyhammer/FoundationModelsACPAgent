@@ -460,6 +460,9 @@ extension RoutedACPAgent {
     markSessionClosed(sessionId)
     await releaseSessionLevel(cwd: entry.workingDirectory)
     if entry.ownsSurface {
+      // The detach comes before the shutdown of the server pool: a disable after it reaches no
+      // server of this session (card ^fty10wn).
+      await mcpConnections.detach(session: entry.session.id)
       await entry.surface.shutdown()
     }
     // The retained history goes to its file last, with each update that

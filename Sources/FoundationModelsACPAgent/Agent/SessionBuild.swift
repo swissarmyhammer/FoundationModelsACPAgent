@@ -309,6 +309,11 @@ extension RoutedACPAgent {
     // The session follows the settings of its folder until its close
     // (``releaseSessionLevel(cwd:)``), and its folder may have library watches.
     await followSessionLevel(cwd: build.workingDirectory)
+    // A disable of an MCP server reaches the servers of the surface that the session owns
+    // (card ^fty10wn); a nested session borrows the surface of its parent.
+    if parent == nil {
+      mcpConnections.attach(build.surface.mcpServers, to: session.id)
+    }
     await projector.attach(
       outputs, from: SessionProjector.Source(id: session.id, session: session))
     // A new entry can unblock an announcement that waited for it.

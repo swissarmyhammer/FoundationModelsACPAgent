@@ -1,0 +1,109 @@
+import Foundation
+import FoundationModelsACP
+import FoundationModelsACPAgentTestSupport
+import FoundationModelsMultitool
+import MCPTestServer
+import Testing
+
+@testable import FoundationModelsACPAgent
+
+/// A disable of an MCP server reaches the sessions that run (card `^fty10wn`, a security defect).
+///
+/// The agent attaches the connected servers of each session to Multitool's
+/// `MCPSessionConnections`, the port of its `MCPServerRegistry`. A disable then disconnects the
+/// server in each running session, an enable connects it again, and the close of a session
+/// detaches its servers before the server pool shuts down.
+@Suite(.closesHarnesses) struct MCPSessionDisconnectTests {
+  /// The name of the loopback `mcp-test-server` in the user list.
+  private static let serverName = "disconnectLoopback"
+
+  /// The entry of the loopback `mcp-test-server` of the user list.
+  ///
+  /// - Returns: The entry.
+  /// - Throws: When the built `mcp-test-server` product is not found.
+  private static func loopbackEntry() throws -> MCPServerEntry {
+    MCPServerEntry(
+      name: serverName,
+      transport: .stdio(
+        command: try BuiltProductLocator.mcpTestServerURL().path,
+        args: [ServerMode.flagName, ServerMode.loopback.rawValue], env: [:]))
+  }
+
+  /// An agent whose user list has the loopback server, and one session that runs.
+  private struct Fixture {
+    /// The agent and its close.
+    let composed: ComposedAgent
+
+    /// The session.
+    let sessionId: SessionId
+
+    /// The connections of the loopback server, one for each session that has it.
+    var connections: [MCPServerConnection] {
+      get async { await composed.agent.mcpConnections.connections(of: MCPSessionDisconnectTests.serverName) }
+    }
+
+    /// Makes the agent, adds the server, and opens one session.
+    ///
+    /// - Parameter label: The label of the folders of the test.
+    /// - Throws: Whatever the agent, the registry or the session throws.
+    init(label: String) async throws {
+      composed = try await composeStubAgent(
+        name: "MCPSessionDisconnectTests", label: "MCPSessionDisconnectTests-\(label)")
+      _ = try await composed.agent.mcpServerRegistry.add(try MCPSessionDisconnectTests.loopbackEntry())
+      _ = try await composed.agent.initialize(AgentClientHarness.makeInitializeRequest())
+      sessionId = try await composed.agent.newSession(
+        AgentClientHarness.makeNewSessionRequest(
+          cwd: makeResolvedDirectory(label: "MCPSessionDisconnectTests-\(label)-cwd"))
+      ).sessionId
+    }
+  }
+
+  /// A session that starts attaches its server: the port has one connection of it.
+  @Test func aSessionAttachesItsServer() async throws {
+    let fixture = try await Fixture(label: "attach")
+
+    let count = await fixture.connections.count
+    await fixture.composed.closeOpenSessions()
+
+    #expect(count == 1)
+  }
+
+  /// A disable of the server disconnects it in the running session before the call returns.
+  @Test func aDisableDisconnectsTheServerInARunningSession() async throws {
+    let fixture = try await Fixture(label: "disable")
+
+    _ = try await fixture.composed.agent.mcpServerRegistry.setEnabled(false, named: Self.serverName)
+
+    let states = await fixture.connections.map(\.state)
+    await fixture.composed.closeOpenSessions()
+    #expect(states == [.disconnected])
+  }
+
+  /// An enable after a disable connects the server again in the running session.
+  @Test func anEnableConnectsTheServerAgain() async throws {
+    let fixture = try await Fixture(label: "enable")
+    _ = try await fixture.composed.agent.mcpServerRegistry.setEnabled(false, named: Self.serverName)
+    let changes = fixture.composed.agent.mcpConnections.changes()
+
+    _ = try await fixture.composed.agent.mcpServerRegistry.setEnabled(true, named: Self.serverName)
+
+    var states = await fixture.connections.map(\.state)
+    for await name in changes where name == Self.serverName {
+      states = await fixture.connections.map(\.state)
+      if states != [.disconnected] && states != [.connecting] { break }
+    }
+    await fixture.composed.closeOpenSessions()
+    #expect(states == [.ready])
+  }
+
+  /// The close of a session detaches its servers: the port has no connection of the server.
+  @Test func aCloseDetachesTheSession() async throws {
+    let fixture = try await Fixture(label: "close")
+
+    _ = try await fixture.composed.agent.closeSession(CloseSessionRequest(sessionId: fixture.sessionId))
+
+    let count = await fixture.connections.count
+    await fixture.composed.closeOpenSessions()
+    #expect(count == 0)
+  }
+}

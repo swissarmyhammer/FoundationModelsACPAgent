@@ -289,8 +289,17 @@ public actor RoutedACPAgent: Agent {
   /// item of the MCP scheme that no server uses, and a rename moves the
   /// items of the server. Each session mounts the
   /// top-level `mcpServers` tool over it. A change applies to each session
-  /// that starts after it.
+  /// that starts after it, and a disable or an enable also reaches each
+  /// running session through ``mcpConnections``.
   public nonisolated let mcpServerRegistry: MCPServerRegistry
+
+  /// The connected MCP servers of each running session (Multitool 294b9591; card `^fty10wn`).
+  /// ``mcpServerRegistry`` reads and switches them: a disable disconnects the server in each
+  /// running session (the stdio process ends, or the http connection closes), its tools leave at
+  /// the next submission and a later call gets `MCP_SERVER_DISABLED`; an enable connects it
+  /// again. Each session that owns its surface attaches its servers at its start, and detaches
+  /// them at its close, before the server pool shuts down.
+  nonisolated let mcpConnections = MCPSessionConnections()
 
   /// The one marketplace registry of the agent (`MarketplaceRegistry`
   /// of FoundationModelsMarketplaces, D190): it adds, edits and removes one
@@ -776,7 +785,8 @@ public actor RoutedACPAgent: Agent {
       storage: SettingsMCPServerStorage(
         store: settingsStore, secrets: self.secretStore as? any SecretStore & SecretWriter),
       reservedNames: ToolCatalog.reservedMCPServerNames,
-      secrets: (self.secretStore as? any SecretWriter).map(AgentMCPServerSecrets.init(writer:)))
+      secrets: (self.secretStore as? any SecretWriter).map(AgentMCPServerSecrets.init(writer:)),
+      connections: mcpConnections)
     self.mcpServersEndpoint = MCPServersGraph.endpoint(of: mcpServerRegistry)
     self.marketplaceRegistry = MarketplaceRegistry(
       storage: SettingsMarketplaceSourceStorage(store: settingsStore))
