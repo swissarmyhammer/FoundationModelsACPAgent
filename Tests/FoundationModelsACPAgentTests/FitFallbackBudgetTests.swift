@@ -87,7 +87,8 @@ import Testing
       probe: RunnerMachine(),
       metadataSource: LargeProfileMetadata(largeRepositories: Set(repositories)),
       loader: StubModelLoader(),
-      pool: ModelPool())
+      pool: ModelPool(),
+      folderWatcher: HostFolderWatcher.shared)
   }
 
   /// On the runner budget, the choice is not `large`.

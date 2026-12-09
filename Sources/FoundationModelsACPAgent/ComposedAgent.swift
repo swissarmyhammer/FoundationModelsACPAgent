@@ -565,7 +565,9 @@ public struct ComposedAgent: Sendable {
   /// Makes the router of the live path: the metadata cache and the model
   /// cache of `home`, a `HuggingFaceMetadataSource` and a `LiveModelLoader`
   /// over `huggingFaceTokenProvider`, and the cluster mode and options of
-  /// `cluster` on the router and on its loader.
+  /// `cluster` on the router and on its loader. The router watches the
+  /// inbox folders of its sessions with the one folder watcher of the
+  /// process (``HostFolderWatcher/shared``).
   ///
   /// - Parameters:
   ///   - recordingsDirectory: The recordings root of the router, or `nil`
@@ -599,7 +601,8 @@ public struct ComposedAgent: Sendable {
           cluster: mode, clusterOptions: options),
       cluster: mode,
       clusterOptions: options,
-      hooks: hooks)
+      hooks: hooks,
+      folderWatcher: HostFolderWatcher.shared)
   }
 
   /// Makes the fit source of the choice of the default profile for a host

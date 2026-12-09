@@ -567,6 +567,9 @@ public enum EchoModel {
   /// metadata, and a loader that downloads nothing. Every profile it
   /// resolves is resident at once, and every session it opens answers
   /// through the loader's containers — ``EchoLLMContainer`` by default.
+  /// The router watches the inbox folders of its sessions with the one
+  /// folder watcher of the process (``HostFolderWatcher/shared``), as the
+  /// live router does.
   ///
   /// Each call also makes its own `ModelPool`, and that is what keeps the
   /// answer the caller's own. A pool holds one resident container for each
@@ -609,7 +612,8 @@ public enum EchoModel {
       metadataSource: StubMetadata(),
       loader: loader,
       pool: ModelPool(),
-      hooks: hooks
+      hooks: hooks,
+      folderWatcher: HostFolderWatcher.shared
     )
   }
 }

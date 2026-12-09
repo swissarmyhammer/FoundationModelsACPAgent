@@ -1,7 +1,8 @@
 import FolderWatch
 
 /// The one folder watcher of the process (decision of the user, 2026-12-07: the host makes ONE
-/// `FolderWatcher` and gives it to each package that watches folders).
+/// `FolderWatcher` and gives it to each package that watches folders: the router, which watches
+/// the inbox folder of each session, and the registries).
 ///
 /// One watcher runs one FSEvents stream for each folder set, and fseventsd refuses a new stream
 /// when a process asks for too many. Thus each agent of the process shares this watcher, and does
