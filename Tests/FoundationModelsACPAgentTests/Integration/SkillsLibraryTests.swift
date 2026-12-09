@@ -124,7 +124,7 @@ import Testing
     #expect(tool.description.contains("- \(Self.exploreID):"))
     #expect(tool.description.contains("- \(Self.releaseNotesID):"))
     #expect(!tool.description.contains(Self.hiddenID))
-    #expect(tool.description.contains(#"{"op": "use skill", "id": "<id>"}"#))
+    #expect(tool.description.contains(#"{"op": "use", "id": "<id>"}"#))
     await surface.shutdown()
   }
 
@@ -223,7 +223,7 @@ import Testing
 
     #expect(text.contains("- \(Self.exploreID):"))
     #expect(text.contains("To load a skill, call the `skills` tool with"))
-    #expect(text.contains(#"{"op": "use skill", "id": "\#(Self.exploreID)"}"#))
+    #expect(text.contains(#"{"op": "use", "id": "\#(Self.exploreID)"}"#))
     #expect(!text.contains(Self.hiddenID))
     #expect(!text.contains("\"matches\""))
   }

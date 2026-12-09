@@ -129,15 +129,16 @@ import Testing
     await fixture.schedules.stop()
   }
 
-  /// The scheduler has no state of a schedule of another Mac.
-  @Test func theStatesHoldNoScheduleOfAnotherMac() async throws {
+  /// The state of a schedule of another Mac is `otherMachine` (Agents 7a497dc): the scheduler
+  /// shows it, and does not fire it here.
+  @Test func theStateOfAScheduleOfAnotherMacIsOtherMachine() async throws {
     let fixture = try await Self.started(
       label: "states",
       machines: [Self.ownID: ScheduleTestFiles.machine, Self.otherID: ScheduleTestFiles.otherMachine])
 
-    let ids = await fixture.schedules.runner.states().map(\.id)
+    let state = await fixture.schedules.runner.states().first { $0.id == Self.otherID }?.state
 
-    #expect(ids == [Self.ownID])
+    #expect(state == .otherMachine)
     await fixture.schedules.stop()
   }
 

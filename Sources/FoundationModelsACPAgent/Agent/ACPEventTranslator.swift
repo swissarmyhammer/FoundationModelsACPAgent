@@ -553,6 +553,11 @@ struct ACPEventTranslator {
       // The work state of the session: the projector gives it to the
       // state ledger, which sends `running` and `idle`.
       reportUnsentEvent(event)
+    case .toolsChanged:
+      // The session applied a changed tool list of the model. ACP has no
+      // update that gives the tools of a model, so the client gets nothing
+      // (card ^cytn45c).
+      reportUnsentEvent(event)
     case .elicitationEnded(let end):
       // A question that Router ended with no answer of the client: the
       // relay ends the client request (gap ^crjmk34).
@@ -608,8 +613,12 @@ struct ACPEventTranslator {
   /// - Parameter event: The event.
   private func reportUnsentEvent(_ event: SessionEvent) {
     ACPAgentTelemetry.logger(.promptExecution).debug(
-      "The translator sends nothing for a Router event.", metadata: eventMetadata(event))
+      "\(Self.unsentEventMessage)", metadata: eventMetadata(event))
   }
+
+  /// The message of the record of a Router event that the translator does not send
+  /// (``reportUnsentEvent(_:)``). A test finds the record by it.
+  static let unsentEventMessage = "The translator sends nothing for a Router event."
 
   /// Records that Router stopped a generation of the prompt: a generate
   /// call that repeated itself (``RepetitionStop``, task ^k51h6bb), or a

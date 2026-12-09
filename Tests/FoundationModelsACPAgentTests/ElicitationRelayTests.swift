@@ -557,7 +557,9 @@ import Testing
   /// - Returns: The completion token.
   /// - Throws: When the question is not a URL-mode question scoped to a
   ///   tool call.
-  private static func runToken(ofURLQuestion pending: PendingElicitation) throws -> String {
+  private static func runToken(
+    ofURLQuestion pending: FoundationModelsACPClient.PendingElicitation
+  ) throws -> String {
     guard case .url(let urlMode) = pending.request.mode, case .session(let scope) = urlMode.scope,
       let toolCallId = scope.toolCallId
     else {

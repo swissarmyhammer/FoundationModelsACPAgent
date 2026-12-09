@@ -743,12 +743,17 @@ import Testing
   }
 
   /// A registry that the selection of a session agent filters keeps the
-  /// GraphQL groups of the full registry, as it keeps its endpoints.
+  /// GraphQL groups of the full registry, as it keeps its endpoints: the
+  /// group of `git`, and the group `remotes`, whose verbs the selection
+  /// removes.
   @Test func aStagedRegistryKeepsTheGroups() throws {
     let staged = try Self.stagedRegistryUnderASelection()
 
-    #expect(staged.graphQLGroups.map(\.name) == [RemotesTestGroup.name])
+    #expect(staged.graphQLGroups.map(\.name) == [Self.gitGroupName, RemotesTestGroup.name])
   }
+
+  /// The name of the group of the `git` capability of Multitool.
+  private static let gitGroupName = "git"
 
   /// Stages a registry with the `remotes` group, one field check and an inner
   /// call check through the staging of a surface whose session agent keeps

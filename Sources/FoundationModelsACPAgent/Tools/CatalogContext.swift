@@ -62,7 +62,7 @@ public struct CatalogContext: Sendable {
   ///
   /// In ``ToolMode/sandboxed`` the catalog registers no tool that starts a
   /// child process: no shell, no stdio MCP server and no code context
-  /// (``ToolCatalog/makeRegistry(context:)``). In ``ToolMode/open`` it
+  /// (``ToolCatalog/makeRegistry(context:catalog:)``). In ``ToolMode/open`` it
   /// registers each tool that the configuration turns on.
   public let toolMode: ToolMode
 
@@ -82,7 +82,7 @@ public struct CatalogContext: Sendable {
   /// Three session tools read the process environment and not this one,
   /// because Multitool takes no environment for them: the
   /// `tools.environment` verbs, each shell command, and each stdio MCP
-  /// server (``ToolCatalog/makeRegistry(context:)``,
+  /// server (``ToolCatalog/makeRegistry(context:catalog:)``,
   /// ``MCPComposition``).
   public let environment: [String: String]
 
@@ -112,7 +112,7 @@ public struct CatalogContext: Sendable {
   /// The snapshot store of the agent (``AgentHooks/snapshotStore``), or
   /// `nil` for a catalog that has no agent. With a store, the Multitool
   /// registry of the session mounts the `snapshots` capability over it
-  /// (``ToolCatalog/makeRegistry(context:)``).
+  /// (``ToolCatalog/makeRegistry(context:catalog:)``).
   public let snapshotStore: SnapshotStore?
 
   /// The one `settings` endpoint of the agent over its settings store
@@ -201,9 +201,20 @@ public struct CatalogContext: Sendable {
 
   /// The rule gate of the session, or `nil` for a catalog with no gate.
   /// With a gate, the registry checks each call inside a `runCode` snippet
-  /// with it (``ToolCatalog/makeRegistry(context:)``), and the surface holds
+  /// with it (``ToolCatalog/makeRegistry(context:catalog:)``), and the surface holds
   /// it (``SessionSurface/ruleGate``). The session composition sets it.
   var ruleGate: RuleGate?
+
+  /// The `rules` tool of the session over its rule book, or `nil` for a
+  /// catalog with no rules. The registry gives its group `rules` to the one
+  /// GraphQL endpoint `sah` of the session (card ^hc9q8th). The session
+  /// composition sets it with ``ruleGate``.
+  var rulesTool: RulesTool?
+
+  /// The `schedules` endpoint of the process, or `nil` for a host with no
+  /// scheduler. The registry gives its group `schedules` to the one GraphQL
+  /// endpoint `sah` of the session (card ^hc9q8th).
+  var schedulesGraph: SchedulesGraph?
 
   /// The time that the connect of one MCP server of the session can take, or `nil` for no limit
   /// (``MCPComposition/connectTimeLimit``). Only a test changes it.

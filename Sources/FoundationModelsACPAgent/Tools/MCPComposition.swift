@@ -193,6 +193,11 @@ enum MCPComposition {
       /// The server did not answer before the time limit of the connect.
       case connectTimedOut = "The server did not answer in the time limit of the connect."
 
+      /// The transport of the server closed for good, so a retry over it
+      /// cannot connect (Multitool `MCPServerError.transportClosed`).
+      case transportClosed =
+        "The connection to the server closed and cannot open again. Start a new session to connect it."
+
       /// The caller cancelled the connect, or its connection closed.
       case connectCancelled = "The connect to the server was cancelled."
 
@@ -227,6 +232,8 @@ enum MCPComposition {
           self = .invalidURL
         case MCPServerError.connectAttemptTimedOut:
           self = .connectTimedOut
+        case MCPServerError.transportClosed:
+          self = .transportClosed
         case is CancellationError:
           self = .connectCancelled
         default:

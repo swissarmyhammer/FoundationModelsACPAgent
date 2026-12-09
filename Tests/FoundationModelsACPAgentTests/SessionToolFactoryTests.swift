@@ -3,6 +3,7 @@ import FoundationModels
 import FoundationModelsACP
 import FoundationModelsACPAgentKanban
 import FoundationModelsACPAgentTestSupport
+import FoundationModelsAgents
 import FoundationModelsExtras
 import FoundationModelsKanban
 import GraphQL
@@ -157,15 +158,18 @@ import Testing
 
   /// A closed session lets the view of the board go. The factory holds
   /// nothing: only the tool of the session holds the graph (the cycles of
-  /// `e9dfc6a` kept an object of a closed session alive).
-  @Test
-  func aClosedSessionReleasesItsKanbanGraph() async throws {
-    let watch: WeakReferenceWatch<KanbanGraph>
+  /// `e9dfc6a` kept an object of a closed session alive). The one GraphQL
+  /// endpoint `sah` of the session holds the group of each graph only while
+  /// the session is open (Multitool 838ee7b9, card ^jyf8f0x), so the closed
+  /// session also lets the `agents` endpoint of its agent registry go.
+  @Test(arguments: [KanbanOperationTool.noun, AgentsGraph.endpointName])
+  func aClosedSessionReleasesTheGraphOfAGroup(endpointName: String) async throws {
+    let watch: WeakReferenceWatch<AnyObject>
     do {
-      let fixture = try await KanbanFixture.make(label: "kanban-release", sessions: 1)
+      let fixture = try await KanbanFixture.make(label: "graph-release", sessions: 1)
       let endpoints =
         await fixture.agent.sessions[fixture.sessions[0]]?.surface.graphQLEndpoints ?? []
-      let graph = try #require(endpoints.compactMap { $0 as? KanbanGraph }.first)
+      let graph = try #require(endpoints.first { $0.name == endpointName }) as AnyObject
       watch = WeakReferenceWatch(watching: graph)
       _ = try await fixture.device.connection.closeSession(
         CloseSessionRequest(sessionId: fixture.sessions[0]))

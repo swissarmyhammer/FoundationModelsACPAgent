@@ -179,30 +179,26 @@ enum SessionAgentResolution {
       definition: catalog.defaultAgent)
   }
 
-  /// The catalog agent with the id `id`: `default` gives the default agent,
-  /// else the builtin floor; another id gives an agent that is on and that a
-  /// user can start. The catalog also holds an agent that the user turned
-  /// off (`isEnabled` false), so the check names it.
+  /// The catalog agent with the id `id`, by the one rule of Agents for the
+  /// agent of a root session (`AgentCatalog.sessionAgent(named:)`):
+  /// `default` gives the default agent, else the builtin floor; another id
+  /// gives an agent that is on and that a user can start.
   ///
   /// - Parameters:
   ///   - id: The id of the agent.
   ///   - source: The source of the choice.
   ///   - catalog: The agent catalog.
-  /// - Returns: The agent, or `nil` when no agent that is on and that a user
-  ///   can start has the id.
+  /// - Returns: The agent, or `nil` when the rule refuses the id: no agent
+  ///   has it, or its agent is off or a user cannot start it.
   private static func catalogAgent(
     id: String, source: SessionAgentSource, in catalog: AgentCatalog
   ) -> ResolvedSessionAgent? {
     let choice = SessionAgentChoice(id: id, source: source)
-    guard id != AgentCatalog.defaultAgentID else {
-      return ResolvedSessionAgent(choice: choice, definition: catalog.defaultAgent)
-    }
-    guard let definition = catalog.definition(named: id), definition.isEnabled,
-      definition.isUserInvocable
-    else {
+    do {
+      return ResolvedSessionAgent(choice: choice, definition: try catalog.sessionAgent(named: id))
+    } catch {
       return nil
     }
-    return ResolvedSessionAgent(choice: choice, definition: definition)
   }
 
   /// The root `AGENT.md` of the working directory as the agent `id`. Each

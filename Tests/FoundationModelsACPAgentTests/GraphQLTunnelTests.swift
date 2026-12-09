@@ -510,22 +510,38 @@ import Testing
 
   /// The `snapshots` endpoint is one endpoint of the agent as well (D88,
   /// EXTRAS-9 rule 1): the `cursor` query of each of two connections, on
-  /// the session of each in its own folder, gives the same cursor.
+  /// the session of each in its own folder, gives the same cursor. The two
+  /// connections are devices of the user, because the marks of the endpoint
+  /// do not let an `external` connection read the `cursor`.
   @Test
   func twoConnectionsInTwoFoldersReadOneSnapshotsCursor() async throws {
     let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-snapshots-cursor")
+    let second = try await fixture.secondDevice(label: "GraphQLTunnelTests-snapshots-cursor")
 
     let device = try await fixture.device.execute(
       endpoint: SnapshotsGraph.endpointName, sessionId: fixture.deviceSession,
       query: Self.cursorQuery)
+    let other = try await second.harness.execute(
+      endpoint: SnapshotsGraph.endpointName, sessionId: second.session, query: Self.cursorQuery)
+
+    #expect(device.errors == nil)
+    #expect(other.errors == nil)
+    let deviceCursor = try #require(device.cursor)
+    #expect(other.cursor == deviceCursor)
+  }
+
+  /// The marks of the `snapshots` endpoint do not let an `external`
+  /// connection read the `cursor`: the gate refuses it with
+  /// `EXTERNAL_CLIENT_NOT_ALLOWED`.
+  @Test
+  func anExternalConnectionCannotReadTheSnapshotsCursor() async throws {
+    let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-snapshots-external")
+
     let external = try await fixture.external.execute(
       endpoint: SnapshotsGraph.endpointName, sessionId: fixture.externalSession,
       query: Self.cursorQuery)
 
-    #expect(device.errors == nil)
-    #expect(external.errors == nil)
-    let deviceCursor = try #require(device.cursor)
-    #expect(external.cursor == deviceCursor)
+    #expect(external.errorCodes == [GraphQLFieldDenial.externalClientNotAllowedCode])
   }
 
   // MARK: - Helpers

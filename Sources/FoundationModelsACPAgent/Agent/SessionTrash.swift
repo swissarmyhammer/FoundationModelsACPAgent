@@ -34,8 +34,9 @@ extension RoutedACPAgent {
   /// - Returns: The empty response.
   /// - Throws: The order rule's invalid-request error, the refusal of a
   ///   method that the session does not permit, resource-not-found
-  ///   (`-32002`) for an id that no session has, or another error of the
-  ///   session directory.
+  ///   (`-32002`) for an id that no session has, the coded refusal of a
+  ///   session that another request restores or changes now, or another
+  ///   error of the session directory (``trashRefusal(_:sessionId:)``).
   func trashSession(
     _ request: SAH.Trash.TrashRequest, from caller: ConnectionId
   ) async throws -> SAH.Trash.TrashResponse {
@@ -44,8 +45,8 @@ extension RoutedACPAgent {
     let id = try Self.trashSessionID(request.sessionId)
     do {
       try await moveToTrash(request.sessionId, id: id, by: caller)
-    } catch SessionDirectoryError.unknownSession {
-      throw RequestError.sessionNotFound(request.sessionId)
+    } catch let error as SessionDirectoryError {
+      throw Self.trashRefusal(error, sessionId: request.sessionId)
     }
     return SAH.Trash.TrashResponse()
   }
@@ -60,8 +61,9 @@ extension RoutedACPAgent {
   /// - Returns: The empty response.
   /// - Throws: The order rule's invalid-request error, the refusal of a
   ///   method that the session does not permit, resource-not-found
-  ///   (`-32002`) for an id that no session has, or another error of the
-  ///   session directory.
+  ///   (`-32002`) for an id that no session has, the coded refusal of a
+  ///   session that another request restores or changes now, or another
+  ///   error of the session directory (``trashRefusal(_:sessionId:)``).
   func putBackSession(
     _ request: SAH.Trash.PutBackRequest, from caller: ConnectionId
   ) async throws -> SAH.Trash.PutBackResponse {
@@ -70,8 +72,8 @@ extension RoutedACPAgent {
     let id = try Self.trashSessionID(request.sessionId)
     do {
       try await sessionDirectory.putBack(id, by: .user(clientID: caller.rawValue))
-    } catch SessionDirectoryError.unknownSession {
-      throw RequestError.sessionNotFound(request.sessionId)
+    } catch let error as SessionDirectoryError {
+      throw Self.trashRefusal(error, sessionId: request.sessionId)
     }
     return SAH.Trash.PutBackResponse()
   }
@@ -122,6 +124,26 @@ extension RoutedACPAgent {
       throw RequestError.sessionNotFound(sessionId)
     }
     return id
+  }
+
+  /// The wire error of an error of the session directory at a move to the
+  /// Trash or a Put Back: `unknownSession` is resource-not-found, and a
+  /// session that another request restores or changes now
+  /// (`liveSession`), or a session in the Trash (`trashedSession`), is its
+  /// coded refusal (``directoryRefusal(_:sessionId:)``). Each other error
+  /// goes out as it is.
+  ///
+  /// - Parameters:
+  ///   - error: The error of the session directory.
+  ///   - sessionId: The session of the request.
+  /// - Returns: The error to throw.
+  private static func trashRefusal(_ error: SessionDirectoryError, sessionId: SessionId)
+    -> any Error
+  {
+    if case .unknownSession = error {
+      return RequestError.sessionNotFound(sessionId)
+    }
+    return directoryRefusal(error, sessionId: sessionId) ?? error
   }
 
   /// The wire error of an error of the session directory at Empty Trash:

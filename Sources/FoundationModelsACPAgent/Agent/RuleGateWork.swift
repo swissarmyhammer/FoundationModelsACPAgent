@@ -46,7 +46,9 @@ enum RuleGateWork {
   ///   arguments are the command: no step can read them, so no hint drops
   ///   the rule.
   /// - The nested `runCode` is a snippet (``snippet(code:)``).
-  /// - Each other call is a tool call with the raw `op` of the binding,
+  /// - Each other call is a tool call with the declared name of the
+  ///   operation that Multitool resolved (`InnerCall.operation`, for example
+  ///   `edit file` for `tools.files.edit`), else the raw `op` of the binding,
   ///   the arguments that it runs with and the facts that Multitool gives.
   ///   Its tool is the first part of its path. The gate resolves the `op`
   ///   with the lookup of the session (``check(_:with:lookup:)``), so a
@@ -67,8 +69,9 @@ enum RuleGateWork {
       graphQLCall(tool: tool(ofPath: call.path), argumentsJSON: call.argumentsJSON)
     default:
       .toolCall(
-        tool: tool(ofPath: call.path), op: call.op, argumentsJSON: call.argumentsJSON,
-        isReadOnly: call.isReadOnly, facts: facts(of: call.facts))
+        tool: tool(ofPath: call.path), op: call.operation?.opString ?? call.op,
+        argumentsJSON: call.argumentsJSON, isReadOnly: call.isReadOnly,
+        facts: facts(of: call.facts))
     }
   }
 
@@ -182,10 +185,11 @@ enum RuleGateWork {
   /// ^z8700f2), the shared `OperationLookup` of Extras.
   ///
   /// A tool that wraps an operation tool and is not `OperationDescribing`
-  /// itself (`rules`, `agents`, `models`), or that gives only the exact
-  /// match of the default (`skills`), goes in as its operation tool, so the
-  /// lookup resolves with the resolver of that tool: the model form, the
-  /// long form, and the aliases of the verbs and the nouns.
+  /// itself (`rules`, `models`), or that gives only the exact match of the
+  /// default (`skills`), goes in as its operation tool, so the lookup
+  /// resolves with the resolver of that tool: the model form, the long form,
+  /// and the aliases of the verbs and the nouns. A tool that resolves its own
+  /// calls (`agents`, `OperationDescribing`) goes in as it is.
   ///
   /// - Parameter tools: The tools.
   /// - Returns: The lookup.
@@ -203,7 +207,6 @@ enum RuleGateWork {
   {
     switch tool {
     case let rules as RulesTool: rules.operationTool
-    case let agents as AgentsTool: agents.operationTool
     case let skills as SkillsCatalogTool: skills.operationTool
     case let models as ModelsTool: models.operationTool
     default: tool

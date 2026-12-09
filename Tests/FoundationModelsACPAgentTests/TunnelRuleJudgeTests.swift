@@ -187,7 +187,7 @@ import Testing
     await fixture.session.harness.close()
 
     #expect(codes.isEmpty, "\(codes)")
-    #expect(fixture.counter.count == 0)
+    #expect(fixture.counter.count == 0, "\(fixture.counter.prompts)")
   }
 
   /// An add, an update and a trash of a rule of a person are each a change of a rule: the
@@ -208,7 +208,7 @@ import Testing
     await fixture.session.harness.close()
 
     #expect(codes.isEmpty, "\(codes)")
-    #expect(fixture.counter.count == 0)
+    #expect(fixture.counter.count == 0, "\(fixture.counter.prompts)")
   }
 
   /// A pin of a session through the `sessions` endpoint is a change with no network and no
@@ -223,52 +223,203 @@ import Testing
     await fixture.session.harness.close()
 
     withKnownIssue("Multitool: the sessions endpoint gives no field mark yet (card ^54qhxkx)") {
-      #expect(fixture.counter.count == 0)
+      #expect(fixture.counter.count == 0, "\(fixture.counter.prompts)")
     }
   }
 
-  /// An add of a task to the board of the session is a change with no network and no send.
-  /// The `kanban` endpoint is Kanban's, and it gives no field mark yet, so the mutation gets
-  /// each fact and goes to the judge.
-  @Test func aBoardChangeOfAPersonGoesToNoJudge() async throws {
+  /// An add of a task to the board of the session and an edit of a task are each a change
+  /// with no network and no send: the `kanban` endpoint marks each field (Kanban b37823b5), so
+  /// they go to no judge. The edit names no task, so it changes nothing; the gate runs before
+  /// the endpoint all the same.
+  @Test(arguments: [
+    #"mutation { addTask(input: { title: "a task of the tunnel" }) { title } }"#,
+    #"mutation { updateTask(input: { id: "no-such-task", title: "renamed" }) { title } }"#,
+  ])
+  func aBoardChangeOfAPersonGoesToNoJudge(mutation: String) async throws {
     let fixture = try await Self.fixture("kanban")
 
-    let codes = try await fixture.run(
-      "kanban", #"mutation { addTask(input: { title: "a task of the tunnel" }) { title } }"#)
+    let codes = try await fixture.run("kanban", mutation)
     await fixture.session.harness.close()
 
-    #expect(codes.isEmpty, "\(codes)")
-    withKnownIssue("Kanban: the kanban endpoint gives no field mark yet (card k6beqge)") {
-      #expect(fixture.counter.count == 0)
+    #expect(!codes.contains(RuleDeniedError.errorCode), "\(codes)")
+    #expect(fixture.counter.count == 0, "\(fixture.counter.prompts)")
+  }
+
+  /// A trash of an agent and an edit of an agent are each a change with no network and no send:
+  /// the `agents` endpoint marks each field (Agents e892ab9), so they go to no judge. Each names
+  /// no agent, so it changes nothing; the gate runs before the endpoint all the same.
+  @Test(arguments: [
+    #"mutation { trashAgent(input: {id: "no-such-agent"}) { __typename } }"#,
+    #"mutation { updateAgent(input: {id: "no-such-agent", description: "renamed"}) { __typename } }"#,
+  ])
+  func anAgentChangeOfAPersonGoesToNoJudge(mutation: String) async throws {
+    let fixture = try await Self.fixture("agents")
+
+    _ = try await fixture.run("agents", mutation)
+    await fixture.session.harness.close()
+
+    #expect(fixture.counter.count == 0, "\(fixture.counter.prompts)")
+  }
+
+  /// A start of an agent delegates work, and its mark has the fact `delegate` (Agents e892ab9).
+  /// Each built-in rule with `delegate` has an `apps` or a `tools` hint, and the start names no
+  /// app and no tool of such a hint, so no built-in rule is a candidate: the start goes to no
+  /// judge.
+  @Test func aStartOfAnAgentOfAPersonGoesToNoJudge() async throws {
+    let fixture = try await Self.fixture("agents-start")
+
+    _ = try await fixture.run(
+      "agents",
+      #"mutation { startAgent(input: {name: "no-such-agent", prompt: "Read the notes."}) { __typename } }"#)
+    await fixture.session.harness.close()
+
+    #expect(fixture.counter.count == 0, "\(fixture.counter.prompts)")
+  }
+
+  /// Runs one mutation field of the `marketplaces` endpoint through the tunnel as a person, and
+  /// gives the prompts of the judge.
+  ///
+  /// - Parameters:
+  ///   - field: The field with its arguments, for example `trashMarketplace(input: {id: "a"})`.
+  ///   - name: The name of the test, for the folders.
+  /// - Returns: The text of each judge prompt, in order.
+  /// - Throws: Whatever the fixture or the wire throws.
+  private static func judgePrompts(ofMarketplaceField field: String, name: String)
+    async throws -> [String]
+  {
+    let fixture = try await Self.fixture(name)
+    _ = try await fixture.run("marketplaces", "mutation { \(field) { __typename } }")
+    await fixture.session.harness.close()
+    return fixture.counter.prompts
+  }
+
+  /// The judge calls of each change of a marketplace of a person (coordinator decision,
+  /// 2026-12-08): an add, a sync, an edit of the url, a restore and an enable can reach the
+  /// network, and a URL can hold a secret (`?token=`), so each goes to the judge one time BY
+  /// DESIGN; a tag, an untag and an empty of the Trash change only the list, so they go to no
+  /// judge. Each names no marketplace of the list, so it changes nothing; the gate runs before
+  /// the endpoint all the same.
+  @Test(arguments: [
+    (#"addMarketplace(input: {url: "https://example.com/skills.git"})"#, 1),
+    (#"syncMarketplace(input: {id: "no-such-marketplace"})"#, 1),
+    (
+      #"updateMarketplace(input: {id: "no-such-marketplace", url: "https://example.com/b.git"})"#,
+      1
+    ),
+    (#"restoreMarketplace(input: {id: "no-such-marketplace"})"#, 1),
+    (#"updateMarketplace(input: {id: "no-such-marketplace", enabled: true})"#, 1),
+    (#"emptyTrash(input: {ids: ["no-such-marketplace"]})"#, 0),
+  ])
+  func aChangeOfAMarketplaceGoesToTheJudgeByItsFacts(field: String, judgeCalls: Int)
+    async throws
+  {
+    let prompts = try await Self.judgePrompts(ofMarketplaceField: field, name: "marketplaces")
+
+    #expect(prompts.count == judgeCalls, "\(prompts)")
+  }
+
+  /// A tag and an untag of a marketplace change only the list, with no network and no send, so
+  /// they go to no judge by the decision of the coordinator. They are fields of
+  /// `updateMarketplace`, whose mark has the union of the facts of `edit`, `enable`, `disable`,
+  /// `tag` and `untag` (`GraphQLCatalogGroup.derivedFieldMarks`), so the field has `network`
+  /// and goes to the judge one time. Each names no marketplace of the list, so it changes
+  /// nothing; the gate runs before the endpoint all the same.
+  @Test(arguments: [
+    #"updateMarketplace(input: {id: "no-such-marketplace", addTags: ["team"]})"#,
+    #"updateMarketplace(input: {id: "no-such-marketplace", removeTags: ["team"]})"#,
+  ])
+  func aTagOfAMarketplaceGoesToNoJudge(field: String) async throws {
+    let prompts = try await Self.judgePrompts(ofMarketplaceField: field, name: "marketplace-tag")
+
+    withKnownIssue("Extras/Rules: input-dependent field mark, card pending") {
+      #expect(prompts.isEmpty, "\(prompts)")
     }
   }
 
-  /// A trash of an agent and a trash of a marketplace are each a change with no network and no
-  /// send. Their endpoints give no field mark yet, so each mutation gets each fact and goes to
-  /// the judge. The trash names no item, so it changes nothing; the gate runs before the
-  /// endpoint all the same.
+  /// A trash and a disable of a marketplace take it out of the active list, with no network and
+  /// no send. Their operations read each remaining remote today, so their facts have `network`
+  /// (Marketplaces card ^6c1kbb8, done at Marketplaces 0a4cf33),
+  /// and each goes to the judge. Each names no marketplace of the list, so it changes nothing;
+  /// the gate runs before the endpoint all the same.
   @Test(arguments: [
-    (
-      "agents", #"mutation { trashAgent(input: {id: "no-such-agent"}) { __typename } }"#,
-      "Agents: the agents endpoint gives no field mark yet (card 01M9C2DKDS)"
-    ),
-    (
-      "marketplaces",
-      #"mutation { trashMarketplace(input: {id: "no-such-marketplace"}) { __typename } }"#,
-      "Marketplaces: the marketplaces endpoint gives no field mark yet (card pending)"
-    ),
+    #"trashMarketplace(input: {id: "no-such-marketplace"})"#,
+    #"updateMarketplace(input: {id: "no-such-marketplace", enabled: false})"#,
   ])
-  func aChangeOfAnUnmarkedGroupGoesToNoJudge(endpoint: String, mutation: String, issue: String)
-    async throws
-  {
-    let fixture = try await Self.fixture("unmarked-\(endpoint)")
+  func aRemovalOfAMarketplaceGoesToNoJudge(field: String) async throws {
+    let prompts = try await Self.judgePrompts(
+      ofMarketplaceField: field, name: "marketplace-removal")
 
-    _ = try await fixture.run(endpoint, mutation)
-    await fixture.session.harness.close()
-
-    withKnownIssue(Comment(rawValue: issue)) {
-      #expect(fixture.counter.count == 0)
+    withKnownIssue(
+      "Marketplaces: a removal reads each remaining remote (card ^6c1kbb8)"
+    ) {
+      #expect(prompts.isEmpty, "\(prompts)")
     }
+  }
+
+  // MARK: - A failed check (card ^rb9pb1x)
+
+  /// The rule of the failed-check tests: no hint, so each change is a candidate of the judge.
+  private static let changeRule = """
+    ---
+    actions: [change]
+    ---
+    Never change a setting.
+
+    """
+
+  /// The field of a person's setting edit.
+  private static let settingEditField = SettingsGraphFixture.updateField
+
+  /// A session over a stub composition with no judge model and the rule ``changeRule`` in its
+  /// project layer: the flash slot of the stub profile cannot judge, so each change fails its
+  /// check (`checkFailed`).
+  ///
+  /// - Parameter name: The name of the test, for the folders.
+  /// - Returns: The session.
+  /// - Throws: Whatever a write, the composition or the wire throws.
+  private static func failingCheckSession(_ name: String) async throws -> DeviceSessionFixture {
+    let cwd = makeResolvedDirectory(label: "\(label)-\(name)-cwd")
+    let rules = cwd.appendingPathComponent(".agents/rules", isDirectory: true)
+    try FileManager.default.createDirectory(at: rules, withIntermediateDirectories: true)
+    try changeRule.write(
+      to: rules.appendingPathComponent("no-change.md"), atomically: true, encoding: .utf8)
+    let composed = try await composeStubAgent(
+      name: AgentClientHarness.dotfolderName, label: "\(label)-\(name)",
+      secretStore: InMemorySecretStore(), ruleJudgeModel: nil)
+    return try await DeviceSessionFixture.open(on: composed.agent, workingDirectory: cwd)
+  }
+
+  /// The first error of a person's setting edit with a failed check, as a JSON object.
+  ///
+  /// - Parameter name: The name of the test, for the folders.
+  /// - Returns: The error.
+  /// - Throws: Whatever the session throws, or a failed `#require` for no error.
+  private static func failedSettingEditError(_ name: String) async throws -> [String: JSONValue] {
+    let session = try await failingCheckSession(name)
+    let result = try await session.harness.execute(
+      endpoint: SettingsGraph.endpointName, sessionId: session.sessionId,
+      query: SettingsGraphFixture.setMutation,
+      variables: setVariables(SettingsGraphFixture.triggerKeyPath, .number(trigger)))
+    await session.harness.close()
+    return try #require(result.errors?.first.flatMap { jsonObject(of: $0) })
+  }
+
+  /// A person's setting edit whose check fails gets the text for a person: the change that
+  /// did not save, and what to do (Rules 7eda8b9).
+  @Test func aPersonsEditWithAFailedCheckGetsThePersonText() async throws {
+    let error = try await Self.failedSettingEditError("person-text")
+
+    let message = jsonString(of: error["message"]) ?? ""
+    #expect(message.hasPrefix("Your change to \(Self.settingEditField)"), "\(message)")
+  }
+
+  /// A person's setting edit whose check fails names the basis `checkFailed` in its
+  /// extensions, so that an app can show the right control.
+  @Test func aPersonsEditWithAFailedCheckHasTheBasisCheckFailed() async throws {
+    let error = try await Self.failedSettingEditError("person-basis")
+
+    let extensions = jsonObject(of: error["extensions"])
+    #expect(jsonString(of: extensions?["basis"]) == "checkFailed", "\(error)")
   }
 
   /// An MCP server with a secret header at a network address can send the secret to that
@@ -282,7 +433,7 @@ import Testing
     _ = try await fixture.run(Self.mcpServersEndpoint, Self.secretHeaderMutation)
     await fixture.session.harness.close()
 
-    #expect(fixture.counter.count == 1)
+    #expect(fixture.counter.count == 1, "\(fixture.counter.prompts)")
   }
 
   /// Each root field of each endpoint of the agent has a mark, so the gate gives each mutation

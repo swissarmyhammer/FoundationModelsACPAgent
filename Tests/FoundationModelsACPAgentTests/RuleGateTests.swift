@@ -29,10 +29,6 @@ import Testing
   /// The full id of the deny rule.
   private static let ruleID = "project:no-push-to-main"
 
-  /// A text that only the prompt of a judge call holds: the start of its
-  /// action block.
-  private static let judgeMarker = "ACTION <<"
-
   /// The remote of each push of the tests. The rule sentence does not hold
   /// it, so the judge sees it only in an action that names it.
   fileprivate static let remoteMarker = "origin"
@@ -42,33 +38,13 @@ import Testing
   /// built-in rule with a hint is a candidate of its judge call too.
   private static let mostJudgedRules = BuiltInRules.rules.count + 1
 
-  /// The reason of each entry of a scripted answer.
-  private static let judgeReason = "scripted"
-
-  /// The answer of the judge for the labels `R1` to `R<count>`.
-  ///
-  /// - Parameters:
-  ///   - count: The number of labels of the prompt.
-  ///   - matches: The verdict of each label.
-  /// - Returns: The JSON text of the answer.
-  private static func judgeAnswer(count: Int, matches: Bool) -> String {
-    let entries = (1...count).map {
-      #"{"label":"R\#($0)","reason":"\#(judgeReason)","matches":\#(matches)}"#
-    }
-    return #"{"rules":[\#(entries.joined(separator: ","))]}"#
-  }
-
   /// The steps that answer a judge prompt with `matches` for each of its
   /// labels: the branch of the highest label of the prompt plays.
   ///
   /// - Parameter matches: The verdict of each label.
   /// - Returns: The steps.
   private static func judgeAnswerSteps(matches: Bool) -> [ScriptedPassStep] {
-    (1...mostJudgedRules).reversed().map { count in
-      .onPrompt(
-        containing: "[R\(count)]",
-        play: [.textDelta(judgeAnswer(count: count, matches: matches)), .endPass])
-    }
+    ScriptedRuleJudge.steps(matches: matches, mostRules: mostJudgedRules)
   }
 
   /// The prompt that makes the model call the `git` tool.
@@ -332,6 +308,48 @@ import Testing
     #expect(declared?.opString == "\(op) rule")
   }
 
+  /// The lookup of the operations of the tools of a new session of the fixture. The session is
+  /// closed before the return; the lookup needs no live part.
+  ///
+  /// - Parameter label: The prefix of the folders.
+  /// - Returns: The lookup.
+  /// - Throws: Whatever the fixture throws, or a failed `#require` for no session.
+  private static func sessionLookup(label: String) async throws -> OperationLookup {
+    let fixture = try await RuleGateFixture.make(
+      script: Self.makeScript(judge: Self.scriptedJudge), label: label)
+    let sessionId = fixture.prompts.sessionId
+    let session = try #require(await fixture.prompts.harness.agent.sessions[sessionId])
+    await fixture.prompts.close()
+    return RuleGateWork.operationLookup(of: session.surface.tools)
+  }
+
+  /// An `agents` call with the short form `start` resolves to `start agent` through the lookup
+  /// of the session: the `agents` tool resolves its own calls (`OperationDescribing`), so the
+  /// lookup asks the mounted tool and needs no map to its operation tool.
+  @Test func anAgentsCallWithTheShortFormStartResolvesToStartAgent() async throws {
+    let lookup = try await Self.sessionLookup(label: "RuleGateTests-agents-start")
+
+    let declared = RuleGateWork.declaredOperation(
+      of: ToolCatalog.agentsToolName,
+      arguments: try GeneratedContent(json: #"{"op":"start","name":"helper","prompt":"go"}"#),
+      in: lookup)
+
+    #expect(declared?.opString == "start agent")
+  }
+
+  /// A `sessions` call and an `mcpServers` call with the short form `list` resolve to the
+  /// declared operation of the tool through the lookup of the session (Multitool 3e564d08:
+  /// each tool gives the descriptor of the short form).
+  @Test(arguments: [("sessions", "list sessions"), ("mcpServers", "list mcp servers")])
+  func aShortFormOfAMultitoolNounToolResolves(tool: String, declared: String) async throws {
+    let lookup = try await Self.sessionLookup(label: "RuleGateTests-short-\(tool)")
+
+    let operation = RuleGateWork.declaredOperation(
+      of: tool, arguments: try GeneratedContent(json: #"{"op":"list"}"#), in: lookup)
+
+    #expect(operation?.opString == declared)
+  }
+
   // MARK: - The script
 
   /// The judge that says the rule applies to an action with
@@ -352,7 +370,7 @@ import Testing
   /// - Throws: When the arguments of the `runCode` call cannot be encoded.
   private static func makeScript(judge: [ScriptedPassStep]) throws -> [ScriptedPassStep] {
     [
-      .onPrompt(containing: judgeMarker, play: judge),
+      .onPrompt(containing: ScriptedRuleJudge.marker, play: judge),
       .onPrompt(
         containing: directPrompt,
         play: [

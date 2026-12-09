@@ -838,6 +838,15 @@ import Testing
     #expect(MCPComposition.ServerOutcome.FailureReason(connectError: error) == reason)
   }
 
+  /// A connect over a transport that closed for good gives its own reason
+  /// (Multitool f71f3068, `MCPServerError.transportClosed`), not the reason
+  /// of a failed connect: a retry cannot succeed, and the text tells the fix.
+  @Test func aClosedTransportGivesItsOwnReason() {
+    let error = MCPServerError.transportClosed(serverName: "remote", underlying: "connection closed")
+
+    #expect(MCPComposition.ServerOutcome.FailureReason(connectError: error) == .transportClosed)
+  }
+
   /// A real spawn of a command that is not there gives a `.failed` outcome
   /// with the reason of a failed spawn. The text of the reason is a fixed
   /// text, so it holds no command, argument or `env` value.
