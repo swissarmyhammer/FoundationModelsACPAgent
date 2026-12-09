@@ -66,8 +66,9 @@ private let routerDependencyName = "FoundationModelsRouter"
 /// them.
 ///
 /// A failure here is a defect. Most suites use the stub model or none.
-/// `StdioContractTests` drives a small real model through the live loader
-/// behind the spawned binary. `SkillTriggerTests` proves that the shipped
+/// `StdioContractTests` drives the shipped profile choice (the largest
+/// default profile that fits the Mac) through the live loader behind the
+/// spawned binary. `SkillTriggerTests` proves that the shipped
 /// standard model loads the skill that fits a task, and `ToolCallingTests`
 /// proves that it writes a file and runs a shell command. Both decode
 /// greedy, thus every run gives the same result.

@@ -304,6 +304,46 @@ import Testing
       roots[.claudeCode] == Self.importHome.appendingPathComponent(".claude", isDirectory: true))
   }
 
+  /// A stub process is a test child: its composition has no import roots, thus its start reads
+  /// no session of the agents of the person (card ^q28vtzz). The suite trait `.stubModel` binds
+  /// the stub choice.
+  @Test func aStubCompositionHasNoImportRoots() {
+    let roots = AgentComposition.compositionImportRoots(
+      environment: [:], homeDirectory: Self.importHome)
+
+    #expect(roots.isEmpty)
+  }
+
+  /// The live composition has the import roots of the folders of the home (D209).
+  @Test func theLiveCompositionHasTheImportRootsOfTheHome() {
+    AgentComposition.$modelChoice.withValue(.live) {
+      #expect(
+        AgentComposition.compositionImportRoots(environment: [:], homeDirectory: Self.importHome)
+          == AgentComposition.importRoots(environment: [:], homeDirectory: Self.importHome))
+    }
+  }
+
+  // MARK: - The trace of the start
+
+  /// The composition opens one span for each stage of the start, in the order of the start, so a
+  /// telemetry file shows the time of each stage (card ^q28vtzz).
+  @Test func theCompositionOpensASpanForEachStageOfTheStart() async throws {
+    let configHome = makeResolvedDirectory(label: "AgentCompositionTests-start-config")
+    let workspace = makeResolvedDirectory(label: "AgentCompositionTests-start-repo")
+    let environment = try ComposedPromptFixture.makeStubEnvironment(configHome: configHome)
+
+    let stages = try await TelemetryCapture.run(forbidding: []) { context in
+      _ = try await AgentComposition.compose(
+        workingDirectory: workspace, environment: environment,
+        homeDirectory: makeResolvedDirectory(label: "AgentCompositionTests-home"))
+      return context.spans
+        .filter { $0.operationName == ACPAgentTelemetry.SpanName.startStage }
+        .compactMap { $0.attributes.get(ACPAgentTelemetry.AttributeKey.startStage) }
+    }
+
+    #expect(stages == StartStage.allCases.map { .string($0.rawValue) })
+  }
+
   /// The recording root of `workspace` under the CLI's own dotfolder
   /// name, which is the default `project` location: `<cwd>/.<name>/transcripts/`.
   ///

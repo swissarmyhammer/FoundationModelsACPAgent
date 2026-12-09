@@ -188,6 +188,29 @@ enum AgentComposition {
     return roots
   }
 
+  /// The import roots of the composition of the current model choice (``modelChoice``).
+  ///
+  /// The live path imports the sessions of the agents of the person: the roots of
+  /// ``importRoots(environment:homeDirectory:)``. A stub process is a test child, and the
+  /// sessions of the person are not test data: it gets no import roots. Thus its start does not
+  /// find and read the session files of the real home folder. That scan used about 0.7 s of
+  /// processor time and 75 MB at each start of a stub on a Mac with 7.7 GB of Claude Code
+  /// sessions (card ^q28vtzz).
+  ///
+  /// - Parameters:
+  ///   - environment: The environment to read.
+  ///   - homeDirectory: The home folder of the user.
+  /// - Returns: The roots of ``importRoots(environment:homeDirectory:)`` for the live choice,
+  ///   and no root for a stub choice.
+  static func compositionImportRoots(environment: [String: String], homeDirectory: URL)
+    -> [ImportSourceAgent: URL]
+  {
+    switch modelChoice {
+    case .live: importRoots(environment: environment, homeDirectory: homeDirectory)
+    case .stub: [:]
+    }
+  }
+
   /// Composes the agent of the CLI through the public library helper
   /// `ComposedAgent.compose(name:workingDirectory:home:mode:sandboxProbe:environment:modelSource:stubChunkGate:stubScript:secretStore:userDeviceTokens:huggingFaceTokenProvider:sessionToolFactories:reporting:)`.
   ///
@@ -205,9 +228,9 @@ enum AgentComposition {
   /// `~/.cache/huggingface/token`, and that is the token of the CLI
   /// (task ^4avf24e).
   ///
-  /// The CLI gives the import roots of ``importRoots(environment:homeDirectory:)``
+  /// The CLI gives the import roots of ``compositionImportRoots(environment:homeDirectory:)``
   /// over the real home folder, so `list external sessions` lists the Claude Code and
-  /// Codex sessions of the user (D209).
+  /// Codex sessions of the user (D209). A stub process gets no import roots.
   ///
   /// The CLI always composes in the `open` tool mode (ACPA-19b): it runs
   /// outside the App Sandbox, so each session gets every tool that the
@@ -256,7 +279,7 @@ enum AgentComposition {
       sessionToolFactories: [KanbanOperationTool.sessionToolFactory],
       reporting: progress,
       marketplaceLaunch: MarketplaceLaunchSync(reporting: reportMarketplaceProgress),
-      importRoots: importRoots(environment: environment, homeDirectory: homeDirectory))
+      importRoots: compositionImportRoots(environment: environment, homeDirectory: homeDirectory))
     // The boards of the content catalog (D214) read the folders through the shared host.
     composed.useBoardContentSource(KanbanBoardContentSource())
     return composed

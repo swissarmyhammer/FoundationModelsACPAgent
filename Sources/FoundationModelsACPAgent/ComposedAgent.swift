@@ -272,26 +272,32 @@ public struct ComposedAgent: Sendable {
     try mode.validate(probe: sandboxProbe)
     let hooks = AgentHooks(dataDirectory: home.hooksDirectory)
     let settingsFolders = SettingsFolders(name: name, home: home, environment: environment)
-    let router = try makeRouter(
-      for: modelSource,
-      gatedBy: stubChunkGate,
-      scriptedBy: stubScript,
-      recordingInto: try makeRecordingsDirectory(),
-      hooks: hooks.dispatcher,
-      home: home,
-      huggingFaceTokenProvider: huggingFaceTokenProvider,
-      userLevelOf: ConfigurationLoader(
-        settingsFolders: settingsFolders, workingDirectory: workingDirectory,
-        secretStore: secretStore),
-      modelLoader: modelLoader)
-    let fallbackProfileName = await SettingsProfileMarketplaces(settingsFolders: settingsFolders)
-      .firstModelChoice(
-        cwd: workingDirectory, using: profileFitSource ?? router, launch: marketplaceLaunch)
-    let configuration = try ConfigurationLoader(
-      settingsFolders: settingsFolders,
-      workingDirectory: workingDirectory, secretStore: secretStore,
-      fallbackProfileName: fallbackProfileName
-    ).load().configuration
+    let router = try await AgentTracing.withStartStage(.router) {
+      try makeRouter(
+        for: modelSource,
+        gatedBy: stubChunkGate,
+        scriptedBy: stubScript,
+        recordingInto: try makeRecordingsDirectory(),
+        hooks: hooks.dispatcher,
+        home: home,
+        huggingFaceTokenProvider: huggingFaceTokenProvider,
+        userLevelOf: ConfigurationLoader(
+          settingsFolders: settingsFolders, workingDirectory: workingDirectory,
+          secretStore: secretStore),
+        modelLoader: modelLoader)
+    }
+    let fallbackProfileName = await AgentTracing.withStartStage(.profileChoice) {
+      await SettingsProfileMarketplaces(settingsFolders: settingsFolders)
+        .firstModelChoice(
+          cwd: workingDirectory, using: profileFitSource ?? router, launch: marketplaceLaunch)
+    }
+    let configuration = try await AgentTracing.withStartStage(.configuration) {
+      try ConfigurationLoader(
+        settingsFolders: settingsFolders,
+        workingDirectory: workingDirectory, secretStore: secretStore,
+        fallbackProfileName: fallbackProfileName
+      ).load().configuration
+    }
     let agent = try await RoutedACPAgent(
       name: name,
       router: router,
