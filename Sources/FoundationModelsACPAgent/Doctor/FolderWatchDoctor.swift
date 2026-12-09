@@ -7,9 +7,11 @@ import FoundationModelsRules
 /// start, and its folder (card `^4nkzmfx`). It also proves that the process has ONE folder watcher
 /// of the system (card `^qytf60q`).
 ///
-/// A watch that cannot start does not stop the agent: the registry reads its files one time with
-/// no watch, and the agent records the failure here. Then a change of a file in that folder is not
-/// read until the agent starts again. The agent makes the component when it starts
+/// A watch that cannot start does not stop the agent: the rule registry reads its files one time,
+/// and its catalog has one `FOLDER_WATCH_FAILED` diagnostic for each folder whose watch did not
+/// start (Rules 28eefb1). The component gives a row for each such folder. Then a change of a file
+/// in that folder is not read until the agent starts again. The agent makes the component when it
+/// starts
 /// (``RoutedACPAgent/folderWatchDoctor``), thus the rows tell the state of that one process. The
 /// component reads no file and starts no watch.
 ///
@@ -82,27 +84,10 @@ public struct FolderWatchDoctor: Doctorable {
     }
   }
 
-  /// One watch that could not start.
-  public struct FailedWatch: Sendable, Equatable {
-    /// What the watch is called in the doctor report, for example ``ruleFoldersWatchName``.
-    public let name: String
-
-    /// The error of the start. Its path is the folder that the watch could not start.
-    public let error: FolderWatchError
-
-    /// Makes the record of one watch that could not start.
-    ///
-    /// - Parameters:
-    ///   - name: What the watch is called in the doctor report.
-    ///   - error: The error of the start.
-    public init(name: String, error: FolderWatchError) {
-      self.name = name
-      self.error = error
-    }
-  }
-
-  /// Each watch that could not start, in the order of the starts.
-  public let failedWatches: [FailedWatch]
+  /// The diagnostics of the catalog of the rule registry of the process. Each
+  /// `FOLDER_WATCH_FAILED` diagnostic names a user folder of the registry whose watch did not
+  /// start; the other diagnostics give no row here.
+  public let ruleRegistryDiagnostics: [RuleDiagnostic]
 
   /// The diagnostics of the rule books of the open sessions. Each `FOLDER_WATCH_FAILED` diagnostic
   /// (Rules abd76bd) names a folder of a book whose watch did not start; the other diagnostics give
@@ -120,29 +105,52 @@ public struct FolderWatchDoctor: Doctorable {
   /// The group its findings belong to.
   public let doctorCategory = FolderWatchDoctor.category
 
-  /// Makes the component over the watches that could not start.
+  /// Makes the component over the diagnostics of the rule registry and of the rule books.
   ///
   /// - Parameters:
-  ///   - failedWatches: Each watch that could not start. None when each watch started.
+  ///   - ruleRegistryDiagnostics: The diagnostics of the catalog of the rule registry of the
+  ///     process. The default is none.
   ///   - ruleBookDiagnostics: The diagnostics of the rule books of the open sessions. The default
   ///     is none.
   ///   - processCounts: Reads the counts of the folder watchers and the streams of the process. The
   ///     default reads FolderWatch (``ProcessCounts/live``). A test gives fixed counts.
   public init(
-    failedWatches: [FailedWatch], ruleBookDiagnostics: [RuleDiagnostic] = [],
+    ruleRegistryDiagnostics: [RuleDiagnostic] = [], ruleBookDiagnostics: [RuleDiagnostic] = [],
     processCounts: @escaping @Sendable () -> ProcessCounts = { .live }
   ) {
-    self.failedWatches = failedWatches
+    self.ruleRegistryDiagnostics = ruleRegistryDiagnostics
     self.ruleBookDiagnostics = ruleBookDiagnostics
     self.processCounts = processCounts
   }
 
-  /// The `FOLDER_WATCH_FAILED` diagnostics of the rule books, one for each folder, in the order of
+  /// The `FOLDER_WATCH_FAILED` diagnostics of `diagnostics`, one for each folder, in the order of
   /// the first diagnostic of each folder: two sessions on one folder give one row.
-  private var failedBookWatches: [RuleDiagnostic] {
+  ///
+  /// - Parameter diagnostics: The diagnostics of the registry or of the rule books.
+  /// - Returns: One diagnostic for each folder whose watch did not start.
+  private static func failedFolderWatches(in diagnostics: [RuleDiagnostic]) -> [RuleDiagnostic] {
     var folders: Set<String> = []
-    return ruleBookDiagnostics.filter { diagnostic in
-      diagnostic.kind == .folderWatchFailed && folders.insert(diagnostic.url?.path ?? diagnostic.message).inserted
+    return diagnostics.filter { diagnostic in
+      diagnostic.kind == .folderWatchFailed
+        && folders.insert(diagnostic.url?.path ?? diagnostic.message).inserted
+    }
+  }
+
+  /// The warning rows of the folders whose watch did not start.
+  ///
+  /// - Parameters:
+  ///   - diagnostics: The diagnostics of the registry or of the rule books.
+  ///   - name: The name of each row.
+  ///   - restart: What starts again before a change is read: the agent or the session.
+  /// - Returns: One warning for each folder.
+  private static func failedFolderRows(
+    in diagnostics: [RuleDiagnostic], name: String, restart: String
+  ) -> [HealthCheck] {
+    failedFolderWatches(in: diagnostics).map { diagnostic in
+      HealthCheck.warning(
+        name: name,
+        message: "\(diagnostic.message) A change is not read until the \(restart) starts again.",
+        fix: fix, category: category)
     }
   }
 
@@ -158,26 +166,11 @@ public struct FolderWatchDoctor: Doctorable {
   ///
   /// - Returns: The rows of the starts of the watches.
   func watchStartChecks() -> [HealthCheck] {
-    let failedBookWatches = failedBookWatches
-    guard !failedWatches.isEmpty || !failedBookWatches.isEmpty else {
-      return [
-        .ok(name: Self.checkName, message: "each folder watch started", category: Self.category)
-      ]
-    }
-    let registryRows = failedWatches.map { failed in
-      HealthCheck.warning(
-        name: failed.name,
-        message: "\(failed.error.description) The files were read one time, and a change is not "
-          + "read until the agent starts again.",
-        fix: Self.fix, category: Self.category)
-    }
-    let bookRows = failedBookWatches.map { diagnostic in
-      HealthCheck.warning(
-        name: Self.ruleBookWatchName,
-        message: "\(diagnostic.message) A change is not read until the session starts again.",
-        fix: Self.fix, category: Self.category)
-    }
-    return registryRows + bookRows
+    let rows =
+      Self.failedFolderRows(in: ruleRegistryDiagnostics, name: Self.ruleFoldersWatchName, restart: "agent")
+      + Self.failedFolderRows(in: ruleBookDiagnostics, name: Self.ruleBookWatchName, restart: "session")
+    guard rows.isEmpty else { return rows }
+    return [.ok(name: Self.checkName, message: "each folder watch started", category: Self.category)]
   }
 
   /// Gives the row of the folder watchers of the system, an error when more than one is alive, and

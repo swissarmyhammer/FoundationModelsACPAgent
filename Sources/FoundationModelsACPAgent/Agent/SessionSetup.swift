@@ -1341,8 +1341,9 @@ extension RoutedACPAgent {
       // It also serves the slash-command source below.
       // It also serves the `skills` tool and the agent runs.
       // These are a standalone tool, not a Multitool capability.
-      // With `watch: true` it rebuilds on a skill file change, and its
-      // `commandUpdates` gives each rebuild to the slash-command source.
+      // With the dotfolder watch service of the session it rebuilds on a
+      // skill file change, and its `commandUpdates` gives each rebuild to
+      // the slash-command source.
       skills = ToolCatalog.makeSkillsSource(
         context: catalogContext, marketplaces: marketplaces,
         sessionAgent: resolvedAgent.definition)

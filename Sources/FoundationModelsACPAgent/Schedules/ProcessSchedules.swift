@@ -100,12 +100,16 @@ struct ProcessSchedules: Sendable {
   ///     firing and sends each `notify` mail.
   ///   - lastReply: Reads the full last reply of a session: the result of
   ///     each run.
+  ///   - watchService: The dotfolder watch service of the host, through
+  ///     which the agents registry follows the changes of the schedule
+  ///     files, or `nil` for no watch.
   ///   - seams: The source of the hardware id and the clock.
   /// - Returns: The scheduler, or `nil` when this Mac has no id. Then no
   ///   schedule fires on this Mac, and the log tells why.
   static func make(
     settingsFolders: SettingsFolders, directory: any SessionDirectory,
-    lastReply: @escaping DirectoryScheduleSessionHost.LastReplyReader, seams: ScheduleSeams
+    lastReply: @escaping DirectoryScheduleSessionHost.LastReplyReader,
+    watchService: DotfolderWatchService?, seams: ScheduleSeams
   ) -> ProcessSchedules? {
     let machine: String
     switch MachineID.read(from: seams.hardwareID) {
@@ -116,7 +120,7 @@ struct ProcessSchedules: Sendable {
       return nil
     }
     let home = settingsFolders.home
-    let registry = AgentRegistry(layers: userLayers(of: settingsFolders), watch: true)
+    let registry = AgentRegistry(layers: userLayers(of: settingsFolders), watchService: watchService)
     let machineName = computerName()
     let runner = ScheduleRunner(
       registry: registry, machine: machine, machineName: machineName,

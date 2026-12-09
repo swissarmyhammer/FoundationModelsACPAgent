@@ -17,7 +17,7 @@ import Testing
   /// - Parameter counts: The counts of the watchers and the streams that the doctor reads.
   /// - Returns: The rows of the counts.
   private static func rows(_ counts: FolderWatchDoctor.ProcessCounts) -> [HealthCheck] {
-    FolderWatchDoctor(failedWatches: [], processCounts: { counts }).processCountChecks()
+    FolderWatchDoctor(processCounts: { counts }).processCountChecks()
   }
 
   /// The row of the one watcher, from `rows`.
@@ -63,7 +63,7 @@ import Testing
     let host = HostFolderWatcher.shared
     let second = FolderWatcher()
 
-    let rows = FolderWatchDoctor(failedWatches: []).processCountChecks()
+    let rows = FolderWatchDoctor().processCountChecks()
 
     withExtendedLifetime((host, second)) {}
     #expect(try Self.watcherRow(rows).status == .error)
@@ -73,7 +73,7 @@ import Testing
   @Test
   func theReportHoldsTheRowsOfTheCounts() async {
     let counts = FolderWatchDoctor.ProcessCounts(systemWatchers: 1, streams: 1)
-    let rows = await FolderWatchDoctor(failedWatches: [], processCounts: { counts }).runHealthChecks()
+    let rows = await FolderWatchDoctor(processCounts: { counts }).runHealthChecks()
 
     #expect(
       Set(rows.map(\.name)).isSuperset(

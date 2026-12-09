@@ -47,7 +47,7 @@ import ULID
         isLive: false))
     return LibraryContentCatalog(
       settingsFolders: fixture.settingsFolders, store: fixture.store, directory: directory,
-      readableFolder: readable, watches: LibraryWatches())
+      readableFolder: readable, watches: LibraryWatches(watchService: HostDotfolderWatch.shared))
   }
 
   /// The project layer root of a kind for a folder.

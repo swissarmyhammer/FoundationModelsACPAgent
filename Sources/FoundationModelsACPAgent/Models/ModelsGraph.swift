@@ -148,7 +148,8 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
   ) {
     engine = ModelsEngine(
       store: store,
-      profileStore: profiles ?? ProfileStore(settingsFolders: store.settingsFolders),
+      profileStore: profiles
+        ?? ProfileStore(settingsFolders: store.settingsFolders, watchService: store.watchService),
       isChildRun: isChildRun, storage: storage, launched: launched, active: active,
       fitEstimator: fitEstimator, effortLevels: effortLevels)
     feed = ModelsGraphChangeFeed(

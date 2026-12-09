@@ -31,7 +31,7 @@ import Testing
   /// - Parameter diagnostics: The diagnostics of the rule books.
   /// - Returns: The rows.
   private static func rows(_ diagnostics: [RuleDiagnostic]) -> [HealthCheck] {
-    FolderWatchDoctor(failedWatches: [], ruleBookDiagnostics: diagnostics).watchStartChecks()
+    FolderWatchDoctor(ruleBookDiagnostics: diagnostics).watchStartChecks()
   }
 
   /// A failed watch of a rule book gives a warning that names its folder, in the category of the
@@ -76,11 +76,9 @@ import Testing
   /// A failed watch of the registry and of a book give a row each.
   @Test
   func theRegistryAndABookGiveARowEach() {
-    let registry = FolderWatchDoctor.FailedWatch(
-      name: FolderWatchDoctor.ruleFoldersWatchName,
-      error: .streamNotStarted(path: "/home/me/.sah/rules"))
     let rows = FolderWatchDoctor(
-      failedWatches: [registry], ruleBookDiagnostics: [Self.failedWatch(of: "/work/repo/.sah/rules")]
+      ruleRegistryDiagnostics: [Self.failedWatch(of: "/home/me/.sah/rules")],
+      ruleBookDiagnostics: [Self.failedWatch(of: "/work/repo/.sah/rules")]
     ).watchStartChecks()
 
     #expect(rows.map(\.name) == [FolderWatchDoctor.ruleFoldersWatchName, FolderWatchDoctor.ruleBookWatchName])

@@ -168,8 +168,10 @@ public enum SettingsStoreError: Error, Equatable, Sendable, CustomStringConverti
 /// text that the file holds: a `keychain:<name>` reference stays a reference,
 /// and no flush writes a value from the secret store.
 ///
-/// The store watches each `config.yaml` that it read with a
-/// `DotfolderWatcher`. When the file changes from outside (for example,
+/// The store watches the folder of each `config.yaml` that it read through
+/// the dotfolder watch service of the host (``DotfolderRootWatch``), and
+/// follows the changes that name the file. When the file changes from
+/// outside (for example,
 /// iCloud brings a change from another device) and its text is not the text
 /// that the store last read or wrote, the store reads the file again and
 /// sends a change. ``changes()`` gives each change of a `set`, a `clear` and
@@ -215,6 +217,11 @@ public actor SettingsStore {
   /// the choice of ``DefaultProfiles/fallbackName(using:from:)``. Each loader of
   /// the store (``makeConfigurationLoader(workingDirectory:)``) gets it.
   public nonisolated let fallbackProfileName: String
+
+  /// The dotfolder watch service through which the store watches the folder of each level that
+  /// it read, or `nil` for no watch. A store of the profiles over the same folders
+  /// (``ProfileStore``) watches through the same service.
+  nonisolated let watchService: DotfolderWatchService?
 
   /// The settings object of each level that the store has read, keyed by
   /// the path of its `config.yaml`.
@@ -277,10 +284,10 @@ public actor SettingsStore {
     /// While it is not `nil`, ``root`` and ``text`` are the last good ones.
     var loadError: SettingsLoadError?
 
-    /// The watcher of ``file``. The state keeps it, thus it watches for
-    /// as long as the store keeps the level. ``SettingsStore/stopWatching()``
-    /// stops it.
-    let watcher: DotfolderWatcher
+    /// The watch of the folder of ``file``, or `nil` when the store has no
+    /// watch service. The state keeps it, thus it watches for as long as
+    /// the store keeps the level. ``SettingsStore/stopWatching()`` stops it.
+    let watcher: DotfolderRootWatch?
 
     /// The `config.yaml` of the level.
     var file: URL {
@@ -336,14 +343,20 @@ public actor SettingsStore {
   ///     `profile`, or where the name is unknown (``fallbackProfileName``).
   ///     The default is ``DefaultProfiles/smallestName``, the choice when
   ///     no fit can be read. An agent gives the choice of its router.
+  ///   - watchService: The dotfolder watch service through which the store
+  ///     watches the folder of each level that it reads, or `nil` for no
+  ///     watch. The default is the one service of the process,
+  ///     ``HostDotfolderWatch/shared``.
   public init(
     settingsFolders: SettingsFolders,
     secretStore: (any SecretStore)? = nil,
     changeCapacity: Int = SettingsStore.defaultChangeCapacity,
-    fallbackProfileName: String = DefaultProfiles.smallestName
+    fallbackProfileName: String = DefaultProfiles.smallestName,
+    watchService: DotfolderWatchService? = HostDotfolderWatch.shared
   ) {
     self.settingsFolders = settingsFolders
     self.fallbackProfileName = fallbackProfileName
+    self.watchService = watchService
     self.secretStore = secretStore ?? KeychainSecretStore.loginKeychain(for: settingsFolders.name)
     changeLog = ChangeLog(capacity: changeCapacity)
   }
@@ -554,7 +567,7 @@ public actor SettingsStore {
   /// stays.
   public func stopWatching() {
     for state in levels.values {
-      state.watcher.stop()
+      state.watcher?.cancel()
       forgottenRoots[state.file.path] = state.root
     }
     levels.removeAll()
@@ -931,13 +944,17 @@ public actor SettingsStore {
       return state
     }
     let (text, root) = try levelFile.read()
-    let watcher = DotfolderWatcher(roots: [file]) { [weak self] in
-      self?.fileDidChange(at: file)
+    let watcher = watchService.map { service in
+      DotfolderRootWatch(
+        root: levelFile.layer.root, source: levelFile.layer.source, service: service,
+        concerns: { DotfolderRootWatch.names($0, file: file.lastPathComponent) }
+      ) { [weak self] in
+        self?.fileDidChange(at: file)
+      }
     }
     let state = LevelState(
       level: level, layer: levelFile.layer, root: root, text: text, watcher: watcher)
     keep(state)
-    watcher.start()
     return state
   }
 

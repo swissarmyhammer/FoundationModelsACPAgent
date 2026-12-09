@@ -1130,8 +1130,9 @@ public enum ToolCatalog {
   /// `.project`, which Skills renders untrusted, so a trusted defaults
   /// layer would be downgraded. `init(stack:)` passes the layers through
   /// unchanged, and Skills derives trust from each layer's `source`.
-  /// `watch: true` makes the registry rebuild its catalog when a skill
-  /// file changes. Each rebuild goes to `commandUpdates`, thus the
+  /// The dotfolder watch service of the context
+  /// (``CatalogContext/dotfolderWatch``) makes the registry rebuild its
+  /// catalog when a skill file changes. Each rebuild goes to `commandUpdates`, thus the
   /// slash-command registry follows the changes.
   ///
   /// The registry gets the tool mode of the session
@@ -1235,14 +1236,14 @@ public enum ToolCatalog {
     guard let marketplaces else {
       return SkillsSource(
         registry: SkillsRegistry(
-          stack: stack, mode: context.toolMode, folderWatcher: context.folderWatcher,
+          stack: stack, mode: context.toolMode, watchService: context.dotfolderWatch,
           templateContext: templateContext),
         marketplaces: nil)
     }
     return SkillsSource(
       registry: SkillsRegistry(
         marketplaces: marketplaces, stack: stack, mode: context.toolMode,
-        folderWatcher: context.folderWatcher, templateContext: templateContext),
+        watchService: context.dotfolderWatch, templateContext: templateContext),
       marketplaces: marketplaces)
   }
 

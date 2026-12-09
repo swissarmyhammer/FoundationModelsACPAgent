@@ -110,8 +110,9 @@ public actor RoutedACPAgent: Agent {
   nonisolated let boardContentSource = BoardContentSourceHolder()
 
   /// The watches of the library domains that the host read, for the library part of the
-  /// content catalog (``LibraryContentCatalog``).
-  nonisolated let libraryWatches = LibraryWatches()
+  /// content catalog (``LibraryContentCatalog``). They watch through the dotfolder watch service
+  /// over the folder watcher of the host.
+  nonisolated let libraryWatches: LibraryWatches
 
   /// The subscribers of the turn ends of the sessions of this server (``turnEnds()``).
   nonisolated let turnEndFeed = SubscriberFeed<SessionId>()
@@ -153,10 +154,12 @@ public actor RoutedACPAgent: Agent {
   /// connection, and is refused.
   nonisolated let connections = ConnectionTable()
 
-  /// The one folder watcher of the host (decision of the user, 2026-12-07): each registry that
-  /// watches folders gets it (the rule registry, and the skills registry of each session). It is
-  /// ``HostFolderWatcher/shared`` by default, one for the process, so each agent of the process
-  /// shares one FSEvents stream. A test gives a watcher over fake folder events.
+  /// The one folder watcher of the host (decision of the user, 2026-12-07): each part that
+  /// watches folders gets it, and each registry that watches a dotfolder stack (the rules, the
+  /// schedules, and the skills and the agents of each session) gets the dotfolder watch service
+  /// over it (``HostDotfolderWatch/service(over:)``). It is ``HostFolderWatcher/shared`` by
+  /// default, one for the process, so each agent of the process shares one FSEvents stream. A
+  /// test gives a watcher over fake folder events.
   nonisolated let hostFolderWatcher: FolderWatcher?
 
   /// The `doctor` component of the folder watches of this agent: it names each watch that could
@@ -746,9 +749,15 @@ public actor RoutedACPAgent: Agent {
     self.sessionDirectory = router.sessionDirectory
     // The result of each firing is the full last reply of its session, from the Router directory.
     let routerDirectory = router.sessionDirectory
+    // The one dotfolder watch service over the folder watcher of the host: the settings store,
+    // the library watches, the schedules, the rule registry and the registries of each session
+    // watch their folders through it.
+    let dotfolderWatch = folderWatcher.map(HostDotfolderWatch.service(over:))
+    self.libraryWatches = LibraryWatches(watchService: dotfolderWatch)
     self.processSchedules = ProcessSchedules.make(
       settingsFolders: settingsFolders, directory: routerDirectory,
-      lastReply: { try await routerDirectory.lastReply(of: $0) }, seams: scheduleSeams)
+      lastReply: { try await routerDirectory.lastReply(of: $0) }, watchService: dotfolderWatch,
+      seams: scheduleSeams)
     self.sessionUseRecorder = Self.makeSessionUseRecorder(directory: router.sessionDirectory)
     self.hooks = hooks
     self.userDeviceTokens = userDeviceTokens
@@ -760,7 +769,8 @@ public actor RoutedACPAgent: Agent {
     self.settingsStore = SettingsStore(
       settingsFolders: settingsFolders,
       secretStore: self.secretStore,
-      fallbackProfileName: chosenProfileName)
+      fallbackProfileName: chosenProfileName,
+      watchService: dotfolderWatch)
     self.settingsEndpoint = try SettingsGraph(store: settingsStore)
     self.mcpServerRegistry = MCPServerRegistry(
       storage: SettingsMCPServerStorage(
@@ -784,11 +794,12 @@ public actor RoutedACPAgent: Agent {
     self.snapshotsEndpoint = SnapshotSessionKeys.shared.makeEndpoint(
       over: hooks.snapshotStore, accessSource: connections, directory: sessionDirectory)
     self.hostFolderWatcher = folderWatcher
-    let rules = try await AgentTracing.withStartStage(.ruleBook) {
-      try await Self.loadRuleRegistry(settingsFolders: settingsFolders, folderWatcher: folderWatcher)
+    let ruleRegistry = try await AgentTracing.withStartStage(.ruleBook) {
+      try await Self.loadRuleRegistry(settingsFolders: settingsFolders, watchService: dotfolderWatch)
     }
-    self.ruleRegistry = rules.registry
-    self.folderWatchDoctor = FolderWatchDoctor(failedWatches: rules.failedWatch.map { [$0] } ?? [])
+    self.ruleRegistry = ruleRegistry
+    self.folderWatchDoctor = FolderWatchDoctor(
+      ruleRegistryDiagnostics: ruleRegistry.catalog().diagnostics)
     let progress: ResolutionProgress
     if let reporting {
       progress = reporting
@@ -802,7 +813,7 @@ public actor RoutedACPAgent: Agent {
     let checker = Self.makeRuleChecker(profile: resident, judgeModel: ruleJudgeModel)
     ruleChecker = checker
     processRuleGate = try await AgentTracing.withStartStage(.ruleGate) {
-      try await Self.makeProcessRuleGate(registry: rules.registry, checker: checker)
+      try await Self.makeProcessRuleGate(registry: ruleRegistry, checker: checker)
     }
     let searchIndex = TranscriptSearchIndex(
       folder: home.serverSessionSearchDirectory,

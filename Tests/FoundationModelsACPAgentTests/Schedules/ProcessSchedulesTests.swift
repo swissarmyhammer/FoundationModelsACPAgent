@@ -54,7 +54,7 @@ import Testing
     let schedules = try #require(
       ProcessSchedules.make(
         settingsFolders: settingsFolders, directory: directory,
-        lastReply: ScheduleTestFiles.lastReply(in: directory),
+        lastReply: ScheduleTestFiles.lastReply(in: directory), watchService: HostDotfolderWatch.shared,
         seams: ScheduleSeams(
           hardwareID: FixedHardwareID(text: ScheduleTestFiles.hardwareID), clock: clock)))
     await schedules.start()
@@ -183,7 +183,7 @@ import Testing
     let directory = ScheduleTestFiles.directory(label: "ProcessSchedulesTests-none")
     let schedules = ProcessSchedules.make(
       settingsFolders: settingsFolders, directory: directory,
-      lastReply: ScheduleTestFiles.lastReply(in: directory),
+      lastReply: ScheduleTestFiles.lastReply(in: directory), watchService: HostDotfolderWatch.shared,
       seams: ScheduleSeams(
         hardwareID: FixedHardwareID(text: nil),
         clock: ManualScheduleClock(start: ScheduleTestFiles.start)))

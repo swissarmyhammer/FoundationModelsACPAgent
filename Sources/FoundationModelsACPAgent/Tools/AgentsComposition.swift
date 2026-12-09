@@ -321,10 +321,11 @@ enum AgentsComposition {
   /// settings folders `skills/` and `profiles/` of the root and a `_rules/`
   /// folder (the name of the rules folder of an agent, D63) are not agents.
   ///
-  /// The registry watches (`watch: true`). After its first build, a
-  /// `DotfolderWatcher` watches the root of each local layer, the root
-  /// settings folder and the project layer, and each watchable marketplace
-  /// layer. A change reloads the catalog, and the `agents` endpoint reads
+  /// The registry watches through the dotfolder watch service of the
+  /// context (``CatalogContext/dotfolderWatch``; no watch when the context
+  /// has none). After its first build, the service watches the root of
+  /// each local layer, the root settings folder and the project layer, and
+  /// each watchable marketplace layer. A change reloads the catalog, and the `agents` endpoint reads
   /// the new catalog and sends its change. A project layer that is not there
   /// yet is watched from its nearest folder that is there. An iCloud
   /// download writes the file into the folder, so the watcher sees it.
@@ -352,12 +353,12 @@ enum AgentsComposition {
       context.configuration.tools, mode: context.toolMode)
     guard let marketplaces else {
       return AgentRegistry(
-        stack: stack, templateContext: templateContext, watch: true,
+        stack: stack, templateContext: templateContext, watchService: context.dotfolderWatch,
         conflictVersions: context.agentConflictVersions)
     }
     return AgentRegistry(
-      marketplaces: marketplaces, stack: stack, templateContext: templateContext, watch: true,
-      conflictVersions: context.agentConflictVersions)
+      marketplaces: marketplaces, stack: stack, templateContext: templateContext,
+      watchService: context.dotfolderWatch, conflictVersions: context.agentConflictVersions)
   }
 
   /// Makes the agent registry of the session

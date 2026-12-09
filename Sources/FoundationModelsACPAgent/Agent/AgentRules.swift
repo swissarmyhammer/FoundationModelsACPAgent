@@ -1,8 +1,8 @@
-import FolderWatch
 import Foundation
 import FoundationModels
 import FoundationModelsACP
 import FoundationModelsAgents
+import FoundationModelsExtras
 import FoundationModelsHooks
 import FoundationModelsRouter
 import FoundationModelsRules
@@ -38,10 +38,10 @@ extension RoutedACPAgent {
   ///
   /// - Parameters:
   ///   - settingsFolders: The settings folders of the agent.
-  ///   - folderWatcher: The one folder watcher of the host, or `nil` for no watch.
+  ///   - watchService: The dotfolder watch service of the host, or `nil` for no watch.
   /// - Returns: The registry, not loaded.
   static func makeRuleRegistry(
-    settingsFolders: SettingsFolders, folderWatcher: FolderWatcher?
+    settingsFolders: SettingsFolders, watchService: DotfolderWatchService?
   ) -> RuleRegistry {
     let processDirectory = URL(
       fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
@@ -50,39 +50,29 @@ extension RoutedACPAgent {
         stack: settingsFolders.stack(for: .rules, workingDirectory: processDirectory),
         agentRulesDirectoryName: SettingsFolders.rulesFolderName,
         hostBundleID: Bundle.main.bundleIdentifier,
-        folderWatcher: folderWatcher))
+        watchService: watchService))
   }
 
   /// Makes and loads the rule registry of the process
-  /// (``makeRuleRegistry(settingsFolders:folderWatcher:)``).
+  /// (``makeRuleRegistry(settingsFolders:watchService:)``).
   ///
-  /// A watch that cannot start does not stop the agent (card `^4nkzmfx`). Then this function
-  /// makes a registry with no watch and loads it: the registry reads the rules one time, and a
-  /// change of a rule file is not read until the agent starts again. The Rules package gives no
-  /// load with no watch, thus the fallback is here. The books of that registry watch no folder
-  /// too.
+  /// A watch that cannot start does not stop the agent (card `^4nkzmfx`): the load reads the
+  /// rules one time, and the catalog of the registry has one `FOLDER_WATCH_FAILED` diagnostic for
+  /// each user folder whose watch did not start (Rules 28eefb1). ``FolderWatchDoctor`` gives a row
+  /// for each of them. A change of a rule file in such a folder is not read until the agent starts
+  /// again.
   ///
   /// - Parameters:
   ///   - settingsFolders: The settings folders of the agent.
-  ///   - folderWatcher: The one folder watcher of the host, or `nil` for no watch.
-  /// - Returns: The loaded registry, and the watch that could not start, or `nil` when the watch
-  ///   started.
+  ///   - watchService: The dotfolder watch service of the host, or `nil` for no watch.
+  /// - Returns: The loaded registry.
   /// - Throws: `CancellationError` when the task is cancelled while the registry loads.
   static func loadRuleRegistry(
-    settingsFolders: SettingsFolders, folderWatcher: FolderWatcher?
-  ) async throws -> (registry: RuleRegistry, failedWatch: FolderWatchDoctor.FailedWatch?) {
-    let registry = makeRuleRegistry(settingsFolders: settingsFolders, folderWatcher: folderWatcher)
-    do {
-      try await registry.load()
-      return (registry, nil)
-    } catch let error as FolderWatchError {
-      let unwatched = makeRuleRegistry(settingsFolders: settingsFolders, folderWatcher: nil)
-      try await unwatched.load()
-      return (
-        unwatched,
-        FolderWatchDoctor.FailedWatch(name: FolderWatchDoctor.ruleFoldersWatchName, error: error)
-      )
-    }
+    settingsFolders: SettingsFolders, watchService: DotfolderWatchService?
+  ) async throws -> RuleRegistry {
+    let registry = makeRuleRegistry(settingsFolders: settingsFolders, watchService: watchService)
+    try await registry.load()
+    return registry
   }
 
   /// The session key of the process rule book (``processRuleGate``).

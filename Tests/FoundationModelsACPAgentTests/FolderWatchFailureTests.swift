@@ -71,4 +71,19 @@ import Testing
           && $0.message.contains(folder.path)
       })
   }
+
+  /// The doctor gives one row of the watch of the rule folders for each user folder of the
+  /// registry, the defaults and the user layers (Rules 28eefb1: one `FOLDER_WATCH_FAILED`
+  /// diagnostic for each such folder).
+  @Test
+  func theDoctorGivesOneRowForEachUserFolder() async throws {
+    let agent = try await Self.makeAgent(label: "doctor-rows")
+    let userFolders = agent.ruleRegistry.options.stack.layers.filter {
+      $0.source == .defaults || $0.source == .user
+    }
+
+    let rows = await agent.folderWatchDoctor.runHealthChecks()
+
+    #expect(rows.filter { $0.name == FolderWatchDoctor.ruleFoldersWatchName }.count == userFolders.count)
+  }
 }

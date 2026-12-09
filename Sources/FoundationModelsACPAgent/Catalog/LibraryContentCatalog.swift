@@ -327,9 +327,22 @@ final class LibraryWatches: Sendable {
   /// The feed of the changes.
   let feed = SubscriberFeed<ContentCatalogChange<LibraryDomain, LibraryContentRecord>>()
 
-  /// The file watchers and the settings watch tasks, by domain.
-  private let state = Mutex<(files: [LibraryDomain: DotfolderWatcher], settings: [LibraryDomain: Task<Void, Never>])>(
-    ([:], [:]))
+  /// The file watches and the settings watch tasks, by domain.
+  private let state = Mutex<
+    (files: [LibraryDomain: DotfolderRootWatch], settings: [LibraryDomain: Task<Void, Never>])
+  >(([:], [:]))
+
+  /// The dotfolder watch service through which each file watch watches its layer root, or `nil`
+  /// for no file watch.
+  private let watchService: DotfolderWatchService?
+
+  /// Makes the watches of an agent.
+  ///
+  /// - Parameter watchService: The dotfolder watch service of the host, or `nil` for no file
+  ///   watch.
+  init(watchService: DotfolderWatchService?) {
+    self.watchService = watchService
+  }
 
   /// Starts the file watch of one domain, one time.
   ///
@@ -338,13 +351,17 @@ final class LibraryWatches: Sendable {
   ///   - root: The layer root to watch.
   ///   - onChange: Called after a change of the files.
   func startFileWatch(of domain: LibraryDomain, root: URL, onChange: @escaping @Sendable () -> Void) {
-    let watcher = state.withLock { state -> DotfolderWatcher? in
-      guard state.files[domain] == nil else { return nil }
-      let watcher = DotfolderWatcher(roots: [root], onChange: onChange)
-      state.files[domain] = watcher
-      return watcher
+    guard let watchService else { return }
+    let source: DotfolderStack.Source
+    switch domain.level {
+    case .user: source = .user
+    case .folder: source = .project
     }
-    watcher?.start()
+    state.withLock { state in
+      guard state.files[domain] == nil else { return }
+      state.files[domain] = DotfolderRootWatch(
+        root: root, source: source, service: watchService, onChange: onChange)
+    }
   }
 
   /// Starts the settings watch of one MCP server domain, one time: a change of `tools.mcp` or
@@ -383,7 +400,7 @@ final class LibraryWatches: Sendable {
   deinit {
     let (files, tasks) = state.withLock { ($0.files.values, $0.settings.values) }
     for watcher in files {
-      watcher.stop()
+      watcher.cancel()
     }
     for task in tasks {
       task.cancel()

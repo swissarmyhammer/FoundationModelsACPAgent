@@ -169,10 +169,17 @@ public struct CatalogContext: Sendable {
   /// that lost a session by a take gets no more of its changes.
   public let sessionAccessSource: (any SessionAccessSource)?
 
-  /// The one folder watcher of the host, which each registry that watches folders gets (the
-  /// skills registry of the session), or `nil` for no watch: then a change of a folder reaches
-  /// a registry only at its next read.
+  /// The one folder watcher of the host, which each part of the session that watches folders
+  /// gets (the change feed of the `files` capability, and through ``dotfolderWatch`` the skills
+  /// and the agents registries of the session), or `nil` for no watch: then a change of a folder
+  /// reaches a part only at its next read.
   public let folderWatcher: FolderWatcher?
+
+  /// The dotfolder watch service over ``folderWatcher`` (``HostDotfolderWatch/service(over:)``),
+  /// which the skills and the agents registries of the session get, or `nil` for no watch.
+  public var dotfolderWatch: DotfolderWatchService? {
+    folderWatcher.map(HostDotfolderWatch.service(over:))
+  }
 
   /// The `models` endpoint of the agent (``RoutedACPAgent/modelsEndpoint``),
   /// or `nil` for a catalog that has no agent. With an endpoint, the session
