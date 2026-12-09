@@ -116,26 +116,25 @@ import ULID
         .filter { $0.sessionId == sessionId }.map(\.update)
     }
 
-    /// Waits until the search index holds an external item of each typed session that the index
-    /// of the external sessions read.
+    /// Waits until the follow of the agent applied the read of each file that the index of the
+    /// external sessions found.
     ///
-    /// The index of the external sessions first ends its reads (`waitUntilIdle()`). Then the
-    /// agent follows its changes again, with a hook after each applied change
-    /// (``TranscriptSearchUpdates/followExternalSessions(_:rows:onApplied:)``). The first change
-    /// of a new follow always comes, and it makes the external items again from the sessions that
-    /// the index holds now. So the wait ends after that change, also when the search index holds
-    /// no item then.
-    func waitUntilTheSearchFollowsTheReadSessions() async {
-      let externalIndex = agent.sessionImporter.index
-      await externalIndex.waitUntilIdle()
-      let updates = agent.transcriptSearchUpdates
-      await updates.stopFollowingExternalSessions()
-      let (applied, input) = AsyncStream.makeStream(of: Void.self)
-      updates.followExternalSessions(
-        externalIndex.externalSessionChanges(folder: nil),
-        rows: { await externalIndex.typedReadSessions() }, onApplied: { input.yield() })
-      var changes = applied.makeAsyncIterator()
-      _ = await changes.next()
+    /// The wait reads the changes that the follow of the agent applies
+    /// (``TranscriptSearchUpdates/externalChangesApplied()``). Each change carries the progress of
+    /// the index of the external sessions. The index reads each file that it found, and the change
+    /// of the last read says that the index is complete, so that change always comes. The stream
+    /// ends when the follow ends, and the wait then fails.
+    ///
+    /// - Throws: An issue when the follow ended before it applied a complete index.
+    func waitUntilTheFollowAppliedTheReadSessions() async throws {
+      for await change in agent.transcriptSearchUpdates.externalChangesApplied() {
+        let state = change.indexState
+        if state.isComplete && state.filesFound > 0 {
+          return
+        }
+      }
+      try #require(
+        Bool(false), "the follow of the external sessions ended before it applied a complete index")
     }
   }
 
@@ -264,7 +263,7 @@ import ULID
     defer { await imported.fixture.close() }
     let request = try Self.answerWordRequest()
     let agent = imported.agent
-    await imported.waitUntilTheSearchFollowsTheReadSessions()
+    try await imported.waitUntilTheFollowAppliedTheReadSessions()
 
     let before = try #require(
       try await agent.searchTranscripts(request).externalSessions.first?.session)

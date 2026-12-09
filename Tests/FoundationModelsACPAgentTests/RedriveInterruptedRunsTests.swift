@@ -1,6 +1,7 @@
 import Foundation
 import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
+import FoundationModelsAgents
 import FoundationModelsExtras
 import FoundationModelsRouter
 import Synchronization
@@ -251,28 +252,33 @@ import Testing
     try await resumeAndRedrive(try await ResumeNestedSessionsTests.recordShutDownChain())
   }
 
-  /// Waits until the Router session of `session` has no work, and returns the outcomes of the
-  /// completed calls of its journal.
+  /// Waits until each restored run of the root `session` ended, and returns the outcomes of the
+  /// completed calls of the journal of `session`.
   ///
-  /// The call of the restored child holds a lease of the work of its caller until the call
-  /// ends. The session writes the terminal of the call to its journal, and waits for the write,
-  /// before the run of the call ends its lease. So when the work of the session ends, the journal
-  /// holds each completion. The end of the work always comes: a call that never completes ends
-  /// the wait too, and the read then gives no outcome of it.
+  /// The end of a restored run first completes the claim of its call in the journal of the
+  /// caller, and the run reaches its final state only after that (`AgentRun.conclude`). So when
+  /// each restored run ended, the journal holds the completion of each re-driven call. The end
+  /// of a run always comes, also when the call never completes in the journal, and the read then
+  /// gives no outcome of it. A child that did not restore has no run: its call ended as `lost`
+  /// at the restore, before the resume returned.
   ///
   /// - Parameters:
-  ///   - session: The caller session.
+  ///   - session: The resumed root session.
   ///   - fixture: The second agent.
-  /// - Returns: The outcomes of the completed calls of the journal after the end of the work.
-  /// - Throws: An issue when `session` is no ULID, when the table does not hold it, or when it
-  ///   closed before it was idle, or the read error of the journal.
+  /// - Returns: The outcomes of the completed calls of the journal after the end of the runs.
+  /// - Throws: An issue when `session` is no ULID, or when the table holds no restore of it, or
+  ///   the read error of the journal.
   private static func completedOutcomes(
     of session: SessionId, on fixture: ScriptedPromptFixture
   ) async throws -> [OperationOutcome] {
     let id = try #require(ULID(ulidString: session.rawValue))
     let agent = fixture.harness.agent
-    let routed = try #require(await agent.sessions[session]?.session)
-    try #require(await routed.awaitIdle(), "the session closed before it was idle")
+    let restore = try #require(await agent.sessions[session]?.nestedRestore)
+    for run in restore.restored {
+      // The wait needs the end of the run, not its result: a failed or cancelled run ends too,
+      // and the journal read below decides the test.
+      _ = try? await run.result()
+    }
     let statuses = try await agent.sessionDirectory.runStatuses(of: id)
     return statuses.values.compactMap { status in
       if case .completed(let outcome) = status {

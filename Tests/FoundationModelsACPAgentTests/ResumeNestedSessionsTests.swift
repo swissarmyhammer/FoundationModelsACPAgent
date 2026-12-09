@@ -42,12 +42,6 @@ import Testing
   /// A tool that stays in the default tool set of the grandchild.
   private static let keptTool = "searchTools"
 
-  /// The most polls of a ledger while a re-driven run ends.
-  private static let idlePollLimit = 1000
-
-  /// The time between two polls of a ledger.
-  private static let idlePollInterval = Duration.milliseconds(20)
-
   /// What the grandchild plays in its first pass in the first agent, and the sign on the wire
   /// that the recording of the chain is complete.
   struct LeafPlay {
@@ -285,16 +279,21 @@ import Testing
         cwd: AbsolutePath(rawValue: recording.cwd.path), sessionId: recording.root))
   }
 
-  /// Waits until the ledger of `session` reports idle. The re-driven run of the session ends
-  /// on its own, so the wait uses a poll with a limit.
+  /// Waits until the client of `fixture` holds an `idle` state update of `session`. The ledger
+  /// of a restored session sends `idle` when its re-driven run ends. Before the re-drive, the
+  /// resume shows the session as `running`, so the first `idle` of its stream is the end of
+  /// the run.
   ///
-  /// - Parameter session: The restored session.
-  /// - Throws: An issue when the ledger stays busy for the whole wait.
-  private static func waitUntilIdle(_ session: ActiveSession) async throws {
-    try await pollUntil(limit: idlePollLimit, interval: idlePollInterval) {
-      await session.stateLedger.isIdle
+  /// - Parameters:
+  ///   - session: The restored session.
+  ///   - fixture: The second agent.
+  /// - Throws: ``ConditionWaitCancelled`` when the test is cancelled first.
+  private static func waitUntilIdle(_ session: SessionId, on fixture: ScriptedPromptFixture)
+    async throws
+  {
+    _ = try await fixture.collector.wait(for: "the idle of \(session.rawValue)") { updates in
+      ScriptedPromptFixture.idleCount(in: updates.filter { $0.sessionId == session }) > 0
     }
-    try #require(await session.stateLedger.isIdle)
   }
 
   /// The names of the tools that the session offers to its model. The recorded names are in the
@@ -353,8 +352,8 @@ import Testing
     let sessions = await resumed.sessions
     let child = try #require(sessions[recording.child])
     let leaf = try #require(sessions[recording.leaf])
-    try await Self.waitUntilIdle(child)
-    try await Self.waitUntilIdle(leaf)
+    try await Self.waitUntilIdle(recording.child, on: resumed.fixture)
+    try await Self.waitUntilIdle(recording.leaf, on: resumed.fixture)
 
     #expect(await child.stateLedger.isIdle)
     #expect(await leaf.stateLedger.isIdle)

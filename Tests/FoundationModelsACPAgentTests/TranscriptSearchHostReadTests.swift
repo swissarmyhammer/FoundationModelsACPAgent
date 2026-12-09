@@ -124,21 +124,33 @@ import Testing
     return []
   }
 
-  /// Ends the composition in order, and then gives the turns of a read of the host.
+  /// Waits until the index applied the turn of the prompt, and then gives the turns of a read of
+  /// the host, while the wire is open.
   ///
-  /// The orderly shutdown returns when the index applied each change that it got, the change of
-  /// the prompt too (``ComposedAgent/shutdown()``). So the read after it sees each turn that the
-  /// index holds for the prompt. The shutdown always ends, also when the index holds no turn.
+  /// The response of a prompt comes before the end work of the prompt, which writes the history
+  /// and gives it to the index. The turn end of the session (``ComposedAgent/turnEnds()``) comes
+  /// after that write, at the end of each prompt. Then the wait for the applied changes
+  /// (``ComposedAgent/waitUntilTheSearchIndexApplied()``) returns when the index applied that
+  /// history. Both waits always end, and neither indexes anything itself. So a prompt whose turn
+  /// the index did not get gives a read with no turn of the prompt, and the test fails.
   ///
   /// - Parameters:
   ///   - composed: The composition.
+  ///   - session: The session of the prompt.
+  ///   - turnEnds: The turn ends of the composition, subscribed before the prompt.
   ///   - read: The read of the turns.
-  /// - Returns: The turns that `read` gave after the shutdown.
-  private static func turnsAfterShutdown(
-    of composed: ComposedAgent, _ read: () async -> [TranscriptSearchTurn]
-  ) async -> [TranscriptSearchTurn] {
-    await composed.shutdown()
-    return await read()
+  /// - Returns: The turns that `read` gave after the waits.
+  /// - Throws: An issue when the stream of the turn ends ended before the turn of the session.
+  private static func turnsAfterTheTurnIndexed(
+    of composed: ComposedAgent, session: SessionId, turnEnds: AsyncStream<SessionId>,
+    _ read: () async -> [TranscriptSearchTurn]
+  ) async throws -> [TranscriptSearchTurn] {
+    for await ended in turnEnds where ended == session {
+      await composed.waitUntilTheSearchIndexApplied()
+      return await read()
+    }
+    try #require(Bool(false), "the stream of the turn ends ended before the turn of the prompt")
+    return []
   }
 
   // MARK: - The change stream
@@ -171,11 +183,16 @@ import Testing
 
   /// `turns(of:)` gives the turns of a server session after a prompt.
   @Test func theTurnsOfAServerSessionHoldThePrompt() async throws {
-    let (session, turns) = try await Self.afterOnePrompt(label: "turns") { composed, sessionId in
+    let (session, turns) = try await Self.afterOnePrompt(
+      label: "turns", before: { $0.turnEnds() }
+    ) { composed, sessionId, turnEnds in
       let changes = composed.transcriptSearchChanges
-      return (sessionId, await Self.turnsAfterShutdown(of: composed) {
-        await changes.turns(of: sessionId)
-      })
+      return (
+        sessionId,
+        try await Self.turnsAfterTheTurnIndexed(
+          of: composed, session: sessionId, turnEnds: turnEnds
+        ) { await changes.turns(of: sessionId) }
+      )
     }
 
     #expect(Self.holdThePrompt(turns, of: session))
@@ -183,10 +200,16 @@ import Testing
 
   /// `allTurns()` gives the turns of the server sessions after a prompt.
   @Test func allTurnsHoldTheServerSession() async throws {
-    let (session, turns) = try await Self.afterOnePrompt(label: "all-turns") {
-      composed, sessionId in
+    let (session, turns) = try await Self.afterOnePrompt(
+      label: "all-turns", before: { $0.turnEnds() }
+    ) { composed, sessionId, turnEnds in
       let changes = composed.transcriptSearchChanges
-      return (sessionId, await Self.turnsAfterShutdown(of: composed) { await changes.allTurns() })
+      return (
+        sessionId,
+        try await Self.turnsAfterTheTurnIndexed(
+          of: composed, session: sessionId, turnEnds: turnEnds
+        ) { await changes.allTurns() }
+      )
     }
 
     #expect(Self.holdThePrompt(turns, of: session))

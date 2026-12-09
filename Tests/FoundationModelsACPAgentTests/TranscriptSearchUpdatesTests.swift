@@ -49,10 +49,6 @@ import ULID
   /// priority of the task that applies them.
   private static let waiterPriority = TaskPriority.high
 
-  /// The number of event streams of the directory that a wait for the applied changes makes: the
-  /// stream of the start, and the new stream of the wait (``TranscriptSearchUpdates/waitUntilApplied()``).
-  private static let streamsAfterAWait = 2
-
   // MARK: - Fixtures
 
   /// A history of one user message and one agent message.
@@ -353,30 +349,27 @@ import ULID
   /// waiter (^6yqbvx6). The task has a low priority, and a loaded process keeps it back. Without
   /// the raise, the shutdown of the agent waits many seconds behind it.
   ///
-  /// The read of the summary holds the task that applies the change until the wait made its new
-  /// event stream of the directory. The wait makes that stream after the raise, and it always
-  /// makes it, so the read then sees the raised priority, or the old one when the wait does not
-  /// raise the task. No clock and no poll decide the order.
+  /// The raise stays after the wait. So the test first waits once with the high priority, while
+  /// the queue is empty, and then gives one history. The read of the summary of that history
+  /// notes the priority that the task runs at, and the test waits for that note. The test makes
+  /// no second wait for the applied changes, because that wait would raise the task to the
+  /// priority of the test. No step holds the task, so the read always comes, also when the wait
+  /// raises nothing.
   @Test func theWaitRaisesTheApplierToThePriorityOfTheWaiter()
     async throws
   {
     let index = await Self.makeIndex(label: "priority")
-    let seen = Mutex<TaskPriority?>(nil)
-    let streams = WatchedValue(0)
-    let source = EventSource { count in streams.update { $0 = count } }
+    let seen = WatchedValue<TaskPriority?>(nil)
     let updates = TranscriptSearchUpdates(index: index) { _ in
-      _ = try await streams.wait(for: "the event stream of the wait for the applied changes") {
-        $0 >= Self.streamsAfterAWait
-      }
-      seen.withLock { $0 = Task.currentPriority }
+      seen.update { $0 = Task.currentPriority }
       return nil
     }
-    updates.start(reading: { source.events() }, liveHistory: { _ in nil })
-    updates.indexHistory(Self.history(answer: "Quokkas live on an island."), of: Self.sessionId)
 
     await Task(priority: Self.waiterPriority) { await updates.waitUntilApplied() }.value
+    updates.indexHistory(Self.history(answer: "Quokkas live on an island."), of: Self.sessionId)
+    let priority = try await seen.wait(for: "the read of the summary") { $0 != nil }
 
-    #expect(try #require(seen.withLock { $0 }) >= Self.waiterPriority)
+    #expect(try #require(priority) >= Self.waiterPriority)
   }
 
   /// The reconcile keeps the items of a session of a folder that the process cannot read.
