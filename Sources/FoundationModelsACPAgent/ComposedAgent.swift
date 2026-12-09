@@ -231,8 +231,9 @@ public struct ComposedAgent: Sendable {
   ///   - ruleJudgeModel: The model of the judge of the rules, or `nil` (the default) for the
   ///     flash slot of the resident profile, as in production. `nil` gives the flash slot for
   ///     each model source, also ``ModelSource/stub``. Only test code gives a judge: a host test
-  ///     that is not about the rules gives ``NoMatchRuleJudgeModel``, so that no test depends on
-  ///     the scripted flash slot as a judge.
+  ///     that is not about the rules gives `NoMatchRuleJudgeModel` of the test-support product
+  ///     `FoundationModelsACPAgentTestJudge`, so that no test depends on the scripted flash slot
+  ///     as a judge. This library holds no such judge.
   /// - Returns: The composed agent, the model path it was built over, and
   ///   the configuration the load resolved.
   /// - Throws: `ToolModeError.openModeInSandbox` when `mode` is `.open` in

@@ -124,6 +124,9 @@ public struct MarketplacesDoctor: Doctorable {
 
   /// The check of the sync of the marketplaces at the launch of the host.
   ///
+  /// The text of each error masks the userinfo and the query of each URL
+  /// (``MarketplaceSyncPersonText``): a git error text can hold a token in a URL.
+  ///
   /// - Parameter state: The state of the launch sync.
   /// - Returns: A pass, or a warning after a skip or an error.
   static func launchCheck(of state: MarketplaceLaunchSync.State) -> HealthCheck {
@@ -147,7 +150,7 @@ public struct MarketplacesDoctor: Doctorable {
       return .warning(
         name: launchCheckName,
         message:
-          "the sync of the marketplaces at launch had errors, so the host uses the snapshots on the disk: \(errors.joined(separator: "; "))",
+          "the sync of the marketplaces at launch had errors, so the host uses the snapshots on the disk: \(errors.map(MarketplaceSyncPersonText.of(error:)).joined(separator: "; "))",
         fix: "correct the marketplace list or the network connection, and launch the host again",
         category: category)
     }

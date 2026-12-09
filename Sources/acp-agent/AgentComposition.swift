@@ -402,7 +402,9 @@ enum AgentComposition {
     }
   }
 
-  /// The line of one step of the store in the sync of the marketplaces at launch.
+  /// The line of one step of the store in the sync of the marketplaces at launch. The line of
+  /// a failed sync masks the userinfo and the query of each URL in the error text
+  /// (``MarketplaceSyncPersonText``): a git error text can hold a token in a URL.
   ///
   /// - Parameter step: The step.
   /// - Returns: The line, with no line end.
@@ -413,7 +415,7 @@ enum AgentComposition {
     case .finished(.updated(let id, _, let sha)):
       return "Installed the marketplace \(id) at \(sha.prefix(shortShaLength))"
     case .finished(.failed(let id, let error, _)):
-      return "The sync of the marketplace \(id) failed: \(error)"
+      return "The sync of the marketplace \(id) failed: \(MarketplaceSyncPersonText.of(error: error))"
     case .finished(.checked(let id, _, _)), .finished(.updateAvailable(let id, _, _)):
       return "Checked the marketplace \(id)"
     case .automaticUpdateOff(let id, _, _):

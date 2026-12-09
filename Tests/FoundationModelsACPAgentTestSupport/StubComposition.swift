@@ -1,6 +1,7 @@
 import Foundation
 import FoundationModels
 import FoundationModelsACPAgent
+import FoundationModelsACPAgentTestJudge
 import FoundationModelsExtras
 import FoundationModelsRouter
 import FoundationModelsRules

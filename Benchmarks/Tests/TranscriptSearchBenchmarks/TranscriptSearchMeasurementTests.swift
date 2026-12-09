@@ -2,7 +2,7 @@ import Foundation
 import FoundationModelsACP
 import FoundationModelsACPAgent
 import FoundationModelsACPAgentTestSupport
-import FoundationModelsMultitool
+import FoundationModelsMetadataRegistry
 import FoundationModelsRouter
 import Logging
 import Testing
@@ -127,14 +127,12 @@ import Testing
     return turnShape.enumerated().map { place, shape in
       let body = words.text(words: shape.words)
       let text = shape.title.isEmpty ? body : "\(shape.title)\n\(body)"
+      // The one entry of the chunk is its id, and the message number counts from 1.
+      let entry = SessionEntry.ID.agentMessage(MessageId(rawValue: "entry-\(turn)-\(place)"))
       return SessionSearchChunk(
-        turn: turn, ordinal: turn * turnShape.count + place, kind: shape.kind, author: nil,
-        date: date, title: shape.title, text: text,
-        entries: [
-          SessionSearchChunk.EntryRange(
-            id: .agentMessage(MessageId(rawValue: "entry-\(turn)-\(place)")),
-            range: 0..<text.count)
-        ])
+        id: entry, number: turn * turnShape.count + place + 1, turn: turn, kind: shape.kind,
+        author: nil, date: date, title: shape.title, text: text,
+        entries: [SessionSearchChunk.EntryRange(id: entry, range: 0..<text.count)])
     }
   }
 
@@ -196,14 +194,20 @@ import Testing
     return count
   }
 
-  /// A request of a query.
+  /// A request of a query over the sessions that the caller can see.
   ///
-  /// - Parameter text: The text of the query.
+  /// - Parameters:
+  ///   - text: The text of the query.
+  ///   - sessions: The sessions that the caller can see.
   /// - Returns: The request.
-  private static func request(_ text: String) throws -> SessionSearchRequest {
-    SessionSearchRequest(
-      query: try SessionSearchQuery(parsing: text, timeZone: timeZone), sessions: nil,
-      includeArchived: false, preferredFolder: nil, session: nil, limit: pageLimit, cursor: nil)
+  /// - Throws: An error of the parse of the query.
+  private static func request(_ text: String, sessions: Set<SessionId>) throws
+    -> TranscriptIndexSearchRequest
+  {
+    TranscriptIndexSearchRequest(
+      query: try SearchQuery(parsing: text, timeZone: timeZone), sessions: sessions,
+      preferredFolder: nil, session: nil, limit: pageLimit, cursor: nil,
+      includesExternalSessions: false)
   }
 
   // MARK: - The measurement
@@ -227,22 +231,20 @@ import Testing
       String(format: "first build: %.0f ms (%d texts embedded), save: %.0f ms", build,
         embedder.embeddedTextCount, save))
 
-    let visible = contents.keys.reduce(into: [SessionId: TranscriptSearchVisibleSession]()) {
-      $0[$1] = TranscriptSearchVisibleSession(folder: Self.folder, isArchived: false)
-    }
+    // Each session of the history is visible: the access rule of the request names each one.
+    let visible = Set(contents.keys)
     for query in [Self.word(3), Self.word(900), "\(Self.word(10)) \(Self.word(2_500))", "from:tool"]
     {
-      let request = try Self.request(query)
+      let request = try Self.request(query, sessions: visible)
       var searchTimes: [Double] = []
-      var matchTimes: [Double] = []
+      var page: TranscriptIndexSearchPage?
       for _ in 0..<Self.runCount {
-        searchTimes.append(
-          try await Self.milliseconds { _ = try await index.search(request, visibleSessions: visible) })
-        matchTimes.append(try await Self.milliseconds { _ = try await index.matches(for: query) })
+        searchTimes.append(try await Self.milliseconds { page = try await index.search(request) })
       }
+      let sessions = page?.sessions ?? []
       Self.report(
-        "search \"\(query)\": \(Self.summary(searchTimes)); "
-          + "registry matches alone: \(Self.summary(matchTimes))")
+        "search \"\(query)\": \(Self.summary(searchTimes)); first page: \(sessions.count) sessions "
+          + "with \(sessions.reduce(0) { $0 + $1.hitCount }) hits")
     }
 
     var words = WordSource(state: Self.seed ^ 1)
@@ -267,7 +269,7 @@ import Testing
       readableFolder: { _ in true })
     let start = await Self.milliseconds { await restored.load() }
     let firstSearch = try await Self.milliseconds {
-      _ = try await restored.search(try Self.request(Self.word(900)), visibleSessions: visible)
+      _ = try await restored.search(try Self.request(Self.word(900), sessions: visible))
     }
     Self.report(
       String(format: "load of the stored catalog: %.0f ms, first search after it: %.1f ms, "
