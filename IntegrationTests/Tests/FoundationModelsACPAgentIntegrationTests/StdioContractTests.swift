@@ -22,9 +22,16 @@ import Testing
 // `swift test --package-path IntegrationTests` runs it.
 //
 // The spawned example resolves a REAL profile with a live loader, so
-// this suite needs the network on its first run: the injected user
-// configuration names the small `mlx-community` models the family's own
-// integration suites already load.
+// this suite needs the network on its first run. The injected user
+// configuration sets no profile, thus the agent loads the largest default
+// profile that fits the Mac, as the shipped agent does
+// (`TierThreeFixture.userConfigYAML`). The time of this test is model work:
+// the start loads the models of that profile, and the one prompt sends all
+// the tool definitions of a session to the standard model of that profile.
+// The tool definitions are almost all of the tokens of the prompt, and a new
+// process has no prompt cache, so the model reads each token again. When
+// other suites run a live model at the same time, they share the GPU, and
+// this test takes longer. The test has no wait on a clock or on a poll.
 
 /// A transport that records every inbound byte while it forwards the
 /// stream and the writes unchanged. It wraps `agent.transport`.
