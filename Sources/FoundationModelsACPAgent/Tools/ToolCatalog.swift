@@ -701,8 +701,9 @@ public enum ToolCatalog {
   ///
   /// Each enabled section becomes one builder call:
   /// `files` is confined to the session root set through
-  /// `withFiles(root:additionalRoots:)`, and its search verbs skip
-  /// each path that `tools.files.exclude` names (an exclude list that is
+  /// `withFiles(root:additionalRoots:)`, its change feed watches with the
+  /// folder watcher of the host (``CatalogContext/folderWatcher``), and its
+  /// search verbs skip each path that `tools.files.exclude` names (an exclude list that is
   /// `nil` excludes no path; the loader puts the dotfolder default in
   /// before the catalog sees the configuration), `shell` runs each command
   /// with no sandbox, by default in the session working directory, `web`
@@ -761,13 +762,18 @@ public enum ToolCatalog {
       builder.withGraphQLFieldChecks([RuleGateFieldCheck(gate: gate)])
     }
     if case .enabled(let options) = context.configuration.tools.files {
+      // The change feed of `files` watches the session folder with the one
+      // folder watcher of the host, so the process has one FSEvents stream.
+      // Multitool takes no `nil` (no watch), so a context with no watcher
+      // gives the watcher of the process.
       builder.withFiles(
         root: context.workingDirectory,
         additionalRoots: Set(context.additionalRoots),
         readOnly: options.readOnly,
         allowSymlinks: options.allowSymlinks,
         recordsChanges: options.recordsChanges,
-        excludePatterns: options.exclude ?? [])
+        excludePatterns: options.exclude ?? [],
+        folderWatcher: context.folderWatcher ?? HostFolderWatcher.shared)
     }
     let shell = try await composeShell(into: builder, context: context)
     // Until the built registry owns them, an error stops the parts that the

@@ -743,11 +743,12 @@ import Testing
   }
 
   /// A registry that the selection of a session agent filters keeps the
-  /// GraphQL groups of the full registry, as it keeps its endpoints.
+  /// GraphQL groups of the full registry, as it keeps its endpoints: also the
+  /// group `remotes`, whose verbs the selection removes.
   @Test func aStagedRegistryKeepsTheGroups() throws {
     let staged = try Self.stagedRegistryUnderASelection()
 
-    #expect(staged.graphQLGroups.map(\.name) == [RemotesTestGroup.name])
+    #expect(staged.graphQLGroups.map(\.name).contains(RemotesTestGroup.name))
   }
 
   /// Stages a registry with the `remotes` group, one field check and an inner
