@@ -418,6 +418,11 @@ public enum ToolCatalog {
     /// directory, or `nil` when the `codeContext:` section is off.
     let codeContextLease: CodeContextLease?
 
+    /// The `codeContext` endpoint over the context of
+    /// ``codeContextLease``: the endpoint of the tunnel and of the `code`
+    /// group of the build, or `nil` with no lease.
+    let codeContextEndpoint: CodeContextGraph?
+
     /// The lease of the build on the shared shell store of its store
     /// directory, or `nil` when the shell section is off.
     let shellStoreLease: ShellStoreLease?
@@ -616,11 +621,6 @@ public enum ToolCatalog {
         agents: agents, sessions: parts.sessions,
         models: try makeModelsTool(context: context), marketplaces: parts.marketplaces,
         mcpServers: parts.mcpServers)
-    // The `codeContext` endpoint reads the context of the lease of the
-    // `tools.code_context` verbs, thus both use one index.
-    let codeContextEndpoint = try built.codeContextLease.map {
-      try CodeContextGraph(context: $0.context)
-    }
     // The refresher stages through the staging of the surface, so a
     // refresh after the session agent is known keeps its selection.
     let staging = SessionRegistryStaging(wrapping: mounted.staging)
@@ -640,7 +640,7 @@ public enum ToolCatalog {
       runCallJoins: runCallJoins,
       registryEndpoints: context.sessionOperationTools.flatMap { $0.tool.graphQLEndpoints },
       registryStaging: staging,
-      codeContextEndpoint: codeContextEndpoint,
+      codeContextEndpoint: built.codeContextEndpoint,
       ruleGate: context.ruleGate)
   }
 
@@ -1013,8 +1013,8 @@ public enum ToolCatalog {
     }
     // The code context is the last composition step, so a failure
     // before it leaves no lease behind.
-    let codeContextLease = try await composeCodeContext(into: builder, context: context)
-    started.codeContextLease = codeContextLease
+    let codeContext = try await composeCodeContext(into: builder, context: context)
+    started.codeContextLease = codeContext?.lease
     return BuiltRegistry(
       registry: try builder.buildRegistry(),
       source: builder.registrySource,
@@ -1022,7 +1022,8 @@ public enum ToolCatalog {
       mcpServers: composed.servers,
       mcpServerOutcomes: composed.outcomes,
       shellOutput: shell?.output,
-      codeContextLease: codeContextLease,
+      codeContextLease: codeContext?.lease,
+      codeContextEndpoint: codeContext?.endpoint,
       shellStoreLease: shell?.storeLease)
   }
 
@@ -1048,8 +1049,10 @@ public enum ToolCatalog {
   }
 
   /// Leases the shared code context of the session working directory from
-  /// ``CodeContextLeases/shared``, and queues its three tools in `builder`
-  /// as the `tools.code_context` group, or does nothing when the
+  /// ``CodeContextLeases/shared``, queues its three tools in `builder` as the
+  /// `tools.code_context` group, and queues the `code` group of its endpoint
+  /// (`CodeContextGraph.catalogGroup`, card ^mk1ja7g) for the one GraphQL
+  /// endpoint `sah` of the model tool `graphql`, or does nothing when the
   /// `codeContext:` section is off or the tool mode is `sandboxed`. The
   /// code context starts language servers, and a sandboxed process cannot
   /// start them (D131), thus in that mode no lease opens.
@@ -1073,14 +1076,16 @@ public enum ToolCatalog {
   ///   - builder: The builder that gets the tool group.
   ///   - context: The session whose working directory and profile the
   ///     code context reads.
-  /// - Returns: The lease of the session on the code context, or `nil`
-  ///   when the section is off or the mode is `sandboxed`.
-  /// - Throws: Whatever the open or the start of the context or
-  ///   `CodeContextTools.make(context:)` throws. After a failure the
-  ///   lease is given back.
+  /// - Returns: The lease of the session on the code context and the one
+  ///   `codeContext` endpoint over it, or `nil` when the section is off or
+  ///   the mode is `sandboxed`. The tunnel and the `code` group read that
+  ///   one endpoint.
+  /// - Throws: Whatever the open or the start of the context,
+  ///   `CodeContextTools.make(context:)` or the schema of the endpoint
+  ///   throws. After a failure the lease is given back.
   static func composeCodeContext(
     into builder: MultiTool.Builder, context: CatalogContext
-  ) async throws -> CodeContextLease? {
+  ) async throws -> (lease: CodeContextLease, endpoint: CodeContextGraph)? {
     guard
       let options = childProcessOptions(
         of: context.configuration.tools.codeContext, in: context)
@@ -1098,11 +1103,14 @@ public enum ToolCatalog {
     do {
       builder.addGroup(
         named: codeContextGroupName, try CodeContextTools.make(context: lease.context))
+      let endpoint = try CodeContextGraph(context: lease.context)
+      builder.withCapability(
+        CatalogGroupCapability(group: endpoint.catalogGroup.with(endpoint: { _ in endpoint })))
+      return (lease, endpoint)
     } catch {
       await lease.release()
       throw error
     }
-    return lease
   }
 
   /// The language server install of the code context of a session: on or
