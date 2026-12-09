@@ -24,12 +24,6 @@ import Testing
   /// after the response. A sync that does not come in this time fails the test.
   private static let syncWaitSeconds = 20
 
-  /// The most polls of a ledger in a test.
-  private static let workPollLimit = 500
-
-  /// The time between two polls of a ledger.
-  private static let workPollInterval = Duration.milliseconds(10)
-
   /// One update on the wire, with its place in the trace.
   private struct Sent {
     /// The position in the trace.

@@ -219,7 +219,8 @@ actor ElicitationRelay {
   /// Makes a new stream of the questions that the relay withdraws: a question that a hot resume
   /// holds when it starts, and a question that a take moves away from the old connection. Each
   /// call gives a new stream of its own. The stream gives each withdrawal after this call, and it
-  /// ends when the relay goes away.
+  /// ends when the relay goes away. The unit tests read it: they wait until a question of a hot
+  /// resume is settled, with no poll.
   ///
   /// - Returns: The stream of the withdrawals after this call.
   nonisolated func withdrawals() -> AsyncStream<WithdrawnQuestion> {

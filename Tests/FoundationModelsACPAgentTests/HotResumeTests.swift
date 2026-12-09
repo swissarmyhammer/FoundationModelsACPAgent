@@ -750,6 +750,9 @@ import Testing
   /// registration. When the stream of the registrations ends before the grandchild, the wait
   /// fails.
   ///
+  /// The wait guards the wrong-product branch only: the resume reads the configuration before its
+  /// response, and the grandchild starts while the merge of the resume waits.
+  ///
   /// - Parameters:
   ///   - text: The text.
   ///   - child: The parent of the grandchild.

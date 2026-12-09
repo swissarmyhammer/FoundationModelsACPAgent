@@ -242,7 +242,7 @@ final class RetainedHistory: Sendable {
   /// The stream gives one event after each write that comes after this call, and it ends when the
   /// history goes away. An event carries no data: the reader reads ``snapshot``. A change that
   /// the reader did not read yet replaces an older one, so the stream of a slow reader does not
-  /// grow.
+  /// grow. The unit tests read it: they wait until the history holds an update, with no poll.
   ///
   /// - Returns: The stream of the changes after this call.
   func changes() -> AsyncStream<RetainedHistoryChange> {

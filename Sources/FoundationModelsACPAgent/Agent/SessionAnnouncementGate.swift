@@ -121,7 +121,8 @@ final class SessionAnnouncementGate: Sendable {
 
   /// Makes a new stream of the sends that the gate keeps. Each call gives a new stream of its own.
   /// The stream gives each keep after this call, and it ends when the gate goes away. A caller
-  /// that subscribes and then reads ``pendingCount`` misses no keep.
+  /// that subscribes and then reads ``pendingCount`` misses no keep. The unit tests read it: they
+  /// wait until the gate keeps a send, with no poll.
   ///
   /// - Returns: The stream of the keeps after this call.
   func keptSends() -> AsyncStream<KeptSend> {

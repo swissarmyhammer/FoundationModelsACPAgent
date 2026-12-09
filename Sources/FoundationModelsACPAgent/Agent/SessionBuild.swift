@@ -146,7 +146,8 @@ extension RoutedACPAgent {
   /// a new stream of its own. The stream gives the id of each session after its entry is in the
   /// table and in the ``ActiveSession/children`` of its parent. It gives each registration after
   /// this call, and it ends when the agent goes away. A caller that subscribes and then reads the
-  /// table misses no registration.
+  /// table misses no registration. The unit tests read it: they wait until a nested session is in
+  /// the table, with no poll.
   ///
   /// - Returns: The stream of the registrations after this call.
   nonisolated func registrations() -> AsyncStream<SessionId> {
