@@ -3,6 +3,7 @@ import FolderWatch
 import Foundation
 import FoundationModels
 import FoundationModelsACPAgent
+import FoundationModelsACPAgentTestJudge
 import FoundationModelsAgents
 import FoundationModelsExtras
 import FoundationModelsRouter

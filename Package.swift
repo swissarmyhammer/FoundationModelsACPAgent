@@ -35,6 +35,17 @@ private let testTargetName = "\(packageName)Tests"
 /// under `Tests/`.
 private let testSupportTargetName = "\(packageName)TestSupport"
 
+/// The name of the test-support target and library product of the judge that matches no
+/// rule (`NoMatchRuleJudgeModel`), under `Tests/`.
+///
+/// A product of its own, apart from the library and from `testSupportTargetName`: the library
+/// does not depend on it, so a Release binary that links the library holds no judge that turns
+/// the rules off. Only test targets and the UI-test target of an app link it. It depends on
+/// FoundationModels only, so the UI-test target of an app links it where it cannot link the
+/// test support. The test support depends on it and re-exports it, because `composeStubAgent`
+/// and `makeStubAgent` give the judge by default.
+private let testJudgeTargetName = "\(packageName)TestJudge"
+
 /// The base URL of the packages under the swissarmyhammer GitHub organization.
 ///
 /// Each family sibling is a remote dependency on its `main` branch, never a
@@ -557,6 +568,8 @@ let package = Package(
         // The shared test support, published so the nested `IntegrationTests`
         // package reaches it — see `testSupportTargetName`.
         .library(name: testSupportTargetName, targets: [testSupportTargetName]),
+        // The judge that matches no rule, for test code only — see `testJudgeTargetName`.
+        .library(name: testJudgeTargetName, targets: [testJudgeTargetName]),
     ],
     dependencies: familyDependencyNames.map(makeFamilyPackage(name:)) + [
         makeFamilyPackage(name: clientDependencyName),
@@ -672,6 +685,11 @@ let package = Package(
             ],
             path: "Examples/\(printExecutableName)"
         ),
+        // The judge that matches no rule — see `testJudgeTargetName`.
+        .target(
+            name: testJudgeTargetName,
+            path: "Tests/\(testJudgeTargetName)"
+        ),
         // The shared test support: the in-process
         // agent-and-client harness, the scripted model, the stub profile
         // fixtures, the built-product locator, and the assertion helpers.
@@ -683,6 +701,7 @@ let package = Package(
             name: testSupportTargetName,
             dependencies: [
                 .target(name: packageName),
+                .target(name: testJudgeTargetName),
                 makeFamilyProduct(name: clientDependencyName),
                 tracingProduct,
                 importProduct,
@@ -725,6 +744,7 @@ let package = Package(
             dependencies: [
                 .target(name: packageName),
                 .target(name: testSupportTargetName),
+                .target(name: testJudgeTargetName),
                 .target(name: agentExecutableName),
                 .target(name: kanbanAdapterTargetName),
                 makeFamilyProduct(name: clientDependencyName),

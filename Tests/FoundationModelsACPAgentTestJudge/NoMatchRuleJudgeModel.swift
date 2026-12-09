@@ -9,12 +9,13 @@ import FoundationModels
 /// allows each call that only a judged rule can deny. A rule that denies with no judge still
 /// denies.
 ///
-/// It is ONLY for a test build. A host gives it ONLY from test code, through the
-/// `ruleJudgeModel:` parameter of
-/// ``ComposedAgent/compose(name:workingDirectory:home:mode:sandboxProbe:openTestudoDownloadURL:agentName:environment:modelSource:stubChunkGate:stubScript:secretStore:userDeviceTokens:huggingFaceTokenProvider:modelStorage:sessionToolFactories:reporting:marketplaceLaunch:profileFitSource:readableFolder:sessionShareHost:importRoots:modelLoader:ruleJudgeModel:)``,
-/// for example the code of a UI test of an app, which cannot link the test support. The library
-/// never chooses it: no model source, setting, launch argument or environment value gives it,
-/// so a release build has no switch that turns the rules off. `makeStubAgent` and
+/// It is ONLY for a test build, and it lives in the test-support product
+/// `FoundationModelsACPAgentTestJudge`, not in the library: a Release binary that links the
+/// library does not hold it. A host gives it ONLY from test code, through the `ruleJudgeModel:`
+/// parameter of `ComposedAgent.compose`, for example the code of a UI test of an app, which
+/// links this product and cannot link the test support. The library never chooses it: no model
+/// source, setting, launch argument or environment value gives it, so a release build has no
+/// switch that turns the rules off. `makeStubAgent` and
 /// `composeStubAgent` of the test support give it by default, so a test that is not about the
 /// rules does not depend on a real model judge. A test of the rules gives its own judge, or
 /// `nil` for the flash slot.
