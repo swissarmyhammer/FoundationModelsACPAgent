@@ -61,17 +61,14 @@ struct DirectoryMessage: Sendable {
 /// so the directory path of the projector does not show it a second time.
 ///
 /// The projector finds a record with `firstIndex(of:)`, so the synthesized `Equatable`
-/// conformance is the only reader of each property. Periphery does not see a synthesized
-/// reader, so each property has a marker.
+/// conformance reads each property. The projector also reads the two sessions, because the
+/// record ends when the last of them ends. Periphery does not see a synthesized reader, so the
+/// text has a marker.
 struct ExpectedHostMail: Equatable, Sendable {
   /// The session of the run that sends the mail.
-  /// Read by the synthesized `Equatable` conformance; periphery sees no reader.
-  // periphery:ignore
   let sender: SessionId
 
   /// The caller session that gets the mail.
-  /// Read by the synthesized `Equatable` conformance; periphery sees no reader.
-  // periphery:ignore
   let recipient: SessionId
 
   /// The text of the mail.

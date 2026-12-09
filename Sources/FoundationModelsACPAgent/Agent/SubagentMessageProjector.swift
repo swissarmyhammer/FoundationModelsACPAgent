@@ -107,6 +107,9 @@ final class SubagentMessageProjector: Sendable {
 
   /// The number of entries that the object keeps for the messages and the runs, in all its
   /// tables.
+  ///
+  /// The tests use it to measure the life of the entries: an entry has no other effect that a
+  /// client sees when it ends. No production code reads it.
   var entryCount: Int {
     state.withLock { $0.entryCount }
   }
