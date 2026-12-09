@@ -17,7 +17,7 @@ import Testing
 ///
 /// Each test uses temporary folders only. A test gives an `XDG_CONFIG_HOME`
 /// in a temporary folder, so no test reads the real home directory.
-struct SettingsFoldersTests {
+@Suite(.closesHarnesses) struct SettingsFoldersTests {
   /// The tool catalog of this package. FoundationModelsAgents also has a
   /// type named `ToolCatalog`, thus this alias names the type of this
   /// package in the suite.

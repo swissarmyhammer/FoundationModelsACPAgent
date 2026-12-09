@@ -85,5 +85,6 @@ public func makeResolvedDirectory(label: String) -> URL {
     .appendingPathComponent("\(label)-\(UUID().uuidString)", isDirectory: true)
   try! FileManager.default.createDirectory(
     at: directory, withIntermediateDirectories: true)
+  HarnessRegistry.current?.addDirectory(directory)
   return directory
 }

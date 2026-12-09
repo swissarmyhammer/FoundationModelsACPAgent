@@ -13,7 +13,7 @@ import Testing
 /// The `models` GraphQL endpoint (TestudoApp ^453zgr3, D183 (c), D100 (d)):
 /// the model of each slot, the choices of a slot, their storage, and the
 /// changes of the slots and of the disk.
-@Suite struct ModelsGraphTests {
+@Suite(.closesHarnesses) struct ModelsGraphTests {
   // MARK: - Fixture
 
   /// A storage reader with fixed answers, which makes no network request.

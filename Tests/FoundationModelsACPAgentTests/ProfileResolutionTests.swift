@@ -41,7 +41,7 @@ struct FailingModelLoader: ModelLoader {
 /// `profile` config key to Router's `ProfileDefinition`, the resolution at agent construction over a scripted
 /// loader, the readable failure report, and the strongly held resident
 /// profile.
-@Suite struct ProfileResolutionTests {
+@Suite(.closesHarnesses) struct ProfileResolutionTests {
   /// The dotfolder name each test resolves against.
   static let dotfolderWord = "coding"
 

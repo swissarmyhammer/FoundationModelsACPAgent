@@ -14,7 +14,7 @@ import Testing
 /// upserts, the terminal status from `OperationOutcome`, the
 /// settlement's terminal reference, the compaction meter, and the diff
 /// path directions.
-@Suite struct ACPEventTranslatorTests {
+@Suite(.closesHarnesses) struct ACPEventTranslatorTests {
   // MARK: - Constants
 
   /// The SDK tool-call id the scripted tool events carry. It is

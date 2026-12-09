@@ -8,7 +8,7 @@ import Testing
 /// (D203, task ^8a6cykg): the old map form with no `preset`, and a `null`
 /// value. Before the fix, such a value gave the in-code default `large`,
 /// and a machine where `large` does not fit stopped at the resolution.
-@Suite struct OldProfileMapFallbackTests {
+@Suite(.closesHarnesses) struct OldProfileMapFallbackTests {
   /// The dotfolder name of the agents of this suite.
   private static let agentName = "old-profile-map-fallback"
 

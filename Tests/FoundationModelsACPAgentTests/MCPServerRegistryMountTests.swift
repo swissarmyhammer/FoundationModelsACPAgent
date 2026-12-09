@@ -11,7 +11,7 @@ import Testing
 /// The mount of the MCP server registry of Multitool: the storage port over
 /// `tools.mcp` at the USER level, the secrets port over the secret store,
 /// the `enabled` key, and the `mcpServers` tool and endpoint of the agent.
-@Suite struct MCPServerRegistryMountTests {
+@Suite(.closesHarnesses) struct MCPServerRegistryMountTests {
   /// A stdio server with one plain env value.
   static let stdio = MCPServerEntry(
     name: "files-extra",

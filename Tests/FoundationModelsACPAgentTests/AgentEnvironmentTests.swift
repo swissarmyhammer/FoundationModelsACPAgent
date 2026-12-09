@@ -33,7 +33,7 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
 /// mounted web capability private, thus no test reads the providers of a
 /// mounted web tool without a request. `WebToolTests` proves the providers
 /// that an environment gives.
-@Suite struct AgentEnvironmentTests {
+@Suite(.closesHarnesses) struct AgentEnvironmentTests {
   // MARK: - Constants
 
   /// The environment key of the defaults layer of the `skills` dotfolder

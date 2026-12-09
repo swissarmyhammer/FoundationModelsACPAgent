@@ -15,7 +15,7 @@ import Testing
 /// (`AgentSideConnection.post(_:in:)`), so the client never learns that the
 /// prompt ended. Thus each stop reason and each usage value that this agent
 /// makes goes through a real connection here, and the send must not throw.
-@Suite struct OutboundSendRuleTests {
+@Suite(.closesHarnesses) struct OutboundSendRuleTests {
   // MARK: - Constants
 
   /// The prefix of a custom stop reason under the ACP extension rule.

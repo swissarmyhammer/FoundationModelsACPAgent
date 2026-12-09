@@ -15,7 +15,7 @@ import Testing
 /// are headless (elicitation-plan task 6). Its handshake gives no
 /// elicitation capability, and a tool that asks gets cancel at once, so the
 /// run ends and does not wait.
-struct HeadlessCLITests {
+@Suite(.closesHarnesses) struct HeadlessCLITests {
   /// The prompt of the asking run. It is the marker of the pass that asks.
   private static let promptText = "Ask the colour"
 

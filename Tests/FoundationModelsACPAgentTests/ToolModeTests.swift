@@ -23,7 +23,7 @@ import Testing
 ///
 /// Each case builds the catalog registry of one session over the stub
 /// profile, or makes one stub agent. No case needs the network.
-@Suite struct ToolModeTests {
+@Suite(.closesHarnesses) struct ToolModeTests {
   /// The noun that the shell capability owns on the surface.
   private static let shellNoun = "shell"
 

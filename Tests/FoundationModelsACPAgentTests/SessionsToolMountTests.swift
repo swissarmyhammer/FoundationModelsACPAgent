@@ -16,7 +16,7 @@ import Testing
 /// Pinned and Recent lists of the server. When a client opens a session
 /// with `session/new` or `session/resume`, the agent records the use of the
 /// session in the directory.
-@Suite struct SessionsToolMountTests {
+@Suite(.closesHarnesses) struct SessionsToolMountTests {
   /// The label of the stub agent and of its directories.
   private static let label = "SessionsToolMountTests"
 

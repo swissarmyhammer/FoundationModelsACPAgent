@@ -9,7 +9,7 @@ import Testing
 /// The choice of the default profile (D203): the largest default profile of
 /// the marketplace layer whose fit says that it fits, else `small`. The same
 /// choice is the fallback of a `profile` name that no layer has.
-@Suite struct DefaultProfileChoiceTests {
+@Suite(.closesHarnesses) struct DefaultProfileChoiceTests {
   /// The name of the default profile `medium`.
   private static let mediumName = "medium"
 

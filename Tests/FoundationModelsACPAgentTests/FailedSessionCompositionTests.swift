@@ -20,7 +20,7 @@ import Testing
 ///
 /// The waits use no clock. A registry that still watches keeps its stream,
 /// and then the time limit ends the test.
-@Suite struct FailedSessionCompositionTests {
+@Suite(.closesHarnesses) struct FailedSessionCompositionTests {
   /// The prefix of the directory labels of this suite.
   private static let label = "FailedSessionCompositionTests"
 

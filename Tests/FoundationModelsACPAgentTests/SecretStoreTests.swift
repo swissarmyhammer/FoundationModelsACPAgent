@@ -16,7 +16,7 @@ import Testing
 ///
 /// No test of this suite uses the Keychain. The Keychain round-trip test is
 /// `KeychainSecretStoreTests` in the `IntegrationTests/` package.
-@Suite struct SecretStoreTests {
+@Suite(.closesHarnesses) struct SecretStoreTests {
   // MARK: - Constants
 
   /// The reference name that each store of this suite knows.

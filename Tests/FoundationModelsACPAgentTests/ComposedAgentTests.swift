@@ -13,7 +13,7 @@ import Marketplace
 ///
 /// The suite uses the public surface only. It does not use `@testable`, so a
 /// pass shows that a package which links the library can do the same.
-struct ComposedAgentTests {
+@Suite(.closesHarnesses) struct ComposedAgentTests {
   /// The dotfolder name of the host in this suite. It is not the name of
   /// the `acp-agent` executable, so the composition does not depend on it.
   private static let dotfolderName = "composed-agent-host"

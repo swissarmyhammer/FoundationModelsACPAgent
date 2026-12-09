@@ -11,7 +11,7 @@ import Testing
 ///
 /// The suite uses the public surface only. It does not use `@testable`, so a pass shows that a
 /// package which links the library (the Mac app) can do the same.
-@Suite struct TranscriptSearchHostReadTests {
+@Suite(.closesHarnesses) struct TranscriptSearchHostReadTests {
   // MARK: - Constants
 
   /// The prefix that names the throwaway folders of each test.

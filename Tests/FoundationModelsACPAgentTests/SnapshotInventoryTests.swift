@@ -14,7 +14,7 @@ import Testing
 ///
 /// Each test uses a temporary hook data directory, a temporary custom home
 /// and temporary git work trees. No test reads the home directory.
-struct SnapshotInventoryTests {
+@Suite(.closesHarnesses) struct SnapshotInventoryTests {
   // MARK: - Constants
 
   /// The session key that no recording root has a session folder of.

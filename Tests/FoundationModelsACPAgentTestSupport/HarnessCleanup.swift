@@ -1,3 +1,4 @@
+import Foundation
 import FoundationModelsACPAgent
 import Synchronization
 import Testing
@@ -51,6 +52,11 @@ public final class HarnessRegistry: Sendable {
   /// The agents that the test leaves with sessions and no close, which the trait ends after the
   /// test (``endAfterTheTest(_:)``), in the order of their registration.
   private let agentsToEnd = Mutex<[RoutedACPAgent]>([])
+
+  /// The directories that the test made (``makeResolvedDirectory(label:)``). At the end of the
+  /// test, no folder in them may stay watched by the folder watcher of the host
+  /// (``leakedWatches()``, card ^6bxzhhx).
+  private let directories = Mutex<[URL]>([])
 
   /// The gate that the test takes a slot of when it makes its first
   /// harness.
@@ -159,6 +165,38 @@ public final class HarnessRegistry: Sendable {
     agentsToEnd.withLock { $0.append(agent) }
   }
 
+  /// Keeps `directory` as a directory of the test (``makeResolvedDirectory(label:)``).
+  ///
+  /// - Parameter directory: The directory.
+  public func addDirectory(_ directory: URL) {
+    directories.withLock { $0.append(directory.standardizedFileURL) }
+  }
+
+  /// The folders in a directory of the test that the folder watcher of the host
+  /// (``HostFolderWatcher/shared``) still watches: a session or a registry of the test that
+  /// nothing ended. Each test ends what it opens (card ^6bxzhhx), so the list is empty at the
+  /// end of a test.
+  ///
+  /// - Returns: The folders, in the order of their paths.
+  func leakedWatches() -> [URL] {
+    let roots = directories.withLock { $0 }.map { $0.path + "/" }
+    return HostFolderWatcher.shared.states.keys.filter { folder in
+      let path = folder.standardizedFileURL.path + "/"
+      return roots.contains { path.hasPrefix($0) }
+    }.sorted { $0.path < $1.path }
+  }
+
+  /// Records an issue that names each folder of ``leakedWatches()``, when there is one.
+  func recordLeakedWatches() {
+    let leaked = leakedWatches()
+    guard !leaked.isEmpty else {
+      return
+    }
+    let folders = leaked.map(\.path).joined(separator: ", ")
+    Issue.record(
+      "The test left \(leaked.count) folders watched, so a session or a registry of the test did not end: \(folders)")
+  }
+
   /// Ends each agent of ``endAfterTheTest(_:)``, the last one first, and lets go of them.
   func endAgents() async {
     let agents = agentsToEnd.withLock { agents in
@@ -255,6 +293,7 @@ public struct ClosesHarnessesTrait: SuiteTrait, TestTrait, TestScoping {
       throw error
     }
     await registry.endAgents()
+    registry.recordLeakedWatches()
     registry.removeAll()
   }
 }

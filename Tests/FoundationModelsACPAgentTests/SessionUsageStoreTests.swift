@@ -12,7 +12,7 @@ import Testing
 /// The Pinned and Recent lists of the server (D118 (e), D184): the agent
 /// gives the session directory a usage store in the state of this machine
 /// (``AgentHome/sessionUsageFile``), and the `sessions` endpoint reads it.
-@Suite struct SessionUsageStoreTests {
+@Suite(.closesHarnesses) struct SessionUsageStoreTests {
   /// The fields of a session in the lists.
   private static let fields = "{ id pinned lastUsedAt }"
 

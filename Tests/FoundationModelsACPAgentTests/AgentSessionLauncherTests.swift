@@ -11,7 +11,7 @@ import Testing
 /// Steps 2 and 7): `restoreSession(id:)` makes a recorded root session live
 /// with no client, and `launchRootSession(for:)` makes a new root session with
 /// no client.
-@Suite struct AgentSessionLauncherTests {
+@Suite(.closesHarnesses) struct AgentSessionLauncherTests {
   /// The label of the stub agent and of its directories.
   private static let label = "AgentSessionLauncherTests"
 
