@@ -511,7 +511,9 @@ extension RoutedACPAgent {
   ///     sessions complete.
   /// - Returns: The restored session and its reports.
   /// - Throws: `RequestError.unknownSession` when the recording is
-  ///   gone, the `RequestError` that the restore throws, or an internal
+  ///   gone, the coded refusal of a session in the Trash or of a session
+  ///   that another request restores now (``directoryRefusal(_:sessionId:)``),
+  ///   the `RequestError` that the restore throws, or an internal
   ///   `RequestError` whose message tells the cause of another failure.
   private func restoreRecordedSession(
     _ rootId: ULID, sessionId: SessionId, composition: SessionComposition,
@@ -539,6 +541,9 @@ extension RoutedACPAgent {
       await composition.surface.shutdown()
       if case TranscriptTreeError.sessionNotFound = error {
         throw RequestError.unknownSession(id: sessionId)
+      }
+      if let refusal = Self.directoryRefusal(error, sessionId: sessionId) {
+        throw refusal
       }
       ACPAgentTelemetry.logger(.session).error(
         "The recorded session did not restore.",
