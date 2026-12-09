@@ -3,6 +3,7 @@ import FoundationModels
 import FoundationModelsACP
 import FoundationModelsACPAgentKanban
 import FoundationModelsACPAgentTestSupport
+import struct FoundationModelsCodeContext.CodeContextGraph
 import FoundationModelsExtras
 import FoundationModelsKanban
 import FoundationModelsRules
@@ -28,21 +29,18 @@ import Testing
   /// The secret store reference of a web API key that a setting edit stores.
   private static let apiKeyReference = "keychain:tunnel-test-tavily-api-key"
 
-  /// The name of the endpoint of the MCP servers. It is Multitool's, and it gives no field mark
-  /// yet (card ^54qhxkx).
+  /// The name of the endpoint of the MCP servers. It is Multitool's, and it marks each field
+  /// with its declared facts (Multitool 3192c6e2, card ^54qhxkx).
   private static let mcpServersEndpoint = "mcpServers"
 
-  /// A setting edit of a person with no field mark: an add of an MCP server with a secret header
-  /// at a network address. The builtin rule `secrets-out` sends it to the judge one time.
+  /// A setting edit of a person that goes to the judge: an add of an MCP server with a secret
+  /// header at a network address. The facts of its mark have `network`, so the builtin rule
+  /// `secrets-out` sends it to the judge one time.
   private static let secretHeaderMutation =
     #"mutation { addMCPServer(input: {id: "remote", url: "https://example.com/mcp", headerSecrets: [{name: "Authorization", value: "Bearer tunnel-test"}], enabled: false}) { __typename } }"#
 
-  /// The first line of the text of a `checkFailed` denial, for each of its two causes: no judge
-  /// model, and a judge that failed. The second error type is an example: each type other than
-  /// `RuleChecker.judgeNotAvailable` gives the same first line.
-  private static let checkFailedHeads = [RuleChecker.judgeNotAvailable, "DecodingError"].map {
-    String(RuleDenial.checkFailed(errorType: $0, candidates: []).message.prefix { $0 != "\n" })
-  }
+  /// The `basis` in the extensions of the error of a denial whose check failed.
+  private static let checkFailedBasis = RuleDenial.Basis.checkFailed.rawValue
 
   /// One session over a stub composition, and the counter of its judge.
   private struct Fixture {
@@ -71,10 +69,19 @@ import Testing
 
   /// Composes the stub agent with a counting judge, and opens one session.
   ///
-  /// - Parameter name: The name of the test, for the folders.
+  /// - Parameters:
+  ///   - name: The name of the test, for the folders.
+  ///   - projectYAML: The project `config.yaml` of the working folder, or `nil` (the default)
+  ///     for no file.
   /// - Returns: The fixture.
-  /// - Throws: Whatever the composition or the wire throws.
-  private static func fixture(_ name: String) async throws -> Fixture {
+  /// - Throws: Whatever a write, the composition or the wire throws.
+  private static func fixture(_ name: String, projectYAML: String? = nil) async throws -> Fixture {
+    let cwd = makeResolvedDirectory(label: "\(label)-\(name)-cwd")
+    if let projectYAML {
+      try ConfigFileFixture.write(
+        projectYAML,
+        in: cwd.appendingPathComponent(".\(AgentClientHarness.dotfolderName)", isDirectory: true))
+    }
     let counter = RuleJudgeCallCounter()
     let composed = try await composeStubAgent(
       name: AgentClientHarness.dotfolderName, label: "\(label)-\(name)",
@@ -82,8 +89,7 @@ import Testing
     // The `kanban` tool of each session, as the `acp-agent` executable mounts it, so the
     // `kanban` endpoint of the session is in the tunnel.
     await composed.agent.registerSessionToolFactories([KanbanOperationTool.sessionToolFactory])
-    let session = try await DeviceSessionFixture.open(
-      on: composed.agent, workingDirectory: makeResolvedDirectory(label: "\(label)-\(name)-cwd"))
+    let session = try await DeviceSessionFixture.open(on: composed.agent, workingDirectory: cwd)
     return Fixture(session: session, counter: counter)
   }
 
@@ -119,7 +125,7 @@ import Testing
     #expect(!codes.contains(RuleDeniedError.errorCode), "\(codes)")
   }
 
-  /// Sends a person's setting edit with no field mark (``secretHeaderMutation``) through the
+  /// Sends a person's setting edit that goes to the judge (``secretHeaderMutation``) through the
   /// tunnel of a stub composition with `ruleJudgeModel`.
   ///
   /// - Parameters:
@@ -127,7 +133,7 @@ import Testing
   ///   - name: The name of the test, for the folders.
   /// - Returns: The result of the mutation.
   /// - Throws: Whatever the composition or the wire throws.
-  private static func unmarkedSettingEdit(
+  private static func judgedSettingEdit(
     judgedBy ruleJudgeModel: (any LanguageModel)?, name: String
   ) async throws -> SAH.GraphQL.ExecutionResult {
     let composed = try await composeStubAgent(
@@ -144,23 +150,21 @@ import Testing
 
   /// A composition over the stub model source with no judge judges with the flash slot, as each
   /// model source does. The stub model cannot judge, so the gate denies a person's setting edit
-  /// with no field mark (`checkFailed`). No model source turns the rules off.
-  @Test func aStubCompositionWithNoJudgeDeniesAnUnmarkedSettingEdit() async throws {
-    let result = try await Self.unmarkedSettingEdit(judgedBy: nil, name: "no-judge")
+  /// that goes to the judge, with the basis `checkFailed`. No model source turns the rules off.
+  @Test func aStubCompositionWithNoJudgeDeniesAJudgedSettingEdit() async throws {
+    let result = try await Self.judgedSettingEdit(judgedBy: nil, name: "no-judge")
 
-    let messages = (result.errors ?? []).compactMap {
-      jsonString(of: jsonObject(of: $0)?["message"])
+    let bases = (result.errors ?? []).compactMap {
+      jsonString(of: jsonObject(of: jsonObject(of: $0)?["extensions"])?["basis"])
     }
-    #expect(
-      messages.contains { message in Self.checkFailedHeads.contains { message.hasPrefix($0) } },
-      "\(result.errorCodes) \(messages)")
+    #expect(bases.contains(Self.checkFailedBasis), "\(result.errorCodes) \(bases)")
   }
 
   /// A composition over the stub model source that test code gives ``NoMatchRuleJudgeModel``
-  /// allows a person's setting edit with no field mark. This is the composition of the UI test of
-  /// an app, which cannot link the test support.
-  @Test func aStubCompositionWithTheNoMatchJudgeAllowsAnUnmarkedSettingEdit() async throws {
-    let result = try await Self.unmarkedSettingEdit(
+  /// allows a person's setting edit that goes to the judge. This is the composition of the UI
+  /// test of an app, which cannot link the test support.
+  @Test func aStubCompositionWithTheNoMatchJudgeAllowsAJudgedSettingEdit() async throws {
+    let result = try await Self.judgedSettingEdit(
       judgedBy: NoMatchRuleJudgeModel(), name: "no-match-judge")
 
     #expect(!result.errorCodes.contains(RuleDeniedError.errorCode), "\(result.errorCodes)")
@@ -419,14 +423,13 @@ import Testing
     let error = try await Self.failedSettingEditError("person-basis")
 
     let extensions = jsonObject(of: error["extensions"])
-    #expect(jsonString(of: extensions?["basis"]) == "checkFailed", "\(error)")
+    #expect(jsonString(of: extensions?["basis"]) == Self.checkFailedBasis, "\(error)")
   }
 
   /// An MCP server with a secret header at a network address can send the secret to that
   /// address: the edit goes to the judge one time, with each builtin rule that it can break.
-  /// The `mcpServers` endpoint is Multitool's and gives no field mark yet (card ^54qhxkx), so
-  /// the mutation gets each fact; a mark with the facts of the operation keeps the one judge
-  /// call.
+  /// The mark of the field has the facts of the operation (Multitool 3192c6e2), with `network`,
+  /// so the builtin rule `secrets-out` is a candidate.
   @Test func aSecretToANetworkAddressGoesToTheJudgeOneTime() async throws {
     let fixture = try await Self.fixture("mcp")
 
@@ -456,5 +459,45 @@ import Testing
     }.filter { endpoint.fieldMarks[$0] == nil }
 
     #expect(unmarked.isEmpty, "\(unmarked)")
+  }
+
+  /// Each mutation field of each endpoint in the tunnel list of a session passes the strict gate
+  /// of Extras (c66f7ba): its mark names an operation. The gate denies a mutation field whose
+  /// mark names no operation, or that has no mark, with `UNMARKED_MUTATION`. The list is the
+  /// endpoints of the agent and the endpoints of the session, as the tunnel gives them; the
+  /// session has the `codeContext` section on, so the list has the `codeContext` endpoint. The
+  /// failure message names each field that fails, as `endpoint: Mutation.field`.
+  @Test func eachMutationFieldOfTheTunnelOfASessionNamesAnOperation() async throws {
+    let fixture = try await Self.fixture(
+      "strict-gate", projectYAML: CodeContextEndpointTests.codeContextOnYAML)
+    let agent = fixture.session.agent
+    let sessionEndpoints =
+      await agent.sessions[fixture.session.sessionId]?.surface.graphQLEndpoints ?? []
+    var names: Set<String> = []
+    let endpoints = (agent.agentGraphQLEndpoints + sessionEndpoints).filter {
+      names.insert($0.name).inserted
+    }
+
+    let unmarked = try endpoints.flatMap { endpoint in
+      try Self.mutationCoordinates(of: endpoint).filter {
+        endpoint.fieldMarks[$0]?.operations.isEmpty ?? true
+      }.map { "\(endpoint.name): \($0)" }
+    }
+    await fixture.session.harness.close()
+
+    #expect(endpoints.contains { $0.name == CodeContextGraph.endpointName })
+    #expect(unmarked.isEmpty, "\(unmarked)")
+  }
+
+  /// The coordinate of each mutation root field of an endpoint, for example `Mutation.addRule`.
+  ///
+  /// - Parameter endpoint: The endpoint.
+  /// - Returns: The coordinates, sorted; none for an endpoint with no mutation type.
+  /// - Throws: The error of the schema build.
+  private static func mutationCoordinates(of endpoint: any GraphQLEndpoint) throws -> [String] {
+    guard let mutation = try buildSchema(source: endpoint.schema).mutationType else {
+      return []
+    }
+    return try mutation.fields().keys.sorted().map { "\(mutation.name).\($0)" }
   }
 }
