@@ -31,7 +31,7 @@ struct ConfigurationDoctorTests {
   private static let loadFixCommand = "config show"
 
   /// The reference name of the secret reference cases.
-  private static let referenceName = "doctor-tavily-key"
+  private static let referenceName = SecretItemName.webAPIKey(.tavily)
 
   /// The value that the store of the secret reference cases holds.
   private static let referenceValue = "doctor-secret-value-5e2b17"

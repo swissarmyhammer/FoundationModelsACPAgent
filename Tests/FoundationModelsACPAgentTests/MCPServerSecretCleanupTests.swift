@@ -16,11 +16,16 @@ import Testing
   /// - Parameters:
   ///   - label: The label of the fixture.
   ///   - secrets: The secret store.
+  ///   - userYAML: The text of the user settings file before the registry
+  ///     reads it, or `nil` (the default) for no file.
   /// - Returns: The registry and the storage.
   private static func registry(
-    label: String, secrets: InMemoryWritableSecretStore
+    label: String, secrets: InMemoryWritableSecretStore, userYAML: String? = nil
   ) throws -> (MCPServerRegistry, SettingsMCPServerStorage) {
     let fixture = try SettingsGraphFixture(label: label)
+    if let userYAML {
+      try ConfigFileFixture.write(userYAML, in: try fixture.userRoot)
+    }
     let storage = SettingsMCPServerStorage(store: fixture.store, secrets: secrets)
     let registry = MCPServerRegistry(
       storage: storage, reservedNames: [], secrets: AgentMCPServerSecrets(writer: secrets))
@@ -126,14 +131,20 @@ import Testing
   }
 
   /// A reference out of the MCP scheme is never deleted: the user owns it.
+  /// A write cannot add such a reference (card ^42v3rrv), thus an old file
+  /// holds it.
   @Test func aReferenceOutOfTheSchemeIsKept() async throws {
     let secrets = InMemoryWritableSecretStore(["github.token": "g1"])
-    let (registry, _) = try Self.registry(label: "mcp-cleanup-foreign", secrets: secrets)
-    try await registry.add(
-      MCPServerEntry(
-        name: "remote",
-        transport: .http(
-          url: "https://example.com/mcp", headers: ["Authorization": "keychain:github.token"])))
+    let (registry, _) = try Self.registry(
+      label: "mcp-cleanup-foreign", secrets: secrets,
+      userYAML: """
+        tools:
+          mcp:
+            - name: remote
+              url: https://example.com/mcp
+              headers:
+                Authorization: keychain:github.token
+        """)
 
     try await Self.trashForGood("remote", in: registry)
 
@@ -141,20 +152,68 @@ import Testing
   }
 
   /// An item that another server still uses is kept.
+  /// A write cannot add a reference to the item of an other server (card
+  /// ^42v3rrv), thus an old file holds it.
   @Test func anItemThatAnotherServerUsesIsKept() async throws {
-    let secrets = InMemoryWritableSecretStore()
-    let (registry, _) = try Self.registry(label: "mcp-cleanup-shared", secrets: secrets)
-    try await registry.add(Self.http("remote"), secrets: [.header("Authorization"): "t1"])
-    try await registry.add(
-      MCPServerEntry(
-        name: "mirror",
-        transport: .http(
-          url: "https://example.com/mirror",
-          headers: ["Authorization": "keychain:mcp.remote.header.Authorization"])))
+    let secrets = InMemoryWritableSecretStore(["mcp.remote.header.Authorization": "t1"])
+    let (registry, _) = try Self.registry(
+      label: "mcp-cleanup-shared", secrets: secrets,
+      userYAML: """
+        tools:
+          mcp:
+            - name: remote
+              url: https://example.com/mcp
+              headers:
+                Authorization: keychain:mcp.remote.header.Authorization
+            - name: mirror
+              url: https://example.com/mirror
+              headers:
+                Authorization: keychain:mcp.remote.header.Authorization
+        """)
 
     try await registry.update(named: "remote", with: MCPServerUpdate(headers: [:]))
 
     #expect(try secrets.value(forReference: "mcp.remote.header.Authorization") == "t1")
+  }
+
+  /// A new server that names the item of a live server is refused (card
+  /// ^42v3rrv), and no value is copied into an item of the new server.
+  @Test func aServerThatNamesTheItemOfALiveServerIsRefused() async throws {
+    let secrets = InMemoryWritableSecretStore()
+    let (registry, _) = try Self.registry(label: "mcp-cleanup-copy-live", secrets: secrets)
+    try await registry.add(Self.http("remote"), secrets: [.header("Authorization"): "t1"])
+
+    await #expect(throws: (any Error).self) {
+      try await registry.add(
+        MCPServerEntry(
+          name: "mirror",
+          transport: .http(
+            url: "https://example.com/mirror",
+            headers: ["Authorization": "keychain:mcp.remote.header.Authorization"])))
+    }
+    #expect(try secrets.value(forReference: "mcp.mirror.header.Authorization") == nil)
+  }
+
+  /// A new server that names the item of a record that stays in the Trash
+  /// is refused (card ^42v3rrv): the save does not copy the value of the
+  /// record into an item of the new server.
+  @Test func aServerThatNamesTheItemOfATrashRecordIsRefused() async throws {
+    let secrets = InMemoryWritableSecretStore()
+    let (registry, storage) = try Self.registry(label: "mcp-cleanup-copy-trash", secrets: secrets)
+    try await registry.add(Self.http("remote"), secrets: [.header("Authorization"): "t1"])
+    try await registry.trash(named: "remote", at: Date(timeIntervalSince1970: 0))
+    let record = try #require(try await storage.loadTrash().first)
+    let item = MCPSecretKey.header("Authorization").keychainItemName(
+      server: SettingsMCPServerStorage.trashOwner(of: record.trashID))
+
+    await #expect(throws: (any Error).self) {
+      try await registry.add(
+        MCPServerEntry(
+          name: "thief",
+          transport: .http(
+            url: "https://example.com/thief", headers: ["Authorization": "keychain:\(item)"])))
+    }
+    #expect(try secrets.value(forReference: "mcp.thief.header.Authorization") == nil)
   }
 
   /// The writer deletes a value, and a delete of a missing value is not an

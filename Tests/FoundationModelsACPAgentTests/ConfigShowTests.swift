@@ -1,5 +1,6 @@
 import ArgumentParser
 import Foundation
+import FoundationModelsMultitool
 import FoundationModelsRouter
 import Testing
 
@@ -50,7 +51,7 @@ struct ConfigShowTests {
   private static let webKeyYAML = "tools:\n  web:\n    apiKeys:\n      tavily: \(webKeyValue)\n"
 
   /// The reference name that ``webReferenceYAML`` names.
-  private static let webReferenceName = "show-tavily-key"
+  private static let webReferenceName = SecretItemName.webAPIKey(.tavily)
 
   /// A project `config.yaml` that sets the Tavily key as a `keychain:`
   /// reference.
@@ -58,7 +59,8 @@ struct ConfigShowTests {
     "tools:\n  web:\n    apiKeys:\n      tavily: keychain:\(webReferenceName)\n"
 
   /// The reference name of the MCP header token.
-  private static let mcpReferenceName = "show-mcp-token"
+  private static let mcpReferenceName = SecretItemName.mcpServer(
+    "remote", .header("Authorization"))
 
   /// The value that the store gives for ``mcpReferenceName``.
   private static let mcpReferenceValue = "show-mcp-secret-value-6a20f9"

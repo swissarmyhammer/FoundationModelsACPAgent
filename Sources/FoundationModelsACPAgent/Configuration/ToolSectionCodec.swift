@@ -1,5 +1,6 @@
 import Foundation
 import FoundationModelsExtras
+import FoundationModelsMultitool
 import FoundationModelsSkills
 
 // MARK: - The per-tool codec
@@ -181,7 +182,7 @@ public struct ShellToolOptions: ToolSectionOptions, KeyCheckedSection {
   /// directory share one store.
   ///
   /// Only the user can read the log of the store. The agent does not change
-  /// the mode of a folder that is there, or of an other file in it. The
+  /// the mode of a folder that is there, or of another file in it. The
   /// default folder of the project is the folder of the agent, also when this
   /// value names it.
   public var storeDirectory: URL?
@@ -403,10 +404,13 @@ public struct WebToolOptions: SwitchableToolOptions, KeyCheckedSection {
   /// These options with the value of each `keychain:<name>` reference
   /// from `store`. A literal key does not change.
   ///
-  /// A reference with no item, or a reference whose lookup throws, is
-  /// left out, thus its key acts as not set. A reference with no item
-  /// adds one ``ConfigurationWarning/unresolvedSecret(keyPath:reference:)``
-  /// to `warnings`. A reference whose lookup throws adds one
+  /// A reference to the item of another key (``SecretItemName``), a
+  /// reference with no item, or a reference whose lookup throws, is left
+  /// out, thus its key acts as not set. A reference to another item adds
+  /// one ``ConfigurationWarning/otherItemSecret(keyPath:reference:ownItem:)``.
+  /// A reference with no item adds one
+  /// ``ConfigurationWarning/unresolvedSecret(keyPath:reference:)`` to
+  /// `warnings`. A reference whose lookup throws adds one
   /// ``ConfigurationWarning/unreadableSecret(keyPath:reference:)``. The
   /// warnings come in the provider table order. No warning holds a value.
   ///
@@ -421,7 +425,8 @@ public struct WebToolOptions: SwitchableToolOptions, KeyCheckedSection {
     var resolved = self
     for name in WebAPIKeyName.allCases {
       resolved.apiKeys[name] = apiKeys[name]?.resolved(
-        through: store, keyPath: Self.keyPath(of: name), warnings: &warnings)
+        through: store, keyPath: Self.keyPath(of: name), ownItem: SecretItemName.webAPIKey(name),
+        warnings: &warnings)
     }
     return resolved
   }
@@ -646,6 +651,11 @@ public struct MCPServerConfiguration: Codable, Equatable, Sendable, KeyCheckedSe
   /// This entry with the value of each `keychain:<name>` reference of its
   /// `env` or `headers` map from `store`. A literal does not change.
   ///
+  /// A reference to the Keychain item of another key (``SecretItemName``,
+  /// card ^42v3rrv) leaves out the whole server: the server is not
+  /// connected, so no secret of another key goes to its host. Each such
+  /// reference adds one
+  /// ``ConfigurationWarning/otherItemSecret(keyPath:reference:ownItem:)``.
   /// A reference with no value leaves out only its variable or header,
   /// and the server stays. It adds one warning, whose key path names the
   /// server and the key, such as `tools.mcp.github.headers.Authorization`.
@@ -653,24 +663,39 @@ public struct MCPServerConfiguration: Codable, Equatable, Sendable, KeyCheckedSe
   /// - Parameters:
   ///   - store: The store that gives the value of each reference.
   ///   - warnings: The warnings of the load.
-  /// - Returns: The entry with each reference resolved.
+  /// - Returns: The entry with each reference resolved, or `nil` when a
+  ///   reference names the item of another key.
   func resolvingSecrets(
     through store: any SecretStore, warnings: inout [ConfigurationWarning]
-  ) -> MCPServerConfiguration {
+  ) -> MCPServerConfiguration? {
+    var entryWarnings: [ConfigurationWarning] = []
     var resolved = self
     switch transport {
     case .stdio(let command, let args, let env):
       resolved.transport = .stdio(
         command: command, args: args,
         env: env.resolvingSecrets(
-          through: store, section: keyPath(of: .env), warnings: &warnings))
+          through: store, section: keyPath(of: .env), ownItem: ownItem(of: MCPSecretKey.env),
+          warnings: &entryWarnings))
     case .http(let url, let headers):
       resolved.transport = .http(
         url: url,
         headers: headers.resolvingSecrets(
-          through: store, section: keyPath(of: .headers), warnings: &warnings))
+          through: store, section: keyPath(of: .headers),
+          ownItem: ownItem(of: MCPSecretKey.header), warnings: &entryWarnings))
     }
-    return resolved
+    warnings += entryWarnings
+    return entryWarnings.contains(where: \.isOtherItemSecret) ? nil : resolved
+  }
+
+  /// Gives the own item of one key of a map of this entry.
+  ///
+  /// - Parameter secretKey: Makes the kind of the secret from the key of
+  ///   the map.
+  /// - Returns: The function from the key of the map to its own item, or to
+  ///   `nil` when the server owns no item (``SecretItemName/mcpServerOwnItem(_:_:)``).
+  private func ownItem(of secretKey: @escaping (String) -> MCPSecretKey) -> (String) -> String? {
+    { [name] key in SecretItemName.mcpServerOwnItem(name, secretKey(key)) }
   }
 
   /// The dotted key path of one map of this entry, such as
@@ -737,7 +762,8 @@ public enum MCPToolSection: Codable, Equatable, Sendable {
   }
 
   /// This section with the value of each `keychain:<name>` reference of
-  /// each server from `store`. A section that is off holds no server.
+  /// each server from `store`. A section that is off holds no server. A
+  /// server with a reference to the item of another key is left out.
   ///
   /// - Parameters:
   ///   - store: The store that gives the value of each reference.
@@ -751,7 +777,8 @@ public enum MCPToolSection: Codable, Equatable, Sendable {
     case .disabled:
       .disabled
     case .enabled(let servers):
-      .enabled(servers: servers.map { $0.resolvingSecrets(through: store, warnings: &warnings) })
+      .enabled(
+        servers: servers.compactMap { $0.resolvingSecrets(through: store, warnings: &warnings) })
     }
   }
 }

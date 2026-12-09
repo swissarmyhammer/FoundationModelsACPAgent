@@ -122,6 +122,22 @@ import Testing
     #expect(await doctor.runHealthChecks().map(\.status) == [.error])
   }
 
+  /// A password that names the Keychain item of another key gives an error check that names
+  /// the own item of the password (card ^42v3rrv).
+  @Test func aPasswordThatNamesAnotherItemIsAnErrorThatNamesTheOwnItem() async throws {
+    let fixture = ConfigurationLoaderTests.Fixture()
+    fixture.writeConfig(
+      "cluster:\n  enabled: true\n  user: ml\n  password: keychain:web-tavily\n",
+      in: fixture.userDirectory)
+    let doctor = ClusterRouterDoctor(
+      loader: try fixture.makeLoader(secretStore: InMemorySecretStore(["web-tavily": "t"])),
+      home: AgentHomeFixture.make(label: Self.label))
+
+    let first = try #require(await doctor.runHealthChecks().first)
+
+    #expect(first.status == .error && first.message.contains(SecretItemName.cluster(.password)))
+  }
+
   // MARK: - The read of the section
 
   /// Making the component reads no configuration and no Keychain item: the read waits for the
