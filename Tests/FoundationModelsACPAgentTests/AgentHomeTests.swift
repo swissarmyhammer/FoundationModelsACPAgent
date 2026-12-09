@@ -2,6 +2,7 @@ import CryptoKit
 import Foundation
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsCodeContext
+import FoundationModelsExtras
 import Marketplace
 import Testing
 
@@ -191,5 +192,23 @@ struct AgentHomeTests {
     #expect(home.routerCacheDirectory == nil)
     #expect(
       home.languageServerInstallRecordDirectory == LspAutoInstall.defaultFailureRecordDirectory)
+  }
+
+  /// Two homes of the fixture have two user rules folders. The user rules folder of a custom
+  /// home is next to its synced root, so a fixture that put each synced root in one shared
+  /// folder gave each test of a process one user rules folder: a rule that one test added
+  /// reached the rule book of another test that ran at the same time.
+  @Test
+  func twoFixtureHomesHaveTwoUserRulesFolders() throws {
+    let name = try DotfolderName("home-rules-test")
+    let folders = ["first", "second"].map { label in
+      SettingsFolders(
+        name: name,
+        home: AgentHomeFixture.make(label: "AgentHomeTests-rules-\(label)"), environment: [:]
+      ).stack(for: .rules, workingDirectory: makeResolvedDirectory(label: "AgentHomeTests-rules-cwd"))
+        .layers.filter { $0.source == .user }.map(\.root)
+    }
+
+    #expect(Set(folders[0]).isDisjoint(with: folders[1]), "\(folders)")
   }
 }
