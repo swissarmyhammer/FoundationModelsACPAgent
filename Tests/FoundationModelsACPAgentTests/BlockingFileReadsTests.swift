@@ -36,7 +36,7 @@ import Testing
     let probe = RootAgentReadProbe()
 
     _ = try await SessionAgentResolution.resolve(
-      requested: nil, catalog: AgentRegistry(layers: []).catalog(),
+      requested: nil, catalog: AgentRegistry(layers: [], watchService: nil).catalog(),
       workingDirectory: makeResolvedDirectory(label: "\(Self.label)-new"), layerRoots: [],
       readRootAgent: { probe.read(in: $0, id: $1) })
 
@@ -52,7 +52,7 @@ import Testing
     let choice = SessionAgentChoice(id: Self.projectAgentID, source: .workingDirectory)
 
     _ = await SessionAgentResolution.restore(
-      choice, catalog: AgentRegistry(layers: []).catalog(),
+      choice, catalog: AgentRegistry(layers: [], watchService: nil).catalog(),
       workingDirectory: makeResolvedDirectory(label: "\(Self.label)-resume"), layerRoots: [],
       readRootAgent: { probe.read(in: $0, id: $1) })
 

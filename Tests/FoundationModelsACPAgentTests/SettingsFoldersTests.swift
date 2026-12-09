@@ -755,7 +755,8 @@ struct SettingsFoldersTests {
     let old = AgentRegistry(
       stack: DotfolderStack(
         name: ToolCatalog.agentsDotfolderName, workingDirectory: fixture.workingDirectory,
-        environment: fixture.environment))
+        environment: fixture.environment),
+      watchService: nil)
     try await old.load()
 
     let catalog = try await Self.composedAgentCatalog(of: fixture, hasRoot: false)

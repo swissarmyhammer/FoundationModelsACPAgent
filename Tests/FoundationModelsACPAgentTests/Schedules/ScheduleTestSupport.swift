@@ -180,7 +180,7 @@ enum ScheduleTestFiles {
   static func definition(_ id: String, in layer: DotfolderStack.Layer) async throws
     -> ScheduleDefinition?
   {
-    let registry = AgentRegistry(layers: [layer])
+    let registry = AgentRegistry(layers: [layer], watchService: nil)
     try await registry.load()
     return registry.scheduleCatalog().definition(named: id)
   }
@@ -195,7 +195,8 @@ enum ScheduleTestFiles {
   static func defaultAgent(label: String) async throws -> AgentDefinition {
     let root = makeResolvedDirectory(label: "\(label)-agent-layer")
     try AgentFolderFixture.writeAgent(named: AgentCatalog.defaultAgentID, in: root)
-    let registry = AgentRegistry(layers: [DotfolderStack.Layer(source: .user, root: root)])
+    let registry = AgentRegistry(
+      layers: [DotfolderStack.Layer(source: .user, root: root)], watchService: nil)
     try await registry.load()
     return try #require(registry.catalog().defaultAgent)
   }

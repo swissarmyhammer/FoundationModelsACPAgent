@@ -47,10 +47,10 @@ extension RoutedACPAgent {
       fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
     return RuleRegistry(
       options: RuleRegistryOptions(
+        watch: watchService.map(RuleRegistryOptions.Watch.service) ?? .off,
         stack: settingsFolders.stack(for: .rules, workingDirectory: processDirectory),
         agentRulesDirectoryName: SettingsFolders.rulesFolderName,
-        hostBundleID: Bundle.main.bundleIdentifier,
-        watchService: watchService))
+        hostBundleID: Bundle.main.bundleIdentifier))
   }
 
   /// Makes and loads the rule registry of the process

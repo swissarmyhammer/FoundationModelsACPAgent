@@ -231,7 +231,8 @@ public struct LibraryContentCatalog: Sendable {
     switch domain.kind {
     case .agent:
       guard let layer = layer(of: .agents, at: domain.level) else { return [] }
-      let registry = AgentRegistry(layers: [layer])
+      // The library reads the agents of the layer one time; its own file watch follows them.
+      let registry = AgentRegistry(layers: [layer], watchService: nil)
       try await registry.load()
       return registry.catalog().definitions.map { definition in
         LibraryContentRecord(
