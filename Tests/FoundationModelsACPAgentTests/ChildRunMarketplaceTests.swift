@@ -31,19 +31,30 @@ import Testing
   /// The URL of the marketplace that a call adds.
   private static let url = "https://example.com/child-marketplace.git"
 
+  /// One call of the model tool `graphql` with a document of the `marketplaces` group: each
+  /// marketplaces operation is GraphQL only (Marketplaces 04b35ae).
+  ///
+  /// - Parameter document: The document.
+  /// - Returns: The call.
+  private static func groupCall(_ document: String) -> ScriptedPassStep {
+    .toolCall(
+      name: ToolCatalog.graphQLToolName,
+      argumentsJSON: String(
+        decoding: (try? JSONSerialization.data(withJSONObject: ["query": document])) ?? Data(),
+        as: UTF8.self))
+  }
+
   /// The call that adds the marketplace. The marketplace is off, thus no store
   /// fetches it.
-  private static let addCall = ScriptedPassStep.toolCall(
-    name: MarketplacesTool.toolName,
-    argumentsJSON: #"{"op":"add","url":"\#(url)","enabled":false}"#)
+  private static let addCall = groupCall(
+    #"mutation { marketplaces { add(input: {url: "\#(url)", enabled: false}) { id } } }"#)
 
   /// The call that lists the marketplaces.
-  private static let listCall = ScriptedPassStep.toolCall(
-    name: MarketplacesTool.toolName, argumentsJSON: #"{"op":"list"}"#)
+  private static let listCall = groupCall("{ marketplaces { list { items { description } } } }")
 
-  /// The call that shows a marketplace. With no id it gives the first page of the list.
-  private static let showCall = ScriptedPassStep.toolCall(
-    name: MarketplacesTool.toolName, argumentsJSON: #"{"op":"show"}"#)
+  /// The call that shows the marketplace of the list.
+  private static let showCall = groupCall(
+    #"{ marketplaces { show(id: "\#(ProfileMarketplaceFixture.marketplaceId)") { description } } }"#)
 
   /// The JSON text of the outputs of the tool calls of one session.
   ///
@@ -130,15 +141,15 @@ import Testing
     )
   }
 
-  /// A child run that adds a marketplace gets the refusal `CHILD_RUN`, and the
-  /// list does not change. Its list call and its show call give the
+  /// A child run that adds a marketplace gets the refusal `CHILD_RUN` (the code of the GraphQL
+  /// error of the group), and the list does not change. Its list call and its show call give the
   /// marketplace of the list.
   @Test func aChildRunCanOnlyReadTheMarketplaces() async throws {
     let (sources, _, output) = try await Self.runChild(
       playing: [Self.addCall, Self.listCall, Self.showCall], label: Self.label)
 
     #expect(sources == [ProfileMarketplaceFixture.source])
-    #expect(output.contains("\(ChildAgentRun.refusalCode): "), "\(output)")
+    #expect(output.contains(ChildAgentRun.refusalCode), "\(output)")
     #expect(
       output.components(separatedBy: ProfileMarketplaceFixture.marketplaceDescription).count - 1 >= 2,
       "\(output)")
@@ -187,7 +198,7 @@ import Testing
     #expect(output.contains(ChildAgentRun.refusalCode), "\(output)")
   }
 
-  /// A root session adds a marketplace with its `marketplaces` tool.
+  /// A root session adds a marketplace with the `marketplaces` group of its `graphql` tool.
   @Test func aRootSessionChangesTheMarketplaces() async throws {
     let script: [ScriptedPassStep] = [
       .onPrompt(containing: Self.rootAddMarker, play: [Self.addCall, .endPass]),

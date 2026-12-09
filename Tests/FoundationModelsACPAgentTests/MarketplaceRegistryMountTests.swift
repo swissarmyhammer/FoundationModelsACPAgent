@@ -130,8 +130,9 @@ import Testing
 
   /// Each session has one top-level `marketplaces` tool, which gives the
   /// `marketplaces` endpoint of its folder. The agent itself gives no such
-  /// endpoint. An add of the tool in a folder with no project list writes the
-  /// user settings.
+  /// endpoint. An add through the tool in a folder with no project list writes
+  /// the user settings: the host runs it with `perform(_:)`, because each
+  /// marketplaces operation is GraphQL only for a model (Marketplaces 04b35ae).
   @Test func aSessionHasTheMarketplacesToolAndTheEndpointOfItsFolder() async throws {
     try await Self.withSession(label: "MarketplaceRegistryMountTests-tool") { agent, surface in
       let tools = surface.tools.compactMap { $0 as? MarketplacesTool }
@@ -142,8 +143,8 @@ import Testing
       #expect(named.map { $0 as AnyObject === tool.graph } == [true])
       #expect(!agent.agentGraphQLEndpoints.map(\.name).contains(MarketplacesGraph.endpointName))
 
-      let answer = try await tool.call(
-        arguments: GeneratedContent(
+      let answer = try await tool.perform(
+        GeneratedContent(
           json: #"{"op": "add marketplace", "url": "\#(Self.plain.url)", "enabled": false}"#))
 
       let expected = [
