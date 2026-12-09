@@ -267,8 +267,9 @@ public struct SessionSurface: Sendable {
   }
 
   /// Releases what the surface holds outside the session: it stops the
-  /// agent runs, the watch of the agent registry and the watch of the skills
-  /// registry, then gives back its leases on the code context and on the
+  /// agent runs, the watch of the agent registry, the watch of the skills
+  /// registry and the watch of the rule book of the session (the book stays
+  /// readable; the agent keeps the entry of a closed session), then gives back its leases on the code context and on the
   /// shell store, then it shuts the server pool down. The agent registry and
   /// the skills registry keep their last catalogs. The code context stops,
   /// and the shell store registry drops the shell store, when this was its
@@ -280,7 +281,8 @@ public struct SessionSurface: Sendable {
     await stopAgentRuns()
     await StartedSessionParts(
       agentRegistry: agents?.registry, skillsRegistry: agents?.environment.skills,
-      marketplaces: agents?.marketplaces, codeContextLease: codeContextLease,
+      ruleBook: ruleGate?.book, marketplaces: agents?.marketplaces,
+      codeContextLease: codeContextLease,
       shellStoreLease: shellStoreLease, serverPool: serverPool
     ).stop()
   }

@@ -63,8 +63,10 @@ import Testing
   private static let directArgumentsJSON =
     #"{"op":"push branch","remote":"origin","branch":"main"}"#
 
-  /// The arguments of the `rules` call that disables the rule.
-  private static let editArgumentsJSON = #"{"op":"disable","id":"no-push-to-main"}"#
+  /// The `update` mutation of the group `rules` that disables the rule. Each rules operation is
+  /// GraphQL only (Rules 78b50e1), so a model changes a rule with the model tool `graphql`.
+  private static let disableMutation =
+    #"mutation { rules { update(input: {id: "\#(ruleID)", enabled: false}) { id } } }"#
 
   /// The arguments of a `rules` call that disables the rule with the alias
   /// `change` of the verb `edit`.
@@ -87,15 +89,14 @@ import Testing
   /// The snippet that runs ``groupPushMutation`` with `tools.graphql`.
   private static let graphQLSnippet = "return await tools.graphql('\(groupPushMutation)');"
 
-  /// The arguments of the model call of `graphql` that runs
-  /// ``groupPushMutation``.
+  /// The arguments of the model call of `graphql` that runs `document`.
   ///
+  /// - Parameter document: The document, ``groupPushMutation`` by default.
   /// - Returns: The JSON text.
   /// - Throws: The error of the encode.
-  private static func graphQLArgumentsJSON() throws -> String {
+  private static func graphQLArgumentsJSON(_ document: String = groupPushMutation) throws -> String {
     String(
-      decoding: try JSONSerialization.data(withJSONObject: ["query": groupPushMutation]),
-      as: UTF8.self)
+      decoding: try JSONSerialization.data(withJSONObject: ["query": document]), as: UTF8.self)
   }
 
   /// A model tool call of a push to main does not run: the tool gets no
@@ -254,8 +255,9 @@ import Testing
     #expect(!fixture.didRun(GitPushTool.directMark))
   }
 
-  /// A change of a rule gets no judge: with a judge that fails, the `rules`
-  /// tool still disables the rule.
+  /// A change of a rule gets no judge: with a judge that fails, the model's
+  /// `rules { update }` through the model tool `graphql` still disables the
+  /// rule.
   @Test
   func aRuleEditIsNotJudged() async throws {
     let fixture = try await RuleGateFixture.make(
@@ -284,19 +286,14 @@ import Testing
     #expect(work.isRuleEdit)
   }
 
-  /// A `rules` call with a short form of an edit, `edit` or `remove`, is a
-  /// change of a rule through the lookup of the session: the lookup goes
-  /// down to the operation tool of the mounted `rules` tool, so Rules gives
-  /// the call only the hard check (card ^z8700f2).
+  /// A model's `rules` call with a short form of an edit, `edit` or `remove`, resolves to no
+  /// operation: each rules operation is GraphQL only (Rules 78b50e1), so the call runs nothing
+  /// and gets the corrective of the group `rules`. The call is still a change of a rule by its
+  /// tool (Rules 7baed79), so Rules gives it only the hard check.
   @Test(arguments: ["edit", "remove"])
-  func aRulesCallWithAShortFormOfAnEditIsARuleEdit(op: String) async throws {
-    let fixture = try await RuleGateFixture.make(
-      script: Self.makeScript(judge: Self.scriptedJudge), label: "RuleGateTests-short-\(op)")
-    let session = try #require(await fixture.prompts.harness.agent.sessions[fixture.prompts.sessionId])
-    await fixture.prompts.close()
-    let tools = session.surface.tools
+  func aRulesCallWithAShortFormOfAnEditResolvesNoOperation(op: String) async throws {
+    let tools = try await Self.sessionTools(label: "RuleGateTests-short-\(op)")
     let lookup = RuleGateWork.operationLookup(of: tools)
-
     let arguments = #"{"op":"\#(op)","id":"no-push-to-main"}"#
 
     let work = RuleGateWork.work(
@@ -304,8 +301,36 @@ import Testing
     let declared = RuleGateWork.declaredOperation(
       of: RulesTool.toolName, arguments: try GeneratedContent(json: arguments), in: lookup)
 
-    #expect(work.isRuleEdit(lookup: lookup))
-    #expect(declared?.opString == "\(op) rule")
+    #expect(work.isRuleEdit)
+    #expect(declared == nil)
+  }
+
+  /// The lookup of the session resolves a short form of a tool that keeps its model operations
+  /// down to its operation tool (card ^z8700f2): `use` of the `skills` tool is `use skill`.
+  @Test func theLookupResolvesAShortFormOfAToolWithModelOperations() async throws {
+    let tools = try await Self.sessionTools(label: "RuleGateTests-short-skills")
+    let lookup = RuleGateWork.operationLookup(of: tools)
+
+    let declared = RuleGateWork.declaredOperation(
+      of: SkillOutputProtection.skillsToolName,
+      arguments: try GeneratedContent(json: #"{"op":"use","id":"explore"}"#), in: lookup)
+
+    #expect(declared?.opString == SkillOutputProtection.useSkillOperation)
+  }
+
+  /// The top-level tools of a new session of the fixture. The session is closed before the
+  /// return; the tools need no live part.
+  ///
+  /// - Parameter label: The prefix of the folders of the fixture.
+  /// - Returns: The tools.
+  /// - Throws: Whatever the fixture throws, or a failed `#require` for no session.
+  private static func sessionTools(label: String) async throws -> [any FoundationModels.Tool] {
+    let fixture = try await RuleGateFixture.make(
+      script: makeScript(judge: scriptedJudge), label: label)
+    let session = try #require(
+      await fixture.prompts.harness.agent.sessions[fixture.prompts.sessionId])
+    await fixture.prompts.close()
+    return session.surface.tools
   }
 
   /// The lookup of the operations of the tools of a new session of the fixture. The session is
@@ -390,7 +415,12 @@ import Testing
         ]),
       .onPrompt(
         containing: editPrompt,
-        play: [.toolCall(name: RulesTool.toolName, argumentsJSON: editArgumentsJSON), .endPass]),
+        play: [
+          .toolCall(
+            name: ToolCatalog.graphQLToolName,
+            argumentsJSON: try graphQLArgumentsJSON(disableMutation)),
+          .endPass,
+        ]),
       .textDelta(reply), .endPass,
     ]
   }

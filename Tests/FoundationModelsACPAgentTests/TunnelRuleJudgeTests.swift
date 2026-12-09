@@ -322,10 +322,10 @@ import Testing
 
   /// A tag, an untag and a disable of a marketplace read no remote, with no send, so they go to
   /// no judge by the decision of the coordinator (the disable since Marketplaces 0a4cf33). They
-  /// are fields of `updateMarketplace`, whose mark has the union of the facts of `edit`,
-  /// `enable`, `disable`, `tag` and `untag` (`GraphQLCatalogGroup.derivedFieldMarks`), so the
-  /// field has `network` and goes to the judge one time. Each names no marketplace of the list,
-  /// so it changes nothing; the gate runs before the endpoint all the same.
+  /// are fields of `updateMarketplace`, whose mark has the facts of `edit`, `enable`, `disable`,
+  /// `tag` and `untag`; the input selects the one operation of the call (Extras 887a21c), so the
+  /// facts are those of that operation. Each names no marketplace of the list, so it changes
+  /// nothing; the gate runs before the endpoint all the same.
   @Test(arguments: [
     #"updateMarketplace(input: {id: "no-such-marketplace", addTags: ["team"]})"#,
     #"updateMarketplace(input: {id: "no-such-marketplace", removeTags: ["team"]})"#,
@@ -334,9 +334,7 @@ import Testing
   func anUpdateOfAMarketplaceWithNoRemoteGoesToNoJudge(field: String) async throws {
     let prompts = try await Self.judgePrompts(ofMarketplaceField: field, name: "marketplace-tag")
 
-    withKnownIssue("Extras/Rules: input-dependent field mark, card pending") {
-      #expect(prompts.isEmpty, "\(prompts)")
-    }
+    #expect(prompts.isEmpty, "\(prompts)")
   }
 
   /// A trash of a marketplace takes it out of the active list, reads no remote and sends

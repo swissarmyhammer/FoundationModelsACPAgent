@@ -51,13 +51,9 @@ import Testing
 
   /// Sessions that open and close leave no folder watched: the count of the watched folders of
   /// the watcher of the agent returns to its count before the first session. Each session
-  /// watches the folders of its rule book and of its skills registry; its close must stop them.
-  ///
-  /// Known issue (Rules c38a6d7): the close stops the skills watch, but the `.agents/rules`
-  /// folder of each session stays watched. A `RuleBook` stops its watch only in `deinit`, and
-  /// Rules gives no stop. The agent keeps the entry of a closed session (it leaves the table only
-  /// at the Trash), and the surface, the gate, the `rules` tool and the registry checks of that
-  /// entry hold the book.
+  /// watches the folders of its rule book and of its skills registry; its close stops them
+  /// (`RuleBook.stopWatching()`, Rules 77842fe), also when the agent keeps the entry of the
+  /// closed session.
   @Test func theSessionsThatCloseWatchNoFolder() async throws {
     let watcher = FolderWatcher(events: GivenFolderEvents(), clock: GivenClock())
     let agent = try await makeStubAgent(
@@ -75,8 +71,6 @@ import Testing
     }
 
     let kept = Set(watcher.states.keys).subtracting(base)
-    withKnownIssue("Rules: a RuleBook has no stop; its watch ends only in deinit") {
-      #expect(kept.isEmpty, "\(kept.map(\.path).sorted())")
-    }
+    #expect(kept.isEmpty, "\(kept.map(\.path).sorted())")
   }
 }

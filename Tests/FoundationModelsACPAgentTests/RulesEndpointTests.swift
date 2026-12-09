@@ -105,8 +105,11 @@ import Testing
     #expect(names.contains(RulesGraph.endpointName))
   }
 
-  /// An `add rule` call of the `rules` tool of the session comes as a
-  /// change on the `changes` subscription of the `rules` endpoint.
+  /// An `add rule` operation of the `rules` tool of the session, run as a host
+  /// runs a field of the group `rules` (`RulesTool.perform`), comes as a
+  /// change on the `changes` subscription of the `rules` endpoint. Each rules
+  /// operation is GraphQL only (Rules 78b50e1), so a model call of the tool
+  /// runs no operation.
   @Test
   func anAddRuleToolCallComesAsAChangeOfTheEndpoint() async throws {
     let fixture = try await RulesFixture.make(label: "RulesEndpointTests-tool-change")
@@ -116,8 +119,7 @@ import Testing
       id: Self.changesSubscriptionId, query: Self.changesSubscription,
       variables: .object(["after": .string(after)]))
 
-    _ = try await fixture.rulesTool().call(
-      arguments: GeneratedContent(json: Self.addRuleArgumentsJSON))
+    _ = try await fixture.rulesTool().perform(GeneratedContent(json: Self.addRuleArgumentsJSON))
     let notifications = try await recorder.wait(for: "the change of the added rule") { recorded in
       Self.addedRuleIDs(in: recorded).contains(Self.addedRuleID)
     }
@@ -136,27 +138,25 @@ import Testing
     #expect(FileManager.default.fileExists(atPath: file.path))
   }
 
-  /// A `remove rule` call of the `rules` tool moves the rule file out of
-  /// the rules folder, to the Trash of its layer.
+  /// A `remove rule` operation of the `rules` tool, run as a host runs a
+  /// field of the group `rules` (`RulesTool.perform`), moves the rule file out
+  /// of the rules folder, to the Trash of its layer.
   @Test
   func aRemoveRuleToolCallMovesTheFileOutOfTheRulesFolder() async throws {
     let fixture = try await RulesFixture.make(label: "RulesEndpointTests-tool-remove")
     _ = try await fixture.execute(Self.addMutation)
 
-    _ = try await fixture.rulesTool().call(
-      arguments: GeneratedContent(json: Self.removeRuleArgumentsJSON))
+    _ = try await fixture.rulesTool().perform(
+      GeneratedContent(json: Self.removeRuleArgumentsJSON))
 
     #expect(!FileManager.default.fileExists(atPath: Self.addedRuleFile(in: fixture).path))
   }
 
   /// A `removeRule` mutation of the `rules` endpoint moves the rule file
   /// out of the rules folder, to the Trash of its layer. `removeRule` is an
-  /// alias of `trashRule` (Rules `RuleNames.rule`).
-  ///
-  /// Known issue (Rules c38a6d7 and main 4a16cad): `RulesGraph` rewrites the
-  /// alias in `execute`, but it gives no `nameRules` to the gate. So the
-  /// strict gate of Extras (c66f7ba) reads `Mutation.removeRule`, finds no
-  /// mark, and refuses it with `UNMARKED_MUTATION` before the endpoint runs.
+  /// alias of `trashRule` (Rules `RuleNames.rule`), and `RulesGraph` gives its
+  /// alias rules to the gate (`nameRules`, Rules 77842fe), so the strict gate
+  /// reads it as `trashRule`.
   @Test
   func aRemoveRuleMutationMovesTheFileOutOfTheRulesFolder() async throws {
     let fixture = try await RulesFixture.make(label: "RulesEndpointTests-remove")
@@ -164,9 +164,7 @@ import Testing
 
     _ = try await fixture.execute(Self.removeMutation)
 
-    withKnownIssue("Rules: RulesGraph gives no nameRules, so the gate refuses removeRule") {
-      #expect(!FileManager.default.fileExists(atPath: Self.addedRuleFile(in: fixture).path))
-    }
+    #expect(!FileManager.default.fileExists(atPath: Self.addedRuleFile(in: fixture).path))
   }
 
   /// `updateRule` with `enabled: false` disables a user rule.
