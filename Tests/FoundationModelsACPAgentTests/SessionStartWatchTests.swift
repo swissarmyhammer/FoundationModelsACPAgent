@@ -1,6 +1,7 @@
 import FolderWatch
 import FolderWatchTestSupport
 import Foundation
+import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
 import Testing
 
@@ -43,5 +44,39 @@ import Testing
     await session.harness.close()
 
     #expect(starts.count <= Self.maximumStarts, "\(starts)")
+  }
+
+  /// The number of sessions that ``theSessionsThatCloseWatchNoFolder()`` opens and closes.
+  private static let sessionCount = 3
+
+  /// Sessions that open and close leave no folder watched: the count of the watched folders of
+  /// the watcher of the agent returns to its count before the first session. Each session
+  /// watches the folders of its rule book and of its skills registry; its close must stop them.
+  ///
+  /// Known issue (Rules c38a6d7): the close stops the skills watch, but the `.agents/rules`
+  /// folder of each session stays watched. A `RuleBook` stops its watch only in `deinit`, and
+  /// Rules gives no stop. The agent keeps the entry of a closed session (it leaves the table only
+  /// at the Trash), and the surface, the gate, the `rules` tool and the registry checks of that
+  /// entry hold the book.
+  @Test func theSessionsThatCloseWatchNoFolder() async throws {
+    let watcher = FolderWatcher(events: GivenFolderEvents(), clock: GivenClock())
+    let agent = try await makeStubAgent(
+      name: AgentClientHarness.dotfolderName,
+      cacheDirectory: makeResolvedDirectory(label: "\(Self.label)-close-cache"),
+      folderWatcher: watcher)
+    let base = Set(watcher.states.keys)
+
+    for index in 0..<Self.sessionCount {
+      let session = try await DeviceSessionFixture.open(
+        on: agent, workingDirectory: makeResolvedDirectory(label: "\(Self.label)-close-\(index)"))
+      _ = try await session.harness.connection.closeSession(
+        CloseSessionRequest(sessionId: session.sessionId))
+      await session.harness.close()
+    }
+
+    let kept = Set(watcher.states.keys).subtracting(base)
+    withKnownIssue("Rules: a RuleBook has no stop; its watch ends only in deinit") {
+      #expect(kept.isEmpty, "\(kept.map(\.path).sorted())")
+    }
   }
 }
