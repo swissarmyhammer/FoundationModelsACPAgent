@@ -29,14 +29,15 @@ public struct SpotlightFolderSettings: Sendable {
     self.store = store
   }
 
-  /// The merged value of `spotlight.enabled` for a folder. The read also starts the watch of
-  /// the session level of the folder, so an outside edit of its `config.yaml` gives a change.
+  /// The merged value of `spotlight.enabled` for a folder. The read reads the session level of
+  /// the folder and does not follow it (card `^dbhyex5`): an outside edit of its `config.yaml`
+  /// gives a change while a session of the folder is open (the session follows the level), and
+  /// else the next read reads the file again.
   ///
   /// - Parameter folder: The working folder.
   /// - Returns: The value: the session level of the folder, else the user level, else `true`.
   /// - Throws: The error of a level file, or a `DecodingError` when the value is not a Boolean.
   public func isEnabled(in folder: URL) async throws -> Bool {
-    try await store.startWatching(cwd: folder)
     guard let value = try await store.value(at: Self.enabledKeyPath, cwd: folder)?.value else {
       return SpotlightConfiguration().enabled
     }

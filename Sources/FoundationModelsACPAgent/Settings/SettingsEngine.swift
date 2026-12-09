@@ -277,19 +277,21 @@ struct SettingsEngine: Sendable {
   /// Gives the cursor of the newest change of the store, for the `cursor`
   /// query of rule 9.
   ///
-  /// The read watches the user level and, when `cwd` is given, the session
-  /// level of `cwd`, thus an outside write of one of their files after the
-  /// read is in the changes after the cursor.
+  /// The read watches the user level, thus an outside write of its file
+  /// after the read is in the changes after the cursor. It reads the session
+  /// level of `cwd` too, but it does not follow it (card `^dbhyex5`): a
+  /// query has no end to release a follower at. ``changes(after:cwd:)``
+  /// follows the level, and reads it again when it starts.
   ///
   /// - Parameter cwd: The absolute path of the working directory of the
-  ///   session to watch, or `nil` for the user level only.
+  ///   session to read, or `nil` for the user level only.
   /// - Returns: The opaque cursor.
   /// - Throws: ``SettingsGraphError`` for a working directory that is not
   ///   absolute, or for a level that the store cannot read.
   func cursor(cwd: String?) async throws -> String {
     let directory = try cwd.map(Self.workingDirectory)
     try await SettingsGraphError.withCodedErrors {
-      try await store.startWatching(cwd: directory)
+      _ = try await store.loadErrors(cwd: directory)
     }
     return await store.changeCursor()
   }
@@ -303,6 +305,10 @@ struct SettingsEngine: Sendable {
   /// no `cwd`, it gives only the changes of the user level, because a
   /// client with no working directory reads the user level only. A cursor
   /// that the log cannot resume ends the stream with `RESYNC_REQUIRED`.
+  ///
+  /// The stream follows the session level of `cwd` for its lifetime
+  /// (``SettingsStore/startWatching(cwd:)``), and releases it at its end
+  /// (``SettingsStore/release(cwd:)``).
   ///
   /// ``SettingsStore/stopWatching()`` stops the watch of the store, for
   /// example when one connection of the agent closes. The subscription of a
@@ -327,8 +333,15 @@ struct SettingsEngine: Sendable {
   > {
     let directory = try cwd.map(Self.workingDirectory)
     let stops = store.changes()
-    try await SettingsGraphError.withCodedErrors {
-      try await store.startWatching(cwd: directory)
+    do {
+      try await SettingsGraphError.withCodedErrors {
+        try await store.startWatching(cwd: directory)
+      }
+    } catch {
+      if let directory {
+        await store.release(cwd: directory)
+      }
+      throw error
     }
     let logged = await store.loggedChanges(after: cursor) { logged in
       directory != nil || logged.change.level == .user
@@ -340,9 +353,12 @@ struct SettingsEngine: Sendable {
     let keeper = Task { [store] in
       await Self.keepWatching(after: stops, of: store, cwd: directory, failing: continuation)
     }
-    continuation.onTermination = { _ in
+    continuation.onTermination = { [store] _ in
       relay.cancel()
       keeper.cancel()
+      if let directory {
+        Task { await store.release(cwd: directory) }
+      }
     }
     return stream
   }

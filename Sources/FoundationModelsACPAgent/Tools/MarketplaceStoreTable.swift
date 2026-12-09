@@ -135,7 +135,9 @@ public actor MarketplaceStoreTable {
     /// endpoint has one change log, thus each session of the folder shares it.
     let endpoint: Result<MarketplacesGraph, any Error>
 
-    /// The task that reads the lists again after a change of a settings file.
+    /// The task that reads the lists again after a change of a settings file. It follows the
+    /// session level of the folder while it runs (``SettingsStore/startWatching(cwd:)``), and
+    /// releases it at its end (card `^dbhyex5`).
     let follow: Task<Void, Never>
 
     /// The count of the open leases.
@@ -276,6 +278,7 @@ public actor MarketplaceStoreTable {
     entries = [:]
     for entry in open {
       entry.follow.cancel()
+      await entry.follow.value
       await entry.store.stop()
     }
     await user.stop()
@@ -299,7 +302,11 @@ public actor MarketplaceStoreTable {
     let store = FolderMarketplaceStore(
       user: user, project: projectStorage(of: workingDirectory), projectRoot: workingDirectory)
     let changes = settings.changes()
+    let settings = settings
     let follow = Task { [weak self] in
+      // The follow counts also when the read throws, thus the release below stays paired; a
+      // level that cannot be read gives its error at the load of the list.
+      try? await settings.startWatching(cwd: workingDirectory)
       for await change in changes where Self.canChangeTheList(change, inFolder: key) {
         do {
           try await store.load()
@@ -310,6 +317,8 @@ public actor MarketplaceStoreTable {
         // The next change does not wait for the network.
         Task { _ = try? await self?.startUserStore(for: workingDirectory) }
       }
+      // The cancel of the task ends the loop.
+      await settings.release(cwd: workingDirectory)
     }
     return Entry(
       store: store,
@@ -369,6 +378,7 @@ public actor MarketplaceStoreTable {
     }
     entries[key] = nil
     entry.follow.cancel()
+    await entry.follow.value
     await entry.store.stop()
   }
 }

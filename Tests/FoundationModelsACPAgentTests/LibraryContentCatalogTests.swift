@@ -45,9 +45,13 @@ import ULID
         id: ULID.generate(), agentID: "default", workingDirectory: fixture.firstDirectory,
         tags: [], kind: .root, state: .idle, origin: .client, createdAt: Date(), updatedAt: Date(),
         isLive: false))
+    // The folder of the registered session is open, as the agent opens it at the start of a
+    // session: a read of its domains then starts their watch (card `^dbhyex5`).
+    let watches = LibraryWatches(watchService: HostDotfolderWatch.shared)
+    watches.open(folder: fixture.firstDirectory)
     return LibraryContentCatalog(
       settingsFolders: fixture.settingsFolders, store: fixture.store, directory: directory,
-      readableFolder: readable, watches: LibraryWatches(watchService: HostDotfolderWatch.shared))
+      readableFolder: readable, watches: watches)
   }
 
   /// The project layer root of a kind for a folder.

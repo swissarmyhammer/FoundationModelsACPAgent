@@ -223,9 +223,19 @@ public actor SettingsStore {
   /// (``ProfileStore``) watches through the same service.
   nonisolated let watchService: DotfolderWatchService?
 
-  /// The settings object of each level that the store has read, keyed by
-  /// the path of its `config.yaml`.
+  /// The settings object of each level that the store holds, keyed by the
+  /// path of its `config.yaml`: the user level, and the session level of
+  /// each folder that has a follower (``followers``). The store holds no
+  /// other session level (card `^dbhyex5`): a read of it reads the file
+  /// again, and watches nothing.
   private var levels: [String: LevelState] = [:]
+
+  /// The number of the followers of the session level of each folder,
+  /// keyed by the standardized path of the folder. Each
+  /// ``startWatching(cwd:)`` and ``resumeWatching(cwd:)`` with a folder adds
+  /// one, and each ``release(cwd:)`` removes one. The last release lets the
+  /// level go, and stops its watch.
+  private var followers: [String: Int] = [:]
 
   /// A copy of the rendered tree of each level in ``levels``, keyed by the
   /// path of its `config.yaml`. The store changes it each time that it
@@ -441,13 +451,14 @@ public actor SettingsStore {
   /// not read, render or parse after an outside write. The values of such a
   /// level are the last good values.
   ///
-  /// The call reads the levels as ``startWatching(cwd:)`` reads them, thus
-  /// the store watches their files after it.
+  /// A session level with no follower is read again from its file, thus its
+  /// load error is the error of that read.
   ///
   /// - Parameter cwd: The working directory of the session level, or `nil`
   ///   for the user level only.
   /// - Returns: The load errors, the user level first.
-  /// - Throws: What ``startWatching(cwd:)`` throws.
+  /// - Throws: ``SettingsStoreError/noLayer(_:)`` when the settings folders
+  ///   give no folder for a level; what a read of a level file throws.
   public func loadErrors(cwd: URL?) throws -> [SettingsLoadError] {
     try SettingsLevel.watched(cwd: cwd).compactMap { try levelState(of: $0).loadError }
   }
@@ -476,20 +487,74 @@ public actor SettingsStore {
   // MARK: - Watch
 
   /// Reads the user level and, when `cwd` is given, the session level of
-  /// `cwd` into memory, if the store does not have them yet. Thus the store
-  /// watches the `config.yaml` of each of these levels, and an outside
-  /// write of one of them sends a change.
+  /// `cwd` into memory, if the store does not have them yet, and follows
+  /// them. Thus the store watches the `config.yaml` of each of these levels,
+  /// and an outside write of one of them sends a change.
   ///
-  /// A subscriber calls it to start the watch of its levels, also after
-  /// ``stopWatching()`` forgot them.
+  /// The user level stays watched. Each call with a folder is one follower
+  /// of the session level of the folder (card `^dbhyex5`): the caller calls
+  /// ``release(cwd:)`` one time when it stops to follow, and the last
+  /// release lets the level go. The follower counts also when the read
+  /// throws, thus each call has its one release.
   ///
-  /// - Parameter cwd: The working directory of the session level to read,
-  ///   or `nil` for the user level only.
+  /// - Parameter cwd: The working directory of the session level to
+  ///   follow, or `nil` for the user level only.
   /// - Throws: ``SettingsStoreError/noLayer(_:)`` when the settings folders
   ///   give no folder for a level; what a read of a level file throws.
   public func startWatching(cwd: URL?) throws {
+    if let cwd {
+      followers[Self.followerKey(of: cwd), default: 0] += 1
+    }
     for level in SettingsLevel.watched(cwd: cwd) {
       _ = try levelState(of: level)
+    }
+  }
+
+  /// Stops one follower of the session level of `cwd`
+  /// (``startWatching(cwd:)``). The last release lets the level go: the
+  /// store forgets its tree and stops the watch of its folder before this
+  /// call returns. A later read of the level reads its file again. A
+  /// release of a folder that has no follower does nothing.
+  ///
+  /// - Parameter cwd: The working directory of the session level.
+  public func release(cwd: URL) async {
+    let key = Self.followerKey(of: cwd)
+    guard let count = followers[key] else {
+      return
+    }
+    guard count == 1 else {
+      followers[key] = count - 1
+      return
+    }
+    followers.removeValue(forKey: key)
+    guard let file = try? levelFile(of: .session(cwd)).file,
+      let state = levels.removeValue(forKey: file.path)
+    else {
+      return
+    }
+    levelRoots.withLock { _ = $0.removeValue(forKey: file.path) }
+    await state.watcher?.stop()
+  }
+
+  /// The key of the followers of the session level of a folder.
+  ///
+  /// - Parameter cwd: The working directory of the session level.
+  /// - Returns: The standardized path of the folder.
+  private static func followerKey(of cwd: URL) -> String {
+    cwd.standardizedFileURL.path
+  }
+
+  /// Tells whether the store holds `level`: the user level always, a
+  /// session level while it has a follower.
+  ///
+  /// - Parameter level: The level.
+  /// - Returns: `true` when the store keeps the state of the level.
+  private func holds(_ level: SettingsLevel) -> Bool {
+    switch level {
+    case .user:
+      true
+    case .session(let cwd):
+      followers[Self.followerKey(of: cwd)] != nil
     }
   }
 
@@ -505,10 +570,17 @@ public actor SettingsStore {
   /// it to the ``changes()`` streams, which give the changes of a `set`, a
   /// `clear` and an outside write only.
   ///
+  /// The stop forgot each follower, thus the call follows the session level
+  /// again, as ``startWatching(cwd:)`` does: the subscriber calls
+  /// ``release(cwd:)`` one time at its end.
+  ///
   /// - Parameter cwd: The working directory of the session level to read,
   ///   or `nil` for the user level only.
   /// - Throws: What ``startWatching(cwd:)`` throws.
   public func resumeWatching(cwd: URL?) async throws {
+    if let cwd {
+      followers[Self.followerKey(of: cwd), default: 0] += 1
+    }
     for level in SettingsLevel.watched(cwd: cwd) {
       let state = try levelState(of: level)
       guard let forgotten = forgottenRoots.removeValue(forKey: state.file.path) else {
@@ -563,14 +635,15 @@ public actor SettingsStore {
   /// connection of the agent closed. A later call reads the file of each
   /// level that it needs again, and watches that file again, because no
   /// watcher kept the forgotten levels up to date. The store keeps the tree
-  /// of each forgotten level for ``resumeWatching(cwd:)``. The change log
-  /// stays.
+  /// of each forgotten level for ``resumeWatching(cwd:)``. The stop forgets
+  /// each follower too. The change log stays.
   public func stopWatching() {
     for state in levels.values {
       state.watcher?.cancel()
       forgottenRoots[state.file.path] = state.root
     }
     levels.removeAll()
+    followers.removeAll()
     levelRoots.withLock { $0.removeAll() }
     let continuations = subscribers.withLock { subscribers in
       let continuations = Array(subscribers.values)
@@ -931,7 +1004,10 @@ public actor SettingsStore {
   }
 
   /// The settings object of `level`: the object in memory, or a new object
-  /// that the store reads from the file and starts to watch.
+  /// that the store reads from the file. The store keeps the new object and
+  /// starts to watch its folder only for a level that it holds (the user
+  /// level, or a followed session level). For another session level it
+  /// gives an object that it does not keep, with no watch.
   ///
   /// - Parameter level: The level.
   /// - Returns: The state of the level.
@@ -944,6 +1020,9 @@ public actor SettingsStore {
       return state
     }
     let (text, root) = try levelFile.read()
+    guard holds(level) else {
+      return LevelState(level: level, layer: levelFile.layer, root: root, text: text, watcher: nil)
+    }
     let watcher = watchService.map { service in
       DotfolderRootWatch(
         root: levelFile.layer.root, source: levelFile.layer.source, service: service,
@@ -959,10 +1038,14 @@ public actor SettingsStore {
   }
 
   /// Keeps `state` as the state of its level in ``levels``, and its tree in
-  /// ``levelRoots``.
+  /// ``levelRoots``, when the store holds the level. A write of a session
+  /// level with no follower keeps nothing: the next read reads the file.
   ///
   /// - Parameter state: The new state of the level.
   private func keep(_ state: LevelState) {
+    guard holds(state.level) else {
+      return
+    }
     levels[state.file.path] = state
     levelRoots.withLock { $0[state.file.path] = state.root }
   }

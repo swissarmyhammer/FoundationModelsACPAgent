@@ -458,12 +458,49 @@ extension RoutedACPAgent {
     // runs still have their transports. The pool
     // stops the attached `SurfaceRefresher` first.
     markSessionClosed(sessionId)
+    await releaseSessionLevel(cwd: entry.workingDirectory)
     if entry.ownsSurface {
       await entry.surface.shutdown()
     }
     // The retained history goes to its file last, with each update that
     // came after the last prompt, so a new process resumes it whole.
     writeHistory(of: sessionId)
+  }
+
+  /// Follows the session level of the folder of a session that opens (card `^dbhyex5`): the
+  /// settings store holds the level and watches its file, and the folder may have library
+  /// watches. The close of the session calls ``releaseSessionLevel(cwd:)`` one time.
+  ///
+  /// A level that cannot be read is followed too, thus the release stays paired. The read error
+  /// is logged; the session already read its settings at its build.
+  ///
+  /// - Parameter cwd: The working directory of the session.
+  func followSessionLevel(cwd: URL) async {
+    libraryWatches.open(folder: cwd)
+    do {
+      try await settingsStore.startWatching(cwd: cwd)
+    } catch {
+      ACPAgentTelemetry.logger(.configuration).warning(
+        "A session opened, and the settings store could not read the settings of its folder.",
+        metadata: ACPAgentTelemetry.errorMetadata(error))
+    }
+  }
+
+  /// Ends the follow of the session level of the folder of a closed session: the one release of
+  /// ``followSessionLevel(cwd:)``. At the last close of the folder, it also ends the library
+  /// watches of the folder. Thus N opens and closes of sessions leave no watch of their folders.
+  ///
+  /// - Parameter cwd: The working directory of the closed session.
+  func releaseSessionLevel(cwd: URL) async {
+    await settingsStore.release(cwd: cwd)
+    let key = cwd.standardizedFileURL.path
+    let isStillOpen = sessions.values.contains { entry in
+      !entry.isClosed && entry.workingDirectory.standardizedFileURL.path == key
+    }
+    guard !isStillOpen else {
+      return
+    }
+    await libraryWatches.release(folder: cwd)
   }
 
   /// A close during open prompts cancels them as `session/cancel` would. With no compaction, the

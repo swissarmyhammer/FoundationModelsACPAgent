@@ -517,7 +517,7 @@ import Testing
   }
 
   /// Writes ``sessionTriggerYAML`` to the session file of the first
-  /// directory, reads it, starts a change stream of the store, writes `text`
+  /// directory, follows and reads it, starts a change stream of the store, writes `text`
   /// to the file from outside, and reads the change of that write: one
   /// change with no key path for the session level
   /// (``OutsideSettingsWrite/write(_:over:in:expecting:sourceLocation:openChanges:nextChange:)``).
@@ -534,6 +534,8 @@ import Testing
       text, over: Self.sessionTriggerYAML, in: try fixture.sessionRoot(of: fixture.firstDirectory),
       expecting: SettingsChange(level: .session(fixture.firstDirectory), keyPath: nil)
     ) {
+      // The store watches a session level only while a follower follows it (card `^dbhyex5`).
+      try await fixture.store.startWatching(cwd: fixture.firstDirectory)
       _ = try await fixture.store.merged(for: fixture.firstDirectory)
       return fixture.store.changes().makeAsyncIterator()
     } nextChange: { changes in
@@ -541,7 +543,7 @@ import Testing
     }
   }
 
-  /// An outside write to a `config.yaml` that the store read updates the
+  /// An outside write to a `config.yaml` that the store follows updates the
   /// merged value and sends one change. The next change is the change of
   /// a later `set`, thus the outside write sent no second change.
   @Test func anOutsideWriteReloadsTheLevel() async throws {

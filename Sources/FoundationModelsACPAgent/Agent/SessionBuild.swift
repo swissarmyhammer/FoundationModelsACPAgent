@@ -306,6 +306,9 @@ extension RoutedACPAgent {
     }
     registrationFeed.publish([sessionId])
     recordActiveSessions()
+    // The session follows the settings of its folder until its close
+    // (``releaseSessionLevel(cwd:)``), and its folder may have library watches.
+    await followSessionLevel(cwd: build.workingDirectory)
     await projector.attach(
       outputs, from: SessionProjector.Source(id: session.id, session: session))
     // A new entry can unblock an announcement that waited for it.
