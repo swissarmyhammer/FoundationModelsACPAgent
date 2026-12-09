@@ -375,6 +375,12 @@ public actor RoutedACPAgent: Agent {
   /// ``useMCPConnectTimeLimit(_:)``.
   var mcpConnectTimeLimit: Duration? = MCPComposition.connectTimeLimit
 
+  /// A check that runs before each end mark of the session of an agent run, and that can throw
+  /// in place of the mark (``makeAgentRunHost(recordingRoot:)``), or `nil` for none. Production
+  /// has none. A test gives one with ``useSessionEndFault(_:)``: it makes the mark of one session
+  /// fail as a full disk does, with no change of the disk (card ^fqdjsh5).
+  var sessionEndFault: (@Sendable (ULID) async throws -> Void)?
+
   /// Records the number of open sessions in the `active_sessions` gauge
   /// (``AgentMetrics``).
   ///
@@ -475,6 +481,14 @@ public actor RoutedACPAgent: Agent {
   /// - Parameter limit: The time limit, or `nil` for no limit.
   func useMCPConnectTimeLimit(_ limit: Duration?) {
     mcpConnectTimeLimit = limit
+  }
+
+  /// Sets ``sessionEndFault`` for each end mark of an agent run after this call. Only a test
+  /// calls it.
+  ///
+  /// - Parameter fault: The check before each mark. It throws to fail the mark of its session.
+  func useSessionEndFault(_ fault: @escaping @Sendable (ULID) async throws -> Void) {
+    sessionEndFault = fault
   }
 
   /// Binds one more wire connection to this agent (ACPA-5, D120 a), and

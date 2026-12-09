@@ -18,6 +18,14 @@ import Testing
   /// The prefix of the folders of each fixture of this suite.
   private static let label = "RestoredRunStateTests"
 
+  /// The text for a person of the error that a restored run gives its caller after its end mark
+  /// failed: Agents `AgentRunEndError.notSaved(reason:)` (Agents c6883bf, card ^fqdjsh5). The
+  /// type is internal to Agents, thus the test names the text.
+  private static let notSavedPersonText = "The end of this run couldn’t be saved."
+
+  /// The error that the injected end mark of the child throws.
+  private struct InjectedMarkError: Error {}
+
   /// The seconds that a read of the wire waits for its last event. A read that does not settle
   /// in this time fails the test.
   private static let readWaitSeconds = 30
@@ -103,15 +111,27 @@ import Testing
   ///
   /// - Parameters:
   ///   - recording: The chain that the first agent recorded.
+  ///   - failedMark: The session whose end mark throws ``InjectedMarkError``, or `nil` (the
+  ///     default) for no failed mark.
+  ///   - recorder: The recorder of each prompt of the model of the second agent, or `nil` (the
+  ///     default) for none.
   ///   - settledBy: Tells the last event of the read.
   /// - Returns: The wire of the resume.
   /// - Throws: Whatever the fixture or the request throws.
   private static func resume(
-    _ recording: ResumeNestedSessionsTests.Recording,
-    settledBy: (@Sendable (WireTraceEvent) -> Bool)?
+    _ recording: ResumeNestedSessionsTests.Recording, failedMark: SessionId? = nil,
+    recorder: PromptRecorder? = nil, settledBy: (@Sendable (WireTraceEvent) -> Bool)?
   ) async throws -> Wire {
     let fixture = try await ScriptedPromptFixture.make(
-      script: [.endPass], label: "\(label)-second", workingDirectory: recording.cwd)
+      script: [.endPass], label: "\(label)-second", workingDirectory: recording.cwd,
+      recorder: recorder)
+    if let failedMark {
+      await fixture.harness.agent.useSessionEndFault { session in
+        if session.description == failedMark.rawValue {
+          throw InjectedMarkError()
+        }
+      }
+    }
     let connection = fixture.harness.connection
     let subscription = fixture.subscribeToTheResumeWire()
     let first = WireTraceEvent.resumeRequest(id: .number(1), sessionId: recording.root)
@@ -140,13 +160,21 @@ import Testing
   /// Records the chain, resumes it, and reads the wire until the root says idle with noWork and
   /// lists no background work: the whole tree has no work.
   ///
-  /// - Parameter stop: How the first agent stopped.
+  /// - Parameters:
+  ///   - stop: How the first agent stopped.
+  ///   - failsTheMarkOfTheChild: `true` when the end mark of the child throws. The default is
+  ///     `false`.
+  ///   - recorder: The recorder of each prompt of the model, or `nil` (the default) for none.
   /// - Returns: The wire of the resume.
   /// - Throws: Whatever the fixture or the request throws.
-  private static func resumeUntilTheTreeHasNoWork(after stop: Stop) async throws -> Wire {
+  private static func resumeUntilTheTreeHasNoWork(
+    after stop: Stop, failsTheMarkOfTheChild: Bool = false, recorder: PromptRecorder? = nil
+  ) async throws -> Wire {
     let recording = try await stop.record()
     let root = recording.root
-    return try await resume(recording) { event in
+    return try await resume(
+      recording, failedMark: failsTheMarkOfTheChild ? recording.child : nil, recorder: recorder
+    ) { event in
       guard let state = event.ownState(of: root) else {
         return false
       }
@@ -219,6 +247,37 @@ import Testing
       wire.ownStates(of: wire.recording.root).last, "\(wire.traceDescription)")
 
     #expect(last.saysNoWork && last.backgroundList.isEmpty, "\(wire.traceDescription)")
+    await wire.fixture.close()
+  }
+
+  /// When the end mark of the re-driven child fails (for example a save of its `index.md` on a
+  /// full disk), the root that waited for it still says idle with noWork and lists no work: the
+  /// claim of the caller completes also after a failed mark (Agents c6883bf, card ^fqdjsh5).
+  @Test(arguments: Stop.allCases)
+  func theRootSaysIdleWithNoWorkWhenTheEndMarkOfTheChildFails(after stop: Stop) async throws {
+    let wire = try await Self.resumeUntilTheTreeHasNoWork(after: stop, failsTheMarkOfTheChild: true)
+
+    let last = try #require(
+      wire.ownStates(of: wire.recording.root).last, "\(wire.traceDescription)")
+
+    #expect(last.saysNoWork && last.backgroundList.isEmpty, "\(wire.traceDescription)")
+    await wire.fixture.close()
+  }
+
+  /// When the end mark of the re-driven child fails, its caller gets the text for a person of
+  /// the error after the result of the run (card ^fqdjsh5). The caller is the model of the root:
+  /// the completion of its claimed call reaches the model as the result of that call, in a pass
+  /// after the tree has no work. The test waits for that prompt (`PromptRecorder`), and the
+  /// prompt holds the text.
+  @Test(arguments: Stop.allCases)
+  func theCallerGetsThePersonTextWhenTheEndMarkOfTheChildFails(after stop: Stop) async throws {
+    let recorder = PromptRecorder()
+    let wire = try await Self.resumeUntilTheTreeHasNoWork(
+      after: stop, failsTheMarkOfTheChild: true, recorder: recorder)
+
+    let prompt = await recorder.firstPrompt(containing: Self.notSavedPersonText)
+
+    #expect(prompt.contains(Self.notSavedPersonText))
     await wire.fixture.close()
   }
 

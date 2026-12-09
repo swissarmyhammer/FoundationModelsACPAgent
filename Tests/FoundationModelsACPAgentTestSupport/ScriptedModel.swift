@@ -26,14 +26,36 @@ public actor PromptRecorder {
   /// The recorded prompts, in arrival order.
   public private(set) var prompts: [String] = []
 
+  /// The callers of ``firstPrompt(containing:)`` that wait for a prompt, each with its text.
+  private var waiters: [(text: String, continuation: CheckedContinuation<String, Never>)] = []
+
   /// Creates a recorder that has recorded nothing.
   public init() {}
 
-  /// Records one prompt.
+  /// Records one prompt, and gives it to each caller that waits for a text that it contains.
   ///
   /// - Parameter prompt: The prompt the backend received.
   public func record(prompt: String) {
     prompts.append(prompt)
+    let matched = waiters.filter { prompt.contains($0.text) }
+    waiters.removeAll { prompt.contains($0.text) }
+    for waiter in matched {
+      waiter.continuation.resume(returning: prompt)
+    }
+  }
+
+  /// The first prompt that contains `text`: a recorded one at once, else the next one that the
+  /// backend receives. It is the gate of a test on an event of the model, with no clock.
+  ///
+  /// - Parameter text: The text that the prompt contains.
+  /// - Returns: The prompt.
+  public func firstPrompt(containing text: String) async -> String {
+    if let recorded = prompts.first(where: { $0.contains(text) }) {
+      return recorded
+    }
+    return await withCheckedContinuation { continuation in
+      waiters.append((text: text, continuation: continuation))
+    }
   }
 }
 
