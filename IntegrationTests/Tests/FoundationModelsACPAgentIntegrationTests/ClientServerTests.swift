@@ -27,7 +27,9 @@ import Testing
 /// the exit code, the stdout purity, the stderr logs, and the agent
 /// reap.
 ///
-/// Serialized so at most one live model prompt runs at a time.
+/// Serialized: the tests of this suite run one at a time, so this suite runs
+/// one live model prompt at a time. Other suites can run their own models at
+/// the same time.
 @Suite(.serialized)
 struct ClientServerTests {
   // MARK: - Constants
