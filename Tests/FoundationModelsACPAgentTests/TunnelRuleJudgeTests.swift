@@ -238,9 +238,10 @@ import Testing
   func aBoardChangeOfAPersonGoesToNoJudge(mutation: String) async throws {
     let fixture = try await Self.fixture("kanban")
 
-    _ = try await fixture.run("kanban", mutation)
+    let codes = try await fixture.run("kanban", mutation)
     await fixture.session.harness.close()
 
+    #expect(!codes.contains(RuleDeniedError.errorCode), "\(codes)")
     #expect(fixture.counter.count == 0, "\(fixture.counter.prompts)")
   }
 
@@ -275,6 +276,23 @@ import Testing
     #expect(fixture.counter.count == 0, "\(fixture.counter.prompts)")
   }
 
+  /// Runs one mutation field of the `marketplaces` endpoint through the tunnel as a person, and
+  /// gives the prompts of the judge.
+  ///
+  /// - Parameters:
+  ///   - field: The field with its arguments, for example `trashMarketplace(input: {id: "a"})`.
+  ///   - name: The name of the test, for the folders.
+  /// - Returns: The text of each judge prompt, in order.
+  /// - Throws: Whatever the fixture or the wire throws.
+  private static func judgePrompts(ofMarketplaceField field: String, name: String)
+    async throws -> [String]
+  {
+    let fixture = try await Self.fixture(name)
+    _ = try await fixture.run("marketplaces", "mutation { \(field) { __typename } }")
+    await fixture.session.harness.close()
+    return fixture.counter.prompts
+  }
+
   /// The judge calls of each change of a marketplace of a person (coordinator decision,
   /// 2026-12-08): an add, a sync, an edit of the url, a restore and an enable can reach the
   /// network, and a URL can hold a secret (`?token=`), so each goes to the judge one time BY
@@ -295,12 +313,9 @@ import Testing
   func aChangeOfAMarketplaceGoesToTheJudgeByItsFacts(field: String, judgeCalls: Int)
     async throws
   {
-    let fixture = try await Self.fixture("marketplaces")
+    let prompts = try await Self.judgePrompts(ofMarketplaceField: field, name: "marketplaces")
 
-    _ = try await fixture.run("marketplaces", "mutation { \(field) { __typename } }")
-    await fixture.session.harness.close()
-
-    #expect(fixture.counter.count == judgeCalls, "\(fixture.counter.prompts)")
+    #expect(prompts.count == judgeCalls, "\(prompts)")
   }
 
   /// A tag and an untag of a marketplace change only the list, with no network and no send, so
@@ -314,15 +329,10 @@ import Testing
     #"updateMarketplace(input: {id: "no-such-marketplace", removeTags: ["team"]})"#,
   ])
   func aTagOfAMarketplaceGoesToNoJudge(field: String) async throws {
-    let fixture = try await Self.fixture("marketplace-tag")
+    let prompts = try await Self.judgePrompts(ofMarketplaceField: field, name: "marketplace-tag")
 
-    _ = try await fixture.run("marketplaces", "mutation { \(field) { __typename } }")
-    await fixture.session.harness.close()
-
-    withKnownIssue(
-      "Extras/Rules: input-dependent field mark, card pending"
-    ) {
-      #expect(fixture.counter.count == 0, "\(fixture.counter.prompts)")
+    withKnownIssue("Extras/Rules: input-dependent field mark, card pending") {
+      #expect(prompts.isEmpty, "\(prompts)")
     }
   }
 
@@ -336,10 +346,8 @@ import Testing
     #"updateMarketplace(input: {id: "no-such-marketplace", enabled: false})"#,
   ])
   func aRemovalOfAMarketplaceGoesToNoJudge(field: String) async throws {
-    let fixture = try await Self.fixture("marketplace-removal")
-
-    _ = try await fixture.run("marketplaces", "mutation { \(field) { __typename } }")
-    await fixture.session.harness.close()
+    let prompts = try await Self.judgePrompts(
+      ofMarketplaceField: field, name: "marketplace-removal")
 
     withKnownIssue(
       """
@@ -347,7 +355,7 @@ import Testing
       the other stores and starts no pass")
       """
     ) {
-      #expect(fixture.counter.count == 0, "\(fixture.counter.prompts)")
+      #expect(prompts.isEmpty, "\(prompts)")
     }
   }
 

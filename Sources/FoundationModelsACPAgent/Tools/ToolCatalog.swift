@@ -972,9 +972,7 @@ public enum ToolCatalog {
     if let settingsTool = settingsTool(in: context) {
       builder.withOperationTool(noun: SettingsGraph.endpointName, tool: settingsTool)
     }
-    for mount in context.sessionOperationTools {
-      builder.withOperationTool(noun: mount.noun, tool: mount.tool)
-    }
+    CatalogMounts.queue(context.sessionOperationTools, in: builder)
     catalog.queue(in: builder)
     let composed = await MCPComposition.connectServers(
       mode: context.toolMode,

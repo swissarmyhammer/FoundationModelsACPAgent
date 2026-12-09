@@ -300,7 +300,7 @@ extension SessionSurface {
     let all =
       tools.flatMap { tool in (tool as? any GraphQLEndpointTool)?.graphQLEndpoints ?? [] }
       + registryEndpoints + [codeContextEndpoint].compactMap { $0 }
-    var names = Set<String>()
+    var names: Set<String> = []
     return all.filter { names.insert($0.name).inserted }
   }
 }

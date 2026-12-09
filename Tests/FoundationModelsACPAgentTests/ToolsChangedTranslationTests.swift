@@ -17,7 +17,7 @@ import ULID
   private static let session = SessionId(rawValue: "01M9TOOLSCHANGED0000000000")
 
   /// The record that the translator writes for an event that it does not send.
-  private static let unsentEventMessage = "The translator sends nothing for a Router event."
+  private static let unsentEventMessage = ACPEventTranslator.unsentEventMessage
 
   /// The count of the updates that a projector sends.
   private final class SentUpdates: Sendable {

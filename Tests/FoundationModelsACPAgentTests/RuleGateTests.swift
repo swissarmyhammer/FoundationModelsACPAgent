@@ -308,16 +308,26 @@ import Testing
     #expect(declared?.opString == "\(op) rule")
   }
 
+  /// The lookup of the operations of the tools of a new session of the fixture. The session is
+  /// closed before the return; the lookup needs no live part.
+  ///
+  /// - Parameter label: The prefix of the folders.
+  /// - Returns: The lookup.
+  /// - Throws: Whatever the fixture throws, or a failed `#require` for no session.
+  private static func sessionLookup(label: String) async throws -> OperationLookup {
+    let fixture = try await RuleGateFixture.make(
+      script: Self.makeScript(judge: Self.scriptedJudge), label: label)
+    let sessionId = fixture.prompts.sessionId
+    let session = try #require(await fixture.prompts.harness.agent.sessions[sessionId])
+    await fixture.prompts.close()
+    return RuleGateWork.operationLookup(of: session.surface.tools)
+  }
+
   /// An `agents` call with the short form `start` resolves to `start agent` through the lookup
   /// of the session: the `agents` tool resolves its own calls (`OperationDescribing`), so the
   /// lookup asks the mounted tool and needs no map to its operation tool.
   @Test func anAgentsCallWithTheShortFormStartResolvesToStartAgent() async throws {
-    let fixture = try await RuleGateFixture.make(
-      script: Self.makeScript(judge: Self.scriptedJudge), label: "RuleGateTests-agents-start")
-    let sessionId = fixture.prompts.sessionId
-    let session = try #require(await fixture.prompts.harness.agent.sessions[sessionId])
-    await fixture.prompts.close()
-    let lookup = RuleGateWork.operationLookup(of: session.surface.tools)
+    let lookup = try await Self.sessionLookup(label: "RuleGateTests-agents-start")
 
     let declared = RuleGateWork.declaredOperation(
       of: ToolCatalog.agentsToolName,
@@ -332,12 +342,7 @@ import Testing
   /// each tool gives the descriptor of the short form).
   @Test(arguments: [("sessions", "list sessions"), ("mcpServers", "list mcp servers")])
   func aShortFormOfAMultitoolNounToolResolves(tool: String, declared: String) async throws {
-    let fixture = try await RuleGateFixture.make(
-      script: Self.makeScript(judge: Self.scriptedJudge), label: "RuleGateTests-short-\(tool)")
-    let sessionId = fixture.prompts.sessionId
-    let session = try #require(await fixture.prompts.harness.agent.sessions[sessionId])
-    await fixture.prompts.close()
-    let lookup = RuleGateWork.operationLookup(of: session.surface.tools)
+    let lookup = try await Self.sessionLookup(label: "RuleGateTests-short-\(tool)")
 
     let operation = RuleGateWork.declaredOperation(
       of: tool, arguments: try GeneratedContent(json: #"{"op":"list"}"#), in: lookup)

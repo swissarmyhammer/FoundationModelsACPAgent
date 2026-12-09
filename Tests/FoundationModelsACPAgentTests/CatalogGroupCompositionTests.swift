@@ -137,8 +137,7 @@ import Testing
   /// that its package declares as GraphQL only.
   @Test func aGraphQLOnlyOperationIsNoVerbOfRunCode() throws {
     let builder = MultiTool.Builder(mode: .open)
-    let mount = CatalogMounts.OperationMount(
-      noun: ExposureTestTool.toolName, tool: ExposureTestTool())
+    let mount = SessionOperationMount(noun: ExposureTestTool.toolName, tool: ExposureTestTool())
     CatalogMounts(operationTools: [mount]).queue(in: builder)
 
     let paths = try builder.buildRegistry().surface.entries.map(\.path)
@@ -147,8 +146,8 @@ import Testing
   }
 }
 
-/// A noun tool with one tool operation and one operation that is GraphQL only.
-private struct ExposureTestTool: OperationDescribing {
+/// A noun tool with one tool operation and one operation that is GraphQL only, and no endpoint.
+private struct ExposureTestTool: GraphQLEndpointTool, OperationDescribing {
   /// The name of the tool.
   static let toolName = "exposures"
 
@@ -175,6 +174,9 @@ private struct ExposureTestTool: OperationDescribing {
   let description = "Reads the exposures."
 
   var operationDescriptors: [OperationDescriptor] { [Self.toolOperation, Self.graphQLOperation] }
+
+  /// No endpoint: the test reads only the verbs of the registry.
+  var graphQLEndpoints: [any GraphQLEndpoint] { [] }
 
   /// Gives the one answer.
   func call(arguments _: Arguments) async throws -> String {

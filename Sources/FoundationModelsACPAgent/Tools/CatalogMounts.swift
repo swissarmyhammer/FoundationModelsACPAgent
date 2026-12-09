@@ -24,17 +24,8 @@ import FoundationModelsRules
 /// registry for the tools of its runs. A second `skills` tool would give a second endpoint with
 /// its own change log.
 struct CatalogMounts: Sendable {
-  /// One noun tool of the registry, under its noun.
-  struct OperationMount: Sendable {
-    /// The noun, which is the name of the tool.
-    let noun: String
-
-    /// The noun tool.
-    let tool: any OperationDescribing
-  }
-
   /// The noun tools with tool operations: `marketplaces` and `mcpServers`.
-  var operationTools: [OperationMount] = []
+  var operationTools: [SessionOperationMount] = []
 
   /// The groups with no noun tool in the registry: `rules`, `agents` and `schedules`.
   var groups: [GraphQLCatalogGroup] = []
@@ -57,7 +48,7 @@ struct CatalogMounts: Sendable {
     context: CatalogContext, marketplaces: MarketplacesTool?, mcpServers: MCPServersTool?,
     agentRegistry: AgentRegistry
   ) throws -> CatalogMounts {
-    let nounTools: [(any OperationDescribing)?] = [marketplaces, mcpServers]
+    let nounTools: [(any GraphQLEndpointTool & OperationDescribing)?] = [marketplaces, mcpServers]
     let agents = try agentRegistry.agentsGraph()
     var groups = context.rulesTool?.graphQLGroups ?? []
     groups.append(agents.catalogGroup.with(endpoint: { _ in agents }))
@@ -65,7 +56,9 @@ struct CatalogMounts: Sendable {
       groups.append(schedules.catalogGroup.with(endpoint: { _ in schedules }))
     }
     return CatalogMounts(
-      operationTools: nounTools.compactMap { $0 }.map { OperationMount(noun: $0.name, tool: $0) },
+      operationTools: nounTools.compactMap { $0 }.map {
+        SessionOperationMount(noun: $0.name, tool: $0)
+      },
       groups: groups)
   }
 
@@ -73,11 +66,22 @@ struct CatalogMounts: Sendable {
   ///
   /// - Parameter builder: The builder of the registry of the session.
   func queue(in builder: MultiTool.Builder) {
-    for mount in operationTools {
-      builder.withOperationTool(noun: mount.noun, tool: mount.tool)
-    }
+    Self.queue(operationTools, in: builder)
     for group in groups {
       builder.withCapability(CatalogGroupCapability(group: group))
+    }
+  }
+
+  /// Queues each operation tool of `mounts` under its noun: the one mount of an operation tool of
+  /// the host in the registry of a session, for the session operation tools and for the noun
+  /// tools of the catalog.
+  ///
+  /// - Parameters:
+  ///   - mounts: The tools and their nouns.
+  ///   - builder: The builder of the registry of the session.
+  static func queue(_ mounts: [SessionOperationMount], in builder: MultiTool.Builder) {
+    for mount in mounts {
+      builder.withOperationTool(noun: mount.noun, tool: mount.tool)
     }
   }
 }
