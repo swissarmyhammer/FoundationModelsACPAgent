@@ -25,6 +25,15 @@ struct OneProcessHostTests {
     let report = String(decoding: result?.standardErrorContent ?? [], as: UTF8.self)
     #expect(report.contains("system folder watchers "), "\(report)")
   }
+
+  @Test("a full session has one folder watcher of the system and at most three FSEvents streams")
+  func aFullSessionHasOneWatcherAndAtMostThreeStreams() async throws {
+    let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) {
+      try await FullSessionMeasurement.run()
+    }
+    let report = String(decoding: result?.standardErrorContent ?? [], as: UTF8.self)
+    #expect(report.contains("system folder watchers "), "\(report)")
+  }
 }
 
 /// The measurement in the child process of the exit test.
@@ -58,6 +67,79 @@ private enum OneProcessHostMeasurement {
     withExtendedLifetime((agent, mounts)) {}
     if mounts.isEmpty || !oneHost || !oneWatcher || systemWatchers != 1 {
       exit(EXIT_FAILURE)
+    }
+  }
+}
+
+/// The measurement of a full session in the child process of the exit test (card `^qytf60q`).
+///
+/// The session has each part that watches folders: the code context with its index watcher, the
+/// `kanban` tool, the `files` capability, and the settings, rules, skills, agents and marketplaces
+/// stacks. Each of them watches through the one folder watcher of the process. The bound of the
+/// streams is the bound of FolderWatch for one watcher (dd07265): the running stream, one stream
+/// that starts, and one old stream that ends.
+private enum FullSessionMeasurement {
+  /// The most FSEvents streams of one folder watcher (FolderWatch dd07265).
+  static let streamBound = 3
+
+  /// Composes an agent, opens one session with each part on, waits until each watch started,
+  /// and ends the process with a failure when the process has more than one folder watcher of the
+  /// system or more than ``streamBound`` streams. The report goes to the standard error.
+  ///
+  /// - Throws: What the composition or the session throws.
+  static func run() async throws {
+    let label = "OneProcessHostTests-full"
+    let cwd = makeResolvedDirectory(label: "\(label)-cwd")
+    try ConfigFileFixture.write(
+      CodeContextEndpointTests.codeContextOnYAML,
+      in: cwd.appendingPathComponent(".\(AgentClientHarness.dotfolderName)", isDirectory: true))
+    let agent = try await makeStubAgent(
+      name: AgentClientHarness.dotfolderName, cacheDirectory: makeResolvedDirectory(label: "\(label)-cache"))
+    await agent.registerSessionToolFactories([KanbanOperationTool.sessionToolFactory])
+    _ = try await agent.initialize(AgentClientHarness.makeInitializeRequest())
+    let sessionId = try await agent.newSession(AgentClientHarness.makeNewSessionRequest(cwd: cwd)).sessionId
+    let lease = try #require(await agent.sessions[sessionId]?.surface.codeContextLease)
+    await lease.context.waitForFirstIndexPass()
+    await waitUntilWatched(try watchedFolders(of: agent, cwd: cwd))
+
+    let systemWatchers = FolderWatcher.liveSystemWatcherCount
+    let streams = SystemFolderEvents.liveStreamCount
+    let report = "system folder watchers \(systemWatchers), FSEvents streams \(streams)\n"
+    FileHandle.standardError.write(Data(report.utf8))
+    await agent.shutdown()
+    if systemWatchers != 1 || streams > streamBound {
+      exit(EXIT_FAILURE)
+    }
+  }
+
+  /// The folders that the parts of the session watch: the root of the code context, the user and
+  /// the project settings levels, and the user layers of the skills, agents and rules stacks.
+  ///
+  /// - Parameters:
+  ///   - agent: The agent.
+  ///   - cwd: The working directory of the session.
+  /// - Returns: The standardized paths.
+  /// - Throws: A failed requirement when a stack has no such layer.
+  static func watchedFolders(of agent: RoutedACPAgent, cwd: URL) throws -> Set<String> {
+    let folders = agent.settingsFolders
+    let userRoots = [SettingsFolders.Kind.skills, .agents].compactMap { kind in
+      folders.stack(for: kind, workingDirectory: cwd).layers.last { $0.source == .user }?.root
+    }
+    let rulesRoots = agent.ruleRegistry.options.stack.layers.filter { $0.source == .user }.map(\.root)
+    let projectRoot = try #require(
+      folders.stack(for: .configuration, workingDirectory: cwd).layers.last { $0.source == .project }?.root)
+    return Set(
+      ([cwd, folders.userConfigurationLayer.root, projectRoot] + userRoots + rulesRoots)
+        .map(\.standardizedFileURL.path))
+  }
+
+  /// Waits until the one folder watcher of the process watches each folder of `paths`.
+  ///
+  /// - Parameter paths: The standardized paths.
+  static func waitUntilWatched(_ paths: Set<String>) async {
+    for await states in HostFolderWatcher.shared.stateChanges()
+    where paths.isSubset(of: Set(states.keys.map(\.standardizedFileURL.path))) {
+      return
     }
   }
 }
