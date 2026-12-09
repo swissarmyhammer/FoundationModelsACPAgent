@@ -187,7 +187,7 @@ import Testing
     await fixture.session.harness.close()
 
     #expect(codes.isEmpty, "\(codes)")
-    #expect(fixture.counter.count == 0)
+    #expect(fixture.counter.count == 0, "\(fixture.counter.prompts)")
   }
 
   /// An add, an update and a trash of a rule of a person are each a change of a rule: the
@@ -208,7 +208,7 @@ import Testing
     await fixture.session.harness.close()
 
     #expect(codes.isEmpty, "\(codes)")
-    #expect(fixture.counter.count == 0)
+    #expect(fixture.counter.count == 0, "\(fixture.counter.prompts)")
   }
 
   /// A pin of a session through the `sessions` endpoint is a change with no network and no
@@ -223,24 +223,25 @@ import Testing
     await fixture.session.harness.close()
 
     withKnownIssue("Multitool: the sessions endpoint gives no field mark yet (card ^54qhxkx)") {
-      #expect(fixture.counter.count == 0)
+      #expect(fixture.counter.count == 0, "\(fixture.counter.prompts)")
     }
   }
 
-  /// An add of a task to the board of the session is a change with no network and no send.
-  /// The `kanban` endpoint is Kanban's, and it gives no field mark yet, so the mutation gets
-  /// each fact and goes to the judge.
-  @Test func aBoardChangeOfAPersonGoesToNoJudge() async throws {
+  /// An add of a task to the board of the session and an edit of a task are each a change
+  /// with no network and no send: the `kanban` endpoint marks each field (Kanban b37823b5), so
+  /// they go to no judge. The edit names no task, so it changes nothing; the gate runs before
+  /// the endpoint all the same.
+  @Test(arguments: [
+    #"mutation { addTask(input: { title: "a task of the tunnel" }) { title } }"#,
+    #"mutation { updateTask(input: { id: "no-such-task", title: "renamed" }) { title } }"#,
+  ])
+  func aBoardChangeOfAPersonGoesToNoJudge(mutation: String) async throws {
     let fixture = try await Self.fixture("kanban")
 
-    let codes = try await fixture.run(
-      "kanban", #"mutation { addTask(input: { title: "a task of the tunnel" }) { title } }"#)
+    _ = try await fixture.run("kanban", mutation)
     await fixture.session.harness.close()
 
-    #expect(codes.isEmpty, "\(codes)")
-    withKnownIssue("Kanban: the kanban endpoint gives no field mark yet (card k6beqge)") {
-      #expect(fixture.counter.count == 0)
-    }
+    #expect(fixture.counter.count == 0, "\(fixture.counter.prompts)")
   }
 
   /// A trash of an agent and a trash of a marketplace are each a change with no network and no
@@ -267,7 +268,7 @@ import Testing
     await fixture.session.harness.close()
 
     withKnownIssue(Comment(rawValue: issue)) {
-      #expect(fixture.counter.count == 0)
+      #expect(fixture.counter.count == 0, "\(fixture.counter.prompts)")
     }
   }
 
@@ -282,7 +283,7 @@ import Testing
     _ = try await fixture.run(Self.mcpServersEndpoint, Self.secretHeaderMutation)
     await fixture.session.harness.close()
 
-    #expect(fixture.counter.count == 1)
+    #expect(fixture.counter.count == 1, "\(fixture.counter.prompts)")
   }
 
   /// Each root field of each endpoint of the agent has a mark, so the gate gives each mutation

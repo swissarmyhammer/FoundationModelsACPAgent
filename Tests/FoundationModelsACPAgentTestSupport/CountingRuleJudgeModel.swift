@@ -9,20 +9,28 @@ import Synchronization
 /// counter is a reference, so the executor that the framework makes from the configuration of
 /// the model counts into the counter of the test.
 public final class RuleJudgeCallCounter: Sendable, Hashable {
-  /// The number of judge prompts so far.
-  private let calls = Mutex(0)
+  /// The judge prompts so far, in the order of the calls.
+  private let calls = Mutex<[String]>([])
 
   /// Makes a counter at zero.
   public init() {}
 
   /// The number of judge prompts so far.
   public var count: Int {
+    calls.withLock { $0.count }
+  }
+
+  /// The judge prompts so far, in the order of the calls, so that the message of a failed
+  /// count names the work that went to the judge.
+  public var prompts: [String] {
     calls.withLock { $0 }
   }
 
   /// Counts one judge prompt.
-  func record() {
-    calls.withLock { $0 += 1 }
+  ///
+  /// - Parameter prompt: The text of the prompt.
+  func record(prompt: String) {
+    calls.withLock { $0.append(prompt) }
   }
 
   /// Two counters are equal when they are the same counter.
@@ -99,9 +107,9 @@ public struct CountingRuleJudgeExecutor: LanguageModelExecutor {
     model: CountingRuleJudgeModel,
     streamingInto channel: LanguageModelExecutorGenerationChannel
   ) async throws {
-    counter.record()
-    let text = NoMatchRuleJudgeExecutor.answer(
-      toPrompt: NoMatchRuleJudgeExecutor.promptText(in: request.transcript))
+    let prompt = NoMatchRuleJudgeExecutor.promptText(in: request.transcript)
+    counter.record(prompt: prompt)
+    let text = NoMatchRuleJudgeExecutor.answer(toPrompt: prompt)
     await channel.send(.response(action: .appendText(text, tokenCount: 1)))
   }
 }
