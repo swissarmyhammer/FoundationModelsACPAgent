@@ -837,6 +837,20 @@ import Testing
     #expect(events.startedPaths.joined().contains { $0.hasSuffix(folder) }, "\(events.startedPaths)")
   }
 
+  /// The `files` capability of a context with no folder watcher starts no watch: the host
+  /// watcher of the process does not watch the session folder after a read of the `cursor` of
+  /// the `files` endpoint (Multitool 10b7427c takes `nil`: no watch).
+  @Test func theFilesCapabilityOfAContextWithNoWatcherStartsNoWatch() async throws {
+    let context = try await Self.makeContext()
+    let built = try await ToolCatalog.makeRegistry(context: context)
+    let files = try #require(built.registry.graphQLEndpoints.first { $0.name == "files" })
+
+    _ = try await files.execute(query: "{ cursor }", variables: [:], operationName: nil, viewer: nil)
+
+    let folder = context.workingDirectory.lastPathComponent
+    #expect(!HostFolderWatcher.shared.states.keys.contains { $0.path.hasSuffix(folder) })
+  }
+
   // MARK: The skills registry
 
   /// The skills source of a session watches its layers: a `SKILL.md` that

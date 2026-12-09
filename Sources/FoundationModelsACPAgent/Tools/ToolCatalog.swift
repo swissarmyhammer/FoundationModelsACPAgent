@@ -764,8 +764,8 @@ public enum ToolCatalog {
     if case .enabled(let options) = context.configuration.tools.files {
       // The change feed of `files` watches the session folder with the one
       // folder watcher of the host, so the process has one FSEvents stream.
-      // Multitool takes no `nil` (no watch), so a context with no watcher
-      // gives the watcher of the process.
+      // A context with no watcher gives `nil`: no watch of the disk, and a
+      // change through the tools still reaches the change feed.
       builder.withFiles(
         root: context.workingDirectory,
         additionalRoots: Set(context.additionalRoots),
@@ -773,7 +773,7 @@ public enum ToolCatalog {
         allowSymlinks: options.allowSymlinks,
         recordsChanges: options.recordsChanges,
         excludePatterns: options.exclude ?? [],
-        folderWatcher: context.folderWatcher ?? HostFolderWatcher.shared)
+        folderWatcher: context.folderWatcher)
     }
     let shell = try await composeShell(into: builder, context: context)
     // Until the built registry owns them, an error stops the parts that the
