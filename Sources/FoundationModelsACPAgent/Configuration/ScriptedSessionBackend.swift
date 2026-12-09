@@ -749,7 +749,9 @@ public final class ScriptedSessionBackend: LanguageModelSessionBackend {
     let content = try GeneratedContent(json: argumentsJSON)
     let callId = appendToolCallsEntry(name: name, arguments: content)
     turn?.leave()
-    let output = try await ToolInvoker.invoke(tool, content: content)
+    // A call whose arguments do not validate gets the coded refusal as its
+    // answer, as a real model does: the turn goes on.
+    let output = try await ToolInvoker.answer(tool, content: content)
     // A cancel in the tool body is a stop of the model call, as Router
     // does at a compaction stop. A real model session then records no
     // output of the call. Router adds the result itself to the transcript
