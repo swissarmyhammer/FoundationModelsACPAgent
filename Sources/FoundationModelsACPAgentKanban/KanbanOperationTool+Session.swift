@@ -18,13 +18,13 @@ extension KanbanOperationTool {
   /// writes through this view with the actor of the session. A tunnel call of a person reaches
   /// the same graph, and the graph records the actor of its viewer. The actor name has the tag of
   /// the session, so the `undoChange` of one session does not reverse the change of another
-  /// session in the same folder. The factory makes no tool when `tools.kanban` is off.
+  /// session in the same folder. The `kanban` group is always on (card ^zrrkt8x): the rules gate
+  /// each change of the board.
   ///
   /// - Parameter host: The host of the boards.
   /// - Returns: The factory.
   public static func sessionToolFactory(host: KanbanHost) -> SessionToolFactory {
     { context in
-      guard context.tools.kanban.mountedOptions != nil else { return [] }
       let graph = try await host.session(
         workingDirectory: context.workingDirectory, actor: context.actorName)
       return [SessionOperationMount(noun: noun, tool: try KanbanOperationTool(graph: graph))]

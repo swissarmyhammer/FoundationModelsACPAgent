@@ -1,12 +1,16 @@
 import Darwin
 import Foundation
+import Synchronization
+import FoundationModelsACPAgentTestSupport
 import Testing
 
 /// The named pipe of a test holds a writer, the test process, until the test
 /// writes it (task ^jfwhwex). A shell read of the pipe thus gets the end of
 /// the pipe also when the test process ends with no teardown, for example a
-/// killed test run, and the shell child does not stay alive.
-@Suite struct NamedPipeTests {
+/// killed test run, and the shell child does not stay alive. The trait of the
+/// test also ends the writer at the end of each test, on each path (card
+/// ^waw3sd1), so a test that never writes the pipe leaves no reader.
+@Suite(.closesHarnesses) struct NamedPipeTests {
   /// The file name of the pipe.
   private static let pipeName = "release.fifo"
 
@@ -48,6 +52,58 @@ import Testing
     await #expect(throws: CancellationError.self) { try await write.value }
 
     #expect(try Self.readErrorWithNoWait(at: pipe) == 0)
+  }
+
+  /// Runs `body` in the scope of the trait of a test (``ClosesHarnessesTrait``), as a test of a
+  /// suite with the trait runs, so the end of the scope is the end of a test.
+  ///
+  /// - Parameter body: The body of the test.
+  /// - Throws: The error of `body`.
+  private static func inTheScopeOfATest(_ body: @escaping @Sendable () async throws -> Void)
+    async throws
+  {
+    try await ClosesHarnessesTrait().provideScope(
+      for: try #require(Test.current), testCase: Test.Case.current, performing: body)
+  }
+
+  /// A pipe that its test never writes has no writer after the test: a reader reads the end of
+  /// the pipe.
+  @Test func aPipeThatItsTestNeverWritesHasNoWriterAfterTheTest() async throws {
+    let pipe = Mutex<URL?>(nil)
+
+    try await Self.inTheScopeOfATest {
+      let made = try NamedPipe.makeDirectory(holding: Self.pipeName, label: "NamedPipeTests-unwritten")
+      pipe.withLock { $0 = made.appendingPathComponent(Self.pipeName) }
+    }
+
+    #expect(try Self.readErrorWithNoWait(at: try #require(pipe.withLock { $0 })) == 0)
+  }
+
+  /// A `cat` reader of a pipe that its test never writes reads the end of the pipe at the end
+  /// of the test, and exits.
+  @Test func aReaderOfAPipeThatItsTestNeverWritesExits() async throws {
+    let started = Mutex<Process?>(nil)
+    let pipe = Mutex<URL?>(nil)
+    try await Self.inTheScopeOfATest {
+      let directory = try NamedPipe.makeDirectory(holding: Self.pipeName, label: "NamedPipeTests-reader")
+      let reader = Process()
+      reader.executableURL = URL(fileURLWithPath: "/bin/cat")
+      reader.arguments = [Self.pipeName]
+      reader.currentDirectoryURL = directory
+      reader.standardOutput = FileHandle.nullDevice
+      try reader.run()
+      started.withLock { $0 = reader }
+      // An open of the write end returns when the reader holds the pipe: the reader opened it.
+      let path = directory.appendingPathComponent(Self.pipeName)
+      try await BlockingFIFO.openWriteEnd(at: path).close()
+      pipe.withLock { $0 = path }
+    }
+    try #require(try Self.readErrorWithNoWait(at: try #require(pipe.withLock { $0 })) == 0)
+    let reader = try #require(started.withLock { $0 })
+
+    reader.waitUntilExit()
+
+    #expect(reader.terminationStatus == 0)
   }
 
   /// A release of a pipe lists the reader of the pipe: the release reads the

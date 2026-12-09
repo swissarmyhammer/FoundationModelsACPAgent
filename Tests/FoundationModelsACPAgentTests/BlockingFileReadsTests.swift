@@ -69,7 +69,7 @@ import Testing
       workingDirectory: cwd, configuration: StubProfileConfiguration.configuration, agentConflictVersions: source)
 
     let registry = try await AgentsComposition.loadedAgentRegistry(
-      context: context, marketplaces: nil)
+      context: context.groups, marketplaces: nil)
     await registry.stopWatching()
 
     #expect(source.readsOnCooperativePool == [false])

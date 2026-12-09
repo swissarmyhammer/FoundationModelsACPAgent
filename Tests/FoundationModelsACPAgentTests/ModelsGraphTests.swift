@@ -597,6 +597,38 @@ import Testing
     #expect(change["appliesAt"] as? String == "NEXT_LAUNCH")
   }
 
+  /// The number of the profile writes of the test of an old cursor: more than one change of
+  /// each slot.
+  private static let profileWriteCount = 3
+
+  /// A reader from the oldest cursor gets the newest change of each slot, a PROFILE change of
+  /// each slot, and no `RESYNC_REQUIRED`: the log keeps the newest change of each key, with no
+  /// capacity (card ^dcw3jvw, Extras `KeyedChangeLog`). A live subscriber gates each write: the
+  /// log has the change of a write before the next write.
+  @Test func anOldCursorGetsTheNewestChangeOfEachSlot() async throws {
+    let fixture = try SettingsGraphFixture(label: "models-old-cursor")
+    let graph = Self.graph(fixture)
+    let cursorReply = try GraphQLReply(
+      try await graph.execute(query: "{ cursor }", variables: [:], operationName: nil, viewer: nil))
+    let cursor = try #require(cursorReply.data?["cursor"] as? String)
+    var live = try await graph.subscribe(
+      query: Self.changesDocument, variables: [:], operationName: nil, viewer: nil
+    ).makeAsyncIterator()
+    for write in 0..<Self.profileWriteCount {
+      try await Self.select(write.isMultiple(of: 2) ? "small" : "large", in: fixture)
+      _ = try await Self.next(&live)
+    }
+
+    var resumed = try await graph.subscribe(
+      query: "subscription($after: String) { changes(after: $after) { changed reason } }",
+      variables: ["after": .string(cursor)], operationName: nil, viewer: nil
+    ).makeAsyncIterator()
+
+    let change = try await Self.next(&resumed)
+    #expect(change["changed"] as? [String] == ["standard", "flash", "embedding", "decision"])
+    #expect(change["reason"] as? String == "PROFILE")
+  }
+
   /// Only a change that can change `profile` changes the profile.
   @Test func onlyAProfileChangeChangesTheProfile() {
     #expect(!ModelsGraphChangeFeed.changesProfile(["theme"]))

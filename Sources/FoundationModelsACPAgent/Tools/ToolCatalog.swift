@@ -505,7 +505,7 @@ public enum ToolCatalog {
         context: context, skills: skills, agentRegistry: agentRegistry, started: &started)
       let built = try await makeRegistry(
         context: context,
-        catalog: try CatalogMounts.make(context: context, parts: parts))
+        catalog: try CatalogMounts.make(context: context.groups, parts: parts))
       started.add(built)
       return try await composeSurface(
         context: context, built: built, parts: parts, started: &started)
@@ -570,14 +570,14 @@ public enum ToolCatalog {
       registry = agentRegistry
     } else {
       registry = try await AgentsComposition.loadedAgentRegistry(
-        context: context, marketplaces: skillsSource.marketplaces)
+        context: context.groups, marketplaces: skillsSource.marketplaces)
       started.agentRegistry = registry
     }
     return CatalogParts(
       skills: skillsSource, skillsTool: skillsTool, agentRegistry: registry,
       marketplaces: try makeMarketplacesTool(skills: skillsSource),
-      mcpServers: try makeMCPServersTool(context: context),
-      sessions: try makeSessionsTool(context: context))
+      mcpServers: try makeMCPServersTool(context: context.groups),
+      sessions: try makeSessionsTool(context: context.groups))
   }
 
   /// Builds the session surface over a built registry
@@ -703,7 +703,7 @@ public enum ToolCatalog {
   /// - Parameter context: The catalog context of the session.
   /// - Returns: The tool, or `nil` when the context has no registry.
   /// - Throws: The error of the operation table of `MCPServersTool`.
-  static func makeMCPServersTool(context: CatalogContext) throws -> MCPServersTool? {
+  static func makeMCPServersTool(context: CatalogGroupContext) throws -> MCPServersTool? {
     try context.mcpServerRegistry.map { try MCPServersTool(registry: $0) }
   }
 
@@ -744,7 +744,7 @@ public enum ToolCatalog {
   /// - Parameter context: The catalog context of the session.
   /// - Returns: The tool, or `nil` when the context has no directory.
   /// - Throws: The error of the operation table of `SessionsTool`.
-  static func makeSessionsTool(context: CatalogContext) throws -> SessionsTool? {
+  static func makeSessionsTool(context: CatalogGroupContext) throws -> SessionsTool? {
     try context.sessionDirectory.map {
       try SessionsTool(
         directory: $0, exporter: context.transcriptExporter,
@@ -762,7 +762,7 @@ public enum ToolCatalog {
   ///
   /// - Parameter context: The catalog context of the session.
   /// - Returns: The tool, or `nil` when the context has no endpoint.
-  static func settingsTool(in context: CatalogContext) -> SettingsTool? {
+  static func settingsTool(in context: CatalogGroupContext) -> SettingsTool? {
     context.settingsEndpoint.map { endpoint in
       SettingsTool(endpoint: endpoint, sessionDirectory: context.workingDirectory)
     }
@@ -826,6 +826,33 @@ public enum ToolCatalog {
   static func makeRegistry(context: CatalogContext, catalog: CatalogMounts = CatalogMounts())
     async throws -> BuiltRegistry
   {
+    try await makeRegistry(
+      groupContext: context.groups, catalog: catalog,
+      codeContext: { builder in try await composeCodeContext(into: builder, context: context) })
+  }
+
+  /// The step of a registry build that leases the code context of the session, queues its
+  /// groups in the builder, and gives the lease and the one `codeContext` endpoint
+  /// (``composeCodeContext(into:context:)``). It needs the resolved profile
+  /// of the session, thus a build with no model (``doctorGroups(context:)``) gives a step that
+  /// leases nothing.
+  typealias CodeContextStep =
+    @Sendable (MultiTool.Builder) async throws -> (lease: CodeContextLease, endpoint: CodeContextGraph)?
+
+  /// Builds the Multitool registry of a session over the parts that need no model
+  /// (``CatalogGroupContext``), and the code context through `codeContext`: the work of
+  /// ``makeRegistry(context:catalog:)``.
+  ///
+  /// - Parameters:
+  ///   - context: The parts of the session that the registry needs.
+  ///   - catalog: The catalog nouns of the session (``CatalogMounts``).
+  ///   - codeContext: The step that leases the code context, or that leases nothing.
+  /// - Returns: The built registry.
+  /// - Throws: What ``makeRegistry(context:catalog:)`` throws.
+  static func makeRegistry(
+    groupContext context: CatalogGroupContext, catalog: CatalogMounts,
+    codeContext: CodeContextStep
+  ) async throws -> BuiltRegistry {
     let builder = MultiTool.Builder(mode: context.toolMode, sandboxProbe: context.sandboxProbe)
     // The checks go in before the build reads `registrySource`, so a
     // refresh of the registry keeps them (card ^bvb4ck3, D2). The field
@@ -859,7 +886,8 @@ public enum ToolCatalog {
       shellStoreLease: shell?.storeLease, serverPool: builder.serverPool)
     do {
       return try await composeRest(
-        into: builder, context: context, catalog: catalog, shell: shell, started: &started)
+        into: builder, context: context, catalog: catalog, shell: shell,
+        codeContext: codeContext, started: &started)
     } catch {
       await started.stop()
       throw error
@@ -881,7 +909,7 @@ public enum ToolCatalog {
   /// - Returns: The options of the section, or `nil` when the section is
   ///   off or the mode is `sandboxed`.
   static func childProcessOptions<Options>(
-    of section: ToolSection<Options>, in context: CatalogContext
+    of section: ToolSection<Options>, in context: CatalogGroupContext
   ) -> Options? {
     guard context.toolMode == .open, case .enabled(let options) = section else {
       return nil
@@ -919,7 +947,7 @@ public enum ToolCatalog {
   ///   is off or the mode is `sandboxed`.
   /// - Throws: Whatever the store lease throws.
   static func composeShell(
-    into builder: MultiTool.Builder, context: CatalogContext
+    into builder: MultiTool.Builder, context: CatalogGroupContext
   ) async throws -> ShellMount? {
     guard let options = childProcessOptions(of: context.configuration.tools.shell, in: context)
     else {
@@ -960,13 +988,12 @@ public enum ToolCatalog {
   ///   whatever `withMCP(servers:)`, the code context or `buildRegistry()`
   ///   throws.
   private static func composeRest(
-    into builder: MultiTool.Builder, context: CatalogContext, catalog: CatalogMounts,
-    shell: ShellMount?, started: inout StartedSessionParts
+    into builder: MultiTool.Builder, context: CatalogGroupContext, catalog: CatalogMounts,
+    shell: ShellMount?, codeContext: CodeContextStep, started: inout StartedSessionParts
   ) async throws -> BuiltRegistry {
     WebComposition.compose(into: builder, context: context)
-    if context.configuration.tools.git.mountedOptions != nil {
-      builder.withGit(root: context.workingDirectory)
-    }
+    // The `git` group is always on (card ^zrrkt8x): the rules gate each change.
+    builder.withGit(root: context.workingDirectory)
     if context.configuration.tools.environment.mountedOptions != nil {
       // `tools.environment.variables` reads the environment of the
       // process, not the context environment: Multitool gives no public
@@ -1013,8 +1040,8 @@ public enum ToolCatalog {
     }
     // The code context is the last composition step, so a failure
     // before it leaves no lease behind.
-    let codeContext = try await composeCodeContext(into: builder, context: context)
-    started.codeContextLease = codeContext?.lease
+    let codeContextParts = try await codeContext(builder)
+    started.codeContextLease = codeContextParts?.lease
     return BuiltRegistry(
       registry: try builder.buildRegistry(),
       source: builder.registrySource,
@@ -1022,8 +1049,8 @@ public enum ToolCatalog {
       mcpServers: composed.servers,
       mcpServerOutcomes: composed.outcomes,
       shellOutput: shell?.output,
-      codeContextLease: codeContext?.lease,
-      codeContextEndpoint: codeContext?.endpoint,
+      codeContextLease: codeContextParts?.lease,
+      codeContextEndpoint: codeContextParts?.endpoint,
       shellStoreLease: shell?.storeLease)
   }
 
@@ -1041,7 +1068,7 @@ public enum ToolCatalog {
   ///     registry mounts too. The default has none.
   /// - Returns: The lookup.
   static func registryOperationLookup(
-    of context: CatalogContext, catalog: CatalogMounts = CatalogMounts()
+    of context: CatalogGroupContext, catalog: CatalogMounts = CatalogMounts()
   ) -> OperationLookup {
     RuleGateWork.operationLookup(
       of: [settingsTool(in: context)].compactMap { $0 }
@@ -1088,7 +1115,7 @@ public enum ToolCatalog {
   ) async throws -> (lease: CodeContextLease, endpoint: CodeContextGraph)? {
     guard
       let options = childProcessOptions(
-        of: context.configuration.tools.codeContext, in: context)
+        of: context.configuration.tools.codeContext, in: context.groups)
     else {
       return nil
     }
@@ -1183,7 +1210,7 @@ public enum ToolCatalog {
   /// - Returns: The skills source.
   public static func makeSkillsSource(context: CatalogContext) async -> SkillsSource {
     makeSkillsSource(
-      context: context, marketplaces: await startSkillsMarketplaces(context: context),
+      context: context.groups, marketplaces: await startSkillsMarketplaces(context: context.groups),
       sessionAgent: nil)
   }
 
@@ -1201,7 +1228,7 @@ public enum ToolCatalog {
   ///   gives the list.
   /// - Returns: The layers, or `nil` when the list is empty and the context has
   ///   no stores.
-  static func startSkillsMarketplaces(context: CatalogContext) async -> (any SessionMarketplaceStore)? {
+  static func startSkillsMarketplaces(context: CatalogGroupContext) async -> (any SessionMarketplaceStore)? {
     let lease: MarketplaceLease
     if let stores = context.marketplaceStores {
       lease = await stores.lease(of: context.workingDirectory)
@@ -1235,7 +1262,7 @@ public enum ToolCatalog {
   ///   - sessionAgent: The session agent, or `nil` for the builtin floor.
   /// - Returns: The skills source.
   static func makeSkillsSource(
-    context: CatalogContext, marketplaces: (any SessionMarketplaceStore)?, sessionAgent: AgentDefinition?
+    context: CatalogGroupContext, marketplaces: (any SessionMarketplaceStore)?, sessionAgent: AgentDefinition?
   ) -> SkillsSource {
     let stack = context.settingsFolders.stack(
       for: .skills, workingDirectory: context.workingDirectory)
@@ -1256,11 +1283,11 @@ public enum ToolCatalog {
   }
 
   /// The watch of the skills registry of a session: the dotfolder watch service of the context
-  /// (``CatalogContext/dotfolderWatch``), or none when the context has no watch.
+  /// (``CatalogGroupContext/dotfolderWatch``), or none when the context has no watch.
   ///
   /// - Parameter context: The catalog context of the session.
   /// - Returns: The watch.
-  static func skillsWatch(of context: CatalogContext) -> SkillsRegistry.Watch {
+  static func skillsWatch(of context: CatalogGroupContext) -> SkillsRegistry.Watch {
     context.dotfolderWatch.map(SkillsRegistry.Watch.service) ?? .none
   }
 
@@ -1269,7 +1296,8 @@ public enum ToolCatalog {
   ///
   /// A skill thus gives the steps of a tool only when the session has that
   /// tool, for example `{% if tools.kanban.enabled %}`, and the model does
-  /// not have to find out. The skills and agents tools are always on.
+  /// not have to find out. The skills and agents tools and the git and kanban
+  /// groups are always on (card ^zrrkt8x).
   ///
   /// The shell and the code context start child processes. In the
   /// `sandboxed` mode the session has neither of them
@@ -1404,8 +1432,8 @@ struct ConfiguredTemplateGroups: Sendable {
       ToolCatalog.filesGroupName: isOn(tools.files), "shell": isChildProcessGroupOn(tools.shell),
       SkillOutputProtection.skillsToolName: true, ToolCatalog.agentsToolName: true,
       ToolCatalog.codeContextTemplateGroup: isChildProcessGroupOn(tools.codeContext),
-      "web": isOn(tools.web), "git": isOn(tools.git),
-      "environment": isOn(tools.environment), "kanban": isOn(tools.kanban),
+      "web": isOn(tools.web), ToolsConfiguration.gitKey: true,
+      "environment": isOn(tools.environment), ToolsConfiguration.kanbanKey: true,
       ToolCatalog.mcpGroupName: mcpServers != nil,
     ]
     mcpServerNames = mcpServers?.map(\.name) ?? []

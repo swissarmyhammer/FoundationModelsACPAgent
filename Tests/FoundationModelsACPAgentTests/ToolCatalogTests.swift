@@ -550,22 +550,6 @@ import Testing
     }
   }
 
-  /// `tools.git: false` and `tools.git.enabled: false` each mount no
-  /// `tools.git` namespace, and the other capabilities stay.
-  @Test(arguments: [
-    ToolSection<GitToolOptions>.disabled, .enabled(GitToolOptions(enabled: false)),
-  ])
-  func aGitSectionThatIsOffMountsNoGitNamespace(section: ToolSection<GitToolOptions>) async throws {
-    let context = try await Self.makeContext { configuration in
-      configuration.tools.git = section
-    }
-
-    let registry = try await ToolCatalog.makeRegistry(context: context).registry
-
-    #expect(!registry.surface.entries.contains { $0.group == GitVerbSupport.gitNoun })
-    #expect(registry.surface.entries.contains { $0.path == Self.readVerbPath })
-  }
-
   /// In a git repository, `tools.git.status` reads the session working
   /// directory and gives the current branch.
   @Test func theGitStatusVerbGivesTheCurrentBranch() async throws {

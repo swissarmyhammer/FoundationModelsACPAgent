@@ -1316,7 +1316,7 @@ extension RoutedACPAgent {
     // the marketplace layers, thus the store starts before it. The surface
     // then reuses the loaded agent registry, so the `agents` tool and the
     // session agent read one catalog.
-    let marketplaces = await ToolCatalog.startSkillsMarketplaces(context: catalogContext)
+    let marketplaces = await ToolCatalog.startSkillsMarketplaces(context: catalogContext.groups)
 
     // Until the surface owns them, an error stops the parts that this
     // function started: the marketplace layers, the agent registry and the
@@ -1330,7 +1330,7 @@ extension RoutedACPAgent {
     let fullSurface: SessionSurface
     do {
       agentRegistry = try await AgentsComposition.loadedAgentRegistry(
-        context: catalogContext, marketplaces: marketplaces)
+        context: catalogContext.groups, marketplaces: marketplaces)
       started.agentRegistry = agentRegistry
       catalog = agentRegistry.catalog()
       resolvedAgent = try await resolveSessionAgent(
@@ -1345,7 +1345,7 @@ extension RoutedACPAgent {
       // skill file change, and its `commandUpdates` gives each rebuild to
       // the slash-command source.
       skills = ToolCatalog.makeSkillsSource(
-        context: catalogContext, marketplaces: marketplaces,
+        context: catalogContext.groups, marketplaces: marketplaces,
         sessionAgent: resolvedAgent.definition)
       started.add(skills)
       // The rules of the session come before the surface: the registry

@@ -223,12 +223,12 @@ import Testing
   /// templates, and each template stays as it is.
   @Test func aChildRunChangesAPartWithNoTemplate() async throws {
     let fixture = try Self.fixture(
-      "beside", userText: "theme: \"{{ 'dark' }}\"\nkeymap: {{ 'vim' }}\ntools:\n  git: false\n")
+      "beside", userText: "theme: \"{{ 'dark' }}\"\nkeymap: {{ 'vim' }}\ntools:\n  web: false\n")
     let engine = ChildRunProfileTests.engine(fixture, isChildRun: true)
 
     try await engine.set(
       .string("}} a { b"), at: ["fonts", "ui", "family"], level: .user, cwd: nil)
-    try await engine.clear(at: ["tools", "git"], level: .user, cwd: nil)
+    try await engine.clear(at: ["tools", "web"], level: .user, cwd: nil)
 
     let text = try Self.userText(in: fixture)
     #expect(text.contains("theme: \"{{ 'dark' }}\"\n"))

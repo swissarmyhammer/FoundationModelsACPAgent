@@ -36,8 +36,9 @@ import GraphQL
 ///   A change with no key path also comes when the load error of a level
 ///   starts, changes or clears: then read `Query.problems` again.
 ///   `Query.cursor` gives the cursor of the newest change. With no `cwd`, the
-///   subscription gives the changes of the user level only. A cursor that the
-///   change log cannot resume ends it with `RESYNC_REQUIRED`.
+///   subscription gives the changes of the user level only. A cursor far
+///   behind gives the newest change of each key. A cursor of another run or
+///   after the newest change ends it with `RESYNC_REQUIRED`.
 /// - `Query.reasoningEffort` and `Mutation.setReasoningEffort(input:)` read
 ///   and set the reasoning effort level of the session of a ``SettingsTool``
 ///   call (D218): the agent changes the level of its own session. A call of

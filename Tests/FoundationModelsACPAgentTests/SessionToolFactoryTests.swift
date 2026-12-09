@@ -58,19 +58,18 @@ import Testing
     }
   }
 
-  /// The `tools.kanban` section turns the factory off: with the section
-  /// off, the factory makes no mount.
-  @Test(arguments: [false, true])
-  func theKanbanSectionSwitchesTheFactory(enabled: Bool) async throws {
-    var tools = ToolsConfiguration()
-    tools.kanban = .enabled(KanbanToolOptions(enabled: enabled))
+  /// The `kanban` group is always on (card ^zrrkt8x): the factory makes the mount of the
+  /// `kanban` tool for each session, also from a file that still has `tools.kanban: false`
+  /// (the loader ignores that key with a warning).
+  @Test func theKanbanFactoryAlwaysMakesItsMount() async throws {
     let context = SessionToolContext(
-      workingDirectory: makeResolvedDirectory(label: "kanban-switch-\(enabled)"),
-      agentName: AgentClientHarness.dotfolderName, sessionTag: "switch01", tools: tools)
+      workingDirectory: makeResolvedDirectory(label: "kanban-always"),
+      agentName: AgentClientHarness.dotfolderName, sessionTag: "always01",
+      tools: ToolsConfiguration())
 
     let mounts = try await KanbanOperationTool.sessionToolFactory(context)
 
-    #expect(mounts.map(\.noun) == (enabled ? [KanbanOperationTool.noun] : []))
+    #expect(mounts.map(\.noun) == [KanbanOperationTool.noun])
   }
 
   /// The title of the task that a `runCode` snippet adds.

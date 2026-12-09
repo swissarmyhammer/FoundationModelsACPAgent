@@ -59,9 +59,6 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
   /// The name of the endpoint.
   public static let endpointName = "models"
 
-  /// The capacity of the change log.
-  static let changeLogCapacity = 256
-
   /// The default time between two reads of the disk while a subscriber is
   /// open.
   public static let defaultDiskPollInterval: Duration = .seconds(30)
@@ -156,8 +153,7 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
         ?? ProfileStore(settingsFolders: store.settingsFolders, watchService: store.watchService),
       isChildRun: isChildRun, storage: storage, launched: launched, active: active,
       fitEstimator: fitEstimator, effortLevels: effortLevels)
-    feed = ModelsGraphChangeFeed(
-      engine: engine, diskPollInterval: diskPollInterval, capacity: Self.changeLogCapacity)
+    feed = ModelsGraphChangeFeed(engine: engine, diskPollInterval: diskPollInterval)
   }
 
   /// The schema of the endpoint in SDL.
@@ -311,20 +307,20 @@ struct ModelsGraphResolver: Sendable {
   }
 
   /// `Query.cursor`.
-  func cursor(context: ModelsGraphContext, arguments _: NoArguments) async -> String {
-    await context.feed.log.cursor
+  func cursor(context: ModelsGraphContext, arguments _: NoArguments) async throws -> String {
+    try await context.feed.log.cursor(for: .trusted)
   }
 
   /// `Subscription.changes(after:)`. The subscription counts as a
   /// subscriber of the disk watch while it is open.
   func changes(context: ModelsGraphContext, arguments: ModelsGraphChangesArguments) async
-    -> ChangeLog<ModelsGraphChangeEvent>.Changes
+    -> ModelsGraphChangeLog.Changes
   {
     let feed = context.feed
     _ = await feed.settingsWatch.value
     _ = await feed.profileWatch.value
     await feed.watch.subscribe()
-    let inner = await feed.log.changes(after: arguments.after)
+    let inner = await feed.log.changes(after: arguments.after, for: .trusted)
     return AsyncThrowingStream { continuation in
       let task = Task {
         do {
@@ -494,7 +490,7 @@ struct ModelsGraphAPI: API {
       .addSubscription {
         SubscriptionField(
           "changes",
-          at: { (entry: ChangeLogEntry<ModelsGraphChangeEvent>) in
+          at: { (entry: ModelsGraphChangeLog.Entry) in
             { (_: ModelsGraphContext, _: ModelsGraphChangesArguments) async throws -> ModelsGraphChange in
               ModelsGraphChange(entry)
             }
@@ -509,8 +505,8 @@ struct ModelsGraphAPI: API {
             + "appliesAt NEXT_LAUNCH), or when the disk state of a model of a profile changes (reason DISK, "
             + "appliesAt NOW). "
             + "Read the profiles and the models again. "
-            + "RESYNC_REQUIRED ends it when a change after the cursor is lost: read the models and the cursor "
-            + "again.")
+            + "A cursor far behind gives the newest change of each slot. RESYNC_REQUIRED ends it for a "
+            + "cursor of another run or after the newest change: read the models and the cursor again.")
       }
       .build()
   }

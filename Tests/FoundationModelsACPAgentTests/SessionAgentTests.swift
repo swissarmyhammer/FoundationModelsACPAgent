@@ -287,7 +287,7 @@ import Testing
     let context = try await CatalogRegistryFixture.makeContext(
       workingDirectory: cwd, configuration: StubProfileConfiguration.configuration)
     return try await AgentRegistryFixture.loadedCatalog(
-      of: AgentsComposition.makeAgentRegistry(context: context, marketplaces: nil))
+      of: AgentsComposition.makeAgentRegistry(context: context.groups, marketplaces: nil))
   }
 
   /// Resolves the agent of a new session over `cwd` with no catalog layer

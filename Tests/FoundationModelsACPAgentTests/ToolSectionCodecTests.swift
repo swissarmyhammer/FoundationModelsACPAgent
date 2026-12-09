@@ -296,10 +296,6 @@ import Testing
 
   /// Each switch-only section.
   static let switchOnlySections = [
-    SwitchOnlySection(
-      key: "git", unknownKey: "verbs",
-      configInitFragment: "  git:\n    enabled: true\n",
-      section: { $0.git }),
     // A variable filter is not a key of the environment body.
     SwitchOnlySection(
       key: "environment", unknownKey: "exclude",

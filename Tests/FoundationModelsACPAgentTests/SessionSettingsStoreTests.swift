@@ -67,7 +67,7 @@ import Testing
       let context = await agent.catalogContext(
         from: loaded, workingDirectory: directory, additionalRoots: [], clientMCPServers: [],
         userPresence: .headless)
-      let tool = try #require(ToolCatalog.settingsTool(in: context))
+      let tool = try #require(ToolCatalog.settingsTool(in: context.groups))
       endpoints.append(try #require(tool.graphQLEndpoints.first as? SettingsGraph))
     }
 
