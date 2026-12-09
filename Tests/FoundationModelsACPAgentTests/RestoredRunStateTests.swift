@@ -130,8 +130,6 @@ import Testing
   ///   - recording: The chain that the first agent recorded.
   ///   - failedMark: The session whose end mark throws ``InjectedMarkError``, or `nil` (the
   ///     default) for no failed mark.
-  ///   - recorder: The recorder of each prompt of the model of the second agent, or `nil` (the
-  ///     default) for none.
   ///   - afterResponse: A step after the response of the resume, while the read goes on, or
   ///     `nil` (the default) for none.
   ///   - settledBy: Tells the last event of the read.
@@ -139,13 +137,11 @@ import Testing
   /// - Throws: Whatever the fixture, the request or `afterResponse` throws.
   private static func resume(
     _ recording: ResumeNestedSessionsTests.Recording, failedMark: SessionId? = nil,
-    recorder: PromptRecorder? = nil,
     afterResponse: AfterResponse? = nil,
     settledBy: (@Sendable (WireTraceEvent) -> Bool)?
   ) async throws -> Wire {
     let fixture = try await ScriptedPromptFixture.make(
-      script: [.endPass], label: "\(label)-second", workingDirectory: recording.cwd,
-      recorder: recorder)
+      script: [.endPass], label: "\(label)-second", workingDirectory: recording.cwd)
     if let failedMark {
       await fixture.harness.agent.useSessionEndFault { session in
         if session.description == failedMark.rawValue {
@@ -193,12 +189,11 @@ import Testing
   ///   - stop: How the first agent stopped.
   ///   - markFailure: How the end mark of the child fails, or `nil` (the default) for a mark that
   ///     succeeds. A read-only folder gets its permissions back after the read.
-  ///   - recorder: The recorder of each prompt of the model, or `nil` (the default) for none.
   ///   - afterResponse: A step after the response of the resume, or `nil` (the default) for none.
   /// - Returns: The wire of the resume.
   /// - Throws: Whatever the fixture, the request or a change of permissions throws.
   private static func resumeUntilTheTreeHasNoWork(
-    after stop: Stop, markFailure: MarkFailure? = nil, recorder: PromptRecorder? = nil,
+    after stop: Stop, markFailure: MarkFailure? = nil,
     afterResponse: AfterResponse? = nil
   ) async throws -> Wire {
     let recording = try await stop.record()
@@ -220,7 +215,7 @@ import Testing
       }
     }
     return try await resume(
-      recording, failedMark: markFailure == .injected ? recording.child : nil, recorder: recorder,
+      recording, failedMark: markFailure == .injected ? recording.child : nil,
       afterResponse: afterResponse
     ) { event in
       guard let state = event.ownState(of: root) else {
@@ -330,21 +325,25 @@ import Testing
   }
 
   /// When the end mark of the re-driven child fails, its caller gets the text for a person of
-  /// the error after the result of the run (card ^fqdjsh5). The caller is the model of the root:
-  /// the completion of its claimed call reaches the model as the result of that call, in a pass
-  /// after the tree has no work. The test waits for that prompt (`PromptRecorder`), and the
-  /// prompt holds the text.
+  /// the error after the result of the run (card ^fqdjsh5). The caller is the root: the
+  /// completion of its claimed call goes into the outbox of the root, which its transcript
+  /// records before the root says idle with no work. So the recorded transcript of the root
+  /// holds the text when the read of the wire ends, and the test waits for nothing more.
   @Test(arguments: Stop.allCases, MarkFailure.allCases)
   func theCallerGetsThePersonTextWhenTheEndMarkOfTheChildFails(
     after stop: Stop, failure: MarkFailure
   ) async throws {
-    let recorder = PromptRecorder()
-    let wire = try await Self.resumeUntilTheTreeHasNoWork(
-      after: stop, markFailure: failure, recorder: recorder)
+    let wire = try await Self.resumeUntilTheTreeHasNoWork(after: stop, markFailure: failure)
+    let root = wire.recording.cwd
+      .appendingPathComponent(".\(AgentClientHarness.dotfolderName)", isDirectory: true)
+      .appendingPathComponent(TranscriptRoot.transcriptsDirectoryName, isDirectory: true)
 
-    let prompt = await recorder.firstPrompt(containing: Self.notSavedPersonText)
+    let transcript = try String(
+      contentsOf: RecordedTranscriptFile.fileURL(
+        under: root, sessionId: wire.recording.root.rawValue),
+      encoding: .utf8)
 
-    #expect(prompt.contains(Self.notSavedPersonText))
+    #expect(transcript.contains(Self.notSavedPersonText))
     await wire.fixture.close()
   }
 
