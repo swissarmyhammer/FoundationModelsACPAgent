@@ -216,8 +216,8 @@ import Testing
   }
 
   /// A pin of a session through the `sessions` endpoint is a change with no network and no
-  /// send. The endpoint is Multitool's, and it gives no field mark yet, so the mutation gets
-  /// each fact and goes to the judge.
+  /// send: the endpoint of Multitool marks each field with its declared facts (Multitool
+  /// 3192c6e2, card ^54qhxkx), so the pin goes to no judge.
   @Test func aSessionPinOfAPersonGoesToNoJudge() async throws {
     let fixture = try await Self.fixture("pin")
     let id = fixture.session.sessionId.rawValue
@@ -226,9 +226,7 @@ import Testing
       "sessions", "mutation { updateSession(input: {id: \"\(id)\", pinned: true}) { id } }")
     await fixture.session.harness.close()
 
-    withKnownIssue("Multitool: the sessions endpoint gives no field mark yet (card ^54qhxkx)") {
-      #expect(fixture.counter.count == 0, "\(fixture.counter.prompts)")
-    }
+    #expect(fixture.counter.count == 0, "\(fixture.counter.prompts)")
   }
 
   /// An add of a task to the board of the session and an edit of a task are each a change
@@ -322,17 +320,18 @@ import Testing
     #expect(prompts.count == judgeCalls, "\(prompts)")
   }
 
-  /// A tag and an untag of a marketplace change only the list, with no network and no send, so
-  /// they go to no judge by the decision of the coordinator. They are fields of
-  /// `updateMarketplace`, whose mark has the union of the facts of `edit`, `enable`, `disable`,
-  /// `tag` and `untag` (`GraphQLCatalogGroup.derivedFieldMarks`), so the field has `network`
-  /// and goes to the judge one time. Each names no marketplace of the list, so it changes
-  /// nothing; the gate runs before the endpoint all the same.
+  /// A tag, an untag and a disable of a marketplace read no remote, with no send, so they go to
+  /// no judge by the decision of the coordinator (the disable since Marketplaces 0a4cf33). They
+  /// are fields of `updateMarketplace`, whose mark has the union of the facts of `edit`,
+  /// `enable`, `disable`, `tag` and `untag` (`GraphQLCatalogGroup.derivedFieldMarks`), so the
+  /// field has `network` and goes to the judge one time. Each names no marketplace of the list,
+  /// so it changes nothing; the gate runs before the endpoint all the same.
   @Test(arguments: [
     #"updateMarketplace(input: {id: "no-such-marketplace", addTags: ["team"]})"#,
     #"updateMarketplace(input: {id: "no-such-marketplace", removeTags: ["team"]})"#,
+    #"updateMarketplace(input: {id: "no-such-marketplace", enabled: false})"#,
   ])
-  func aTagOfAMarketplaceGoesToNoJudge(field: String) async throws {
+  func anUpdateOfAMarketplaceWithNoRemoteGoesToNoJudge(field: String) async throws {
     let prompts = try await Self.judgePrompts(ofMarketplaceField: field, name: "marketplace-tag")
 
     withKnownIssue("Extras/Rules: input-dependent field mark, card pending") {
@@ -340,24 +339,38 @@ import Testing
     }
   }
 
-  /// A trash and a disable of a marketplace take it out of the active list, with no network and
-  /// no send. Their operations read each remaining remote today, so their facts have `network`
-  /// (Marketplaces card ^6c1kbb8, done at Marketplaces 0a4cf33),
-  /// and each goes to the judge. Each names no marketplace of the list, so it changes nothing;
-  /// the gate runs before the endpoint all the same.
-  @Test(arguments: [
-    #"trashMarketplace(input: {id: "no-such-marketplace"})"#,
-    #"updateMarketplace(input: {id: "no-such-marketplace", enabled: false})"#,
-  ])
-  func aRemovalOfAMarketplaceGoesToNoJudge(field: String) async throws {
+  /// A trash of a marketplace takes it out of the active list, reads no remote and sends
+  /// nothing: its mark has only `change` (Marketplaces 0a4cf33, card ^6c1kbb8), so it goes to no
+  /// judge. It names no marketplace of the list, so it changes nothing; the gate runs before the
+  /// endpoint all the same.
+  @Test func aTrashOfAMarketplaceGoesToNoJudge() async throws {
     let prompts = try await Self.judgePrompts(
-      ofMarketplaceField: field, name: "marketplace-removal")
+      ofMarketplaceField: #"trashMarketplace(input: {id: "no-such-marketplace"})"#,
+      name: "marketplace-removal")
 
-    withKnownIssue(
-      "Marketplaces: a removal reads each remaining remote (card ^6c1kbb8)"
-    ) {
-      #expect(prompts.isEmpty, "\(prompts)")
-    }
+    #expect(prompts.isEmpty, "\(prompts)")
+  }
+
+  /// The judge calls of each mutation of the `codeContext` endpoint of a person (CodeContext
+  /// 6c9927f marks each field with its declared facts): a stop of the language servers and a
+  /// rebuild of the index change only local state, so they go to no judge; a start of the
+  /// language servers can install a server from the network, so it goes to the judge one time
+  /// BY DESIGN. The session has the `codeContext` section on, with no install.
+  @Test(arguments: [
+    ("stopLanguageServers { __typename }", 0),
+    ("rebuildIndex(input: {layer: TREE_SITTER}) { __typename }", 0),
+    ("startLanguageServers { __typename }", 1),
+  ])
+  func aChangeOfTheCodeContextGoesToTheJudgeByItsFacts(field: String, judgeCalls: Int)
+    async throws
+  {
+    let fixture = try await Self.fixture(
+      "code-context", projectYAML: CodeContextEndpointTests.codeContextOnYAML)
+
+    _ = try await fixture.run(CodeContextGraph.endpointName, "mutation { \(field) }")
+    await fixture.session.harness.close()
+
+    #expect(fixture.counter.count == judgeCalls, "\(fixture.counter.prompts)")
   }
 
   // MARK: - A failed check (card ^rb9pb1x)
