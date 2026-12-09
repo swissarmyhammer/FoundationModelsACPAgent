@@ -229,9 +229,10 @@ public struct ComposedAgent: Sendable {
   ///     `makeScriptedModelLoader(script:templateCheck:)` of the test support, so the whole
   ///     composition runs over the scripted model.
   ///   - ruleJudgeModel: The model of the judge of the rules, or `nil` (the default) for the
-  ///     flash slot of the resident profile, as in production. A host test that is not about
-  ///     the rules gives a judge with a fixed answer, so that no test depends on the scripted
-  ///     flash slot as a judge.
+  ///     flash slot of the resident profile, as in production. `nil` gives the flash slot for
+  ///     each model source, also ``ModelSource/stub``. Only test code gives a judge: a host test
+  ///     that is not about the rules gives ``NoMatchRuleJudgeModel``, so that no test depends on
+  ///     the scripted flash slot as a judge.
   /// - Returns: The composed agent, the model path it was built over, and
   ///   the configuration the load resolved.
   /// - Throws: `ToolModeError.openModeInSandbox` when `mode` is `.open` in

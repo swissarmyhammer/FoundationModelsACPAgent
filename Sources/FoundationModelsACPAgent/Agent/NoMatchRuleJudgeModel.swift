@@ -1,17 +1,23 @@
 import Foundation
 import FoundationModels
 
-/// The judge of the rules for a test that is not about the rules: a FoundationModels
-/// `LanguageModel` that loads nothing, and says that no rule applies.
+/// The judge of the rules that matches no rule: a FoundationModels `LanguageModel` that loads
+/// nothing, and says that no rule applies.
 ///
 /// Each judge prompt of FoundationModelsRules names its rules with the labels `[R1]`, `[R2]`,
 /// and so on. The model answers each label of the prompt with `matches: false`. Thus the gate
-/// allows each call that only a judged rule can deny, and a test that is not about the rules
-/// does not depend on a real model judge. A rule that denies with no judge still denies.
+/// allows each call that only a judged rule can deny. A rule that denies with no judge still
+/// denies.
 ///
-/// ``makeStubAgent(name:cacheDirectory:recordingsDirectory:userDirectory:loader:configuration:tracer:inlineSettleGrace:environment:secretStore:userDeviceTokens:mode:sandboxProbe:sessionShareHost:importRoots:agentConflictVersions:folderWatcher:ruleJudgeModel:scheduleSeams:prepareRouter:)``
-/// gives this judge by default. A test of the rules gives `nil`, and then its script of the
-/// flash slot answers the judge.
+/// It is ONLY for a test build. A host gives it ONLY from test code, through the
+/// `ruleJudgeModel:` parameter of
+/// ``ComposedAgent/compose(name:workingDirectory:home:mode:sandboxProbe:openTestudoDownloadURL:agentName:environment:modelSource:stubChunkGate:stubScript:secretStore:userDeviceTokens:huggingFaceTokenProvider:modelStorage:sessionToolFactories:reporting:marketplaceLaunch:profileFitSource:readableFolder:sessionShareHost:importRoots:modelLoader:ruleJudgeModel:)``,
+/// for example the code of a UI test of an app, which cannot link the test support. The library
+/// never chooses it: no model source, setting, launch argument or environment value gives it,
+/// so a release build has no switch that turns the rules off. `makeStubAgent` and
+/// `composeStubAgent` of the test support give it by default, so a test that is not about the
+/// rules does not depend on a real model judge. A test of the rules gives its own judge, or
+/// `nil` for the flash slot.
 public struct NoMatchRuleJudgeModel: LanguageModel {
   /// The executor that answers each judge prompt.
   public typealias Executor = NoMatchRuleJudgeExecutor
@@ -65,14 +71,14 @@ public struct NoMatchRuleJudgeExecutor: LanguageModelExecutor {
   ///
   /// - Parameter prompt: The text of the judge prompt.
   /// - Returns: The JSON answer.
-  static func answer(toPrompt prompt: String) -> String {
+  public static func answer(toPrompt prompt: String) -> String {
     // The pattern of one rule label in a judge prompt: `[R` and a number, then `]`.
     let labelPattern = /\[(R\d+)\]/
     var seen = Set<String>()
     let labels = prompt.matches(of: labelPattern).map { String($0.output.1) }
       .filter { seen.insert($0).inserted }
     let entries = labels.map {
-      #"{"label":"\#($0)","reason":"The test judge matches no rule.","matches":false}"#
+      #"{"label":"\#($0)","reason":"The judge matches no rule.","matches":false}"#
     }
     return #"{"rules":[\#(entries.joined(separator: ","))]}"#
   }
@@ -81,7 +87,7 @@ public struct NoMatchRuleJudgeExecutor: LanguageModelExecutor {
   ///
   /// - Parameter transcript: The transcript of the call.
   /// - Returns: The text.
-  static func promptText(in transcript: Transcript) -> String {
+  public static func promptText(in transcript: Transcript) -> String {
     transcript.compactMap { entry -> String? in
       guard case .prompt(let prompt) = entry else { return nil }
       return prompt.segments.compactMap { segment -> String? in

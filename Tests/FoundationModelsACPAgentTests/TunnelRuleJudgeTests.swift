@@ -28,6 +28,22 @@ import Testing
   /// The secret store reference of a web API key that a setting edit stores.
   private static let apiKeyReference = "keychain:tunnel-test-tavily-api-key"
 
+  /// The name of the endpoint of the MCP servers. It is Multitool's, and it gives no field mark
+  /// yet (card ^54qhxkx).
+  private static let mcpServersEndpoint = "mcpServers"
+
+  /// A setting edit of a person with no field mark: an add of an MCP server with a secret header
+  /// at a network address. The builtin rule `secrets-out` sends it to the judge one time.
+  private static let secretHeaderMutation =
+    #"mutation { addMCPServer(input: {id: "remote", url: "https://example.com/mcp", headerSecrets: [{name: "Authorization", value: "Bearer tunnel-test"}], enabled: false}) { __typename } }"#
+
+  /// The first line of the text of a `checkFailed` denial, for each of its two causes: no judge
+  /// model, and a judge that failed. The second error type is an example: each type other than
+  /// `RuleChecker.judgeNotAvailable` gives the same first line.
+  private static let checkFailedHeads = [RuleChecker.judgeNotAvailable, "DecodingError"].map {
+    String(RuleDenial.checkFailed(errorType: $0, candidates: []).message.prefix { $0 != "\n" })
+  }
+
   /// One session over a stub composition, and the counter of its judge.
   private struct Fixture {
     /// The session and its wire.
@@ -101,6 +117,53 @@ import Testing
     await session.harness.close()
 
     #expect(!codes.contains(RuleDeniedError.errorCode), "\(codes)")
+  }
+
+  /// Sends a person's setting edit with no field mark (``secretHeaderMutation``) through the
+  /// tunnel of a stub composition with `ruleJudgeModel`.
+  ///
+  /// - Parameters:
+  ///   - ruleJudgeModel: The judge that the composition gets, or `nil` for the flash slot.
+  ///   - name: The name of the test, for the folders.
+  /// - Returns: The result of the mutation.
+  /// - Throws: Whatever the composition or the wire throws.
+  private static func unmarkedSettingEdit(
+    judgedBy ruleJudgeModel: (any LanguageModel)?, name: String
+  ) async throws -> SAH.GraphQL.ExecutionResult {
+    let composed = try await composeStubAgent(
+      name: AgentClientHarness.dotfolderName, label: "\(label)-\(name)",
+      secretStore: InMemorySecretStore(), ruleJudgeModel: ruleJudgeModel)
+    let session = try await DeviceSessionFixture.open(
+      on: composed.agent, workingDirectory: makeResolvedDirectory(label: "\(label)-\(name)-cwd"))
+    let result = try await session.harness.execute(
+      endpoint: mcpServersEndpoint, sessionId: session.sessionId, query: secretHeaderMutation,
+      variables: nil)
+    await session.harness.close()
+    return result
+  }
+
+  /// A composition over the stub model source with no judge judges with the flash slot, as each
+  /// model source does. The stub model cannot judge, so the gate denies a person's setting edit
+  /// with no field mark (`checkFailed`). No model source turns the rules off.
+  @Test func aStubCompositionWithNoJudgeDeniesAnUnmarkedSettingEdit() async throws {
+    let result = try await Self.unmarkedSettingEdit(judgedBy: nil, name: "no-judge")
+
+    let messages = (result.errors ?? []).compactMap {
+      jsonString(of: jsonObject(of: $0)?["message"])
+    }
+    #expect(
+      messages.contains { message in Self.checkFailedHeads.contains { message.hasPrefix($0) } },
+      "\(result.errorCodes) \(messages)")
+  }
+
+  /// A composition over the stub model source that test code gives ``NoMatchRuleJudgeModel``
+  /// allows a person's setting edit with no field mark. This is the composition of the UI test of
+  /// an app, which cannot link the test support.
+  @Test func aStubCompositionWithTheNoMatchJudgeAllowsAnUnmarkedSettingEdit() async throws {
+    let result = try await Self.unmarkedSettingEdit(
+      judgedBy: NoMatchRuleJudgeModel(), name: "no-match-judge")
+
+    #expect(!result.errorCodes.contains(RuleDeniedError.errorCode), "\(result.errorCodes)")
   }
 
   /// A setting edit of a person, the secret store reference of a web API key, and a clear of a
@@ -216,10 +279,7 @@ import Testing
   @Test func aSecretToANetworkAddressGoesToTheJudgeOneTime() async throws {
     let fixture = try await Self.fixture("mcp")
 
-    _ = try await fixture.run(
-      "mcpServers",
-      #"mutation { addMCPServer(input: {id: "remote", url: "https://example.com/mcp", headerSecrets: [{name: "Authorization", value: "Bearer tunnel-test"}], enabled: false}) { __typename } }"#
-    )
+    _ = try await fixture.run(Self.mcpServersEndpoint, Self.secretHeaderMutation)
     await fixture.session.harness.close()
 
     #expect(fixture.counter.count == 1)
