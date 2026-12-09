@@ -43,12 +43,12 @@ enum ScriptedPermission {
   static let unknownOptionReason = "the selected option was not offered"
 
   /// The options that each request offers, in order.
-  static var options: [PermissionOption] {
+  static var options: [FoundationModelsACP.PermissionOption] {
     [
-      PermissionOption(
+      FoundationModelsACP.PermissionOption(
         kind: .allowOnce, name: allowOptionName,
         optionId: PermissionOptionId(rawValue: allowOptionId)),
-      PermissionOption(
+      FoundationModelsACP.PermissionOption(
         kind: .rejectOnce, name: rejectOptionName,
         optionId: PermissionOptionId(rawValue: rejectOptionId)),
     ]

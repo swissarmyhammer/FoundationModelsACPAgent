@@ -280,7 +280,7 @@ import Tracing
   private static func askInTheBackground(
     label: String, recorder: PromptRecorder? = nil
   ) async throws -> (
-    fixture: ScriptedPromptFixture, question: PendingElicitation,
+    fixture: ScriptedPromptFixture, question: FoundationModelsACPClient.PendingElicitation,
     updates: [UpdateSessionNotification]
   ) {
     let clock = ManualRunClock()

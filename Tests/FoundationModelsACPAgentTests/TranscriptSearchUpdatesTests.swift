@@ -254,6 +254,29 @@ import ULID
     #expect(await index.items(of: Self.sessionId) == expected)
   }
 
+  /// An event of the elicitation list (Needs Input) changes no item: a question names no fact
+  /// of the items of its session.
+  @Test(arguments: [ElicitationState.waitsForCompletion, .answered])
+  func anElicitationEventChangesNoItem(state: ElicitationState) async throws {
+    let summary = try Self.summary(of: Self.sessionId, title: Self.firstTitle)
+    let history = Self.history(answer: "The quokka lives on an island.")
+    let index = await Self.makeIndex(label: "elicitation-\(state.rawValue)")
+    let updates = TranscriptSearchUpdates(index: index) { _ in summary }
+    updates.indexHistory(history, of: Self.sessionId)
+    await updates.waitUntilApplied()
+    let before = await index.items(of: Self.sessionId)
+    let session = try Self.sessionId.ulid()
+    let event: SessionDirectoryEvent =
+      state == .waitsForCompletion
+      ? .elicitationStateChanged(id: ULID(), sessionId: session, state: state)
+      : .elicitationClosed(id: ULID(), sessionId: session, state: state, reason: .answered)
+
+    await updates.directoryEventArrived(event, liveHistory: { _ in history })
+    await updates.waitUntilApplied()
+
+    #expect(await index.items(of: Self.sessionId) == before)
+  }
+
   /// The wait for the applied changes includes each event that the directory sent before the
   /// call, also an event that the read of the events did not get yet (^wxd62e0).
   ///

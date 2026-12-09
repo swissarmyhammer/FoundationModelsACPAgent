@@ -96,7 +96,9 @@ import Testing
   ///   - resolve: The client call that answers one question.
   private static func resolve(
     _ run: AskingRun,
-    with resolve: @escaping @MainActor @Sendable (SessionModel, PendingElicitation.ID) -> Void
+    with resolve:
+      @escaping @MainActor @Sendable (SessionModel, FoundationModelsACPClient.PendingElicitation.ID)
+      -> Void
   ) async throws {
     let child = run.child
     let pending = try await ElicitationWait.firstPendingElicitation(in: child)

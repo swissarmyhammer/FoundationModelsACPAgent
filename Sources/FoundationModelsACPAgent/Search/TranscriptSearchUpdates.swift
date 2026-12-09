@@ -262,8 +262,8 @@ final class TranscriptSearchUpdates: Sendable {
   ///
   /// A `started` session with a history in the session table gives its history with the facts
   /// of the event. A `factsChanged` gives the new session item. An `archived` and an
-  /// `unarchived` give the session item that the directory reads. The other events do not
-  /// change the facts of a session.
+  /// `unarchived` give the session item that the directory reads. The other events, also the
+  /// events of the elicitation list, do not change the facts of a session.
   ///
   /// - Parameters:
   ///   - event: The event.
@@ -283,6 +283,10 @@ final class TranscriptSearchUpdates: Sendable {
     case .stateChanged, .messageQueued, .messageDelivered, .deleted:
       // Empty Trash removes the items of a deleted session through the deletion host of the
       // agent (`SessionDeletionHost`), so `deleted` changes no item here.
+      return
+    case .elicitationOpened, .elicitationStateChanged, .elicitationClosed:
+      // An item of the elicitation list (Needs Input) names no fact of the items of its
+      // session, so it changes no item here.
       return
     }
   }

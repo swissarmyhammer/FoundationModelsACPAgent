@@ -80,7 +80,9 @@ struct OpenQuestion {
   /// - Parameter resolve: The client call that answers one question. It
   ///   gets the client session and the id of the pending question.
   private func resolveAll(
-    _ resolve: @escaping @MainActor @Sendable (SessionModel, PendingElicitation.ID) -> Void
+    _ resolve:
+      @escaping @MainActor @Sendable (SessionModel, FoundationModelsACPClient.PendingElicitation.ID)
+      -> Void
   ) async {
     let clientSession = fixture.session
     await MainActor.run {
