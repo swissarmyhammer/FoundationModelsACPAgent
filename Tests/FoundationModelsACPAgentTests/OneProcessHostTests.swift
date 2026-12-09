@@ -93,6 +93,10 @@ private enum FullSessionMeasurement {
     try ConfigFileFixture.write(
       CodeContextEndpointTests.codeContextOnYAML,
       in: cwd.appendingPathComponent(".\(AgentClientHarness.dotfolderName)", isDirectory: true))
+    // Kanban watches the `.kanban/` folder of a board when it is there, and else the repo folder.
+    // With the folder there, the wait below names the watch of the board itself.
+    try FileManager.default.createDirectory(
+      at: Self.boardFolder(of: cwd), withIntermediateDirectories: true)
     let agent = try await makeStubAgent(
       name: AgentClientHarness.dotfolderName, cacheDirectory: makeResolvedDirectory(label: "\(label)-cache"))
     await agent.registerSessionToolFactories([KanbanOperationTool.sessionToolFactory])
@@ -112,8 +116,22 @@ private enum FullSessionMeasurement {
     }
   }
 
-  /// The folders that the parts of the session watch: the root of the code context, the user and
-  /// the project settings levels, and the user layers of the skills, agents and rules stacks.
+  /// The `.kanban/` folder of the board of a working directory.
+  ///
+  /// - Parameter cwd: The working directory.
+  /// - Returns: The folder.
+  static func boardFolder(of cwd: URL) -> URL {
+    cwd.appendingPathComponent(".kanban", isDirectory: true)
+  }
+
+  /// The folders that the parts of the session watch: the root of the code context, the board
+  /// folder of the `kanban` tool, the user and the project settings levels, and the user layers of
+  /// the skills, agents and rules stacks.
+  ///
+  /// The marketplaces facts layer is the user layer of the configuration
+  /// (``SettingsFolders/userConfigurationLayer``), which the user settings level watches too: the
+  /// state stream has one key for the two watches of that folder, and a watch of a folder that the
+  /// stream watches already adds no stream, so it cannot change the counts after the wait.
   ///
   /// - Parameters:
   ///   - agent: The agent.
@@ -129,7 +147,8 @@ private enum FullSessionMeasurement {
     let projectRoot = try #require(
       folders.stack(for: .configuration, workingDirectory: cwd).layers.last { $0.source == .project }?.root)
     return Set(
-      ([cwd, folders.userConfigurationLayer.root, projectRoot] + userRoots + rulesRoots)
+      ([cwd, boardFolder(of: cwd), folders.userConfigurationLayer.root, projectRoot] + userRoots
+        + rulesRoots)
         .map(\.standardizedFileURL.path))
   }
 
