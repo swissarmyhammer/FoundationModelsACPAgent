@@ -279,20 +279,37 @@ import Testing
         cwd: AbsolutePath(rawValue: recording.cwd.path), sessionId: recording.root))
   }
 
-  /// Waits until the client of `fixture` holds an `idle` state update of `session`. The ledger
-  /// of a restored session sends `idle` when its re-driven run ends. Before the re-drive, the
-  /// resume shows the session as `running`, so the first `idle` of its stream is the end of
-  /// the run.
+  /// Waits until the `agents` call that started the restored session `session` has its final
+  /// status on the stream of `parent`.
+  ///
+  /// The first `idle` of a restored caller is not the end of its re-drive. The end of a restored
+  /// child first completes the claim of its call in the caller, and that run mail starts no
+  /// answer, so the caller goes `idle`. Then a second mail wakes the caller, and it works again
+  /// (`AgentRunner`, the `resultMail` of a restored run). The end that the agent names for a run
+  /// is its settle (``RoutedACPAgent/settleSubagent(_:root:holds:)``): the session first takes the
+  /// end of each of its sources and sends its final `idle`, and only then does the final status
+  /// of the call go out on the stream of the parent. That status always comes, also for a run
+  /// that failed or was cancelled.
   ///
   /// - Parameters:
   ///   - session: The restored session.
+  ///   - parent: The session whose `agents` call started `session`.
   ///   - fixture: The second agent.
   /// - Throws: ``ConditionWaitCancelled`` when the test is cancelled first.
-  private static func waitUntilIdle(_ session: SessionId, on fixture: ScriptedPromptFixture)
-    async throws
-  {
-    _ = try await fixture.collector.wait(for: "the idle of \(session.rawValue)") { updates in
-      ScriptedPromptFixture.idleCount(in: updates.filter { $0.sessionId == session }) > 0
+  private static func waitUntilTheRunSettled(
+    _ session: SessionId, under parent: SessionId, on fixture: ScriptedPromptFixture
+  ) async throws {
+    let finalStatuses: Set<FoundationModelsACP.ToolCallStatus> = [.completed, .failed, .cancelled]
+    _ = try await fixture.collector.wait(for: "the final status of the call of \(session.rawValue)") {
+      updates in
+      updates.contains { notification in
+        guard notification.sessionId == parent, case .toolCallUpdate(let call) = notification.update,
+          case .value(let status) = call.status
+        else {
+          return false
+        }
+        return finalStatuses.contains(status)
+      }
     }
   }
 
@@ -352,8 +369,10 @@ import Testing
     let sessions = await resumed.sessions
     let child = try #require(sessions[recording.child])
     let leaf = try #require(sessions[recording.leaf])
-    try await Self.waitUntilIdle(recording.child, on: resumed.fixture)
-    try await Self.waitUntilIdle(recording.leaf, on: resumed.fixture)
+    try await Self.waitUntilTheRunSettled(
+      recording.leaf, under: recording.child, on: resumed.fixture)
+    try await Self.waitUntilTheRunSettled(
+      recording.child, under: recording.root, on: resumed.fixture)
 
     #expect(await child.stateLedger.isIdle)
     #expect(await leaf.stateLedger.isIdle)
