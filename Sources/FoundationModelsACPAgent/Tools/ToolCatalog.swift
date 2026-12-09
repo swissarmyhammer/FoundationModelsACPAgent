@@ -1244,15 +1244,24 @@ public enum ToolCatalog {
     guard let marketplaces else {
       return SkillsSource(
         registry: SkillsRegistry(
-          stack: stack, mode: context.toolMode, watchService: context.dotfolderWatch,
+          stack: stack, mode: context.toolMode, watch: Self.skillsWatch(of: context),
           templateContext: templateContext),
         marketplaces: nil)
     }
     return SkillsSource(
       registry: SkillsRegistry(
         marketplaces: marketplaces, stack: stack, mode: context.toolMode,
-        watchService: context.dotfolderWatch, templateContext: templateContext),
+        watch: Self.skillsWatch(of: context), templateContext: templateContext),
       marketplaces: marketplaces)
+  }
+
+  /// The watch of the skills registry of a session: the dotfolder watch service of the context
+  /// (``CatalogContext/dotfolderWatch``), or none when the context has no watch.
+  ///
+  /// - Parameter context: The catalog context of the session.
+  /// - Returns: The watch.
+  static func skillsWatch(of context: CatalogContext) -> SkillsRegistry.Watch {
+    context.dotfolderWatch.map(SkillsRegistry.Watch.service) ?? .none
   }
 
   /// The template values that each skill render of the session gets: for

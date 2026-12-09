@@ -242,7 +242,8 @@ public struct LibraryContentCatalog: Sendable {
       }
     case .skill:
       guard let layer = layer(of: .skills, at: domain.level) else { return [] }
-      let registry = SkillsRegistry(layers: [layer], mode: .sandboxed)
+      // The library reads the skills of the layer one time; its own file watch follows them.
+      let registry = SkillsRegistry(layers: [layer], mode: .sandboxed, watch: .none)
       return registry.commandListing().map { listing in
         let file = layer.root.appendingPathComponent(listing.id, isDirectory: true)
           .appendingPathComponent("SKILL.md", isDirectory: false)

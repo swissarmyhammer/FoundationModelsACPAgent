@@ -171,7 +171,7 @@ import Testing
       configuration: Self.makeChildlessConfiguration(), mode: .sandboxed,
       sandboxProbe: .fixed(true), agentConflictVersions: source)
     let skills = SkillsSource(
-      registry: SkillsRegistry(roots: [], mode: .open), marketplaces: nil)
+      registry: SkillsRegistry(roots: [], mode: .open, watch: .none), marketplaces: nil)
 
     await #expect(throws: ToolModeError.openModeInSandbox) {
       _ = try await ToolCatalog.sessionSurface(context: context, skills: skills)

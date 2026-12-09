@@ -47,7 +47,7 @@ import Testing
   @Test func theStopStopsTheSkillsRegistry() async throws {
     let registry = SkillsRegistry(
       roots: [makeResolvedDirectory(label: "\(Self.label)-skills")], mode: .sandboxed,
-      folderWatcher: QuietFolderWatcher.make())
+      watch: .service(HostDotfolderWatch.service(over: QuietFolderWatcher.make())))
     try #require(registry.isFollowingChanges)
 
     await StartedSessionParts(skillsRegistry: registry).stop()

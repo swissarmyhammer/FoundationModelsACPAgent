@@ -130,7 +130,8 @@ import Testing
       workingDirectory: workspace, environment: [AgentComposition.homeVariable: home.path])
 
     let registry = SkillsRegistry(
-      stack: loader.settingsFolders.stack(for: .skills, workingDirectory: workspace), mode: .open)
+      stack: loader.settingsFolders.stack(for: .skills, workingDirectory: workspace), mode: .open,
+      watch: .none)
 
     #expect(registry.records().first { $0.id == Self.builtinSkillID }?.layer == .defaults)
   }

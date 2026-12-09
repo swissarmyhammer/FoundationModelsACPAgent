@@ -275,7 +275,7 @@ import Testing
     let skillsRoot = try makeSkillsWorkspace().appendingPathComponent(
       ".\(ToolCatalog.skillsDotfolderName)", isDirectory: true)
     return SkillsSource(
-      registry: SkillsRegistry(roots: [skillsRoot], mode: .open), marketplaces: nil)
+      registry: SkillsRegistry(roots: [skillsRoot], mode: .open, watch: .none), marketplaces: nil)
   }
 
   /// Makes the session surface in `mode` over a workspace that holds the
