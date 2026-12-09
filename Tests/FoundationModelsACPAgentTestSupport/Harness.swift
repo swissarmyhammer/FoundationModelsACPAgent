@@ -178,6 +178,10 @@ public struct AgentClientHarness: Sendable {
   ///   - label: The prefix that names the throwaway folders.
   ///   - userDirectory: The injected user layer root, or `nil` (the
   ///     default) for a new throwaway folder.
+  /// The agent has no connection, so no harness close ends its sessions: the agent ends after
+  /// the test (``HarnessRegistry/endAfterTheCurrentTest(_:)``), and the suite must carry the
+  /// ``ClosesHarnessesTrait``.
+  ///
   /// - Returns: The initialized agent.
   /// - Throws: What the construction or the handshake throws.
   public static func makeInitializedAgent(label: String, userDirectory: URL? = nil) async throws
@@ -188,6 +192,7 @@ public struct AgentClientHarness: Sendable {
       cacheDirectory: makeResolvedDirectory(label: "\(label)-cache"),
       recordingsDirectory: makeResolvedDirectory(label: "\(label)-recordings"),
       userDirectory: userDirectory ?? makeResolvedDirectory(label: "\(label)-user"))
+    HarnessRegistry.endAfterTheCurrentTest(agent)
     _ = try await agent.initialize(makeInitializeRequest())
     return agent
   }
