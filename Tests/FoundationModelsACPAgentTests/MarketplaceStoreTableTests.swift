@@ -1,3 +1,5 @@
+import FolderWatch
+import FolderWatchTestSupport
 import Foundation
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
@@ -31,13 +33,18 @@ import Testing
     ///   - label: The label of the temporary folders.
     ///   - user: The list of the user.
     ///   - transport: The git transport of the table.
+    ///   - factsWatcher: The folder watcher through which each endpoint watches the facts file of
+    ///     the user, or `nil` (the default) for no watch of the file.
     /// - Throws: The error of the settings.
     init(
-      label: String, user: [MarketplaceSource], transport: any GitTransport = SettingsProfileMarketplaces.makeTransport()
+      label: String, user: [MarketplaceSource], transport: any GitTransport = SettingsProfileMarketplaces.makeTransport(),
+      factsWatcher: FolderWatcher? = nil
     ) async throws {
       settings = try SettingsGraphFixture(label: label)
       cache = makeResolvedDirectory(label: "MarketplaceStoreTableTests-\(label)-cache")
-      table = Self.makeTable(settings: settings.store, cache: cache, transport: transport)
+      table = Self.makeTable(
+        settings: settings.store, settingsFolders: settings.settingsFolders, cache: cache,
+        transport: transport, factsWatcher: factsWatcher)
       try await SettingsMarketplaceSourceStorage(store: settings.store).saveSources(user)
     }
 
@@ -45,17 +52,25 @@ import Testing
     ///
     /// - Parameters:
     ///   - settings: The settings store.
+    ///   - settingsFolders: The settings folders, whose user layer holds the facts file.
     ///   - cache: The marketplace cache.
     ///   - transport: The git transport.
+    ///   - factsWatcher: The folder watcher through which each endpoint watches the facts file,
+    ///     or `nil` for no watch of the file.
     /// - Returns: The table.
     static func makeTable(
-      settings: SettingsStore, cache: URL, transport: any GitTransport = SettingsProfileMarketplaces.makeTransport()
+      settings: SettingsStore, settingsFolders: SettingsFolders, cache: URL,
+      transport: any GitTransport = SettingsProfileMarketplaces.makeTransport(), factsWatcher: FolderWatcher?
     ) -> MarketplaceStoreTable {
       MarketplaceStoreTable(
         settings: settings,
         user: SettingsProfileMarketplaces.makeLiveStore(
           over: MarketplaceRegistry(storage: SettingsMarketplaceSourceStorage(store: settings)),
-          cacheDirectory: cache, environment: [:], transport: transport))
+          cacheDirectory: cache, environment: [:],
+          factsFile: SettingsProfileMarketplaces.factsFile(of: settingsFolders), transport: transport),
+        factsStack: factsWatcher == nil
+          ? DotfolderStack(layers: []) : SettingsProfileMarketplaces.factsStack(of: settingsFolders),
+        watchService: factsWatcher.map(HostDotfolderWatch.service(over:)) ?? HostDotfolderWatch.shared)
     }
 
     /// The storage of the project list of a folder.
@@ -371,6 +386,59 @@ import Testing
   }
 
   // MARK: - A running session
+
+  /// A write of the facts file of the user by another store over the same home reaches the
+  /// change feed of a running session (card `^p6r30tk`): the endpoint of the folder watches the
+  /// file through the user layer of the configuration and the dotfolder watch service.
+  @Test func aWriteOfTheFactsFileByAnotherStoreReachesARunningSession() async throws {
+    let events = GivenFolderEvents()
+    let markers = Task {
+      while let folder = await events.nextMarker() {
+        events.give(markerOf: URL(fileURLWithPath: folder, isDirectory: true))
+      }
+    }
+    let watcher = FolderWatcher(events: events, groupingLatency: .nanoseconds(1), clock: GivenClock())
+    let fixture = try await Fixture(
+      label: "facts", user: [try Self.makeLocalMarketplace(named: "facts")], factsWatcher: watcher)
+    let layerRoot = fixture.settings.settingsFolders.userConfigurationLayer.root
+    try FileManager.default.createDirectory(at: layerRoot, withIntermediateDirectories: true)
+    let lease = await fixture.start(fixture.settings.firstDirectory)
+    await Self.wait(for: lease) { !Self.ids(of: $0).isEmpty }
+    let id = try #require(Self.ids(of: lease).first)
+    let endpoint = try #require(try lease.endpoint?.get())
+    await Self.waitUntilLive(layerRoot, in: watcher)
+    let cursor = try #require(
+      try GraphQLReply(
+        await endpoint.execute(query: "{ cursor }", variables: [:], operationName: nil, viewer: nil)
+      ).data?["cursor"] as? String)
+    var changes = try await endpoint.subscribe(
+      query: #"subscription { changes(after: "\#(cursor)") { changed } }"#, variables: [:],
+      operationName: nil, viewer: nil
+    ).makeAsyncIterator()
+
+    try CatalogItemFacts(layerRoot: layerRoot, nouns: MarketplacesGraph.endpointName)
+      .setEnabled(false, of: id)
+    events.give(changeAt: SettingsProfileMarketplaces.factsFile(of: fixture.settings.settingsFolders))
+
+    let change = try GraphQLReply(try #require(try await changes.next())).object("changes")
+    #expect(change["changed"] as? [String] == [id])
+    markers.cancel()
+    await fixture.stop()
+  }
+
+  /// Waits until the watch of `folder` is live in `watcher`: an event of the folder itself proved
+  /// the stream.
+  ///
+  /// - Parameters:
+  ///   - folder: The watched folder.
+  ///   - watcher: The folder watcher.
+  static func waitUntilLive(_ folder: URL, in watcher: FolderWatcher) async {
+    let path = folder.standardizedFileURL.path
+    for await states in watcher.stateChanges()
+    where states.contains(where: { $0.key.standardizedFileURL.path == path && $0.value == .live }) {
+      return
+    }
+  }
 
   /// A marketplace that the list of the user gets after the start gives its skill to
   /// the running session.
