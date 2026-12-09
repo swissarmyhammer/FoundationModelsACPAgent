@@ -94,6 +94,15 @@ import FoundationModelsACPAgentKanban
     return directory
   }
 
+  /// Fails the test when the answer of a write has an error. A write that fails makes no change,
+  /// so the wait for its change would have no end.
+  ///
+  /// - Parameter answer: The answer of the write, as JSON text.
+  /// - Throws: An `ExpectationFailedError` when the answer has an error.
+  private static func requireNoError(_ answer: String) throws {
+    try #require(try GraphQLReply(answer).messages.isEmpty, "\(answer)")
+  }
+
   /// Reads the changes of `stream` until one satisfies `matches`.
   private static func firstChange(
     of stream: AsyncStream<ContentCatalogChange<URL, TaskContentRecord>>,
@@ -178,7 +187,7 @@ import FoundationModelsACPAgentKanban
   @Test func theAdapterGivesTheTaskOfAWriteAndTheIdOfADelete() async throws {
     let fixture = try await KanbanFixture.make(label: "board-catalog", sessions: 1)
     let session = fixture.sessions[0]
-    _ = try await fixture.modelWrite("Feed the zebra", in: session)
+    try Self.requireNoError(try await fixture.modelWrite("Feed the zebra", in: session))
     let folder = fixture.folder.standardizedFileURL
     let source = KanbanBoardContentSource()
     let part = BoardContentCatalog(
@@ -187,7 +196,7 @@ import FoundationModelsACPAgentKanban
     #expect(source.stamp(ofFolder: folder) != nil)
     let changes = part.changes()
 
-    _ = try await fixture.modelWrite("Feed the lion", in: session)
+    try Self.requireNoError(try await fixture.modelWrite("Feed the lion", in: session))
     let added = await Self.firstChange(of: changes) {
       guard case .changed(folder, let records) = $0 else { return false }
       return records.contains { $0.title == "Feed the lion" }
@@ -195,8 +204,9 @@ import FoundationModelsACPAgentKanban
     #expect(added != nil)
     let lion = try #require(try await part.records(of: folder).first { $0.title == "Feed the lion" })
 
-    _ = try await fixture.modelExecute(
-      #"mutation { trashTask(input: { id: "\#(lion.id.taskID)" }) { id } }"#, in: session)
+    try Self.requireNoError(
+      try await fixture.modelExecute(
+        #"mutation { trashTask(input: { id: "\#(lion.id.taskID)" }) { id } }"#, in: session))
     let removed = await Self.firstChange(of: changes) {
       guard case .removed(folder, let ids) = $0 else { return false }
       return ids.contains(lion.id)
