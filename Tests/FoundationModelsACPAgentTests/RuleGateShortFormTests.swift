@@ -33,10 +33,6 @@ import Testing
   /// group of the model tool `graphql`.
   fileprivate static let remotesRuleID = "project:no-branch-push"
 
-  /// A text that only the prompt of a judge call holds: the start of its
-  /// action block.
-  private static let judgeMarker = "ACTION <<"
-
   /// The most rules of one judge call: the built-in rules and the three
   /// rules of the suite.
   private static let mostJudgedRules = BuiltInRules.rules.count + 3
@@ -47,23 +43,10 @@ import Testing
   /// The text of the file before the snippet edits it.
   fileprivate static let originalText = "before\n"
 
-  /// The answer of the judge for the labels `R1` to `R<count>`: each rule
-  /// applies.
-  ///
-  /// - Parameter count: The number of labels of the prompt.
-  /// - Returns: The JSON text of the answer.
-  private static func judgeAnswer(count: Int) -> String {
-    let entries = (1...count).map { #"{"label":"R\#($0)","reason":"scripted","matches":true}"# }
-    return #"{"rules":[\#(entries.joined(separator: ","))]}"#
-  }
-
   /// The steps that answer a judge prompt: the branch of the highest label of
   /// the prompt plays.
-  private static let judgeSteps: [ScriptedPassStep] = (1...mostJudgedRules).reversed().map {
-    count in
-    .onPrompt(
-      containing: "[R\(count)]", play: [.textDelta(judgeAnswer(count: count)), .endPass])
-  }
+  private static let judgeSteps = ScriptedRuleJudge.steps(
+    matches: true, mostRules: mostJudgedRules)
 
   /// The script: a judge prompt plays the judge; the prompt `prompt` plays
   /// `call`.
@@ -74,7 +57,7 @@ import Testing
   /// - Returns: The script.
   private static func script(prompt: String, call: ScriptedPassStep) -> [ScriptedPassStep] {
     [
-      .onPrompt(containing: judgeMarker, play: judgeSteps),
+      .onPrompt(containing: ScriptedRuleJudge.marker, play: judgeSteps),
       .onPrompt(containing: prompt, play: [call, .endPass]),
       .textDelta("done"), .endPass,
     ]
@@ -147,6 +130,17 @@ import Testing
     #expect(try fixture.editedFileText() == Self.originalText)
   }
 
+  /// A read of a file inside a snippet runs `read file`, not `edit file`, so
+  /// the rule whose hint names `files edit file` is not a candidate of it:
+  /// the read is not denied (Multitool e48b0915 gives the operation of a
+  /// verb, `InnerCall.operation`).
+  @Test func aSnippetReadIsNotDeniedByTheEditHint() async throws {
+    let (output, _) = try await Self.run(
+      try ScriptedPromptFixture.makeRunCodeCall(code: Self.readSnippet), name: "snippet-read")
+
+    #expect(!output.contains(Self.filesRuleID), "\(output)")
+  }
+
   /// A mutation of a group of the model tool `graphql` with no field mark
   /// reaches the rule check as an unresolved field: no `commands` hint drops
   /// a rule, the judge sees each rule, and the rule denies the field, which
@@ -164,6 +158,11 @@ import Testing
     #expect(response.contains(RuleDeniedError.errorCode), "\(response)")
     #expect(!fixture.probe.current.ranFields.contains(RemotesTestGroup.forgetField))
   }
+
+  /// The snippet that reads ``editedFileName``.
+  private static let readSnippet = """
+    return await tools.files.read({ path: "\(editedFileName)" });
+    """
 
   /// The snippet that edits ``editedFileName``.
   private static let editSnippet = """
@@ -206,7 +205,7 @@ import Testing
     let rootMarker = "ROOT-STARTS-A-FILE-EDITING-CHILD"
     let childMarker = "CHILD-EDITS-THE-FILE"
     let script: [ScriptedPassStep] = [
-      .onPrompt(containing: Self.judgeMarker, play: Self.judgeSteps),
+      .onPrompt(containing: ScriptedRuleJudge.marker, play: Self.judgeSteps),
       .onPrompt(
         containing: childMarker,
         play: [try ScriptedPromptFixture.makeRunCodeCall(code: Self.editSnippet), .endPass]),

@@ -292,8 +292,15 @@ extension SessionSurface {
   /// The endpoints of the tools that the registry holds under a noun follow
   /// (``registryEndpoints``), then the `codeContext` endpoint of the
   /// session (``codeContextEndpoint``), which no tool gives.
+  ///
+  /// The list has one endpoint for each name, the first one: a noun tool
+  /// that is a top-level tool and an operation tool of the registry
+  /// (``CatalogMounts``, card ^hc9q8th) gives its one endpoint both ways.
   var graphQLEndpoints: [any GraphQLEndpoint] {
-    tools.flatMap { tool in (tool as? any GraphQLEndpointTool)?.graphQLEndpoints ?? [] }
+    let all =
+      tools.flatMap { tool in (tool as? any GraphQLEndpointTool)?.graphQLEndpoints ?? [] }
       + registryEndpoints + [codeContextEndpoint].compactMap { $0 }
+    var names = Set<String>()
+    return all.filter { names.insert($0.name).inserted }
   }
 }

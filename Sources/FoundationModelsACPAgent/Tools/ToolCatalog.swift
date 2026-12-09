@@ -377,7 +377,7 @@ public enum ToolCatalog {
   /// document on the composed `sah` endpoint of the session. Each session
   /// mounts it beside `runCode` (`MultiTool.Registry.makeSessionToolsAndStaging`),
   /// and the rule gate checks each marked field of it
-  /// (``makeRegistry(context:)``). No host tool of ours has this name.
+  /// (``makeRegistry(context:catalog:)``). No host tool of ours has this name.
   static let graphQLToolName = "graphql"
 
   /// The tools that a session agent cannot remove: the endpoint tools,
@@ -442,7 +442,14 @@ public enum ToolCatalog {
   /// environment makes it from the one skills registry of the session,
   /// and each agent run gets the same tool.
   ///
-  /// The MCP servers connect inside ``makeRegistry(context:)``, before
+  /// The catalog parts come before the registry (card ^hc9q8th): the
+  /// skills source, the agent registry, the `marketplaces` tool and the
+  /// `mcpServers` tool. The registry mounts the catalog nouns of the session
+  /// (``CatalogMounts``), so the model tool `graphql` reads the group of each
+  /// one, and the same `marketplaces` and `mcpServers` tools are top-level
+  /// tools of the session.
+  ///
+  /// The MCP servers connect inside ``makeRegistry(context:catalog:)``, before
   /// the registry build, because Router's tool-instancing pipeline is
   /// synchronous. The surface refresher starts after the
   /// session tools are made and attaches to the pool, so a
@@ -467,8 +474,8 @@ public enum ToolCatalog {
   ///     makes its own through ``makeSkillsSource(context:)``.
   ///   - agentRegistry: The loaded agent registry the session already
   ///     resolved its session agent from, so the `agents` tool and the
-  ///     session agent read one catalog. With `nil`, the agents
-  ///     composition makes and loads its own.
+  ///     session agent read one catalog. With `nil`, the call makes and
+  ///     loads its own.
   /// - Returns: The composed surface.
   /// - Throws: Whatever the registry build, the session-tool
   ///   construction, the skills assembly, or the agents composition
@@ -476,24 +483,85 @@ public enum ToolCatalog {
   ///   outcome is `.failed`. Before the error goes to the caller, the
   ///   function stops the parts that it started (``StartedSessionParts``):
   ///   the leases and the server pool of the build, the agent runs, the
-  ///   skills source that it made, and the agent registry that the agents
-  ///   composition loaded. A part that the caller gave stays with the caller.
+  ///   skills source that it made, and the agent registry that it loaded. A
+  ///   part that the caller gave stays with the caller.
   public static func sessionSurface(
     context: CatalogContext, skills: SkillsSource? = nil, agentRegistry: AgentRegistry? = nil
   ) async throws -> SessionSurface {
-    let built = try await makeRegistry(context: context)
     // Until the surface owns them, an error stops the parts that this
     // function started. The parts that the caller gave stay with the caller.
     var started = StartedSessionParts()
-    started.add(built)
     do {
+      let parts = try await makeCatalogParts(
+        context: context, skills: skills, agentRegistry: agentRegistry, started: &started)
+      let built = try await makeRegistry(
+        context: context,
+        catalog: try CatalogMounts.make(
+          context: context, marketplaces: parts.marketplaces, mcpServers: parts.mcpServers,
+          agentRegistry: parts.agentRegistry))
+      started.add(built)
       return try await composeSurface(
-        context: context, built: built, skills: skills, agentRegistry: agentRegistry,
-        started: &started)
+        context: context, built: built, parts: parts, started: &started)
     } catch {
       await started.stop()
       throw error
     }
+  }
+
+  /// The parts of a session that the registry mounts as catalog nouns
+  /// (``CatalogMounts``), and that the surface gets too. They come before the
+  /// registry (card ^hc9q8th).
+  struct CatalogParts {
+    /// The skills source of the session.
+    let skills: SkillsSource
+
+    /// The loaded agent registry of the session.
+    let agentRegistry: AgentRegistry
+
+    /// The `marketplaces` tool of the session, or `nil` for none.
+    let marketplaces: MarketplacesTool?
+
+    /// The `mcpServers` tool of the session, or `nil` for none.
+    let mcpServers: MCPServersTool?
+  }
+
+  /// Makes the catalog parts of a session. It adds each part that it starts
+  /// to `started`.
+  ///
+  /// - Parameters:
+  ///   - context: The session.
+  ///   - skills: The skills source of the caller, or `nil` to make one. A
+  ///     source that this function makes joins `started`.
+  ///   - agentRegistry: The loaded agent registry of the caller, or `nil` to
+  ///     load one (``AgentsComposition/loadedAgentRegistry(context:marketplaces:)``).
+  ///     A registry that this function loads joins `started`.
+  ///   - started: The parts that the surface composition started.
+  /// - Returns: The parts.
+  /// - Throws: Whatever the load of the agent registry, the `marketplaces`
+  ///   tool or the `mcpServers` tool throws.
+  private static func makeCatalogParts(
+    context: CatalogContext, skills: SkillsSource?, agentRegistry: AgentRegistry?,
+    started: inout StartedSessionParts
+  ) async throws -> CatalogParts {
+    let skillsSource: SkillsSource
+    if let skills {
+      skillsSource = skills
+    } else {
+      skillsSource = await makeSkillsSource(context: context)
+      started.add(skillsSource)
+    }
+    let registry: AgentRegistry
+    if let agentRegistry {
+      registry = agentRegistry
+    } else {
+      registry = try await AgentsComposition.loadedAgentRegistry(
+        context: context, marketplaces: skillsSource.marketplaces)
+      started.agentRegistry = registry
+    }
+    return CatalogParts(
+      skills: skillsSource, agentRegistry: registry,
+      marketplaces: try makeMarketplacesTool(skills: skillsSource),
+      mcpServers: try makeMCPServersTool(context: context))
   }
 
   /// Builds the session surface over a built registry
@@ -503,53 +571,39 @@ public enum ToolCatalog {
   /// - Parameters:
   ///   - context: The session whose tools the surface composes.
   ///   - built: The built registry of the session.
-  ///   - skills: The skills source of the caller, or `nil` to make one. A
-  ///     source that this function makes joins `started`.
-  ///   - agentRegistry: The loaded agent registry of the caller, or `nil`
-  ///     for the agents composition to load one. A registry that the
-  ///     composition loads joins `started`.
+  ///   - parts: The catalog parts of the session, which the registry mounts
+  ///     too.
   ///   - started: The parts that the surface composition started.
   /// - Returns: The surface.
   /// - Throws: Whatever the session tools, the agents composition, the
-  ///   `sessions` tool, the `models` tool, the `marketplaces` tool, the
-  ///   `mcpServers` tool or the schema build of the `codeContext` endpoint throws.
+  ///   `sessions` tool, the `models` tool or the schema build of the
+  ///   `codeContext` endpoint throws.
   private static func composeSurface(
-    context: CatalogContext, built: BuiltRegistry, skills: SkillsSource?,
-    agentRegistry: AgentRegistry?, started: inout StartedSessionParts
+    context: CatalogContext, built: BuiltRegistry, parts: CatalogParts,
+    started: inout StartedSessionParts
   ) async throws -> SessionSurface {
     let selection = makeSearchSelection(profile: context.profile)
     let embedder = ProfileEmbedding(embedder: context.profile.embedding)
     let mounted = try built.registry.makeSessionToolsAndStaging(
       selection: selection, embedder: embedder)
-    let skillsSource: SkillsSource
-    if let skills {
-      skillsSource = skills
-    } else {
-      skillsSource = await makeSkillsSource(context: context)
-      started.add(skillsSource)
-    }
     // The messages of the surface show each message that the session directory delivers to a
     // session of the surface (ACPA-6).
     let runCallJoins = RunCallJoinTable(
       messages: SubagentMessageProjector(directory: context.sessionDirectory))
     let mcpServerNames = await RegistrySelection.serverNames(of: built.mcpServers)
-    let marketplaces = try makeMarketplacesTool(skills: skillsSource)
     let agents = try await AgentsComposition.compose(
-      context: context, skills: skillsSource, agentRegistry: agentRegistry,
+      context: context, skills: parts.skills, agentRegistry: parts.agentRegistry,
       runTools: AgentsComposition.makeRunTools(
         registry: built.registry, mcpServerNames: mcpServerNames, selection: selection,
-        embedder: embedder, mounted: mounted.tools, marketplaces: marketplaces),
+        embedder: embedder, mounted: mounted.tools, marketplaces: parts.marketplaces),
       runCallJoins: runCallJoins)
     started.agentRuns = agents
-    if agentRegistry == nil {
-      started.agentRegistry = agents.registry
-    }
     let tools =
       mounted.tools
       + makeStandaloneTools(
         agents: agents, sessions: try makeSessionsTool(context: context),
-        models: try makeModelsTool(context: context), marketplaces: marketplaces,
-        mcpServers: try makeMCPServersTool(context: context))
+        models: try makeModelsTool(context: context), marketplaces: parts.marketplaces,
+        mcpServers: parts.mcpServers)
     // The `codeContext` endpoint reads the context of the lease of the
     // `tools.code_context` verbs, thus both use one index.
     let codeContextEndpoint = try built.codeContextLease.map {
@@ -641,11 +695,12 @@ public enum ToolCatalog {
     try context.mcpServerRegistry.map { try MCPServersTool(registry: $0) }
   }
 
-  /// The names that an MCP server cannot have: the top-level tools and the
-  /// tool groups of the agent.
+  /// The names that an MCP server cannot have: the top-level tools, the
+  /// tool groups of the agent, and the catalog groups of the registry
+  /// (``CatalogMounts``), whose nouns the registry owns.
   static let reservedMCPServerNames: Set<String> = alwaysOnToolNames.union([
     filesGroupName, "shell", "git", "web", "environment", codeContextTemplateGroup, mcpGroupName,
-    mcpServersToolName,
+    mcpServersToolName, SchedulesGraph.endpointName,
   ])
 
   /// The name of the `mcpServers` tool.
@@ -740,7 +795,10 @@ public enum ToolCatalog {
   /// composition refuses each one before the connect step), and no code
   /// context (``composeCodeContext(into:context:)``).
   ///
-  /// - Parameter context: What the builder calls need.
+  /// - Parameters:
+  ///   - context: What the builder calls need.
+  ///   - catalog: The catalog nouns of the session (``CatalogMounts``). The
+  ///     default has none.
   /// - Returns: The built registry and the MCP composition around it.
   /// - Throws: Whatever the shell store, `withMCP(servers:)` or
   ///   `buildRegistry()` throws, for example
@@ -749,7 +807,9 @@ public enum ToolCatalog {
   ///   started (``StartedSessionParts``): it gives its shell store lease and
   ///   its code-context lease back, and it shuts down its server pool, which
   ///   holds each MCP server that it connected and their processes.
-  static func makeRegistry(context: CatalogContext) async throws -> BuiltRegistry {
+  static func makeRegistry(context: CatalogContext, catalog: CatalogMounts = CatalogMounts())
+    async throws -> BuiltRegistry
+  {
     let builder = MultiTool.Builder(mode: context.toolMode, sandboxProbe: context.sandboxProbe)
     // The checks go in before the build reads `registrySource`, so a
     // refresh of the registry keeps them (card ^bvb4ck3, D2). The field
@@ -758,7 +818,8 @@ public enum ToolCatalog {
     // a tool (card ^z8700f2).
     if let gate = context.ruleGate {
       builder.withInnerCallCheck(
-        RuleGateWork.innerCallCheck(gate: gate, lookup: registryOperationLookup(of: context)))
+        RuleGateWork.innerCallCheck(
+          gate: gate, lookup: registryOperationLookup(of: context, catalog: catalog)))
       builder.withGraphQLFieldChecks([RuleGateFieldCheck(gate: gate)])
     }
     if case .enabled(let options) = context.configuration.tools.files {
@@ -782,7 +843,7 @@ public enum ToolCatalog {
       shellStoreLease: shell?.storeLease, serverPool: builder.serverPool)
     do {
       return try await composeRest(
-        into: builder, context: context, shell: shell, started: &started)
+        into: builder, context: context, catalog: catalog, shell: shell, started: &started)
     } catch {
       await started.stop()
       throw error
@@ -866,11 +927,12 @@ public enum ToolCatalog {
 
   /// Queues every capability after the files and the shell in `builder`,
   /// connects the MCP servers, leases the code context, and builds the
-  /// registry: the rest of ``makeRegistry(context:)``.
+  /// registry: the rest of ``makeRegistry(context:catalog:)``.
   ///
   /// - Parameters:
   ///   - builder: The builder that already holds the files and the shell.
   ///   - context: What the builder calls need.
+  ///   - catalog: The catalog nouns of the session (``CatalogMounts``).
   ///   - shell: The shell mount of the session, or `nil` when the shell
   ///     section is off.
   ///   - started: The parts that the build started. The code-context lease
@@ -882,8 +944,8 @@ public enum ToolCatalog {
   ///   whatever `withMCP(servers:)`, the code context or `buildRegistry()`
   ///   throws.
   private static func composeRest(
-    into builder: MultiTool.Builder, context: CatalogContext, shell: ShellMount?,
-    started: inout StartedSessionParts
+    into builder: MultiTool.Builder, context: CatalogContext, catalog: CatalogMounts,
+    shell: ShellMount?, started: inout StartedSessionParts
   ) async throws -> BuiltRegistry {
     WebComposition.compose(into: builder, context: context)
     if context.configuration.tools.git.mountedOptions != nil {
@@ -913,6 +975,7 @@ public enum ToolCatalog {
     for mount in context.sessionOperationTools {
       builder.withOperationTool(noun: mount.noun, tool: mount.tool)
     }
+    catalog.queue(in: builder)
     let composed = await MCPComposition.connectServers(
       mode: context.toolMode,
       section: context.configuration.tools.mcp,
@@ -951,17 +1014,23 @@ public enum ToolCatalog {
 
   /// The lookup of the operations of the operation tools that the registry
   /// of a session mounts under their nouns: the `settings` tool and the
-  /// session operation tools (``CatalogContext/sessionOperationTools``). A
+  /// session operation tools (``CatalogContext/sessionOperationTools``), and
+  /// the noun tools of the catalog (``CatalogMounts/operationTools``). A
   /// capability of Multitool (`files`, `shell`, `web`) is not an operation
   /// tool, so the lookup gives `notAnOperationTool` for its calls, and the
   /// gate fails closed on them.
   ///
-  /// - Parameter context: The context of the session.
+  /// - Parameters:
+  ///   - context: The context of the session.
+  ///   - catalog: The catalog nouns of the session, whose noun tools the
+  ///     registry mounts too. The default has none.
   /// - Returns: The lookup.
-  static func registryOperationLookup(of context: CatalogContext) -> OperationLookup {
+  static func registryOperationLookup(
+    of context: CatalogContext, catalog: CatalogMounts = CatalogMounts()
+  ) -> OperationLookup {
     RuleGateWork.operationLookup(
       of: [settingsTool(in: context)].compactMap { $0 }
-        + context.sessionOperationTools.map(\.tool))
+        + context.sessionOperationTools.map(\.tool) + catalog.operationTools.map(\.tool))
   }
 
   /// Leases the shared code context of the session working directory from

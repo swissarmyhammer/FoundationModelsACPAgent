@@ -1,6 +1,7 @@
 import Foundation
 import FoundationModelsAgents
 import FoundationModelsExtras
+import SystemConfiguration
 
 /// The seams of the schedules of the process: the source of the hardware id
 /// and the clock of the scheduler. A test gives a fixed hardware id and a
@@ -59,6 +60,11 @@ struct ProcessSchedules: Sendable {
 
   /// The runner of the schedules.
   let runner: ScheduleRunner
+
+  /// The `schedules` endpoint over ``runner``, or `nil` when its schema does
+  /// not build (the log tells why). Each session gives its group to its one
+  /// GraphQL endpoint `sah` (card ^hc9q8th).
+  let graph: SchedulesGraph?
 
   /// Gives the folder of the record files: `<local>/schedules/records/`.
   ///
@@ -120,7 +126,26 @@ struct ProcessSchedules: Sendable {
           directory: directory, emptyFoldersRoot: emptyFoldersFolder(in: home),
           lastReply: lastReply)),
       clock: seams.clock)
-    return ProcessSchedules(registry: registry, runner: runner)
+    let graph: SchedulesGraph?
+    do {
+      graph = try SchedulesGraph(runner: runner, machineName: computerName())
+    } catch {
+      ACPAgentTelemetry.logger(.schedules).error(
+        "The schedules endpoint did not build: \(error.localizedDescription)")
+      graph = nil
+    }
+    return ProcessSchedules(registry: registry, runner: runner, graph: graph)
+  }
+
+  /// The display name of this Mac for the texts of the `schedules` endpoint:
+  /// the computer name of the system settings, else the host name. A text of
+  /// the endpoint never holds the id of a Mac (FoundationModelsAgents
+  /// `SchedulesToolContext.machineName`).
+  ///
+  /// - Returns: The name.
+  static func computerName() -> String {
+    SCDynamicStoreCopyComputerName(nil, nil).map { $0 as String }
+      ?? ProcessInfo.processInfo.hostName
   }
 
   /// Gives the layers of the agents stack below the project layer.

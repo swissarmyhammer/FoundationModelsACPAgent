@@ -6,7 +6,7 @@ import FoundationModelsSkills
 /// ``stop()`` stops (task ^2zm9hbk).
 ///
 /// `RoutedACPAgent.composeSession`, ``ToolCatalog/sessionSurface(context:skills:agentRegistry:)``
-/// and ``ToolCatalog/makeRegistry(context:)`` add each part when they start
+/// and ``ToolCatalog/makeRegistry(context:catalog:)`` add each part when they start
 /// it (tasks ^2zm9hbk and ^0rma59k). A step that throws before the surface
 /// owns the parts then stops them, and the caller gets the error of the
 /// step. ``SessionSurface/shutdown()`` stops the parts of a surface with the

@@ -1246,6 +1246,7 @@ extension RoutedACPAgent {
       marketplaceStores: marketplaceStores,
       agentConflictVersions: agentConflictVersions)
     catalog.mcpConnectTimeLimit = mcpConnectTimeLimit
+    catalog.schedulesGraph = processSchedules?.graph
     return catalog
   }
 
@@ -1353,6 +1354,7 @@ extension RoutedACPAgent {
         agent: resolvedAgent.definition)
       var surfaceContext = catalogContext
       surfaceContext.ruleGate = rules.gate
+      surfaceContext.rulesTool = rules.tool
       fullSurface = try await ToolCatalog.sessionSurface(
         context: surfaceContext, skills: skills, agentRegistry: agentRegistry
       ).appending(hostTools: hostTools)
