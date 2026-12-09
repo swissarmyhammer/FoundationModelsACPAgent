@@ -111,6 +111,10 @@ import Testing
     /// The steps that ``updateAutomatically(reporting:)`` tells, in order.
     private let steps: [ProfileMarketplaceProgress]
 
+    /// Runs in ``updateAutomatically(reporting:)`` before the steps, for example a skip of a
+    /// person during the sync.
+    private let beforeSteps: @Sendable () -> Void
+
     /// True after a call of ``updateAutomatically(reporting:)``.
     private let updated = Mutex(false)
 
@@ -120,9 +124,14 @@ import Testing
     ///   - prepareError: The error of ``prepareSnapshots()``, or `nil`.
     ///   - steps: The steps that ``updateAutomatically(reporting:)`` tells. The default
     ///     tells no step.
-    init(prepareError: (any Error)? = nil, steps: [ProfileMarketplaceProgress] = []) {
+    ///   - beforeSteps: Runs before the steps. The default does nothing.
+    init(
+      prepareError: (any Error)? = nil, steps: [ProfileMarketplaceProgress] = [],
+      beforeSteps: @escaping @Sendable () -> Void = {}
+    ) {
       self.prepareError = prepareError
       self.steps = steps
+      self.beforeSteps = beforeSteps
     }
 
     /// True after a call of ``updateAutomatically(reporting:)``.
@@ -140,6 +149,7 @@ import Testing
       reporting progress: @escaping @Sendable (ProfileMarketplaceProgress) -> Void
     ) async throws {
       updated.withLock { $0 = true }
+      beforeSteps()
       steps.forEach(progress)
     }
 
@@ -208,6 +218,21 @@ import Testing
 
     #expect(steps.all.last == .sync(.skipped(ids: [Self.marketplaceId])))
     #expect(names == [Self.installedProfile])
+    #expect(launch.state == .skipped(ids: [Self.marketplaceId]))
+  }
+
+  /// A cancel of a sync that the person started with a skip shows no failure: no failed step
+  /// reaches the progress, and the state is the skip.
+  @Test func aCancelAfterASkipShowsNoFailure() async {
+    let steps = Steps()
+    let launch = steps.makeLaunch()
+    let cancelled = ProfileMarketplaceProgress.finished(
+      .failed(id: Self.marketplaceId, error: "cancelled", keptVersion: nil, cause: .cancelled))
+    let store = ScriptedLaunchStore(steps: [cancelled], beforeSteps: { launch.skip() })
+
+    await launch.run(over: store, syncing: [Self.marketplaceId])
+
+    #expect(!steps.all.contains(.sync(cancelled)))
     #expect(launch.state == .skipped(ids: [Self.marketplaceId]))
   }
 

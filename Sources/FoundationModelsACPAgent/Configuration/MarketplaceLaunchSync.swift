@@ -218,17 +218,24 @@ public final class MarketplaceLaunchSync: Sendable {
   }
 
   /// Records one step of the store, writes it to the log, and gives it to the progress. A
-  /// failure is a warning. The log record holds only the kind of the step and the id of
-  /// each marketplace that it names (``logMetadata(of:)``).
+  /// failure is a warning. A cancel after a skip of a person is no failure: it goes only to the
+  /// log, and not to the progress or the errors. The log record holds only the kind of the step,
+  /// the id of each marketplace that it names and the code of a cause (``logMetadata(of:)``).
   ///
   /// - Parameter step: The step.
   private func record(_ step: ProfileMarketplaceProgress) {
     let logger = ACPAgentTelemetry.logger(.configuration)
     let metadata = Self.logMetadata(of: step)
     switch step {
-    case .finished(.failed(let id, let error, _, let cause)):
+    case .finished(.failed(_, _, _, .cancelled)) where run.withLock({ $0.isSkipRequested }):
+      // A person skipped the sync, so the cancel is no failure: it gives no line and no error.
+      logger.info("A skip of a person cancelled a marketplace sync.", metadata: metadata)
+      return
+    case .finished(.failed(let id, let error, let keptVersion, let cause)):
       run.withLock {
-        $0.errors.append(MarketplaceLaunchError(marketplaceId: id, cause: cause, text: error))
+        $0.errors.append(
+          MarketplaceLaunchError(
+            marketplaceId: id, cause: cause, keptVersion: keptVersion, text: error))
       }
       logger.warning(
         "A marketplace is not current. The launch uses the snapshot that the machine has.",
@@ -305,8 +312,7 @@ public final class MarketplaceLaunchSync: Sendable {
 /// One error of a launch sync of the marketplaces (``MarketplaceLaunchSync/State/failed(errors:)``).
 ///
 /// The text of the error stays in memory: a git error text can hold a remote URL with a token.
-/// A person sees the id of the marketplace and the text of the typed cause instead
-/// (``MarketplaceSyncPersonText/of(_:)``).
+/// A person sees the line of the typed cause instead (``MarketplaceSyncPersonText/of(_:)``).
 public struct MarketplaceLaunchError: Sendable, Hashable {
   /// The id of the marketplace whose sync failed, or `nil` for an error of the launch: of the
   /// work on the disk or of the sync as a whole.
@@ -316,6 +322,10 @@ public struct MarketplaceLaunchError: Sendable, Hashable {
   /// the launch.
   public let cause: MarketplaceSyncFailureCause?
 
+  /// The installed version that the marketplace keeps, or `nil` when it keeps none or for an
+  /// error of the launch.
+  public let keptVersion: String?
+
   /// The text of the error: of git, of the disk or of the sync.
   public let text: String
 
@@ -324,10 +334,14 @@ public struct MarketplaceLaunchError: Sendable, Hashable {
   /// - Parameters:
   ///   - marketplaceId: The id of the marketplace.
   ///   - cause: Why its sync failed.
+  ///   - keptVersion: The installed version that the marketplace keeps, or `nil`.
   ///   - text: The text of the error.
-  public init(marketplaceId: String, cause: MarketplaceSyncFailureCause, text: String) {
+  public init(
+    marketplaceId: String, cause: MarketplaceSyncFailureCause, keptVersion: String?, text: String
+  ) {
     self.marketplaceId = marketplaceId
     self.cause = cause
+    self.keptVersion = keptVersion
     self.text = text
   }
 
@@ -337,6 +351,7 @@ public struct MarketplaceLaunchError: Sendable, Hashable {
   public init(text: String) {
     marketplaceId = nil
     cause = nil
+    keptVersion = nil
     self.text = text
   }
 }

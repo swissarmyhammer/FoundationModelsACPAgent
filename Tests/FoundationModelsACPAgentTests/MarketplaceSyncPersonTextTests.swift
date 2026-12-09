@@ -54,21 +54,44 @@ import Testing
     #expect(MarketplaceSyncPersonText.of(error: text) == text)
   }
 
-  /// The progress line of a failed sync names the marketplace and the text of its typed cause,
-  /// and holds no git error text.
-  @Test func theProgressLineOfAFailedSyncShowsTheIdAndTheCause() {
-    let lines = Self.failedSteps.map { AgentComposition.marketplaceProgressLine(.sync(.finished($0))) }
+  /// The id of the marketplace of the lines of the causes.
+  static let lineId = "team"
 
-    let causeText = MarketplaceSyncPersonText.text(of: Self.failedCause)
+  /// The line that a person sees for each typed cause of a failed sync of ``lineId``, with no
+  /// kept version: the lines that the user approved (2026-12-09).
+  static let causeLines: [(MarketplaceSyncFailureCause, String)] = [
+    (.unreachable, "Couldn’t sync “team”. The server can’t be reached."),
+    (.timedOut, "Couldn’t sync “team”. The server took too long to respond."),
+    (.refNotFound, "Couldn’t sync “team”. The branch or tag wasn’t found."),
+    (.cancelled, "Couldn’t sync “team”. The sync was canceled."),
+    (.other, "Couldn’t sync “team”."),
+  ]
+
+  /// Each typed cause gives its approved line.
+  @Test(arguments: causeLines)
+  func eachCauseGivesItsLine(cause: MarketplaceSyncFailureCause, line: String) {
     #expect(
-      lines == Self.failedIds.map { "The sync of the marketplace \($0) failed: \(causeText)" })
+      MarketplaceSyncPersonText.line(of: Self.lineId, cause: cause, keepsInstalledVersion: false)
+        == line)
   }
 
-  /// Each typed cause has a text of its own.
-  @Test func eachCauseHasItsOwnText() {
-    let texts = Set(MarketplaceSyncFailureCause.allCases.map(MarketplaceSyncPersonText.text(of:)))
+  /// A sync that keeps the installed version adds the sentence that tells it.
+  @Test func aKeptVersionAddsItsSentence() {
+    let line = MarketplaceSyncPersonText.line(
+      of: Self.lineId, cause: .unreachable, keepsInstalledVersion: true)
 
-    #expect(texts.count == MarketplaceSyncFailureCause.allCases.count)
+    #expect(line == "Couldn’t sync “team”. The server can’t be reached. Using the installed version.")
+  }
+
+  /// The progress line of a failed sync is the line of its typed cause, with no git error text.
+  @Test func theProgressLineOfAFailedSyncIsTheLineOfItsCause() {
+    let lines = Self.failedSteps.map { AgentComposition.marketplaceProgressLine(.sync(.finished($0))) }
+
+    #expect(
+      lines
+        == Self.failedIds.map {
+          MarketplaceSyncPersonText.line(of: $0, cause: Self.failedCause, keepsInstalledVersion: false)
+        })
   }
 
   /// The person text of an error of the launch with no marketplace masks the userinfo and the

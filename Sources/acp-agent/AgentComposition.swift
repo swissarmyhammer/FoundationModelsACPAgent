@@ -403,8 +403,10 @@ enum AgentComposition {
   }
 
   /// The line of one step of the store in the sync of the marketplaces at launch. The line of
-  /// a failed sync shows the text of its typed cause (``MarketplaceSyncPersonText/text(of:)``)
-  /// and never the git error text, which can hold a token in a URL.
+  /// a failed sync is the line of its typed cause
+  /// (``MarketplaceSyncPersonText/line(of:cause:keepsInstalledVersion:)``), never the git error
+  /// text, which can hold a token in a URL. A cancel after a skip of a person gives no step
+  /// (``MarketplaceLaunchSync``), so it gives no line.
   ///
   /// - Parameter step: The step.
   /// - Returns: The line, with no line end.
@@ -414,8 +416,9 @@ enum AgentComposition {
       return "Cloning the marketplaces \(ids.joined(separator: ", "))"
     case .finished(.updated(let id, _, let sha)):
       return "Installed the marketplace \(id) at \(sha.prefix(shortShaLength))"
-    case .finished(.failed(let id, _, _, let cause)):
-      return "The sync of the marketplace \(id) failed: \(MarketplaceSyncPersonText.text(of: cause))"
+    case .finished(.failed(let id, _, let keptVersion, let cause)):
+      return MarketplaceSyncPersonText.line(
+        of: id, cause: cause, keepsInstalledVersion: keptVersion != nil)
     case .finished(.checked(let id, _, _)), .finished(.updateAvailable(let id, _, _)):
       return "Checked the marketplace \(id)"
     case .automaticUpdateOff(let id, _, _):

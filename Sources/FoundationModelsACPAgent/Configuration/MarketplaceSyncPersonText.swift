@@ -6,8 +6,8 @@ import Marketplace
 ///
 /// The error text of a failed sync comes from git, and it can hold a remote URL with a
 /// token: in the userinfo (`https://user:TOKEN@host/r.git`) or in the query
-/// (`https://host/r.git?token=TOKEN`). A person sees the id of the marketplace and the text of
-/// the typed cause of the failure (`MarketplaceSyncFailureCause` of Marketplaces ee3c3ab)
+/// (`https://host/r.git?token=TOKEN`). A person sees the line of the typed cause of the failure
+/// (`MarketplaceSyncFailureCause` of Marketplaces ee3c3ab), with the id of the marketplace,
 /// instead. An error of the launch that names no marketplace shows its own text with the
 /// userinfo and the query of each URL masked.
 public enum MarketplaceSyncPersonText {
@@ -27,8 +27,8 @@ public enum MarketplaceSyncPersonText {
     error.replacing(#/[A-Za-z][A-Za-z0-9+.\-]*://[^\s'"<>]+/#) { masked(String($0.output)) }
   }
 
-  /// The text that a person sees for one error of a launch sync: the id of the marketplace and
-  /// the text of the typed cause (``text(of:)``), never the git error text. An error of the
+  /// The text that a person sees for one error of a launch sync: the line of the typed cause
+  /// (``line(of:cause:keepsInstalledVersion:)``), never the git error text. An error of the
   /// launch with no marketplace shows its own text with each URL masked (``of(error:)``).
   ///
   /// - Parameter error: The error.
@@ -37,25 +37,40 @@ public enum MarketplaceSyncPersonText {
     guard let id = error.marketplaceId, let cause = error.cause else {
       return of(error: error.text)
     }
-    return "\(id): \(text(of: cause))"
+    return line(of: id, cause: cause, keepsInstalledVersion: error.keptVersion != nil)
   }
 
-  /// The text that a person sees for a typed cause of a failed sync.
+  /// The line that a person sees for a failed sync of one marketplace: the lines that the user
+  /// approved (2026-12-09), with the id of the marketplace in curly quotes. A sync that keeps the
+  /// installed version adds the sentence ``keptVersionSentence``.
+  ///
+  /// - Parameters:
+  ///   - id: The id of the marketplace.
+  ///   - cause: Why the sync failed.
+  ///   - keepsInstalledVersion: True when the marketplace keeps its installed version.
+  /// - Returns: The line.
+  public static func line(
+    of id: String, cause: MarketplaceSyncFailureCause, keepsInstalledVersion: Bool
+  ) -> String {
+    let sentences = ["Couldn’t sync “\(id)”.", reason(of: cause)]
+      + (keepsInstalledVersion ? [keptVersionSentence] : [])
+    return sentences.compactMap { $0 }.joined(separator: " ")
+  }
+
+  /// The sentence of a sync that keeps the installed version of the marketplace.
+  static let keptVersionSentence = "Using the installed version."
+
+  /// The sentence that tells the cause of a failed sync, or `nil` for a cause with no sentence.
   ///
   /// - Parameter cause: The cause.
-  /// - Returns: The text.
-  public static func text(of cause: MarketplaceSyncFailureCause) -> String {
+  /// - Returns: The sentence, or `nil`.
+  private static func reason(of cause: MarketplaceSyncFailureCause) -> String? {
     switch cause {
-    case .unreachable:
-      "The repository can’t be reached. Check the URL, the network connection, and your access."
-    case .timedOut:
-      "The network or the server took too long to respond."
-    case .refNotFound:
-      "The repository has no branch, tag, or commit with that name."
-    case .cancelled:
-      "The sync stopped before it finished."
-    case .other:
-      "The sync couldn’t be completed."
+    case .unreachable: "The server can’t be reached."
+    case .timedOut: "The server took too long to respond."
+    case .refNotFound: "The branch or tag wasn’t found."
+    case .cancelled: "The sync was canceled."
+    case .other: nil
     }
   }
 
