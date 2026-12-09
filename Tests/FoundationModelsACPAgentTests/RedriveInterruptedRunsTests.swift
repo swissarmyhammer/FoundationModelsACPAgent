@@ -1,6 +1,7 @@
 import Foundation
 import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
+import FoundationModelsAgents
 import FoundationModelsExtras
 import FoundationModelsRouter
 import Synchronization
@@ -25,12 +26,6 @@ import Testing
 
   /// The seconds that a test waits for the re-drive after the response.
   private static let redriveWaitSeconds = 30
-
-  /// The most polls of a journal in a test.
-  private static let journalPollLimit = 1000
-
-  /// The time between two polls of a journal.
-  private static let journalPollInterval = Duration.milliseconds(20)
 
   /// The wire of one resume with a re-drive.
   private struct Wire {
@@ -257,34 +252,40 @@ import Testing
     try await resumeAndRedrive(try await ResumeNestedSessionsTests.recordShutDownChain())
   }
 
-  /// Waits until the journal of `session` holds the completed outcome of a call, and returns the
-  /// outcomes of all the completed calls.
+  /// Waits until each restored run of the root `session` ended, and returns the outcomes of the
+  /// completed calls of the journal of `session`.
+  ///
+  /// The end of a restored run first completes the claim of its call in the journal of the
+  /// caller, and the run reaches its final state only after that (`AgentRun.conclude`). So when
+  /// each restored run ended, the journal holds the completion of each re-driven call. The end
+  /// of a run always comes, also when the call never completes in the journal, and the read then
+  /// gives no outcome of it. A child that did not restore has no run: its call ended as `lost`
+  /// at the restore, before the resume returned.
   ///
   /// - Parameters:
-  ///   - session: The caller session.
+  ///   - session: The resumed root session.
   ///   - fixture: The second agent.
-  ///   - isMet: Tells whether the outcomes are the ones that the test waits for.
-  /// - Returns: The outcomes of the completed calls of the journal at the end of the wait.
-  /// - Throws: An issue when `session` is no ULID, the read error of the journal, or the cancel of
-  ///   the sleep.
+  /// - Returns: The outcomes of the completed calls of the journal after the end of the runs.
+  /// - Throws: An issue when `session` is no ULID, or when the table holds no restore of it, or
+  ///   the read error of the journal.
   private static func completedOutcomes(
-    of session: SessionId, on fixture: ScriptedPromptFixture,
-    until isMet: ([OperationOutcome]) -> Bool
+    of session: SessionId, on fixture: ScriptedPromptFixture
   ) async throws -> [OperationOutcome] {
     let id = try #require(ULID(ulidString: session.rawValue))
-    let directory = fixture.harness.agent.sessionDirectory
-    var outcomes: [OperationOutcome] = []
-    try await pollUntil(limit: journalPollLimit, interval: journalPollInterval) {
-      let statuses = try await directory.runStatuses(of: id)
-      outcomes = statuses.values.compactMap { status in
-        if case .completed(let outcome) = status {
-          return outcome
-        }
-        return nil
-      }
-      return isMet(outcomes)
+    let agent = fixture.harness.agent
+    let restore = try #require(await agent.sessions[session]?.nestedRestore)
+    for run in restore.restored {
+      // The wait needs the end of the run, not its result: a failed or cancelled run ends too,
+      // and the journal read below decides the test.
+      _ = try? await run.result()
     }
-    return outcomes
+    let statuses = try await agent.sessionDirectory.runStatuses(of: id)
+    return statuses.values.compactMap { status in
+      if case .completed(let outcome) = status {
+        return outcome
+      }
+      return nil
+    }
   }
 
   /// Removes each retained history file under `directory`, as a kill during a prompt leaves the
@@ -378,9 +379,7 @@ import Testing
   func theEndOfTheChildCompletesTheOriginalCall() async throws {
     let wire = try await Self.redriveShutDownChain()
 
-    let outcomes = try await Self.completedOutcomes(of: wire.recording.root, on: wire.fixture) {
-      $0.contains(.succeeded)
-    }
+    let outcomes = try await Self.completedOutcomes(of: wire.recording.root, on: wire.fixture)
 
     #expect(outcomes.contains(.succeeded))
     #expect(!outcomes.contains(.lost))
@@ -465,9 +464,7 @@ import Testing
     let fixture = try await Self.secondAgent(for: recording)
 
     try await ResumeNestedSessionsTests.resumeRoot(of: recording, on: fixture)
-    let outcomes = try await Self.completedOutcomes(of: recording.root, on: fixture) {
-      $0.contains(.lost)
-    }
+    let outcomes = try await Self.completedOutcomes(of: recording.root, on: fixture)
 
     #expect(outcomes.contains(.lost))
     #expect(await fixture.harness.agent.sessions[recording.root] != nil)

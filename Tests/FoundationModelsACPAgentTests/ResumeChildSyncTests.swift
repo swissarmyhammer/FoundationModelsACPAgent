@@ -271,22 +271,6 @@ import Testing
     return work
   }
 
-  /// Waits until the background list of `session` is `expected`.
-  ///
-  /// - Parameters:
-  ///   - expected: The list that the test waits for.
-  ///   - session: The entry whose ledger is read.
-  /// - Returns: The last list that the ledger gave.
-  /// - Throws: Whatever the sleep throws.
-  private static func backgroundList(
-    becoming expected: [BackgroundWork], of session: ActiveSession
-  ) async throws -> [BackgroundWork] {
-    try await pollUntil(limit: workPollLimit, interval: workPollInterval) {
-      await session.stateLedger.backgroundList == expected
-    }
-    return await session.stateLedger.backgroundList
-  }
-
   // MARK: - With a replay
 
   /// A replay sends the history of the children before the response. It sends no capabilities
@@ -475,6 +459,14 @@ import Testing
 
   /// The parent lists a child that works while it works: the sync tells the ledger of the parent
   /// that the client knows the child.
+  ///
+  /// The parent lists the child when it knows two facts: the sync tells it that the client knows
+  /// the child, and the ledger of the child tells it that the child is active. The test awaits the
+  /// sync. The child can be active since its restore, or it becomes active with the change of the
+  /// work: that change waits in the gate of the child until the sync opens the gate, and its call
+  /// returns after the parent took the activity. So after the end of that call the parent holds
+  /// its list in each order. The call always ends once the gate is open, also when the parent
+  /// lists nothing.
   @Test
   func theParentListsARunningChildInItsBackgroundList() async throws {
     let (fixture, recording) = try await Self.resumeWithoutSync()
@@ -484,12 +476,12 @@ import Testing
     defer { work.cancel() }
 
     await agent.syncChildren(of: recording.root)
+    try #require(child.announcement.isOpen, "the sync did not open the gate of the child")
+    await work.value
     let root = try #require(await agent.sessions[recording.root])
-    let listed = try await Self.backgroundList(
-      becoming: [.subagent(BackgroundSubagent(sessionId: recording.child))], of: root)
+    let listed = await root.stateLedger.backgroundList
 
     #expect(listed == [.subagent(BackgroundSubagent(sessionId: recording.child))])
-    await work.value
     await fixture.close()
   }
 

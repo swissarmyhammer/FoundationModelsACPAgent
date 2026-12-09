@@ -44,22 +44,6 @@ struct SessionsSkillScenario {
   /// The start of each receipt line in the answer of `send message`.
   private static let receiptLinePrefix = "- "
 
-  /// The count of milliseconds in one second.
-  private static let millisecondsPerSecond = 1_000
-
-  /// The time between two reads of a state that a test waits for, in milliseconds.
-  private static let waitIntervalMilliseconds = 10
-
-  /// The longest time that a test waits for a state, in seconds.
-  private static let waitLimitSeconds = 20
-
-  /// The time between two reads of a state that a test waits for.
-  private static let waitInterval = Duration.milliseconds(waitIntervalMilliseconds)
-
-  /// The most reads of a state that a test waits for: ``waitLimitSeconds`` at
-  /// ``waitInterval``.
-  private static let waitPolls = waitLimitSeconds * millisecondsPerSecond / waitIntervalMilliseconds
-
   // MARK: - State
 
   /// The harness of the agent.
@@ -76,6 +60,12 @@ struct SessionsSkillScenario {
 
   /// The file with the arguments of the `sessions` call of the script.
   private let argumentsFile: URL
+
+  /// The events of the session directory since the make of the scenario, in order.
+  private let directoryEvents: WatchedValue<[SessionDirectoryEvent]>
+
+  /// The task that reads the events of the session directory into ``directoryEvents``.
+  private let directoryEventReader: Task<Void, Never>
 
   /// The session directory of the agent.
   var directory: RouterSessionDirectory {
@@ -109,6 +99,13 @@ struct SessionsSkillScenario {
       recordingsDirectory: makeResolvedDirectory(label: "\(label)-recordings"),
       userDirectory: makeResolvedDirectory(label: "\(label)-user"),
       loader: makeScriptedModelLoader(script: script, recorder: recorder))
+    let directoryEvents = WatchedValue<[SessionDirectoryEvent]>([])
+    let events = agent.sessionDirectory.events()
+    let directoryEventReader = Task {
+      for await event in events {
+        directoryEvents.update { $0.append(event) }
+      }
+    }
     let harness = await AgentClientHarness.makeRecording(agent: agent)
     _ = try await harness.client.initialize(AgentClientHarness.makeInitializeRequest())
     let request = AgentClientHarness.makeNewSessionRequest(cwd: folder)
@@ -116,7 +113,8 @@ struct SessionsSkillScenario {
     let second = try await harness.connection.newSession(request).sessionId
     return SessionsSkillScenario(
       harness: harness, recorder: recorder, first: first, second: second,
-      argumentsFile: argumentsFile)
+      argumentsFile: argumentsFile, directoryEvents: directoryEvents,
+      directoryEventReader: directoryEventReader)
   }
 
   /// Closes each session with `session/close`, then closes the harness. The close of a session
@@ -131,6 +129,7 @@ struct SessionsSkillScenario {
       }
     }
     await harness.close()
+    directoryEventReader.cancel()
   }
 
   // MARK: - The skill
@@ -160,22 +159,71 @@ struct SessionsSkillScenario {
   /// The first session sends `text` to the second session with the `sessions` tool: its script
   /// calls the tool in a turn.
   ///
+  /// The answer of the tool goes to the client before the `idle` of the turn, on the same stream.
+  /// So the receipt lines are read at the `idle` of the turn (``updates(untilTheIdleOf:after:turnEnds:)``).
+  ///
   /// - Parameter text: The text of the message.
   /// - Returns: The receipt lines of the answer of the tool, as the client of the first session
   ///   got them.
-  /// - Throws: Whatever the write of the arguments or the prompt throws.
+  /// - Throws: Whatever the write of the arguments, the prompt or the wait throws.
   func sendWithTheSessionsTool(_ text: String) async throws -> [String] {
     let arguments = ["op": "send message", "to": "@\(second.rawValue)", "message": text]
     try JSONSerialization.data(withJSONObject: arguments, options: [.sortedKeys])
       .write(to: argumentsFile, options: .atomic)
-    _ = try await harness.connection.prompt(
-      AgentClientHarness.makePromptRequest(sessionId: first, text: Self.sendMarker))
     let collector = try #require(harness.collector)
     let sender = first
-    try await pollUntil(limit: Self.waitPolls, interval: Self.waitInterval) {
-      !Self.receiptLines(in: await collector.updates, of: sender).isEmpty
+    let idlesBefore = Self.idleCount(in: await collector.updates, of: sender)
+    let turnEnds = harness.agent.turnEnds()
+    _ = try await harness.connection.prompt(
+      AgentClientHarness.makePromptRequest(sessionId: sender, text: Self.sendMarker))
+    let updates = try await updates(
+      untilTheIdleOf: sender, after: idlesBefore, turnEnds: turnEnds)
+    return Self.receiptLines(in: updates, of: sender)
+  }
+
+  /// Waits until the client holds an `idle` of `session` after the first `idlesBefore`, and
+  /// gives the updates of the client then.
+  ///
+  /// The response of a prompt comes before the turn runs, so the end of the prompt call is no
+  /// end of the turn. The wait races the `idle` against the turn end of the session
+  /// (`turnEnds()`), which always comes after the end work of the turn. The agent sends the
+  /// `idle` before that end work. After the turn end, one request of the client
+  /// (`session/list`) goes to the agent: the connection of the client hands each notification to
+  /// the collector before it reads the next frame, so at the response the collector holds each
+  /// update that the agent sent before it. When the collector then holds no new `idle`, the
+  /// wait fails.
+  ///
+  /// - Parameters:
+  ///   - session: The session of the turn.
+  ///   - idlesBefore: The number of `idle` updates of the session before the prompt.
+  ///   - turnEnds: The turn ends of the agent, subscribed before the prompt.
+  /// - Returns: The updates of the client at the end of the wait.
+  /// - Throws: An issue when the turn ended with no new `idle`, or the error of the request.
+  private func updates(
+    untilTheIdleOf session: SessionId, after idlesBefore: Int, turnEnds: AsyncStream<SessionId>
+  ) async throws -> [UpdateSessionNotification] {
+    let collector = try #require(harness.collector)
+    let connection = harness.connection
+    return try await withThrowingTaskGroup(of: [UpdateSessionNotification].self) { group in
+      group.addTask {
+        try await collector.wait(for: "the idle of the turn of \(session.rawValue)") {
+          Self.idleCount(in: $0, of: session) > idlesBefore
+        }
+      }
+      group.addTask {
+        for await ended in turnEnds where ended == session {
+          break
+        }
+        _ = try await connection.listSessions(ListSessionsRequest())
+        let updates = await collector.updates
+        try #require(
+          Self.idleCount(in: updates, of: session) > idlesBefore,
+          "the turn of \(session.rawValue) ended with no idle")
+        return updates
+      }
+      defer { group.cancelAll() }
+      return try #require(try await group.next())
     }
-    return Self.receiptLines(in: await collector.updates, of: sender)
   }
 
   /// The user sends `text` to the second session through the session directory, as the UI of a
@@ -187,10 +235,13 @@ struct SessionsSkillScenario {
   /// - Throws: Whatever the send throws.
   func sendAsTheUser(_ text: String, from source: ULID) async throws {
     let target = try Self.ulid(of: second)
-    _ = try await directory.send(
+    let receipts = try await directory.send(
       OutgoingSessionMessage(
         from: .user(clientID: Self.clientID), to: .session(target), text: text,
         sourceSession: source))
+    try #require(
+      receipts.contains { $0.outcome == .delivered || $0.outcome == .queued },
+      "the send of the user did not deliver the message: \(receipts)")
   }
 
   /// The id of a session in the directory.
@@ -210,17 +261,31 @@ struct SessionsSkillScenario {
     line.dropFirst(receiptLinePrefix.count).prefix { $0.isLetter }.lowercased()
   }
 
-  /// The prompts that the models got with `text` in them. It waits, for at most
-  /// ``waitLimitSeconds``, until one prompt has the text.
+  /// The prompts that the models got with `text` in them, read after the second session took
+  /// the message and ended the answer to it.
+  ///
+  /// A message from a session to a durable session goes as a file to its inbox, and a later scan
+  /// of the inbox puts the mail in the mail queue. So the end of the send, and an idle target,
+  /// can both come before the mail. The wait therefore waits for the `messageDelivered` event of
+  /// the message: the directory sends it when the pump of the target takes the mail, before the
+  /// first output of that answer. The answer is work of the target from then on, so the end of
+  /// its work (`awaitIdle()`) comes after the model got the prompt.
   ///
   /// - Parameter text: The text of a message.
-  /// - Returns: The prompts with the text, in order. It is empty when no prompt came in time.
-  /// - Throws: The cancel of the wait.
+  /// - Returns: The prompts with the text, in order.
+  /// - Throws: An issue when the agent has no second session, or when it closed before it was
+  ///   idle, or ``ConditionWaitCancelled`` when the test is cancelled first.
   func prompts(holding text: String) async throws -> [String] {
-    let recorder = self.recorder
-    try await pollUntil(limit: Self.waitPolls, interval: Self.waitInterval) {
-      await recorder.prompts.contains { $0.contains(text) }
+    _ = try await directoryEvents.wait(for: "the delivery of the message") { events in
+      events.contains { event in
+        guard case .messageDelivered(let message) = event else {
+          return false
+        }
+        return message.text.contains(text)
+      }
     }
+    let target = try #require(await harness.agent.sessions[second]?.session)
+    try #require(await target.awaitIdle(), "the second session closed before it was idle")
     return await recorder.prompts.filter { $0.contains(text) }
   }
 
@@ -252,6 +317,24 @@ struct SessionsSkillScenario {
     }
     let lines = texts.flatMap { $0.components(separatedBy: "\n") }
     return Set(lines.filter { $0.hasPrefix(receiptLinePrefix) }).sorted()
+  }
+
+  /// The number of `idle` state updates on the stream of a session.
+  ///
+  /// - Parameters:
+  ///   - notifications: The updates that the client got.
+  ///   - session: The session.
+  /// - Returns: The count.
+  private static func idleCount(
+    in notifications: [UpdateSessionNotification], of session: SessionId
+  ) -> Int {
+    notifications.count { notification in
+      guard notification.sessionId == session, case .stateUpdate(.idle) = notification.update
+      else {
+        return false
+      }
+      return true
+    }
   }
 
   /// The value of a content text that is a JSON string, else the text as it is.

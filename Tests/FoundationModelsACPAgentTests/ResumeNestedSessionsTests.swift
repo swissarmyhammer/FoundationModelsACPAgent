@@ -42,12 +42,6 @@ import Testing
   /// A tool that stays in the default tool set of the grandchild.
   private static let keptTool = "searchTools"
 
-  /// The most polls of a ledger while a re-driven run ends.
-  private static let idlePollLimit = 1000
-
-  /// The time between two polls of a ledger.
-  private static let idlePollInterval = Duration.milliseconds(20)
-
   /// What the grandchild plays in its first pass in the first agent, and the sign on the wire
   /// that the recording of the chain is complete.
   struct LeafPlay {
@@ -285,16 +279,38 @@ import Testing
         cwd: AbsolutePath(rawValue: recording.cwd.path), sessionId: recording.root))
   }
 
-  /// Waits until the ledger of `session` reports idle. The re-driven run of the session ends
-  /// on its own, so the wait uses a poll with a limit.
+  /// Waits until the `agents` call that started the restored session `session` has its final
+  /// status on the stream of `parent`.
   ///
-  /// - Parameter session: The restored session.
-  /// - Throws: An issue when the ledger stays busy for the whole wait.
-  private static func waitUntilIdle(_ session: ActiveSession) async throws {
-    try await pollUntil(limit: idlePollLimit, interval: idlePollInterval) {
-      await session.stateLedger.isIdle
+  /// The first `idle` of a restored caller is not the end of its re-drive. The end of a restored
+  /// child first completes the claim of its call in the caller, and that run mail starts no
+  /// answer, so the caller goes `idle`. Then a second mail wakes the caller, and it works again
+  /// (`AgentRunner`, the `resultMail` of a restored run). The end that the agent names for a run
+  /// is its settle (``RoutedACPAgent/settleSubagent(_:root:holds:)``): the session first takes the
+  /// end of each of its sources and sends its final `idle`, and only then does the final status
+  /// of the call go out on the stream of the parent. That status always comes, also for a run
+  /// that failed or was cancelled.
+  ///
+  /// - Parameters:
+  ///   - session: The restored session.
+  ///   - parent: The session whose `agents` call started `session`.
+  ///   - fixture: The second agent.
+  /// - Throws: ``ConditionWaitCancelled`` when the test is cancelled first.
+  private static func waitUntilTheRunSettled(
+    _ session: SessionId, under parent: SessionId, on fixture: ScriptedPromptFixture
+  ) async throws {
+    let finalStatuses: Set<FoundationModelsACP.ToolCallStatus> = [.completed, .failed, .cancelled]
+    _ = try await fixture.collector.wait(for: "the final status of the call of \(session.rawValue)") {
+      updates in
+      updates.contains { notification in
+        guard notification.sessionId == parent, case .toolCallUpdate(let call) = notification.update,
+          case .value(let status) = call.status
+        else {
+          return false
+        }
+        return finalStatuses.contains(status)
+      }
     }
-    try #require(await session.stateLedger.isIdle)
   }
 
   /// The names of the tools that the session offers to its model. The recorded names are in the
@@ -353,8 +369,10 @@ import Testing
     let sessions = await resumed.sessions
     let child = try #require(sessions[recording.child])
     let leaf = try #require(sessions[recording.leaf])
-    try await Self.waitUntilIdle(child)
-    try await Self.waitUntilIdle(leaf)
+    try await Self.waitUntilTheRunSettled(
+      recording.leaf, under: recording.child, on: resumed.fixture)
+    try await Self.waitUntilTheRunSettled(
+      recording.child, under: recording.root, on: resumed.fixture)
 
     #expect(await child.stateLedger.isIdle)
     #expect(await leaf.stateLedger.isIdle)
