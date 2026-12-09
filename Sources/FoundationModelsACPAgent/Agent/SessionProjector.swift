@@ -482,9 +482,11 @@ actor SessionProjector {
       }
       await reader.task.value
     }
-    runCallJoins.messages.detach(sessionId)
     inbox.finish()
     await consumer.value
+    // The end of the session ends the entries of its messages. It comes after the last item of the
+    // inbox, because the translator still reads these entries for the last events of the session.
+    runCallJoins.messages.detach(sessionId)
     runCallJoins.closeProjection()
   }
 }
