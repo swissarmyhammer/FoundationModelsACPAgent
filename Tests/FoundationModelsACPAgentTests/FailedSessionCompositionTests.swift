@@ -159,13 +159,13 @@ import Testing
     #expect(live == 0)
   }
 
-  /// A composition of the `agents` tool that loads its own registry, and
-  /// whose agent environment then fails (the `open` mode in a sandboxed
-  /// process), stops that registry.
+  /// A session surface whose `skills` tool fails (the `open` mode in a sandboxed process) fails
+  /// before it loads the agent registry: the session makes its one `skills` tool before the
+  /// registry (card ^z45pcx5). So no registry reads the agent file of the working folder, and no
+  /// change stream of a registry starts.
   @Test
-  func aFailedAgentEnvironmentStopsTheRegistryThatTheCompositionLoaded() async throws {
-    let hold = ReloadHold()
-    let source = ProbingConflictVersionSource(reloadHold: hold)
+  func aFailedSkillsToolFailsBeforeTheAgentRegistryLoads() async throws {
+    let source = ProbingConflictVersionSource()
     let context = try await CatalogRegistryFixture.makeContext(
       workingDirectory: Self.makeWorkingDirectory("environment"),
       configuration: Self.makeChildlessConfiguration(), mode: .sandboxed,
@@ -173,10 +173,11 @@ import Testing
     let skills = SkillsSource(
       registry: SkillsRegistry(roots: [], mode: .open), marketplaces: nil)
 
-    let live = try await Self.liveStreamsAfterFailure(
-      of: { _ = try await ToolCatalog.sessionSurface(context: context, skills: skills) },
-      expecting: ToolModeError.openModeInSandbox, source: source, hold: hold)
+    await #expect(throws: ToolModeError.openModeInSandbox) {
+      _ = try await ToolCatalog.sessionSurface(context: context, skills: skills)
+    }
 
-    #expect(live == 0)
+    #expect(source.readsOnCooperativePool.isEmpty)
+    #expect(source.liveChangeStreams.value == 0)
   }
 }
