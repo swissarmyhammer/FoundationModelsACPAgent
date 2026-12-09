@@ -16,9 +16,12 @@ import Testing
 // `swift test --package-path IntegrationTests` runs it.
 //
 // The prompt case runs on the deterministic stub model, because its
-// contract is the exit code of a prompt that ends, and a small real model
-// does not always end a prompt. `StdioContractTests` drives the real profile
-// and the live loader behind the spawned binary.
+// contract is the exit code of a prompt that ends, and a real model does
+// not always end a prompt. `StdioContractTests` drives the real profile and
+// the live loader behind the spawned binary: the injected user
+// configuration sets no profile, thus the agent loads the largest default
+// profile that fits the Mac, as the shipped agent does
+// (`TierThreeFixture.userConfigYAML`).
 
 /// The tier-3 interop contract: run `acp-print` end to end and assert
 /// the exit code, the stdout purity, the stderr logs, and the agent
@@ -83,12 +86,13 @@ struct ClientServerTests {
   ///
   /// The prompt runs on the deterministic stub model. This case proves the
   /// contract of the CLI for a prompt that ends, and only the stub model
-  /// always ends a prompt. The small real model of the fixture wrote 14 KB
-  /// of noise to "say hello" until it reached its token ceiling, and the
-  /// agent then reports `_truncated` and the CLI exits nonzero — the
-  /// correct answer for that prompt, but not the case this test names.
-  /// `StdioContractTests` keeps the real profile and the live loader
-  /// behind the spawned binary.
+  /// always ends a prompt. A real model can write text until it reaches its
+  /// token ceiling: a small model that the fixture named before wrote 14 KB
+  /// of noise to "say hello". The agent then reports `_truncated` and the
+  /// CLI exits nonzero — the correct answer for that prompt, but not the
+  /// case this test names. `StdioContractTests` keeps the real profile (the
+  /// shipped profile choice: the largest default profile that fits the Mac)
+  /// and the live loader behind the spawned binary.
   @Test func aTrivialPromptPrintsOnlyTheAnswerAndExitsZero() async throws {
     let workspace = makeResolvedDirectory(label: "ClientServer-repo")
     let configHome = makeResolvedDirectory(label: "ClientServer-config")
