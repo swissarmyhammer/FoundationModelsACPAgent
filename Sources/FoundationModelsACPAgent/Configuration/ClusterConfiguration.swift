@@ -197,12 +197,19 @@ public struct ClusterConfiguration: Codable, Equatable, Sendable, KeyCheckedSect
   ///
   /// - Parameter store: The secret store of the loader.
   /// - Returns: The section, whose secrets have their values.
-  /// - Throws: ``ConfigurationError/unresolvedSecret(keyPath:reference:)`` for a reference with
-  ///   no value; the error of the store for a reference it cannot read.
+  /// - Throws: ``ConfigurationError/otherItemSecret(keyPath:reference:ownItem:)`` for a reference
+  ///   to the Keychain item of another key (``SecretItemName``, card ^42v3rrv), which the read
+  ///   does not resolve; ``ConfigurationError/unresolvedSecret(keyPath:reference:)`` for a
+  ///   reference with no value; the error of the store for a reference it cannot read.
   func resolvingSecrets(through store: any SecretStore) throws -> ClusterConfiguration {
     func resolved(_ secret: ConfiguredSecret?, _ key: CodingKeys) throws -> ConfiguredSecret? {
       guard let secret, let name = secret.reference else {
         return secret
+      }
+      let ownItem = SecretItemName.cluster(key)
+      guard name == ownItem else {
+        throw ConfigurationError.otherItemSecret(
+          keyPath: Self.keyPath(of: key), reference: name, ownItem: ownItem)
       }
       guard let value = try store.value(forReference: name) else {
         throw ConfigurationError.unresolvedSecret(keyPath: Self.keyPath(of: key), reference: name)

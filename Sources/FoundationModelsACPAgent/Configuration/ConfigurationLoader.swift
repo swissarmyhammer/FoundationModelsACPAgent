@@ -20,6 +20,13 @@ public enum ConfigurationError: Error, Equatable, Sendable, CustomStringConverti
   /// in the secret store, such as a login secret of the `cluster` section.
   /// The error names the reference, and never a value.
   case unresolvedSecret(keyPath: String, reference: String)
+  /// A secret reference `keychain:<name>` that names the Keychain item of
+  /// another key (card ^42v3rrv), such as a login secret of the `cluster`
+  /// section that names the item of an MCP header. The loader does not
+  /// resolve it. `ownItem` is the one item that the key can name
+  /// (``SecretItemName``), or `nil` for a key that can name no item. The
+  /// error names the items, and never a value.
+  case otherItemSecret(keyPath: String, reference: String, ownItem: String?)
 
   /// A human-readable reason that names the section and the key.
   public var description: String {
@@ -37,6 +44,11 @@ public enum ConfigurationError: Error, Equatable, Sendable, CustomStringConverti
       return
         "\(ConfigurationLoader.configFileName): \(keyPath) names "
         + "\(ConfiguredSecret.referencePrefix)\(reference), which has no value in the Keychain"
+    case .otherItemSecret(let keyPath, let reference, let ownItem):
+      return
+        "\(ConfigurationLoader.configFileName): \(keyPath) names "
+        + "\(ConfiguredSecret.referencePrefix)\(reference), the Keychain item of another key; "
+        + SecretItemName.ownItemHint(ownItem)
     }
   }
 }
@@ -84,6 +96,16 @@ public enum ConfigurationWarning: Equatable, Sendable, CustomStringConvertible {
   /// secret, and `reference` is the name. The warning never holds a value,
   /// and it does not hold the error of the store.
   case unreadableSecret(keyPath: String, reference: String)
+
+  /// A secret reference `keychain:<name>` that names the Keychain item of
+  /// another key (card ^42v3rrv), such as an MCP header that names the
+  /// item of another server. The loader does not resolve it: a web API key
+  /// acts as not set, and an MCP server with such a reference is not
+  /// connected. `keyPath` is the dotted key path of the secret, `reference`
+  /// is the name, and `ownItem` is the one item that the key can name
+  /// (``SecretItemName``), or `nil` for a key that can name no item. The
+  /// warning never holds a value.
+  case otherItemSecret(keyPath: String, reference: String, ownItem: String?)
 
   /// A key that the section had before and does not decode now, such as
   /// `profile.standard` or `profile.kvBits` of the old map form of
@@ -158,6 +180,11 @@ public enum ConfigurationWarning: Equatable, Sendable, CustomStringConvertible {
     case .unreadableSecret(let keyPath, let reference):
       return
         "\(ConfigurationLoader.configFileName): the secret store could not read the item for the reference \"\(ConfiguredSecret.referencePrefix)\(reference)\" of \"\(keyPath)\"; the lookup failed and the key is not set"
+    case .otherItemSecret(let keyPath, let reference, let ownItem):
+      return
+        "\(ConfigurationLoader.configFileName): \"\(keyPath)\" names \"\(ConfiguredSecret.referencePrefix)\(reference)\", "
+        + "the Keychain item of another key; the agent does not read it, the key is not set, and an MCP "
+        + "server with the key is not connected; " + SecretItemName.ownItemHint(ownItem)
     case .retiredKey(let section, let key):
       return
         "\(ConfigurationLoader.configFileName): the key \"\(section).\(key)\" is no longer used and is ignored"
@@ -204,6 +231,15 @@ public enum ConfigurationWarning: Equatable, Sendable, CustomStringConvertible {
 }
 
 extension ConfigurationWarning {
+  /// `true` for ``otherItemSecret(keyPath:reference:ownItem:)``: a
+  /// reference to the Keychain item of another key.
+  var isOtherItemSecret: Bool {
+    guard case .otherItemSecret = self else {
+      return false
+    }
+    return true
+  }
+
   /// Writes the log record of this warning: one `warning` record with a
   /// fixed message, and the section name in its metadata. The record never
   /// holds a value of the section, because a value can be a secret.
@@ -226,6 +262,8 @@ extension ConfigurationWarning {
       "The secret store has no item for a secret reference of the configuration. The key is not set."
     case .unreadableSecret:
       "The secret store could not read the item for a secret reference of the configuration. The key is not set."
+    case .otherItemSecret:
+      "A secret reference of the configuration names the Keychain item of another key. The key is not set."
     case .retiredKey, .retiredSection:
       "The configuration has a key that is no longer used. The loader ignored the key."
     case .replacedKey:
@@ -248,7 +286,7 @@ extension ConfigurationWarning {
     case .unknownToolSection(let name), .cannotDisable(let name):
       ToolsConfiguration.dottedSection(name)
     case .unresolvedSecret(let keyPath, _), .unreadableSecret(let keyPath, _),
-      .replacedKey(let keyPath, _, _):
+      .otherItemSecret(let keyPath, _, _), .replacedKey(let keyPath, _, _):
       keyPath
     case .retiredKey(let section, let key):
       section + LoadedConfiguration.keyPathSeparator + key

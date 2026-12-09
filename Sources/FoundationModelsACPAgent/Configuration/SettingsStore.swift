@@ -114,6 +114,13 @@ public enum SettingsStoreError: Error, Equatable, Sendable, CustomStringConverti
   /// of the change.
   case templateChange(keyPath: String)
 
+  /// The change writes a `keychain:<name>` reference that names the
+  /// Keychain item of another key (card ^42v3rrv). `keyPath` is the dotted
+  /// key path of the secret key, `reference` is the name, and `ownItem` is
+  /// the one item that the key can name (``SecretItemName``), or `nil` when
+  /// it can name no item.
+  case secretNotOwnItem(keyPath: String, reference: String, ownItem: String?)
+
   /// A human-readable reason that names the level or the key.
   public var description: String {
     switch self {
@@ -129,6 +136,10 @@ public enum SettingsStoreError: Error, Equatable, Sendable, CustomStringConverti
     case .templateChange(let keyPath):
       return
         "the change of \"\(keyPath)\" changes the template syntax of the file, and the caller cannot change it"
+    case .secretNotOwnItem(let keyPath, let reference, let ownItem):
+      return
+        "\"\(keyPath)\" names \"\(ConfiguredSecret.referencePrefix)\(reference)\", the Keychain item of an "
+        + "other key; " + SecretItemName.ownItemHint(ownItem)
     case .noLayer(.user):
       return "the settings folders give no folder for the user level"
     case .noLayer(.session(let workingDirectory)):
@@ -777,6 +788,7 @@ public actor SettingsStore {
       throw SettingsStoreError.marketplacesChange(keyPath: SettingsTreeDifference.id(of: keyPath))
     }
     try check(root, of: level, requiresKnownProfile: requiresKnownProfile)
+    try Self.requireOwnItems(addedBy: state.root, to: root)
     try Self.write(text, to: state.file)
     let clearsLoadError = state.loadError != nil
     state.root = root
@@ -789,6 +801,27 @@ public actor SettingsStore {
       await record(
         SettingsLoggedChange(change: SettingsChange(level: level, keyPath: nil), ids: ChangedIDs()))
     }
+  }
+
+  /// Refuses a change that writes a `keychain:<name>` reference to the
+  /// Keychain item of another key (``SecretItemName``, card ^42v3rrv), from
+  /// each caller: the `settings` endpoint, the MCP server registry and each
+  /// other writer of the store. A reference that the level held before the
+  /// change does not refuse it, so an old file does not stop the change of
+  /// another key; the configuration load does not resolve such a reference.
+  ///
+  /// - Parameters:
+  ///   - before: The rendered tree of the level before the change.
+  ///   - after: The rendered tree of the level after the change.
+  /// - Throws: ``SettingsStoreError/secretNotOwnItem(keyPath:reference:ownItem:)``
+  ///   for the first secret key that the change points at the item of an
+  ///   other key.
+  private static func requireOwnItems(addedBy before: YAMLValue, to after: YAMLValue) throws {
+    guard let slot = SettingsSecretKeys.otherItemSlots(addedBy: before, to: after).first else {
+      return
+    }
+    throw SettingsStoreError.secretNotOwnItem(
+      keyPath: slot.keyPath, reference: slot.referenceName ?? "", ownItem: slot.ownItem)
   }
 
   /// Refuses a change that adds, changes or removes template syntax: each

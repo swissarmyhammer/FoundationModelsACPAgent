@@ -116,15 +116,17 @@ public struct ConfigurationDoctor: Doctorable {
   /// The fix of one loader warning. A secret reference with no item is
   /// repaired in the secret store, or by the removal of its key. A secret
   /// reference whose lookup failed is repaired when the store can read the
-  /// item, or by the removal of its key. A profile name that no layer has
-  /// is repaired by the name of an available profile, or by the removal of
-  /// the key. A load with no profile at all is repaired by the first clone
-  /// of the marketplace, or by a profile file. Each other warning is
-  /// repaired by the removal of its key.
+  /// item, or by the removal of its key. A secret reference that names the
+  /// item of another key is repaired by the reference of its own item
+  /// (``SecretItemName``), or by the removal of its key. A profile name that
+  /// no layer has is repaired by the name of an available profile, or by the
+  /// removal of the key. A load with no profile at all is repaired by the
+  /// first clone of the marketplace, or by a profile file. Each other
+  /// warning is repaired by the removal of its key.
   ///
   /// - Parameter warning: The warning the loader returned.
   /// - Returns: The fix text.
-  private static func fix(for warning: ConfigurationWarning) -> String {
+  static func fix(for warning: ConfigurationWarning) -> String {
     let removal = "remove \"\(warning.sectionKeyPath)\" from \(ConfigurationLoader.configFileName)"
     switch warning {
     case .unresolvedSecret(_, let reference):
@@ -132,6 +134,10 @@ public struct ConfigurationDoctor: Doctorable {
     case .unreadableSecret(_, let reference):
       return
         "unlock the secret store and let this app read the item for the reference \"\(reference)\", or \(removal)"
+    case .otherItemSecret(_, _, let ownItem?):
+      return "\(SecretItemName.ownItemHint(ownItem)); or \(removal)"
+    case .otherItemSecret(_, _, nil):
+      return "\(SecretItemName.ownItemHint(nil)); or \(removal)"
     case .retiredKey(let section, _) where section == AgentConfiguration.CodingKeys.profile.stringValue:
       return removal + ", and select a profile with \"profile: <name>\""
     case .unknownProfile(_, let available, _):

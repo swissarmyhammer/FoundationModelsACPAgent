@@ -90,6 +90,16 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
   /// as the `mcpServers` endpoint gives.
   case untrustedClient
 
+  /// `SECRET_NOT_OWN_ITEM`: a `keychain:<name>` reference of a secret key
+  /// names the Keychain item of another key (card ^42v3rrv). `keyPath` is
+  /// the dotted key path of the secret key, and `ownItem` is the one item
+  /// that it can name (``SecretItemName``), or `nil` when it can name no
+  /// item.
+  case secretNotOwnItem(keyPath: String, ownItem: String?)
+
+  /// The code of ``secretNotOwnItem(keyPath:ownItem:)``.
+  public static let secretNotOwnItemCode = "SECRET_NOT_OWN_ITEM"
+
   /// The code of the error, for example `UNKNOWN_SECTION`.
   public var code: String {
     switch self {
@@ -107,6 +117,7 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
     case .noSessionReasoningEffort: "NO_SESSION"
     case .unknownReasoningEffort: "UNKNOWN_EFFORT"
     case .untrustedClient: "UNTRUSTED_CLIENT"
+    case .secretNotOwnItem: Self.secretNotOwnItemCode
     case .childRunProfile, .childRunMarketplaces, .childRunTemplate: ChildAgentRun.refusalCode
     }
   }
@@ -159,6 +170,8 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
     case .untrustedClient:
       "An external client cannot read the settings: the settings hold the MCP servers of the user and the "
         + "settings of each project folder. Use a device of the user."
+    case .secretNotOwnItem(let keyPath, let ownItem):
+      "\(keyPath) names the Keychain item of another key. " + SecretItemName.ownItemHint(ownItem)
     }
   }
 
@@ -186,6 +199,8 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
       SettingsGraphError.childRunMarketplaces
     case SettingsStoreError.templateChange:
       SettingsGraphError.childRunTemplate
+    case SettingsStoreError.secretNotOwnItem(let keyPath, _, let ownItem):
+      SettingsGraphError.secretNotOwnItem(keyPath: keyPath, ownItem: ownItem)
     case let error as SettingsStoreError:
       SettingsGraphError.noLevel(detail: error.description)
     default:

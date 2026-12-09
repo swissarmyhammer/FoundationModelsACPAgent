@@ -17,7 +17,7 @@ import Testing
   // MARK: - Constants
 
   /// The reference name of the Tavily key.
-  private static let referenceName = "tavily-api-key"
+  private static let referenceName = SecretItemName.webAPIKey(.tavily)
 
   /// The text that `config.yaml` holds for the Tavily key.
   private static let referenceText = "keychain:\(referenceName)"
@@ -35,7 +35,7 @@ import Testing
   private static let exaKeyPath = "tools.web.apiKeys.exa"
 
   /// The reference name of the Exa key, which no store of this suite holds.
-  private static let missingReferenceName = "exa-api-key"
+  private static let missingReferenceName = SecretItemName.webAPIKey(.exa)
 
   /// The environment variable of the Tavily provider.
   private static let tavilyVariable = "TAVILY_API_KEY"

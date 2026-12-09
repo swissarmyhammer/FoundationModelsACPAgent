@@ -2,6 +2,7 @@ import Foundation
 import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
+import FoundationModelsMultitool
 import Testing
 
 @testable import FoundationModelsACPAgent
@@ -91,9 +92,11 @@ import Testing
   /// The value of ``triggerKeyPath`` that a write sets.
   private static let trigger = 0.75
 
-  /// The name and the value of the `env` variable of ``mcpServersWithEnv``.
+  /// The name and the value of the `env` variable of ``mcpServersWithEnv``:
+  /// the reference of the own item of the variable (card ^42v3rrv).
   private static let envName = "PROBE_TOKEN"
-  private static let envValue = "env-value-of-the-user-7d1c"
+  private static let envValue =
+    ConfiguredSecret.referencePrefix + SecretItemName.mcpServer("env-probe", .env(envName))
 
   /// The value of ``triggerKeyPath`` that a write on the session level of a
   /// folder sets.
@@ -111,8 +114,10 @@ import Testing
     ])
   ])
 
-  /// A list of one MCP server with an `env` value. An `env` value is not a
-  /// secret key (``SettingsSecretKeys``), thus a read gives it as it is.
+  /// A list of one MCP server with an `env` value. An `env` value is a
+  /// secret key (``SettingsSecretKeys``, card ^42v3rrv), thus a change
+  /// writes the reference of its own item, and a device reads the
+  /// reference.
   private static let mcpServersWithEnv: JSONValue = .array([
     .object([
       "name": .string("env-probe"),

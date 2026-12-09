@@ -3,6 +3,7 @@ import FoundationModels
 import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsACPClient
+import FoundationModelsMultitool
 import FoundationModelsRouter
 import MCPTestServer
 import Synchronization
@@ -411,7 +412,7 @@ import Testing
   }
 
   /// The reference name of the `keychain:` cases.
-  private static let referenceName = "builtin-kagi-key"
+  private static let referenceName = SecretItemName.webAPIKey(.kagi)
 
   /// The value that the store of the `keychain:` cases holds.
   private static let referenceValue = "builtin-secret-value-9d03c4"
@@ -457,6 +458,15 @@ import Testing
   }
 
   /// A literal MCP header value of the `keychain:` cases.
+  /// The reference of the `TOKEN` variable of the MCP server of the
+  /// `keychain:` cases: the own item of the variable (card ^42v3rrv).
+  private static let envReferenceName = SecretItemName.mcpServer("echoer", .env("TOKEN"))
+
+  /// The reference of the `Authorization` header of the MCP server of the
+  /// `keychain:` cases: the own item of the header.
+  private static let headerReferenceName = SecretItemName.mcpServer(
+    "remote", .header("Authorization"))
+
   private static let literalHeaderValue = "builtin-literal-header-2c58d1"
 
   /// A literal MCP env value of the `keychain:` cases, which is not a
@@ -477,7 +487,7 @@ import Testing
           command: \(try BuiltProductLocator.mcpTestServerURL().path)
           args: ["\(ServerMode.flagName)", "\(ServerMode.echo.rawValue)"]
           env:
-            TOKEN: keychain:\(referenceName)
+            TOKEN: keychain:\(envReferenceName)
             MODE: \(literalEnvValue)
     """
   }
@@ -488,12 +498,12 @@ import Testing
   func configShowsAnMCPEnvReferenceAndNeverItsValue() async throws {
     let fixture = try await Fixture.make(
       label: "BuiltinCommandsTests-config-mcp-env", projectConfigYAML: try Self.makeMCPEnvYAML(),
-      secretStore: InMemorySecretStore([Self.referenceName: Self.referenceValue]))
+      secretStore: InMemorySecretStore([Self.envReferenceName: Self.referenceValue]))
 
     let result = try await fixture.runCommand("/config")
     await fixture.close()
 
-    #expect(result.text.contains("TOKEN: \"keychain:\(Self.referenceName)\""))
+    #expect(result.text.contains("TOKEN: \"keychain:\(Self.envReferenceName)\""))
     #expect(result.text.contains("MODE: \"\(Self.literalEnvValue)\""))
     #expect(!result.text.contains(Self.referenceValue))
   }
@@ -508,15 +518,15 @@ import Testing
           - name: remote
             url: https://example.test/mcp
             headers:
-              Authorization: keychain:\(Self.referenceName)
+              Authorization: keychain:\(Self.headerReferenceName)
               X-Api-Key: \(Self.literalHeaderValue)
       """,
-      secretStore: InMemorySecretStore([Self.referenceName: Self.referenceValue])
+      secretStore: InMemorySecretStore([Self.headerReferenceName: Self.referenceValue])
     ).configuration
 
     let text = BuiltinCommands.renderConfiguration(configuration)
 
-    #expect(text.contains("Authorization: \"keychain:\(Self.referenceName)\""))
+    #expect(text.contains("Authorization: \"keychain:\(Self.headerReferenceName)\""))
     #expect(text.contains("X-Api-Key: \"\(ConfiguredSecret.redactedForm)\""))
     #expect(!text.contains(Self.referenceValue))
     #expect(!text.contains(Self.literalHeaderValue))
@@ -529,7 +539,7 @@ import Testing
   func configExportKeepsAnMCPEnvReferenceAndNamesTheHeaders() async throws {
     let fixture = try await Fixture.make(
       label: "BuiltinCommandsTests-export-mcp-env", projectConfigYAML: try Self.makeMCPEnvYAML(),
-      secretStore: InMemorySecretStore([Self.referenceName: Self.referenceValue]))
+      secretStore: InMemorySecretStore([Self.envReferenceName: Self.referenceValue]))
 
     let result = try await fixture.runCommand("/config export project")
 
@@ -538,7 +548,7 @@ import Testing
       .appendingPathComponent(ConfigurationLoader.configFileName)
     await fixture.close()
     let written = try String(contentsOf: configFile, encoding: .utf8)
-    #expect(written.contains("TOKEN: \"keychain:\(Self.referenceName)\""))
+    #expect(written.contains("TOKEN: \"keychain:\(Self.envReferenceName)\""))
     #expect(!written.contains(Self.referenceValue))
     #expect(!result.text.contains(Self.referenceValue))
     #expect(result.text.contains("tools.mcp headers"))

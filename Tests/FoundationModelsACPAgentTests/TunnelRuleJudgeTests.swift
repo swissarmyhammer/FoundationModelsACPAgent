@@ -26,7 +26,8 @@ import Testing
   private static let trigger = 0.8
 
   /// The secret store reference of a web API key that a setting edit stores.
-  private static let apiKeyReference = "keychain:tunnel-test-tavily-api-key"
+  private static let apiKeyReference =
+    ConfiguredSecret.referencePrefix + SecretItemName.webAPIKey(.tavily)
 
   /// The name of the endpoint of the MCP servers. It is Multitool's, and it gives no field mark
   /// yet (card ^54qhxkx).
