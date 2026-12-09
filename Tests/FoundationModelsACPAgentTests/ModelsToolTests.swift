@@ -228,6 +228,19 @@ import Testing
       ])
   }
 
+  /// The model view of the tool has each operation, thus a model is never cut
+  /// off from a profile. Card ^6c6gtmb, which gives the `profiles` group in
+  /// `sah`, moves the changes and the findings to GraphQL only.
+  @Test func theModelViewHasEachOperation() throws {
+    let tool = try Self.tool(over: Self.catalog("model-view"))
+
+    #expect(
+      Set(tool.operationTool.modelOperationDescriptors.map(\.opString)) == [
+        "list profiles", "show profile", "list models", "list diagnostics", "add profile",
+        "edit profile", "remove profile",
+      ])
+  }
+
   /// The tool has the name of the endpoint, and gives the endpoint.
   @Test func theToolGivesTheEndpoint() throws {
     let catalog = try Self.catalog("endpoint")
@@ -294,9 +307,11 @@ import Testing
     #expect(page["total"] as? Int == Self.marketplaceProfileCount, "\(page)")
   }
 
-  /// A filter that does not parse gives the one code of a bad query.
+  /// A filter that does not parse gives the one code of a bad query. The
+  /// error is in the middle of the text: the registry completes the end of a
+  /// text that a person types (registry c4bcd92), thus `(layer:user` parses.
   @Test func aFilterThatDoesNotParseIsAnInvalidQuery() async throws {
-    let payload: [String: Any] = ["op": "list profiles", "filter": "(layer:user"]
+    let payload: [String: Any] = ["op": "list profiles", "filter": "layer:user ) x"]
 
     #expect(try await Self.code(Self.catalog("filter-bad"), payload) == SearchQueryError.code)
   }

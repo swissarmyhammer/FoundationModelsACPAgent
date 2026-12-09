@@ -418,25 +418,25 @@ import Testing
 
   // MARK: The code context group
 
-  /// The verbs of the `tools.code_context` group: the operations that CodeContext 1d00151
-  /// exposes to a model (`search code` and `search symbols` of `code_search`, `detect projects`
-  /// of `code_index`). Each other operation is GraphQL only, through the `code` group.
-  private static let codeContextVerbs: Set<String> = [
-    "code_context.searchCode", "code_context.searchSymbols", "code_context.detectProjects",
-  ]
-
-  /// The code context tools mount inside Multitool, and not as direct session tools. Multitool
-  /// gives each model operation of the three fused tools its own verb in the
-  /// `tools.code_context` group, and no verb to an operation that is GraphQL only.
+  /// The code context tools mount inside Multitool, and not as direct
+  /// session tools. Multitool gives each operation of the model view of the
+  /// three fused tools its own verb in the `tools.code_context` group. An
+  /// operation that is in GraphQL only (Extras step 4) gets no verb.
   @Test func aDefaultRegistryMountsTheCodeContextGroup() async throws {
     let context = try await Self.makeContext(keepsCodeContext: true)
 
     let built = try await ToolCatalog.makeRegistry(context: context)
 
+    let lease = try #require(built.codeContextLease)
     let prefix = "\(ToolCatalog.codeContextGroupName)."
     let verbs = built.registry.surface.entries.map(\.path).filter { $0.hasPrefix(prefix) }
-    #expect(Set(verbs) == Self.codeContextVerbs)
-    let lease = try #require(built.codeContextLease)
+    let modelNames = try CodeContextTools.make(context: lease.context)
+      .compactMap { $0 as? any OperationDescribing }
+      .flatMap { tool in
+        ModelOperationName.of(descriptors: tool.modelOperationDescriptors, inTool: tool.name)
+      }
+    #expect(!modelNames.isEmpty)
+    #expect(Set(verbs) == Set(modelNames.map { prefix + $0.snippet }))
     await lease.release()
   }
 

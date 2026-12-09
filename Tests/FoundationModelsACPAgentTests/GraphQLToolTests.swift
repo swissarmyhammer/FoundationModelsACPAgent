@@ -46,7 +46,7 @@ import Testing
   /// - Parameter query: The document.
   /// - Returns: The step.
   /// - Throws: The error of the encode.
-  private static func graphQLCall(_ query: String) throws -> ScriptedPassStep {
+  static func graphQLCall(_ query: String) throws -> ScriptedPassStep {
     .toolCall(
       name: ToolCatalog.graphQLToolName,
       argumentsJSON: String(

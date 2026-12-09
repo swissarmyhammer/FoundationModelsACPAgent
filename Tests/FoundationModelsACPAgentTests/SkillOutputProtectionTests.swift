@@ -376,7 +376,7 @@ struct StubSkillsContext: Sendable {}
 
 /// The one operation of the stub `skills` tool: it loads a skill.
 @Generable
-@Operation(verb: "use", noun: "skill", description: "Load a skill.")
+@Operation(verb: "use", noun: "skill", description: "Load a skill.", exposure: .tool)
 struct UseStubSkill {
   @Guide(description: "The id of the skill.")
   var id: String
