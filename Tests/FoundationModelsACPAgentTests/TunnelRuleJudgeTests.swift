@@ -244,30 +244,53 @@ import Testing
     #expect(fixture.counter.count == 0, "\(fixture.counter.prompts)")
   }
 
-  /// A trash of an agent and a trash of a marketplace are each a change with no network and no
-  /// send. Their endpoints give no field mark yet, so each mutation gets each fact and goes to
-  /// the judge. The trash names no item, so it changes nothing; the gate runs before the
-  /// endpoint all the same.
+  /// A trash of an agent and an edit of an agent are each a change with no network and no send:
+  /// the `agents` endpoint marks each field (Agents e892ab9), so they go to no judge. Each names
+  /// no agent, so it changes nothing; the gate runs before the endpoint all the same.
   @Test(arguments: [
-    (
-      "agents", #"mutation { trashAgent(input: {id: "no-such-agent"}) { __typename } }"#,
-      "Agents: the agents endpoint gives no field mark yet (card 01M9C2DKDS)"
-    ),
-    (
-      "marketplaces",
-      #"mutation { trashMarketplace(input: {id: "no-such-marketplace"}) { __typename } }"#,
-      "Marketplaces: the marketplaces endpoint gives no field mark yet (card pending)"
-    ),
+    #"mutation { trashAgent(input: {id: "no-such-agent"}) { __typename } }"#,
+    #"mutation { updateAgent(input: {id: "no-such-agent", description: "renamed"}) { __typename } }"#,
   ])
-  func aChangeOfAnUnmarkedGroupGoesToNoJudge(endpoint: String, mutation: String, issue: String)
-    async throws
-  {
-    let fixture = try await Self.fixture("unmarked-\(endpoint)")
+  func anAgentChangeOfAPersonGoesToNoJudge(mutation: String) async throws {
+    let fixture = try await Self.fixture("agents")
 
-    _ = try await fixture.run(endpoint, mutation)
+    _ = try await fixture.run("agents", mutation)
     await fixture.session.harness.close()
 
-    withKnownIssue(Comment(rawValue: issue)) {
+    #expect(fixture.counter.count == 0, "\(fixture.counter.prompts)")
+  }
+
+  /// A start of an agent delegates work, and its mark has the fact `delegate` (Agents e892ab9).
+  /// Each built-in rule with `delegate` has an `apps` or a `tools` hint, and the start names no
+  /// app and no tool of such a hint, so no built-in rule is a candidate: the start goes to no
+  /// judge.
+  @Test func aStartOfAnAgentOfAPersonGoesToNoJudge() async throws {
+    let fixture = try await Self.fixture("agents-start")
+
+    _ = try await fixture.run(
+      "agents",
+      #"mutation { startAgent(input: {name: "no-such-agent", prompt: "Read the notes."}) { __typename } }"#)
+    await fixture.session.harness.close()
+
+    #expect(fixture.counter.count == 0, "\(fixture.counter.prompts)")
+  }
+
+  /// A trash of a marketplace is a change with no network and no send. The endpoint marks it
+  /// with the facts of the operation today, and those facts have `network` (Marketplaces card "A
+  /// removal from the list keeps the other stores and starts no pass"), so the mutation goes to
+  /// the judge. The trash names no item, so it changes nothing; the gate runs before the
+  /// endpoint all the same.
+  @Test func aTrashOfAMarketplaceGoesToNoJudge() async throws {
+    let fixture = try await Self.fixture("unmarked-marketplaces")
+
+    _ = try await fixture.run(
+      "marketplaces",
+      #"mutation { trashMarketplace(input: {id: "no-such-marketplace"}) { __typename } }"#)
+    await fixture.session.harness.close()
+
+    withKnownIssue(
+      "Marketplaces: a trash reads each remaining remote (card \"A removal from the list keeps the other stores and starts no pass\")"
+    ) {
       #expect(fixture.counter.count == 0, "\(fixture.counter.prompts)")
     }
   }
