@@ -14,6 +14,10 @@ comments:
   id: 01m9bbagf9t65xnnwcffmts5v3
   text: 'Multitool main 25cdfa60: `MCPServersTool` gives its `mcpServers` GraphQL group (`GraphQLCatalogGroupProviding`, `.catalog`, scope server, static SDL with no registry); our registry store still serves it. A host that mounts MCPServersTool sees the group in `Registry.graphQLGroups`. No break. For TS5: the `mcpServers` host group comes from this tool (no group code of ours).'
   timestamp: 2026-12-08T17:30:49.193726+00:00
+- actor: claude-code
+  id: 01m9bhczrsf190q9887ensygjk
+  text: 'Agents main 018d30b (on Extras 376065e): BREAK a79ba27: `EmptyTrashInput` → `EmptyTrashAgentsInput` (agents endpoint) and `EmptyTrashSchedulesInput` (schedules endpoint): check our tests/documents that name it. Groups: AgentsTool gives `agents`, SchedulesTool gives `schedules` (GraphQLCatalogGroupProviding). NEW host API: `SchedulesTool.make(runner:machineName:sessionFolder:graph:)` — pass the ONE `SchedulesGraph` that the host makes as `graph:`, else no `schedules` group. Also: agents endpoint work verbs (startAgent, sendAgent, cancelAgent, agentRun, agentRuns; b4286be), the `otherMachine` state (7a497dc), version "3". Take at the next Agents pin (after lanes K/L).'
+  timestamp: 2026-12-08T19:17:01.849751+00:00
 position_column: todo
 position_ordinal: ce80
 title: 'TS5: the host composes the one schema: host groups and session groups'

@@ -391,8 +391,10 @@ import Testing
     await fixture.external.close()
 
     _ = try await fixture.log.endedStreams.wait(for: "the end of the external stream") { $0 == 2 }
+    // The two subscribe calls run on two connections, so the endpoint can start the two
+    // streams in either order: the test reads which viewers it saw, not their order.
     #expect(
-      fixture.log.viewers.value.map { $0?.clientId }
+      Set(fixture.log.viewers.value.map { $0?.clientId })
         == [
           fixture.device.routedConnection.id.rawValue,
           fixture.external.routedConnection.id.rawValue,

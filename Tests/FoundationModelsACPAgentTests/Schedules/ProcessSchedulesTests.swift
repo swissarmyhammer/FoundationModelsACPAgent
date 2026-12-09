@@ -43,6 +43,9 @@ import Testing
   ///   scheduler has no machine id.
   private static func started(label: String, machines: [String: String]) async throws -> Fixture {
     let settingsFolders = try ScheduleTestFiles.settingsFolders(label: "ProcessSchedulesTests-\(label)")
+    // The shared starter reads the agent of each firing from the catalog: the
+    // schedules name no agent, thus the user layer gives the default agent.
+    try AgentFolderFixture.writeAgent(named: AgentCatalog.defaultAgentID, in: settingsFolders.home.synced)
     for (id, machine) in machines {
       try ScheduleTestFiles.write(id: id, in: settingsFolders.home.synced, machine: machine)
     }
@@ -51,6 +54,7 @@ import Testing
     let schedules = try #require(
       ProcessSchedules.make(
         settingsFolders: settingsFolders, directory: directory,
+        lastReply: ScheduleTestFiles.lastReply(in: directory),
         seams: ScheduleSeams(
           hardwareID: FixedHardwareID(text: ScheduleTestFiles.hardwareID), clock: clock)))
     await schedules.start()
@@ -98,14 +102,17 @@ import Testing
     await fixture.schedules.stop()
   }
 
-  /// The schedule of this Mac fires when the clock reaches its time.
+  /// The schedule of this Mac fires when the clock reaches its time: its
+  /// session is in the directory after the pass of that time. The scheduler
+  /// sends the change of that pass after the start of the firing returns,
+  /// thus the read ends also when no session started.
   @Test func theScheduleOfThisMacFiresByTheClock() async throws {
     let fixture = try await Self.started(label: "fires", machines: [Self.ownID: ScheduleTestFiles.machine])
-    let events = fixture.directory.events()
 
     _ = await Self.passAtTheFiringTime(of: fixture)
+    let sessions = try await fixture.directory.sessions(matching: SessionQuery())
 
-    #expect(await ScheduleTestFiles.nextStart(in: events) != nil)
+    #expect(sessions.count == 1)
     await fixture.schedules.stop()
   }
 
@@ -172,9 +179,10 @@ import Testing
   @Test func aMacWithNoHardwareIDHasNoScheduler() throws {
     let settingsFolders = try ScheduleTestFiles.settingsFolders(label: "ProcessSchedulesTests-none")
 
+    let directory = ScheduleTestFiles.directory(label: "ProcessSchedulesTests-none")
     let schedules = ProcessSchedules.make(
-      settingsFolders: settingsFolders,
-      directory: ScheduleTestFiles.directory(label: "ProcessSchedulesTests-none"),
+      settingsFolders: settingsFolders, directory: directory,
+      lastReply: ScheduleTestFiles.lastReply(in: directory),
       seams: ScheduleSeams(
         hardwareID: FixedHardwareID(text: nil),
         clock: ManualScheduleClock(start: ScheduleTestFiles.start)))

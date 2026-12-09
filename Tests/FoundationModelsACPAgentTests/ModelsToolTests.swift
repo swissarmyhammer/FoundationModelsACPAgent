@@ -36,6 +36,10 @@ import Testing
   static let modelFields =
     "slot repo path revision drafter file sizeBytes presentBytes state storageError"
 
+  /// The number of profiles of the marketplace layer: the default profiles
+  /// `large`, `medium` and `small` of the skills marketplace.
+  private static let marketplaceProfileCount = 3
+
   /// The parameters of `add profile` and `edit profile`: the fields of a
   /// profile file and its key.
   private static let writeParameters: Set = [
@@ -277,6 +281,17 @@ import Testing
     let rows = try await Self.list(catalog, ["op": "list profiles", "filter": filter])
 
     #expect(rows.compactMap { $0["id"] as? String } == ids)
+  }
+
+  /// A page of `list profiles` with a `filter` gives as its `total` the
+  /// count of the profiles that pass the filter, not the count of the page.
+  @Test func aFilteredPageGivesTheCountOfTheProfilesThatPassTheFilter() async throws {
+    let catalog = try Self.catalog("filter-total")
+
+    let page = try await Self.object(
+      catalog, ["op": "list profiles", "filter": "layer:marketplace", "limit": 1])
+
+    #expect(page["total"] as? Int == Self.marketplaceProfileCount, "\(page)")
   }
 
   /// A filter that does not parse gives the one code of a bad query.

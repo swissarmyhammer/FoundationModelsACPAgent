@@ -264,7 +264,7 @@ import Testing
       updates.contains { $0.update.subagentUpdatePayload != nil }
     }
     let child = try #require(announced.compactMap { $0.update.subagentUpdatePayload }.first?.sessionId)
-    try #"{"op":"send agent","id":"\#(child.rawValue)","message":"\#(rootMessage)"}"#.write(
+    try #"{"op":"send","id":"\#(child.rawValue)","message":"\#(rootMessage)"}"#.write(
       toFile: argumentsPath, atomically: true, encoding: .utf8)
     _ = try await fixture.collector.wait(for: "the root session sent its message") { updates in
       updates.contains {

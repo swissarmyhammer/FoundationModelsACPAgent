@@ -79,9 +79,9 @@ import Testing
   /// `SelectionTier` decodes, so the search completes.
   private static let flashSelectionJSON = #"{"ids":["\#(readVerbPath)"]}"#
 
-  /// The surface path of the one verb of the `settings` tool: the camelCase
-  /// form of its op `query settings` under the noun `settings`.
-  private static let settingsVerbPath = "settings.querySettings"
+  /// The surface path of the one verb of the `settings` tool: the model form
+  /// of its op `query settings` under the noun `settings`, the verb alone.
+  private static let settingsVerbPath = "settings.query"
 
   /// The key path of `compaction.trigger`.
   private static let triggerKeyPath = SettingsGraphFixture.triggerKeyPath
@@ -157,6 +157,7 @@ import Testing
     keepsCodeContext: Bool = false,
     hasSettingsStore: Bool = false,
     folderWatcher: FolderWatcher? = nil,
+    userPresence: UserPresence = .interactive,
     configure: (inout AgentConfiguration) -> Void = { _ in }
   ) async throws -> CatalogContext {
     var configuration = AgentConfiguration.withoutMarketplaces
@@ -175,6 +176,7 @@ import Testing
         loader: loader),
       settingsFolders: settingsFolders, mode: .open,
       environment: environment,
+      userPresence: userPresence,
       settingsEndpoint: hasSettingsStore
         ? try SettingsGraph(
           store: SettingsStore(settingsFolders: settingsFolders, secretStore: InMemorySecretStore())
@@ -208,6 +210,30 @@ import Testing
 
     #expect(surface.tools.map(\.name) == MountOrder.defaultToolNames)
     await surface.shutdown()
+  }
+
+  /// A headless session, where no user answers, mounts the model tool
+  /// `graphql` too (card ^z8700f2).
+  @Test func aHeadlessContextMountsTheGraphQLTool() async throws {
+    let context = try await Self.makeContext(userPresence: .headless)
+
+    let surface = try await ToolCatalog.sessionSurface(context: context)
+
+    #expect(surface.tools.map(\.name).contains(ToolCatalog.graphQLToolName))
+    await surface.shutdown()
+  }
+
+  /// The direct mode of the registry of a session mounts `runCode` and
+  /// `graphql`, and no `searchTools` (card ^z8700f2).
+  @Test func theDirectModeMountsRunCodeAndGraphQL() async throws {
+    let context = try await Self.makeContext()
+    let built = try await ToolCatalog.makeRegistry(context: context)
+
+    let tools = try built.registry.directMode().makeSessionTools(
+      selection: ToolCatalog.makeSearchSelection(profile: context.profile),
+      embedder: ProfileEmbedding(embedder: context.profile.embedding))
+
+    #expect(tools.map(\.name) == [NoOpToolCall.runCodeToolName, ToolCatalog.graphQLToolName])
   }
 
   /// The config cannot turn the skills tool off: a session with the
@@ -745,7 +771,7 @@ import Testing
   private static let kanbanVerbPaths = [
     "kanban.listTasks", "kanban.showTask", "kanban.searchTasks", "kanban.addTask",
     "kanban.editTask", "kanban.trashTask", "kanban.restoreTask", "kanban.tagTask",
-    "kanban.untagTask", "kanban.runKanban",
+    "kanban.untagTask", "kanban.run",
   ]
 
   /// A kanban mount of a session goes into the registry under the noun

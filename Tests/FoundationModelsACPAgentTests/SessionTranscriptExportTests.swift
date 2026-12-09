@@ -272,7 +272,7 @@ import Testing
       AgentClientHarness.makeNewSessionRequest(cwd: fixture.cwd)
     ).sessionId
     try await Self.seed(target, on: agent)
-    try #"{"op":"export session","id":"\#(target.rawValue)","path":"\#(Self.exportFileName)"}"#
+    try #"{"op":"export","id":"\#(target.rawValue)","path":"\#(Self.exportFileName)"}"#
       .write(toFile: argumentsPath, atomically: true, encoding: .utf8)
 
     _ = try await ScriptedPromptFixture.runPrompt(on: fixture, text: Self.exportMarker)

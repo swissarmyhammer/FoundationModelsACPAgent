@@ -411,7 +411,7 @@ import Testing
   private static var setEffortCode: String {
     """
     const json = (answer) => typeof answer === "string" ? JSON.parse(answer) : answer;
-    const set = json(await tools.settings.querySettings({
+    const set = json(await tools.settings.query({
         query: "mutation { setReasoningEffort(input: {level: \\"\(lowLevel)\\"}) { level } }"
     }));
     return set.data && set.data.setReasoningEffort

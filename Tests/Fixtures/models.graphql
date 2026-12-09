@@ -47,6 +47,11 @@ type DiagnosticPage {
   The cursor of the next page, for the argument after. Null on the last page.
   """
   nextCursor: String
+
+  """
+  The count of the items that match the request, when the list can count them with no extra read. Null when it cannot.
+  """
+  total: Int
 }
 
 """One page of a list of ModelProfile items."""
@@ -63,6 +68,11 @@ type ModelProfilePage {
   The filter keys that no item of the list has, sorted. Empty unless a filtered first page is empty.
   """
   unknownKeys: [String!]!
+
+  """
+  The count of the items that match the request, when the list can count them with no extra read. Null when it cannot.
+  """
+  total: Int
 }
 
 """A model slot of the profile."""

@@ -52,6 +52,11 @@ let connection = await AgentSideConnection(stream: transport) { connection in
 }
 ```
 
+A host app calls `ProcessDescriptorLimit.adjustForAgent()` one time at its start. It makes
+the call before it makes the agent. The `acp-agent` CLI makes the same call. The call sets the
+soft open file limit of the process to the lower of the hard limit and `OPEN_MAX`. It raises a
+lower limit, and it lowers a higher limit. It logs the limit before and after the change.
+
 The same composition, with its full commentary, is
 [`Sources/FoundationModelsACPAgent/ComposedAgent.swift`](Sources/FoundationModelsACPAgent/ComposedAgent.swift),
 the composition the `acp-agent` CLI builds every mode on.
@@ -1500,6 +1505,23 @@ code gives the local detail.
 `swift test --package-path IntegrationTests` runs the tiers that spawn a built
 binary or load a real model. `swift test --package-path Benchmarks` runs the
 measurements, only on demand (see [`Benchmarks/README.md`](Benchmarks/README.md)).
+
+Each of the three packages resolves its own graph into its own
+`Package.resolved`, and git ignores each of these files. Before you build
+`IntegrationTests` or `Benchmarks`, run `swift package resolve` in that package,
+then `Scripts/check-pin-drift.sh`. The script fails when a nested package pins
+a package of the root at a revision that is not the root revision, and it names
+each such pin. `Scripts/check-pin-drift.sh --align` gives each such pin the
+root revision. Then resolve the nested package again and run the check again.
+A nested graph with an older Extras than the root got two `Marketplace` targets
+and did not build (2026-12-08).
+
+A nested package resolves only in a checkout whose folder has the name
+`FoundationModelsACPAgent`. `.package(path: "..")` takes the name of the root
+package from its folder, and the nested manifests use that name. Thus a
+worktree with a different folder name cannot build `IntegrationTests` or
+`Benchmarks`: the resolve stops with "unknown package
+'FoundationModelsACPAgent'".
 
 The agent uses the telemetry APIs only: swift-log, swift-distributed-tracing
 and swift-metrics. By default it exports no telemetry: log records at

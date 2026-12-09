@@ -1,15 +1,18 @@
 import Foundation
 import FoundationModels
 import FoundationModelsACPAgentTestSupport
+import FoundationModelsExtras
 import FoundationModelsRouter
+import FoundationModelsSkills
+import Operations
 import Testing
 
 @testable import FoundationModelsACPAgent
 
 /// The compaction rule that keeps each loaded skill (task ^2zb9s07): the
-/// rule selects only a `use skill` call of the `skills` tool, and a session
-/// that the agent vends keeps the body of that call through a compaction
-/// that folds the other old tool outputs.
+/// rule selects only a call that the `skills` tool resolves to `use skill`
+/// (card ^z8700f2), and a session that the agent vends keeps the body of that
+/// call through a compaction that folds the other old tool outputs.
 @Suite struct SkillOutputProtectionTests {
   /// The body the stub `skills` tool gives for every load. It is long
   /// enough that elision would change it, and unique enough to count.
@@ -39,14 +42,30 @@ import Testing
     var id: String
   }
 
-  /// A stub of the standalone `skills` tool that gives ``skillBody``.
-  struct StubSkillsTool: Tool {
+  /// A stub of the standalone `skills` tool that gives ``skillBody``. It
+  /// decorates a real operation tool that has the one operation
+  /// `use skill`, so the shared lookup resolves each call with it, as it
+  /// resolves the calls of the `skills` tool.
+  struct StubSkillsTool: Tool, ToolDecorator {
     let name = SkillOutputProtection.skillsToolName
     let description = "Load a skill."
+
+    /// The operation tool that resolves each call.
+    let wrapped: OperationTool<StubSkillsContext>
+
+    /// Makes the stub.
+    ///
+    /// - Throws: The error of the schema of the operation tool.
+    init() throws {
+      wrapped = try OperationTool(
+        name: SkillOutputProtection.skillsToolName, description: "Load a skill.",
+        context: StubSkillsContext(), operations: [AnyOperation(UseStubSkill.self)])
+    }
 
     func call(arguments: SkillsArguments) async throws -> String {
       skillBody
     }
+
   }
 
   /// The arguments of the stub `notes` tool.
@@ -100,34 +119,79 @@ import Testing
     return nil
   }
 
+  /// The lookup of the tools of a session, whose `skills` tool the rule
+  /// reads. The surface is shut down before the return; the resolution needs
+  /// no live part.
+  ///
+  /// - Returns: The lookup.
+  /// - Throws: Whatever the context or the surface throws, or an
+  ///   expectation failure for no `skills` tool.
+  private static func sessionLookup() async throws -> OperationLookup {
+    var configuration = AgentConfiguration.withoutMarketplaces
+    configuration.tools.shell = .disabled
+    configuration.tools.codeContext = .disabled
+    let context = try await CatalogRegistryFixture.makeContext(
+      workingDirectory: makeResolvedDirectory(label: "SkillOutputProtectionTests-skills"),
+      configuration: configuration)
+    let surface = try await ToolCatalog.sessionSurface(context: context)
+    await surface.shutdown()
+    try #require(surface.tools.contains { $0 is SkillsCatalogTool })
+    return RuleGateWork.operationLookup(of: surface.tools)
+  }
+
   // MARK: The rule
 
+  /// Each form of the skill load that the `skills` tool resolves to
+  /// `use skill` is protected: the model form `use`, the one-word forms `run`
+  /// and `start` (a one-word op prefers the operations on the noun of the
+  /// tool), the long form, a case and a style of the long form, the family
+  /// forms `run skill` and `start skill`, and each verb alias of the tool.
   @Test(arguments: [
-    "use skill", "Use Skill", "call skill", "invoke skill", "get skill", "use_skill",
+    "use", "run", "start", "use skill", "Use Skill", "use_skill", "run skill", "start skill",
+    "call skill", "invoke skill",
   ])
-  func aSkillLoadIsProtected(operation: String) throws {
+  func aSkillLoadIsProtected(operation: String) async throws {
     let call = try Self.call("skills", #"{"op": "\#(operation)", "id": "explore"}"#)
+    let lookup = try await Self.sessionLookup()
 
-    #expect(SkillOutputProtection.isSkillLoad(call))
+    #expect(SkillOutputProtection.isSkillLoad(call, in: lookup))
+  }
+
+  /// The long form `run script` runs a script and loads no skill: the output
+  /// is not protected.
+  @Test func runScriptIsNotASkillLoad() async throws {
+    let call = try Self.call("skills", #"{"op": "run script", "id": "explore"}"#)
+    let lookup = try await Self.sessionLookup()
+
+    #expect(!SkillOutputProtection.isSkillLoad(call, in: lookup))
   }
 
   @Test(arguments: [
     #"{"op": "search skill", "query": "explore"}"#,
     #"{"op": "list skill"}"#,
     #"{"op": "read resource", "id": "explore", "path": "a.md"}"#,
-    #"{"id": "explore"}"#,
     #"{"op": "use skill extra", "id": "explore"}"#,
   ])
-  func anotherSkillsCallIsNotProtected(argumentsJSON: String) throws {
+  func anotherSkillsCallIsNotProtected(argumentsJSON: String) async throws {
     let call = try Self.call("skills", argumentsJSON)
+    let lookup = try await Self.sessionLookup()
 
-    #expect(!SkillOutputProtection.isSkillLoad(call))
+    #expect(!SkillOutputProtection.isSkillLoad(call, in: lookup))
   }
 
-  @Test func aCallOfAnotherToolIsNotProtected() throws {
+  @Test func aCallOfAnotherToolIsNotProtected() async throws {
     let call = try Self.call("runCode", #"{"op": "use skill", "id": "explore"}"#)
+    let lookup = try await Self.sessionLookup()
 
-    #expect(!SkillOutputProtection.isSkillLoad(call))
+    #expect(!SkillOutputProtection.isSkillLoad(call, in: lookup))
+  }
+
+  /// A session with no `skills` tool protects nothing: the rule does not
+  /// read the words of the call by itself.
+  @Test func aSkillLoadWithNoSkillsToolIsNotProtected() throws {
+    let call = try Self.call("skills", #"{"op": "use skill", "id": "explore"}"#)
+
+    #expect(!SkillOutputProtection.isSkillLoad(call, in: OperationLookup(tools: [])))
   }
 
   // MARK: The session the agent vends
@@ -155,7 +219,7 @@ import Testing
       instructions: "Follow the skill.",
       workingDirectory: directory,
       recordingRoot: directory.appendingPathComponent("recordings", isDirectory: true),
-      tools: [StubSkillsTool(), StubNotesTool()],
+      tools: [try StubSkillsTool(), StubNotesTool()],
       compaction: CompactionConfiguration(),
       repetition: RepetitionConfiguration(),
       inlineSettleGrace: CatalogContext.defaultInlineSettleGrace,
@@ -188,5 +252,23 @@ import Testing
     // The fold removed or elided each old notes output: none keeps its
     // text. Only the protected skill bodies stay.
     #expect(notesOutputs.filter { $0 == Self.notesText }.isEmpty)
+  }
+}
+
+/// The context of the operation tool of ``SkillOutputProtectionTests/StubSkillsTool``.
+struct StubSkillsContext: Sendable {}
+
+/// The one operation of the stub `skills` tool: it loads a skill.
+@Generable
+@Operation(verb: "use", noun: "skill", description: "Load a skill.")
+struct UseStubSkill {
+  @Guide(description: "The id of the skill.")
+  var id: String
+}
+
+extension UseStubSkill {
+  /// Gives the body of the stub skill.
+  func execute(in _: StubSkillsContext) async throws -> String {
+    SkillOutputProtectionTests.skillBody
   }
 }
