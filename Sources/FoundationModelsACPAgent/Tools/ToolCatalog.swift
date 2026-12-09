@@ -448,8 +448,8 @@ public enum ToolCatalog {
   /// `marketplaces` tool, the `mcpServers` tool and the `sessions` tool. The
   /// registry mounts the catalog nouns of the session (``CatalogMounts``), so
   /// the model tool `graphql` reads the group of each one, and the same
-  /// `marketplaces`, `mcpServers` and `sessions` tools are top-level tools of
-  /// the session.
+  /// `skills`, `marketplaces`, `mcpServers` and `sessions` tools are
+  /// top-level tools of the session.
   ///
   /// The MCP servers connect inside ``makeRegistry(context:catalog:)``, before
   /// the registry build, because Router's tool-instancing pipeline is

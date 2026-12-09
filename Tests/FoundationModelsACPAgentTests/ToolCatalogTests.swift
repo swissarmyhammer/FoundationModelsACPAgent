@@ -277,9 +277,8 @@ import Testing
   @Test func theSessionSurfaceHandsTheProfileEmbedderToSearchTools() async throws {
     let embedder = RecordingEmbeddingContainer(wrapping: StubEmbeddingContainer())
     let context = try await Self.makeEmbeddingContext(embedder: embedder)
-    let catalogTexts = try await Self.catalogTexts(of: context)
-
     let surface = try await ToolCatalog.sessionSurface(context: context)
+    let catalogTexts = try Self.catalogTexts(of: surface)
     try await Self.searchOnce(on: surface)
     let batches = await embedder.waitForBatches(1)
 
@@ -296,10 +295,9 @@ import Testing
     let embedder = RecordingEmbeddingContainer(wrapping: StubEmbeddingContainer())
     let firstContext = try await Self.makeEmbeddingContext(embedder: embedder)
     let secondContext = try await Self.makeEmbeddingContext(embedder: embedder)
-    let catalogTexts = try await Self.catalogTexts(of: firstContext)
-
     let first = try await ToolCatalog.sessionSurface(context: firstContext)
     let second = try await ToolCatalog.sessionSurface(context: secondContext)
+    let catalogTexts = try Self.catalogTexts(of: first)
     try await Self.searchOnce(on: first)
     try await Self.searchOnce(on: second)
     let batches = await embedder.waitForBatches(2)
@@ -327,14 +325,18 @@ import Testing
     return try await makeContext(loader: loader)
   }
 
-  /// The embedded text of each catalog entry of `context`, in catalog
-  /// order: the one batch that a catalog embed sends to the embedder.
+  /// The embedded text of each catalog entry of the registry that the
+  /// `runCode` of `surface` reads, in catalog order: the one batch that a
+  /// catalog embed sends to the embedder. The registry of a session has the
+  /// catalog nouns of the session too (``CatalogMounts``), for example the
+  /// verbs of `skills`.
   ///
-  /// - Parameter context: The context whose catalog to read.
+  /// - Parameter surface: The surface whose catalog to read.
   /// - Returns: The texts of the catalog batch.
-  /// - Throws: Whatever the registry build throws.
-  private static func catalogTexts(of context: CatalogContext) async throws -> [String] {
-    try await ToolCatalog.makeRegistry(context: context).registry.surface.entries
+  /// - Throws: A failed `#require` for a surface with no `runCode`.
+  private static func catalogTexts(of surface: SessionSurface) throws -> [String] {
+    try #require(surface.tools.lazy.compactMap { $0 as? MultiTool }.first)
+      .currentRegistry.surface.entries
       .map { entry in entry.renderEmbeddedText(from: entry.block) }
   }
 

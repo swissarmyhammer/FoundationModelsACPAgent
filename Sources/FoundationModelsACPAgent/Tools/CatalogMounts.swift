@@ -19,14 +19,11 @@ import FoundationModelsRules
 /// The same instances are the top-level tools of the session, so the model, a snippet, the
 /// group and the tunnel read one endpoint of each noun.
 ///
-/// The group `skills` is not here yet (card ^z45pcx5). The session makes its one `skills` tool
-/// before the registry (``SessionSkillsTool``), and the agent environment gets the same tool, so
-/// a mount needs no second tool. But the group `skills` of Skills gives a type
-/// `EmptyTrashPayload` with the field `missingIDs`, which the shared type of the Trash contract
-/// of Extras and the group `agents` do not have. Two definitions of one type stop the composed
-/// schema of each session. Skills or Extras must correct the type first.
+/// The `skills` tool is the one tool of the session (``SessionSkillsTool``, card ^z45pcx5): the
+/// session makes it before the registry, and the agent environment gets the same tool. A second
+/// `skills` tool would give a second endpoint with its own change log.
 struct CatalogMounts: Sendable {
-  /// The noun tools with tool operations: `marketplaces`, `mcpServers` and `sessions`.
+  /// The noun tools with tool operations: `marketplaces`, `mcpServers`, `skills` and `sessions`.
   var operationTools: [SessionOperationMount] = []
 
   /// The groups with no noun tool in the registry: `rules`, `agents` and `schedules`.
@@ -41,15 +38,15 @@ struct CatalogMounts: Sendable {
   ///
   /// - Parameters:
   ///   - context: The session: its `rules` tool and the `schedules` endpoint of the process.
-  ///   - parts: The catalog parts of the session: the `marketplaces`, `mcpServers` and
-  ///     `sessions` tools, and the loaded agent registry.
+  ///   - parts: The catalog parts of the session: the `marketplaces`, `mcpServers`, `skills`
+  ///     and `sessions` tools, and the loaded agent registry.
   /// - Returns: The mounts.
   /// - Throws: The error of the schema build of the `agents` endpoint.
   static func make(context: CatalogContext, parts: ToolCatalog.CatalogParts) throws
     -> CatalogMounts
   {
     let nounTools: [(any GraphQLEndpointTool & OperationDescribing)?] = [
-      parts.marketplaces, parts.mcpServers, parts.sessions,
+      parts.marketplaces, parts.mcpServers, parts.skillsTool.tool, parts.sessions,
     ]
     let agents = try parts.agentRegistry.agentsGraph()
     var groups = context.rulesTool?.graphQLGroups ?? []

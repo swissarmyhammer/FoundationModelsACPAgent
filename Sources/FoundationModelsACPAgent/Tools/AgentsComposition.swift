@@ -44,11 +44,11 @@ struct AgentsMount: Sendable {
 /// The one `skills` tool of a session, and the selection model that it was made with (card
 /// ^z45pcx5).
 ///
-/// The session makes the tool before its registry, so that the registry can mount it as the
-/// operation tool of the noun `skills` (``CatalogMounts`` tells why it does not yet). The agent
-/// environment gets the same tool (`AgentEnvironment.make(skillsTool:)`), so the session and
-/// the agent runs read one `skills` endpoint with one change log. A second tool would give a
-/// second endpoint.
+/// The session makes the tool before its registry, because the registry mounts it as the
+/// operation tool of the noun `skills` (``CatalogMounts``). The agent environment then gets
+/// the same tool (`AgentEnvironment.make(skillsTool:)`), so the session, the registry, the
+/// group `skills` and the agent runs read one `skills` endpoint with one change log. A second
+/// tool would give a second endpoint.
 ///
 /// Agents asks for the same selection model, the same character limit of the catalog and the
 /// same visibility rule in `AgentEnvironment.makeSkillsTool` and in `AgentEnvironment.make`, and
@@ -92,7 +92,7 @@ struct SessionSkillsTool: Sendable {
 ///
 /// **One skills registry and one marketplace store.** The session makes the one
 /// `skills` tool from the skills registry of the session (``SessionSkillsTool``)
-/// before its registry. The environment
+/// before its registry, which mounts it under the noun `skills`. The environment
 /// gets the same tool, and the root session mounts it,
 /// `AgentEnvironment.skillsTool`, as a top-level tool. The agent registry reads
 /// the marketplace layers of the same store.
@@ -478,8 +478,10 @@ enum AgentsComposition {
   /// cannot remove it. A run has no endpoint of the UI, thus the resolver of
   /// the run removes the `skills` tool, and with it the skill search. The
   /// `skills:` preload of the agent still renders into the instructions of
-  /// the run. The `skills` name changes no noun of the registry here: the
-  /// registry has no noun `skills` yet (``CatalogMounts``).
+  /// the run. The registry has the noun `skills` too (``CatalogMounts``), and
+  /// `skills` is a name of ``ToolCatalog/endpointToolNames``, so the
+  /// selection keeps the `skills` verbs of `runCode`, as it keeps the verbs of
+  /// `marketplaces` and `mcpServers`.
   ///
   /// - Parameters:
   ///   - definition: The agent of the run.

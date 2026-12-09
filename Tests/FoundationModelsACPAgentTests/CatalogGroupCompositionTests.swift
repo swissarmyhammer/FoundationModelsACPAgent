@@ -33,6 +33,7 @@ import Testing
       - marketplaces trash marketplace
       - mcpServers trash mcp server
       - kanban add task
+      - skills trash skill
       - sessions trash session
     ---
     Never change a catalog.
@@ -84,13 +85,13 @@ import Testing
   }
 
   /// A model's `graphql` reads the `list` of each catalog group of the session: the groups of
-  /// the noun tools (`marketplaces`, `mcpServers`, `kanban`, `sessions`) and the
+  /// the noun tools (`marketplaces`, `mcpServers`, `kanban`, `skills`, `sessions`) and the
   /// groups with no noun tool in the registry (`rules`, `agents`, `schedules`). The `list` of a
   /// group is a page with a `total`, except the `list` of `sessions`, which is a list of
   /// sessions (its page is `sessionPage`).
   @Test(arguments: [
     ("rules", "total"), ("agents", "total"), ("schedules", "total"), ("marketplaces", "total"),
-    ("mcpServers", "total"), ("kanban", "total"), ("sessions", "id"),
+    ("mcpServers", "total"), ("kanban", "total"), ("skills", "total"), ("sessions", "id"),
   ])
   func aModelReadsTheListOfEachGroup(group: String, field: String) async throws {
     let response = try await Self.response(
@@ -98,6 +99,17 @@ import Testing
 
     #expect(response.contains("list"), "\(response)")
     #expect(!response.contains("errors"), "\(response)")
+  }
+
+  /// The groups of a session with every group (the session of this suite has the `kanban`
+  /// tool too) compose one schema: no two groups give two definitions of one type. So a later
+  /// clash of two packages fails this test, not each session (the `EmptyTrashPayload` of Skills
+  /// and Agents, card ^z45pcx5).
+  @Test func theGroupsOfASessionComposeOneSchema() async throws {
+    let response = try await Self.response(to: "{ __typename }", name: "compose")
+
+    #expect(response.contains("Query"), "\(response)")
+    #expect(!response.contains("GRAPHQL_COMPOSITION_FAILED"), "\(response)")
   }
 
   /// A rule denies a mutation of each catalog group of a package: the judged project rule of
@@ -108,6 +120,7 @@ import Testing
     #"mutation { marketplaces { trash(input: {id: "no-such-marketplace"}) { __typename } } }"#,
     #"mutation { mcpServers { trash(input: {id: "no-such-server"}) { __typename } } }"#,
     #"mutation { kanban { add(input: {title: "a task"}) { __typename } } }"#,
+    #"mutation { skills { trash(input: {id: "no-such-skill"}) { __typename } } }"#,
     #"mutation { sessions { trash(input: {id: "no-such-session"}) { __typename } } }"#,
   ])
   func aRuleDeniesAMutationOfEachGroup(mutation: String) async throws {
@@ -143,7 +156,7 @@ import Testing
   /// The group of a noun tool of the catalog in the registry of the root `runCode` gives the
   /// endpoint instance of the top-level tool of that noun: the session has one endpoint, with
   /// one change log, for each noun (card ^z45pcx5).
-  @Test(arguments: ["sessions", "marketplaces", "mcpServers"])
+  @Test(arguments: ["skills", "sessions", "marketplaces", "mcpServers"])
   func theGroupOfANounIsTheEndpointOfItsTopLevelTool(noun: String) async throws {
     let surface = try await Self.surface(name: "one-endpoint-\(noun)")
     let runCode = try #require(surface.tools.lazy.compactMap { $0 as? MultiTool }.first)
@@ -152,6 +165,23 @@ import Testing
     let endpoint = try #require(tool.graphQLEndpoints.first)
 
     #expect(group.endpoint(nil) as AnyObject === endpoint as AnyObject)
+  }
+
+  /// The registry of the session gives the `skills` tool one verb of `runCode` for each
+  /// operation that Skills declares for the tool (`modelOperationDescriptors`), and none for an
+  /// operation that it declares as GraphQL only (card ^z45pcx5).
+  @Test func theSkillsVerbsAreTheToolOperationsOfTheSkillsTool() async throws {
+    let surface = try await Self.surface(name: "skills-verbs")
+    let runCode = try #require(surface.tools.lazy.compactMap { $0 as? MultiTool }.first)
+    let tool = try #require(
+      surface.tools.first { $0.name == SkillOutputProtection.skillsToolName }
+        as? SkillsCatalogTool)
+
+    let verbs = runCode.currentRegistry.surface.entries.filter {
+      $0.group == SkillOutputProtection.skillsToolName
+    }
+
+    #expect(verbs.count == tool.modelOperationDescriptors.count, "\(verbs.map(\.path))")
   }
 
   /// The `skills` tool of the session is the `skills` tool of the agent environment, so the
