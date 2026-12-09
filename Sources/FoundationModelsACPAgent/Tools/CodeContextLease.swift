@@ -252,6 +252,7 @@ actor CodeContextLeases {
       embedder: settings.pooledEmbedder,
       selection: settings.selection,
       autoInstall: settings.autoInstall,
+      eventSource: Self.makeEventSource(),
       indexDirectory: settings.home.codeContextIndexDirectory(of: root))
     do {
       try await context.start()
@@ -276,6 +277,16 @@ actor CodeContextLeases {
       embedder: settings.pooledEmbedder,
       selection: settings.selection,
       autoInstall: settings.autoInstall,
+      eventSource: makeEventSource(),
       indexDirectory: { root in home.codeContextIndexDirectory(of: root) })
+  }
+
+  /// The file events of the index of each code context: the one folder watcher of the process
+  /// (``HostFolderWatcher/shared``), so the index watch adds no FSEvents stream of its own
+  /// (CodeContext 2d48d2c; card `^qytf60q`).
+  ///
+  /// - Returns: The event source.
+  private static func makeEventSource() -> FSEventsFileEventSource {
+    FSEventsFileEventSource(watcher: HostFolderWatcher.shared)
   }
 }
