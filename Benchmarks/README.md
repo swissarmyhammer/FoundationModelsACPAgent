@@ -49,6 +49,14 @@ Run the command from the root of the repository:
 swift test --package-path Benchmarks
 ```
 
+Before the first run, and after each resolve, run `Scripts/check-pin-drift.sh`
+from the root. It fails when this package pins a package of the root at a
+revision that is not the root revision. `Scripts/check-pin-drift.sh --align`
+corrects those pins; then resolve this package and run the check again. Run
+these commands in a checkout whose folder has the name
+`FoundationModelsACPAgent`: this package cannot resolve in a folder with a
+different name (see the Documentation section of the root README).
+
 To keep the build of this package apart from the build of the root package,
 give it its own scratch path:
 
