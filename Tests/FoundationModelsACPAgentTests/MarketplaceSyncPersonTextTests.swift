@@ -6,8 +6,10 @@ import Testing
 @testable import acp_agent
 
 /// The text of a marketplace sync error that a person sees: the doctor and the progress line
-/// of the launch mask the userinfo and the query of each URL in the git error text, thus a
-/// token in a URL never reaches a person. The id of the marketplace still shows.
+/// of the launch show the id of the marketplace and the text of the typed cause of the failure
+/// (Marketplaces ee3c3ab), never the git error text. The text of an error of the launch that
+/// has no marketplace masks the userinfo and the query of each URL, thus a token in a URL never
+/// reaches a person.
 @Suite struct MarketplaceSyncPersonTextTests {
   /// The secret in each URL of the tests.
   static let token = "TOKEN"
@@ -24,9 +26,17 @@ import Testing
   /// The id of the marketplace of each failed step, in order.
   static let failedIds = ["userinfo-marketplace", "query-marketplace"]
 
+  /// The start of the git error text of each failed step.
+  static let gitErrorStart = "failed to fetch"
+
+  /// The typed cause of each failed step.
+  static let failedCause = MarketplaceSyncFailureCause.unreachable
+
   /// One failed step for each URL: the error text of git holds the URL.
   static let failedSteps: [MarketplaceEvent] = zip(failedIds, [userinfoURL, queryURL]).map { id, url in
-    .failed(id: id, error: "failed to fetch '\(url)': authentication required", keptVersion: nil, cause: .other)
+    .failed(
+      id: id, error: "\(gitErrorStart) '\(url)': authentication required", keptVersion: nil,
+      cause: failedCause)
   }
 
   /// The person text of a git error masks the userinfo and the query of each URL, and
@@ -44,17 +54,28 @@ import Testing
     #expect(MarketplaceSyncPersonText.of(error: text) == text)
   }
 
-  /// The progress line of a failed sync names the marketplace, and masks the token of each
-  /// URL in the error text.
-  @Test func theProgressLineOfAFailedSyncMasksTheTokenOfEachURL() {
+  /// The progress line of a failed sync names the marketplace and the text of its typed cause,
+  /// and holds no git error text.
+  @Test func theProgressLineOfAFailedSyncShowsTheIdAndTheCause() {
     let lines = Self.failedSteps.map { AgentComposition.marketplaceProgressLine(.sync(.finished($0))) }
 
+    let causeText = MarketplaceSyncPersonText.text(of: Self.failedCause)
     #expect(
-      lines
-        == [
-          "The sync of the marketplace \(Self.failedIds[0]) failed: failed to fetch '\(Self.maskedURLs[0])': authentication required",
-          "The sync of the marketplace \(Self.failedIds[1]) failed: failed to fetch '\(Self.maskedURLs[1])': authentication required",
-        ])
-    #expect(lines.allSatisfy { !$0.contains(Self.token) })
+      lines == Self.failedIds.map { "The sync of the marketplace \($0) failed: \(causeText)" })
+  }
+
+  /// Each typed cause has a text of its own.
+  @Test func eachCauseHasItsOwnText() {
+    let texts = Set(MarketplaceSyncFailureCause.allCases.map(MarketplaceSyncPersonText.text(of:)))
+
+    #expect(texts.count == MarketplaceSyncFailureCause.allCases.count)
+  }
+
+  /// The person text of an error of the launch with no marketplace masks the userinfo and the
+  /// query of each URL in its text.
+  @Test func thePersonTextOfALaunchErrorMasksItsText() {
+    let error = MarketplaceLaunchError(text: "fetch \(Self.userinfoURL) failed")
+
+    #expect(MarketplaceSyncPersonText.of(error) == "fetch \(Self.maskedURLs[0]) failed")
   }
 }

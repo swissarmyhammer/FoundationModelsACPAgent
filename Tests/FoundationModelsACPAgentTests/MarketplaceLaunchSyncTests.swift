@@ -238,7 +238,9 @@ import Testing
     await launch.run(over: store, syncing: [Self.marketplaceId])
 
     #expect(store.didUpdate)
-    #expect(launch.state == .failed(errors: [PrepareError().description]))
+    #expect(
+      launch.state
+        == .failed(errors: [MarketplaceLaunchError(text: PrepareError().description)]))
   }
 
   /// A launch that ends with no error has the state `synced`.
@@ -252,13 +254,15 @@ import Testing
 
   // MARK: - The log
 
-  /// The log record of a failed marketplace step holds the id of the marketplace and the
-  /// kind of the step, and never the error text: a git error text can hold a remote URL with
+  /// The log record of a failed marketplace step holds the id of the marketplace, the kind of
+  /// the step and the code of the typed cause (Marketplaces ee3c3ab), and never the error text: a git error text can hold a remote URL with
   /// a credential. The capture records an issue for each record that holds the credential or
   /// the URL.
-  @Test func theLogRecordOfAFailedStepHoldsTheIdAndTheKindAndNoErrorText() async throws {
+  @Test func theLogRecordOfAFailedStepHoldsTheIdTheKindAndTheCauseAndNoErrorText() async throws {
     let failed = ProfileMarketplaceProgress.finished(
-      .failed(id: Self.marketplaceId, error: Self.credentialErrorText, keptVersion: nil, cause: .other))
+      .failed(
+        id: Self.marketplaceId, error: Self.credentialErrorText, keptVersion: nil,
+        cause: .unreachable))
     let store = ScriptedLaunchStore(steps: [failed])
     let idsKey = ACPAgentTelemetry.LogMetadataKey.marketplaceIds
 
@@ -272,6 +276,7 @@ import Testing
     let record = try #require(records.first { $0.metadata[idsKey] != nil })
     #expect(record.metadata[idsKey] == .array([.string(Self.marketplaceId)]))
     #expect(record.metadata[ACPAgentTelemetry.LogMetadataKey.eventKind] == "finished.failed")
+    #expect(record.metadata[ACPAgentTelemetry.LogMetadataKey.marketplaceSyncCause] == "unreachable")
   }
 
   // MARK: - The progress line

@@ -1,12 +1,15 @@
 import Foundation
+import Marketplace
 
 /// The text of a marketplace sync error that a person sees: the check of the launch sync of
 /// `MarketplacesDoctor`, and the progress line of the launch on the standard error.
 ///
 /// The error text of a failed sync comes from git, and it can hold a remote URL with a
 /// token: in the userinfo (`https://user:TOKEN@host/r.git`) or in the query
-/// (`https://host/r.git?token=TOKEN`). The person text masks the userinfo and the query of
-/// each URL, and keeps the other text, thus the id of the marketplace still shows.
+/// (`https://host/r.git?token=TOKEN`). A person sees the id of the marketplace and the text of
+/// the typed cause of the failure (`MarketplaceSyncFailureCause` of Marketplaces ee3c3ab)
+/// instead. An error of the launch that names no marketplace shows its own text with the
+/// userinfo and the query of each URL masked.
 public enum MarketplaceSyncPersonText {
   /// The text in the place of a masked userinfo or a masked query.
   static let mask = "***"
@@ -22,6 +25,38 @@ public enum MarketplaceSyncPersonText {
     // A URL: a scheme, `://`, and then each character up to a white space, a quote or an
     // angle bracket, which end a URL in a git error text.
     error.replacing(#/[A-Za-z][A-Za-z0-9+.\-]*://[^\s'"<>]+/#) { masked(String($0.output)) }
+  }
+
+  /// The text that a person sees for one error of a launch sync: the id of the marketplace and
+  /// the text of the typed cause (``text(of:)``), never the git error text. An error of the
+  /// launch with no marketplace shows its own text with each URL masked (``of(error:)``).
+  ///
+  /// - Parameter error: The error.
+  /// - Returns: The text.
+  public static func of(_ error: MarketplaceLaunchError) -> String {
+    guard let id = error.marketplaceId, let cause = error.cause else {
+      return of(error: error.text)
+    }
+    return "\(id): \(text(of: cause))"
+  }
+
+  /// The text that a person sees for a typed cause of a failed sync.
+  ///
+  /// - Parameter cause: The cause.
+  /// - Returns: The text.
+  public static func text(of cause: MarketplaceSyncFailureCause) -> String {
+    switch cause {
+    case .unreachable:
+      "The repository can’t be reached. Check the URL, the network connection, and your access."
+    case .timedOut:
+      "The network or the server took too long to respond."
+    case .refNotFound:
+      "The repository has no branch, tag, or commit with that name."
+    case .cancelled:
+      "The sync stopped before it finished."
+    case .other:
+      "The sync couldn’t be completed."
+    }
   }
 
   /// Masks the userinfo and the query of one URL.
