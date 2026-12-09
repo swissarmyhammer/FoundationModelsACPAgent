@@ -272,7 +272,7 @@ struct SettingsEngine: Sendable {
 
   /// One entry of the change log of the store, as `changes(after:)` gives
   /// it.
-  typealias LoggedEntry = ChangeLogEntry<SettingsLoggedChange>
+  typealias LoggedEntry = KeyedChangeLogEntry<SettingsLoggedChange, SettingsChangeKey>
 
   /// Gives the cursor of the newest change of the store, for the `cursor`
   /// query of rule 9.
@@ -291,7 +291,7 @@ struct SettingsEngine: Sendable {
     try await SettingsGraphError.withCodedErrors {
       try await store.startWatching(cwd: directory)
     }
-    return await store.changeCursor()
+    return try await store.changeCursor()
   }
 
   /// Starts a stream of each change of the settings after a cursor, from
@@ -301,8 +301,10 @@ struct SettingsEngine: Sendable {
   /// session level of `cwd`, thus an outside write of one of their files
   /// sends a change. With `cwd`, it gives each change of each level. With
   /// no `cwd`, it gives only the changes of the user level, because a
-  /// client with no working directory reads the user level only. A cursor
-  /// that the log cannot resume ends the stream with `RESYNC_REQUIRED`.
+  /// client with no working directory reads the user level only. A reader
+  /// that is far behind gets the newest change of each key. A cursor of
+  /// another run or after the newest change ends the stream with
+  /// `RESYNC_REQUIRED`.
   ///
   /// ``SettingsStore/stopWatching()`` stops the watch of the store, for
   /// example when one connection of the agent closes. The subscription of a
@@ -330,8 +332,8 @@ struct SettingsEngine: Sendable {
     try await SettingsGraphError.withCodedErrors {
       try await store.startWatching(cwd: directory)
     }
-    let logged = await store.loggedChanges(after: cursor) { logged in
-      directory != nil || logged.change.level == .user
+    let logged = await store.loggedChanges(after: cursor) { key in
+      directory != nil || key.level == .user
     }
     let (stream, continuation) = AsyncThrowingStream.makeStream(of: LoggedEntry.self)
     let relay = Task {
@@ -355,7 +357,7 @@ struct SettingsEngine: Sendable {
   ///   - logged: The stream of the change log.
   ///   - continuation: The continuation of the stream of the subscriber.
   private static func relay(
-    _ logged: ChangeLog<SettingsLoggedChange>.Changes,
+    _ logged: KeyedChangeLog<SettingsLoggedChange, SettingsChangeKey>.Changes,
     to continuation: AsyncThrowingStream<LoggedEntry, Error>.Continuation
   ) async {
     do {

@@ -14,6 +14,39 @@ struct ModelsGraphChangeEvent: Sendable {
 
   /// Why they changed.
   let reason: ModelsGraphChangeReason
+
+  /// The keys of the change in the change log: each slot that it names, and the profiles,
+  /// whose list or state each change can change. Never empty.
+  var keys: [ModelsGraphChangeKey] {
+    slots.map(ModelsGraphChangeKey.slot) + [.profiles]
+  }
+}
+
+/// The key of one change in the change log of a `models` endpoint. The log keeps the newest
+/// change of each key (Extras `KeyedChangeLog`, card ^dcw3jvw), so a reader that is far behind
+/// gets the newest change of each key, and no `RESYNC_REQUIRED` for a lost older change.
+enum ModelsGraphChangeKey: Hashable, Sendable {
+  /// One slot of the selected profile.
+  case slot(ModelSlot)
+
+  /// The profiles: their list, and the disk state of their models.
+  case profiles
+}
+
+/// The change log of a `models` endpoint.
+typealias ModelsGraphChangeLog = KeyedChangeLog<ModelsGraphChangeEvent, ModelsGraphChangeKey>
+
+extension KeyedChangeLog where Event == ModelsGraphChangeEvent, Key == ModelsGraphChangeKey {
+  /// One entry of the log, as a subscriber gets it.
+  typealias Entry = KeyedChangeLogEntry<ModelsGraphChangeEvent, ModelsGraphChangeKey>
+
+  /// Stores one change under each of its keys (``ModelsGraphChangeEvent/keys``).
+  ///
+  /// - Parameter event: The change.
+  func append(_ event: ModelsGraphChangeEvent) {
+    let keys = event.keys
+    append(event, key: keys[0], relatedKeys: Array(keys.dropFirst()))
+  }
 }
 
 /// The watch of the disk state of the models of the slots.
@@ -84,8 +117,8 @@ actor ModelsDiskWatch {
 
 /// The one change feed of a `models` endpoint.
 final class ModelsGraphChangeFeed: Sendable {
-  /// The change log.
-  let log: ChangeLog<ModelsGraphChangeEvent>
+  /// The change log: the newest change of each key, with no capacity (card ^dcw3jvw).
+  let log: ModelsGraphChangeLog
 
   /// The disk watch.
   let watch: ModelsDiskWatch
@@ -109,9 +142,8 @@ final class ModelsGraphChangeFeed: Sendable {
   /// - Parameters:
   ///   - engine: The engine of the endpoint.
   ///   - diskPollInterval: The time between two reads of the disk.
-  ///   - capacity: The capacity of the change log.
-  init(engine: ModelsEngine, diskPollInterval: Duration, capacity: Int) {
-    let log = ChangeLog<ModelsGraphChangeEvent>(capacity: capacity)
+  init(engine: ModelsEngine, diskPollInterval: Duration) {
+    let log = ModelsGraphChangeLog()
     let watch = ModelsDiskWatch(engine: engine)
     self.log = log
     self.watch = watch
@@ -173,7 +205,7 @@ final class ModelsGraphChangeFeed: Sendable {
   ///     profile change.
   ///   - fitCache: The fit estimates, which the change clears.
   private static func recordSettingsChanges(
-    _ changes: AsyncStream<SettingsChange>, into log: ChangeLog<ModelsGraphChangeEvent>,
+    _ changes: AsyncStream<SettingsChange>, into log: ModelsGraphChangeLog,
     rebasing watch: ModelsDiskWatch, clearing fitCache: ProfileFitCache
   ) async {
     for await change in changes {
@@ -193,7 +225,7 @@ final class ModelsGraphChangeFeed: Sendable {
   ///   - watch: The disk watch, which takes its base state again.
   ///   - fitCache: The fit estimates, which the change clears.
   private static func recordProfileChange(
-    into log: ChangeLog<ModelsGraphChangeEvent>, rebasing watch: ModelsDiskWatch,
+    into log: ModelsGraphChangeLog, rebasing watch: ModelsDiskWatch,
     clearing fitCache: ProfileFitCache
   ) async {
     await fitCache.clear()
@@ -214,7 +246,7 @@ final class ModelsGraphChangeFeed: Sendable {
   ///   - log: The change log.
   private static func recordDiskChanges(
     of watch: ModelsDiskWatch, engine: ModelsEngine, every interval: Duration,
-    into log: ChangeLog<ModelsGraphChangeEvent>
+    into log: ModelsGraphChangeLog
   ) async {
     while !Task.isCancelled {
       do {
@@ -260,7 +292,7 @@ struct ModelsGraphChange: Sendable {
   /// The object of one entry of the log.
   ///
   /// - Parameter entry: The entry.
-  init(_ entry: ChangeLogEntry<ModelsGraphChangeEvent>) {
+  init(_ entry: ModelsGraphChangeLog.Entry) {
     cursor = entry.cursor
     at = DateTime(entry.at)
     changed = entry.event.slots.map { ToolkitID($0.rawValue) }

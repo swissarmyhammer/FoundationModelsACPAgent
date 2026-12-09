@@ -211,7 +211,7 @@ struct SettingsGraphProblem: Codable, Sendable {
   }
 }
 
-extension ChangeLogEntry where Event == SettingsLoggedChange {
+extension KeyedChangeLogEntry where Event == SettingsLoggedChange, Key == SettingsChangeKey {
   /// Resolves one event of `Subscription.changes`.
   ///
   /// - Parameters:
@@ -884,9 +884,10 @@ struct SettingsGraphAPI: API {
           Argument("after", at: \.after)
             .description(
               "The cursor to resume after: the cursor query or the cursor of a change. Null for the "
-                + "new changes only. A cursor of another run of the agent, a cursor whose next change "
-                + "left the change log, or a cursor after the newest change ends the subscription with "
-                + "RESYNC_REQUIRED: read the state and the cursor again, then subscribe again.")
+                + "new changes only. A cursor far behind gives the newest change of each key. A cursor "
+                + "of another run of the agent, or a cursor after the newest change, ends the "
+                + "subscription with RESYNC_REQUIRED: read the state and the cursor again, then "
+                + "subscribe again.")
           Argument("cwd", at: \.cwd)
             .description(
               "The working directory whose session level to watch, or null for the changes of USER only."

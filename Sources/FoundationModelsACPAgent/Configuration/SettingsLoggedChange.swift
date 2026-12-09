@@ -36,6 +36,37 @@ public struct SettingsLoggedChange: Sendable {
     self.change = change
     self.ids = ids
   }
+
+  /// The keys of the change in the change log of the store (``SettingsChangeKey``): each key
+  /// path that it added, changed or removed, at its level. A change with no id has the key path
+  /// of the change, or the level as a whole for a change with no key path. Never empty.
+  var keys: [SettingsChangeKey] {
+    let paths = ids.added + ids.changed + ids.removed
+    let keyPaths =
+      paths.isEmpty
+      ? [change.keyPath?.joined(separator: SettingsChangeKey.separator) ?? SettingsChangeKey.wholeLevel]
+      : paths
+    return keyPaths.map { SettingsChangeKey(level: change.level, keyPath: $0) }
+  }
+}
+
+/// The key of one change in the change log of a ``SettingsStore``: one dotted key path of one
+/// level. The log keeps the newest change of each key (Extras `KeyedChangeLog`, card ^dcw3jvw),
+/// so a reader that is far behind gets the newest change of each key, and no
+/// `RESYNC_REQUIRED` for a lost older change.
+public struct SettingsChangeKey: Hashable, Sendable {
+  /// The text between two keys of a dotted key path.
+  static let separator = "."
+
+  /// The key path of a change of a level as a whole: an outside change or a read again with no
+  /// difference.
+  static let wholeLevel = ""
+
+  /// The level of the key.
+  public let level: SettingsLevel
+
+  /// The dotted key path, or the empty text for the level as a whole.
+  public let keyPath: String
 }
 
 /// The difference between two trees of one settings level, as the dotted key

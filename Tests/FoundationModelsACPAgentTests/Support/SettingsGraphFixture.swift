@@ -169,8 +169,6 @@ struct SettingsGraphFixture {
   ///   - label: The prefix that names the test.
   ///   - secretStore: The secret store of the settings store, for example a
   ///     ``FailingSecretStore``.
-  ///   - changeCapacity: The number of the newest changes that the change
-  ///     log of the store keeps, or the default of the store.
   ///   - fallbackProfileName: The fallback profile of the store. The
   ///     default is `large`: the choice of a Mac where `large` fits.
   ///   - profiles: Where the default profiles are. The user layer by
@@ -180,14 +178,13 @@ struct SettingsGraphFixture {
   ///   the error of the schema build.
   init(
     label: String, secretStore: any SecretStore,
-    changeCapacity: Int = SettingsStore.defaultChangeCapacity,
     fallbackProfileName: String = DefaultProfiles.defaultName,
     profiles: SettingsFoldersFixture.DefaultProfileSource = .userLayer
   ) throws {
     settingsFolders = try SettingsFoldersFixture.make(
       label: "SettingsGraph-\(label)", profiles: profiles)
     store = SettingsStore(
-      settingsFolders: settingsFolders, secretStore: secretStore, changeCapacity: changeCapacity,
+      settingsFolders: settingsFolders, secretStore: secretStore,
       fallbackProfileName: fallbackProfileName)
     graph = try SettingsGraph(store: store)
     firstDirectory = makeResolvedDirectory(label: "SettingsGraph-\(label)-first")

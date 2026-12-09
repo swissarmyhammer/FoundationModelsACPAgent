@@ -692,7 +692,7 @@ type Mutation {
 
 type Subscription {
   """
-  A change when profile changes at the USER level or a profile file changes (reason PROFILE, appliesAt NEXT_LAUNCH), or when the disk state of a model of a profile changes (reason DISK, appliesAt NOW). Read the profiles and the models again. RESYNC_REQUIRED ends it when a change after the cursor is lost: read the models and the cursor again.
+  A change when profile changes at the USER level or a profile file changes (reason PROFILE, appliesAt NEXT_LAUNCH), or when the disk state of a model of a profile changes (reason DISK, appliesAt NOW). Read the profiles and the models again. A cursor far behind gives the newest change of each slot. RESYNC_REQUIRED ends it for a cursor of another run or after the newest change: read the models and the cursor again.
   """
   changes(
     """The cursor to resume after. None: the changes from now."""

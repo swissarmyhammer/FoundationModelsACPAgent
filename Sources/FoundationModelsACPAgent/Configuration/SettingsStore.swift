@@ -233,16 +233,14 @@ public actor SettingsStore {
   /// continuation from a synchronous handler.
   private nonisolated let subscribers = Mutex<[UUID: AsyncStream<SettingsChange>.Continuation]>([:])
 
-  /// The number of the newest changes that the change log keeps when the
-  /// host gives no other number: the default of `ChangeLog`.
-  public static let defaultChangeCapacity = 1024
-
-  /// The change log of the store: each change with its cursor and its
-  /// time, the source of `changes(after:)` of the `settings` endpoint
-  /// (EXTRAS-9 rule 9). The store has one log, thus each endpoint over the
-  /// store gives one cursor sequence. A new store has a new epoch, thus a
-  /// cursor of another store does not resume this log.
-  private let changeLog: ChangeLog<SettingsLoggedChange>
+  /// The change log of the store: the newest change of each key
+  /// (``SettingsChangeKey``) with its cursor and its time, the source of
+  /// `changes(after:)` of the `settings` endpoint (EXTRAS-9 rule 9). The log
+  /// has no capacity (card ^dcw3jvw): a reader that is far behind gets the
+  /// newest change of each key. The store has one log, thus each endpoint
+  /// over the store gives one cursor sequence. A new store has a new epoch,
+  /// thus a cursor of another store does not resume this log.
+  private let changeLog = KeyedChangeLog<SettingsLoggedChange, SettingsChangeKey>()
 
   /// The task that appends the newest change to ``changeLog``, or `nil`
   /// before the first change. Each append waits for the append before it,
@@ -328,10 +326,6 @@ public actor SettingsStore {
   ///   - secretStore: The store that gives the value of each secret
   ///     reference, or `nil` (the default) for the login Keychain under the
   ///     service of the dotfolder name.
-  ///   - changeCapacity: The number of the newest changes that the change
-  ///     log keeps, so that `changes(after:)` resumes after a cursor at most
-  ///     this many changes old. It must be at least 1. The default is
-  ///     ``defaultChangeCapacity``.
   ///   - fallbackProfileName: The profile of a merge where no level sets
   ///     `profile`, or where the name is unknown (``fallbackProfileName``).
   ///     The default is ``DefaultProfiles/smallestName``, the choice when
@@ -339,13 +333,11 @@ public actor SettingsStore {
   public init(
     settingsFolders: SettingsFolders,
     secretStore: (any SecretStore)? = nil,
-    changeCapacity: Int = SettingsStore.defaultChangeCapacity,
     fallbackProfileName: String = DefaultProfiles.smallestName
   ) {
     self.settingsFolders = settingsFolders
     self.fallbackProfileName = fallbackProfileName
     self.secretStore = secretStore ?? KeychainSecretStore.loginKeychain(for: settingsFolders.name)
-    changeLog = ChangeLog(capacity: changeCapacity)
   }
 
   /// Makes the configuration loader of one working directory over the
@@ -515,30 +507,31 @@ public actor SettingsStore {
   /// each change after this call.
   ///
   /// - Returns: The opaque cursor.
-  public func changeCursor() async -> String {
+  /// - Throws: The error of the cursor of the log.
+  public func changeCursor() async throws -> String {
     await lastAppend?.value
-    return await changeLog.cursor
+    return try await changeLog.cursor(for: .trusted)
   }
 
   /// Gives the changes of the change log after a cursor: first the logged
   /// changes after it, then the new changes, in order.
   ///
-  /// The stream ends with `GraphQLToolkitError.resyncRequired(reason:)`
-  /// when the log cannot give each change after the cursor: a cursor of
-  /// another store or of an earlier run, a cursor whose next change left
-  /// the log, a cursor after the newest change, or a subscriber that falls
-  /// more than the capacity of the log behind.
+  /// A reader that is far behind, and a subscriber that reads slowly, get the
+  /// newest change of each key, in the order of the changes. The stream ends
+  /// with `GraphQLToolkitError.resyncRequired(reason:)` for a cursor of
+  /// another store or of an earlier run, or a cursor after the newest
+  /// change.
   ///
   /// - Parameters:
   ///   - cursor: The cursor to resume after, or `nil` for the new changes
   ///     only.
-  ///   - isIncluded: Tells if the stream gives a change.
+  ///   - isIncluded: Tells if the stream gives the changes of a key.
   /// - Returns: The stream of the entries of the log.
   public func loggedChanges(
-    after cursor: String?, where isIncluded: @escaping @Sendable (SettingsLoggedChange) -> Bool
-  ) async -> ChangeLog<SettingsLoggedChange>.Changes {
+    after cursor: String?, limitedTo isIncluded: @escaping @Sendable (SettingsChangeKey) -> Bool
+  ) async -> KeyedChangeLog<SettingsLoggedChange, SettingsChangeKey>.Changes {
     await lastAppend?.value
-    return await changeLog.changes(after: cursor, where: isIncluded)
+    return await changeLog.changes(after: cursor, for: .trusted, limitedTo: isIncluded)
   }
 
   // MARK: - Stop
@@ -1103,7 +1096,8 @@ public actor SettingsStore {
     let previous = lastAppend
     let append = Task { [changeLog] in
       await previous?.value
-      await changeLog.append(logged)
+      let keys = logged.keys
+      await changeLog.append(logged, key: keys[0], relatedKeys: Array(keys.dropFirst()))
     }
     lastAppend = append
     await append.value

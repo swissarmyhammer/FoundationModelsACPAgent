@@ -333,21 +333,27 @@ import Testing
     #expect(at >= DateTime(before))
   }
 
-  /// A set of a key that has a value puts its key path in `changed`, and a
-  /// clear puts it in `removed`.
+  /// A set of a key that has no value puts its key path in `added`, a set of a
+  /// key that has a value puts it in `changed`, and a clear puts it in
+  /// `removed`. The test reads each change live before the next write: the
+  /// log keeps only the newest change of a key (card ^dcw3jvw), so a replay
+  /// of the three gives only the last one.
   @Test func aSetOfAKeyWithAValueIsChangedAndAClearIsRemoved() async throws
   {
     let fixture = try SettingsGraphFixture(label: "subscription-kinds")
     let cursor = try await fixture.cursor(cwd: nil)
+    var changes = try await fixture.changes(cwd: nil, after: cursor)
+    var events: [ChangeEvent] = []
+
     for trigger in [Self.mutationTrigger, Self.outsideTrigger] {
       _ = try await fixture.set(
         .number(Number(trigger)), at: SettingsGraphFixture.triggerKeyPath,
         level: SettingsGraphFixture.userLevel, cwd: nil)
+      events.append(try await ChangeEvent.next(of: &changes))
     }
     _ = try await fixture.clear(
       SettingsGraphFixture.triggerKeyPath, level: SettingsGraphFixture.userLevel, cwd: nil)
-
-    var changes = try await fixture.changes(cwd: nil, after: cursor)
+    events.append(try await ChangeEvent.next(of: &changes))
 
     let user = ChangeEvent(
       level: SettingsGraphFixture.userLevel, cwd: nil, keyPath: SettingsGraphFixture.triggerKeyPath)
@@ -357,9 +363,7 @@ import Testing
     changed.changed = [Self.triggerID]
     var removed = user
     removed.removed = [Self.triggerID]
-    #expect(try await ChangeEvent.next(of: &changes) == added)
-    #expect(try await ChangeEvent.next(of: &changes) == changed)
-    #expect(try await ChangeEvent.next(of: &changes) == removed)
+    #expect(events == [added, changed, removed])
   }
 
   /// A read of the cursor with a working directory starts the watch of its
@@ -399,23 +403,37 @@ import Testing
     #expect(try await changes.next() == nil)
   }
 
-  /// A cursor whose next change left the change log, which keeps only the
-  /// newest change here, gives `RESYNC_REQUIRED`, and the subscription then
-  /// ends.
-  @Test func aTooOldCursorGivesResyncRequired() async throws {
+  /// The number of the trigger changes of the test of an old cursor: one more than the
+  /// capacity of the change log before card ^dcw3jvw (1024, `SettingsStore.defaultChangeCapacity`).
+  private static let moreThanTheOldCapacity = 1025
+
+  /// A cursor that more changes than the old capacity of the change log follow still resumes:
+  /// the reader gets the newest change of each key that changed, in the order of the changes, and
+  /// a removed key reads as removed (card ^dcw3jvw, Extras `KeyedChangeLog`).
+  @Test func anOldCursorGetsTheNewestChangeOfEachKey() async throws {
     let fixture = try SettingsGraphFixture(
-      label: "subscription-too-old", secretStore: InMemorySecretStore([:]), changeCapacity: 1)
+      label: "subscription-old-cursor", secretStore: InMemorySecretStore([:]))
+    let user = SettingsGraphFixture.userLevel
     let cursor = try await fixture.cursor(cwd: nil)
-    for trigger in [Self.mutationTrigger, Self.outsideTrigger] {
-      _ = try await fixture.set(
-        .number(Number(trigger)), at: SettingsGraphFixture.triggerKeyPath,
-        level: SettingsGraphFixture.userLevel, cwd: nil)
+    _ = try await fixture.set(.string("dark"), at: ["theme"], level: user, cwd: nil)
+    for change in 0..<Self.moreThanTheOldCapacity {
+      let trigger = change.isMultiple(of: 2) ? Self.mutationTrigger : Self.outsideTrigger
+      try await fixture.store.set(
+        .double(trigger), at: SettingsGraphFixture.triggerKeyPath, level: .user, byChildRun: false)
     }
+    _ = try await fixture.clear(["theme"], level: user, cwd: nil)
 
     var changes = try await fixture.changes(cwd: nil, after: cursor)
 
-    let text = try #require(try await changes.next(), "the subscription gave no response")
-    #expect(try GraphQLReply(text).codes == [GraphQLToolkitError.resyncRequired(reason: "").code])
-    #expect(try await changes.next() == nil)
+    let events = [
+      try await ChangeEvent.next(of: &changes), try await ChangeEvent.next(of: &changes),
+    ]
+    #expect(
+      events == [
+        ChangeEvent(
+          level: user, cwd: nil, keyPath: SettingsGraphFixture.triggerKeyPath,
+          changed: [Self.triggerID]),
+        ChangeEvent(level: user, cwd: nil, keyPath: ["theme"], removed: ["theme"]),
+      ])
   }
 }
