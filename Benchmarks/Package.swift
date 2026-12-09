@@ -28,7 +28,7 @@ private let swissArmyHammerOrgURL = "git@github.com:swissarmyhammer/"
 /// The branch each family sibling is tracked on, as the root manifest declares it.
 private let mainBranch = "main"
 
-/// The ACP wire: the session ids and the search chunks and requests of the measurement.
+/// The ACP wire: the session ids, the entry ids and the search chunks of the measurement.
 private let wireDependencyName = "FoundationModelsACP"
 
 /// The runtime. The measurement imports it for `ULID`, which it re-exports: the transcript

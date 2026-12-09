@@ -3,7 +3,6 @@ import FoundationModelsACP
 import FoundationModelsACPAgent
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsMetadataRegistry
-import FoundationModelsMultitool
 import FoundationModelsRouter
 import Logging
 import Testing
@@ -244,8 +243,8 @@ import Testing
       }
       let sessions = page?.sessions ?? []
       Self.report(
-        "search \"\(query)\": \(Self.summary(searchTimes)); first page: \(sessions.count) sessions, "
-          + "\(sessions.reduce(0) { $0 + $1.hitCount }) hits in all")
+        "search \"\(query)\": \(Self.summary(searchTimes)); first page: \(sessions.count) sessions "
+          + "with \(sessions.reduce(0) { $0 + $1.hitCount }) hits")
     }
 
     var words = WordSource(state: Self.seed ^ 1)
