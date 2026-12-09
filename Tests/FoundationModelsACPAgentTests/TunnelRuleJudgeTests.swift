@@ -338,7 +338,7 @@ import Testing
 
   /// A trash and a disable of a marketplace take it out of the active list, with no network and
   /// no send. Their operations read each remaining remote today, so their facts have `network`
-  /// (Marketplaces card "A removal from the list keeps the other stores and starts no pass"),
+  /// (Marketplaces card ^6c1kbb8, done at Marketplaces 0a4cf33),
   /// and each goes to the judge. Each names no marketplace of the list, so it changes nothing;
   /// the gate runs before the endpoint all the same.
   @Test(arguments: [
@@ -350,10 +350,7 @@ import Testing
       ofMarketplaceField: field, name: "marketplace-removal")
 
     withKnownIssue(
-      """
-      Marketplaces: a removal reads each remaining remote (card "A removal from the list keeps \
-      the other stores and starts no pass")
-      """
+      "Marketplaces: a removal reads each remaining remote (card ^6c1kbb8)"
     ) {
       #expect(prompts.isEmpty, "\(prompts)")
     }
