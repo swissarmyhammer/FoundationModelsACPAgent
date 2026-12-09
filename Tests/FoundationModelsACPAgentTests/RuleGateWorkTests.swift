@@ -78,6 +78,25 @@ import Testing
           isReadOnly: false, facts: [.change, .delete]))
   }
 
+  /// A call inside a snippet whose operation Multitool resolved is a tool call with the
+  /// declared name of that operation, not the op of its binding: `tools.files.edit` runs
+  /// `edit file`, so a `commands: [files edit file]` rule sees the exact operation.
+  @Test
+  func aCallInsideASnippetHasTheDeclaredNameOfItsOperation() {
+    let operation = OperationDescriptor(
+      verb: "edit", noun: "file", opString: "edit file", description: "Edits a file.",
+      parameters: [], facts: [.change])
+    let call = InnerCall(
+      path: "files.edit", op: "edit files", argumentsJSON: Self.deleteArgumentsJSON,
+      facts: [.change], operation: operation)
+
+    #expect(
+      RuleGateWork.work(of: call)
+        == .toolCall(
+          tool: "files", op: "edit file", argumentsJSON: Self.deleteArgumentsJSON,
+          isReadOnly: false, facts: [.change]))
+  }
+
   // MARK: - The graphql tool
 
   /// The tools of a session with the model tool `graphql`: the session tools
