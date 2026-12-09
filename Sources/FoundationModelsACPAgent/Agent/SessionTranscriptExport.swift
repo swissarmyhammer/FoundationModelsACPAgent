@@ -148,29 +148,26 @@ extension RoutedACPAgent {
   /// The transcript updates of a session for an export or a snapshot, from its retained history
   /// (``SessionMergeEngine/replayedTranscriptUpdates``), and the summary of the session.
   ///
-  /// The summary is the summary of the session in the session directory, or else the summary of
-  /// the record of the session (``recordedFolder(of:summary:)``).
-  ///
   /// - Parameter id: The id of the session.
   /// - Returns: The updates and the summary.
   /// - Throws: ``SessionTranscriptExportError/noHistory`` when this server has no history of the
-  ///   session, or the error of a read of the directory, the configuration, a recording root or
+  ///   session, or the error of a read of the directory, the configuration, the recording root or
   ///   the history file.
   fileprivate func exportedTranscript(of id: ULID) async throws -> ExportedTranscript {
     let summary = try await sessionDirectory.summary(of: id)
     if let entry = sessions[SessionId(rawValue: id.description)] {
       return ExportedTranscript(updates: entry.history.replayedTranscriptUpdates, summary: summary)
     }
-    guard let folder = try await recordedFolder(of: id, summary: summary),
-      let history = try await recordedHistory(of: id, in: folder.directory)
+    guard let summary, let directory = try await recordedDirectory(of: id, summary: summary),
+      let history = try await recordedHistory(of: id, in: directory)
     else {
       throw SessionTranscriptExportError.noHistory
     }
-    return ExportedTranscript(
-      updates: history.replayedTranscriptUpdates, summary: summary ?? folder.summary)
+    return ExportedTranscript(updates: history.replayedTranscriptUpdates, summary: summary)
   }
 
-  /// The recording folder of a session that this process does not hold.
+  /// The recording folder of a session that the session directory knows and that this process
+  /// does not hold.
   ///
   /// A session records in a folder under the recording root of its working directory. A root
   /// session records in `<root>/<id>/`. A fork records in the folder of its source,
@@ -178,60 +175,23 @@ extension RoutedACPAgent {
   /// (``SessionAgentStore``), so that folder can exist with no record of the session. Thus, when
   /// `<root>/<id>/` holds no record (`index.md`), the agent walks the session folders under the
   /// root at each depth (``RecordedSessionFolder/all(under:)``), as the transcript tree of a
-  /// resume holds them. When the session directory does not know the session, the agent walks
-  /// each recording root of the directory
-  /// (``folderInRootsOfTheDirectory(of:)``).
+  /// resume holds them.
   ///
   /// - Parameters:
   ///   - id: The id of the session.
-  ///   - summary: The summary of the session in the directory, or `nil` when the directory does
-  ///     not know the session.
-  /// - Returns: The folder and the summary of the session, or `nil` when no recording root holds
-  ///   the session.
+  ///   - summary: The summary of the session in the directory.
+  /// - Returns: The folder, or `nil` when the recording root does not hold the session.
   /// - Throws: The error of the resolution of the configuration, or of the listing of the
-  ///   recording root of a session that the directory knows.
-  private func recordedFolder(of id: ULID, summary: SessionSummary?) async throws
-    -> RecordedSessionFolder?
-  {
-    guard let summary else {
-      return await folderInRootsOfTheDirectory(of: id)
-    }
+  ///   recording root.
+  private func recordedDirectory(of id: ULID, summary: SessionSummary) async throws -> URL? {
     let root = try await loadSessionContext(workingDirectory: summary.workingDirectory)
       .transcriptRoot
     let rootFolder = root.appendingPathComponent(id.description, isDirectory: true)
     let record = rootFolder.appendingPathComponent(RecordedSessionFolder.recordFileName)
     if FileManager.default.fileExists(atPath: record.path) {
-      return RecordedSessionFolder(summary: summary, directory: rootFolder)
+      return rootFolder
     }
-    return try RecordedSessionFolder.all(under: root).first { $0.summary.id == id }
-  }
-
-  /// The recording folder of a session that the session directory does not know: the first
-  /// session folder with the id of the session under a recording root of the directory
-  /// (``recordingRootsOfTheDirectory()``), at each depth.
-  ///
-  /// A root whose listing fails gives one `warning` record with the type of the error, and the
-  /// walk continues with the next root. The record holds no path, because a path can hold
-  /// content.
-  ///
-  /// - Parameter id: The id of the session.
-  /// - Returns: The folder and the recorded summary of the session, or `nil` when no root holds
-  ///   the session.
-  private func folderInRootsOfTheDirectory(of id: ULID) async -> RecordedSessionFolder? {
-    for root in await recordingRootsOfTheDirectory()() {
-      do {
-        if let folder = try RecordedSessionFolder.all(under: root).first(where: {
-          $0.summary.id == id
-        }) {
-          return folder
-        }
-      } catch {
-        ACPAgentTelemetry.logger(.transcripts).warning(
-          "The sessions of a recording root cannot be read. The export does not search that root.",
-          metadata: ACPAgentTelemetry.errorMetadata(error))
-      }
-    }
-    return nil
+    return try RecordedSessionFolder.all(under: root).first { $0.summary.id == id }?.directory
   }
 
   /// The history that a cold `session/resume` of a session restores: the history file in the
