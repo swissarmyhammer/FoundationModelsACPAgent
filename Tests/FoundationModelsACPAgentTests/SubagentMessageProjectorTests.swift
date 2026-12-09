@@ -399,4 +399,78 @@ import Testing
 
     #expect(pair.childInbox.updates.count == before)
   }
+
+  // MARK: - The life of the entries
+
+  /// More messages than the 1024 entries that each table kept before the entries followed the
+  /// life of their sessions.
+  private static let manyMessages = 1025
+
+  @Test("more than 1024 messages that wait for their receipt all get their incoming view")
+  func manyWaitingMessagesLoseNoView() {
+    let pair = Pair()
+    let mails = (0..<Self.manyMessages).map { _ in MailID() }
+    for mail in mails {
+      pair.sent(Self.toChild(mail, child: pair.child), from: pair.caller, text: Self.text)
+    }
+
+    for mail in mails {
+      pair.delivered(mail, to: pair.child)
+    }
+
+    #expect(pair.childInbox.messages.count == Self.manyMessages)
+  }
+
+  /// The entries that stay after a run ended while its sessions live: the done key of its final
+  /// message, so a second send of that message sends nothing.
+  private static let entriesAfterTheRun = 1
+
+  @Test("the end of a run ends the bind of the run")
+  func theEndOfARunEndsTheBind() {
+    let pair = Pair()
+    pair.projector.bind(token: "TOKEN", child: pair.child, caller: pair.caller)
+    pair.projector.finalReply(ofRun: "TOKEN", text: Self.reply)
+
+    pair.receivedFinal(ofRun: "TOKEN", text: Self.report)
+
+    #expect(pair.projector.entryCount == Self.entriesAfterTheRun)
+  }
+
+  @Test("the end of a run after the journal of the end ends the bind of the run")
+  func theEndAfterTheJournalEndsTheBind() {
+    let pair = Pair()
+    pair.projector.bind(token: "TOKEN", child: pair.child, caller: pair.caller)
+    pair.receivedFinal(ofRun: "TOKEN", text: Self.report)
+
+    pair.projector.finalReply(ofRun: "TOKEN", text: Self.reply)
+
+    #expect(pair.projector.entryCount == Self.entriesAfterTheRun)
+  }
+
+  @Test("the end of both sessions ends each entry of their messages and runs")
+  func theEndOfTheSessionsEndsTheEntries() {
+    let pair = Pair()
+    pair.projector.bind(token: "TOKEN", child: pair.child, caller: pair.caller)
+    pair.message(fromRun: "TOKEN", key: "mail-1", text: Self.text)
+    pair.message(fromRun: "UNBOUND", key: "mail-2", text: Self.text)
+    pair.sent(Self.toChild(MailID(), child: pair.child), from: pair.caller, text: Self.text)
+    pair.delivered(MailID(), to: pair.caller)
+
+    pair.projector.detach(pair.child)
+    pair.projector.detach(pair.caller)
+
+    #expect(pair.projector.entryCount == 0)
+  }
+
+  @Test("a message that waits for its receiver keeps its entry after the end of the sender")
+  func aWaitingMessageOutlivesItsSender() throws {
+    let pair = Pair()
+    pair.projector.bind(token: "TOKEN", child: pair.child, caller: pair.caller)
+    pair.projector.finalReply(ofRun: "TOKEN", text: Self.reply)
+    pair.projector.detach(pair.child)
+
+    pair.receivedFinal(ofRun: "TOKEN", text: Self.report)
+
+    #expect(try #require(pair.callerInbox.messages.first).firstText == Self.report)
+  }
 }

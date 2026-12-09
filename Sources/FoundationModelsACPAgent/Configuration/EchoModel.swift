@@ -298,6 +298,27 @@ public struct StubEmbeddingContainer: LoadedEmbeddingContainer {
       [Float](repeating: Self.stubComponent, count: Self.stubDimension)
     }
   }
+
+  /// The most tokens of one text that the stub reads: the window that ``StubMetadata`` states.
+  ///
+  /// A real embedder tells its limit, and the registry cuts a longer text into parts. An
+  /// embedder that tells no limit makes the transcript search write the warning
+  /// `embeddingTokenLimitUnknown` to stderr, and a stub agent must keep its stderr empty.
+  ///
+  /// - Returns: The limit.
+  public func tokenLimit() async throws -> Int? {
+    StubMetadata.window
+  }
+
+  /// The token count of each text, with the counter of the stub chat model: one token for each
+  /// character.
+  ///
+  /// - Parameter texts: The texts.
+  /// - Returns: One count for each text, in order.
+  public func tokenCounts(of texts: [String]) async throws -> [Int] {
+    let counter = CharacterCountTokenCounter()
+    return texts.map { counter.count($0) }
+  }
 }
 
 /// A loader that downloads nothing and loads the stub containers.

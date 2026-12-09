@@ -213,6 +213,29 @@ actor ElicitationRelay {
     withdrawnQuestions.count
   }
 
+  /// The subscribers of the withdrawals of questions (``withdrawals()``).
+  private nonisolated let withdrawalFeed = SubscriberFeed<WithdrawnQuestion>()
+
+  /// Makes a new stream of the questions that the relay withdraws: a question that a hot resume
+  /// holds when it starts, and a question that a take moves away from the old connection. Each
+  /// call gives a new stream of its own. The stream gives each withdrawal after this call, and it
+  /// ends when the relay goes away. The unit tests read it: they wait until a question of a hot
+  /// resume is settled, with no poll.
+  ///
+  /// - Returns: The stream of the withdrawals after this call.
+  nonisolated func withdrawals() -> AsyncStream<WithdrawnQuestion> {
+    withdrawalFeed.subscribe()
+  }
+
+  /// Withdraws a question: it waits to be asked again on the connection of the session. Each
+  /// subscriber of ``withdrawals()`` gets the withdrawal.
+  ///
+  /// - Parameter elicitationId: The id of the question.
+  private func withdraw(_ elicitationId: String) {
+    withdrawnQuestions.insert(elicitationId)
+    withdrawalFeed.publish([WithdrawnQuestion(elicitationId: elicitationId)])
+  }
+
   /// The cancellation boxes of the wire requests in flight, keyed by the
   /// elicitation id. ``end(_:)`` and ``drainOpenRoundTrips()`` set the
   /// reason on the box before they cancel the task, so the
@@ -713,7 +736,7 @@ actor ElicitationRelay {
       return
     }
     openWireRequests[elicitationId] = OpenWireRequest(request: wireRequest, mode: mode)
-    withdrawnQuestions.insert(elicitationId)
+    withdraw(elicitationId)
     let admission = hold.admit { [weak self] in
       await self?.reaskWithdrawnQuestion(elicitationId)
     }
@@ -809,7 +832,7 @@ actor ElicitationRelay {
     where answerTasks[elicitationId] != nil && !awaitingCompletion.contains(elicitationId) {
       wireGenerations.removeValue(forKey: elicitationId)
       cancelWireRequest(elicitationId, reason: Self.movedCancelReason)
-      withdrawnQuestions.insert(elicitationId)
+      withdraw(elicitationId)
     }
   }
 
@@ -1335,4 +1358,11 @@ actor ElicitationRelay {
     }
     return try? JSONDecoder().decode(ElicitationSchema.self, from: encoded)
   }
+}
+
+/// One question that an ``ElicitationRelay`` withdrew (``ElicitationRelay/withdrawals()``). The
+/// question waits to be asked again on the connection of the session.
+struct WithdrawnQuestion: SubscriberEvent {
+  /// The id of the question.
+  let elicitationId: String
 }

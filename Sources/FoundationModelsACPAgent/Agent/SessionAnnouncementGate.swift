@@ -23,6 +23,9 @@ import Synchronization
 /// each kept send waits. The projector of a session sends one update at a time, so it has at most
 /// one kept send. A gate that never opens ends with ``discard()``, which drops the kept sends and
 /// writes their number to the log. The retained history keeps the recorded updates.
+///
+/// Each keep of a send is an event (``keptSends()``), so a caller can wait until the gate keeps a
+/// send, with no poll.
 final class SessionAnnouncementGate: Sendable {
   /// One send that the gate keeps or runs: the post of one update.
   typealias Send = @Sendable () async -> Void
@@ -59,8 +62,8 @@ final class SessionAnnouncementGate: Sendable {
     /// The gate dropped the send.
     case drop
 
-    /// The gate kept the send.
-    case kept
+    /// The gate kept the send. The value is the number of sends that wait now.
+    case kept(pendingCount: Int)
   }
 
   /// The state that the lock guards.
@@ -80,6 +83,9 @@ final class SessionAnnouncementGate: Sendable {
 
   /// The id of the session, for the notice of dropped sends, or `nil`.
   private let owner: String?
+
+  /// The subscribers of the keeps of the gate (``keptSends()``).
+  private let keeps = SubscriberFeed<KeptSend>()
 
   /// Makes a gate.
   ///
@@ -113,6 +119,16 @@ final class SessionAnnouncementGate: Sendable {
     state.withLock { $0.pending.count }
   }
 
+  /// Makes a new stream of the sends that the gate keeps. Each call gives a new stream of its own.
+  /// The stream gives each keep after this call, and it ends when the gate goes away. A caller
+  /// that subscribes and then reads ``pendingCount`` misses no keep. The unit tests read it: they
+  /// wait until the gate keeps a send, with no poll.
+  ///
+  /// - Returns: The stream of the keeps after this call.
+  func keptSends() -> AsyncStream<KeptSend> {
+    keeps.subscribe()
+  }
+
   /// The number of sends that the gate dropped at the discard, or after it.
   var droppedSendCount: Int {
     state.withLock { $0.dropped }
@@ -133,7 +149,7 @@ final class SessionAnnouncementGate: Sendable {
           return .drop
         case .closed, .flushing:
           state.pending.append(Pending(send: send, done: done))
-          return .kept
+          return .kept(pendingCount: state.pending.count)
         }
       }
       switch verdict {
@@ -141,9 +157,9 @@ final class SessionAnnouncementGate: Sendable {
         done.resume(returning: false)
       case .drop:
         done.resume(returning: true)
-      case .kept:
+      case .kept(let pendingCount):
         // The open or the discard resumes the caller.
-        break
+        keeps.publish([KeptSend(pendingCount: pendingCount)])
       }
     }
     if !ranByGate {
@@ -216,4 +232,10 @@ final class SessionAnnouncementGate: Sendable {
       return state.pending.removeFirst()
     }
   }
+}
+
+/// One send that a ``SessionAnnouncementGate`` kept (``SessionAnnouncementGate/keptSends()``).
+struct KeptSend: SubscriberEvent {
+  /// The number of sends that wait in the gate after this keep.
+  let pendingCount: Int
 }

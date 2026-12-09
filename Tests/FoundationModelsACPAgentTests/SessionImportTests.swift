@@ -115,6 +115,27 @@ import ULID
       return await fixture.collector.updates.dropFirst(countBefore)
         .filter { $0.sessionId == sessionId }.map(\.update)
     }
+
+    /// Waits until the follow of the agent applied the read of each file that the index of the
+    /// external sessions found.
+    ///
+    /// The wait reads the changes that the follow of the agent applies
+    /// (``TranscriptSearchUpdates/externalChangesApplied()``). Each change carries the progress of
+    /// the index of the external sessions. The index reads each file that it found, and the change
+    /// of the last read says that the index is complete, so that change always comes. The stream
+    /// ends when the follow ends, and the wait then fails.
+    ///
+    /// - Throws: An issue when the follow ended before it applied a complete index.
+    func waitUntilTheFollowAppliedTheReadSessions() async throws {
+      for await change in agent.transcriptSearchUpdates.externalChangesApplied() {
+        let state = change.indexState
+        if state.isComplete && state.filesFound > 0 {
+          return
+        }
+      }
+      try #require(
+        Bool(false), "the follow of the external sessions ended before it applied a complete index")
+    }
   }
 
   /// The text of each agent message of the updates of a replay, joined. A replay sends each
@@ -242,9 +263,7 @@ import ULID
     defer { await imported.fixture.close() }
     let request = try Self.answerWordRequest()
     let agent = imported.agent
-    try await pollIndexUntil {
-      try await !agent.searchTranscripts(request).externalSessions.isEmpty
-    }
+    try await imported.waitUntilTheFollowAppliedTheReadSessions()
 
     let before = try #require(
       try await agent.searchTranscripts(request).externalSessions.first?.session)

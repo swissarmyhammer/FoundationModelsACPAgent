@@ -24,12 +24,6 @@ import Testing
   /// after the response. A sync that does not come in this time fails the test.
   private static let syncWaitSeconds = 20
 
-  /// The most polls of a ledger in a test.
-  private static let workPollLimit = 500
-
-  /// The time between two polls of a ledger.
-  private static let workPollInterval = Duration.milliseconds(10)
-
   /// One update on the wire, with its place in the trace.
   private struct Sent {
     /// The position in the trace.
@@ -252,39 +246,30 @@ import Testing
   /// The gate of the child holds the update of the change until the sync opens it, and the call
   /// that made the change waits with it, so the call runs in a task of its own.
   ///
+  /// The ledger notes the work before it sends an update. A child that the restore holds as
+  /// `running` sends no update, and the call ends at once. A child that changes its state sends an
+  /// update, and the gate of the child keeps it. So the wait ends at the first of the two events
+  /// (``SessionAnnouncementGate/waitForKeep(_:whileRunning:)``). It uses no clock and no poll.
+  /// When the stream of the keeps ends first, the wait fails.
+  ///
   /// - Parameter child: The entry of the restored child.
   /// - Returns: The task of the call. The test awaits it after the sync, and cancels it when the
   ///   test ends early.
-  /// - Throws: An issue when the ledger does not note the work in time. The task of the call
-  ///   gets a cancel then.
+  /// - Throws: An issue when the keeps of the gate ended first, or when the ledger does not note
+  ///   the work. The task of the call gets a cancel then.
   private static func startWork(of child: ActiveSession) async throws -> Task<Void, Never> {
+    let gate = child.announcement
+    let keptWithTheChange = gate.pendingCount + 1
     let work = Task { await child.stateLedger.workStarted(on: ULID()) }
     do {
-      try await pollUntil(limit: workPollLimit, interval: workPollInterval) {
-        await !child.stateLedger.isIdle
-      }
+      let end = await gate.waitForKeep(keptWithTheChange, whileRunning: work)
+      try #require(end != .keepsEnded, "the keeps of the gate of the child ended first")
       try #require(await !child.stateLedger.isIdle)
     } catch {
       work.cancel()
       throw error
     }
     return work
-  }
-
-  /// Waits until the background list of `session` is `expected`.
-  ///
-  /// - Parameters:
-  ///   - expected: The list that the test waits for.
-  ///   - session: The entry whose ledger is read.
-  /// - Returns: The last list that the ledger gave.
-  /// - Throws: Whatever the sleep throws.
-  private static func backgroundList(
-    becoming expected: [BackgroundWork], of session: ActiveSession
-  ) async throws -> [BackgroundWork] {
-    try await pollUntil(limit: workPollLimit, interval: workPollInterval) {
-      await session.stateLedger.backgroundList == expected
-    }
-    return await session.stateLedger.backgroundList
   }
 
   // MARK: - With a replay
@@ -475,6 +460,14 @@ import Testing
 
   /// The parent lists a child that works while it works: the sync tells the ledger of the parent
   /// that the client knows the child.
+  ///
+  /// The parent lists the child when it knows two facts: the sync tells it that the client knows
+  /// the child, and the ledger of the child tells it that the child is active. The test awaits the
+  /// sync. The child can be active since its restore, or it becomes active with the change of the
+  /// work: that change waits in the gate of the child until the sync opens the gate, and its call
+  /// returns after the parent took the activity. So after the end of that call the parent holds
+  /// its list in each order. The call always ends once the gate is open, also when the parent
+  /// lists nothing.
   @Test
   func theParentListsARunningChildInItsBackgroundList() async throws {
     let (fixture, recording) = try await Self.resumeWithoutSync()
@@ -484,12 +477,12 @@ import Testing
     defer { work.cancel() }
 
     await agent.syncChildren(of: recording.root)
+    try #require(child.announcement.isOpen, "the sync did not open the gate of the child")
+    await work.value
     let root = try #require(await agent.sessions[recording.root])
-    let listed = try await Self.backgroundList(
-      becoming: [.subagent(BackgroundSubagent(sessionId: recording.child))], of: root)
+    let listed = await root.stateLedger.backgroundList
 
     #expect(listed == [.subagent(BackgroundSubagent(sessionId: recording.child))])
-    await work.value
     await fixture.close()
   }
 

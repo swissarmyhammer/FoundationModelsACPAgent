@@ -42,7 +42,7 @@ struct RecordedSessionFolder: Sendable {
   }
 
   /// The name of the record file of a session folder, as Router writes it.
-  private static let recordFileName = "index.md"
+  static let recordFileName = "index.md"
 
   /// The id of each session folder under `directory`, at any depth, that holds a record
   /// (`index.md`) and that `listed` does not hold: a session whose record does not read.

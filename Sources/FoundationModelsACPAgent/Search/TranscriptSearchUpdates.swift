@@ -116,6 +116,9 @@ final class TranscriptSearchUpdates: Sendable {
   /// ``stopFollowingExternalSessions()``.
   private let externalFollow = Mutex<Task<Void, Never>?>(nil)
 
+  /// The changes of the external sessions that the follow applied (``externalChangesApplied()``).
+  private let appliedExternalChanges = AppliedExternalChanges()
+
   /// Makes the object. It starts the task that applies the changes.
   ///
   /// - Parameters:
@@ -312,6 +315,8 @@ final class TranscriptSearchUpdates: Sendable {
     onApplied: (@Sendable () -> Void)? = nil
   ) {
     let index = index
+    let applied = appliedExternalChanges
+    applied.followStarted()
     let follow = Task(priority: .utility) {
       for await change in changes {
         if change.changed.isEmpty && change.removed.isEmpty {
@@ -320,10 +325,23 @@ final class TranscriptSearchUpdates: Sendable {
           await index.updateExternalSessions(changed: change.changed, removed: change.removed)
         }
         onApplied?()
+        applied.applied(change)
       }
+      applied.followEnded()
     }
     tasks.withLock { $0.append(follow) }
     externalFollow.withLock { $0 = follow }
+  }
+
+  /// Makes a new stream of the changes of the index of the external sessions that the follow
+  /// applied (``AppliedExternalChanges``). The stream first gives the last applied change, then
+  /// each later one, and it ends when the follow ends. Each change carries the progress of the
+  /// index of the external sessions (`indexState`), so a reader knows when the follow applied the
+  /// read of each file that the index found.
+  ///
+  /// - Returns: The stream.
+  func externalChangesApplied() -> AsyncStream<ExternalSessionChange> {
+    appliedExternalChanges.stream()
   }
 
   /// Stops to follow the changes of the index of the external sessions, and returns when the

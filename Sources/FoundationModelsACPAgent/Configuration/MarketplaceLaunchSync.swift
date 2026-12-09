@@ -217,14 +217,13 @@ public final class MarketplaceLaunchSync: Sendable {
   }
 
   /// Records one step of the store, writes it to the log, and gives it to the progress. A
-  /// failure is a warning, with its error text and the snapshot that the launch keeps.
+  /// failure is a warning. The log record holds only the kind of the step and the id of
+  /// each marketplace that it names (``logMetadata(of:)``).
   ///
   /// - Parameter step: The step.
   private func record(_ step: ProfileMarketplaceProgress) {
-    // A marketplace event carries no URL and no credential, thus the log shows it whole:
-    // the id, the error text and the kept version.
     let logger = ACPAgentTelemetry.logger(.configuration)
-    let metadata: Logger.Metadata = [ACPAgentTelemetry.LogMetadataKey.eventKind: "\(step)"]
+    let metadata = Self.logMetadata(of: step)
     switch step {
     case .finished(.failed(let id, let error, _)):
       run.withLock { $0.errors.append("\(id): \(error)") }
@@ -240,6 +239,46 @@ public final class MarketplaceLaunchSync: Sendable {
       logger.info("The sync of the marketplaces at launch made a step.", metadata: metadata)
     }
     progress(.sync(step))
+  }
+
+  /// The log metadata of one step of the store: the kind of the step and the id of each
+  /// marketplace that it names.
+  ///
+  /// The metadata holds no other value of the step. The error text of a failed step comes
+  /// from git, and it can hold a remote URL with a credential. The kept version and the
+  /// reason of an automatic update that is off are also not in the log.
+  ///
+  /// - Parameter step: The step.
+  /// - Returns: The ``ACPAgentTelemetry/LogMetadataKey/eventKind`` value, for example
+  ///   `finished.failed`, and the ``ACPAgentTelemetry/LogMetadataKey/marketplaceIds`` value.
+  private static func logMetadata(of step: ProfileMarketplaceProgress) -> Logger.Metadata {
+    let ids: [String]
+    var kind = ACPAgentTelemetry.caseName(of: step)
+    switch step {
+    case .cloning(let stepIds), .skipped(let stepIds):
+      ids = stepIds
+    case .automaticUpdateOff(let id, _, _):
+      ids = [id]
+    case .finished(let event):
+      kind += "." + ACPAgentTelemetry.caseName(of: event)
+      ids = [marketplaceId(of: event)]
+    }
+    return [
+      ACPAgentTelemetry.LogMetadataKey.eventKind: "\(kind)",
+      ACPAgentTelemetry.LogMetadataKey.marketplaceIds: .array(ids.map { .string($0) }),
+    ]
+  }
+
+  /// The display id of the marketplace of one event of the store.
+  ///
+  /// - Parameter event: The event.
+  /// - Returns: The id.
+  private static func marketplaceId(of event: MarketplaceEvent) -> String {
+    switch event {
+    case .checked(let id, _, _), .updateAvailable(let id, _, _), .updated(let id, _, _),
+      .failed(let id, _, _):
+      id
+    }
   }
 
   /// Records an error of the launch, and writes it to the log.
