@@ -19,10 +19,14 @@ struct ChildDeadlineTests {
   /// The absolute path of `sh(1)`.
   private static let shellPath = "/bin/sh"
 
-  /// A short limit. The children below outlive it by far.
+  /// A short limit, for a child that does no work and only waits: the silent child, and a prompt
+  /// at a gate that no one opens. These children outlive it by far. A child that must complete
+  /// work (start, `initialize`, `session/new` and a turn) does not get it: on a loaded Mac the
+  /// start of a stub agent alone took more than this limit (2026-12-08, card ^615bxmz).
   private static let shortLimit = Duration.seconds(2)
 
-  /// A limit that no case reaches: the case ends the run by a cancel.
+  /// A limit that no case reaches: the case ends the run by an event (a cancel, or the end of
+  /// the turn).
   private static let unreachedLimit = Duration.seconds(300)
 
   /// The text that the silent child writes to its stderr before it waits.
@@ -58,18 +62,23 @@ struct ChildDeadlineTests {
     ]}
     """
 
-  /// Drives one prompt over the scripted stub model, with the limit of the
-  /// cases, and a hook that waits for a question.
+  /// Drives one prompt over the scripted stub model, with a hook that waits
+  /// for a question.
   ///
-  /// - Parameter script: The JSON text of the script.
+  /// - Parameters:
+  ///   - script: The JSON text of the script.
+  ///   - label: The directory label of the case.
+  ///   - limit: The limit of the agent.
   /// - Throws: What the drive throws.
-  private static func driveWaitingForAQuestion(script: String, label: String) async throws {
+  private static func driveWaitingForAQuestion(
+    script: String, label: String, limit: Duration
+  ) async throws {
     let file = try TierThreeFixture.writeStubScript(script, label: label)
     _ = try await SpawnedAgentPromptDrive.run(
       label: label,
       environment: try TierThreeFixture.stubScriptEnvironment(file: file),
       promptText: promptMarker,
-      limit: shortLimit,
+      limit: limit,
       answeringQuestionWith: { session in
         try await PendingQuestionWait.first(in: session).request
       },
@@ -117,7 +126,7 @@ struct ChildDeadlineTests {
 
     let failure = await #expect(throws: ChildDeadlineExceeded.self) {
       try await Self.driveWaitingForAQuestion(
-        script: Self.holdingScript(gate: gate), label: label)
+        script: Self.holdingScript(gate: gate), label: label, limit: Self.shortLimit)
     }
 
     #expect(failure?.limit == Self.shortLimit)
@@ -126,10 +135,15 @@ struct ChildDeadlineTests {
   /// A hook that waits for a question fails at once when the turn ends with
   /// no question, and does not wait for the limit. The failure holds the
   /// stderr of the agent.
+  ///
+  /// The end of the turn is the event that ends the case. The agent gets the
+  /// limit that no case reaches, so a slow start of the agent cannot end the
+  /// case first. A hook that waits past the end of the turn still fails: the
+  /// failure is then the deadline failure, not ``PromptEndedWithoutQuestion``.
   @Test func aTurnThatEndsWithNoQuestionFailsTheHookAtOnce() async throws {
     let failure = await #expect(throws: SpawnedAgentFailure.self) {
       try await Self.driveWaitingForAQuestion(
-        script: Self.plainScript, label: "\(Self.label)-plain")
+        script: Self.plainScript, label: "\(Self.label)-plain", limit: Self.unreachedLimit)
     }
 
     #expect(failure?.underlying is PromptEndedWithoutQuestion)
