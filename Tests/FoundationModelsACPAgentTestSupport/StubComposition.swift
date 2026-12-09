@@ -58,7 +58,8 @@ public let openTestudoDownloadURL = URL(string: "https://example.test/opentestud
 ///   - ruleJudgeModel: The judge of the rules. The default is ``NoMatchRuleJudgeModel``, a
 ///     judge that says that no rule applies, as `makeStubAgent` gives: a test that is not about
 ///     the rules does not depend on the scripted flash slot as a judge. A test of the rules
-///     gives its own judge, or `nil` for the flash slot of the profile.
+///     gives its own judge. `nil` gives the default judge of the stub source, which is also
+///     ``NoMatchRuleJudgeModel`` (`ComposedAgent.ruleJudgeModel(_:for:)`).
 /// - Returns: The composition.
 /// - Throws: `DotfolderNameError` when `name` is refused, the write error of
 ///   the defaults layer, or whatever the composition throws.

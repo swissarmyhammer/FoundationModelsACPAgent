@@ -103,7 +103,9 @@ extension RoutedACPAgent {
   ///   - profile: The resident profile of the agent.
   ///   - judgeModel: The model of the judge, or `nil` for the flash slot of
   ///     `profile`. A test that is not about the rules gives a judge with a
-  ///     fixed answer, so that no test depends on a real model judge.
+  ///     fixed answer, so that no test depends on a real model judge. A
+  ///     composition over the stub model source gives ``NoMatchRuleJudgeModel``
+  ///     (``ComposedAgent/ruleJudgeModel(_:for:)``).
   /// - Returns: The checker.
   static func makeRuleChecker(
     profile: LanguageModelProfile, judgeModel: (any LanguageModel)? = nil

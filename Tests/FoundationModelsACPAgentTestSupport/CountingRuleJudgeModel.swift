@@ -1,5 +1,6 @@
 import Foundation
 import FoundationModels
+import FoundationModelsACPAgent
 import Synchronization
 
 /// The count of the calls of a ``CountingRuleJudgeModel``: one for each judge prompt.

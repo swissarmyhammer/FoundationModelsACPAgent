@@ -1,17 +1,23 @@
 import Foundation
 import FoundationModels
 
-/// The judge of the rules for a test that is not about the rules: a FoundationModels
-/// `LanguageModel` that loads nothing, and says that no rule applies.
+/// The judge of the rules that matches no rule: a FoundationModels `LanguageModel` that loads
+/// nothing, and says that no rule applies.
 ///
 /// Each judge prompt of FoundationModelsRules names its rules with the labels `[R1]`, `[R2]`,
 /// and so on. The model answers each label of the prompt with `matches: false`. Thus the gate
-/// allows each call that only a judged rule can deny, and a test that is not about the rules
-/// does not depend on a real model judge. A rule that denies with no judge still denies.
+/// allows each call that only a judged rule can deny. A rule that denies with no judge still
+/// denies.
 ///
-/// ``makeStubAgent(name:cacheDirectory:recordingsDirectory:userDirectory:loader:configuration:tracer:inlineSettleGrace:environment:secretStore:userDeviceTokens:mode:sandboxProbe:sessionShareHost:importRoots:agentConflictVersions:folderWatcher:ruleJudgeModel:scheduleSeams:prepareRouter:)``
-/// gives this judge by default. A test of the rules gives `nil`, and then its script of the
-/// flash slot answers the judge.
+/// Two users get this judge:
+///
+/// - A composition over the stub model source with no judge of its own
+///   (``ComposedAgent/ruleJudgeModel(_:for:)``). The stub model cannot judge, and a process of
+///   that composition, for example a UI launch of an app, cannot link the test support.
+/// - A test that is not about the rules. `makeStubAgent` and `composeStubAgent` of the test
+///   support give this judge by default, so the test does not depend on a real model judge. A
+///   test of the rules gives its own judge, or `nil` to `makeStubAgent` for the flash slot of
+///   its script.
 public struct NoMatchRuleJudgeModel: LanguageModel {
   /// The executor that answers each judge prompt.
   public typealias Executor = NoMatchRuleJudgeExecutor
@@ -65,14 +71,14 @@ public struct NoMatchRuleJudgeExecutor: LanguageModelExecutor {
   ///
   /// - Parameter prompt: The text of the judge prompt.
   /// - Returns: The JSON answer.
-  static func answer(toPrompt prompt: String) -> String {
+  public static func answer(toPrompt prompt: String) -> String {
     // The pattern of one rule label in a judge prompt: `[R` and a number, then `]`.
     let labelPattern = /\[(R\d+)\]/
     var seen = Set<String>()
     let labels = prompt.matches(of: labelPattern).map { String($0.output.1) }
       .filter { seen.insert($0).inserted }
     let entries = labels.map {
-      #"{"label":"\#($0)","reason":"The test judge matches no rule.","matches":false}"#
+      #"{"label":"\#($0)","reason":"The judge matches no rule.","matches":false}"#
     }
     return #"{"rules":[\#(entries.joined(separator: ","))]}"#
   }
@@ -81,7 +87,7 @@ public struct NoMatchRuleJudgeExecutor: LanguageModelExecutor {
   ///
   /// - Parameter transcript: The transcript of the call.
   /// - Returns: The text.
-  static func promptText(in transcript: Transcript) -> String {
+  public static func promptText(in transcript: Transcript) -> String {
     transcript.compactMap { entry -> String? in
       guard case .prompt(let prompt) = entry else { return nil }
       return prompt.segments.compactMap { segment -> String? in
