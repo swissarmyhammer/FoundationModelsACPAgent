@@ -1,0 +1,76 @@
+import FolderWatch
+import Foundation
+import FoundationModelsExtras
+import FoundationModelsRules
+
+/// The folder watch rows of the rules of one working directory, for the `doctor` command (card
+/// ^ae15rp3, Part C).
+///
+/// The command runs with no agent, thus no session holds a rule book. This component loads the
+/// rule registry of the settings folders with the watcher of the host, the same as an agent
+/// (``RoutedACPAgent/loadRuleRegistry(settingsFolders:folderWatcher:)``), opens the rule book of
+/// the working directory one time, reads its diagnostics, and stops the watch of the book. The
+/// rows are the rows of ``FolderWatchDoctor``: a warning for the watch of the rule folders that
+/// could not start, and a warning for each `FOLDER_WATCH_FAILED` diagnostic of the book. It loads
+/// no model and makes no network request.
+public struct RuleFolderWatchDoctor: Doctorable {
+  /// The session key of the rule book that the component opens.
+  static let ruleBookKey = "doctor"
+
+  /// The settings folders whose rules stack the registry reads.
+  let settingsFolders: SettingsFolders
+
+  /// The working directory whose rule book the component opens.
+  let workingDirectory: URL
+
+  /// The folder watcher of the host.
+  let folderWatcher: FolderWatcher
+
+  /// What this component is called in the doctor report.
+  public let doctorName = FolderWatchDoctor.category
+
+  /// The group its findings belong to.
+  public let doctorCategory = FolderWatchDoctor.category
+
+  /// Makes the component.
+  ///
+  /// - Parameters:
+  ///   - settingsFolders: The settings folders whose rules stack the registry reads.
+  ///   - workingDirectory: The working directory whose rule book the component opens.
+  ///   - folderWatcher: The folder watcher of the host.
+  public init(settingsFolders: SettingsFolders, workingDirectory: URL, folderWatcher: FolderWatcher) {
+    self.settingsFolders = settingsFolders
+    self.workingDirectory = workingDirectory
+    self.folderWatcher = folderWatcher
+  }
+
+  /// Loads the registry, reads the diagnostics of the rule book of the working directory, and
+  /// gives the rows of ``FolderWatchDoctor``. A registry or a book that does not load gives an
+  /// error row with the error.
+  ///
+  /// - Returns: The findings.
+  public func runHealthChecks() async -> [HealthCheck] {
+    do {
+      let loaded = try await RoutedACPAgent.loadRuleRegistry(
+        settingsFolders: settingsFolders, folderWatcher: folderWatcher)
+      let book = try await loaded.registry.ruleBook(
+        for: RuleBookContext(
+          sessionKey: Self.ruleBookKey, workingFolder: workingDirectory, agent: nil))
+      let diagnostics = book.diagnostics
+      await book.stopWatching()
+      return await FolderWatchDoctor(
+        failedWatches: loaded.failedWatch.map { [$0] } ?? [], ruleBookDiagnostics: diagnostics
+      ).runHealthChecks()
+    } catch {
+      return [
+        .error(
+          name: FolderWatchDoctor.ruleFoldersWatchName,
+          message: "The rules of the working directory could not load: \(error.localizedDescription)",
+          fix: Self.loadFix, category: FolderWatchDoctor.category)
+      ]
+    }
+  }
+
+  /// The fix of a registry or a book that does not load.
+  static let loadFix = "correct the rule files that the error names, and run the doctor again"
+}

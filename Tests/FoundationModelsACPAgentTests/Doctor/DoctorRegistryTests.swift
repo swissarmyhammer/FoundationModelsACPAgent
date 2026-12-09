@@ -25,7 +25,7 @@ struct DoctorRegistryTests {
   private static let toolsCategory = "tools"
 
   /// The number of components the registry states.
-  private static let registeredComponentCount = 7
+  private static let registeredComponentCount = 8
 
   // MARK: - Helpers
 
@@ -50,7 +50,7 @@ struct DoctorRegistryTests {
 
   /// The registry states the configuration component, the home component,
   /// the marketplaces component, the profile component, the transcripts component, the runtime
-  /// component and the cluster component, in that order.
+  /// component, the cluster component and the folder watch component of the rules, in that order.
   @Test func theRegistryStatesTheComponentsInPlanOrder() {
     let fixture = ConfigCommandFixture(label: "DoctorRegistryTests-registry")
 
@@ -61,6 +61,7 @@ struct DoctorRegistryTests {
       components.map(\.doctorCategory) == [
         ConfigurationDoctor.category, HomeDoctor.category, MarketplacesDoctor.category,
         ProfileDoctor.category, TranscriptsDoctor.category, RuntimeDoctor.category, ClusterRouterDoctor.category,
+        FolderWatchDoctor.category,
       ])
   }
 
