@@ -1501,6 +1501,15 @@ code gives the local detail.
 binary or load a real model. `swift test --package-path Benchmarks` runs the
 measurements, only on demand (see [`Benchmarks/README.md`](Benchmarks/README.md)).
 
+Each of the three packages resolves its own graph into its own
+`Package.resolved`, and git ignores each of these files. Before you build
+`IntegrationTests` or `Benchmarks`, run `swift package resolve` in that package,
+then `Scripts/check-pin-drift.sh`. The script fails when a nested package pins
+a package of the root at a revision that is not the root revision, and it names
+each such pin. Set each one to the root revision and resolve again. A nested
+graph with an older Extras than the root got two `Marketplace` targets and did
+not build (2026-12-08).
+
 The agent uses the telemetry APIs only: swift-log, swift-distributed-tracing
 and swift-metrics. By default it exports no telemetry: log records at
 `warning` and up go to stderr, and tracing and metrics stay no-op.

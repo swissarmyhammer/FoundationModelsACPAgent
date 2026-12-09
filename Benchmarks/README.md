@@ -26,6 +26,11 @@ Run the command from the root of the repository:
 swift test --package-path Benchmarks
 ```
 
+Before the first run, and after each resolve, run `Scripts/check-pin-drift.sh`
+from the root. It fails when this package pins a package of the root at a
+revision that is not the root revision (see the Documentation section of the
+root README).
+
 To keep the build of this package apart from the build of the root package,
 give it its own scratch path:
 
