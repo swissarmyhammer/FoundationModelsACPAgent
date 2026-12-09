@@ -174,33 +174,61 @@ extension RoutedACPAgent {
   ///
   /// A session records in a folder under the recording root of its working directory. A root
   /// session records in `<root>/<id>/`. A fork records in the folder of its source,
-  /// `<root>/<source>/<id>/`. So the agent walks the session folders under the root at each
-  /// depth (``RecordedSessionFolder/all(under:)``), as the transcript tree of a resume holds them.
-  /// When the session directory does not know the session, the agent walks each recording root of
-  /// the directory.
+  /// `<root>/<source>/<id>/`. The agent also writes the agent choice of a fork in `<root>/<id>/`
+  /// (``SessionAgentStore``), so that folder can exist with no record of the session. Thus, when
+  /// `<root>/<id>/` holds no record (`index.md`), the agent walks the session folders under the
+  /// root at each depth (``RecordedSessionFolder/all(under:)``), as the transcript tree of a
+  /// resume holds them. When the session directory does not know the session, the agent walks
+  /// each recording root of the directory
+  /// (``folderInRootsOfTheDirectory(of:)``).
   ///
   /// - Parameters:
   ///   - id: The id of the session.
   ///   - summary: The summary of the session in the directory, or `nil` when the directory does
   ///     not know the session.
-  /// - Returns: The folder and the recorded summary of the session, or `nil` when no recording
-  ///   root holds the session.
-  /// - Throws: The error of the resolution of the configuration, or of the listing of a recording
-  ///   root.
+  /// - Returns: The folder and the summary of the session, or `nil` when no recording root holds
+  ///   the session.
+  /// - Throws: The error of the resolution of the configuration, or of the listing of the
+  ///   recording root of a session that the directory knows.
   private func recordedFolder(of id: ULID, summary: SessionSummary?) async throws
     -> RecordedSessionFolder?
   {
-    let roots: [URL]
-    if let summary {
-      let context = try await loadSessionContext(workingDirectory: summary.workingDirectory)
-      roots = [context.transcriptRoot]
-    } else {
-      roots = await recordingRootsOfTheDirectory()()
+    guard let summary else {
+      return await folderInRootsOfTheDirectory(of: id)
     }
-    for root in roots {
-      let folders = try RecordedSessionFolder.all(under: root)
-      if let folder = folders.first(where: { $0.summary.id == id }) {
-        return folder
+    let root = try await loadSessionContext(workingDirectory: summary.workingDirectory)
+      .transcriptRoot
+    let rootFolder = root.appendingPathComponent(id.description, isDirectory: true)
+    let record = rootFolder.appendingPathComponent(RecordedSessionFolder.recordFileName)
+    if FileManager.default.fileExists(atPath: record.path) {
+      return RecordedSessionFolder(summary: summary, directory: rootFolder)
+    }
+    return try RecordedSessionFolder.all(under: root).first { $0.summary.id == id }
+  }
+
+  /// The recording folder of a session that the session directory does not know: the first
+  /// session folder with the id of the session under a recording root of the directory
+  /// (``recordingRootsOfTheDirectory()``), at each depth.
+  ///
+  /// A root whose listing fails gives one `warning` record with the type of the error, and the
+  /// walk continues with the next root. The record holds no path, because a path can hold
+  /// content.
+  ///
+  /// - Parameter id: The id of the session.
+  /// - Returns: The folder and the recorded summary of the session, or `nil` when no root holds
+  ///   the session.
+  private func folderInRootsOfTheDirectory(of id: ULID) async -> RecordedSessionFolder? {
+    for root in await recordingRootsOfTheDirectory()() {
+      do {
+        if let folder = try RecordedSessionFolder.all(under: root).first(where: {
+          $0.summary.id == id
+        }) {
+          return folder
+        }
+      } catch {
+        ACPAgentTelemetry.logger(.transcripts).warning(
+          "The sessions of a recording root cannot be read. The export does not search that root.",
+          metadata: ACPAgentTelemetry.errorMetadata(error))
       }
     }
     return nil
