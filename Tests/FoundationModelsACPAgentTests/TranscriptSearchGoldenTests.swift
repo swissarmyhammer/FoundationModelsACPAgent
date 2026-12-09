@@ -18,6 +18,11 @@ import Testing
 /// does not show, chunks of each kind, dates that the sessions share, and chunks with no date.
 /// Each request runs with no embedder and with the fake embedder. Each request with a next
 /// cursor also gives its next pages, through the cursor of the page before.
+///
+/// The pages follow the fusion rule of the registry (MetadataRegistry 38ebfe1, "a list can raise
+/// an item, never remove it or put it behind a tie", at the pin bbf7ee5): the golden file was
+/// made again from the pages of that rule (card ^z45pcx5). A change of the rule of the registry
+/// changes the golden file by design.
 @Suite struct TranscriptSearchGoldenTests {
   // MARK: - Types
 
