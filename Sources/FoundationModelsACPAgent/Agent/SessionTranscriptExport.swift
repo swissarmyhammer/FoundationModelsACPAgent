@@ -148,45 +148,76 @@ extension RoutedACPAgent {
   /// The transcript updates of a session for an export or a snapshot, from its retained history
   /// (``SessionMergeEngine/replayedTranscriptUpdates``), and the summary of the session.
   ///
+  /// The summary is the summary of the session in the session directory, or else the summary of
+  /// the record of the session (``recordedFolder(of:summary:)``).
+  ///
   /// - Parameter id: The id of the session.
   /// - Returns: The updates and the summary.
   /// - Throws: ``SessionTranscriptExportError/noHistory`` when this server has no history of the
-  ///   session, or the error of a read of the directory, the configuration or the history file.
+  ///   session, or the error of a read of the directory, the configuration, a recording root or
+  ///   the history file.
   fileprivate func exportedTranscript(of id: ULID) async throws -> ExportedTranscript {
     let summary = try await sessionDirectory.summary(of: id)
-    guard let history = try await exportedHistory(of: id, summary: summary) else {
+    if let entry = sessions[SessionId(rawValue: id.description)] {
+      return ExportedTranscript(updates: entry.history.replayedTranscriptUpdates, summary: summary)
+    }
+    guard let folder = try await recordedFolder(of: id, summary: summary),
+      let history = try await recordedHistory(of: id, in: folder.directory)
+    else {
       throw SessionTranscriptExportError.noHistory
     }
-    return ExportedTranscript(updates: history.replayedTranscriptUpdates, summary: summary)
+    return ExportedTranscript(
+      updates: history.replayedTranscriptUpdates, summary: summary ?? folder.summary)
   }
 
-  /// The retained history of a session for an export.
+  /// The recording folder of a session that this process does not hold.
   ///
-  /// It is the history in the table when this process holds the session. Else it is the history
-  /// that a cold `session/resume` restores: the history file in the transcript directory of the
-  /// session, completed with the Router journal (``completedHistory(_:directory:sessionId:writes:)``),
-  /// with the plans that the Router journal recorded
-  /// (``resumedHistory(kept:directory:rootId:sessionId:)``).
+  /// A session records in a folder under the recording root of its working directory. A root
+  /// session records in `<root>/<id>/`. A fork records in the folder of its source,
+  /// `<root>/<source>/<id>/`. So the agent walks the session folders under the root at each
+  /// depth (``RecordedSessionFolder/all(under:)``), as the transcript tree of a resume holds them.
+  /// When the session directory does not know the session, the agent walks each recording root of
+  /// the directory.
   ///
   /// - Parameters:
   ///   - id: The id of the session.
   ///   - summary: The summary of the session in the directory, or `nil` when the directory does
   ///     not know the session.
-  /// - Returns: The history, or `nil` when the session is not in the table and has no history file.
-  /// - Throws: The error of the resolution of the configuration or of the read of the file.
-  private func exportedHistory(of id: ULID, summary: SessionSummary?) async throws
-    -> SessionMergeEngine?
+  /// - Returns: The folder and the recorded summary of the session, or `nil` when no recording
+  ///   root holds the session.
+  /// - Throws: The error of the resolution of the configuration, or of the listing of a recording
+  ///   root.
+  private func recordedFolder(of id: ULID, summary: SessionSummary?) async throws
+    -> RecordedSessionFolder?
   {
+    let roots: [URL]
+    if let summary {
+      let context = try await loadSessionContext(workingDirectory: summary.workingDirectory)
+      roots = [context.transcriptRoot]
+    } else {
+      roots = await recordingRootsOfTheDirectory()()
+    }
+    for root in roots {
+      let folders = try RecordedSessionFolder.all(under: root)
+      if let folder = folders.first(where: { $0.summary.id == id }) {
+        return folder
+      }
+    }
+    return nil
+  }
+
+  /// The history that a cold `session/resume` of a session restores: the history file in the
+  /// recording folder of the session, completed with the Router journal
+  /// (``completedHistory(_:directory:sessionId:writes:)``), with the plans that the Router journal
+  /// recorded (``resumedHistory(kept:directory:rootId:sessionId:)``). The export writes no file.
+  ///
+  /// - Parameters:
+  ///   - id: The id of the session.
+  ///   - directory: The recording folder of the session.
+  /// - Returns: The history, or `nil` when the folder has no history file.
+  /// - Throws: The error of the read of the history file.
+  private func recordedHistory(of id: ULID, in directory: URL) async throws -> SessionMergeEngine? {
     let sessionId = SessionId(rawValue: id.description)
-    if let entry = sessions[sessionId] {
-      return entry.history
-    }
-    guard let summary else {
-      return nil
-    }
-    let context = try await loadSessionContext(workingDirectory: summary.workingDirectory)
-    let directory = context.transcriptRoot.appendingPathComponent(
-      id.description, isDirectory: true)
     guard let read = try SessionHistoryFile.readFile(from: directory) else {
       return nil
     }
