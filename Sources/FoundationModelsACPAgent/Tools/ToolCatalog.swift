@@ -748,7 +748,9 @@ public enum ToolCatalog {
   /// - Returns: The tool, or `nil` when the context has no endpoint.
   static func settingsTool(in context: CatalogContext) -> SettingsTool? {
     context.settingsEndpoint.map { endpoint in
-      SettingsTool(endpoint: endpoint, sessionDirectory: context.workingDirectory)
+      SettingsTool(
+        endpoint: endpoint, sessionDirectory: context.workingDirectory,
+        fieldChecks: context.ruleGate.map { [RuleGateFieldCheck(gate: $0)] } ?? [])
     }
   }
 

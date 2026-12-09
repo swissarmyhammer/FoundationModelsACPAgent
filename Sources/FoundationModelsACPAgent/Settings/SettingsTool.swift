@@ -104,6 +104,16 @@ public struct SettingsTool: GraphQLEndpointTool, OperationDescribing {
   /// `nil` for a tool of no session.
   private let sessionDirectory: String?
 
+  /// The field checks of the gate that each document passes before it runs
+  /// (card ^jf5nj5y): the rule field check of the session, the same check
+  /// that the tunnel runs (`GraphQLTunnel.passGate`). A model's change of a
+  /// setting in `runCode` (`tools.settings.query`) is then checked by the
+  /// deny rules of the user and by `secrets-out`, by the marks of the
+  /// field, and not only as the read that the one operation `query
+  /// settings` names. An empty list runs no rule check: only for a tool of
+  /// no session, which has no rule gate.
+  private let fieldChecks: [any GraphQLFieldCheck]
+
   /// Makes the tool over the one `settings` endpoint of a store.
   ///
   /// The session composition gives each session its own tool with the
@@ -120,9 +130,15 @@ public struct SettingsTool: GraphQLEndpointTool, OperationDescribing {
   ///     the tool, or `nil` (the default) for a tool of no session, where a
   ///     call with no `cwd` works on the user level only, the same as the
   ///     endpoint.
-  public init(endpoint: SettingsGraph, sessionDirectory: URL? = nil) {
+  ///   - fieldChecks: The field checks that each document passes before it
+  ///     runs: the rule field check of the session. There is no default, so
+  ///     each caller states it; `[]` only for a tool of no session.
+  public init(
+    endpoint: SettingsGraph, sessionDirectory: URL? = nil, fieldChecks: [any GraphQLFieldCheck]
+  ) {
     self.endpoint = endpoint
     self.sessionDirectory = sessionDirectory?.path
+    self.fieldChecks = fieldChecks
   }
 
   /// The endpoint of the tool: a list of one, the `settings` endpoint.
@@ -139,7 +155,13 @@ public struct SettingsTool: GraphQLEndpointTool, OperationDescribing {
   public func call(arguments: GraphQLArguments) async throws -> String {
     try await GraphQLTool.answer(arguments, subscriptionHint: Self.subscriptionHint) {
       query, variables, operationName in
-      try await endpoint.execute(
+      if let denial = await GraphQLGate.check(
+        query: query, variables: variables, operationName: operationName,
+        endpoint: endpoint, viewer: nil, checks: fieldChecks)
+      {
+        return try denial.responseJSON()
+      }
+      return try await endpoint.execute(
         query: query, variables: variables, operationName: operationName,
         sessionDirectory: sessionDirectory, viewer: nil)
     }
