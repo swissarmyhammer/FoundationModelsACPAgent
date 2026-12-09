@@ -35,9 +35,13 @@ private let wireDependencyName = "FoundationModelsACP"
 /// search reads each session id as a ULID.
 private let routerDependencyName = "FoundationModelsRouter"
 
-/// The tool surface: the query parse and the request of the session search
-/// (`SessionSearchQuery`, `SessionSearchRequest`) that the measurement gives to the index.
+/// The tool surface: the shell execute verb and the stdio MCP server of the descriptor count.
 private let multitoolDependencyName = "FoundationModelsMultitool"
+
+/// The registry of the catalog: the query (`SearchQuery`) of the search request
+/// (`TranscriptIndexSearchRequest`) that the measurement gives to the index. The root manifest
+/// declares it from the same URL and the same branch.
+private let metadataRegistryDependencyName = "FoundationModelsMetadataRegistry"
 
 /// The `mcp-test-server` stdio executable of `multitoolDependencyName`: the stdio MCP server
 /// that the descriptor count connects. It is a product dependency, so SwiftPM builds it into the
@@ -84,6 +88,7 @@ let package = Package(
     .package(url: "\(swissArmyHammerOrgURL)\(wireDependencyName).git", branch: mainBranch),
     .package(url: "\(swissArmyHammerOrgURL)\(routerDependencyName).git", branch: mainBranch),
     .package(url: "\(swissArmyHammerOrgURL)\(multitoolDependencyName).git", branch: mainBranch),
+    .package(url: "\(swissArmyHammerOrgURL)\(metadataRegistryDependencyName).git", branch: mainBranch),
     .package(url: "\(swissArmyHammerOrgURL)\(folderWatchDependencyName).git", branch: mainBranch),
     .package(url: "https://github.com/apple/\(loggingPackage).git", from: loggingVersionFloor),
   ],
@@ -95,7 +100,7 @@ let package = Package(
         .product(name: testSupportProductName, package: rootPackageName),
         .product(name: wireDependencyName, package: wireDependencyName),
         .product(name: routerDependencyName, package: routerDependencyName),
-        .product(name: multitoolDependencyName, package: multitoolDependencyName),
+        .product(name: metadataRegistryDependencyName, package: metadataRegistryDependencyName),
         .product(name: "Logging", package: loggingPackage),
       ],
       path: "Tests/\(transcriptSearchTargetName)"
