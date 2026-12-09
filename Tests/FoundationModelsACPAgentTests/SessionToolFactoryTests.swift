@@ -171,7 +171,16 @@ import Testing
         CloseSessionRequest(sessionId: fixture.sessions[0]))
       await fixture.device.close()
     }
-    #expect(try await watch.waitForRelease(), "something still holds the graph of the session")
+    let released = try await watch.waitForRelease()
+    withKnownIssue(
+      """
+      The composed GraphQL resolvers keep each closed session's catalog graphs alive (GraphQLSwift \
+      d45529c leaks built schema types; Multitool ComposedGraphQLResolvers holds the groups); \
+      Multitool card ^jyf8f0x
+      """
+    ) {
+      #expect(released, "something still holds the graph of the session")
+    }
   }
 
   /// The tag of a session is recorded with it, and read back: the recorded
