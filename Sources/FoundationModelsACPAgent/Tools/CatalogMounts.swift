@@ -19,12 +19,11 @@ import FoundationModelsRules
 /// The same instances are the top-level tools of the session, so the model, a snippet, the
 /// group and the tunnel read one endpoint of each noun.
 ///
-/// The group `skills` is not here yet: the `skills` tool of the session, which holds the one
-/// `skills` endpoint, comes from `AgentEnvironment.make`, and the environment needs the built
-/// registry for the tools of its runs. A second `skills` tool would give a second endpoint with
-/// its own change log.
+/// The `skills` tool is the one tool of the session (``SessionSkillsTool``, card ^z45pcx5): the
+/// session makes it before the registry, and the agent environment gets the same tool. A second
+/// `skills` tool would give a second endpoint with its own change log.
 struct CatalogMounts: Sendable {
-  /// The noun tools with tool operations: `marketplaces` and `mcpServers`.
+  /// The noun tools with tool operations: `marketplaces`, `mcpServers`, `skills` and `sessions`.
   var operationTools: [SessionOperationMount] = []
 
   /// The groups with no noun tool in the registry: `rules`, `agents` and `schedules`.
@@ -39,17 +38,17 @@ struct CatalogMounts: Sendable {
   ///
   /// - Parameters:
   ///   - context: The session: its `rules` tool and the `schedules` endpoint of the process.
-  ///   - marketplaces: The `marketplaces` tool of the session, or `nil` for none.
-  ///   - mcpServers: The `mcpServers` tool of the session, or `nil` for none.
-  ///   - agentRegistry: The loaded agent registry of the session.
+  ///   - parts: The catalog parts of the session: the `marketplaces`, `mcpServers`, `skills`
+  ///     and `sessions` tools, and the loaded agent registry.
   /// - Returns: The mounts.
   /// - Throws: The error of the schema build of the `agents` endpoint.
-  static func make(
-    context: CatalogContext, marketplaces: MarketplacesTool?, mcpServers: MCPServersTool?,
-    agentRegistry: AgentRegistry
-  ) throws -> CatalogMounts {
-    let nounTools: [(any GraphQLEndpointTool & OperationDescribing)?] = [marketplaces, mcpServers]
-    let agents = try agentRegistry.agentsGraph()
+  static func make(context: CatalogContext, parts: ToolCatalog.CatalogParts) throws
+    -> CatalogMounts
+  {
+    let nounTools: [(any GraphQLEndpointTool & OperationDescribing)?] = [
+      parts.marketplaces, parts.mcpServers, parts.skillsTool.tool, parts.sessions,
+    ]
+    let agents = try parts.agentRegistry.agentsGraph()
     var groups = context.rulesTool?.graphQLGroups ?? []
     groups.append(agents.catalogGroup.with(endpoint: { _ in agents }))
     if let schedules = context.schedulesGraph {

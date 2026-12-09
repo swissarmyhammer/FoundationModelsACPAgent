@@ -24,7 +24,7 @@ import Testing
 /// `MCPTestServer` library behind a transport factory, so each one moves the
 /// catalog of its own server at the moment it chooses and no wall clock
 /// decides the result.
-@Suite struct MCPCompositionTests {
+@Suite(.closesHarnesses) struct MCPCompositionTests {
   /// The name of the first config-derived server.
   private static let alphaName = "alpha"
 

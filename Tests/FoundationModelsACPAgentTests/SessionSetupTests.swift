@@ -15,7 +15,7 @@ import Testing
 /// shapes each session's tool roster, the project store of the home records
 /// the cwd, and the session record holds the default name of Router and no
 /// first activity until the first prompt.
-@Suite struct SessionSetupTests {
+@Suite(.closesHarnesses) struct SessionSetupTests {
   /// A cwd string that is not absolute, so the agent must refuse it.
   private static let relativeCwd = "relative/path"
 

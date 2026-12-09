@@ -17,7 +17,7 @@ import Testing
 /// Each test composes a session through
 /// `RoutedACPAgent.composeSession(from:workingDirectory:additionalRoots:clientMCPServers:userPresence:)`,
 /// the path of `session/new`, over temporary folders only.
-@Suite struct ComposedSessionEndpointsTests {
+@Suite(.closesHarnesses) struct ComposedSessionEndpointsTests {
   /// The version of the schema of the `settings` and the `snapshots`
   /// endpoints. Neither endpoint type gives its version as a static
   /// constant.

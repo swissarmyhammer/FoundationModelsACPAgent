@@ -530,18 +530,19 @@ import Testing
     #expect(other.cursor == deviceCursor)
   }
 
-  /// The marks of the `snapshots` endpoint do not let an `external`
-  /// connection read the `cursor`: the gate refuses it with
-  /// `EXTERNAL_CLIENT_NOT_ALLOWED`.
+  /// The `snapshots` endpoint marks its `cursor` (Multitool 3192c6e2), and a
+  /// mark lets each viewer select its field: the user removed the external
+  /// client (2026-12-08, Extras `GraphQLFieldMark`). So the gate lets an
+  /// `external` connection read the `cursor`.
   @Test
-  func anExternalConnectionCannotReadTheSnapshotsCursor() async throws {
+  func anExternalConnectionReadsTheSnapshotsCursor() async throws {
     let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-snapshots-external")
 
     let external = try await fixture.external.execute(
       endpoint: SnapshotsGraph.endpointName, sessionId: fixture.externalSession,
       query: Self.cursorQuery)
 
-    #expect(external.errorCodes == [GraphQLFieldDenial.externalClientNotAllowedCode])
+    #expect(external.errorCodes.isEmpty, "\(external.errorCodes)")
   }
 
   // MARK: - Helpers

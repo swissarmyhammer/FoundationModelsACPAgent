@@ -1,5 +1,6 @@
 import FoundationModelsAgents
 import FoundationModelsMultitool
+import FoundationModelsRules
 import FoundationModelsSkills
 
 /// The parts that a session composition started and still owns, which
@@ -25,6 +26,10 @@ struct StartedSessionParts: Sendable {
 
   /// The watched skills registry.
   var skillsRegistry: SkillsRegistry? = nil
+
+  /// The rule book of the session, which watches the agent and project rule folders of the
+  /// session (card ^z45pcx5).
+  var ruleBook: RuleBook? = nil
 
   /// The marketplace layers of the skills store.
   var marketplaces: (any SessionMarketplaceStore)? = nil
@@ -66,6 +71,7 @@ struct StartedSessionParts: Sendable {
     await agentRuns?.runner.stop()
     await agentRegistry?.stopWatching()
     await skillsRegistry?.stopWatching()
+    await ruleBook?.stopWatching()
     await marketplaces?.stop()
     await codeContextLease?.release()
     await shellStoreLease?.release()

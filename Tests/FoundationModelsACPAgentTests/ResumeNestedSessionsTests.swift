@@ -135,6 +135,9 @@ import Testing
         await agent.writeHistory(of: sessionId)
       }
       await suspendAll(of: agent)
+      // A real kill ends the process; this agent stays in the test process with its sessions.
+      // It ends after the test, after the second agent read the recording.
+      HarnessRegistry.endAfterTheCurrentTest(agent)
     }
   }
 

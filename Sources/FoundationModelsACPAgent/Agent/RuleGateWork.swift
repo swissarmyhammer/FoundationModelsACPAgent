@@ -272,7 +272,7 @@ enum RuleGateWork {
   ///
   /// - Parameter argumentsJSON: The arguments, as JSON text.
   /// - Returns: The code.
-  private static func code(inArguments argumentsJSON: String) -> String {
+  static func code(inArguments argumentsJSON: String) -> String {
     let value = jsonValue(of: argumentsJSON)
     return value as? String ?? text(at: codeKey, in: argumentsJSON) ?? argumentsJSON
   }

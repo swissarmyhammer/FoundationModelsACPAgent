@@ -20,8 +20,8 @@ import Testing
 @Suite(.closesHarnesses) struct CodeContextEndpointTests {
   /// The project `config.yaml` that turns the code context section on, with
   /// no language server install and no embedder, so the session starts
-  /// nothing more than the index.
-  private static let codeContextOnYAML =
+  /// nothing more than the index. Other suites that need the endpoint use it too.
+  static let codeContextOnYAML =
     "tools:\n  codeContext:\n    autoInstall: false\n    semanticSearch: false\n"
 
   /// The source file that the symbols test writes in the working folder.

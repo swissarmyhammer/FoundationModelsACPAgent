@@ -1,3 +1,4 @@
+import FoundationModelsACPAgent
 import Synchronization
 import Testing
 
@@ -46,6 +47,10 @@ public final class HarnessRegistry: Sendable {
 
   /// The harnesses of the test.
   private let harnesses = Mutex<[AgentClientHarness]>([])
+
+  /// The agents that the test leaves with sessions and no close, which the trait ends after the
+  /// test (``endAfterTheTest(_:)``), in the order of their registration.
+  private let agentsToEnd = Mutex<[RoutedACPAgent]>([])
 
   /// The gate that the test takes a slot of when it makes its first
   /// harness.
@@ -140,6 +145,44 @@ public final class HarnessRegistry: Sendable {
     }
   }
 
+  /// Keeps `agent`, so that the trait ends it after the test with its own shutdown
+  /// (`RoutedACPAgent.shutdown()`, the path of a real host at the end of the process): each of
+  /// its sessions closes, and each folder watch of the sessions stops (card ^z45pcx5).
+  ///
+  /// A fixture calls it for an agent that it leaves with sessions and no close, for example an
+  /// agent with no connection, or the first agent of a simulated kill, which the test still reads
+  /// after it made the second agent. The end comes after the test body, so a read of the agent or
+  /// of its folders in the test comes first.
+  ///
+  /// - Parameter agent: The agent.
+  public func endAfterTheTest(_ agent: RoutedACPAgent) {
+    agentsToEnd.withLock { $0.append(agent) }
+  }
+
+  /// Ends each agent of ``endAfterTheTest(_:)``, the last one first, and lets go of them.
+  func endAgents() async {
+    let agents = agentsToEnd.withLock { agents in
+      defer { agents.removeAll() }
+      return agents
+    }
+    for agent in agents.reversed() {
+      await agent.shutdown()
+    }
+  }
+
+  /// Keeps `agent` for the end after the test that runs now (``endAfterTheTest(_:)``). A test
+  /// with no registry has no ``ClosesHarnessesTrait``, so nothing can end the agent; the call
+  /// records an issue: the suite must carry the trait.
+  ///
+  /// - Parameter agent: The agent.
+  public static func endAfterTheCurrentTest(_ agent: RoutedACPAgent) {
+    guard let registry = current else {
+      Issue.record("A fixture leaves an agent to end after the test, and the suite has no .closesHarnesses trait.")
+      return
+    }
+    registry.endAfterTheTest(agent)
+  }
+
   /// Lets go of each kept harness. The tasks of an agent keep the task
   /// local of the test, and with it this registry. Thus the registry must
   /// not keep a harness, and its agent and models, after the test.
@@ -188,8 +231,10 @@ public struct ClosesHarnessesTrait: SuiteTrait, TestTrait, TestScoping {
 
   /// Runs the test with a new ``HarnessRegistry``. When the test throws,
   /// it closes each harness that the test made, and then the error goes
-  /// on. When the test ends, it releases the slot of the gate that the
-  /// first harness of the test took, also when the test throws.
+  /// on. After the test, also when it throws, it ends each agent that a
+  /// fixture left to it (``HarnessRegistry/endAfterTheTest(_:)``). When the
+  /// test ends, it releases the slot of the gate that the first harness of
+  /// the test took, also when the test throws.
   ///
   /// A test that returns closes its own harnesses. Some tests keep a run
   /// open on purpose until the test ends, and a close of such a harness
@@ -206,8 +251,10 @@ public struct ClosesHarnessesTrait: SuiteTrait, TestTrait, TestScoping {
       }
     } catch {
       await registry.closeAll()
+      await registry.endAgents()
       throw error
     }
+    await registry.endAgents()
     registry.removeAll()
   }
 }

@@ -41,6 +41,44 @@ struct AgentsMount: Sendable {
   var marketplaces: (any SessionMarketplaceStore)? = nil
 }
 
+/// The one `skills` tool of a session, and the selection model that it was made with (card
+/// ^z45pcx5).
+///
+/// The session makes the tool before its registry, because the registry mounts it as the
+/// operation tool of the noun `skills` (``CatalogMounts``). The agent environment then gets
+/// the same tool (`AgentEnvironment.make(skillsTool:)`), so the session, the registry, the
+/// group `skills` and the agent runs read one `skills` endpoint with one change log. A second
+/// tool would give a second endpoint.
+///
+/// Agents asks for the same selection model, the same character limit of the catalog and the
+/// same visibility rule in `AgentEnvironment.makeSkillsTool` and in `AgentEnvironment.make`, and
+/// `make` does not check them. Thus both calls read ``selectionModel`` from this value, and
+/// neither gives a character limit or a visibility rule: both use the default of Agents.
+struct SessionSkillsTool: Sendable {
+  /// The tool.
+  let tool: SkillsCatalogTool
+
+  /// The model that chooses among the candidate skills of a `search skill` call.
+  let selectionModel: RoutedSelectionModel
+
+  /// Makes the tool over the skills registry of a session, with the flash slot of the profile
+  /// of the session as its selection model.
+  ///
+  /// - Parameters:
+  ///   - context: The session: its profile and its sandbox probe.
+  ///   - skills: The skills source of the session.
+  /// - Returns: The tool and its selection model.
+  /// - Throws: `ToolModeError.openModeInSandbox` when the registry of `skills` is in the `open`
+  ///   mode and the probe of `context` tells that the process is sandboxed.
+  static func make(context: CatalogContext, skills: SkillsSource) async throws -> SessionSkillsTool {
+    let selectionModel = RoutedSelectionModel(profile: context.profile)
+    let tool = try await AgentEnvironment.makeSkillsTool(
+      skills: skills.registry, selectionModel: selectionModel,
+      sandboxProbe: context.sandboxProbe)
+    return SessionSkillsTool(tool: tool, selectionModel: selectionModel)
+  }
+}
+
 /// The composition of the standalone `agents` tool of FoundationModelsAgents
 /// (task ^c4a6mwy).
 ///
@@ -52,11 +90,12 @@ struct AgentsMount: Sendable {
 /// background point. So the tool mounts beside `searchTools`, `runCode` and
 /// `skills`, the same as the `skills` tool.
 ///
-/// **One skills registry and one marketplace store.** The environment makes the
-/// `skills` tool from the skills registry of the session. The root session
-/// mounts that tool, `AgentEnvironment.skillsTool`, in place of its own. The
-/// agent registry reads the marketplace layers of the same store. The host tool
-/// catalog never registers `skills`: the environment adds it.
+/// **One skills registry and one marketplace store.** The session makes the one
+/// `skills` tool from the skills registry of the session (``SessionSkillsTool``)
+/// before its registry, which mounts it under the noun `skills`. The environment
+/// gets the same tool, and the root session mounts it,
+/// `AgentEnvironment.skillsTool`, as a top-level tool. The agent registry reads
+/// the marketplace layers of the same store.
 ///
 /// **The tools of a run.** A run gets the Multitool session tools,
 /// `searchTools` and `runCode`, as kept tools. They come from the registry of
@@ -106,9 +145,10 @@ enum AgentsComposition {
   /// - Parameters:
   ///   - context: The session whose configuration, profile, working
   ///     directory and settle period the composition reads.
-  ///   - skills: The skills source of the session. The runs get a `skills`
-  ///     tool over its registry, and the agent registry reads its
-  ///     marketplace store.
+  ///   - skills: The skills source of the session. The environment reads its
+  ///     registry, and the agent registry reads its marketplace store.
+  ///   - skillsTool: The one `skills` tool of the session. The environment
+  ///     gets it, thus the root session and the runs use it.
   ///   - agentRegistry: The loaded agent registry of the session, or `nil`
   ///     to make and load one (``loadedAgentRegistry(context:marketplaces:)``).
   ///   - runTools: The tools that a run can get, by name.
@@ -121,59 +161,77 @@ enum AgentsComposition {
   ///     as ended, and a later process restores a run that did not end.
   /// - Returns: The mount.
   /// - Throws: Whatever `AgentRegistry.load()`, `AgentEnvironment.make`
-  ///   or `AgentsTool.make(context:)` throws. `AgentEnvironment.make` throws
-  ///   `ToolModeError.openModeInSandbox` when the registry of `skills` is in
-  ///   the `open` mode and the probe of `context` tells that the process is
-  ///   sandboxed. When the composition loaded the registry itself, it stops
+  ///   or `AgentsTool.make(context:)` throws. When the composition loaded the registry itself, it stops
   ///   that registry (`AgentRegistry.stopWatching()`) before it gives the
   ///   error. A registry from `agentRegistry` stays with the caller.
   static func compose(
-    context: CatalogContext, skills: SkillsSource, agentRegistry: AgentRegistry? = nil,
-    runTools: FoundationModelsAgents::ToolCatalog, runCallJoins: RunCallJoinTable
+    context: CatalogContext, skills: SkillsSource, skillsTool: SessionSkillsTool,
+    agentRegistry: AgentRegistry? = nil, runTools: FoundationModelsAgents::ToolCatalog,
+    runCallJoins: RunCallJoinTable
   ) async throws -> AgentsMount {
+    let parts = MountParts(
+      context: context, skills: skills, skillsTool: skillsTool, runTools: runTools,
+      runCallJoins: runCallJoins)
     if let agentRegistry {
-      return try await mount(
-        registry: agentRegistry, context: context, skills: skills, runTools: runTools,
-        runCallJoins: runCallJoins)
+      return try await mount(registry: agentRegistry, parts: parts)
     }
     let registry = try await loadedAgentRegistry(
       context: context, marketplaces: skills.marketplaces)
     do {
-      return try await mount(
-        registry: registry, context: context, skills: skills, runTools: runTools,
-        runCallJoins: runCallJoins)
+      return try await mount(registry: registry, parts: parts)
     } catch {
       await registry.stopWatching()
       throw error
     }
   }
 
+  /// What the mount of the `agents` tool reads, apart from the agent registry
+  /// (``compose(context:skills:skillsTool:agentRegistry:runTools:runCallJoins:)``).
+  private struct MountParts {
+    /// The session whose configuration, profile, working directory and
+    /// settle period the mount reads.
+    let context: CatalogContext
+
+    /// The skills source of the session.
+    let skills: SkillsSource
+
+    /// The one `skills` tool of the session.
+    let skillsTool: SessionSkillsTool
+
+    /// The tools that a run can get, by name.
+    let runTools: FoundationModelsAgents::ToolCatalog
+
+    /// The join table of the session.
+    let runCallJoins: RunCallJoinTable
+  }
+
   /// Builds the environment, the runner and the `agents` tool over a loaded
-  /// agent registry (``compose(context:skills:agentRegistry:runTools:runCallJoins:)``).
+  /// agent registry (``compose(context:skills:skillsTool:agentRegistry:runTools:runCallJoins:)``).
+  /// The environment gets the one `skills` tool of the session, with the
+  /// selection model that the tool was made with, and the default character
+  /// limit and visibility rule, as the tool (``SessionSkillsTool``).
   ///
   /// - Parameters:
   ///   - registry: The loaded agent registry of the session.
-  ///   - context: The session whose configuration, profile, working
-  ///     directory and settle period the mount reads.
-  ///   - skills: The skills source of the session.
-  ///   - runTools: The tools that a run can get, by name.
-  ///   - runCallJoins: The join table of the session.
+  ///   - parts: What the mount reads.
   /// - Returns: The mount.
   /// - Throws: Whatever `AgentEnvironment.make` or `AgentsTool.make(context:)`
   ///   throws. The mount does not stop `registry`.
-  private static func mount(
-    registry: AgentRegistry, context: CatalogContext, skills: SkillsSource,
-    runTools: FoundationModelsAgents::ToolCatalog, runCallJoins: RunCallJoinTable
-  ) async throws -> AgentsMount {
-    let announcer = SubagentAnnouncer(holds: runCallJoins.holds)
+  private static func mount(registry: AgentRegistry, parts: MountParts) async throws
+    -> AgentsMount
+  {
+    let context = parts.context
+    let announcer = SubagentAnnouncer(holds: parts.runCallJoins.holds)
     let made = try await AgentEnvironment.make(
       profile: context.profile,
-      skills: skills.registry,
-      skillsSelectionModel: RoutedSelectionModel(profile: context.profile),
+      skills: parts.skills.registry,
+      skillsSelectionModel: parts.skillsTool.selectionModel,
+      skillsTool: parts.skillsTool.tool,
       workingDirectory: context.workingDirectory,
-      tools: runTools,
+      tools: parts.runTools,
       inlineSettleGrace: context.inlineSettleGrace,
-      runEventObserver: makeRunEventObserver(runCallJoins: runCallJoins, announcer: announcer),
+      runEventObserver: makeRunEventObserver(
+        runCallJoins: parts.runCallJoins, announcer: announcer),
       callerMail: context.agentRunHost?.callerMail,
       instructionsPreamble: StyleInstructions.text,
       runTemplateContext: ToolCatalog.runTemplateContext(
@@ -182,10 +240,10 @@ enum AgentsComposition {
     let environment = context.agentRunHost?.linking(made) ?? made
     let runner = AgentRunner(registry: registry, environment: environment)
     let tool = try await AgentsTool.make(context: AgentsToolContext(runner: runner))
-    bindHolds(of: runCallJoins, tool: tool, runner: runner, announcer: announcer)
+    bindHolds(of: parts.runCallJoins, tool: tool, runner: runner, announcer: announcer)
     return AgentsMount(
       tool: tool, runner: runner, registry: registry, environment: environment,
-      announcer: announcer, marketplaces: skills.marketplaces)
+      announcer: announcer, marketplaces: parts.skills.marketplaces)
   }
 
   /// Tells the holds of the surface which tool starts a child, and how to find the run of a call.
@@ -420,7 +478,10 @@ enum AgentsComposition {
   /// cannot remove it. A run has no endpoint of the UI, thus the resolver of
   /// the run removes the `skills` tool, and with it the skill search. The
   /// `skills:` preload of the agent still renders into the instructions of
-  /// the run. The `skills` name changes no noun of the registry here.
+  /// the run. The registry has the noun `skills` too (``CatalogMounts``), and
+  /// `skills` is a name of ``ToolCatalog/endpointToolNames``, so the
+  /// selection keeps the `skills` verbs of `runCode`, as it keeps the verbs of
+  /// `marketplaces` and `mcpServers`.
   ///
   /// - Parameters:
   ///   - definition: The agent of the run.

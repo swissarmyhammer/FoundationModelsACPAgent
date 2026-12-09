@@ -8,6 +8,7 @@ extension RoutedACPAgent {
   /// Makes the links of the agent runs of one surface to this agent.
   ///
   /// A run marks its session as ended through the session directory when it reaches a real end.
+  /// The ``sessionEndFault`` of a test runs before the mark, and its error fails the mark.
   /// A restored run mails the result to a root session through
   /// the same directory, and the message projector of the root gives the client the views of that
   /// mail (``SubagentMessageProjector/mailed(_:from:to:text:)``). A claimed
@@ -20,7 +21,8 @@ extension RoutedACPAgent {
     let directory = sessionDirectory
     return AgentRunHost(
       recordingRoot: recordingRoot,
-      sessionEnding: { session, reason in
+      sessionEnding: { [weak self] session, reason in
+        try await self?.sessionEndFault?(session)
         _ = try await directory.markEnded(session, reason: reason)
       },
       callerMail: { [weak self] message, sender, caller in
