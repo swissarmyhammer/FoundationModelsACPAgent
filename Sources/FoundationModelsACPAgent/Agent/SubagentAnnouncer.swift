@@ -620,6 +620,11 @@ final class SubagentAnnouncer: Sendable {
   /// the end of the run cannot come before the holds know the run. A hold that the parent places
   /// after the end of the run is not placed (``AgentCallHolds/hold(_:)``).
   ///
+  /// The output goes into the stream of the run before the report goes into the queue. The keep
+  /// asks the directory for the session of the run (``keep(_:of:)``). So when the delivery takes
+  /// the report, the run has the session that the directory found, and the delivery does not ask
+  /// the directory a second time.
+  ///
   /// - Parameters:
   ///   - runID: The id of the run.
   ///   - output: The event to keep for the child, or `nil` for none.
@@ -641,10 +646,8 @@ final class SubagentAnnouncer: Sendable {
       state.runs[runID, default: RunState(runID: runID)].isWatched = true
       return known?.isWatched != true
     }
-    defer {
-      if let output {
-        keep(output, of: runID)
-      }
+    if let output {
+      keep(output, of: runID)
     }
     guard let watch else {
       return

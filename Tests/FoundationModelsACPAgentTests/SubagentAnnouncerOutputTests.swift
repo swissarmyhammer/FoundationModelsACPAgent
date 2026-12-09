@@ -59,18 +59,21 @@ extension SubagentAnnouncerTests {
     ///   - link: What the outlet finds as the link of a run.
     ///   - handleMessages: The wait for the messages of a run.
     ///   - willSettle: The work of a settlement before the outlet records it.
+    ///   - didDeliver: Runs after each delivery.
     /// - Returns: The outlet.
     private static func makeOutlet(
       sources: Sources, settlements: Settlements = Settlements([]), holds: AgentCallHolds? = nil,
       session: @escaping @Sendable (ULID) -> (any RoutedSession)? = { _ in nil },
       link: @escaping @Sendable (SubagentReport) async -> SubagentLink = { _ in .none },
       handleMessages: @escaping @Sendable (SubagentReport) async -> Void = { _ in },
-      willSettle: @escaping @Sendable (SubagentReport) async -> Void = { _ in }
+      willSettle: @escaping @Sendable (SubagentReport) async -> Void = { _ in },
+      didDeliver: @escaping @Sendable () -> Void = {}
     ) -> SubagentOutlet {
       SubagentOutlet(
         root: root,
         link: link,
         deliver: { report, _, _, source in
+          defer { didDeliver() }
           if let source {
             sources.update { $0.append(source) }
           }
@@ -166,6 +169,44 @@ extension SubagentAnnouncerTests {
       _ = try await sources.wait(for: "the first delivery") { !$0.isEmpty }
 
       #expect(lookups.withLock { $0 } == 1)
+      await announcer.stop()
+      await session.close()
+    }
+
+    /// The first delivery of a run comes while the announcer asks the directory for the session
+    /// of the run. The delivery does not ask the directory a second time.
+    ///
+    /// The probe makes the lookup slow when the report of the run is in the queue before the
+    /// lookup. Then the lookup ends only after the first delivery. The link of the run waits
+    /// until the lookup starts, so the delivery cannot come before it.
+    @Test
+    func aDeliveryDuringTheLookupDoesNotAskTheDirectoryAgain() async throws {
+      let session = try await Self.makeSession()
+      let announcer = SubagentAnnouncer()
+      let sources = Sources([])
+      let probe = SlowLookupProbe()
+      announcer.bind(
+        Self.makeOutlet(
+          sources: sources,
+          session: { _ in
+            probe.lookUp()
+            return session
+          },
+          link: { _ in
+            _ = try? await probe.started.wait(for: "the start of the lookup") { $0 }
+            return .callId(ToolCallId(rawValue: "call"))
+          },
+          didDeliver: { probe.delivered.signal() }))
+      let report = SubagentAnnouncerTests.makeReport(completionToken: Self.token)
+
+      await SlowLookupProbe.onThreadOfItsOwn {
+        announcer.observe(
+          runID: report.runID, output: Self.output("a"), watchEnd: { probe.reportIsQueued() },
+          makeReport: { report })
+      }
+      _ = try await sources.wait(for: "the first delivery") { !$0.isEmpty }
+
+      #expect(probe.lookups == 1)
       await announcer.stop()
       await session.close()
     }
@@ -420,6 +461,69 @@ extension SubagentAnnouncerTests {
 
       #expect(announcer.holds.heldCount == 0)
       await announcer.stop()
+    }
+  }
+}
+
+/// A probe of the directory lookups of one run. It counts the lookups. A lookup that starts after
+/// the report of the run is in the queue waits until the first delivery. So a delivery that asks
+/// the directory again does it while the first lookup is in progress.
+private final class SlowLookupProbe: Sendable {
+  /// The state that the lookups and the hooks change.
+  private struct State {
+    /// The number of lookups.
+    var lookups = 0
+
+    /// Whether the report of the run is in the queue.
+    var isQueued = false
+
+    /// Whether a lookup waited for the first delivery already.
+    var hasWaited = false
+  }
+
+  /// The state, under a lock because the lookups come from different threads.
+  private let state = Mutex(State())
+
+  /// Whether a lookup started.
+  let started = WatchedValue(false)
+
+  /// The signal of each delivery.
+  let delivered = DispatchSemaphore(value: 0)
+
+  /// The number of lookups.
+  var lookups: Int {
+    state.withLock { $0.lookups }
+  }
+
+  /// Records that the report of the run is in the queue.
+  func reportIsQueued() {
+    state.withLock { $0.isQueued = true }
+  }
+
+  /// Counts a lookup. The first lookup that starts after the report is in the queue waits for
+  /// the first delivery. It blocks its thread, so only a thread of its own may call it.
+  func lookUp() {
+    let mustWait = state.withLock { state -> Bool in
+      state.lookups += 1
+      defer { state.hasWaited = state.hasWaited || state.isQueued }
+      return state.isQueued && !state.hasWaited
+    }
+    started.update { $0 = true }
+    if mustWait {
+      delivered.wait()
+    }
+  }
+
+  /// Runs `work` on a new thread, which is not a thread of the cooperative pool. So a wait of
+  /// the work takes no thread of the pool.
+  ///
+  /// - Parameter work: The work.
+  static func onThreadOfItsOwn(_ work: @escaping @Sendable () -> Void) async {
+    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+      Thread {
+        work()
+        continuation.resume()
+      }.start()
     }
   }
 }
