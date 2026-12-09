@@ -365,9 +365,12 @@ struct GraphQLReply {
   /// The `code` of each item of `extensions.warnings`, in order.
   let warningCodes: [String]
 
-  /// Each item of `extensions.rewrites` as its `from` and `to` names, in
-  /// order.
-  let rewrites: [[String]]
+  /// The `extensions.correction` of each error that has one, in order: the
+  /// text for a model, for example the correction of a wrong name.
+  let corrections: [String]
+
+  /// The code of an error of validation, for example of a wrong name.
+  static let validationFailedCode = GraphQLToolkitError.unknownName(correction: "").code
 
   /// Reads a response.
   ///
@@ -381,14 +384,13 @@ struct GraphQLReply {
     let errors = object["errors"] as? [[String: Any]] ?? []
     codes = errors.compactMap { error in (error["extensions"] as? [String: Any])?["code"] as? String
     }
+    corrections = errors.compactMap { error in
+      (error["extensions"] as? [String: Any])?["correction"] as? String
+    }
     messages = errors.compactMap { error in error["message"] as? String }
     let extensions = object["extensions"] as? [String: Any]
     let warnings = extensions?["warnings"] as? [[String: Any]] ?? []
     warningCodes = warnings.compactMap { warning in warning["code"] as? String }
-    let rewriteItems = extensions?["rewrites"] as? [[String: Any]] ?? []
-    rewrites = rewriteItems.map { rewrite in
-      [rewrite["from"], rewrite["to"]].compactMap { $0 as? String }
-    }
   }
 
   /// The object of one field of `data`.

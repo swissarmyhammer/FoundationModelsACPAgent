@@ -23,8 +23,9 @@ import GraphQL
 ///   values of its level.
 /// - `Mutation.updateSetting(input:)` and `Mutation.clearSetting(input:)`
 ///   change one key on the level that the input names: `USER` or `SESSION`,
-///   and give the changed `Setting`. The old names `set` and `clear` are
-///   aliases of them, with the same input. A `USER` change needs no `cwd`.
+///   and give the changed `Setting`. A document is strict: an old name, such
+///   as `set` or `clear`, fails validation, and its correction names the
+///   field of the schema. A `USER` change needs no `cwd`.
 ///   A `SESSION` change with no `cwd` is refused with
 ///   ``SettingsGraphError/missingWorkingDirectory``. A clear on the session
 ///   level makes the user value apply again.
@@ -69,28 +70,6 @@ import GraphQL
 public final class SettingsGraph: GraphQLEndpoint, Sendable {
   /// The name of the endpoint.
   public static let endpointName = "settings"
-
-  /// The other names that a call can write for the names of the schema:
-  /// for the key path and the working directory everywhere, for the
-  /// `updateSetting` and `clearSetting` mutations, whose old names `set`
-  /// and `clear` are aliases, and `settingsChanges` for the `changes`
-  /// subscription (EXTRAS-9 rule 9: `<noun>Changes`).
-  static let rules = GraphQLNameRules(
-    aliases: GraphQLAliasTable(
-      everywhere: [
-        "keyPath": ["key", "keys"],
-        "cwd": ["workingDirectory", "directory", "folder"],
-      ],
-      byType: [
-        "Mutation": [
-          "updateSetting": ["set", "setSetting", "update"],
-          "clearSetting": ["clear", "unset", "remove", "removeSetting"],
-        ],
-        "Subscription": [
-          "changes": ["settingsChanges"]
-        ],
-      ])
-  )
 
   /// The name of the endpoint.
   public let name = endpointName
@@ -175,7 +154,7 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
     viewer: GraphQLViewer?
   ) async throws -> String {
     try await api.respond(
-      to: query, variables: variables, operationName: operationName, rules: Self.rules,
+      to: query, variables: variables, operationName: operationName,
       formattedWith: .sortedKeys,
       context: SettingsGraphContext(
         viewer: viewer, sessionDirectory: sessionDirectory,
@@ -195,7 +174,7 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
     query: String, variables: [String: Map], operationName: String?, viewer: GraphQLViewer?
   ) async throws -> AsyncThrowingStream<String, Error> {
     try await api.subscribe(
-      to: query, variables: variables, operationName: operationName, rules: Self.rules,
+      to: query, variables: variables, operationName: operationName,
       formattedWith: .sortedKeys,
       context: SettingsGraphContext(viewer: viewer, sessionDirectory: nil, reasoningEffort: nil))
   }

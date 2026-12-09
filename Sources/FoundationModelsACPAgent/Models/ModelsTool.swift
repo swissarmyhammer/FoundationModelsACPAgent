@@ -9,10 +9,10 @@ import Operations
 ///
 /// The tool gives the one `models` endpoint of the agent
 /// (``RoutedACPAgent/modelsEndpoint``) to the clients of the session. The
-/// operations and the endpoint use one ``ModelsEngine`` and one alias table
-/// (``ModelsNouns``). The project layer of each operation is the folder of
-/// the session: the scope of the endpoint is the server, thus only the
-/// endpoint has a `cwd`.
+/// operations and the endpoint use one ``ModelsEngine``, and the operations
+/// read the alias table ``ModelsNouns``. The project layer of each operation
+/// is the folder of the session: the scope of the endpoint is the server,
+/// thus only the endpoint has a `cwd`.
 struct ModelsTool: GraphQLEndpointTool {
   /// The arguments: one operation and its parameters.
   typealias Arguments = GeneratedContent
