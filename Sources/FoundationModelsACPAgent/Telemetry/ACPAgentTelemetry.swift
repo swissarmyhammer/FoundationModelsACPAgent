@@ -236,6 +236,11 @@ enum ACPAgentTelemetry {
     /// a list of ids, never an error text or a URL.
     static let marketplaceIds = "marketplace.ids"
 
+    /// The code of the typed cause of a failed marketplace sync step
+    /// (`MarketplaceSyncFailureCause`, for example `unreachable`). The value is a code, never an
+    /// error text or a URL.
+    static let marketplaceSyncCause = "marketplace.sync.cause"
+
     /// The number of entries of a retained history, for example of a history that a resume
     /// rebuilt from the transcript.
     static let entryCount = "transcript.entry_count"

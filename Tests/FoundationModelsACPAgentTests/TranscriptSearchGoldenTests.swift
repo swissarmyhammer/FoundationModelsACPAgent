@@ -14,7 +14,7 @@ import Testing
 /// Thus a change of the search that keeps its results keeps this suite green: the same
 /// sessions, the same order, the same hits and snippets, and the same cursors.
 ///
-/// The catalog has sessions in two folders, an archived session, a session that the directory
+/// The catalog has sessions in two folders, a session in the Trash, a session that the directory
 /// does not show, chunks of each kind, dates that the sessions share, and chunks with no date.
 /// Each request runs with no embedder and with the fake embedder. Each request with a next
 /// cursor also gives its next pages, through the cursor of the page before.
@@ -22,7 +22,8 @@ import Testing
 /// The pages follow the fusion rule of the registry (MetadataRegistry 38ebfe1, "a list can raise
 /// an item, never remove it or put it behind a tie", at the pin bbf7ee5): the golden file was
 /// made again from the pages of that rule (card ^z45pcx5). A change of the rule of the registry
-/// changes the golden file by design.
+/// changes the golden file by design. Each page has the `total` of the sessions that match
+/// (card ^v0rqqsr).
 @Suite struct TranscriptSearchGoldenTests {
   // MARK: - Types
 
@@ -115,10 +116,10 @@ import Testing
   /// The period of the sessions with a last chunk with no date.
   private static let noDatePeriod = 5
 
-  /// Each session whose place has this remainder by ``archivePeriod`` is archived.
+  /// Each session whose place has this remainder by ``archivePeriod`` is in the Trash.
   private static let archiveRemainder = 6
 
-  /// The period of the archived sessions.
+  /// The period of the sessions in the Trash.
   private static let archivePeriod = 7
 
   /// The period of the sessions of ``secondFolder``: each session whose place is a multiple of
@@ -176,7 +177,7 @@ import Testing
     Case(name: "token-only-session", query: "from:plan || from:tool", session: 8, limit: 2),
     Case(name: "preferred-folder", query: "indigo", prefersSecondFolder: true),
     Case(name: "token-only-preferred", query: "from:message", prefersSecondFolder: true),
-    Case(name: "archived", query: "juniper (is:archived || not:archived)"),
+    Case(name: "trashed", query: "juniper (is:trashed || not:trashed)"),
     Case(name: "directory-sessions", query: "kelp", visible: [1, 2, 3, 6, 9, 13]),
   ]
 
@@ -315,7 +316,7 @@ import Testing
   }
 
   /// The sessions that the directory shows: each session but ``hiddenSession``, with the
-  /// archived sessions.
+  /// sessions in the Trash.
   private static let shownSessions = Set(
     (0..<sessionCount).filter { $0 != hiddenSession }.map(session))
 

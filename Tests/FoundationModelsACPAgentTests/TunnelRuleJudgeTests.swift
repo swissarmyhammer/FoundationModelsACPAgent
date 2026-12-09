@@ -349,6 +349,26 @@ import Testing
     #expect(prompts.isEmpty, "\(prompts)")
   }
 
+  /// The judge calls of each change of an MCP server of a person: the input of
+  /// `updateMCPServer` selects the one operation of the call (Extras 887a21c, Multitool
+  /// cf5d2ab6). A tag changes only the list, so it goes to no judge. An enable can start a
+  /// server that reaches the network, so it goes to the judge one time BY DESIGN. Each names no
+  /// server of the list, so it changes nothing; the gate runs before the endpoint all the same.
+  @Test(arguments: [
+    (#"updateMCPServer(input: {id: "no-such-server", addTags: ["team"]})"#, 0),
+    (#"updateMCPServer(input: {id: "no-such-server", enabled: true})"#, 1),
+  ])
+  func aChangeOfAnMCPServerGoesToTheJudgeByItsFacts(field: String, judgeCalls: Int)
+    async throws
+  {
+    let fixture = try await Self.fixture("mcp-server")
+
+    _ = try await fixture.run(Self.mcpServersEndpoint, "mutation { \(field) { __typename } }")
+    await fixture.session.harness.close()
+
+    #expect(fixture.counter.count == judgeCalls, "\(fixture.counter.prompts)")
+  }
+
   /// The judge calls of each mutation of the `codeContext` endpoint of a person (CodeContext
   /// 6c9927f marks each field with its declared facts): a stop of the language servers and a
   /// rebuild of the index change only local state, so they go to no judge; a start of the

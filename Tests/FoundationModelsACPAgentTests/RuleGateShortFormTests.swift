@@ -400,7 +400,7 @@ struct NotesTestContext: Sendable {
 
 /// The one operation of the `notes` host tool: it edits a note.
 @Generable
-@Operation(verb: "edit", noun: "note", description: "Edit a note.")
+@Operation(verb: "edit", noun: "note", description: "Edit a note.", exposure: .tool)
 struct EditTestNote {
   @Guide(description: "The new text of the note.")
   var text: String

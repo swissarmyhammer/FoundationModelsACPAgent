@@ -241,7 +241,7 @@ import ULID
   }
 
   /// A chunk item gives its kind and its session as metadata, and no `updated` when it has no
-  /// date. It takes the tags, the folder, the agent and the archive state from its session.
+  /// date. It takes the tags, the folder, the agent and the Trash state from its session.
   @Test func aChunkItemGivesItsKindDateAndParent() {
     let item = TranscriptSearchItem(chunk: Self.emptyChunk(ordinal: 0), session: Self.sessionId)
 
@@ -249,7 +249,7 @@ import ULID
     let counts: [Int] = [
       metadata["from"].count, metadata["updated"].count, metadata.references.count,
     ]
-    let keys: Set<String> = ["tags", "folder", "agent", "archived"]
+    let keys: Set<String> = ["tags", "folder", "agent", SearchMetadata.Key.trashed]
     #expect(counts == [1, 0, 1])
     #expect(TranscriptSearchItem.keysFromParent == keys)
   }
@@ -260,7 +260,7 @@ import ULID
     let item = TranscriptSearchItem(session: Self.sessionId, metadata: Self.metadata)
 
     #expect(item.searchMetadata["folder"] == [.text("/projects/zoo")])
-    #expect(item.searchMetadata["archived"] == [.bool(false)])
+    #expect(item.searchMetadata[SearchMetadata.Key.trashed] == [.bool(false)])
     #expect(item.searchMetadata.references.isEmpty)
   }
 

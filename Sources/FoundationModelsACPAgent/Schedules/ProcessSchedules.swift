@@ -117,8 +117,9 @@ struct ProcessSchedules: Sendable {
     }
     let home = settingsFolders.home
     let registry = AgentRegistry(layers: userLayers(of: settingsFolders), watch: true)
+    let machineName = computerName()
     let runner = ScheduleRunner(
-      registry: registry, machine: machine,
+      registry: registry, machine: machine, machineName: machineName,
       store: ScheduleRecordFileStore(folder: recordsFolder(in: home)),
       starter: ScheduleSessionStarter(
         registry: registry,
@@ -128,7 +129,7 @@ struct ProcessSchedules: Sendable {
       clock: seams.clock)
     let graph: SchedulesGraph?
     do {
-      graph = try SchedulesGraph(runner: runner, machineName: computerName())
+      graph = try SchedulesGraph(runner: runner, machineName: machineName)
     } catch {
       ACPAgentTelemetry.logger(.schedules).error(
         "The schedules endpoint did not build: \(error.localizedDescription)")

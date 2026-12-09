@@ -77,15 +77,15 @@ import Testing
   private static let runCodeTaskTitle = "added in runCode"
 
   /// A session of an agent with the public factory of the `kanban` tool
-  /// runs `tools.kanban.run` in `runCode`, and the task that the call
-  /// adds is on the board of ``KanbanHost/shared`` for the folder of the
-  /// session. A host such as Testudo gives the factory in this way.
+  /// runs the `kanban` group of `tools.graphql` in `runCode`, and the task
+  /// that the call adds is on the board of ``KanbanHost/shared`` for the
+  /// folder of the session. Each kanban operation is GraphQL only (Kanban
+  /// 54dd0cf5). A host such as Testudo gives the factory in this way.
   @Test
   func aRunCodeSnippetAddsATaskThroughThePublicFactory() async throws {
     let code = """
-      return await tools.kanban.run({
-        query: "mutation { addTask(input: { title: \\"\(Self.runCodeTaskTitle)\\" }) { title } }"
-      });
+      return await tools.graphql(
+        'mutation { kanban { add(input: { title: "\(Self.runCodeTaskTitle)" }) { title } } }');
       """
     let fixture = try await ScriptedPromptFixture.make(
       script: try ScriptedPromptFixture.makeToolPromptScript(code: code),

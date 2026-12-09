@@ -1,907 +1,4 @@
 {
-  "none/archived": [
-    {
-      "externalSessions": [],
-      "nextCursor": "eyJzZXNzaW9ucyI6eyJncm91cCI6MCwicmVnaXN0cnlDdXJzb3IiOiJleUptYVc1blpYSndjbWx1ZENJNkltOU5UM2g2U2pjMU9HRlFTMDg1V0ZsaU1rNXpLMk0xU0VzME1FcExTMlUzYldOT2FXSmNMMUZUZW5GelBTSXNJbkJzWVdObElqcDdJbWRwZG1WdUlqcDdJbDh3SWpwYklta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd09DSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dPRnd2TlNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd09Gd3ZNU0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3T0Z3dk5DSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dPRnd2TXlJc0luQTNJSE5sYzNOcGIyNHdNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd09DSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dPQ0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3U2lJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Nsd3ZOU0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3U2x3dk15SXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dTbHd2TkNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Nsd3ZOaUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3U2x3dk1URWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRXBjTHpFeUlpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQktYQzg1SWl3aWNEY2djMlZ6YzJsdmJqQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCS0lpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQktJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEEyWEM4M0lpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTJYQzgxSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBMklpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTJYQzh4SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBMlhDODBJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEEyWEM4eE1TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dObHd2TXlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd05sd3ZPU0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3Tmx3dk5pSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dObHd2TVRJaUxDSndOeUJ6WlhOemFXOXVNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1EWWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRFlpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVGY0x6VWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRUZjTHpNaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FRmNMellpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVGY0x6Y2lMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRUZjTHpFeElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkJYQzg1SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCQklpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkJYQzh4SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCQlhDODBJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJCWEM4eE1DSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dRVnd2TVRJaUxDSndOeUJ6WlhOemFXOXVNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FRWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRUVpWFgxOUxDSjBhV1Z5SWpvaWNtVjBjbWxsZG1Gc0luMD0ifX0=",
-      "sessions": [
-        {
-          "hitCount": 5,
-          "hits": [
-            {
-              "kind": "session",
-              "ranges": [
-                [
-                  14,
-                  21
-                ],
-                [
-                  74,
-                  81
-                ]
-              ],
-              "snippet": "garnet cobalt juniper indigo garnet harbor garnet harbor fjord kelp fjord juniper delta fjord",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "date": 794368800,
-              "entryID": "plan:s8-c4-a",
-              "kind": "plan",
-              "messageNumber": 5,
-              "ranges": [
-                [
-                  13,
-                  20
-                ],
-                [
-                  40,
-                  47
-                ],
-                [
-                  61,
-                  68
-                ],
-                [
-                  80,
-                  87
-                ]
-              ],
-              "snippet": "delta cobalt juniper harbor ember delta juniper delta cobalt juniper kelp amber juniper delta",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "date": 794361600,
-              "entryID": "user:s8-c0-a",
-              "kind": "user",
-              "messageNumber": 1,
-              "ranges": [
-                [
-                  13,
-                  20
-                ]
-              ],
-              "snippet": "fjord cobalt juniper cobalt delta harbor kelp fjord amber cobalt kelp indigo ember ember",
-              "terms": [
-                "juniper"
-              ]
-            }
-          ],
-          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V908"
-        },
-        {
-          "hitCount": 8,
-          "hits": [
-            {
-              "kind": "session",
-              "ranges": [
-                [
-                  23,
-                  30
-                ]
-              ],
-              "snippet": "amber garnet kelp kelp juniper amber harbor garnet indigo delta delta delta indigo harbor",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "date": 794023200,
-              "entryID": "plan:s18-c4-a",
-              "kind": "plan",
-              "messageNumber": 5,
-              "ranges": [
-                [
-                  0,
-                  7
-                ],
-                [
-                  22,
-                  29
-                ]
-              ],
-              "snippet": "juniper garnet indigo juniper garnet harbor kelp cobalt fjord kelp indigo harbor cobalt harbor",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "date": 794019600,
-              "entryID": "tool:s18-c2-a",
-              "kind": "tool",
-              "messageNumber": 3,
-              "ranges": [
-                [
-                  37,
-                  44
-                ],
-                [
-                  58,
-                  65
-                ]
-              ],
-              "snippet": "Read Sources/Kiln.swift\nember garnet juniper delta indigo juniper fjord harbor ember indigo indigo fjord kelp fjord",
-              "terms": [
-                "juniper"
-              ]
-            }
-          ],
-          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90J"
-        },
-        {
-          "hitCount": 10,
-          "hits": [
-            {
-              "date": 794286000,
-              "entryID": "user:s6-c6-a",
-              "kind": "user",
-              "messageNumber": 7,
-              "ranges": [
-                [
-                  0,
-                  7
-                ],
-                [
-                  26,
-                  33
-                ],
-                [
-                  41,
-                  48
-                ],
-                [
-                  81,
-                  88
-                ],
-                [
-                  89,
-                  96
-                ]
-              ],
-              "snippet": "juniper ember kelp garnet juniper garnet juniper amber garnet delta amber cobalt juniper juniper",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "date": 794282400,
-              "entryID": "plan:s6-c4-a",
-              "kind": "plan",
-              "messageNumber": 5,
-              "ranges": [
-                [
-                  12,
-                  19
-                ],
-                [
-                  20,
-                  27
-                ],
-                [
-                  67,
-                  74
-                ]
-              ],
-              "snippet": "ember ember juniper juniper indigo indigo fjord fjord fjord indigo juniper cobalt harbor kelp",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "kind": "session",
-              "ranges": [
-                [
-                  44,
-                  51
-                ],
-                [
-                  59,
-                  66
-                ]
-              ],
-              "snippet": "garnet ember amber indigo amber amber amber juniper indigo juniper delta kelp kelp amber",
-              "terms": [
-                "juniper"
-              ]
-            }
-          ],
-          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V906"
-        },
-        {
-          "hitCount": 11,
-          "hits": [
-            {
-              "date": 794455200,
-              "entryID": "plan:s10-c4-a",
-              "kind": "plan",
-              "messageNumber": 5,
-              "ranges": [
-                [
-                  27,
-                  34
-                ],
-                [
-                  35,
-                  42
-                ],
-                [
-                  55,
-                  62
-                ],
-                [
-                  87,
-                  94
-                ]
-              ],
-              "snippet": "cobalt indigo harbor fjord juniper juniper ember amber juniper kelp cobalt kelp cobalt juniper",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "date": 794451600,
-              "entryID": "tool:s10-c2-a",
-              "kind": "tool",
-              "messageNumber": 3,
-              "ranges": [
-                [
-                  50,
-                  57
-                ],
-                [
-                  76,
-                  83
-                ],
-                [
-                  98,
-                  105
-                ]
-              ],
-              "snippet": "Read Sources/Kiln.swift\nharbor kelp indigo harbor juniper amber kelp indigo juniper garnet cobalt juniper indigo harbor",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "author": "helper",
-              "date": 794455200,
-              "entryID": "message:s10-c5-a",
-              "kind": "message",
-              "messageNumber": 6,
-              "ranges": [
-                [
-                  0,
-                  7
-                ],
-                [
-                  8,
-                  15
-                ]
-              ],
-              "snippet": "juniper juniper garnet indigo indigo delta amber indigo ember fjord cobalt kelp ember delta",
-              "terms": [
-                "juniper"
-              ]
-            }
-          ],
-          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90A"
-        }
-      ],
-      "unavailableFolders": [
-        "file:///projects/forge/"
-      ],
-      "unknownKeys": []
-    },
-    {
-      "externalSessions": [],
-      "nextCursor": "eyJzZXNzaW9ucyI6eyJncm91cCI6MCwicmVnaXN0cnlDdXJzb3IiOiJleUptYVc1blpYSndjbWx1ZENJNkltOU5UM2g2U2pjMU9HRlFTMDg1V0ZsaU1rNXpLMk0xU0VzME1FcExTMlUzYldOT2FXSmNMMUZUZW5GelBTSXNJbkJzWVdObElqcDdJbWRwZG1WdUlqcDdJbDh3SWpwYklta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd09DSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dPRnd2TlNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd09Gd3ZNU0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3T0Z3dk5DSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dPRnd2TXlJc0luQTNJSE5sYzNOcGIyNHdNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd09DSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dPQ0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3U2lJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Nsd3ZOU0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3U2x3dk15SXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dTbHd2TkNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Nsd3ZOaUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3U2x3dk1URWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRXBjTHpFeUlpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQktYQzg1SWl3aWNEY2djMlZ6YzJsdmJqQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCS0lpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQktJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEEyWEM4M0lpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTJYQzgxSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBMklpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTJYQzh4SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBMlhDODBJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEEyWEM4eE1TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dObHd2TXlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd05sd3ZPU0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3Tmx3dk5pSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dObHd2TVRJaUxDSndOeUJ6WlhOemFXOXVNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1EWWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRFlpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVGY0x6VWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRUZjTHpNaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FRmNMellpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVGY0x6Y2lMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRUZjTHpFeElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkJYQzg1SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCQklpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkJYQzh4SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCQlhDODBJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJCWEM4eE1DSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dRVnd2TVRJaUxDSndOeUJ6WlhOemFXOXVNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FRWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRUVpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVaY0x6UWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRVpjTHpFeElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkdYQzg1SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCR1hDOHhJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJHWEM4M0lpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkdYQzh4TXlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Jsd3ZNVFVpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVZaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FWmNMellpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVaY0x6RXdJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJHWEM4eklpd2ljRGNnYzJWemMybHZiakF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkdJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJHSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCSVhDODFJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJJWEM4MElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQklYQzh6SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCSVhDOHhJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJJWEM4M0lpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQklYQzg1SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCSUlpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQklYQzgySWl3aWNEY2djMlZ6YzJsdmJqQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCSUlpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQklJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJMWEM4MUlpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkxJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJMWEM4eE1DSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dTMXd2TVRJaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FdGNMekUxSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCTFhDOHhJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJMWEM4MElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkxYQzgySWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCTFhDODNJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJMWEM4eE15SXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dTMXd2TXlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Mxd3ZPU0lzSW5BM0lITmxjM05wYjI0d01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3U3lJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1N5SXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dPVnd2TXlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd09TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dPVnd2TkNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd09Wd3ZOaUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3T1Z3dk9TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dPVnd2TVNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd09Wd3ZOeUlzSW5BM0lITmxjM05wYjI0d01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3T1NJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd09TSmRmWDBzSW5ScFpYSWlPaUp5WlhSeWFXVjJZV3dpZlE9PSJ9fQ==",
-      "sessions": [
-        {
-          "hitCount": 11,
-          "hits": [
-            {
-              "date": 794278800,
-              "entryID": "agent:s15-c3-a",
-              "kind": "agent",
-              "messageNumber": 4,
-              "ranges": [
-                [
-                  18,
-                  25
-                ],
-                [
-                  26,
-                  33
-                ],
-                [
-                  47,
-                  54
-                ],
-                [
-                  87,
-                  94
-                ]
-              ],
-              "snippet": "ember kelp cobalt juniper juniper delta garnet juniper fjord indigo kelp indigo garnet juniper",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "date": 794293200,
-              "entryID": "plan:s15-c10-a",
-              "kind": "plan",
-              "messageNumber": 11,
-              "ranges": [
-                [
-                  6,
-                  13
-                ],
-                [
-                  27,
-                  34
-                ],
-                [
-                  35,
-                  42
-                ]
-              ],
-              "snippet": "ember juniper indigo ember juniper juniper indigo indigo amber fjord cobalt kelp indigo garnet",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "date": 794289600,
-              "entryID": "tool:s15-c8-a",
-              "kind": "tool",
-              "messageNumber": 9,
-              "ranges": [
-                [
-                  24,
-                  31
-                ],
-                [
-                  32,
-                  39
-                ],
-                [
-                  40,
-                  47
-                ]
-              ],
-              "snippet": "Read Sources/Kiln.swift\njuniper juniper juniper garnet amber amber ember delta amber delta cobalt kelp ember garnet",
-              "terms": [
-                "juniper"
-              ]
-            }
-          ],
-          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90F"
-        },
-        {
-          "hitCount": 8,
-          "hits": [
-            {
-              "date": 794368800,
-              "entryID": "plan:s17-c4-a",
-              "kind": "plan",
-              "messageNumber": 5,
-              "ranges": [
-                [
-                  0,
-                  7
-                ],
-                [
-                  15,
-                  22
-                ],
-                [
-                  42,
-                  49
-                ],
-                [
-                  90,
-                  97
-                ]
-              ],
-              "snippet": "juniper harbor juniper amber garnet delta juniper cobalt garnet harbor amber harbor amber juniper",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "date": 794365200,
-              "entryID": "agent:s17-c3-a",
-              "kind": "agent",
-              "messageNumber": 4,
-              "ranges": [
-                [
-                  31,
-                  38
-                ],
-                [
-                  58,
-                  65
-                ],
-                [
-                  79,
-                  86
-                ]
-              ],
-              "snippet": "delta indigo kelp harbor ember juniper amber ember cobalt juniper amber harbor juniper ember",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "date": 794365200,
-              "entryID": "tool:s17-c2-a",
-              "kind": "tool",
-              "messageNumber": 3,
-              "ranges": [
-                [
-                  67,
-                  74
-                ],
-                [
-                  102,
-                  109
-                ],
-                [
-                  110,
-                  117
-                ]
-              ],
-              "snippet": "Read Sources/Kiln.swift\nember harbor amber delta fjord fjord fjord juniper indigo cobalt amber garnet juniper juniper",
-              "terms": [
-                "juniper"
-              ]
-            }
-          ],
-          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90H"
-        },
-        {
-          "hitCount": 12,
-          "hits": [
-            {
-              "date": 794455200,
-              "entryID": "plan:s19-c4-a",
-              "kind": "plan",
-              "messageNumber": 5,
-              "ranges": [
-                [
-                  0,
-                  7
-                ],
-                [
-                  21,
-                  28
-                ],
-                [
-                  29,
-                  36
-                ],
-                [
-                  37,
-                  44
-                ]
-              ],
-              "snippet": "juniper fjord harbor juniper juniper juniper cobalt kelp delta garnet delta fjord ember ember",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "kind": "session",
-              "ranges": [
-                [
-                  12,
-                  19
-                ],
-                [
-                  38,
-                  45
-                ],
-                [
-                  79,
-                  86
-                ]
-              ],
-              "snippet": "amber delta juniper kelp cobalt delta juniper delta garnet harbor harbor delta juniper ember",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "date": 794462400,
-              "entryID": "agent:s19-c9-a",
-              "kind": "agent",
-              "messageNumber": 10,
-              "ranges": [
-                [
-                  26,
-                  33
-                ],
-                [
-                  34,
-                  41
-                ],
-                [
-                  54,
-                  61
-                ]
-              ],
-              "snippet": "garnet ember fjord indigo juniper juniper kelp garnet juniper kelp fjord indigo amber kelp",
-              "terms": [
-                "juniper"
-              ]
-            }
-          ],
-          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90K"
-        },
-        {
-          "hitCount": 7,
-          "hits": [
-            {
-              "date": 794019600,
-              "entryID": "tool:s9-c2-a",
-              "kind": "tool",
-              "messageNumber": 3,
-              "ranges": [
-                [
-                  37,
-                  44
-                ],
-                [
-                  45,
-                  52
-                ],
-                [
-                  60,
-                  67
-                ],
-                [
-                  99,
-                  106
-                ]
-              ],
-              "snippet": "Read Sources/Kiln.swift\nharbor amber juniper juniper garnet juniper harbor indigo kelp kelp harbor juniper harbor amber",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "kind": "session",
-              "ranges": [
-                [
-                  6,
-                  13
-                ],
-                [
-                  28,
-                  35
-                ]
-              ],
-              "snippet": "fjord juniper indigo garnet juniper amber harbor harbor ember garnet cobalt harbor ember delta",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "date": 794019600,
-              "entryID": "agent:s9-c3-b",
-              "kind": "agent",
-              "messageNumber": 4,
-              "ranges": [
-                [
-                  70,
-                  77
-                ],
-                [
-                  78,
-                  85
-                ]
-              ],
-              "snippet": "garnet kelp indigo delta harbor delta ember fjord ember harbor harbor juniper juniper garnet",
-              "terms": [
-                "juniper"
-              ]
-            }
-          ],
-          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V909"
-        }
-      ],
-      "unavailableFolders": [
-        "file:///projects/forge/"
-      ],
-      "unknownKeys": []
-    },
-    {
-      "externalSessions": [],
-      "nextCursor": "eyJzZXNzaW9ucyI6eyJncm91cCI6MCwicmVnaXN0cnlDdXJzb3IiOiJleUptYVc1blpYSndjbWx1ZENJNkltOU5UM2g2U2pjMU9HRlFTMDg1V0ZsaU1rNXpLMk0xU0VzME1FcExTMlUzYldOT2FXSmNMMUZUZW5GelBTSXNJbkJzWVdObElqcDdJbWRwZG1WdUlqcDdJbDh3SWpwYklta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd09DSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dPRnd2TlNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd09Gd3ZNU0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3T0Z3dk5DSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dPRnd2TXlJc0luQTNJSE5sYzNOcGIyNHdNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd09DSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dPQ0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3U2lJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Nsd3ZOU0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3U2x3dk15SXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dTbHd2TkNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Nsd3ZOaUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3U2x3dk1URWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRXBjTHpFeUlpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQktYQzg1SWl3aWNEY2djMlZ6YzJsdmJqQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCS0lpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQktJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEEyWEM4M0lpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTJYQzgxSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBMklpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTJYQzh4SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBMlhDODBJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEEyWEM4eE1TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dObHd2TXlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd05sd3ZPU0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3Tmx3dk5pSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dObHd2TVRJaUxDSndOeUJ6WlhOemFXOXVNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1EWWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRFlpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVGY0x6VWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRUZjTHpNaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FRmNMellpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVGY0x6Y2lMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRUZjTHpFeElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkJYQzg1SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCQklpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkJYQzh4SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCQlhDODBJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJCWEM4eE1DSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dRVnd2TVRJaUxDSndOeUJ6WlhOemFXOXVNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FRWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRUVpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVaY0x6UWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRVpjTHpFeElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkdYQzg1SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCR1hDOHhJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJHWEM4M0lpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkdYQzh4TXlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Jsd3ZNVFVpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVZaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FWmNMellpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVaY0x6RXdJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJHWEM4eklpd2ljRGNnYzJWemMybHZiakF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkdJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJHSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCSVhDODFJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJJWEM4MElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQklYQzh6SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCSVhDOHhJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJJWEM4M0lpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQklYQzg1SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCSUlpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQklYQzgySWl3aWNEY2djMlZ6YzJsdmJqQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCSUlpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQklJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJMWEM4MUlpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkxJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJMWEM4eE1DSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dTMXd2TVRJaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FdGNMekUxSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCTFhDOHhJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJMWEM4MElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkxYQzgySWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCTFhDODNJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJMWEM4eE15SXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dTMXd2TXlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Mxd3ZPU0lzSW5BM0lITmxjM05wYjI0d01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3U3lJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1N5SXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dPVnd2TXlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd09TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dPVnd2TkNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd09Wd3ZOaUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3T1Z3dk9TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dPVnd2TVNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd09Wd3ZOeUlzSW5BM0lITmxjM05wYjI0d01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3T1NJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd09TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dNQ0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3TUZ3dk15SXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dNRnd2TkNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd01Gd3ZOaUlzSW5BM0lITmxjM05wYjI0d01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3TUNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd01DSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dRbHd2TmlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Fsd3ZPU0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3UWx3dk1UQWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRUpjTHpFeElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkNYQzgwSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCQ1hDODFJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJDWEM4M0lpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkNYQzh4TWlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Fsd3ZNeUlzSW5BM0lITmxjM05wYjI0d01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3UWlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1FpSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dRMXd2TmlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Exd3ZOU0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3UXlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Exd3ZNU0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3UTF3dk15SXNJbkEzSUhObGMzTnBiMjR3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dReUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3UXlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1JWd3ZOQ0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3UlZ3dk9TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dSU0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3UlZ3dk5pSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dSVnd2TVRFaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FVmNMekV5SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCRlhDODNJaXdpY0RjZ2MyVnpjMmx2YmpBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJGSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCRklsMTlmU3dpZEdsbGNpSTZJbkpsZEhKcFpYWmhiQ0o5In19",
-      "sessions": [
-        {
-          "hitCount": 4,
-          "hits": [
-            {
-              "kind": "session",
-              "ranges": [
-                [
-                  0,
-                  7
-                ],
-                [
-                  41,
-                  48
-                ],
-                [
-                  68,
-                  75
-                ]
-              ],
-              "snippet": "juniper delta harbor delta harbor cobalt juniper indigo kelp indigo juniper amber delta harbor",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "date": 794019600,
-              "entryID": "tool:s0-c2-a",
-              "kind": "tool",
-              "messageNumber": 3,
-              "ranges": [
-                [
-                  61,
-                  68
-                ],
-                [
-                  69,
-                  76
-                ]
-              ],
-              "snippet": "Read Sources/Kiln.swift\namber delta harbor fjord garnet kelp juniper juniper garnet delta ember delta fjord fjord",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "date": 794019600,
-              "entryID": "agent:s0-c3-a",
-              "kind": "agent",
-              "messageNumber": 4,
-              "ranges": [
-                [
-                  18,
-                  25
-                ]
-              ],
-              "snippet": "kelp ember garnet juniper fjord ember garnet garnet kelp kelp ember delta harbor kelp",
-              "terms": [
-                "juniper"
-              ]
-            }
-          ],
-          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V900"
-        },
-        {
-          "hitCount": 9,
-          "hits": [
-            {
-              "author": "helper",
-              "date": 794109600,
-              "entryID": "message:s11-c5-a",
-              "kind": "message",
-              "messageNumber": 6,
-              "ranges": [
-                [
-                  0,
-                  7
-                ],
-                [
-                  21,
-                  28
-                ],
-                [
-                  68,
-                  75
-                ]
-              ],
-              "snippet": "juniper garnet fjord juniper amber harbor delta garnet cobalt amber juniper kelp fjord amber",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "date": 794116800,
-              "entryID": "tool:s11-c8-a",
-              "kind": "tool",
-              "messageNumber": 9,
-              "ranges": [
-                [
-                  53,
-                  60
-                ],
-                [
-                  87,
-                  94
-                ],
-                [
-                  100,
-                  107
-                ]
-              ],
-              "snippet": "Read Sources/Kiln.swift\namber harbor ember kelp kelp juniper ember harbor harbor amber juniper kelp juniper harbor",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "date": 794116800,
-              "entryID": "agent:s11-c9-a",
-              "kind": "agent",
-              "messageNumber": 10,
-              "ranges": [
-                [
-                  0,
-                  7
-                ],
-                [
-                  65,
-                  72
-                ]
-              ],
-              "snippet": "juniper garnet delta ember amber delta cobalt fjord amber indigo juniper delta amber cobalt",
-              "terms": [
-                "juniper"
-              ]
-            }
-          ],
-          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90B"
-        },
-        {
-          "hitCount": 5,
-          "hits": [
-            {
-              "author": "helper",
-              "date": 794541600,
-              "entryID": "message:s12-c5-a",
-              "kind": "message",
-              "messageNumber": 6,
-              "ranges": [
-                [
-                  19,
-                  26
-                ],
-                [
-                  70,
-                  77
-                ],
-                [
-                  85,
-                  92
-                ]
-              ],
-              "snippet": "indigo fjord ember juniper delta amber fjord garnet kelp garnet delta juniper harbor juniper",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "date": 794541600,
-              "entryID": "plan:s12-c4-b",
-              "kind": "plan",
-              "messageNumber": 5,
-              "ranges": [
-                [
-                  47,
-                  54
-                ],
-                [
-                  62,
-                  69
-                ]
-              ],
-              "snippet": "cobalt garnet fjord fjord cobalt harbor harbor juniper garnet juniper delta indigo fjord cobalt",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "kind": "session",
-              "ranges": [
-                [
-                  50,
-                  57
-                ]
-              ],
-              "snippet": "ember ember garnet ember fjord amber ember cobalt juniper kelp indigo garnet indigo ember",
-              "terms": [
-                "juniper"
-              ]
-            }
-          ],
-          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90C"
-        },
-        {
-          "hitCount": 7,
-          "hits": [
-            {
-              "date": 794624400,
-              "entryID": "agent:s14-c3-a",
-              "kind": "agent",
-              "messageNumber": 4,
-              "ranges": [
-                [
-                  18,
-                  25
-                ],
-                [
-                  33,
-                  40
-                ],
-                [
-                  48,
-                  55
-                ]
-              ],
-              "snippet": "ember delta delta juniper indigo juniper garnet juniper harbor delta fjord harbor fjord delta",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "date": 794635200,
-              "entryID": "tool:s14-c8-a",
-              "kind": "tool",
-              "messageNumber": 9,
-              "ranges": [
-                [
-                  24,
-                  31
-                ],
-                [
-                  59,
-                  66
-                ],
-                [
-                  111,
-                  118
-                ]
-              ],
-              "snippet": "Read Sources/Kiln.swift\njuniper cobalt amber indigo indigo juniper amber fjord cobalt harbor harbor kelp delta juniper",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "kind": "session",
-              "ranges": [
-                [
-                  62,
-                  69
-                ],
-                [
-                  81,
-                  88
-                ]
-              ],
-              "snippet": "delta cobalt ember ember kelp harbor harbor kelp garnet amber juniper fjord kelp juniper",
-              "terms": [
-                "juniper"
-              ]
-            }
-          ],
-          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90E"
-        }
-      ],
-      "unavailableFolders": [
-        "file:///projects/forge/"
-      ],
-      "unknownKeys": []
-    }
-  ],
   "none/dates": [
     {
       "externalSessions": [],
@@ -1214,6 +311,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90K"
         }
       ],
+      "total": 11,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -1509,6 +607,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90A"
         }
       ],
+      "total": 11,
       "unavailableFolders": [],
       "unknownKeys": []
     },
@@ -1703,6 +802,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90F"
         }
       ],
+      "total": 11,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -1991,6 +1091,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V903"
         }
       ],
+      "total": 4,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -2178,6 +1279,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V907"
         }
       ],
+      "total": 17,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -2377,6 +1479,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90H"
         }
       ],
+      "total": 17,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -2574,6 +1677,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V909"
         }
       ],
+      "total": 17,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -2810,6 +1914,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90B"
         }
       ],
+      "total": 20,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -2952,6 +2057,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90C"
         }
       ],
+      "total": 20,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -3150,6 +2256,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90Q"
         }
       ],
+      "total": 20,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -3338,6 +2445,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V907"
         }
       ],
+      "total": 18,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -3520,6 +2628,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V903"
         }
       ],
+      "total": 18,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -3698,6 +2807,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90Q"
         }
       ],
+      "total": 18,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -4045,6 +3155,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90E"
         }
       ],
+      "total": 12,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -4293,6 +3404,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90H"
         }
       ],
+      "total": 12,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -4447,6 +3559,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90Q"
         }
       ],
+      "total": 12,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -4770,6 +3883,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90N"
         }
       ],
+      "total": 20,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -5029,6 +4143,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V907"
         }
       ],
+      "total": 20,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -5326,6 +4441,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90B"
         }
       ],
+      "total": 20,
       "unavailableFolders": [],
       "unknownKeys": []
     }
@@ -5384,6 +4500,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V907"
         }
       ],
+      "total": 20,
       "unavailableFolders": [],
       "unknownKeys": []
     },
@@ -5440,6 +4557,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90E"
         }
       ],
+      "total": 20,
       "unavailableFolders": [],
       "unknownKeys": []
     },
@@ -5496,6 +4614,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90P"
         }
       ],
+      "total": 20,
       "unavailableFolders": [],
       "unknownKeys": []
     }
@@ -5553,6 +4672,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V904"
         }
       ],
+      "total": 1,
       "unavailableFolders": [],
       "unknownKeys": []
     },
@@ -5607,6 +4727,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V904"
         }
       ],
+      "total": 1,
       "unavailableFolders": [],
       "unknownKeys": []
     },
@@ -5636,6 +4757,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V904"
         }
       ],
+      "total": 1,
       "unavailableFolders": [],
       "unknownKeys": []
     }
@@ -5733,6 +4855,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90Q"
         }
       ],
+      "total": 20,
       "unavailableFolders": [],
       "unknownKeys": []
     },
@@ -5819,6 +4942,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90A"
         }
       ],
+      "total": 20,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -5898,6 +5022,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90H"
         }
       ],
+      "total": 20,
       "unavailableFolders": [],
       "unknownKeys": []
     }
@@ -5967,6 +5092,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90F"
         }
       ],
+      "total": 4,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -6063,6 +5189,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90F"
         }
       ],
+      "total": 20,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -6157,6 +5284,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V907"
         }
       ],
+      "total": 20,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -6260,6 +5388,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90A"
         }
       ],
+      "total": 20,
       "unavailableFolders": [],
       "unknownKeys": []
     }
@@ -6293,7 +5422,914 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V908"
         }
       ],
+      "total": 1,
       "unavailableFolders": [],
+      "unknownKeys": []
+    }
+  ],
+  "none/trashed": [
+    {
+      "externalSessions": [],
+      "nextCursor": "eyJzZXNzaW9ucyI6eyJncm91cCI6MCwicmVnaXN0cnlDdXJzb3IiOiJleUptYVc1blpYSndjbWx1ZENJNkltNURLMjAxTVdwb2JXMTZkM1Y2VEhCUWVUZ3dTazhyVEU4NFdDdDVUak5RTmxWcFVtMXpVakJ5VlVVOUlpd2ljR3hoWTJVaU9uc2laMmwyWlc0aU9uc2lYekFpT2xzaWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBNElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTRYQzgxSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBNFhDOHhJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEE0WEM4MElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTRYQzh6SWl3aWNEY2djMlZ6YzJsdmJqQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBNElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTRJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJLSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCS1hDODFJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJLWEM4eklpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQktYQzgwSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCS1hDODJJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJLWEM4eE1TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dTbHd2TVRJaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FcGNMemtpTENKd055QnpaWE56YVc5dU1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVvaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1Fb2lMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRFpjTHpjaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1EWmNMelVpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TURZaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1EWmNMekVpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TURaY0x6UWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRFpjTHpFeElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTJYQzh6SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBMlhDODVJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEEyWEM4Mklpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTJYQzh4TWlJc0luQTNJSE5sYzNOcGIyNHdNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd05pSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dOaUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3UVZ3dk5TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dRVnd2TXlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1FWd3ZOaUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3UVZ3dk55SXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dRVnd2TVRFaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FRmNMemtpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVFaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FRmNMekVpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVGY0x6UWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRUZjTHpFd0lpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkJYQzh4TWlJc0luQTNJSE5sYzNOcGIyNHdNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1FTSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dRU0pkZlgwc0luUnBaWElpT2lKeVpYUnlhV1YyWVd3aWZRPT0ifX0=",
+      "sessions": [
+        {
+          "hitCount": 5,
+          "hits": [
+            {
+              "kind": "session",
+              "ranges": [
+                [
+                  14,
+                  21
+                ],
+                [
+                  74,
+                  81
+                ]
+              ],
+              "snippet": "garnet cobalt juniper indigo garnet harbor garnet harbor fjord kelp fjord juniper delta fjord",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "date": 794368800,
+              "entryID": "plan:s8-c4-a",
+              "kind": "plan",
+              "messageNumber": 5,
+              "ranges": [
+                [
+                  13,
+                  20
+                ],
+                [
+                  40,
+                  47
+                ],
+                [
+                  61,
+                  68
+                ],
+                [
+                  80,
+                  87
+                ]
+              ],
+              "snippet": "delta cobalt juniper harbor ember delta juniper delta cobalt juniper kelp amber juniper delta",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "date": 794361600,
+              "entryID": "user:s8-c0-a",
+              "kind": "user",
+              "messageNumber": 1,
+              "ranges": [
+                [
+                  13,
+                  20
+                ]
+              ],
+              "snippet": "fjord cobalt juniper cobalt delta harbor kelp fjord amber cobalt kelp indigo ember ember",
+              "terms": [
+                "juniper"
+              ]
+            }
+          ],
+          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V908"
+        },
+        {
+          "hitCount": 8,
+          "hits": [
+            {
+              "kind": "session",
+              "ranges": [
+                [
+                  23,
+                  30
+                ]
+              ],
+              "snippet": "amber garnet kelp kelp juniper amber harbor garnet indigo delta delta delta indigo harbor",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "date": 794023200,
+              "entryID": "plan:s18-c4-a",
+              "kind": "plan",
+              "messageNumber": 5,
+              "ranges": [
+                [
+                  0,
+                  7
+                ],
+                [
+                  22,
+                  29
+                ]
+              ],
+              "snippet": "juniper garnet indigo juniper garnet harbor kelp cobalt fjord kelp indigo harbor cobalt harbor",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "date": 794019600,
+              "entryID": "tool:s18-c2-a",
+              "kind": "tool",
+              "messageNumber": 3,
+              "ranges": [
+                [
+                  37,
+                  44
+                ],
+                [
+                  58,
+                  65
+                ]
+              ],
+              "snippet": "Read Sources/Kiln.swift\nember garnet juniper delta indigo juniper fjord harbor ember indigo indigo fjord kelp fjord",
+              "terms": [
+                "juniper"
+              ]
+            }
+          ],
+          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90J"
+        },
+        {
+          "hitCount": 10,
+          "hits": [
+            {
+              "date": 794286000,
+              "entryID": "user:s6-c6-a",
+              "kind": "user",
+              "messageNumber": 7,
+              "ranges": [
+                [
+                  0,
+                  7
+                ],
+                [
+                  26,
+                  33
+                ],
+                [
+                  41,
+                  48
+                ],
+                [
+                  81,
+                  88
+                ],
+                [
+                  89,
+                  96
+                ]
+              ],
+              "snippet": "juniper ember kelp garnet juniper garnet juniper amber garnet delta amber cobalt juniper juniper",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "date": 794282400,
+              "entryID": "plan:s6-c4-a",
+              "kind": "plan",
+              "messageNumber": 5,
+              "ranges": [
+                [
+                  12,
+                  19
+                ],
+                [
+                  20,
+                  27
+                ],
+                [
+                  67,
+                  74
+                ]
+              ],
+              "snippet": "ember ember juniper juniper indigo indigo fjord fjord fjord indigo juniper cobalt harbor kelp",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "kind": "session",
+              "ranges": [
+                [
+                  44,
+                  51
+                ],
+                [
+                  59,
+                  66
+                ]
+              ],
+              "snippet": "garnet ember amber indigo amber amber amber juniper indigo juniper delta kelp kelp amber",
+              "terms": [
+                "juniper"
+              ]
+            }
+          ],
+          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V906"
+        },
+        {
+          "hitCount": 11,
+          "hits": [
+            {
+              "date": 794455200,
+              "entryID": "plan:s10-c4-a",
+              "kind": "plan",
+              "messageNumber": 5,
+              "ranges": [
+                [
+                  27,
+                  34
+                ],
+                [
+                  35,
+                  42
+                ],
+                [
+                  55,
+                  62
+                ],
+                [
+                  87,
+                  94
+                ]
+              ],
+              "snippet": "cobalt indigo harbor fjord juniper juniper ember amber juniper kelp cobalt kelp cobalt juniper",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "date": 794451600,
+              "entryID": "tool:s10-c2-a",
+              "kind": "tool",
+              "messageNumber": 3,
+              "ranges": [
+                [
+                  50,
+                  57
+                ],
+                [
+                  76,
+                  83
+                ],
+                [
+                  98,
+                  105
+                ]
+              ],
+              "snippet": "Read Sources/Kiln.swift\nharbor kelp indigo harbor juniper amber kelp indigo juniper garnet cobalt juniper indigo harbor",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "author": "helper",
+              "date": 794455200,
+              "entryID": "message:s10-c5-a",
+              "kind": "message",
+              "messageNumber": 6,
+              "ranges": [
+                [
+                  0,
+                  7
+                ],
+                [
+                  8,
+                  15
+                ]
+              ],
+              "snippet": "juniper juniper garnet indigo indigo delta amber indigo ember fjord cobalt kelp ember delta",
+              "terms": [
+                "juniper"
+              ]
+            }
+          ],
+          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90A"
+        }
+      ],
+      "total": 23,
+      "unavailableFolders": [
+        "file:///projects/forge/"
+      ],
+      "unknownKeys": []
+    },
+    {
+      "externalSessions": [],
+      "nextCursor": "eyJzZXNzaW9ucyI6eyJncm91cCI6MCwicmVnaXN0cnlDdXJzb3IiOiJleUptYVc1blpYSndjbWx1ZENJNkltNURLMjAxTVdwb2JXMTZkM1Y2VEhCUWVUZ3dTazhyVEU4NFdDdDVUak5RTmxWcFVtMXpVakJ5VlVVOUlpd2ljR3hoWTJVaU9uc2laMmwyWlc0aU9uc2lYekFpT2xzaWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBNElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTRYQzgxSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBNFhDOHhJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEE0WEM4MElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTRYQzh6SWl3aWNEY2djMlZ6YzJsdmJqQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBNElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTRJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJLSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCS1hDODFJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJLWEM4eklpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQktYQzgwSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCS1hDODJJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJLWEM4eE1TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dTbHd2TVRJaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FcGNMemtpTENKd055QnpaWE56YVc5dU1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVvaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1Fb2lMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRFpjTHpjaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1EWmNMelVpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TURZaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1EWmNMekVpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TURaY0x6UWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRFpjTHpFeElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTJYQzh6SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBMlhDODVJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEEyWEM4Mklpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTJYQzh4TWlJc0luQTNJSE5sYzNOcGIyNHdNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd05pSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dOaUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3UVZ3dk5TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dRVnd2TXlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1FWd3ZOaUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3UVZ3dk55SXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dRVnd2TVRFaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FRmNMemtpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVFaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FRmNMekVpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVGY0x6UWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRUZjTHpFd0lpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkJYQzh4TWlJc0luQTNJSE5sYzNOcGIyNHdNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1FTSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dRU0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3Umx3dk5DSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dSbHd2TVRFaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FWmNMemtpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVaY0x6RWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRVpjTHpjaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FWmNMekV6SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCR1hDOHhOU0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3UmlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Jsd3ZOaUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3Umx3dk1UQWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRVpjTHpNaUxDSndOeUJ6WlhOemFXOXVNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FWWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRVlpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVoY0x6VWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRWhjTHpRaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FaGNMek1pTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVoY0x6RWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRWhjTHpjaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FaGNMemtpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVnaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FaGNMellpTENKd055QnpaWE56YVc5dU1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVnaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FZ2lMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRXRjTHpVaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1Fc2lMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRXRjTHpFd0lpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkxYQzh4TWlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Mxd3ZNVFVpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUV0Y0x6RWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRXRjTHpRaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FdGNMellpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUV0Y0x6Y2lMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRXRjTHpFeklpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkxYQzh6SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCTFhDODVJaXdpY0RjZ2MyVnpjMmx2YmpBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJMSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCTElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTVYQzh6SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBNUlpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTVYQzgwSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBNVhDODJJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEE1WEM4NUlpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTVYQzh4SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBNVhDODNJaXdpY0RjZ2MyVnpjMmx2YmpBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEE1SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBNUlsMTlmU3dpZEdsbGNpSTZJbkpsZEhKcFpYWmhiQ0o5In19",
+      "sessions": [
+        {
+          "hitCount": 11,
+          "hits": [
+            {
+              "date": 794278800,
+              "entryID": "agent:s15-c3-a",
+              "kind": "agent",
+              "messageNumber": 4,
+              "ranges": [
+                [
+                  18,
+                  25
+                ],
+                [
+                  26,
+                  33
+                ],
+                [
+                  47,
+                  54
+                ],
+                [
+                  87,
+                  94
+                ]
+              ],
+              "snippet": "ember kelp cobalt juniper juniper delta garnet juniper fjord indigo kelp indigo garnet juniper",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "date": 794293200,
+              "entryID": "plan:s15-c10-a",
+              "kind": "plan",
+              "messageNumber": 11,
+              "ranges": [
+                [
+                  6,
+                  13
+                ],
+                [
+                  27,
+                  34
+                ],
+                [
+                  35,
+                  42
+                ]
+              ],
+              "snippet": "ember juniper indigo ember juniper juniper indigo indigo amber fjord cobalt kelp indigo garnet",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "date": 794289600,
+              "entryID": "tool:s15-c8-a",
+              "kind": "tool",
+              "messageNumber": 9,
+              "ranges": [
+                [
+                  24,
+                  31
+                ],
+                [
+                  32,
+                  39
+                ],
+                [
+                  40,
+                  47
+                ]
+              ],
+              "snippet": "Read Sources/Kiln.swift\njuniper juniper juniper garnet amber amber ember delta amber delta cobalt kelp ember garnet",
+              "terms": [
+                "juniper"
+              ]
+            }
+          ],
+          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90F"
+        },
+        {
+          "hitCount": 8,
+          "hits": [
+            {
+              "date": 794368800,
+              "entryID": "plan:s17-c4-a",
+              "kind": "plan",
+              "messageNumber": 5,
+              "ranges": [
+                [
+                  0,
+                  7
+                ],
+                [
+                  15,
+                  22
+                ],
+                [
+                  42,
+                  49
+                ],
+                [
+                  90,
+                  97
+                ]
+              ],
+              "snippet": "juniper harbor juniper amber garnet delta juniper cobalt garnet harbor amber harbor amber juniper",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "date": 794365200,
+              "entryID": "agent:s17-c3-a",
+              "kind": "agent",
+              "messageNumber": 4,
+              "ranges": [
+                [
+                  31,
+                  38
+                ],
+                [
+                  58,
+                  65
+                ],
+                [
+                  79,
+                  86
+                ]
+              ],
+              "snippet": "delta indigo kelp harbor ember juniper amber ember cobalt juniper amber harbor juniper ember",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "date": 794365200,
+              "entryID": "tool:s17-c2-a",
+              "kind": "tool",
+              "messageNumber": 3,
+              "ranges": [
+                [
+                  67,
+                  74
+                ],
+                [
+                  102,
+                  109
+                ],
+                [
+                  110,
+                  117
+                ]
+              ],
+              "snippet": "Read Sources/Kiln.swift\nember harbor amber delta fjord fjord fjord juniper indigo cobalt amber garnet juniper juniper",
+              "terms": [
+                "juniper"
+              ]
+            }
+          ],
+          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90H"
+        },
+        {
+          "hitCount": 12,
+          "hits": [
+            {
+              "date": 794455200,
+              "entryID": "plan:s19-c4-a",
+              "kind": "plan",
+              "messageNumber": 5,
+              "ranges": [
+                [
+                  0,
+                  7
+                ],
+                [
+                  21,
+                  28
+                ],
+                [
+                  29,
+                  36
+                ],
+                [
+                  37,
+                  44
+                ]
+              ],
+              "snippet": "juniper fjord harbor juniper juniper juniper cobalt kelp delta garnet delta fjord ember ember",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "kind": "session",
+              "ranges": [
+                [
+                  12,
+                  19
+                ],
+                [
+                  38,
+                  45
+                ],
+                [
+                  79,
+                  86
+                ]
+              ],
+              "snippet": "amber delta juniper kelp cobalt delta juniper delta garnet harbor harbor delta juniper ember",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "date": 794462400,
+              "entryID": "agent:s19-c9-a",
+              "kind": "agent",
+              "messageNumber": 10,
+              "ranges": [
+                [
+                  26,
+                  33
+                ],
+                [
+                  34,
+                  41
+                ],
+                [
+                  54,
+                  61
+                ]
+              ],
+              "snippet": "garnet ember fjord indigo juniper juniper kelp garnet juniper kelp fjord indigo amber kelp",
+              "terms": [
+                "juniper"
+              ]
+            }
+          ],
+          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90K"
+        },
+        {
+          "hitCount": 7,
+          "hits": [
+            {
+              "date": 794019600,
+              "entryID": "tool:s9-c2-a",
+              "kind": "tool",
+              "messageNumber": 3,
+              "ranges": [
+                [
+                  37,
+                  44
+                ],
+                [
+                  45,
+                  52
+                ],
+                [
+                  60,
+                  67
+                ],
+                [
+                  99,
+                  106
+                ]
+              ],
+              "snippet": "Read Sources/Kiln.swift\nharbor amber juniper juniper garnet juniper harbor indigo kelp kelp harbor juniper harbor amber",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "kind": "session",
+              "ranges": [
+                [
+                  6,
+                  13
+                ],
+                [
+                  28,
+                  35
+                ]
+              ],
+              "snippet": "fjord juniper indigo garnet juniper amber harbor harbor ember garnet cobalt harbor ember delta",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "date": 794019600,
+              "entryID": "agent:s9-c3-b",
+              "kind": "agent",
+              "messageNumber": 4,
+              "ranges": [
+                [
+                  70,
+                  77
+                ],
+                [
+                  78,
+                  85
+                ]
+              ],
+              "snippet": "garnet kelp indigo delta harbor delta ember fjord ember harbor harbor juniper juniper garnet",
+              "terms": [
+                "juniper"
+              ]
+            }
+          ],
+          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V909"
+        }
+      ],
+      "total": 23,
+      "unavailableFolders": [
+        "file:///projects/forge/"
+      ],
+      "unknownKeys": []
+    },
+    {
+      "externalSessions": [],
+      "nextCursor": "eyJzZXNzaW9ucyI6eyJncm91cCI6MCwicmVnaXN0cnlDdXJzb3IiOiJleUptYVc1blpYSndjbWx1ZENJNkltNURLMjAxTVdwb2JXMTZkM1Y2VEhCUWVUZ3dTazhyVEU4NFdDdDVUak5RTmxWcFVtMXpVakJ5VlVVOUlpd2ljR3hoWTJVaU9uc2laMmwyWlc0aU9uc2lYekFpT2xzaWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBNElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTRYQzgxSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBNFhDOHhJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEE0WEM4MElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTRYQzh6SWl3aWNEY2djMlZ6YzJsdmJqQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBNElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTRJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJLSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCS1hDODFJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJLWEM4eklpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQktYQzgwSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCS1hDODJJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJLWEM4eE1TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dTbHd2TVRJaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FcGNMemtpTENKd055QnpaWE56YVc5dU1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVvaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1Fb2lMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRFpjTHpjaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1EWmNMelVpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TURZaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1EWmNMekVpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TURaY0x6UWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRFpjTHpFeElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTJYQzh6SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBMlhDODVJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEEyWEM4Mklpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTJYQzh4TWlJc0luQTNJSE5sYzNOcGIyNHdNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd05pSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dOaUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3UVZ3dk5TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dRVnd2TXlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1FWd3ZOaUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3UVZ3dk55SXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dRVnd2TVRFaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FRmNMemtpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVFaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FRmNMekVpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVGY0x6UWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRUZjTHpFd0lpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkJYQzh4TWlJc0luQTNJSE5sYzNOcGIyNHdNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1FTSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dRU0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3Umx3dk5DSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dSbHd2TVRFaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FWmNMemtpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVaY0x6RWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRVpjTHpjaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FWmNMekV6SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCR1hDOHhOU0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3UmlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Jsd3ZOaUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3Umx3dk1UQWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRVpjTHpNaUxDSndOeUJ6WlhOemFXOXVNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FWWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRVlpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVoY0x6VWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRWhjTHpRaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FaGNMek1pTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVoY0x6RWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRWhjTHpjaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FaGNMemtpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVnaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FaGNMellpTENKd055QnpaWE56YVc5dU1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVnaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FZ2lMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRXRjTHpVaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1Fc2lMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRXRjTHpFd0lpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkxYQzh4TWlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Mxd3ZNVFVpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUV0Y0x6RWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRXRjTHpRaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FdGNMellpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUV0Y0x6Y2lMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRXRjTHpFeklpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkxYQzh6SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCTFhDODVJaXdpY0RjZ2MyVnpjMmx2YmpBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJMSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCTElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTVYQzh6SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBNUlpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTVYQzgwSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBNVhDODJJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEE1WEM4NUlpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTVYQzh4SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBNVhDODNJaXdpY0RjZ2MyVnpjMmx2YmpBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEE1SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBNUlpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQXdJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEF3WEM4eklpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQXdYQzgwSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBd1hDODJJaXdpY0RjZ2MyVnpjMmx2YmpBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEF3SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBd0lpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkNYQzgySWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCQ1hDODVJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJDWEM4eE1DSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dRbHd2TVRFaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FSmNMelFpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVKY0x6VWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRUpjTHpjaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FSmNMekV5SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCQ1hDOHpJaXdpY0RjZ2MyVnpjMmx2YmpBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJDSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCQ0lpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkRYQzgySWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCRFhDODFJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJESWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCRFhDOHhJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJEWEM4eklpd2ljRGNnYzJWemMybHZiakF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkRJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJESWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCRlhDODBJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJGWEM4NUlpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkZJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJGWEM4Mklpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkZYQzh4TVNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1JWd3ZNVElpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVWY0x6Y2lMQ0p3TnlCelpYTnphVzl1TURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRVVpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVVaVhYMTlMQ0owYVdWeUlqb2ljbVYwY21sbGRtRnNJbjA9In19",
+      "sessions": [
+        {
+          "hitCount": 4,
+          "hits": [
+            {
+              "kind": "session",
+              "ranges": [
+                [
+                  0,
+                  7
+                ],
+                [
+                  41,
+                  48
+                ],
+                [
+                  68,
+                  75
+                ]
+              ],
+              "snippet": "juniper delta harbor delta harbor cobalt juniper indigo kelp indigo juniper amber delta harbor",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "date": 794019600,
+              "entryID": "tool:s0-c2-a",
+              "kind": "tool",
+              "messageNumber": 3,
+              "ranges": [
+                [
+                  61,
+                  68
+                ],
+                [
+                  69,
+                  76
+                ]
+              ],
+              "snippet": "Read Sources/Kiln.swift\namber delta harbor fjord garnet kelp juniper juniper garnet delta ember delta fjord fjord",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "date": 794019600,
+              "entryID": "agent:s0-c3-a",
+              "kind": "agent",
+              "messageNumber": 4,
+              "ranges": [
+                [
+                  18,
+                  25
+                ]
+              ],
+              "snippet": "kelp ember garnet juniper fjord ember garnet garnet kelp kelp ember delta harbor kelp",
+              "terms": [
+                "juniper"
+              ]
+            }
+          ],
+          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V900"
+        },
+        {
+          "hitCount": 9,
+          "hits": [
+            {
+              "author": "helper",
+              "date": 794109600,
+              "entryID": "message:s11-c5-a",
+              "kind": "message",
+              "messageNumber": 6,
+              "ranges": [
+                [
+                  0,
+                  7
+                ],
+                [
+                  21,
+                  28
+                ],
+                [
+                  68,
+                  75
+                ]
+              ],
+              "snippet": "juniper garnet fjord juniper amber harbor delta garnet cobalt amber juniper kelp fjord amber",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "date": 794116800,
+              "entryID": "tool:s11-c8-a",
+              "kind": "tool",
+              "messageNumber": 9,
+              "ranges": [
+                [
+                  53,
+                  60
+                ],
+                [
+                  87,
+                  94
+                ],
+                [
+                  100,
+                  107
+                ]
+              ],
+              "snippet": "Read Sources/Kiln.swift\namber harbor ember kelp kelp juniper ember harbor harbor amber juniper kelp juniper harbor",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "date": 794116800,
+              "entryID": "agent:s11-c9-a",
+              "kind": "agent",
+              "messageNumber": 10,
+              "ranges": [
+                [
+                  0,
+                  7
+                ],
+                [
+                  65,
+                  72
+                ]
+              ],
+              "snippet": "juniper garnet delta ember amber delta cobalt fjord amber indigo juniper delta amber cobalt",
+              "terms": [
+                "juniper"
+              ]
+            }
+          ],
+          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90B"
+        },
+        {
+          "hitCount": 5,
+          "hits": [
+            {
+              "author": "helper",
+              "date": 794541600,
+              "entryID": "message:s12-c5-a",
+              "kind": "message",
+              "messageNumber": 6,
+              "ranges": [
+                [
+                  19,
+                  26
+                ],
+                [
+                  70,
+                  77
+                ],
+                [
+                  85,
+                  92
+                ]
+              ],
+              "snippet": "indigo fjord ember juniper delta amber fjord garnet kelp garnet delta juniper harbor juniper",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "date": 794541600,
+              "entryID": "plan:s12-c4-b",
+              "kind": "plan",
+              "messageNumber": 5,
+              "ranges": [
+                [
+                  47,
+                  54
+                ],
+                [
+                  62,
+                  69
+                ]
+              ],
+              "snippet": "cobalt garnet fjord fjord cobalt harbor harbor juniper garnet juniper delta indigo fjord cobalt",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "kind": "session",
+              "ranges": [
+                [
+                  50,
+                  57
+                ]
+              ],
+              "snippet": "ember ember garnet ember fjord amber ember cobalt juniper kelp indigo garnet indigo ember",
+              "terms": [
+                "juniper"
+              ]
+            }
+          ],
+          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90C"
+        },
+        {
+          "hitCount": 7,
+          "hits": [
+            {
+              "date": 794624400,
+              "entryID": "agent:s14-c3-a",
+              "kind": "agent",
+              "messageNumber": 4,
+              "ranges": [
+                [
+                  18,
+                  25
+                ],
+                [
+                  33,
+                  40
+                ],
+                [
+                  48,
+                  55
+                ]
+              ],
+              "snippet": "ember delta delta juniper indigo juniper garnet juniper harbor delta fjord harbor fjord delta",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "date": 794635200,
+              "entryID": "tool:s14-c8-a",
+              "kind": "tool",
+              "messageNumber": 9,
+              "ranges": [
+                [
+                  24,
+                  31
+                ],
+                [
+                  59,
+                  66
+                ],
+                [
+                  111,
+                  118
+                ]
+              ],
+              "snippet": "Read Sources/Kiln.swift\njuniper cobalt amber indigo indigo juniper amber fjord cobalt harbor harbor kelp delta juniper",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "kind": "session",
+              "ranges": [
+                [
+                  62,
+                  69
+                ],
+                [
+                  81,
+                  88
+                ]
+              ],
+              "snippet": "delta cobalt ember ember kelp harbor harbor kelp garnet amber juniper fjord kelp juniper",
+              "terms": [
+                "juniper"
+              ]
+            }
+          ],
+          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90E"
+        }
+      ],
+      "total": 23,
+      "unavailableFolders": [
+        "file:///projects/forge/"
+      ],
       "unknownKeys": []
     }
   ],
@@ -6556,6 +6592,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V903"
         }
       ],
+      "total": 20,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -6839,6 +6876,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90N"
         }
       ],
+      "total": 20,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -7176,6 +7214,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V902"
         }
       ],
+      "total": 20,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -7573,6 +7612,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90G"
         }
       ],
+      "total": 20,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -7947,6 +7987,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V903"
         }
       ],
+      "total": 20,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -8326,936 +8367,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90E"
         }
       ],
-      "unavailableFolders": [
-        "file:///projects/forge/"
-      ],
-      "unknownKeys": []
-    }
-  ],
-  "wordBuckets/archived": [
-    {
-      "externalSessions": [],
-      "nextCursor": "eyJzZXNzaW9ucyI6eyJncm91cCI6MCwicmVnaXN0cnlDdXJzb3IiOiJleUptYVc1blpYSndjbWx1ZENJNkltOU5UM2g2U2pjMU9HRlFTMDg1V0ZsaU1rNXpLMk0xU0VzME1FcExTMlUzYldOT2FXSmNMMUZUZW5GelBTSXNJbkJzWVdObElqcDdJbWRwZG1WdUlqcDdJbDh3SWpwYklta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd05sd3ZOeUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3Tmx3dk5TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dObHd2TVNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd05sd3ZOQ0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3Tmx3dk1URWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRFlpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TURaY0x6TWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRFpjTHpraUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1EWmNMellpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TURaY0x6RXlJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEEyWEM4eE1DSXNJbkEzSUhObGMzTnBiMjR3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dOaUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3TmlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd09DSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dPRnd2TlNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd09Gd3ZNU0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3T0Z3dk5DSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dPRnd2TXlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd09Gd3ZOaUlzSW5BM0lITmxjM05wYjI0d01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3T0NJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd09DSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dTaUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3U2x3dk5TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dTbHd2TXlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Nsd3ZOQ0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3U2x3dk1URWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRXBjTHpZaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FcGNMekV5SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCS1hDODVJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJLWEM4eElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQktYQzgzSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCS1hDOHhNQ0lzSW5BM0lITmxjM05wYjI0d01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3U2lJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1NpSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dSbHd2TkNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Jsd3ZNVEVpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVaY0x6a2lMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRVpjTHpFaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FWmNMekUxSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCR1hDODNJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJHWEM4eE15SXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dSaUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3Umx3dk5pSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dSbHd2TVRBaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FWmNMek1pTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVaY0x6VWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRVpjTHpFeUlpd2ljRGNnYzJWemMybHZiakF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkdJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJHSWwxOWZTd2lkR2xsY2lJNkluSmxkSEpwWlhaaGJDSjkifX0=",
-      "sessions": [
-        {
-          "hitCount": 11,
-          "hits": [
-            {
-              "date": 794286000,
-              "entryID": "user:s6-c6-a",
-              "kind": "user",
-              "messageNumber": 7,
-              "ranges": [
-                [
-                  0,
-                  7
-                ],
-                [
-                  26,
-                  33
-                ],
-                [
-                  41,
-                  48
-                ],
-                [
-                  81,
-                  88
-                ],
-                [
-                  89,
-                  96
-                ]
-              ],
-              "snippet": "juniper ember kelp garnet juniper garnet juniper amber garnet delta amber cobalt juniper juniper",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "date": 794282400,
-              "entryID": "plan:s6-c4-a",
-              "kind": "plan",
-              "messageNumber": 5,
-              "ranges": [
-                [
-                  12,
-                  19
-                ],
-                [
-                  20,
-                  27
-                ],
-                [
-                  67,
-                  74
-                ]
-              ],
-              "snippet": "ember ember juniper juniper indigo indigo fjord fjord fjord indigo juniper cobalt harbor kelp",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "date": 794275200,
-              "entryID": "user:s6-c0-b",
-              "kind": "user",
-              "messageNumber": 1,
-              "ranges": [
-                [
-                  63,
-                  70
-                ],
-                [
-                  71,
-                  78
-                ]
-              ],
-              "snippet": "fjord garnet amber delta kelp amber harbor harbor garnet amber juniper juniper amber indigo",
-              "terms": [
-                "juniper"
-              ]
-            }
-          ],
-          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V906"
-        },
-        {
-          "hitCount": 6,
-          "hits": [
-            {
-              "kind": "session",
-              "ranges": [
-                [
-                  14,
-                  21
-                ],
-                [
-                  74,
-                  81
-                ]
-              ],
-              "snippet": "garnet cobalt juniper indigo garnet harbor garnet harbor fjord kelp fjord juniper delta fjord",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "date": 794368800,
-              "entryID": "plan:s8-c4-a",
-              "kind": "plan",
-              "messageNumber": 5,
-              "ranges": [
-                [
-                  13,
-                  20
-                ],
-                [
-                  40,
-                  47
-                ],
-                [
-                  61,
-                  68
-                ],
-                [
-                  80,
-                  87
-                ]
-              ],
-              "snippet": "delta cobalt juniper harbor ember delta juniper delta cobalt juniper kelp amber juniper delta",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "date": 794361600,
-              "entryID": "user:s8-c0-a",
-              "kind": "user",
-              "messageNumber": 1,
-              "ranges": [
-                [
-                  13,
-                  20
-                ]
-              ],
-              "snippet": "fjord cobalt juniper cobalt delta harbor kelp fjord amber cobalt kelp indigo ember ember",
-              "terms": [
-                "juniper"
-              ]
-            }
-          ],
-          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V908"
-        },
-        {
-          "hitCount": 11,
-          "hits": [
-            {
-              "kind": "session",
-              "ranges": [
-                [
-                  23,
-                  30
-                ]
-              ],
-              "snippet": "amber garnet kelp kelp juniper amber harbor garnet indigo delta delta delta indigo harbor",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "date": 794023200,
-              "entryID": "plan:s18-c4-a",
-              "kind": "plan",
-              "messageNumber": 5,
-              "ranges": [
-                [
-                  0,
-                  7
-                ],
-                [
-                  22,
-                  29
-                ]
-              ],
-              "snippet": "juniper garnet indigo juniper garnet harbor kelp cobalt fjord kelp indigo harbor cobalt harbor",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "date": 794019600,
-              "entryID": "tool:s18-c2-a",
-              "kind": "tool",
-              "messageNumber": 3,
-              "ranges": [
-                [
-                  37,
-                  44
-                ],
-                [
-                  58,
-                  65
-                ]
-              ],
-              "snippet": "Read Sources/Kiln.swift\nember garnet juniper delta indigo juniper fjord harbor ember indigo indigo fjord kelp fjord",
-              "terms": [
-                "juniper"
-              ]
-            }
-          ],
-          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90J"
-        },
-        {
-          "hitCount": 13,
-          "hits": [
-            {
-              "date": 794278800,
-              "entryID": "agent:s15-c3-a",
-              "kind": "agent",
-              "messageNumber": 4,
-              "ranges": [
-                [
-                  18,
-                  25
-                ],
-                [
-                  26,
-                  33
-                ],
-                [
-                  47,
-                  54
-                ],
-                [
-                  87,
-                  94
-                ]
-              ],
-              "snippet": "ember kelp cobalt juniper juniper delta garnet juniper fjord indigo kelp indigo garnet juniper",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "date": 794293200,
-              "entryID": "plan:s15-c10-a",
-              "kind": "plan",
-              "messageNumber": 11,
-              "ranges": [
-                [
-                  6,
-                  13
-                ],
-                [
-                  27,
-                  34
-                ],
-                [
-                  35,
-                  42
-                ]
-              ],
-              "snippet": "ember juniper indigo ember juniper juniper indigo indigo amber fjord cobalt kelp indigo garnet",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "date": 794289600,
-              "entryID": "tool:s15-c8-a",
-              "kind": "tool",
-              "messageNumber": 9,
-              "ranges": [
-                [
-                  24,
-                  31
-                ],
-                [
-                  32,
-                  39
-                ],
-                [
-                  40,
-                  47
-                ]
-              ],
-              "snippet": "Read Sources/Kiln.swift\njuniper juniper juniper garnet amber amber ember delta amber delta cobalt kelp ember garnet",
-              "terms": [
-                "juniper"
-              ]
-            }
-          ],
-          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90F"
-        }
-      ],
-      "unavailableFolders": [
-        "file:///projects/forge/"
-      ],
-      "unknownKeys": []
-    },
-    {
-      "externalSessions": [],
-      "nextCursor": "eyJzZXNzaW9ucyI6eyJncm91cCI6MCwicmVnaXN0cnlDdXJzb3IiOiJleUptYVc1blpYSndjbWx1ZENJNkltOU5UM2g2U2pjMU9HRlFTMDg1V0ZsaU1rNXpLMk0xU0VzME1FcExTMlUzYldOT2FXSmNMMUZUZW5GelBTSXNJbkJzWVdObElqcDdJbWRwZG1WdUlqcDdJbDh3SWpwYklta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd05sd3ZOeUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3Tmx3dk5TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dObHd2TVNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd05sd3ZOQ0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3Tmx3dk1URWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRFlpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TURaY0x6TWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRFpjTHpraUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1EWmNMellpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TURaY0x6RXlJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEEyWEM4eE1DSXNJbkEzSUhObGMzTnBiMjR3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dOaUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3TmlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd09DSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dPRnd2TlNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd09Gd3ZNU0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3T0Z3dk5DSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dPRnd2TXlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd09Gd3ZOaUlzSW5BM0lITmxjM05wYjI0d01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3T0NJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd09DSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dTaUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3U2x3dk5TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dTbHd2TXlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Nsd3ZOQ0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3U2x3dk1URWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRXBjTHpZaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FcGNMekV5SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCS1hDODVJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJLWEM4eElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQktYQzgzSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCS1hDOHhNQ0lzSW5BM0lITmxjM05wYjI0d01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3U2lJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1NpSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dSbHd2TkNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Jsd3ZNVEVpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVaY0x6a2lMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRVpjTHpFaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FWmNMekUxSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCR1hDODNJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJHWEM4eE15SXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dSaUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3Umx3dk5pSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dSbHd2TVRBaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FWmNMek1pTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVaY0x6VWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRVpjTHpFeUlpd2ljRGNnYzJWemMybHZiakF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkdJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJHSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCTFhDODFJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJMWEM4eE1pSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dTMXd2TVRVaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FdGNMekV3SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCTElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkxYQzgwSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCTFhDOHhNeUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3UzF3dk5pSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dTMXd2TVNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Mxd3ZOeUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3UzF3dk9TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dTMXd2TXlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Mxd3ZNVEVpTENKd055QnpaWE56YVc5dU1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVzaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1Fc2lMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRUZjTHpVaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FRmNMek1pTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVGY0x6WWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRUZjTHpFeElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkJYQzgzSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCQlhDODVJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJCWEM4eElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkJYQzgwSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCQklpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkJYQzh4TWlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1FWd3ZNVEFpTENKd055QnpaWE56YVc5dU1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVFaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FRWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRWhjTHpVaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FaGNMelFpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVoY0x6TWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRWhjTHpFaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FaGNMemNpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVoY0x6a2lMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRWhjTHpZaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FZ2lMQ0p3TnlCelpYTnphVzl1TURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRWdpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVnaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1EbGNMek1pTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TURraUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1EbGNMelFpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TURsY0x6WWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRGxjTHpraUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1EbGNMekVpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TURsY0x6Y2lMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRGxjTHpVaUxDSndOeUJ6WlhOemFXOXVNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1Ea2lMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRGtpWFgxOUxDSjBhV1Z5SWpvaWNtVjBjbWxsZG1Gc0luMD0ifX0=",
-      "sessions": [
-        {
-          "hitCount": 13,
-          "hits": [
-            {
-              "date": 794455200,
-              "entryID": "plan:s19-c4-a",
-              "kind": "plan",
-              "messageNumber": 5,
-              "ranges": [
-                [
-                  0,
-                  7
-                ],
-                [
-                  21,
-                  28
-                ],
-                [
-                  29,
-                  36
-                ],
-                [
-                  37,
-                  44
-                ]
-              ],
-              "snippet": "juniper fjord harbor juniper juniper juniper cobalt kelp delta garnet delta fjord ember ember",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "author": "helper",
-              "date": 794466000,
-              "entryID": "message:s19-c11-a",
-              "kind": "message",
-              "messageNumber": 12,
-              "ranges": [
-                [
-                  0,
-                  7
-                ],
-                [
-                  26,
-                  33
-                ],
-                [
-                  48,
-                  55
-                ]
-              ],
-              "snippet": "juniper ember ember fjord juniper harbor cobalt juniper kelp fjord fjord indigo delta kelp",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "entryID": "tool:s19-c14-a",
-              "kind": "tool",
-              "messageNumber": 15,
-              "ranges": [
-                [
-                  50,
-                  57
-                ],
-                [
-                  58,
-                  65
-                ],
-                [
-                  101,
-                  108
-                ]
-              ],
-              "snippet": "Read Sources/Kiln.swift\namber delta cobalt harbor juniper juniper fjord kelp ember ember harbor kelp juniper garnet",
-              "terms": [
-                "juniper"
-              ]
-            }
-          ],
-          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90K"
-        },
-        {
-          "hitCount": 11,
-          "hits": [
-            {
-              "date": 794455200,
-              "entryID": "plan:s10-c4-a",
-              "kind": "plan",
-              "messageNumber": 5,
-              "ranges": [
-                [
-                  27,
-                  34
-                ],
-                [
-                  35,
-                  42
-                ],
-                [
-                  55,
-                  62
-                ],
-                [
-                  87,
-                  94
-                ]
-              ],
-              "snippet": "cobalt indigo harbor fjord juniper juniper ember amber juniper kelp cobalt kelp cobalt juniper",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "date": 794451600,
-              "entryID": "tool:s10-c2-a",
-              "kind": "tool",
-              "messageNumber": 3,
-              "ranges": [
-                [
-                  50,
-                  57
-                ],
-                [
-                  76,
-                  83
-                ],
-                [
-                  98,
-                  105
-                ]
-              ],
-              "snippet": "Read Sources/Kiln.swift\nharbor kelp indigo harbor juniper amber kelp indigo juniper garnet cobalt juniper indigo harbor",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "author": "helper",
-              "date": 794455200,
-              "entryID": "message:s10-c5-a",
-              "kind": "message",
-              "messageNumber": 6,
-              "ranges": [
-                [
-                  0,
-                  7
-                ],
-                [
-                  8,
-                  15
-                ]
-              ],
-              "snippet": "juniper juniper garnet indigo indigo delta amber indigo ember fjord cobalt kelp ember delta",
-              "terms": [
-                "juniper"
-              ]
-            }
-          ],
-          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90A"
-        },
-        {
-          "hitCount": 8,
-          "hits": [
-            {
-              "date": 794368800,
-              "entryID": "plan:s17-c4-a",
-              "kind": "plan",
-              "messageNumber": 5,
-              "ranges": [
-                [
-                  0,
-                  7
-                ],
-                [
-                  15,
-                  22
-                ],
-                [
-                  42,
-                  49
-                ],
-                [
-                  90,
-                  97
-                ]
-              ],
-              "snippet": "juniper harbor juniper amber garnet delta juniper cobalt garnet harbor amber harbor amber juniper",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "date": 794365200,
-              "entryID": "agent:s17-c3-a",
-              "kind": "agent",
-              "messageNumber": 4,
-              "ranges": [
-                [
-                  31,
-                  38
-                ],
-                [
-                  58,
-                  65
-                ],
-                [
-                  79,
-                  86
-                ]
-              ],
-              "snippet": "delta indigo kelp harbor ember juniper amber ember cobalt juniper amber harbor juniper ember",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "date": 794365200,
-              "entryID": "tool:s17-c2-a",
-              "kind": "tool",
-              "messageNumber": 3,
-              "ranges": [
-                [
-                  67,
-                  74
-                ],
-                [
-                  102,
-                  109
-                ],
-                [
-                  110,
-                  117
-                ]
-              ],
-              "snippet": "Read Sources/Kiln.swift\nember harbor amber delta fjord fjord fjord juniper indigo cobalt amber garnet juniper juniper",
-              "terms": [
-                "juniper"
-              ]
-            }
-          ],
-          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90H"
-        },
-        {
-          "hitCount": 8,
-          "hits": [
-            {
-              "date": 794019600,
-              "entryID": "tool:s9-c2-a",
-              "kind": "tool",
-              "messageNumber": 3,
-              "ranges": [
-                [
-                  37,
-                  44
-                ],
-                [
-                  45,
-                  52
-                ],
-                [
-                  60,
-                  67
-                ],
-                [
-                  99,
-                  106
-                ]
-              ],
-              "snippet": "Read Sources/Kiln.swift\nharbor amber juniper juniper garnet juniper harbor indigo kelp kelp harbor juniper harbor amber",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "kind": "session",
-              "ranges": [
-                [
-                  6,
-                  13
-                ],
-                [
-                  28,
-                  35
-                ]
-              ],
-              "snippet": "fjord juniper indigo garnet juniper amber harbor harbor ember garnet cobalt harbor ember delta",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "date": 794019600,
-              "entryID": "agent:s9-c3-b",
-              "kind": "agent",
-              "messageNumber": 4,
-              "ranges": [
-                [
-                  70,
-                  77
-                ],
-                [
-                  78,
-                  85
-                ]
-              ],
-              "snippet": "garnet kelp indigo delta harbor delta ember fjord ember harbor harbor juniper juniper garnet",
-              "terms": [
-                "juniper"
-              ]
-            }
-          ],
-          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V909"
-        }
-      ],
-      "unavailableFolders": [
-        "file:///projects/forge/"
-      ],
-      "unknownKeys": []
-    },
-    {
-      "externalSessions": [],
-      "nextCursor": "eyJzZXNzaW9ucyI6eyJncm91cCI6MCwicmVnaXN0cnlDdXJzb3IiOiJleUptYVc1blpYSndjbWx1ZENJNkltOU5UM2g2U2pjMU9HRlFTMDg1V0ZsaU1rNXpLMk0xU0VzME1FcExTMlUzYldOT2FXSmNMMUZUZW5GelBTSXNJbkJzWVdObElqcDdJbWRwZG1WdUlqcDdJbDh3SWpwYklta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd05sd3ZOeUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3Tmx3dk5TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dObHd2TVNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd05sd3ZOQ0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3Tmx3dk1URWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRFlpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TURaY0x6TWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRFpjTHpraUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1EWmNMellpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TURaY0x6RXlJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEEyWEM4eE1DSXNJbkEzSUhObGMzTnBiMjR3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dOaUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3TmlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd09DSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dPRnd2TlNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd09Gd3ZNU0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3T0Z3dk5DSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dPRnd2TXlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd09Gd3ZOaUlzSW5BM0lITmxjM05wYjI0d01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3T0NJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd09DSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dTaUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3U2x3dk5TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dTbHd2TXlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Nsd3ZOQ0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3U2x3dk1URWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRXBjTHpZaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FcGNMekV5SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCS1hDODVJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJLWEM4eElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQktYQzgzSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCS1hDOHhNQ0lzSW5BM0lITmxjM05wYjI0d01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3U2lJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1NpSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dSbHd2TkNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Jsd3ZNVEVpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVaY0x6a2lMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRVpjTHpFaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FWmNMekUxSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCR1hDODNJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJHWEM4eE15SXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dSaUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3Umx3dk5pSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dSbHd2TVRBaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FWmNMek1pTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVaY0x6VWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRVpjTHpFeUlpd2ljRGNnYzJWemMybHZiakF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkdJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJHSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCTFhDODFJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJMWEM4eE1pSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dTMXd2TVRVaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FdGNMekV3SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCTElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkxYQzgwSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCTFhDOHhNeUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3UzF3dk5pSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dTMXd2TVNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Mxd3ZOeUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3UzF3dk9TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dTMXd2TXlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Mxd3ZNVEVpTENKd055QnpaWE56YVc5dU1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVzaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1Fc2lMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRUZjTHpVaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FRmNMek1pTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVGY0x6WWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRUZjTHpFeElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkJYQzgzSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCQlhDODVJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJCWEM4eElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkJYQzgwSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCQklpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkJYQzh4TWlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1FWd3ZNVEFpTENKd055QnpaWE56YVc5dU1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVFaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FRWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRWhjTHpVaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FaGNMelFpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVoY0x6TWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRWhjTHpFaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FaGNMemNpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVoY0x6a2lMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRWhjTHpZaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FZ2lMQ0p3TnlCelpYTnphVzl1TURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRWdpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVnaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1EbGNMek1pTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TURraUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1EbGNMelFpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TURsY0x6WWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRGxjTHpraUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1EbGNMekVpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TURsY0x6Y2lMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRGxjTHpVaUxDSndOeUJ6WlhOemFXOXVNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1Ea2lMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRGtpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVOY0x6WWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRU5jTHpVaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FTmNMekVpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVNaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FTmNMek1pTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVOY0x6UWlMQ0p3TnlCelpYTnphVzl1TURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRU1pTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVNaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1GQmNMekV5SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCUVhDOHhJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJRWEM4Mklpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQlFYQzgxSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCUVhDODVJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJRWEM4eE1DSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dVRnd2TVRFaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1GQWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRkJjTHpRaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1GQmNMemNpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUZCY0x6TWlMQ0p3TnlCelpYTnphVzl1TURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRkFpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUZBaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FSmNMellpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVKY0x6a2lMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRUpjTHpFeElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkNYQzh4TUNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Fsd3ZOU0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3UWx3dk55SXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dRbHd2TkNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Fsd3ZNVElpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVKY0x6TWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRUlpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVKY0x6RWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRUpjTHpFeklpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkNYQzh4TlNJc0luQTNJSE5sYzNOcGIyNHdNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1FpSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dRaUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3VVNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1VWd3ZNVElpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUZGY0x6RWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRkZjTHpVaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1GRmNMekV3SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCUlhDOHhNeUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3VVZ3dk1URWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRkZjTHpraUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1GRmNMekUxSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCUlhDOHpJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJSWEM4Mklpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQlJYQzgwSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCUlhDODNJaXdpY0RjZ2MyVnpjMmx2YmpBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJSSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCUklsMTlmU3dpZEdsbGNpSTZJbkpsZEhKcFpYWmhiQ0o5In19",
-      "sessions": [
-        {
-          "hitCount": 6,
-          "hits": [
-            {
-              "author": "helper",
-              "date": 794541600,
-              "entryID": "message:s12-c5-a",
-              "kind": "message",
-              "messageNumber": 6,
-              "ranges": [
-                [
-                  19,
-                  26
-                ],
-                [
-                  70,
-                  77
-                ],
-                [
-                  85,
-                  92
-                ]
-              ],
-              "snippet": "indigo fjord ember juniper delta amber fjord garnet kelp garnet delta juniper harbor juniper",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "date": 794541600,
-              "entryID": "plan:s12-c4-b",
-              "kind": "plan",
-              "messageNumber": 5,
-              "ranges": [
-                [
-                  47,
-                  54
-                ],
-                [
-                  62,
-                  69
-                ]
-              ],
-              "snippet": "cobalt garnet fjord fjord cobalt harbor harbor juniper garnet juniper delta indigo fjord cobalt",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "date": 794534400,
-              "entryID": "user:s12-c0-b",
-              "kind": "user",
-              "messageNumber": 1,
-              "ranges": [
-                [
-                  75,
-                  82
-                ]
-              ],
-              "snippet": "delta garnet harbor kelp ember amber indigo kelp fjord cobalt delta indigo juniper delta",
-              "terms": [
-                "juniper"
-              ]
-            }
-          ],
-          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90C"
-        },
-        {
-          "hitCount": 11,
-          "hits": [
-            {
-              "author": "helper",
-              "date": 794206800,
-              "entryID": "message:s22-c11-a",
-              "kind": "message",
-              "messageNumber": 12,
-              "ranges": [
-                [
-                  7,
-                  14
-                ],
-                [
-                  56,
-                  63
-                ],
-                [
-                  77,
-                  84
-                ]
-              ],
-              "snippet": "indigo juniper kelp ember fjord harbor kelp fjord delta juniper delta harbor juniper amber",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "date": 794188800,
-              "entryID": "user:s22-c0-a",
-              "kind": "user",
-              "messageNumber": 1,
-              "ranges": [
-                [
-                  0,
-                  7
-                ],
-                [
-                  46,
-                  53
-                ],
-                [
-                  67,
-                  74
-                ]
-              ],
-              "snippet": "juniper kelp garnet cobalt garnet cobalt kelp juniper harbor fjord juniper cobalt delta fjord",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "author": "helper",
-              "date": 794196000,
-              "entryID": "message:s22-c5-a",
-              "kind": "message",
-              "messageNumber": 6,
-              "ranges": [
-                [
-                  6,
-                  13
-                ],
-                [
-                  58,
-                  65
-                ],
-                [
-                  78,
-                  85
-                ]
-              ],
-              "snippet": "ember juniper ember amber garnet delta garnet delta delta juniper amber fjord juniper kelp",
-              "terms": [
-                "juniper"
-              ]
-            }
-          ],
-          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90P"
-        },
-        {
-          "hitCount": 13,
-          "hits": [
-            {
-              "author": "helper",
-              "date": 794109600,
-              "entryID": "message:s11-c5-a",
-              "kind": "message",
-              "messageNumber": 6,
-              "ranges": [
-                [
-                  0,
-                  7
-                ],
-                [
-                  21,
-                  28
-                ],
-                [
-                  68,
-                  75
-                ]
-              ],
-              "snippet": "juniper garnet fjord juniper amber harbor delta garnet cobalt amber juniper kelp fjord amber",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "date": 794116800,
-              "entryID": "tool:s11-c8-a",
-              "kind": "tool",
-              "messageNumber": 9,
-              "ranges": [
-                [
-                  53,
-                  60
-                ],
-                [
-                  87,
-                  94
-                ],
-                [
-                  100,
-                  107
-                ]
-              ],
-              "snippet": "Read Sources/Kiln.swift\namber harbor ember kelp kelp juniper ember harbor harbor amber juniper kelp juniper harbor",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "date": 794120400,
-              "entryID": "plan:s11-c10-a",
-              "kind": "plan",
-              "messageNumber": 11,
-              "ranges": [
-                [
-                  39,
-                  46
-                ],
-                [
-                  67,
-                  74
-                ]
-              ],
-              "snippet": "garnet fjord delta harbor amber harbor juniper cobalt indigo fjord juniper delta amber harbor",
-              "terms": [
-                "juniper"
-              ]
-            }
-          ],
-          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90B"
-        },
-        {
-          "hitCount": 13,
-          "hits": [
-            {
-              "kind": "session",
-              "ranges": [
-                [
-                  0,
-                  7
-                ],
-                [
-                  47,
-                  54
-                ],
-                [
-                  60,
-                  67
-                ]
-              ],
-              "snippet": "juniper harbor fjord garnet kelp garnet harbor juniper kelp juniper kelp amber ember delta",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "author": "helper",
-              "date": 794638800,
-              "entryID": "message:s23-c11-a",
-              "kind": "message",
-              "messageNumber": 12,
-              "ranges": [
-                [
-                  14,
-                  21
-                ],
-                [
-                  35,
-                  42
-                ],
-                [
-                  87,
-                  94
-                ]
-              ],
-              "snippet": "harbor garnet juniper ember indigo juniper cobalt ember amber ember indigo indigo kelp juniper",
-              "terms": [
-                "juniper"
-              ]
-            },
-            {
-              "date": 794620800,
-              "entryID": "user:s23-c0-a",
-              "kind": "user",
-              "messageNumber": 1,
-              "ranges": [
-                [
-                  7,
-                  14
-                ],
-                [
-                  28,
-                  35
-                ]
-              ],
-              "snippet": "indigo juniper fjord cobalt juniper garnet delta harbor garnet kelp garnet delta fjord cobalt",
-              "terms": [
-                "juniper"
-              ]
-            }
-          ],
-          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90Q"
-        }
-      ],
+      "total": 20,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -9574,6 +8686,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90P"
         }
       ],
+      "total": 11,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -9871,6 +8984,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90A"
         }
       ],
+      "total": 11,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -10067,6 +9181,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90C"
         }
       ],
+      "total": 11,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -10358,6 +9473,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V901"
         }
       ],
+      "total": 4,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -10596,6 +9712,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90F"
         }
       ],
+      "total": 17,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -10787,6 +9904,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90N"
         }
       ],
+      "total": 17,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -10941,6 +10059,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V909"
         }
       ],
+      "total": 17,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -11145,6 +10264,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V902"
         }
       ],
+      "total": 20,
       "unavailableFolders": [],
       "unknownKeys": []
     },
@@ -11374,6 +10494,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90Q"
         }
       ],
+      "total": 20,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -11533,6 +10654,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90H"
         }
       ],
+      "total": 20,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -11730,6 +10852,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V907"
         }
       ],
+      "total": 20,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -11905,6 +11028,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90Q"
         }
       ],
+      "total": 20,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -12099,6 +11223,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90F"
         }
       ],
+      "total": 20,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -12443,6 +11568,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90F"
         }
       ],
+      "total": 12,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -12676,6 +11802,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V904"
         }
       ],
+      "total": 12,
       "unavailableFolders": [],
       "unknownKeys": []
     },
@@ -12846,6 +11973,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90N"
         }
       ],
+      "total": 12,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -13169,6 +12297,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90N"
         }
       ],
+      "total": 20,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -13429,6 +12558,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V907"
         }
       ],
+      "total": 20,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -13738,6 +12868,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90A"
         }
       ],
+      "total": 20,
       "unavailableFolders": [],
       "unknownKeys": []
     }
@@ -13868,6 +12999,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V907"
         }
       ],
+      "total": 20,
       "unavailableFolders": [],
       "unknownKeys": []
     },
@@ -13996,6 +13128,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90E"
         }
       ],
+      "total": 20,
       "unavailableFolders": [],
       "unknownKeys": []
     },
@@ -14124,6 +13257,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90P"
         }
       ],
+      "total": 20,
       "unavailableFolders": [],
       "unknownKeys": []
     }
@@ -14181,6 +13315,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V904"
         }
       ],
+      "total": 1,
       "unavailableFolders": [],
       "unknownKeys": []
     },
@@ -14235,6 +13370,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V904"
         }
       ],
+      "total": 1,
       "unavailableFolders": [],
       "unknownKeys": []
     },
@@ -14273,6 +13409,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V904"
         }
       ],
+      "total": 1,
       "unavailableFolders": [],
       "unknownKeys": []
     }
@@ -14370,6 +13507,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90Q"
         }
       ],
+      "total": 20,
       "unavailableFolders": [],
       "unknownKeys": []
     },
@@ -14456,6 +13594,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90A"
         }
       ],
+      "total": 20,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -14535,6 +13674,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90H"
         }
       ],
+      "total": 20,
       "unavailableFolders": [],
       "unknownKeys": []
     }
@@ -14604,6 +13744,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90F"
         }
       ],
+      "total": 4,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -14700,6 +13841,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90F"
         }
       ],
+      "total": 20,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -14794,6 +13936,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V907"
         }
       ],
+      "total": 20,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -14897,6 +14040,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90A"
         }
       ],
+      "total": 20,
       "unavailableFolders": [],
       "unknownKeys": []
     }
@@ -14930,7 +14074,941 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V908"
         }
       ],
+      "total": 1,
       "unavailableFolders": [],
+      "unknownKeys": []
+    }
+  ],
+  "wordBuckets/trashed": [
+    {
+      "externalSessions": [],
+      "nextCursor": "eyJzZXNzaW9ucyI6eyJncm91cCI6MCwicmVnaXN0cnlDdXJzb3IiOiJleUptYVc1blpYSndjbWx1ZENJNkltNURLMjAxTVdwb2JXMTZkM1Y2VEhCUWVUZ3dTazhyVEU4NFdDdDVUak5RTmxWcFVtMXpVakJ5VlVVOUlpd2ljR3hoWTJVaU9uc2laMmwyWlc0aU9uc2lYekFpT2xzaWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBMlhDODNJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEEyWEM4MUlpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTJYQzh4SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBMlhDODBJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEEyWEM4eE1TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dOaUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3Tmx3dk15SXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dObHd2T1NJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd05sd3ZOaUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3Tmx3dk1USWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRFpjTHpFd0lpd2ljRGNnYzJWemMybHZiakF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTJJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEEySWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBNElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTRYQzgxSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBNFhDOHhJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEE0WEM4MElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTRYQzh6SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBNFhDODJJaXdpY0RjZ2MyVnpjMmx2YmpBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEE0SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBNElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQktJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJLWEM4MUlpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQktYQzh6SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCS1hDODBJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJLWEM4eE1TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dTbHd2TmlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Nsd3ZNVElpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVwY0x6a2lMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRXBjTHpFaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FcGNMemNpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVwY0x6RXdJaXdpY0RjZ2MyVnpjMmx2YmpBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJLSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCS0lpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkdYQzgwSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCR1hDOHhNU0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3Umx3dk9TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dSbHd2TVNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Jsd3ZNVFVpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVaY0x6Y2lMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRVpjTHpFeklpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkdJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJHWEM4Mklpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkdYQzh4TUNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Jsd3ZNeUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3Umx3dk5TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dSbHd2TVRJaUxDSndOeUJ6WlhOemFXOXVNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FWWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRVlpWFgxOUxDSjBhV1Z5SWpvaWNtVjBjbWxsZG1Gc0luMD0ifX0=",
+      "sessions": [
+        {
+          "hitCount": 11,
+          "hits": [
+            {
+              "date": 794286000,
+              "entryID": "user:s6-c6-a",
+              "kind": "user",
+              "messageNumber": 7,
+              "ranges": [
+                [
+                  0,
+                  7
+                ],
+                [
+                  26,
+                  33
+                ],
+                [
+                  41,
+                  48
+                ],
+                [
+                  81,
+                  88
+                ],
+                [
+                  89,
+                  96
+                ]
+              ],
+              "snippet": "juniper ember kelp garnet juniper garnet juniper amber garnet delta amber cobalt juniper juniper",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "date": 794282400,
+              "entryID": "plan:s6-c4-a",
+              "kind": "plan",
+              "messageNumber": 5,
+              "ranges": [
+                [
+                  12,
+                  19
+                ],
+                [
+                  20,
+                  27
+                ],
+                [
+                  67,
+                  74
+                ]
+              ],
+              "snippet": "ember ember juniper juniper indigo indigo fjord fjord fjord indigo juniper cobalt harbor kelp",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "date": 794275200,
+              "entryID": "user:s6-c0-b",
+              "kind": "user",
+              "messageNumber": 1,
+              "ranges": [
+                [
+                  63,
+                  70
+                ],
+                [
+                  71,
+                  78
+                ]
+              ],
+              "snippet": "fjord garnet amber delta kelp amber harbor harbor garnet amber juniper juniper amber indigo",
+              "terms": [
+                "juniper"
+              ]
+            }
+          ],
+          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V906"
+        },
+        {
+          "hitCount": 6,
+          "hits": [
+            {
+              "kind": "session",
+              "ranges": [
+                [
+                  14,
+                  21
+                ],
+                [
+                  74,
+                  81
+                ]
+              ],
+              "snippet": "garnet cobalt juniper indigo garnet harbor garnet harbor fjord kelp fjord juniper delta fjord",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "date": 794368800,
+              "entryID": "plan:s8-c4-a",
+              "kind": "plan",
+              "messageNumber": 5,
+              "ranges": [
+                [
+                  13,
+                  20
+                ],
+                [
+                  40,
+                  47
+                ],
+                [
+                  61,
+                  68
+                ],
+                [
+                  80,
+                  87
+                ]
+              ],
+              "snippet": "delta cobalt juniper harbor ember delta juniper delta cobalt juniper kelp amber juniper delta",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "date": 794361600,
+              "entryID": "user:s8-c0-a",
+              "kind": "user",
+              "messageNumber": 1,
+              "ranges": [
+                [
+                  13,
+                  20
+                ]
+              ],
+              "snippet": "fjord cobalt juniper cobalt delta harbor kelp fjord amber cobalt kelp indigo ember ember",
+              "terms": [
+                "juniper"
+              ]
+            }
+          ],
+          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V908"
+        },
+        {
+          "hitCount": 11,
+          "hits": [
+            {
+              "kind": "session",
+              "ranges": [
+                [
+                  23,
+                  30
+                ]
+              ],
+              "snippet": "amber garnet kelp kelp juniper amber harbor garnet indigo delta delta delta indigo harbor",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "date": 794023200,
+              "entryID": "plan:s18-c4-a",
+              "kind": "plan",
+              "messageNumber": 5,
+              "ranges": [
+                [
+                  0,
+                  7
+                ],
+                [
+                  22,
+                  29
+                ]
+              ],
+              "snippet": "juniper garnet indigo juniper garnet harbor kelp cobalt fjord kelp indigo harbor cobalt harbor",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "date": 794019600,
+              "entryID": "tool:s18-c2-a",
+              "kind": "tool",
+              "messageNumber": 3,
+              "ranges": [
+                [
+                  37,
+                  44
+                ],
+                [
+                  58,
+                  65
+                ]
+              ],
+              "snippet": "Read Sources/Kiln.swift\nember garnet juniper delta indigo juniper fjord harbor ember indigo indigo fjord kelp fjord",
+              "terms": [
+                "juniper"
+              ]
+            }
+          ],
+          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90J"
+        },
+        {
+          "hitCount": 13,
+          "hits": [
+            {
+              "date": 794278800,
+              "entryID": "agent:s15-c3-a",
+              "kind": "agent",
+              "messageNumber": 4,
+              "ranges": [
+                [
+                  18,
+                  25
+                ],
+                [
+                  26,
+                  33
+                ],
+                [
+                  47,
+                  54
+                ],
+                [
+                  87,
+                  94
+                ]
+              ],
+              "snippet": "ember kelp cobalt juniper juniper delta garnet juniper fjord indigo kelp indigo garnet juniper",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "date": 794293200,
+              "entryID": "plan:s15-c10-a",
+              "kind": "plan",
+              "messageNumber": 11,
+              "ranges": [
+                [
+                  6,
+                  13
+                ],
+                [
+                  27,
+                  34
+                ],
+                [
+                  35,
+                  42
+                ]
+              ],
+              "snippet": "ember juniper indigo ember juniper juniper indigo indigo amber fjord cobalt kelp indigo garnet",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "date": 794289600,
+              "entryID": "tool:s15-c8-a",
+              "kind": "tool",
+              "messageNumber": 9,
+              "ranges": [
+                [
+                  24,
+                  31
+                ],
+                [
+                  32,
+                  39
+                ],
+                [
+                  40,
+                  47
+                ]
+              ],
+              "snippet": "Read Sources/Kiln.swift\njuniper juniper juniper garnet amber amber ember delta amber delta cobalt kelp ember garnet",
+              "terms": [
+                "juniper"
+              ]
+            }
+          ],
+          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90F"
+        }
+      ],
+      "total": 23,
+      "unavailableFolders": [
+        "file:///projects/forge/"
+      ],
+      "unknownKeys": []
+    },
+    {
+      "externalSessions": [],
+      "nextCursor": "eyJzZXNzaW9ucyI6eyJncm91cCI6MCwicmVnaXN0cnlDdXJzb3IiOiJleUptYVc1blpYSndjbWx1ZENJNkltNURLMjAxTVdwb2JXMTZkM1Y2VEhCUWVUZ3dTazhyVEU4NFdDdDVUak5RTmxWcFVtMXpVakJ5VlVVOUlpd2ljR3hoWTJVaU9uc2laMmwyWlc0aU9uc2lYekFpT2xzaWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBMlhDODNJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEEyWEM4MUlpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTJYQzh4SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBMlhDODBJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEEyWEM4eE1TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dOaUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3Tmx3dk15SXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dObHd2T1NJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd05sd3ZOaUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3Tmx3dk1USWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRFpjTHpFd0lpd2ljRGNnYzJWemMybHZiakF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTJJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEEySWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBNElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTRYQzgxSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBNFhDOHhJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEE0WEM4MElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTRYQzh6SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBNFhDODJJaXdpY0RjZ2MyVnpjMmx2YmpBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEE0SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBNElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQktJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJLWEM4MUlpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQktYQzh6SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCS1hDODBJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJLWEM4eE1TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dTbHd2TmlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Nsd3ZNVElpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVwY0x6a2lMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRXBjTHpFaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FcGNMemNpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVwY0x6RXdJaXdpY0RjZ2MyVnpjMmx2YmpBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJLSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCS0lpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkdYQzgwSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCR1hDOHhNU0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3Umx3dk9TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dSbHd2TVNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Jsd3ZNVFVpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVaY0x6Y2lMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRVpjTHpFeklpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkdJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJHWEM4Mklpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkdYQzh4TUNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Jsd3ZNeUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3Umx3dk5TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dSbHd2TVRJaUxDSndOeUJ6WlhOemFXOXVNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FWWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRVlpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUV0Y0x6VWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRXRjTHpFeUlpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkxYQzh4TlNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Mxd3ZNVEFpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVzaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FdGNMelFpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUV0Y0x6RXpJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJMWEM4Mklpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkxYQzh4SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCTFhDODNJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJMWEM4NUlpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkxYQzh6SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCTFhDOHhNU0lzSW5BM0lITmxjM05wYjI0d01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3U3lJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1N5SXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dRVnd2TlNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1FWd3ZNeUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3UVZ3dk5pSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dRVnd2TVRFaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FRmNMemNpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVGY0x6a2lMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRUZjTHpFaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FRmNMelFpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVFaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FRmNMekV5SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCQlhDOHhNQ0lzSW5BM0lITmxjM05wYjI0d01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3UVNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1FTSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dTRnd2TlNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1NGd3ZOQ0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3U0Z3dk15SXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dTRnd2TVNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1NGd3ZOeUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3U0Z3dk9TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dTRnd2TmlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1NDSXNJbkEzSUhObGMzTnBiMjR3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dTQ0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3U0NJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd09Wd3ZNeUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3T1NJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd09Wd3ZOQ0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3T1Z3dk5pSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dPVnd2T1NJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd09Wd3ZNU0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3T1Z3dk55SXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dPVnd2TlNJc0luQTNJSE5sYzNOcGIyNHdNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd09TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dPU0pkZlgwc0luUnBaWElpT2lKeVpYUnlhV1YyWVd3aWZRPT0ifX0=",
+      "sessions": [
+        {
+          "hitCount": 13,
+          "hits": [
+            {
+              "date": 794455200,
+              "entryID": "plan:s19-c4-a",
+              "kind": "plan",
+              "messageNumber": 5,
+              "ranges": [
+                [
+                  0,
+                  7
+                ],
+                [
+                  21,
+                  28
+                ],
+                [
+                  29,
+                  36
+                ],
+                [
+                  37,
+                  44
+                ]
+              ],
+              "snippet": "juniper fjord harbor juniper juniper juniper cobalt kelp delta garnet delta fjord ember ember",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "author": "helper",
+              "date": 794466000,
+              "entryID": "message:s19-c11-a",
+              "kind": "message",
+              "messageNumber": 12,
+              "ranges": [
+                [
+                  0,
+                  7
+                ],
+                [
+                  26,
+                  33
+                ],
+                [
+                  48,
+                  55
+                ]
+              ],
+              "snippet": "juniper ember ember fjord juniper harbor cobalt juniper kelp fjord fjord indigo delta kelp",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "entryID": "tool:s19-c14-a",
+              "kind": "tool",
+              "messageNumber": 15,
+              "ranges": [
+                [
+                  50,
+                  57
+                ],
+                [
+                  58,
+                  65
+                ],
+                [
+                  101,
+                  108
+                ]
+              ],
+              "snippet": "Read Sources/Kiln.swift\namber delta cobalt harbor juniper juniper fjord kelp ember ember harbor kelp juniper garnet",
+              "terms": [
+                "juniper"
+              ]
+            }
+          ],
+          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90K"
+        },
+        {
+          "hitCount": 11,
+          "hits": [
+            {
+              "date": 794455200,
+              "entryID": "plan:s10-c4-a",
+              "kind": "plan",
+              "messageNumber": 5,
+              "ranges": [
+                [
+                  27,
+                  34
+                ],
+                [
+                  35,
+                  42
+                ],
+                [
+                  55,
+                  62
+                ],
+                [
+                  87,
+                  94
+                ]
+              ],
+              "snippet": "cobalt indigo harbor fjord juniper juniper ember amber juniper kelp cobalt kelp cobalt juniper",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "date": 794451600,
+              "entryID": "tool:s10-c2-a",
+              "kind": "tool",
+              "messageNumber": 3,
+              "ranges": [
+                [
+                  50,
+                  57
+                ],
+                [
+                  76,
+                  83
+                ],
+                [
+                  98,
+                  105
+                ]
+              ],
+              "snippet": "Read Sources/Kiln.swift\nharbor kelp indigo harbor juniper amber kelp indigo juniper garnet cobalt juniper indigo harbor",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "author": "helper",
+              "date": 794455200,
+              "entryID": "message:s10-c5-a",
+              "kind": "message",
+              "messageNumber": 6,
+              "ranges": [
+                [
+                  0,
+                  7
+                ],
+                [
+                  8,
+                  15
+                ]
+              ],
+              "snippet": "juniper juniper garnet indigo indigo delta amber indigo ember fjord cobalt kelp ember delta",
+              "terms": [
+                "juniper"
+              ]
+            }
+          ],
+          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90A"
+        },
+        {
+          "hitCount": 8,
+          "hits": [
+            {
+              "date": 794368800,
+              "entryID": "plan:s17-c4-a",
+              "kind": "plan",
+              "messageNumber": 5,
+              "ranges": [
+                [
+                  0,
+                  7
+                ],
+                [
+                  15,
+                  22
+                ],
+                [
+                  42,
+                  49
+                ],
+                [
+                  90,
+                  97
+                ]
+              ],
+              "snippet": "juniper harbor juniper amber garnet delta juniper cobalt garnet harbor amber harbor amber juniper",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "date": 794365200,
+              "entryID": "agent:s17-c3-a",
+              "kind": "agent",
+              "messageNumber": 4,
+              "ranges": [
+                [
+                  31,
+                  38
+                ],
+                [
+                  58,
+                  65
+                ],
+                [
+                  79,
+                  86
+                ]
+              ],
+              "snippet": "delta indigo kelp harbor ember juniper amber ember cobalt juniper amber harbor juniper ember",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "date": 794365200,
+              "entryID": "tool:s17-c2-a",
+              "kind": "tool",
+              "messageNumber": 3,
+              "ranges": [
+                [
+                  67,
+                  74
+                ],
+                [
+                  102,
+                  109
+                ],
+                [
+                  110,
+                  117
+                ]
+              ],
+              "snippet": "Read Sources/Kiln.swift\nember harbor amber delta fjord fjord fjord juniper indigo cobalt amber garnet juniper juniper",
+              "terms": [
+                "juniper"
+              ]
+            }
+          ],
+          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90H"
+        },
+        {
+          "hitCount": 8,
+          "hits": [
+            {
+              "date": 794019600,
+              "entryID": "tool:s9-c2-a",
+              "kind": "tool",
+              "messageNumber": 3,
+              "ranges": [
+                [
+                  37,
+                  44
+                ],
+                [
+                  45,
+                  52
+                ],
+                [
+                  60,
+                  67
+                ],
+                [
+                  99,
+                  106
+                ]
+              ],
+              "snippet": "Read Sources/Kiln.swift\nharbor amber juniper juniper garnet juniper harbor indigo kelp kelp harbor juniper harbor amber",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "kind": "session",
+              "ranges": [
+                [
+                  6,
+                  13
+                ],
+                [
+                  28,
+                  35
+                ]
+              ],
+              "snippet": "fjord juniper indigo garnet juniper amber harbor harbor ember garnet cobalt harbor ember delta",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "date": 794019600,
+              "entryID": "agent:s9-c3-b",
+              "kind": "agent",
+              "messageNumber": 4,
+              "ranges": [
+                [
+                  70,
+                  77
+                ],
+                [
+                  78,
+                  85
+                ]
+              ],
+              "snippet": "garnet kelp indigo delta harbor delta ember fjord ember harbor harbor juniper juniper garnet",
+              "terms": [
+                "juniper"
+              ]
+            }
+          ],
+          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V909"
+        }
+      ],
+      "total": 23,
+      "unavailableFolders": [
+        "file:///projects/forge/"
+      ],
+      "unknownKeys": []
+    },
+    {
+      "externalSessions": [],
+      "nextCursor": "eyJzZXNzaW9ucyI6eyJncm91cCI6MCwicmVnaXN0cnlDdXJzb3IiOiJleUptYVc1blpYSndjbWx1ZENJNkltNURLMjAxTVdwb2JXMTZkM1Y2VEhCUWVUZ3dTazhyVEU4NFdDdDVUak5RTmxWcFVtMXpVakJ5VlVVOUlpd2ljR3hoWTJVaU9uc2laMmwyWlc0aU9uc2lYekFpT2xzaWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBMlhDODNJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEEyWEM4MUlpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTJYQzh4SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBMlhDODBJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEEyWEM4eE1TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dOaUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3Tmx3dk15SXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dObHd2T1NJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd05sd3ZOaUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3Tmx3dk1USWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRFpjTHpFd0lpd2ljRGNnYzJWemMybHZiakF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTJJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEEySWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBNElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTRYQzgxSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBNFhDOHhJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEE0WEM4MElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQTRYQzh6SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBNFhDODJJaXdpY0RjZ2MyVnpjMmx2YmpBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEE0SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RBNElpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQktJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJLWEM4MUlpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQktYQzh6SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCS1hDODBJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJLWEM4eE1TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dTbHd2TmlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Nsd3ZNVElpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVwY0x6a2lMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRXBjTHpFaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FcGNMemNpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVwY0x6RXdJaXdpY0RjZ2MyVnpjMmx2YmpBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJLSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCS0lpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkdYQzgwSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCR1hDOHhNU0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3Umx3dk9TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dSbHd2TVNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Jsd3ZNVFVpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVaY0x6Y2lMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRVpjTHpFeklpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkdJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJHWEM4Mklpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkdYQzh4TUNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Jsd3ZNeUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3Umx3dk5TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dSbHd2TVRJaUxDSndOeUJ6WlhOemFXOXVNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FWWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRVlpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUV0Y0x6VWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRXRjTHpFeUlpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkxYQzh4TlNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Mxd3ZNVEFpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVzaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FdGNMelFpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUV0Y0x6RXpJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJMWEM4Mklpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkxYQzh4SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCTFhDODNJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJMWEM4NUlpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkxYQzh6SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCTFhDOHhNU0lzSW5BM0lITmxjM05wYjI0d01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3U3lJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1N5SXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dRVnd2TlNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1FWd3ZNeUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3UVZ3dk5pSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dRVnd2TVRFaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FRmNMemNpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVGY0x6a2lMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRUZjTHpFaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FRmNMelFpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUVFaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FRmNMekV5SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCQlhDOHhNQ0lzSW5BM0lITmxjM05wYjI0d01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3UVNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1FTSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dTRnd2TlNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1NGd3ZOQ0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3U0Z3dk15SXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dTRnd2TVNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1NGd3ZOeUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3U0Z3dk9TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dTRnd2TmlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1NDSXNJbkEzSUhObGMzTnBiMjR3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dTQ0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3U0NJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd09Wd3ZNeUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3T1NJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd09Wd3ZOQ0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3T1Z3dk5pSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dPVnd2T1NJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd09Wd3ZNU0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3T1Z3dk55SXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dPVnd2TlNJc0luQTNJSE5sYzNOcGIyNHdNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd09TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dPU0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3UTF3dk5pSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dRMXd2TlNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Exd3ZNU0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3UXlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Exd3ZNeUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3UTF3dk5DSXNJbkEzSUhObGMzTnBiMjR3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dReUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3UXlJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1VGd3ZNVElpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUZCY0x6RWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRkJjTHpZaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1GQmNMelVpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUZCY0x6a2lMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRkJjTHpFd0lpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQlFYQzh4TVNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1VDSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dVRnd2TkNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1VGd3ZOeUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3VUZ3dk15SXNJbkEzSUhObGMzTnBiMjR3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dVQ0lzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3VUNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1Fsd3ZOaUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3UWx3dk9TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dRbHd2TVRFaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FSmNMekV3SWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCQ1hDODFJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJDWEM4M0lpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkNYQzgwSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCQ1hDOHhNaUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3UWx3dk15SXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dRaUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3UWx3dk1TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dRbHd2TVRNaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1FSmNMekUxSWl3aWNEY2djMlZ6YzJsdmJqQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCQ0lpd2lhVEF4UzBGWVRqWlNORTA0V2tvd1F6SlhNMUUxVkRkV09UQkNJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJSSWl3aWFUQXhTMEZZVGpaU05FMDRXa293UXpKWE0xRTFWRGRXT1RCUlhDOHhNaUlzSW1rd01VdEJXRTQyVWpSTk9GcEtNRU15VnpOUk5WUTNWamt3VVZ3dk1TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dVVnd2TlNJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1VWd3ZNVEFpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUZGY0x6RXpJaXdpYVRBeFMwRllUalpTTkUwNFdrb3dRekpYTTFFMVZEZFdPVEJSWEM4eE1TSXNJbWt3TVV0QldFNDJValJOT0ZwS01FTXlWek5STlZRM1Zqa3dVVnd2T1NJc0lta3dNVXRCV0U0MlVqUk5PRnBLTUVNeVZ6TlJOVlEzVmprd1VWd3ZNVFVpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUZGY0x6TWlMQ0pwTURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRkZjTHpZaUxDSnBNREZMUVZoT05sSTBUVGhhU2pCRE1sY3pVVFZVTjFZNU1GRmNMelFpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUZGY0x6Y2lMQ0p3TnlCelpYTnphVzl1TURGTFFWaE9ObEkwVFRoYVNqQkRNbGN6VVRWVU4xWTVNRkVpTENKcE1ERkxRVmhPTmxJMFRUaGFTakJETWxjelVUVlVOMVk1TUZFaVhYMTlMQ0owYVdWeUlqb2ljbVYwY21sbGRtRnNJbjA9In19",
+      "sessions": [
+        {
+          "hitCount": 6,
+          "hits": [
+            {
+              "author": "helper",
+              "date": 794541600,
+              "entryID": "message:s12-c5-a",
+              "kind": "message",
+              "messageNumber": 6,
+              "ranges": [
+                [
+                  19,
+                  26
+                ],
+                [
+                  70,
+                  77
+                ],
+                [
+                  85,
+                  92
+                ]
+              ],
+              "snippet": "indigo fjord ember juniper delta amber fjord garnet kelp garnet delta juniper harbor juniper",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "date": 794541600,
+              "entryID": "plan:s12-c4-b",
+              "kind": "plan",
+              "messageNumber": 5,
+              "ranges": [
+                [
+                  47,
+                  54
+                ],
+                [
+                  62,
+                  69
+                ]
+              ],
+              "snippet": "cobalt garnet fjord fjord cobalt harbor harbor juniper garnet juniper delta indigo fjord cobalt",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "date": 794534400,
+              "entryID": "user:s12-c0-b",
+              "kind": "user",
+              "messageNumber": 1,
+              "ranges": [
+                [
+                  75,
+                  82
+                ]
+              ],
+              "snippet": "delta garnet harbor kelp ember amber indigo kelp fjord cobalt delta indigo juniper delta",
+              "terms": [
+                "juniper"
+              ]
+            }
+          ],
+          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90C"
+        },
+        {
+          "hitCount": 11,
+          "hits": [
+            {
+              "author": "helper",
+              "date": 794206800,
+              "entryID": "message:s22-c11-a",
+              "kind": "message",
+              "messageNumber": 12,
+              "ranges": [
+                [
+                  7,
+                  14
+                ],
+                [
+                  56,
+                  63
+                ],
+                [
+                  77,
+                  84
+                ]
+              ],
+              "snippet": "indigo juniper kelp ember fjord harbor kelp fjord delta juniper delta harbor juniper amber",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "date": 794188800,
+              "entryID": "user:s22-c0-a",
+              "kind": "user",
+              "messageNumber": 1,
+              "ranges": [
+                [
+                  0,
+                  7
+                ],
+                [
+                  46,
+                  53
+                ],
+                [
+                  67,
+                  74
+                ]
+              ],
+              "snippet": "juniper kelp garnet cobalt garnet cobalt kelp juniper harbor fjord juniper cobalt delta fjord",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "author": "helper",
+              "date": 794196000,
+              "entryID": "message:s22-c5-a",
+              "kind": "message",
+              "messageNumber": 6,
+              "ranges": [
+                [
+                  6,
+                  13
+                ],
+                [
+                  58,
+                  65
+                ],
+                [
+                  78,
+                  85
+                ]
+              ],
+              "snippet": "ember juniper ember amber garnet delta garnet delta delta juniper amber fjord juniper kelp",
+              "terms": [
+                "juniper"
+              ]
+            }
+          ],
+          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90P"
+        },
+        {
+          "hitCount": 13,
+          "hits": [
+            {
+              "author": "helper",
+              "date": 794109600,
+              "entryID": "message:s11-c5-a",
+              "kind": "message",
+              "messageNumber": 6,
+              "ranges": [
+                [
+                  0,
+                  7
+                ],
+                [
+                  21,
+                  28
+                ],
+                [
+                  68,
+                  75
+                ]
+              ],
+              "snippet": "juniper garnet fjord juniper amber harbor delta garnet cobalt amber juniper kelp fjord amber",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "date": 794116800,
+              "entryID": "tool:s11-c8-a",
+              "kind": "tool",
+              "messageNumber": 9,
+              "ranges": [
+                [
+                  53,
+                  60
+                ],
+                [
+                  87,
+                  94
+                ],
+                [
+                  100,
+                  107
+                ]
+              ],
+              "snippet": "Read Sources/Kiln.swift\namber harbor ember kelp kelp juniper ember harbor harbor amber juniper kelp juniper harbor",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "date": 794120400,
+              "entryID": "plan:s11-c10-a",
+              "kind": "plan",
+              "messageNumber": 11,
+              "ranges": [
+                [
+                  39,
+                  46
+                ],
+                [
+                  67,
+                  74
+                ]
+              ],
+              "snippet": "garnet fjord delta harbor amber harbor juniper cobalt indigo fjord juniper delta amber harbor",
+              "terms": [
+                "juniper"
+              ]
+            }
+          ],
+          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90B"
+        },
+        {
+          "hitCount": 13,
+          "hits": [
+            {
+              "kind": "session",
+              "ranges": [
+                [
+                  0,
+                  7
+                ],
+                [
+                  47,
+                  54
+                ],
+                [
+                  60,
+                  67
+                ]
+              ],
+              "snippet": "juniper harbor fjord garnet kelp garnet harbor juniper kelp juniper kelp amber ember delta",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "author": "helper",
+              "date": 794638800,
+              "entryID": "message:s23-c11-a",
+              "kind": "message",
+              "messageNumber": 12,
+              "ranges": [
+                [
+                  14,
+                  21
+                ],
+                [
+                  35,
+                  42
+                ],
+                [
+                  87,
+                  94
+                ]
+              ],
+              "snippet": "harbor garnet juniper ember indigo juniper cobalt ember amber ember indigo indigo kelp juniper",
+              "terms": [
+                "juniper"
+              ]
+            },
+            {
+              "date": 794620800,
+              "entryID": "user:s23-c0-a",
+              "kind": "user",
+              "messageNumber": 1,
+              "ranges": [
+                [
+                  7,
+                  14
+                ],
+                [
+                  28,
+                  35
+                ]
+              ],
+              "snippet": "indigo juniper fjord cobalt juniper garnet delta harbor garnet kelp garnet delta fjord cobalt",
+              "terms": [
+                "juniper"
+              ]
+            }
+          ],
+          "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90Q"
+        }
+      ],
+      "total": 23,
+      "unavailableFolders": [
+        "file:///projects/forge/"
+      ],
       "unknownKeys": []
     }
   ],
@@ -15198,6 +15276,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90N"
         }
       ],
+      "total": 20,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -15488,6 +15567,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90G"
         }
       ],
+      "total": 20,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -15813,6 +15893,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V902"
         }
       ],
+      "total": 20,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -16217,6 +16298,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90B"
         }
       ],
+      "total": 20,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -16591,6 +16673,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V900"
         }
       ],
+      "total": 20,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],
@@ -16981,6 +17064,7 @@
           "session": "01KAXN6R4M8ZJ0C2W3Q5T7V90F"
         }
       ],
+      "total": 20,
       "unavailableFolders": [
         "file:///projects/forge/"
       ],

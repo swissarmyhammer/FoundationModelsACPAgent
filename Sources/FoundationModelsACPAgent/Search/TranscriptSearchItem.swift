@@ -81,11 +81,11 @@ public struct TranscriptSearchItem: SearchableMetadata, Codable, Hashable {
 
   /// The metadata keys that a chunk item takes from its session when it does not have them
   /// itself (decision B5 of the Multitool card ^3szpszn): the tags, the folder, the agent and the
-  /// archive state. A chunk has its own `created` and `updated`: `after:` and `before:` test the
+  /// Trash state. A chunk has its own `created` and `updated`: `after:` and `before:` test the
   /// date of the message, and a message with no date has none.
   public static let keysFromParent: Set<String> = [
     SearchMetadata.Key.tags, TranscriptSearchKey.folder, TranscriptSearchKey.agent,
-    TranscriptSearchKey.archived,
+    SearchMetadata.Key.trashed,
   ]
 
   /// The text between two lines of a block.

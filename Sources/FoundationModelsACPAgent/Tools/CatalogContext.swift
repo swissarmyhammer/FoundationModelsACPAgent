@@ -145,9 +145,10 @@ public struct CatalogContext: Sendable {
 
   /// The searcher of the transcripts of the sessions of the agent (D207), or `nil` for a catalog
   /// that has no agent. The `sessions` tool gives it to the `search sessions` operation and to the
-  /// `searchSessions` field of the `sessions` endpoint. With no searcher, both give
-  /// `MISSING_SEARCHER`.
-  public let transcriptSearcher: (any SessionTranscriptSearcher)?
+  /// `searchSessions` field of the `sessions` endpoint. It takes the query of the metadata
+  /// registry (`SessionQuerySearcher`) and gives the `total` of a page. With no searcher, both
+  /// give `MISSING_SEARCHER`.
+  public let transcriptSearcher: (any SessionQuerySearcher)?
 
   /// The sharer of the sessions of the agent (D208), or `nil` for a catalog whose host gives no
   /// share calls. The `sessions` tool gives it to the `share session`, `update share` and `stop
@@ -290,7 +291,7 @@ public struct CatalogContext: Sendable {
     sessionOperationTools: [SessionOperationMount] = [],
     sessionDirectory: (any SessionDirectory)? = nil,
     transcriptExporter: (any SessionTranscriptExporter)? = nil,
-    transcriptSearcher: (any SessionTranscriptSearcher)? = nil,
+    transcriptSearcher: (any SessionQuerySearcher)? = nil,
     sessionSharer: (any SessionSharer)? = nil,
     externalSessionHost: (any ExternalSessionHost)? = nil,
     sessionAccessSource: (any SessionAccessSource)? = nil,

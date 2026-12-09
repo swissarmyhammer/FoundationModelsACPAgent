@@ -84,7 +84,8 @@ import Testing
     #expect(a === b)
   }
 
-  /// The endpoint answers the queries of the Pinned and Recent lists.
+  /// The endpoint answers the queries of the Pinned and Recent lists. `recentSessions` gives a
+  /// page (`SessionPage`, the sessions endpoint version 5 of Multitool c4387c7a).
   @Test func theEndpointAnswersThePinnedAndRecentQueries() async throws {
     let composed = try await Self.composeAgent(label: "\(Self.label)-query")
     let session = try await Self.openSession(on: composed, label: "\(Self.label)-query-cwd")
@@ -93,7 +94,7 @@ import Testing
         .first { $0.name == Self.sessionsName })
 
     let reply = try await endpoint.execute(
-      query: "{ pinnedSessions { id pinned } recentSessions { id lastUsedAt } }",
+      query: "{ pinnedSessions { id pinned } recentSessions { items { id lastUsedAt } } }",
       variables: [:], operationName: nil, viewer: nil)
     await composed.closeOpenSessions()
 
@@ -102,7 +103,7 @@ import Testing
     #expect(object["errors"] == nil, "\(reply)")
     let data = try #require(object["data"] as? [String: Any])
     #expect(data["pinnedSessions"] is [Any])
-    #expect(data["recentSessions"] is [Any])
+    #expect((data["recentSessions"] as? [String: Any])?["items"] is [Any])
   }
 
   // MARK: - The use of a session

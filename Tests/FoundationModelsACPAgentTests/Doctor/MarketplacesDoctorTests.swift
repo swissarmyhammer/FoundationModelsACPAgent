@@ -112,10 +112,10 @@ struct MarketplacesDoctorTests {
     #expect(check?.message.contains("skipped-one") == true)
   }
 
-  /// A failed launch sync is a warning of the doctor that names each marketplace, and masks
-  /// the userinfo and the query of each URL in the git error text: a token in a URL never
-  /// reaches the text that a person sees.
-  @Test func aFailedLaunchSyncMasksTheTokenOfEachURL() async throws {
+  /// A failed launch sync is a warning of the doctor with the line of the typed cause of each
+  /// marketplace, and no git error text: a token in a URL never reaches the text
+  /// that a person sees.
+  @Test func aFailedLaunchSyncShowsTheIdAndTheCauseOfEachMarketplace() async throws {
     let steps = MarketplaceSyncPersonTextTests.failedSteps.map { ProfileMarketplaceProgress.finished($0) }
     let launch = MarketplaceLaunchSync()
     await launch.run(
@@ -128,11 +128,11 @@ struct MarketplacesDoctorTests {
 
     #expect(check.status == .warning)
     #expect(!check.message.contains(MarketplaceSyncPersonTextTests.token))
+    #expect(!check.message.contains(MarketplaceSyncPersonTextTests.gitErrorStart))
     for id in MarketplaceSyncPersonTextTests.failedIds {
-      #expect(check.message.contains("\(id): "))
-    }
-    for masked in MarketplaceSyncPersonTextTests.maskedURLs {
-      #expect(check.message.contains(masked))
+      let line = MarketplaceSyncPersonText.line(
+        of: id, cause: MarketplaceSyncPersonTextTests.failedCause, keepsInstalledVersion: false)
+      #expect(check.message.contains(line))
     }
   }
 

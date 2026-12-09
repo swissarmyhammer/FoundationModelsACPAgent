@@ -9,9 +9,11 @@ import Testing
 @testable import FoundationModelsACPAgent
 
 /// The marketplace list is user configuration, as the MCP servers are
-/// (D193). The `marketplaces` tool of a root session changes it. A child agent
-/// run gets that tool too, but it can only read the list: the tool
-/// refuses each change with a corrective.
+/// (D193). A model changes it through the `marketplaces` group of the
+/// `graphql` tool, because each marketplace operation is in GraphQL only
+/// (Extras step 4). A root session changes the list. A child agent run gets
+/// the group too, but it can only read the list: each change is refused with
+/// `CHILD_RUN`.
 @Suite(.closesHarnesses) struct ChildRunMarketplaceTests {
   /// The prefix of the folders of each fixture of this suite.
   private static let label = "ChildRunMarketplaceTests"
@@ -31,19 +33,31 @@ import Testing
   /// The URL of the marketplace that a call adds.
   private static let url = "https://example.com/child-marketplace.git"
 
-  /// The call that adds the marketplace. The marketplace is off, thus no store
-  /// fetches it.
-  private static let addCall = ScriptedPassStep.toolCall(
-    name: MarketplacesTool.toolName,
-    argumentsJSON: #"{"op":"add","url":"\#(url)","enabled":false}"#)
+  /// The model call of the `graphql` tool that adds the marketplace. The
+  /// marketplace is off, thus no store fetches it.
+  private static var addCall: ScriptedPassStep {
+    get throws {
+      try GraphQLToolTests.graphQLCall(
+        #"mutation { marketplaces { add(input: {url: "\#(url)", enabled: false}) { id } } }"#)
+    }
+  }
 
-  /// The call that lists the marketplaces.
-  private static let listCall = ScriptedPassStep.toolCall(
-    name: MarketplacesTool.toolName, argumentsJSON: #"{"op":"list"}"#)
+  /// The model call of the `graphql` tool that lists the marketplaces.
+  private static var listCall: ScriptedPassStep {
+    get throws {
+      try GraphQLToolTests.graphQLCall("{ marketplaces { list { items { id description } } } }")
+    }
+  }
 
-  /// The call that shows a marketplace. With no id it gives the first page of the list.
-  private static let showCall = ScriptedPassStep.toolCall(
-    name: MarketplacesTool.toolName, argumentsJSON: #"{"op":"show"}"#)
+  /// The model call of the `graphql` tool that shows the marketplace of the
+  /// fixture.
+  private static var showCall: ScriptedPassStep {
+    get throws {
+      try GraphQLToolTests.graphQLCall(
+        #"{ marketplaces { show(id: "\#(ProfileMarketplaceFixture.marketplaceId)") { id description } } }"#
+      )
+    }
+  }
 
   /// The JSON text of the outputs of the tool calls of one session.
   ///
@@ -130,18 +144,35 @@ import Testing
     )
   }
 
-  /// A child run that adds a marketplace gets the refusal `CHILD_RUN`, and the
-  /// list does not change. Its list call and its show call give the
-  /// marketplace of the list.
+  /// A child run that adds a marketplace through the `graphql` tool gets the
+  /// refusal `CHILD_RUN`, and the list does not change. Its list call and its
+  /// show call give the marketplace of the list.
   @Test func aChildRunCanOnlyReadTheMarketplaces() async throws {
     let (sources, _, output) = try await Self.runChild(
-      playing: [Self.addCall, Self.listCall, Self.showCall], label: Self.label)
+      playing: [try Self.addCall, try Self.listCall, try Self.showCall], label: Self.label)
 
     #expect(sources == [ProfileMarketplaceFixture.source])
-    #expect(output.contains("\(ChildAgentRun.refusalCode): "), "\(output)")
+    #expect(output.contains(ChildAgentRun.refusalCode), "\(output)")
     #expect(
       output.components(separatedBy: ProfileMarketplaceFixture.marketplaceDescription).count - 1 >= 2,
       "\(output)")
+  }
+
+  /// A child run that adds a marketplace with `tools.graphql` in a `runCode`
+  /// snippet gets the same refusal, and the list does not change.
+  @Test func aChildRunCannotAddAMarketplaceWithGraphQLInRunCode() async throws {
+    let code = """
+      const answer = await tools.graphql(
+          'mutation { marketplaces { add(input: {url: "\(Self.url)", enabled: false}) { id } } }');
+      return typeof answer === "string" ? answer : JSON.stringify(answer);
+      """
+
+    let (sources, _, output) = try await Self.runChild(
+      playing: [try ScriptedPromptFixture.makeRunCodeCall(code: code)],
+      label: "\(Self.label)-run-code")
+
+    #expect(sources == [ProfileMarketplaceFixture.source])
+    #expect(output.contains(ChildAgentRun.refusalCode), "\(output)")
   }
 
   /// A child run that writes the list with the `settings` tool gets the same
@@ -187,10 +218,10 @@ import Testing
     #expect(output.contains(ChildAgentRun.refusalCode), "\(output)")
   }
 
-  /// A root session adds a marketplace with its `marketplaces` tool.
+  /// A root session adds a marketplace through the `graphql` tool.
   @Test func aRootSessionChangesTheMarketplaces() async throws {
     let script: [ScriptedPassStep] = [
-      .onPrompt(containing: Self.rootAddMarker, play: [Self.addCall, .endPass]),
+      .onPrompt(containing: Self.rootAddMarker, play: [try Self.addCall, .endPass]),
       .endPass,
     ]
     let fixture = try await ScriptedPromptFixture.make(

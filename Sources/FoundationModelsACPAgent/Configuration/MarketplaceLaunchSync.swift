@@ -68,9 +68,10 @@ public final class MarketplaceLaunchSync: Sendable {
     /// did not end at the skip. These marketplaces use their installed snapshot.
     case skipped(ids: [String])
 
-    /// The sync ended, with the text of each error: of the work on the disk, of the sync,
-    /// or of one marketplace (`<id>: <error>`). The launch used the snapshots on the disk.
-    case failed(errors: [String])
+    /// The sync ended with errors: of the work on the disk, of the sync, or of one marketplace.
+    /// The launch used the snapshots on the disk. A person sees each error through
+    /// ``MarketplaceSyncPersonText/of(_:)``.
+    case failed(errors: [MarketplaceLaunchError])
   }
 
   /// The data that changes during a launch.
@@ -87,8 +88,8 @@ public final class MarketplaceLaunchSync: Sendable {
     /// The ids of the `skipped(ids:)` step of the store, or `nil` before that step.
     var skipped: [String]?
 
-    /// The text of each error of the launch.
-    var errors: [String] = []
+    /// Each error of the launch.
+    var errors: [MarketplaceLaunchError] = []
 
     /// The store of the launch, or `nil` before the launch and after ``stop()``.
     var store: (any LaunchMarketplaceStore)?
@@ -217,16 +218,25 @@ public final class MarketplaceLaunchSync: Sendable {
   }
 
   /// Records one step of the store, writes it to the log, and gives it to the progress. A
-  /// failure is a warning. The log record holds only the kind of the step and the id of
-  /// each marketplace that it names (``logMetadata(of:)``).
+  /// failure is a warning. A cancel after a skip of a person is no failure: it goes only to the
+  /// log, and not to the progress or the errors. The log record holds only the kind of the step,
+  /// the id of each marketplace that it names and the code of a cause (``logMetadata(of:)``).
   ///
   /// - Parameter step: The step.
   private func record(_ step: ProfileMarketplaceProgress) {
     let logger = ACPAgentTelemetry.logger(.configuration)
     let metadata = Self.logMetadata(of: step)
     switch step {
-    case .finished(.failed(let id, let error, _)):
-      run.withLock { $0.errors.append("\(id): \(error)") }
+    case .finished(.failed(_, _, _, .cancelled)) where run.withLock({ $0.isSkipRequested }):
+      // A person skipped the sync, so the cancel is no failure: it gives no line and no error.
+      logger.info("A skip of a person cancelled a marketplace sync.", metadata: metadata)
+      return
+    case .finished(.failed(let id, let error, let keptVersion, let cause)):
+      run.withLock {
+        $0.errors.append(
+          MarketplaceLaunchError(
+            marketplaceId: id, cause: cause, keptVersion: keptVersion, text: error))
+      }
       logger.warning(
         "A marketplace is not current. The launch uses the snapshot that the machine has.",
         metadata: metadata)
@@ -241,8 +251,8 @@ public final class MarketplaceLaunchSync: Sendable {
     progress(.sync(step))
   }
 
-  /// The log metadata of one step of the store: the kind of the step and the id of each
-  /// marketplace that it names.
+  /// The log metadata of one step of the store: the kind of the step, the id of each
+  /// marketplace that it names, and the code of the typed cause of a failed step.
   ///
   /// The metadata holds no other value of the step. The error text of a failed step comes
   /// from git, and it can hold a remote URL with a credential. The kept version and the
@@ -250,7 +260,8 @@ public final class MarketplaceLaunchSync: Sendable {
   ///
   /// - Parameter step: The step.
   /// - Returns: The ``ACPAgentTelemetry/LogMetadataKey/eventKind`` value, for example
-  ///   `finished.failed`, and the ``ACPAgentTelemetry/LogMetadataKey/marketplaceIds`` value.
+  ///   `finished.failed`, the ``ACPAgentTelemetry/LogMetadataKey/marketplaceIds`` value, and for
+  ///   a failed step the ``ACPAgentTelemetry/LogMetadataKey/marketplaceSyncCause`` value.
   private static func logMetadata(of step: ProfileMarketplaceProgress) -> Logger.Metadata {
     let ids: [String]
     var kind = ACPAgentTelemetry.caseName(of: step)
@@ -263,10 +274,14 @@ public final class MarketplaceLaunchSync: Sendable {
       kind += "." + ACPAgentTelemetry.caseName(of: event)
       ids = [marketplaceId(of: event)]
     }
-    return [
+    var metadata: Logger.Metadata = [
       ACPAgentTelemetry.LogMetadataKey.eventKind: "\(kind)",
       ACPAgentTelemetry.LogMetadataKey.marketplaceIds: .array(ids.map { .string($0) }),
     ]
+    if case .finished(.failed(_, _, _, let cause)) = step {
+      metadata[ACPAgentTelemetry.LogMetadataKey.marketplaceSyncCause] = "\(cause.rawValue)"
+    }
+    return metadata
   }
 
   /// The display id of the marketplace of one event of the store.
@@ -276,7 +291,7 @@ public final class MarketplaceLaunchSync: Sendable {
   private static func marketplaceId(of event: MarketplaceEvent) -> String {
     switch event {
     case .checked(let id, _, _), .updateAvailable(let id, _, _), .updated(let id, _, _),
-      .failed(let id, _, _):
+      .failed(let id, _, _, _):
       id
     }
   }
@@ -287,9 +302,56 @@ public final class MarketplaceLaunchSync: Sendable {
   ///   - error: The error.
   ///   - work: The work that failed, as the start of the log text.
   private func record(_ error: any Error, of work: String) {
-    run.withLock { $0.errors.append(String(describing: error)) }
+    run.withLock { $0.errors.append(MarketplaceLaunchError(text: String(describing: error))) }
     ACPAgentTelemetry.logger(.configuration).warning(
       "\(work) failed at launch. The launch reads the profiles that the disk has.",
       metadata: ACPAgentTelemetry.errorMetadata(error))
+  }
+}
+
+/// One error of a launch sync of the marketplaces (``MarketplaceLaunchSync/State/failed(errors:)``).
+///
+/// The text of the error stays in memory: a git error text can hold a remote URL with a token.
+/// A person sees the line of the typed cause instead (``MarketplaceSyncPersonText/of(_:)``).
+public struct MarketplaceLaunchError: Sendable, Hashable {
+  /// The id of the marketplace whose sync failed, or `nil` for an error of the launch: of the
+  /// work on the disk or of the sync as a whole.
+  public let marketplaceId: String?
+
+  /// Why the sync of the marketplace failed (Marketplaces ee3c3ab), or `nil` for an error of
+  /// the launch.
+  public let cause: MarketplaceSyncFailureCause?
+
+  /// The installed version that the marketplace keeps, or `nil` when it keeps none or for an
+  /// error of the launch.
+  public let keptVersion: String?
+
+  /// The text of the error: of git, of the disk or of the sync.
+  public let text: String
+
+  /// Makes the error of one marketplace.
+  ///
+  /// - Parameters:
+  ///   - marketplaceId: The id of the marketplace.
+  ///   - cause: Why its sync failed.
+  ///   - keptVersion: The installed version that the marketplace keeps, or `nil`.
+  ///   - text: The text of the error.
+  public init(
+    marketplaceId: String, cause: MarketplaceSyncFailureCause, keptVersion: String?, text: String
+  ) {
+    self.marketplaceId = marketplaceId
+    self.cause = cause
+    self.keptVersion = keptVersion
+    self.text = text
+  }
+
+  /// Makes an error of the launch, with no marketplace.
+  ///
+  /// - Parameter text: The text of the error.
+  public init(text: String) {
+    marketplaceId = nil
+    cause = nil
+    keptVersion = nil
+    self.text = text
   }
 }

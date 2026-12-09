@@ -111,6 +111,10 @@ import Testing
     /// The steps that ``updateAutomatically(reporting:)`` tells, in order.
     private let steps: [ProfileMarketplaceProgress]
 
+    /// Runs in ``updateAutomatically(reporting:)`` before the steps, for example a skip of a
+    /// person during the sync.
+    private let beforeSteps: @Sendable () -> Void
+
     /// True after a call of ``updateAutomatically(reporting:)``.
     private let updated = Mutex(false)
 
@@ -120,9 +124,14 @@ import Testing
     ///   - prepareError: The error of ``prepareSnapshots()``, or `nil`.
     ///   - steps: The steps that ``updateAutomatically(reporting:)`` tells. The default
     ///     tells no step.
-    init(prepareError: (any Error)? = nil, steps: [ProfileMarketplaceProgress] = []) {
+    ///   - beforeSteps: Runs before the steps. The default does nothing.
+    init(
+      prepareError: (any Error)? = nil, steps: [ProfileMarketplaceProgress] = [],
+      beforeSteps: @escaping @Sendable () -> Void = {}
+    ) {
       self.prepareError = prepareError
       self.steps = steps
+      self.beforeSteps = beforeSteps
     }
 
     /// True after a call of ``updateAutomatically(reporting:)``.
@@ -140,6 +149,7 @@ import Testing
       reporting progress: @escaping @Sendable (ProfileMarketplaceProgress) -> Void
     ) async throws {
       updated.withLock { $0 = true }
+      beforeSteps()
       steps.forEach(progress)
     }
 
@@ -211,6 +221,21 @@ import Testing
     #expect(launch.state == .skipped(ids: [Self.marketplaceId]))
   }
 
+  /// A cancel of a sync that the person started with a skip shows no failure: no failed step
+  /// reaches the progress, and the state is the skip.
+  @Test func aCancelAfterASkipShowsNoFailure() async {
+    let steps = Steps()
+    let launch = steps.makeLaunch()
+    let cancelled = ProfileMarketplaceProgress.finished(
+      .failed(id: Self.marketplaceId, error: "cancelled", keptVersion: nil, cause: .cancelled))
+    let store = ScriptedLaunchStore(steps: [cancelled], beforeSteps: { launch.skip() })
+
+    await launch.run(over: store, syncing: [Self.marketplaceId])
+
+    #expect(!steps.all.contains(.sync(cancelled)))
+    #expect(launch.state == .skipped(ids: [Self.marketplaceId]))
+  }
+
   /// A skip before the sync starts makes no network wait at all.
   @Test func aSkipBeforeTheLaunchMakesNoNetworkWait() async throws {
     let fixture = try Fixture()
@@ -238,7 +263,9 @@ import Testing
     await launch.run(over: store, syncing: [Self.marketplaceId])
 
     #expect(store.didUpdate)
-    #expect(launch.state == .failed(errors: [PrepareError().description]))
+    #expect(
+      launch.state
+        == .failed(errors: [MarketplaceLaunchError(text: PrepareError().description)]))
   }
 
   /// A launch that ends with no error has the state `synced`.
@@ -252,13 +279,15 @@ import Testing
 
   // MARK: - The log
 
-  /// The log record of a failed marketplace step holds the id of the marketplace and the
-  /// kind of the step, and never the error text: a git error text can hold a remote URL with
+  /// The log record of a failed marketplace step holds the id of the marketplace, the kind of
+  /// the step and the code of the typed cause (Marketplaces ee3c3ab), and never the error text: a git error text can hold a remote URL with
   /// a credential. The capture records an issue for each record that holds the credential or
   /// the URL.
-  @Test func theLogRecordOfAFailedStepHoldsTheIdAndTheKindAndNoErrorText() async throws {
+  @Test func theLogRecordOfAFailedStepHoldsTheIdTheKindAndTheCauseAndNoErrorText() async throws {
     let failed = ProfileMarketplaceProgress.finished(
-      .failed(id: Self.marketplaceId, error: Self.credentialErrorText, keptVersion: nil))
+      .failed(
+        id: Self.marketplaceId, error: Self.credentialErrorText, keptVersion: nil,
+        cause: .unreachable))
     let store = ScriptedLaunchStore(steps: [failed])
     let idsKey = ACPAgentTelemetry.LogMetadataKey.marketplaceIds
 
@@ -272,6 +301,7 @@ import Testing
     let record = try #require(records.first { $0.metadata[idsKey] != nil })
     #expect(record.metadata[idsKey] == .array([.string(Self.marketplaceId)]))
     #expect(record.metadata[ACPAgentTelemetry.LogMetadataKey.eventKind] == "finished.failed")
+    #expect(record.metadata[ACPAgentTelemetry.LogMetadataKey.marketplaceSyncCause] == "unreachable")
   }
 
   // MARK: - The progress line

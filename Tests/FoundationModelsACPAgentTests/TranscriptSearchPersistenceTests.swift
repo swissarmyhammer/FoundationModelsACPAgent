@@ -350,6 +350,26 @@ import Testing
     #expect(await index.items(of: Self.sessionId) == Self.storedItems)
   }
 
+  /// A stored catalog of the form before the key `trashed` of the registry (its key has the
+  /// form of the item ids and of the text, and no form of the metadata) is dropped at the load:
+  /// its items can hold the old key `archived`. The reconcile at launch then builds the catalog
+  /// again from the transcripts, so no file of the user changes.
+  @Test func aCatalogOfTheFormBeforeTheTrashedKeyIsDropped() async throws {
+    let folder = makeResolvedDirectory(label: "\(Self.label)-before-trashed")
+    let searcher = await MetadataSearcher<TranscriptSearchItem>(
+      persistence: CatalogPersistence(
+        folder: folder,
+        embeddingModelID: Self.modelID + TranscriptSearchIndex.itemIDForm
+          + TranscriptSearchIndex.itemTextForm),
+      mode: .retrieval, embedder: CountingEmbedding())
+    await searcher.update(upserting: Self.storedItems, removing: [])
+    await searcher.waitForSaves()
+
+    let index = await Self.makeIndex(in: folder)
+
+    #expect(await index.items(of: Self.sessionId).isEmpty)
+  }
+
   // MARK: - The update of some items
 
   /// A new index of one session keeps the stored items of the other session.

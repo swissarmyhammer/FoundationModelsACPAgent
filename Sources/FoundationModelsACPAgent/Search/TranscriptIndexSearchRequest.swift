@@ -110,6 +110,10 @@ public struct TranscriptIndexSearchPage: Sendable, Equatable {
   /// The metadata keys that the query names and that no item has which the caller can see.
   public var unknownKeys: [String]
 
+  /// The count of the sessions that match the query (not of the sessions of other agents), or
+  /// `nil` when the search does not count them.
+  public var total: Int?
+
   /// Makes a page.
   ///
   /// - Parameters:
@@ -118,14 +122,17 @@ public struct TranscriptIndexSearchPage: Sendable, Equatable {
   ///   - nextCursor: The cursor of the next page, or `nil`.
   ///   - unavailableFolders: The folders that the process cannot read now.
   ///   - unknownKeys: The keys of the query that no visible item has.
+  ///   - total: The count of the sessions that match, or `nil` (the default) when the search
+  ///     does not count them.
   public init(
     sessions: [TranscriptIndexSearchResult], externalSessions: [ExternalSessionQueryResult],
-    nextCursor: String?, unavailableFolders: [URL], unknownKeys: [String]
+    nextCursor: String?, unavailableFolders: [URL], unknownKeys: [String], total: Int? = nil
   ) {
     self.sessions = sessions
     self.externalSessions = externalSessions
     self.nextCursor = nextCursor
     self.unavailableFolders = unavailableFolders
     self.unknownKeys = unknownKeys
+    self.total = total
   }
 }

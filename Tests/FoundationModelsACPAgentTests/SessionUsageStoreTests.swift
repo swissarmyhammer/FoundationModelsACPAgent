@@ -49,6 +49,16 @@ import Testing
     return items.compactMap { $0["id"] as? String }
   }
 
+  /// The ids of the sessions of a page of the `sessions` endpoint, such as `recentSessions`
+  /// (`SessionPage`, the endpoint version 5 of Multitool c4387c7a).
+  private static func pageIds(_ composed: ComposedAgent, _ page: String) async throws -> [String] {
+    let reply = try await run(composed, "{ \(page) { items \(fields) } }")
+    #expect(reply.codes.isEmpty, "\(reply.text)")
+    let object = try #require(reply.data?[page] as? [String: Any])
+    let items = try #require(object["items"] as? [[String: Any]])
+    return items.compactMap { $0["id"] as? String }
+  }
+
   /// Pins a session through the `sessions` endpoint: `updateSession` with `pinned`.
   private static func pin(_ composed: ComposedAgent, _ id: SessionId) async throws {
     let reply = try await run(
@@ -77,7 +87,7 @@ import Testing
       ResumeSessionRequest(cwd: AbsolutePath(rawValue: first.folder.path), sessionId: first.id))
 
     let pinned = try await Self.ids(composed, "pinnedSessions")
-    let recent = try await Self.ids(composed, "recentSessions")
+    let recent = try await Self.pageIds(composed, "recentSessions")
     await composed.closeOpenSessions()
 
     #expect(pinned == [first.id.rawValue])
@@ -96,7 +106,7 @@ import Testing
     _ = try await composed.agent.resumeSession(
       ResumeSessionRequest(cwd: AbsolutePath(rawValue: first.folder.path), sessionId: first.id))
 
-    let recent = try await Self.ids(composed, "recentSessions")
+    let recent = try await Self.pageIds(composed, "recentSessions")
     await composed.closeOpenSessions()
 
     #expect(recent == [first.id.rawValue, second.id.rawValue])

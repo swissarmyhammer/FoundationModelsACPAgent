@@ -407,28 +407,56 @@ import Testing
     #expect(!page.sessions.map(\.session).contains(try Self.zooSession.ulid()))
   }
 
-  /// An archived session gives no result with no `is:archived` token.
-  @Test(arguments: Embedder.allCases) func anArchivedSessionIsLeftOut(embedder: Embedder)
+  /// A session in the Trash gives no result when the query does not name the key `trashed`: the
+  /// registry adds `not:trashed` to the default of each catalog.
+  @Test(arguments: Embedder.allCases) func aTrashedSessionIsLeftOut(embedder: Embedder)
     async throws
   {
     let index = await Self.makeIndex(
-      label: "archived", embedder: embedder, archived: [Self.houseSession])
+      label: "trashed", embedder: embedder, archived: [Self.houseSession])
 
     let page = try await Self.search(index, Self.request("tiles"))
 
     #expect(!page.sessions.map(\.session).contains(try Self.houseSession.ulid()))
   }
 
-  /// With `is:archived`, an archived session gives its results.
-  @Test(arguments: Embedder.allCases) func isArchivedIncludesAnArchivedSession(embedder: Embedder)
-    async throws
-  {
-    let index = await Self.makeIndex(
-      label: "is-archived", embedder: embedder, archived: [Self.houseSession])
+  /// The two forms of a query that asks for the sessions in the Trash.
+  private static let trashedTerms = ["is:trashed", "trashed:true"]
 
-    let page = try await Self.search(index, Self.request("tiles is:archived"))
+  /// A query that names the key `trashed` of the registry gives the results of a session in the
+  /// Trash.
+  @Test(arguments: Embedder.allCases, trashedTerms)
+  func aTrashedTermIncludesATrashedSession(embedder: Embedder, term: String) async throws {
+    let index = await Self.makeIndex(
+      label: "is-trashed", embedder: embedder, archived: [Self.houseSession])
+
+    let page = try await Self.search(index, Self.request("tiles \(term)"))
 
     #expect(page.sessions.first?.session == (try Self.houseSession.ulid()))
+  }
+
+  /// The total of a page is the count of the sessions that match, also when the page holds
+  /// fewer sessions than match.
+  @Test(arguments: Embedder.allCases) func theTotalOfAPageIsTheCountOfTheMatchingSessions(
+    embedder: Embedder
+  ) async throws {
+    let index = await Self.makeIndex(label: "total", embedder: embedder)
+
+    let page = try await Self.search(index, Self.request("from:agent", limit: 1))
+
+    #expect(page.total == Self.shownSessions.count)
+  }
+
+  /// The total of a page of one session (a `session` request) is one when the session matches.
+  @Test(arguments: Embedder.allCases) func theTotalOfAPageOfOneMatchingSessionIsOne(
+    embedder: Embedder
+  ) async throws {
+    let index = await Self.makeIndex(label: "total-session", embedder: embedder)
+
+    let page = try await Self.search(
+      index, Self.request(Self.kiwiWord, session: Self.orchardSession))
+
+    #expect(page.total == 1)
   }
 
   // MARK: - A query with only tokens
