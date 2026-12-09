@@ -56,6 +56,26 @@ enum AgentTracing {
     }
   }
 
+  /// Runs `body` in the span of one stage of the start of the agent
+  /// (``ACPAgentTelemetry/SpanName/startStage``), with the stage in the
+  /// attribute ``ACPAgentTelemetry/AttributeKey/startStage``.
+  ///
+  /// - Parameters:
+  ///   - stage: The stage that `body` does.
+  ///   - body: The work of the stage. It runs on the actor of the caller.
+  /// - Returns: The value of `body`.
+  /// - Throws: The error of `body`. The span gets the error status and the
+  ///   error type first.
+  nonisolated(nonsending) static func withStartStage<Output>(
+    _ stage: StartStage,
+    _ body: nonisolated(nonsending) () async throws -> Output
+  ) async rethrows -> Output {
+    try await withSpan(ACPAgentTelemetry.SpanName.startStage) { span in
+      span.attributes[ACPAgentTelemetry.AttributeKey.startStage] = stage.rawValue
+      return try await body()
+    }
+  }
+
   /// Runs `body` in a new internal span, and writes one "enter" log record
   /// when the span opens (design item 8). Use it for work that can wait for
   /// a long time, so a hang shows as a record with no span that ends.

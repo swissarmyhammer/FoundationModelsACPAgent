@@ -767,8 +767,9 @@ public actor RoutedACPAgent: Agent {
     self.snapshotsEndpoint = SnapshotSessionKeys.shared.makeEndpoint(
       over: hooks.snapshotStore, accessSource: connections, directory: sessionDirectory)
     self.hostFolderWatcher = folderWatcher
-    let rules = try await Self.loadRuleRegistry(
-      settingsFolders: settingsFolders, folderWatcher: folderWatcher)
+    let rules = try await AgentTracing.withStartStage(.ruleBook) {
+      try await Self.loadRuleRegistry(settingsFolders: settingsFolders, folderWatcher: folderWatcher)
+    }
     self.ruleRegistry = rules.registry
     self.folderWatchDoctor = FolderWatchDoctor(failedWatches: rules.failedWatch.map { [$0] } ?? [])
     let progress: ResolutionProgress
@@ -777,18 +778,22 @@ public actor RoutedACPAgent: Agent {
     } else {
       progress = await ResolutionProgress()
     }
-    residentProfile = try await configuration.profile.resolveResident(
-      router: router, reporting: progress)
-    ruleChecker = Self.makeRuleChecker(profile: residentProfile, judgeModel: ruleJudgeModel)
-    processRuleGate = try await Self.makeProcessRuleGate(
-      registry: ruleRegistry, checker: ruleChecker)
+    let resident = try await AgentTracing.withStartStage(.residentProfile) {
+      try await configuration.profile.resolveResident(router: router, reporting: progress)
+    }
+    residentProfile = resident
+    let checker = Self.makeRuleChecker(profile: resident, judgeModel: ruleJudgeModel)
+    ruleChecker = checker
+    processRuleGate = try await AgentTracing.withStartStage(.ruleGate) {
+      try await Self.makeProcessRuleGate(registry: rules.registry, checker: checker)
+    }
     let searchIndex = TranscriptSearchIndex(
       folder: home.serverSessionSearchDirectory,
       embedder: ProfileEmbedding(embedder: residentProfile.embedding),
       modelID: residentProfile.embedding.chosen.stringValue,
       readableFolder: readableFolder)
     // The init of the index reads nothing. The load reads the stored catalog.
-    await searchIndex.load()
+    await AgentTracing.withStartStage(.searchIndex) { await searchIndex.load() }
     transcriptSearchIndex = searchIndex
     transcriptSearchUpdates = TranscriptSearchUpdates(
       index: transcriptSearchIndex,
@@ -798,7 +803,9 @@ public actor RoutedACPAgent: Agent {
     // The index of the external sessions starts its build in its own tasks; the init reads
     // nothing (D212).
     let externalSessionIndex = ExternalSessionIndex(indexFolder: home.externalSessionIndexDirectory)
-    await externalSessionIndex.replaceRoots(importRoots)
+    await AgentTracing.withStartStage(.externalSessions) {
+      await externalSessionIndex.replaceRoots(importRoots)
+    }
     self.sessionImporter = AgentSessionImporter(
       index: externalSessionIndex, directory: router.sessionDirectory,
       historyStore: AgentImportedHistoryStore(
@@ -845,7 +852,8 @@ public actor RoutedACPAgent: Agent {
     startTranscriptSearchUpdates(reading: router.sessionDirectory)
     // The scheduler starts after the directory has its launcher: a firing that was due while
     // the process was down fires in the first pass, through the launcher.
-    await processSchedules?.start()
+    let schedules = processSchedules
+    await AgentTracing.withStartStage(.schedules) { await schedules?.start() }
   }
 
   // MARK: - The order rule

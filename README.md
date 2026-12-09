@@ -832,7 +832,8 @@ running, and the Router sessions stay as they are. The order is:
 
 ### The stub script in tests
 
-The test-only product `acp-agent-stub` is the command tree of `acp-agent` over a stub model. The
+The test-only product `acp-agent-stub` is the command tree of `acp-agent` over a stub model. It
+imports no session of the agents of the person: it reads no `~/.claude` and no `~/.codex`. The
 environment variable `ACP_AGENT_STUB_SCRIPT` names a JSON file that tells the stub model what
 each session says and calls:
 
@@ -1529,9 +1530,12 @@ and swift-metrics. By default it exports no telemetry: log records at
 `acp-agent acp --telemetry-file PATH` also appends each log record at `debug`
 and up, each span when it ends, and each metric recording to `PATH`, one JSON
 object for each line with a `type` of `log`, `span` or `metric`; stderr keeps
-its `warning` records. The file holds no error description and no span status
-message, only the type name of an error. The log record of `session/cancel` carries
-`cancel.signal_id`, the `SignalID` of its `cancelAll()` signal. That key
+its `warning` records. Each stage of the start (the router, the profile choice, the
+configuration, the rule book, the resident profile, the rule gate, the search index, the
+external sessions and the schedules) writes one span `FoundationModelsACPAgent.startStage` with
+the stage in `start.stage`, so the file shows which stage holds a slow start. The file holds no
+error description and no span status message, only the type name of an error. The log record
+of `session/cancel` carries `cancel.signal_id`, the `SignalID` of its `cancelAll()` signal. That key
 replaces `cancel.result`, which an earlier version wrote. The OTLP exporter (`swift-otel`) is not a
 dependency until SwiftPM 6.4.1, because SwiftPM 6.4 `update` loses the traits
 that the root manifest sets on a dependency

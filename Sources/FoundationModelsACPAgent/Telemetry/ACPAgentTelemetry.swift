@@ -72,6 +72,10 @@ enum ACPAgentTelemetry {
 
     /// One connection to an MCP server.
     static let mcpConnect = prefix + "mcpConnect"
+
+    /// One stage of the start of the agent (``StartStage``), with the stage in the attribute
+    /// ``AttributeKey/startStage``.
+    static let startStage = prefix + "startStage"
   }
 
   /// The key of each attribute that a span of the agent carries.
@@ -120,6 +124,9 @@ enum ACPAgentTelemetry {
     /// The type name of the error that ended the work. Never the error
     /// message, because a message can hold content.
     static let errorType = "error.type"
+
+    /// The stage of the start that the span covers: a ``StartStage`` raw value.
+    static let startStage = "start.stage"
   }
 
   /// The name of each metric that the agent records.
