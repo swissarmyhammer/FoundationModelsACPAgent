@@ -378,7 +378,7 @@ import Testing
     let context = try await Self.makeContext(mode: .sandboxed)
 
     #expect(
-      ToolCatalog.childProcessOptions(of: context.configuration.tools.shell, in: context) == nil)
+      ToolCatalog.childProcessOptions(of: context.configuration.tools.shell, in: context.groups) == nil)
   }
 
   @Test func theSandboxedModeRecordsTheRefusalOfAConfigStdioServer() async throws {
@@ -478,7 +478,7 @@ import Testing
     let context = try await Self.makeContext(mode: .open)
 
     #expect(
-      ToolCatalog.childProcessOptions(of: context.configuration.tools.shell, in: context)
+      ToolCatalog.childProcessOptions(of: context.configuration.tools.shell, in: context.groups)
         == ShellToolOptions())
   }
 
@@ -486,7 +486,7 @@ import Testing
     let context = try await Self.makeContext(mode: .open)
 
     #expect(
-      ToolCatalog.childProcessOptions(of: ToolSection<ShellToolOptions>.disabled, in: context)
+      ToolCatalog.childProcessOptions(of: ToolSection<ShellToolOptions>.disabled, in: context.groups)
         == nil)
   }
 

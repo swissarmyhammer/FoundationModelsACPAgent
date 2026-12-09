@@ -72,7 +72,7 @@ public enum WebComposition {
   ///   - builder: The builder that gets the capability.
   ///   - context: The session whose configuration and environment give
   ///     the providers.
-  static func compose(into builder: MultiTool.Builder, context: CatalogContext) {
+  static func compose(into builder: MultiTool.Builder, context: CatalogGroupContext) {
     guard let options = context.configuration.tools.web.mountedOptions else {
       return
     }

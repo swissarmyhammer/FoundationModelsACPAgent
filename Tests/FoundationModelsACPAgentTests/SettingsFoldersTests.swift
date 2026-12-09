@@ -669,7 +669,7 @@ struct SettingsFoldersTests {
   {
     let context = try await catalogContext(of: fixture, hasRoot: hasRoot)
     return try await AgentRegistryFixture.loadedCatalog(
-      of: AgentsComposition.makeAgentRegistry(context: context, marketplaces: nil))
+      of: AgentsComposition.makeAgentRegistry(context: context.groups, marketplaces: nil))
   }
 
   /// The id and the document path of each agent of `catalog`, in catalog

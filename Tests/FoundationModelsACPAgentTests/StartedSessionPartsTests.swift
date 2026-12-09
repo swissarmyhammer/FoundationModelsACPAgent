@@ -34,7 +34,7 @@ import Testing
       workingDirectory: makeResolvedDirectory(label: "\(Self.label)-agents"),
       configuration: StubProfileConfiguration.configuration, agentConflictVersions: source)
     let registry = try await AgentsComposition.loadedAgentRegistry(
-      context: context, marketplaces: nil)
+      context: context.groups, marketplaces: nil)
 
     await StartedSessionParts(agentRegistry: registry).stop()
     let live = try await source.liveChangeStreams.wait(for: "the end of each stream") { $0 == 0 }

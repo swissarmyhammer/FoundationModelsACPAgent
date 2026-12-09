@@ -90,9 +90,13 @@ extension AcpAgentCommand {
     /// ^j1vfmkf): it reads the `cluster:` section of the user level, as the
     /// agent does before it builds its Router, and when the section is
     /// enabled it shows the cluster report of a live Router built with it.
-    /// The folder watch component of the rules comes last (card ^ae15rp3):
+    /// The folder watch component of the rules comes next (card ^ae15rp3):
     /// it opens the rule book of `--cwd` one time, with the folder watcher
-    /// of the host, and shows each watch that could not start.
+    /// of the host, and shows each watch that could not start. The
+    /// component of the GraphQL groups comes last (card ^ae15rp3): it builds
+    /// the groups of `--cwd` with no model, no network and no MCP connect,
+    /// and shows each group, a composition that fails, and each group that
+    /// it left out.
     ///
     /// The home is the home of the loader
     /// (``AgentComposition/home(environment:)``), the same home as the
@@ -165,6 +169,10 @@ extension AcpAgentCommand {
         RuleFolderWatchDoctor(
           settingsFolders: loader.settingsFolders, workingDirectory: workingDirectory,
           folderWatcher: HostFolderWatcher.shared),
+        GraphQLGroupsDoctor(
+          context: CatalogGroupContext(
+            workingDirectory: workingDirectory, configuration: outcome.configuration,
+            settingsFolders: loader.settingsFolders, mode: .open, environment: environment)),
       ]
     }
 

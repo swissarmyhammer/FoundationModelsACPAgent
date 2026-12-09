@@ -26,7 +26,7 @@ import Testing
     let context = try await CatalogRegistryFixture.makeContext(
       workingDirectory: makeResolvedDirectory(label: "AgentConflictVersionSourceTests-context"),
       configuration: StubProfileConfiguration.configuration, agentConflictVersions: source)
-    let registry = AgentsComposition.makeAgentRegistry(context: context, marketplaces: nil)
+    let registry = AgentsComposition.makeAgentRegistry(context: context.groups, marketplaces: nil)
     try await registry.load()
 
     let calls = try await source.followCalls.wait(for: "the follow of the roots") { $0 > 0 }

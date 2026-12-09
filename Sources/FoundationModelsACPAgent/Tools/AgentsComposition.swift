@@ -176,7 +176,7 @@ enum AgentsComposition {
       return try await mount(registry: agentRegistry, parts: parts)
     }
     let registry = try await loadedAgentRegistry(
-      context: context, marketplaces: skills.marketplaces)
+      context: context.groups, marketplaces: skills.marketplaces)
     do {
       return try await mount(registry: registry, parts: parts)
     } catch {
@@ -344,7 +344,7 @@ enum AgentsComposition {
   ///   - marketplaces: The marketplace layers of the session, or `nil`.
   /// - Returns: The registry.
   static func makeAgentRegistry(
-    context: CatalogContext, marketplaces: (any SessionMarketplaceStore)?
+    context: CatalogGroupContext, marketplaces: (any SessionMarketplaceStore)?
   ) -> AgentRegistry {
     let stack = context.settingsFolders.stack(
       for: .agents, workingDirectory: context.workingDirectory)
@@ -379,7 +379,7 @@ enum AgentsComposition {
   /// - Returns: The loaded registry.
   /// - Throws: Whatever `AgentRegistry.load()` throws.
   static func loadedAgentRegistry(
-    context: CatalogContext, marketplaces: (any SessionMarketplaceStore)?
+    context: CatalogGroupContext, marketplaces: (any SessionMarketplaceStore)?
   ) async throws -> AgentRegistry {
     let registry = makeAgentRegistry(context: context, marketplaces: marketplaces)
     try await BlockingFileReads.withReadExecutor { try await registry.load() }
