@@ -1,5 +1,5 @@
 import Foundation
-import FoundationModelsACPAgent
+@_spi(Testing) import FoundationModelsACPAgent
 import Synchronization
 import Testing
 
@@ -57,6 +57,11 @@ public final class HarnessRegistry: Sendable {
   /// test, no folder in them may stay watched by the folder watcher of the host
   /// (``leakedWatches()``, card ^6bxzhhx).
   private let directories = Mutex<[URL]>([])
+
+  /// The agents of the test: the agent of each harness, and each agent of
+  /// ``endAfterTheTest(_:)``. At the end of the test the trait waits until each watch of their
+  /// skills registries stopped, before the check of the watched folders (card ^6bxzhhx).
+  private let agentsOfTheTest = Mutex<[RoutedACPAgent]>([])
 
   /// The actions that end a resource of the test, for example the writer of a named pipe that
   /// the test held, which the trait runs at the end of the test on each path, before it closes a
@@ -143,6 +148,7 @@ public final class HarnessRegistry: Sendable {
   /// - Parameter harness: The harness that the test made.
   public func add(_ harness: AgentClientHarness) {
     harnesses.withLock { $0.append(harness) }
+    agentsOfTheTest.withLock { $0.append(harness.agent) }
   }
 
   /// Lets go of the harness of `lifetime`. A harness that closed needs no
@@ -168,6 +174,16 @@ public final class HarnessRegistry: Sendable {
   /// - Parameter agent: The agent.
   public func endAfterTheTest(_ agent: RoutedACPAgent) {
     agentsToEnd.withLock { $0.append(agent) }
+    agentsOfTheTest.withLock { $0.append(agent) }
+  }
+
+  /// Waits until each watch of the skills registries of the agents of the test stopped, also a
+  /// watch whose start was in progress at the close (`RoutedACPAgent.waitForWatchStops()`). Only
+  /// this check waits for such a watch; the shutdown of a session does not.
+  func waitForWatchStops() async {
+    for agent in agentsOfTheTest.withLock({ $0 }) {
+      await agent.waitForWatchStops()
+    }
   }
 
   /// Keeps `directory` as a directory of the test (``makeResolvedDirectory(label:)``).
@@ -266,6 +282,7 @@ public final class HarnessRegistry: Sendable {
   /// not keep a harness, and its agent and models, after the test.
   public func removeAll() {
     harnesses.withLock { $0.removeAll() }
+    agentsOfTheTest.withLock { $0.removeAll() }
   }
 
   /// Closes each kept harness, in the reverse order of their make, and
@@ -336,6 +353,7 @@ public struct ClosesHarnessesTrait: SuiteTrait, TestTrait, TestScoping {
     }
     registry.runEndActions()
     await registry.endAgents()
+    await registry.waitForWatchStops()
     registry.recordLeakedWatches()
     registry.removeAll()
   }
