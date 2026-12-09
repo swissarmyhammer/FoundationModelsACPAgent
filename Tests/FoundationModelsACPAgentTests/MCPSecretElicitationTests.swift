@@ -33,7 +33,7 @@ import Testing
           .toolCall(
             name: ToolCatalog.mcpServersToolName,
             argumentsJSON:
-              #"{"op":"add mcp server","name":"\#(server)","url":"https://example.com/mcp","secretHeaderNames":["Authorization"]}"#
+              #"{"op":"add","name":"\#(server)","url":"https://example.com/mcp","secretHeaderNames":["Authorization"]}"#
           ),
           .endPass,
         ]),

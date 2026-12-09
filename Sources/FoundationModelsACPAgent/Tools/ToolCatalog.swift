@@ -373,9 +373,16 @@ public enum ToolCatalog {
   /// model to call it, thus it stays when `runCode` stays.
   static let searchToolsName = "searchTools"
 
-  /// The tools that a session agent cannot remove: the endpoint tools and
-  /// `searchTools`.
-  static let alwaysOnToolNames = endpointToolNames.union([searchToolsName])
+  /// The model tool `graphql` of Multitool (M5): it runs one GraphQL
+  /// document on the composed `sah` endpoint of the session. Each session
+  /// mounts it beside `runCode` (`MultiTool.Registry.makeSessionToolsAndStaging`),
+  /// and the rule gate checks each marked field of it
+  /// (``makeRegistry(context:)``). No host tool of ours has this name.
+  static let graphQLToolName = "graphql"
+
+  /// The tools that a session agent cannot remove: the endpoint tools,
+  /// `searchTools` and `graphql`.
+  static let alwaysOnToolNames = endpointToolNames.union([searchToolsName, graphQLToolName])
 
   /// One built registry and the MCP composition around it: the recorded
   /// registrations for a rebuild, the pool that owns the servers, the
@@ -719,7 +726,7 @@ public enum ToolCatalog {
   /// (``RuleGateWork/innerCallCheck(gate:)``).
   /// With a ``CatalogContext/settingsEndpoint``, the session gets its own
   /// ``SettingsTool`` over that one endpoint and its working directory,
-  /// under the noun `settings` (`tools.settings.querySettings`, ACPA-17,
+  /// under the noun `settings` (`tools.settings.query`, ACPA-17,
   /// D100 (f); ``settingsTool(in:)``). The tool is only in the registry,
   /// thus a call goes through `runCode` as a call of a built-in verb does.
   /// It has no config section.
@@ -743,10 +750,15 @@ public enum ToolCatalog {
   ///   holds each MCP server that it connected and their processes.
   static func makeRegistry(context: CatalogContext) async throws -> BuiltRegistry {
     let builder = MultiTool.Builder(mode: context.toolMode, sandboxProbe: context.sandboxProbe)
-    // The check goes in before the build reads `registrySource`, so a
-    // refresh of the registry keeps it (card ^bvb4ck3, D2).
+    // The checks go in before the build reads `registrySource`, so a
+    // refresh of the registry keeps them (card ^bvb4ck3, D2). The field
+    // check holds the rule gate for each marked field of the model tool
+    // `graphql` and of `tools.graphql`, as the inner-call check holds it for
+    // a tool (card ^z8700f2).
     if let gate = context.ruleGate {
-      builder.withInnerCallCheck(RuleGateWork.innerCallCheck(gate: gate))
+      builder.withInnerCallCheck(
+        RuleGateWork.innerCallCheck(gate: gate, lookup: registryOperationLookup(of: context)))
+      builder.withGraphQLFieldChecks([RuleGateFieldCheck(gate: gate)])
     }
     if case .enabled(let options) = context.configuration.tools.files {
       builder.withFiles(
@@ -929,6 +941,21 @@ public enum ToolCatalog {
       shellOutput: shell?.output,
       codeContextLease: codeContextLease,
       shellStoreLease: shell?.storeLease)
+  }
+
+  /// The lookup of the operations of the operation tools that the registry
+  /// of a session mounts under their nouns: the `settings` tool and the
+  /// session operation tools (``CatalogContext/sessionOperationTools``). A
+  /// capability of Multitool (`files`, `shell`, `web`) is not an operation
+  /// tool, so the lookup gives `notAnOperationTool` for its calls, and the
+  /// gate fails closed on them.
+  ///
+  /// - Parameter context: The context of the session.
+  /// - Returns: The lookup.
+  static func registryOperationLookup(of context: CatalogContext) -> OperationLookup {
+    RuleGateWork.operationLookup(
+      of: [settingsTool(in: context)].compactMap { $0 }
+        + context.sessionOperationTools.map(\.tool))
   }
 
   /// Leases the shared code context of the session working directory from

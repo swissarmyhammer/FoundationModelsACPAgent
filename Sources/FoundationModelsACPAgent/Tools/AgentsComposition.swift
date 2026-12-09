@@ -425,7 +425,7 @@ enum AgentsComposition {
   /// - Parameters:
   ///   - definition: The agent of the run.
   ///   - mountedNames: The names of the kept tools: the Multitool session tools
-  ///     that the session mounted, `searchTools` and `runCode`, and
+  ///     that the session mounted, `searchTools`, `runCode` and `graphql`, and
   ///     `marketplaces` when the session has it.
   ///   - mcpServerNames: The names of the connected MCP servers.
   /// - Returns: The selection.
@@ -450,7 +450,7 @@ enum AgentsComposition {
   /// tool catalog of a run takes a factory that cannot throw.
   ///
   /// - Parameters:
-  ///   - name: The name of the session tool, `searchTools` or `runCode`.
+  ///   - name: The name of the session tool, `searchTools`, `runCode` or `graphql`.
   ///   - registry: The registry of the run: the built Multitool registry of
   ///     the root session with the keys of the agent of the run applied.
   ///   - selection: The selection tier of `searchTools`.

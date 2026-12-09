@@ -180,15 +180,16 @@ enum SessionAgentResolution {
   }
 
   /// The catalog agent with the id `id`: `default` gives the default agent,
-  /// else the builtin floor; another id gives an agent that a user can
-  /// start.
+  /// else the builtin floor; another id gives an agent that is on and that a
+  /// user can start. The catalog also holds an agent that the user turned
+  /// off (`isEnabled` false), so the check names it.
   ///
   /// - Parameters:
   ///   - id: The id of the agent.
   ///   - source: The source of the choice.
   ///   - catalog: The agent catalog.
-  /// - Returns: The agent, or `nil` when no agent that a user can start has
-  ///   the id.
+  /// - Returns: The agent, or `nil` when no agent that is on and that a user
+  ///   can start has the id.
   private static func catalogAgent(
     id: String, source: SessionAgentSource, in catalog: AgentCatalog
   ) -> ResolvedSessionAgent? {
@@ -196,7 +197,9 @@ enum SessionAgentResolution {
     guard id != AgentCatalog.defaultAgentID else {
       return ResolvedSessionAgent(choice: choice, definition: catalog.defaultAgent)
     }
-    guard let definition = catalog.definition(named: id), definition.isUserInvocable else {
+    guard let definition = catalog.definition(named: id), definition.isEnabled,
+      definition.isUserInvocable
+    else {
       return nil
     }
     return ResolvedSessionAgent(choice: choice, definition: definition)

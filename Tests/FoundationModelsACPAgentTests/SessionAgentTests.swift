@@ -200,6 +200,19 @@ import Testing
     }
   }
 
+  /// An agent that the user turned off (`enabled: false`) is in the catalog, but a session cannot
+  /// start with it: the `agent` option refuses it as an unknown agent.
+  @Test func anAgentThatIsOffIsRefused() async throws {
+    let cwd = makeResolvedDirectory(label: "\(Self.label)-off")
+    try AgentFolderFixture.writeProjectAgent(
+      id: Self.catalogAgentID, in: cwd, extraKeys: ["enabled: false"], body: Self.catalogAgentBody)
+    let agent = try await AgentClientHarness.makeInitializedAgent(label: Self.label)
+
+    await #expect(throws: RequestError.invalidConfigOptionValue(id: ConfigOptions.agentOptionId)) {
+      _ = try await agent.newSession(Self.newSessionRequest(cwd: cwd, agent: Self.catalogAgentID))
+    }
+  }
+
   /// A `session/set_config_option` for `agent` after the start is refused.
   @Test func theAgentCannotChangeAfterTheStart() async throws {
     let cwd = makeResolvedDirectory(label: "\(Self.label)-set")
@@ -304,6 +317,18 @@ import Testing
     let resolved = try await Self.resolve(in: cwd, requested: Self.catalogAgentID)
 
     #expect(resolved.choice == SessionAgentChoice(id: Self.catalogAgentID, source: .option))
+  }
+
+  /// An agent that the user turned off is in the catalog, but the resolution of each path (the
+  /// `agent` option, a root launch, a schedule) refuses it, as an unknown agent.
+  @Test func theResolutionRefusesAnAgentThatIsOff() async throws {
+    let cwd = makeResolvedDirectory(label: "\(Self.label)-case-off")
+    try AgentFolderFixture.writeProjectAgent(
+      id: Self.catalogAgentID, in: cwd, extraKeys: ["enabled: false"], body: Self.catalogAgentBody)
+
+    await #expect(throws: RequestError.invalidConfigOptionValue(id: ConfigOptions.agentOptionId)) {
+      _ = try await Self.resolve(in: cwd, requested: Self.catalogAgentID)
+    }
   }
 
   /// Case 2: with no option, the `AGENT.md` of the working directory is the

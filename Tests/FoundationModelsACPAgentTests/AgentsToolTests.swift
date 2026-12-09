@@ -211,7 +211,7 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
   static func startAgentCall(agent: String, prompt: String) -> ScriptedPassStep {
     .toolCall(
       name: agentsToolName,
-      argumentsJSON: #"{"op":"start agent","name":"\#(agent)","prompt":"\#(prompt)"}"#)
+      argumentsJSON: #"{"op":"start","name":"\#(agent)","prompt":"\#(prompt)"}"#)
   }
 
   /// Makes the root session over a surface, with the settle period of the
@@ -324,7 +324,7 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
     let agents = try #require(surface.agents)
     #expect(
       agents.environment.tools.keptNames + agents.environment.tools.names == [
-        Self.runCodeName, Self.searchToolsName, Self.skillsToolName,
+        ToolCatalog.graphQLToolName, Self.runCodeName, Self.searchToolsName, Self.skillsToolName,
       ])
     #expect(surface.tools.filter { $0.name == Self.skillsToolName }.count == 1)
     await surface.shutdown()
@@ -375,7 +375,8 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
       mounted: mounted)
 
     #expect(pairs.count == 1)
-    #expect(runTools.keptNames == [Self.runCodeName, Self.searchToolsName])
+    #expect(
+      runTools.keptNames == [ToolCatalog.graphQLToolName, Self.runCodeName, Self.searchToolsName])
   }
 
   // MARK: - The release of the mount

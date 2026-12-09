@@ -207,7 +207,7 @@ import Testing
   func aUseSkillCallGivesTheTextOfTheSkillFile() async throws {
     let text = try await Self.runSkillsCall(
       label: "use",
-      argumentsJSON: #"{"op": "use skill", "id": "\#(Self.exploreID)"}"#)
+      argumentsJSON: #"{"op": "use", "id": "\#(Self.exploreID)"}"#)
 
     #expect(text.contains(Self.exploreMarker))
     #expect(text.contains("tools.code_context.getCallgraph"))
@@ -219,7 +219,7 @@ import Testing
   func aSearchGivesPlainLinesThatNameTheLoadCall() async throws {
     let text = try await Self.runSkillsCall(
       label: "search",
-      argumentsJSON: #"{"op": "search skills", "query": "understand unfamiliar code"}"#)
+      argumentsJSON: #"{"op": "search", "query": "understand unfamiliar code"}"#)
 
     #expect(text.contains("- \(Self.exploreID):"))
     #expect(text.contains("To load a skill, call the `skills` tool with"))
@@ -232,7 +232,7 @@ import Testing
   func aHiddenSkillCannotBeLoaded() async throws {
     let text = try await Self.runSkillsCall(
       label: "hidden",
-      argumentsJSON: #"{"op": "use skill", "id": "\#(Self.hiddenID)"}"#)
+      argumentsJSON: #"{"op": "use", "id": "\#(Self.hiddenID)"}"#)
 
     #expect(!text.contains("FIXTURE-HIDDEN-BODY"))
   }

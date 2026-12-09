@@ -81,7 +81,7 @@ public struct NoMatchRuleJudgeExecutor: LanguageModelExecutor {
   ///
   /// - Parameter transcript: The transcript of the call.
   /// - Returns: The text.
-  private static func promptText(in transcript: Transcript) -> String {
+  static func promptText(in transcript: Transcript) -> String {
     transcript.compactMap { entry -> String? in
       guard case .prompt(let prompt) = entry else { return nil }
       return prompt.segments.compactMap { segment -> String? in
