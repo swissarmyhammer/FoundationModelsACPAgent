@@ -26,12 +26,6 @@ import Testing
   /// The seconds that a test waits for the re-drive after the response.
   private static let redriveWaitSeconds = 30
 
-  /// The most polls of a journal in a test.
-  private static let journalPollLimit = 1000
-
-  /// The time between two polls of a journal.
-  private static let journalPollInterval = Duration.milliseconds(20)
-
   /// The wire of one resume with a re-drive.
   private struct Wire {
     /// The second agent.
@@ -257,34 +251,35 @@ import Testing
     try await resumeAndRedrive(try await ResumeNestedSessionsTests.recordShutDownChain())
   }
 
-  /// Waits until the journal of `session` holds the completed outcome of a call, and returns the
-  /// outcomes of all the completed calls.
+  /// Waits until the Router session of `session` has no work, and returns the outcomes of the
+  /// completed calls of its journal.
+  ///
+  /// The call of the restored child holds a lease of the work of its caller until the call
+  /// ends. The session writes the terminal of the call to its journal, and waits for the write,
+  /// before the run of the call ends its lease. So when the work of the session ends, the journal
+  /// holds each completion. The end of the work always comes: a call that never completes ends
+  /// the wait too, and the read then gives no outcome of it.
   ///
   /// - Parameters:
   ///   - session: The caller session.
   ///   - fixture: The second agent.
-  ///   - isMet: Tells whether the outcomes are the ones that the test waits for.
-  /// - Returns: The outcomes of the completed calls of the journal at the end of the wait.
-  /// - Throws: An issue when `session` is no ULID, the read error of the journal, or the cancel of
-  ///   the sleep.
+  /// - Returns: The outcomes of the completed calls of the journal after the end of the work.
+  /// - Throws: An issue when `session` is no ULID, when the table does not hold it, or when it
+  ///   closed before it was idle, or the read error of the journal.
   private static func completedOutcomes(
-    of session: SessionId, on fixture: ScriptedPromptFixture,
-    until isMet: ([OperationOutcome]) -> Bool
+    of session: SessionId, on fixture: ScriptedPromptFixture
   ) async throws -> [OperationOutcome] {
     let id = try #require(ULID(ulidString: session.rawValue))
-    let directory = fixture.harness.agent.sessionDirectory
-    var outcomes: [OperationOutcome] = []
-    try await pollUntil(limit: journalPollLimit, interval: journalPollInterval) {
-      let statuses = try await directory.runStatuses(of: id)
-      outcomes = statuses.values.compactMap { status in
-        if case .completed(let outcome) = status {
-          return outcome
-        }
-        return nil
+    let agent = fixture.harness.agent
+    let routed = try #require(await agent.sessions[session]?.session)
+    try #require(await routed.awaitIdle(), "the session closed before it was idle")
+    let statuses = try await agent.sessionDirectory.runStatuses(of: id)
+    return statuses.values.compactMap { status in
+      if case .completed(let outcome) = status {
+        return outcome
       }
-      return isMet(outcomes)
+      return nil
     }
-    return outcomes
   }
 
   /// Removes each retained history file under `directory`, as a kill during a prompt leaves the
@@ -378,9 +373,7 @@ import Testing
   func theEndOfTheChildCompletesTheOriginalCall() async throws {
     let wire = try await Self.redriveShutDownChain()
 
-    let outcomes = try await Self.completedOutcomes(of: wire.recording.root, on: wire.fixture) {
-      $0.contains(.succeeded)
-    }
+    let outcomes = try await Self.completedOutcomes(of: wire.recording.root, on: wire.fixture)
 
     #expect(outcomes.contains(.succeeded))
     #expect(!outcomes.contains(.lost))
@@ -465,9 +458,7 @@ import Testing
     let fixture = try await Self.secondAgent(for: recording)
 
     try await ResumeNestedSessionsTests.resumeRoot(of: recording, on: fixture)
-    let outcomes = try await Self.completedOutcomes(of: recording.root, on: fixture) {
-      $0.contains(.lost)
-    }
+    let outcomes = try await Self.completedOutcomes(of: recording.root, on: fixture)
 
     #expect(outcomes.contains(.lost))
     #expect(await fixture.harness.agent.sessions[recording.root] != nil)

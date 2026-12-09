@@ -115,6 +115,28 @@ import ULID
       return await fixture.collector.updates.dropFirst(countBefore)
         .filter { $0.sessionId == sessionId }.map(\.update)
     }
+
+    /// Waits until the search index holds an external item of each typed session that the index
+    /// of the external sessions read.
+    ///
+    /// The index of the external sessions first ends its reads (`waitUntilIdle()`). Then the
+    /// agent follows its changes again, with a hook after each applied change
+    /// (``TranscriptSearchUpdates/followExternalSessions(_:rows:onApplied:)``). The first change
+    /// of a new follow always comes, and it makes the external items again from the sessions that
+    /// the index holds now. So the wait ends after that change, also when the search index holds
+    /// no item then.
+    func waitUntilTheSearchFollowsTheReadSessions() async {
+      let externalIndex = agent.sessionImporter.index
+      await externalIndex.waitUntilIdle()
+      let updates = agent.transcriptSearchUpdates
+      await updates.stopFollowingExternalSessions()
+      let (applied, input) = AsyncStream.makeStream(of: Void.self)
+      updates.followExternalSessions(
+        externalIndex.externalSessionChanges(folder: nil),
+        rows: { await externalIndex.typedReadSessions() }, onApplied: { input.yield() })
+      var changes = applied.makeAsyncIterator()
+      _ = await changes.next()
+    }
   }
 
   /// The text of each agent message of the updates of a replay, joined. A replay sends each
@@ -242,9 +264,7 @@ import ULID
     defer { await imported.fixture.close() }
     let request = try Self.answerWordRequest()
     let agent = imported.agent
-    try await pollIndexUntil {
-      try await !agent.searchTranscripts(request).externalSessions.isEmpty
-    }
+    await imported.waitUntilTheSearchFollowsTheReadSessions()
 
     let before = try #require(
       try await agent.searchTranscripts(request).externalSessions.first?.session)

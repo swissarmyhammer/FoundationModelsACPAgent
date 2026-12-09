@@ -44,22 +44,6 @@ struct SessionsSkillScenario {
   /// The start of each receipt line in the answer of `send message`.
   private static let receiptLinePrefix = "- "
 
-  /// The count of milliseconds in one second.
-  private static let millisecondsPerSecond = 1_000
-
-  /// The time between two reads of a state that a test waits for, in milliseconds.
-  private static let waitIntervalMilliseconds = 10
-
-  /// The longest time that a test waits for a state, in seconds.
-  private static let waitLimitSeconds = 20
-
-  /// The time between two reads of a state that a test waits for.
-  private static let waitInterval = Duration.milliseconds(waitIntervalMilliseconds)
-
-  /// The most reads of a state that a test waits for: ``waitLimitSeconds`` at
-  /// ``waitInterval``.
-  private static let waitPolls = waitLimitSeconds * millisecondsPerSecond / waitIntervalMilliseconds
-
   // MARK: - State
 
   /// The harness of the agent.
@@ -160,22 +144,27 @@ struct SessionsSkillScenario {
   /// The first session sends `text` to the second session with the `sessions` tool: its script
   /// calls the tool in a turn.
   ///
+  /// The answer of the tool goes to the client before the end of the turn, and the `idle` of the
+  /// turn goes after it, on the same stream. So the receipt lines are read at the `idle` of the
+  /// turn. The `idle` always comes at the end of the turn, also when the tool gives no receipt.
+  ///
   /// - Parameter text: The text of the message.
   /// - Returns: The receipt lines of the answer of the tool, as the client of the first session
   ///   got them.
-  /// - Throws: Whatever the write of the arguments or the prompt throws.
+  /// - Throws: Whatever the write of the arguments, the prompt or the wait throws.
   func sendWithTheSessionsTool(_ text: String) async throws -> [String] {
     let arguments = ["op": "send message", "to": "@\(second.rawValue)", "message": text]
     try JSONSerialization.data(withJSONObject: arguments, options: [.sortedKeys])
       .write(to: argumentsFile, options: .atomic)
-    _ = try await harness.connection.prompt(
-      AgentClientHarness.makePromptRequest(sessionId: first, text: Self.sendMarker))
     let collector = try #require(harness.collector)
     let sender = first
-    try await pollUntil(limit: Self.waitPolls, interval: Self.waitInterval) {
-      !Self.receiptLines(in: await collector.updates, of: sender).isEmpty
+    let idlesBefore = Self.idleCount(in: await collector.updates, of: sender)
+    _ = try await harness.connection.prompt(
+      AgentClientHarness.makePromptRequest(sessionId: sender, text: Self.sendMarker))
+    let updates = try await collector.wait(for: "the idle of the turn of the send") {
+      Self.idleCount(in: $0, of: sender) > idlesBefore
     }
-    return Self.receiptLines(in: await collector.updates, of: sender)
+    return Self.receiptLines(in: updates, of: sender)
   }
 
   /// The user sends `text` to the second session through the session directory, as the UI of a
@@ -210,17 +199,21 @@ struct SessionsSkillScenario {
     line.dropFirst(receiptLinePrefix.count).prefix { $0.isLetter }.lowercased()
   }
 
-  /// The prompts that the models got with `text` in them. It waits, for at most
-  /// ``waitLimitSeconds``, until one prompt has the text.
+  /// The prompts that the models got with `text` in them, read when the second session has no
+  /// work.
+  ///
+  /// A delivered message is work of the second session until the session answered it, and the
+  /// model gets the prompt in that answer. So when the work of the session ends
+  /// (`awaitIdle()`), the recorder holds the prompt. The end of the work always comes: a message
+  /// that starts no answer ends the wait too, and the list is then empty.
   ///
   /// - Parameter text: The text of a message.
-  /// - Returns: The prompts with the text, in order. It is empty when no prompt came in time.
-  /// - Throws: The cancel of the wait.
+  /// - Returns: The prompts with the text, in order. It is empty when no prompt holds the text.
+  /// - Throws: An issue when the agent has no second session, or when it closed before it was
+  ///   idle.
   func prompts(holding text: String) async throws -> [String] {
-    let recorder = self.recorder
-    try await pollUntil(limit: Self.waitPolls, interval: Self.waitInterval) {
-      await recorder.prompts.contains { $0.contains(text) }
-    }
+    let target = try #require(await harness.agent.sessions[second]?.session)
+    try #require(await target.awaitIdle(), "the second session closed before it was idle")
     return await recorder.prompts.filter { $0.contains(text) }
   }
 
@@ -252,6 +245,24 @@ struct SessionsSkillScenario {
     }
     let lines = texts.flatMap { $0.components(separatedBy: "\n") }
     return Set(lines.filter { $0.hasPrefix(receiptLinePrefix) }).sorted()
+  }
+
+  /// The number of `idle` state updates on the stream of a session.
+  ///
+  /// - Parameters:
+  ///   - notifications: The updates that the client got.
+  ///   - session: The session.
+  /// - Returns: The count.
+  private static func idleCount(
+    in notifications: [UpdateSessionNotification], of session: SessionId
+  ) -> Int {
+    notifications.count { notification in
+      guard notification.sessionId == session, case .stateUpdate(.idle) = notification.update
+      else {
+        return false
+      }
+      return true
+    }
   }
 
   /// The value of a content text that is a JSON string, else the text as it is.

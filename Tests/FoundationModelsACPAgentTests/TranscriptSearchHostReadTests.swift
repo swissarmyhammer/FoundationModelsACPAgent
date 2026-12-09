@@ -27,13 +27,6 @@ import Testing
   /// The text of the prompt of each test.
   private static let promptText = "Where does the \(promptWord) live?"
 
-  /// The most polls of a wait for the index. The updates run with a low priority, so a full
-  /// parallel test run can keep them back for many seconds.
-  private static let pollLimit = 3600
-
-  /// The time between two polls of a wait for the index.
-  private static let pollInterval = Duration.milliseconds(25)
-
   // MARK: - Fixtures
 
   /// Composes a stub agent in a new workspace, runs one prompt in a new session, and gives
@@ -131,19 +124,20 @@ import Testing
     return []
   }
 
-  /// Polls a read of the host until it gives a turn of a session with ``promptWord``.
+  /// Ends the composition in order, and then gives the turns of a read of the host.
+  ///
+  /// The orderly shutdown returns when the index applied each change that it got, the change of
+  /// the prompt too (``ComposedAgent/shutdown()``). So the read after it sees each turn that the
+  /// index holds for the prompt. The shutdown always ends, also when the index holds no turn.
   ///
   /// - Parameters:
-  ///   - session: The session.
+  ///   - composed: The composition.
   ///   - read: The read of the turns.
-  /// - Returns: The last turns that `read` gave.
-  /// - Throws: The cancel of the wait.
-  private static func polledTurns(
-    of session: SessionId, _ read: () async -> [TranscriptSearchTurn]
-  ) async throws -> [TranscriptSearchTurn] {
-    try await pollUntil(limit: pollLimit, interval: pollInterval) {
-      holdThePrompt(await read(), of: session)
-    }
+  /// - Returns: The turns that `read` gave after the shutdown.
+  private static func turnsAfterShutdown(
+    of composed: ComposedAgent, _ read: () async -> [TranscriptSearchTurn]
+  ) async -> [TranscriptSearchTurn] {
+    await composed.shutdown()
     return await read()
   }
 
@@ -179,7 +173,7 @@ import Testing
   @Test func theTurnsOfAServerSessionHoldThePrompt() async throws {
     let (session, turns) = try await Self.afterOnePrompt(label: "turns") { composed, sessionId in
       let changes = composed.transcriptSearchChanges
-      return (sessionId, try await Self.polledTurns(of: sessionId) {
+      return (sessionId, await Self.turnsAfterShutdown(of: composed) {
         await changes.turns(of: sessionId)
       })
     }
@@ -192,7 +186,7 @@ import Testing
     let (session, turns) = try await Self.afterOnePrompt(label: "all-turns") {
       composed, sessionId in
       let changes = composed.transcriptSearchChanges
-      return (sessionId, try await Self.polledTurns(of: sessionId) { await changes.allTurns() })
+      return (sessionId, await Self.turnsAfterShutdown(of: composed) { await changes.allTurns() })
     }
 
     #expect(Self.holdThePrompt(turns, of: session))

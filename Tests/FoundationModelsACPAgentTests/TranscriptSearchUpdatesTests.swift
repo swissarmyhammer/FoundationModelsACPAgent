@@ -49,11 +49,9 @@ import ULID
   /// priority of the task that applies them.
   private static let waiterPriority = TaskPriority.high
 
-  /// The most polls of the priority of the applier.
-  private static let priorityPollLimit = 200
-
-  /// The time between two polls of the priority of the applier.
-  private static let priorityPollInterval = Duration.milliseconds(10)
+  /// The number of event streams of the directory that a wait for the applied changes makes: the
+  /// stream of the start, and the new stream of the wait (``TranscriptSearchUpdates/waitUntilApplied()``).
+  private static let streamsAfterAWait = 2
 
   // MARK: - Fixtures
 
@@ -354,18 +352,26 @@ import ULID
   /// The wait for the applied changes raises the task that applies them to the priority of the
   /// waiter (^6yqbvx6). The task has a low priority, and a loaded process keeps it back. Without
   /// the raise, the shutdown of the agent waits many seconds behind it.
+  ///
+  /// The read of the summary holds the task that applies the change until the wait made its new
+  /// event stream of the directory. The wait makes that stream after the raise, and it always
+  /// makes it, so the read then sees the raised priority, or the old one when the wait does not
+  /// raise the task. No clock and no poll decide the order.
   @Test func theWaitRaisesTheApplierToThePriorityOfTheWaiter()
     async throws
   {
     let index = await Self.makeIndex(label: "priority")
     let seen = Mutex<TaskPriority?>(nil)
+    let streams = WatchedValue(0)
+    let source = EventSource { count in streams.update { $0 = count } }
     let updates = TranscriptSearchUpdates(index: index) { _ in
-      try await pollUntil(limit: Self.priorityPollLimit, interval: Self.priorityPollInterval) {
-        Task.currentPriority >= Self.waiterPriority
+      _ = try await streams.wait(for: "the event stream of the wait for the applied changes") {
+        $0 >= Self.streamsAfterAWait
       }
       seen.withLock { $0 = Task.currentPriority }
       return nil
     }
+    updates.start(reading: { source.events() }, liveHistory: { _ in nil })
     updates.indexHistory(Self.history(answer: "Quokkas live on an island."), of: Self.sessionId)
 
     await Task(priority: Self.waiterPriority) { await updates.waitUntilApplied() }.value
