@@ -102,7 +102,7 @@ import Testing
   /// call of the folder function gives the new value with no restart.
   @Test func theSettingsToolChangeAppliesAtTheNextCall() async throws {
     let fixture = try SettingsGraphFixture(label: "recap-tool")
-    let tool = SettingsTool(endpoint: fixture.graph, sessionDirectory: fixture.firstDirectory)
+    let tool = SettingsTool(endpoint: fixture.graph, sessionDirectory: fixture.firstDirectory, fieldChecks: [])
     _ = try await fixture.store.isSessionRecapOn(for: fixture.firstDirectory)
 
     let reply = try GraphQLReply(
@@ -139,7 +139,7 @@ import Testing
   /// restart.
   @Test func theNowReadGivesTheValueOfTheSettingsTool() async throws {
     let fixture = try SettingsGraphFixture(label: "recap-now-tool")
-    let tool = SettingsTool(endpoint: fixture.graph, sessionDirectory: fixture.firstDirectory)
+    let tool = SettingsTool(endpoint: fixture.graph, sessionDirectory: fixture.firstDirectory, fieldChecks: [])
     try await fixture.store.startWatching(cwd: fixture.firstDirectory)
 
     let reply = try GraphQLReply(
