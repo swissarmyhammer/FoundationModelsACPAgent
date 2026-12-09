@@ -97,6 +97,14 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
   /// item.
   case secretNotOwnItem(keyPath: String, ownItem: String?)
 
+  /// `SECRET_SHARED_ITEM`: a `keychain:<name>` reference of a secret key
+  /// names an item that another key names already (card ^42v3rrv). The
+  /// value is the dotted key path of the secret key.
+  case secretSharedItem(keyPath: String)
+
+  /// The code of ``secretSharedItem(keyPath:)``.
+  public static let secretSharedItemCode = "SECRET_SHARED_ITEM"
+
   /// The code of ``secretNotOwnItem(keyPath:ownItem:)``.
   public static let secretNotOwnItemCode = "SECRET_NOT_OWN_ITEM"
 
@@ -118,6 +126,7 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
     case .unknownReasoningEffort: "UNKNOWN_EFFORT"
     case .untrustedClient: "UNTRUSTED_CLIENT"
     case .secretNotOwnItem: Self.secretNotOwnItemCode
+    case .secretSharedItem: Self.secretSharedItemCode
     case .childRunProfile, .childRunMarketplaces, .childRunTemplate: ChildAgentRun.refusalCode
     }
   }
@@ -171,7 +180,9 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
       "An external client cannot read the settings: the settings hold the MCP servers of the user and the "
         + "settings of each project folder. Use a device of the user."
     case .secretNotOwnItem(let keyPath, let ownItem):
-      "\(keyPath) names the Keychain item of another key. " + SecretItemName.ownItemHint(ownItem)
+      "\(keyPath) names the own Keychain item of another key. " + SecretItemName.ownItemHint(ownItem)
+    case .secretSharedItem(let keyPath):
+      "\(keyPath) names a Keychain item that another key names. " + SecretItemName.sharedItemHint
     }
   }
 
@@ -201,6 +212,8 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
       SettingsGraphError.childRunTemplate
     case SettingsStoreError.secretNotOwnItem(let keyPath, _, let ownItem):
       SettingsGraphError.secretNotOwnItem(keyPath: keyPath, ownItem: ownItem)
+    case SettingsStoreError.secretSharedItem(let keyPath, _):
+      SettingsGraphError.secretSharedItem(keyPath: keyPath)
     case let error as SettingsStoreError:
       SettingsGraphError.noLevel(detail: error.description)
     default:

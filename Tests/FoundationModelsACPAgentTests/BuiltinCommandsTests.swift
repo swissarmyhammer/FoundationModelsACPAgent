@@ -492,8 +492,9 @@ import Testing
     """
   }
 
-  /// `/config` shows an MCP env reference as its reference and a literal
-  /// env value as it is. The value of the store never shows.
+  /// `/config` shows an MCP env reference as its reference and redacts a
+  /// literal env value (card ^42v3rrv, D100 (d)). The value of the store
+  /// never shows.
   @Test
   func configShowsAnMCPEnvReferenceAndNeverItsValue() async throws {
     let fixture = try await Fixture.make(
@@ -504,7 +505,8 @@ import Testing
     await fixture.close()
 
     #expect(result.text.contains("TOKEN: \"keychain:\(Self.envReferenceName)\""))
-    #expect(result.text.contains("MODE: \"\(Self.literalEnvValue)\""))
+    #expect(result.text.contains("MODE: \"\(ConfiguredSecret.redactedForm)\""))
+    #expect(!result.text.contains(Self.literalEnvValue))
     #expect(!result.text.contains(Self.referenceValue))
   }
 
@@ -559,7 +561,9 @@ import Testing
   /// env and a changed compaction trigger — back
   /// through the loader to the same value, proving the emitter's nested
   /// mapping and sequence forms parse. The exclude list is set, because a
-  /// load puts the dotfolder default in for a list that no layer sets.
+  /// load puts the dotfolder default in for a list that no layer sets. The
+  /// document is the form of a layer file: the form that a person reads
+  /// redacts the literal env value (card ^42v3rrv).
   @Test func configYAMLRoundTripsANonDefaultConfiguration() throws {
     let changedTrigger = 0.7
     var configuration = StubProfileConfiguration.configuration
@@ -580,7 +584,7 @@ import Testing
     let dotfolder = projectRoot.appendingPathComponent(
       ".\(AgentClientHarness.dotfolderName)", isDirectory: true)
     try FileManager.default.createDirectory(at: dotfolder, withIntermediateDirectories: true)
-    try ConfigurationYAML.documentText(for: configuration).write(
+    try ConfigurationYAML.documentText(for: configuration, secrets: .omitted).write(
       to: dotfolder.appendingPathComponent(ConfigurationLoader.configFileName),
       atomically: true, encoding: .utf8)
 

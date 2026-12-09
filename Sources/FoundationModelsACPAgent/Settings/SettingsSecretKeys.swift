@@ -141,7 +141,7 @@ enum SettingsSecretKeys {
         Path(steps: mcpTrashServerSteps + [.key(map.key.stringValue), .anyKey], ownItem: nil),
       ]
     }
-    + clusterSecretKeys.map { key in
+    + SecretItemName.clusterSecretKeys.map { key in
       Path(
         steps: [.key(AgentConfiguration.CodingKeys.cluster.stringValue), .key(key.stringValue)],
         ownItem: { _ in SecretItemName.cluster(key) })
@@ -178,11 +178,15 @@ enum SettingsSecretKeys {
   /// and the key of the map.
   private static let mcpKeysBelowList = 3
 
-  /// The keys of the `cluster` section whose value is a
-  /// ``ConfiguredSecret``.
-  private static let clusterSecretKeys: [ClusterConfiguration.CodingKeys] = [
-    .password, .adminPassword, .sshKeyPassphrase,
-  ]
+  /// The paths of the `args` lists of the MCP servers of the live list and
+  /// of the Trash. An argument is not a secret key, but it can hold a token,
+  /// thus a settings read redacts it (D100 (d)). A write keeps it as it is.
+  private static let argumentPaths: [Path] = [mcpListSteps + [.anyItem], mcpTrashServerSteps]
+    .map { server in
+      Path(
+        steps: server + [.key(MCPServerConfiguration.CodingKeys.args.stringValue), .anyItem],
+        ownItem: nil)
+    }
 
   /// The key of an MCP server entry that names the server.
   private static let serverNameKey = MCPServerConfiguration.CodingKeys.name.stringValue
@@ -208,15 +212,19 @@ enum SettingsSecretKeys {
   /// Gives a value with each secret key that holds a literal replaced by
   /// ``ConfiguredSecret/redactedForm``. A reference and a `null` stay
   /// (``Slot/holdsNoSecretValue``), the same rule as
-  /// ``requireReferences(in:at:)``.
+  /// ``requireReferences(in:at:)``. Each argument of an MCP server is
+  /// replaced too, because it can hold a token.
   ///
   /// - Parameters:
   ///   - value: The value.
   ///   - keyPath: The key path of `value` from the root.
   /// - Returns: The value that a read can show.
   static func redacted(_ value: YAMLValue, at keyPath: [String]) -> YAMLValue {
-    mapping(value, at: keyPath) { slot in
+    let secretsRedacted = mapping(value, at: keyPath) { slot in
       slot.holdsNoSecretValue ? slot.value : .string(ConfiguredSecret.redactedForm)
+    }
+    return mapping(secretsRedacted, at: keyPath, over: argumentPaths) { _ in
+      .string(ConfiguredSecret.redactedForm)
     }
   }
 
@@ -238,21 +246,34 @@ enum SettingsSecretKeys {
     }
   }
 
-  /// Gives each secret key of a tree after a write that names the item of
-  /// another key, and that the tree before the write did not hold with the
-  /// same reference. A reference that a file holds already is not a fault
-  /// of the write: the configuration load does not resolve it.
+  /// Gives each secret key of a tree after a write that holds a reference
+  /// that the tree before the write did not hold at the same key. A
+  /// reference that a file holds already is not a fault of the write: the
+  /// configuration load does not resolve a reference that breaks a rule.
   ///
   /// - Parameters:
   ///   - before: The tree of the level before the write.
   ///   - after: The tree of the level after the write.
-  /// - Returns: The secret keys that the write adds or changes to name the
-  ///   item of another key.
-  static func otherItemSlots(addedBy before: YAMLValue, to after: YAMLValue) -> [Slot] {
-    let old = Set(slots(in: before, at: []).filter(\.namesOtherItem).map(\.identity))
+  /// - Returns: The secret keys whose reference the write adds or changes.
+  static func addedReferenceSlots(addedBy before: YAMLValue, to after: YAMLValue) -> [Slot] {
+    let old = Set(slots(in: before, at: []).filter { $0.referenceName != nil }.map(\.identity))
     return slots(in: after, at: []).filter { slot in
-      slot.namesOtherItem && !old.contains(slot.identity)
+      slot.referenceName != nil && !old.contains(slot.identity)
     }
+  }
+
+  /// Gives each item that two or more secret keys of a tree name (card
+  /// ^42v3rrv). Such an item is refused for each key that names it: a key
+  /// that a model or a file points at a new host could otherwise send the
+  /// secret of the other key there. A record of the Trash is not a key of
+  /// the configuration, thus it does not count.
+  ///
+  /// - Parameter root: The tree from the root.
+  /// - Returns: The names of the shared items.
+  static func sharedReferenceNames(in root: YAMLValue) -> Set<String> {
+    let names = slots(in: root, at: []).filter(\.checksOwnItem).compactMap(\.referenceName)
+    let counts = Dictionary(names.map { ($0, 1) }, uniquingKeysWith: +)
+    return Set(counts.filter { $0.value > 1 }.keys)
   }
 
   /// Gives the reference name of a value.
@@ -270,18 +291,21 @@ enum SettingsSecretKeys {
 
   // MARK: - The walk
 
-  /// Gives a value with each secret key inside it changed by `transform`.
+  /// Gives a value with each key of a group of paths inside it changed by
+  /// `transform`.
   ///
   /// - Parameters:
   ///   - value: The value.
   ///   - keyPath: The key path of `value` from the root.
-  ///   - transform: Gives the new value of one secret key.
+  ///   - walkedPaths: The paths to the keys: the secret keys by default.
+  ///   - transform: Gives the new value of one key.
   /// - Returns: The changed value.
   /// - Throws: What `transform` throws.
   private static func mapping(
-    _ value: YAMLValue, at keyPath: [String], _ transform: (Slot) throws -> YAMLValue
+    _ value: YAMLValue, at keyPath: [String], over walkedPaths: [Path] = paths,
+    _ transform: (Slot) throws -> YAMLValue
   ) rethrows -> YAMLValue {
-    try paths.reduce(value) { changed, path in
+    try walkedPaths.reduce(value) { changed, path in
       guard let rest = remainder(of: path.steps, after: keyPath) else {
         return changed
       }

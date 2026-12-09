@@ -2,13 +2,18 @@ import Foundation
 import FoundationModelsMultitool
 
 /// The name of the Keychain item that each secret key of the configuration
-/// owns (card ^42v3rrv). A `keychain:<name>` reference of a secret key can
-/// name only this item: a reference to the item of another key is refused
-/// at each write of the settings store, and the configuration load does not
-/// resolve it. Thus a key that a model or a file points at a new host can
-/// never send the secret of another key to that host.
+/// owns (card ^42v3rrv), and the rule of the names that a reference can
+/// give.
 ///
-/// The names are the names that the writers of the items already give:
+/// A `keychain:<name>` reference can give a free name, such as
+/// `tavily-api-key` (D101). It cannot give the own item name of another key
+/// (``namesOtherItem(_:ownItem:)``): such a reference is refused at each
+/// write of the settings store, and the configuration load does not resolve
+/// it. Thus a key that a model or a file points at a new host can never send
+/// the secret of another key to that host. The rule of an item that two keys
+/// name is in ``SettingsSecretKeys/sharedReferenceNames(in:)``.
+///
+/// The own names are the names that the writers of the items already give:
 ///
 /// - A header or an `env` value of an MCP server: the item of Multitool,
 ///   `mcp.<server>.header.<name>` or `mcp.<server>.env.<name>`
@@ -26,6 +31,19 @@ enum SecretItemName {
 
   /// The first part of the item of a web API key.
   private static let webPart = ToolsConfiguration.CodingKeys.web.stringValue
+
+  /// The first part of each item of an MCP server, with its separator.
+  private static let mcpPrefix = "mcp."
+
+  /// The keys of the `cluster` section whose value is a
+  /// ``ConfiguredSecret``.
+  static let clusterSecretKeys: [ClusterConfiguration.CodingKeys] = [
+    .password, .adminPassword, .sshKeyPassphrase,
+  ]
+
+  /// The own item names of the web API keys and of the cluster secrets.
+  private static let ownNamesOfFixedKeys = Set(
+    WebAPIKeyName.allCases.map(webAPIKey) + clusterSecretKeys.map(cluster))
 
   /// The separator of the parts of the item of an MCP server. A server name
   /// that holds it owns no item.
@@ -66,17 +84,29 @@ enum SecretItemName {
     server.contains(mcpSeparator) ? nil : mcpServer(server, key)
   }
 
-  /// Tells if a reference names an item that is not the own item of its
-  /// key: the one rule of the endpoint, the store and the load.
+  /// Tells if a reference names the own item of another key: the one rule
+  /// of the endpoint, the store and the load. A free name (D101) is not
+  /// the own item of a key.
   ///
   /// - Parameters:
   ///   - reference: The reference name: the `<name>` part of
   ///     `keychain:<name>`.
   ///   - ownItem: The own item of the key, or `nil` for a key that can name
-  ///     no item.
-  /// - Returns: `true` when the reference names another item.
+  ///     no own item.
+  /// - Returns: `true` when the reference is an own item name, and not the
+  ///   own item of the key.
   static func namesOtherItem(_ reference: String, ownItem: String?) -> Bool {
-    reference != ownItem
+    reference != ownItem && isOwnItemName(reference)
+  }
+
+  /// Tells if a name is the own item name of a key: each name of an MCP
+  /// server item (`mcp.` and more), and the own name of each web API key and
+  /// each cluster secret.
+  ///
+  /// - Parameter name: The reference name.
+  /// - Returns: `true` for an own item name.
+  static func isOwnItemName(_ name: String) -> Bool {
+    name.hasPrefix(mcpPrefix) || ownNamesOfFixedKeys.contains(name)
   }
 
   /// The item of one secret of the `cluster` section: `cluster-<key>`.
@@ -87,6 +117,10 @@ enum SecretItemName {
     joined([clusterPart, key.stringValue])
   }
 
+  /// The hint of an item that two keys name, for an error and a warning.
+  static let sharedItemHint =
+    "give each key a Keychain item of its own, so that no key can send the secret of another key"
+
   /// The hint that names the own item of a key, for an error and a
   /// warning.
   ///
@@ -95,10 +129,10 @@ enum SecretItemName {
   /// - Returns: The hint.
   static func ownItemHint(_ ownItem: String?) -> String {
     guard let ownItem else {
-      return "this key can name no Keychain item; for an MCP server, use a name with no \".\""
+      return "a key cannot name the own item of another key: give a free item name"
     }
-    return "a key can name only its own item: give \(ConfiguredSecret.referencePrefix)\(ownItem), "
-      + "and put the value in the Keychain under \(ownItem)"
+    return "a key cannot name the own item of another key: give a free item name, or "
+      + "\(ConfiguredSecret.referencePrefix)\(ownItem), and put the value in the Keychain under it"
   }
 
   /// The item name of the parts: each part in lowercase, each character

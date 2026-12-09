@@ -12,7 +12,8 @@ import Testing
 /// its value from the ``SecretStore``, a reference with no item gives one
 /// warning and leaves out only that variable or header, and each text form
 /// shows the reference and never the value. A literal header value is
-/// redacted, and a literal env value shows as it is.
+/// redacted. A literal env value is redacted in the form that a person
+/// reads, and stays in the form of a layer file.
 ///
 /// Each load reads an ``InMemorySecretStore`` or a ``FailingSecretStore``,
 /// thus no test touches the real Keychain.
@@ -299,8 +300,8 @@ import Testing
   // MARK: - The text forms
 
   /// The document that a person reads shows each reference, redacts the
-  /// literal header, keeps the literal env value, and never shows a
-  /// value of the store.
+  /// literal header and the literal env value (card ^42v3rrv, D100 (d)),
+  /// and never shows a value of the store.
   @Test func theRedactedFormShowsTheReferencesAndRedactsTheLiteralHeader() throws {
     let loaded = try Self.load(store: Self.storeWithItems)
 
@@ -309,8 +310,8 @@ import Testing
     #expect(yaml.contains("\(Self.headerName): \"keychain:\(Self.headerReference)\""))
     #expect(yaml.contains("\(Self.envName): \"keychain:\(Self.envReference)\""))
     #expect(yaml.contains("\(Self.literalHeaderName): \"\(ConfiguredSecret.redactedForm)\""))
-    #expect(yaml.contains("\(Self.literalEnvName): \"\(Self.literalEnvValue)\""))
-    for secret in [Self.headerValue, Self.envValue, Self.literalHeaderValue] {
+    #expect(yaml.contains("\(Self.literalEnvName): \"\(ConfiguredSecret.redactedForm)\""))
+    for secret in [Self.headerValue, Self.envValue, Self.literalHeaderValue, Self.literalEnvValue] {
       #expect(!yaml.contains(secret))
     }
   }
