@@ -320,10 +320,7 @@ import Testing
     await fixture.session.harness.close()
 
     withKnownIssue(
-      """
-      Extras, Rules: the mark of updateMarketplace is the union of the facts of each operation \
-      of the field, so a tag has network (card pending)
-      """
+      "Extras/Rules: input-dependent field mark, card pending"
     ) {
       #expect(fixture.counter.count == 0, "\(fixture.counter.prompts)")
     }

@@ -926,7 +926,9 @@ extension SubagentAnnouncerTests {
 
     /// The gate of a run opens after its announcement was sent. This holds
     /// also when the session took the gate before the announcement. The
-    /// gate does not depend on an entry.
+    /// gate does not depend on an entry. The announcer opens the gate after
+    /// the delivery, also after a stop that begins then, so the test waits
+    /// for the open of the gate (`submit` returns when the gate runs a send).
     @Test
     func theAnnouncementOpensTheGateThatWasTakenBefore() async throws {
       let announcer = SubagentAnnouncer()
@@ -938,20 +940,43 @@ extension SubagentAnnouncerTests {
 
       announcer.observe(report)
       _ = try await Self.wait(log, for: report.runID)
+      await gate.submit {}
       await announcer.stop()
 
       #expect(gate.isOpen)
     }
 
-    /// A gate that is taken after the announcement is open.
+    /// An outlet whose delivery is recorded at once, and whose answer waits until the test
+    /// opens `released`: the announcer completes the delivery, and opens the gate of the run, only
+    /// after the release. So a test proves the order of the delivery and the open of the gate.
+    ///
+    /// - Parameters:
+    ///   - log: The record of the deliveries.
+    ///   - released: The release of the answer.
+    /// - Returns: The outlet.
+    private static func makeHeldOutlet(log: Log, released: WatchedValue<Bool>) -> SubagentOutlet {
+      makeOutlet(
+        log: log,
+        answer: { report in
+          await Self.waitForRelease(of: released)
+          return .sent(SubagentAnnouncerTests.makeSnapshot(of: report))
+        })
+    }
+
+    /// A gate that is taken after the announcement is open. The announcement opens the gate after
+    /// the delivery, so the test waits for the open of the gate (`submit` returns when the gate
+    /// runs a send), not for the delivery.
     @Test
     func aGateTakenAfterTheAnnouncementIsOpen() async throws {
       let announcer = SubagentAnnouncer()
       let log = Log([])
+      let released = WatchedValue(false)
       let report = SubagentAnnouncerTests.makeReport()
-      announcer.bind(Self.makeOutlet(log: log))
+      announcer.bind(Self.makeHeldOutlet(log: log, released: released))
       announcer.observe(report)
       _ = try await Self.wait(log, for: report.runID)
+      released.update { $0 = true }
+      await announcer.gate(for: report.runID).submit {}
 
       #expect(announcer.gate(for: report.runID).isOpen)
       await announcer.stop()
@@ -993,18 +1018,22 @@ extension SubagentAnnouncerTests {
     }
 
     /// A session that is retired and registered again during the life of its run gets the same
-    /// gate. The announcement opens it.
+    /// gate. The announcement opens it after the delivery, so the test waits for the open of the
+    /// gate (`submit` returns when the gate runs a send).
     @Test
     func aSessionRegisteredAgainGetsTheSameOpenGate() async throws {
       let announcer = SubagentAnnouncer()
       let log = Log([])
+      let released = WatchedValue(false)
       let report = SubagentAnnouncerTests.makeReport()
-      announcer.bind(Self.makeOutlet(log: log))
+      announcer.bind(Self.makeHeldOutlet(log: log, released: released))
       let first = announcer.gate(for: report.runID)
 
       announcer.observe(report)
       _ = try await Self.wait(log, for: report.runID)
       let second = announcer.gate(for: report.runID)
+      released.update { $0 = true }
+      await second.submit {}
 
       #expect(second === first)
       #expect(second.isOpen)
