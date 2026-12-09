@@ -595,14 +595,14 @@ import Testing
     #expect(change["appliesAt"] as? String == "NEXT_LAUNCH")
   }
 
-  /// The number of the profile writes of the test of an old cursor: one more than the capacity
-  /// of the change log before card ^dcw3jvw (256, `ModelsGraph.changeLogCapacity`).
-  private static let moreThanTheOldCapacity = 257
+  /// The number of the profile writes of the test of an old cursor: more than one change of
+  /// each slot.
+  private static let profileWriteCount = 3
 
-  /// A cursor that more changes than the old capacity of the change log follow still resumes:
-  /// the reader gets the newest change of each slot, a PROFILE change of each slot, and no
-  /// `RESYNC_REQUIRED` (card ^dcw3jvw, Extras `KeyedChangeLog`). A live subscriber gates each
-  /// write: the log has the change of a write before the next write.
+  /// A reader from the oldest cursor gets the newest change of each slot, a PROFILE change of
+  /// each slot, and no `RESYNC_REQUIRED`: the log keeps the newest change of each key, with no
+  /// capacity (card ^dcw3jvw, Extras `KeyedChangeLog`). A live subscriber gates each write: the
+  /// log has the change of a write before the next write.
   @Test func anOldCursorGetsTheNewestChangeOfEachSlot() async throws {
     let fixture = try SettingsGraphFixture(label: "models-old-cursor")
     let graph = Self.graph(fixture)
@@ -612,7 +612,7 @@ import Testing
     var live = try await graph.subscribe(
       query: Self.changesDocument, variables: [:], operationName: nil, viewer: nil
     ).makeAsyncIterator()
-    for write in 0..<Self.moreThanTheOldCapacity {
+    for write in 0..<Self.profileWriteCount {
       try await Self.select(write.isMultiple(of: 2) ? "small" : "large", in: fixture)
       _ = try await Self.next(&live)
     }

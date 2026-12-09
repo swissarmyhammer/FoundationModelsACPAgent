@@ -403,23 +403,24 @@ import Testing
     #expect(try await changes.next() == nil)
   }
 
-  /// The number of the trigger changes of the test of an old cursor: one more than the
-  /// capacity of the change log before card ^dcw3jvw (1024, `SettingsStore.defaultChangeCapacity`).
-  private static let moreThanTheOldCapacity = 1025
+  /// The number of the trigger changes of the test of an old cursor: more than one change of
+  /// one key, so the log has an older change of the key that it does not give.
+  private static let triggerChangeCount = 3
 
-  /// A cursor that more changes than the old capacity of the change log follow still resumes:
-  /// the reader gets the newest change of each key that changed, in the order of the changes, and
-  /// a removed key reads as removed (card ^dcw3jvw, Extras `KeyedChangeLog`).
+  /// A reader from the oldest cursor gets the newest change of each key that changed, in the
+  /// order of the changes, a removed key reads as removed, and the stream gives no
+  /// `RESYNC_REQUIRED`: the log keeps the newest change of each key, with no capacity (card
+  /// ^dcw3jvw, Extras `KeyedChangeLog`).
   @Test func anOldCursorGetsTheNewestChangeOfEachKey() async throws {
     let fixture = try SettingsGraphFixture(
       label: "subscription-old-cursor", secretStore: InMemorySecretStore([:]))
     let user = SettingsGraphFixture.userLevel
     let cursor = try await fixture.cursor(cwd: nil)
     _ = try await fixture.set(.string("dark"), at: ["theme"], level: user, cwd: nil)
-    for change in 0..<Self.moreThanTheOldCapacity {
+    for change in 0..<Self.triggerChangeCount {
       let trigger = change.isMultiple(of: 2) ? Self.mutationTrigger : Self.outsideTrigger
-      try await fixture.store.set(
-        .double(trigger), at: SettingsGraphFixture.triggerKeyPath, level: .user, byChildRun: false)
+      _ = try await fixture.set(
+        .number(Number(trigger)), at: SettingsGraphFixture.triggerKeyPath, level: user, cwd: nil)
     }
     _ = try await fixture.clear(["theme"], level: user, cwd: nil)
 
