@@ -1,8 +1,10 @@
 import Foundation
 import FoundationModels
 import FoundationModelsACP
+import FoundationModelsACPAgentKanban
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
+import FoundationModelsKanban
 import FoundationModelsRules
 import GraphQL
 import Testing
@@ -61,6 +63,9 @@ import Testing
     let composed = try await composeStubAgent(
       name: AgentClientHarness.dotfolderName, label: "\(label)-\(name)",
       secretStore: InMemorySecretStore(), ruleJudgeModel: CountingRuleJudgeModel(counter: counter))
+    // The `kanban` tool of each session, as the `acp-agent` executable mounts it, so the
+    // `kanban` endpoint of the session is in the tunnel.
+    await composed.agent.registerSessionToolFactories([KanbanOperationTool.sessionToolFactory])
     let session = try await DeviceSessionFixture.open(
       on: composed.agent, workingDirectory: makeResolvedDirectory(label: "\(label)-\(name)-cwd"))
     return Fixture(session: session, counter: counter)
@@ -154,15 +159,60 @@ import Testing
       "sessions", "mutation { updateSession(input: {id: \"\(id)\", pinned: true}) { id } }")
     await fixture.session.harness.close()
 
-    withKnownIssue("The sessions endpoint of Multitool gives no field mark yet (card ^014r33j)") {
+    withKnownIssue("Multitool: the sessions endpoint gives no field mark yet (card ^54qhxkx)") {
+      #expect(fixture.counter.count == 0)
+    }
+  }
+
+  /// An add of a task to the board of the session is a change with no network and no send.
+  /// The `kanban` endpoint is Kanban's, and it gives no field mark yet, so the mutation gets
+  /// each fact and goes to the judge.
+  @Test func aBoardChangeOfAPersonGoesToNoJudge() async throws {
+    let fixture = try await Self.fixture("kanban")
+
+    let codes = try await fixture.run(
+      "kanban", #"mutation { addTask(input: { title: "a task of the tunnel" }) { title } }"#)
+    await fixture.session.harness.close()
+
+    #expect(codes.isEmpty, "\(codes)")
+    withKnownIssue("Kanban: the kanban endpoint gives no field mark yet (card k6beqge)") {
+      #expect(fixture.counter.count == 0)
+    }
+  }
+
+  /// A trash of an agent and a trash of a marketplace are each a change with no network and no
+  /// send. Their endpoints give no field mark yet, so each mutation gets each fact and goes to
+  /// the judge. The trash names no item, so it changes nothing; the gate runs before the
+  /// endpoint all the same.
+  @Test(arguments: [
+    (
+      "agents", #"mutation { trashAgent(input: {id: "no-such-agent"}) { __typename } }"#,
+      "Agents: the agents endpoint gives no field mark yet (card 01M9C2DKDS)"
+    ),
+    (
+      "marketplaces",
+      #"mutation { trashMarketplace(input: {id: "no-such-marketplace"}) { __typename } }"#,
+      "Marketplaces: the marketplaces endpoint gives no field mark yet (card pending)"
+    ),
+  ])
+  func aChangeOfAnUnmarkedGroupGoesToNoJudge(endpoint: String, mutation: String, issue: String)
+    async throws
+  {
+    let fixture = try await Self.fixture("unmarked-\(endpoint)")
+
+    _ = try await fixture.run(endpoint, mutation)
+    await fixture.session.harness.close()
+
+    withKnownIssue(Comment(rawValue: issue)) {
       #expect(fixture.counter.count == 0)
     }
   }
 
   /// An MCP server with a secret header at a network address can send the secret to that
   /// address: the edit goes to the judge one time, with each builtin rule that it can break.
-  /// The `mcpServers` endpoint is Multitool's and gives no field mark yet, so the mutation
-  /// gets each fact; a mark with the facts of the operation keeps the one judge call.
+  /// The `mcpServers` endpoint is Multitool's and gives no field mark yet (card ^54qhxkx), so
+  /// the mutation gets each fact; a mark with the facts of the operation keeps the one judge
+  /// call.
   @Test func aSecretToANetworkAddressGoesToTheJudgeOneTime() async throws {
     let fixture = try await Self.fixture("mcp")
 
