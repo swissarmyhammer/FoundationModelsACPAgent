@@ -180,9 +180,70 @@ struct SettingsGraphChange: Codable, Sendable {
   }
 }
 
+/// The kind of an entry whose secret is tied to its address (card
+/// ^m9df7c5), as the `settings` endpoint names it.
+enum SettingsGraphSecretAddressKind: String, Codable, CaseIterable, Sendable {
+  /// A server of the `tools.mcp` list.
+  case mcpServer = "MCP_SERVER"
+
+  /// A key of `tools.web.apiKeys`.
+  case webAPIKey = "WEB_API_KEY"
+
+  /// The `cluster` section.
+  case cluster = "CLUSTER"
+
+  /// Gives the kind of an entry of the record.
+  ///
+  /// - Parameter kind: The kind of the entry.
+  init(_ kind: SecretAddressEntry.Kind) {
+    switch kind {
+    case .mcpServer:
+      self = .mcpServer
+    case .webAPIKey:
+      self = .webAPIKey
+    case .cluster:
+      self = .cluster
+    }
+  }
+}
+
+/// The `SecretAddressProblem` object: an entry whose address now is not the
+/// address that a person recorded (card ^m9df7c5). The entry gets no secret
+/// until a person confirms the address. It holds no secret value.
+struct SettingsGraphSecretAddress: Codable, Sendable {
+  /// The dotted key path of the entry, such as `tools.mcp.github` or
+  /// `cluster`.
+  let keyPath: String
+
+  /// The kind of the entry.
+  let kind: SettingsGraphSecretAddressKind
+
+  /// The name of the entry that a person reads.
+  let name: String
+
+  /// The text of the address of the entry now, as the person reads it.
+  let address: String
+
+  /// The hosts of the `cluster` section now, as the file has them, or `nil`
+  /// for an entry of another kind and for a section with no `hosts` key.
+  let hosts: [String]?
+
+  /// Makes the object of a changed address of the store.
+  ///
+  /// - Parameter problem: The changed address.
+  init(_ problem: SecretAddressProblem) {
+    keyPath = problem.entry.keyPath
+    kind = SettingsGraphSecretAddressKind(problem.entry.kind)
+    name = problem.entry.name
+    address = problem.entry.address.text
+    hosts = problem.hosts
+  }
+}
+
 /// The `SettingsProblem` object: the load error of one level, whose file did
-/// not read, render or parse after an outside write. It holds no text of the
-/// file.
+/// not read, render or parse after an outside write, or an entry of a level
+/// whose address is not the recorded address. It holds no text of the file
+/// and no secret value.
 struct SettingsGraphProblem: Codable, Sendable {
   /// The level of the file.
   let level: SettingsGraphLevel
@@ -196,8 +257,12 @@ struct SettingsGraphProblem: Codable, Sendable {
   /// The 1-based line of the error, or `nil` when the error has no line.
   let line: Int?
 
-  /// The reason of the error.
+  /// The reason of the error, or the text of a changed address.
   let message: String
+
+  /// The entry whose address is not the recorded address, or `nil` for a
+  /// load error.
+  let secretAddress: SettingsGraphSecretAddress?
 
   /// Makes the object of a load error of the store.
   ///
@@ -208,6 +273,19 @@ struct SettingsGraphProblem: Codable, Sendable {
     path = error.path
     line = error.line
     message = error.message
+    secretAddress = nil
+  }
+
+  /// Makes the object of a changed address of the store.
+  ///
+  /// - Parameter problem: The changed address.
+  init(_ problem: SecretAddressProblem) {
+    level = SettingsGraphLevel(problem.level)
+    cwd = problem.level.workingDirectory?.path
+    path = problem.path
+    line = nil
+    message = problem.warning.description
+    secretAddress = SettingsGraphSecretAddress(problem)
   }
 }
 
@@ -459,17 +537,21 @@ struct SettingsGraphResolver: Sendable {
   ///   - context: The context of the call, which gives the working
   ///     directory when the call gives no `cwd`.
   ///   - arguments: The working directory.
-  /// - Returns: The load error of each level, the user level first.
+  /// - Returns: The load error of each level, the user level first, then
+  ///   each entry whose address is not the recorded address.
   /// - Throws: ``SettingsGraphError/untrustedClient`` for a viewer with the
   ///   trust `external`, and what
-  ///   ``SettingsGraphContext/workingDirectory(given:)`` and
-  ///   ``SettingsEngine/problems(cwd:)`` throw.
+  ///   ``SettingsGraphContext/workingDirectory(given:)``,
+  ///   ``SettingsEngine/problems(cwd:)`` and
+  ///   ``SettingsEngine/secretAddressProblems(cwd:)`` throw.
   func problems(
     context: SettingsGraphContext, arguments: SettingsGraphProblemsArguments
   ) async throws -> [SettingsGraphProblem] {
     try context.requireReadAccess()
-    return try await engine.problems(cwd: context.workingDirectory(given: arguments.cwd))
-      .map(SettingsGraphProblem.init)
+    let cwd = try context.workingDirectory(given: arguments.cwd)
+    let loadErrors = try await engine.problems(cwd: cwd).map(SettingsGraphProblem.init)
+    return try await loadErrors
+      + engine.secretAddressProblems(cwd: cwd).map(SettingsGraphProblem.init)
   }
 
   /// Resolves `Mutation.updateSetting`.
@@ -797,11 +879,41 @@ struct SettingsGraphAPI: API {
           Field("line", at: \.line)
             .description("The 1-based line of the error, or null when the error has no line.")
           Field("message", at: \.message)
-            .description("The reason of the error. It holds no text of the file.")
+            .description(
+              "The reason of the error, or the text of a changed address. It holds no text of the "
+                + "file.")
+          Field("secretAddress", at: \.secretAddress)
+            .description(
+              "The entry whose address is not the address that a person recorded, or null for a load "
+                + "error.")
         }
         .description(
           "The load error of one level: its file changed and does not read, render or parse. The "
-            + "settings of the level stay the last good values until a good write.")
+            + "settings of the level stay the last good values until a good write. Or an entry of the "
+            + "level whose address is not the address that a person recorded: it gets no secret.")
+        Enum(SettingsGraphSecretAddressKind.self, as: "SecretAddressKind") {
+          Value(.mcpServer).description("A server of tools.mcp.")
+          Value(.webAPIKey).description("A key of tools.web.apiKeys.")
+          Value(.cluster).description("The cluster section.")
+        }
+        .description("The kind of an entry whose secret is tied to its address.")
+        Type(SettingsGraphSecretAddress.self, as: "SecretAddressProblem") {
+          Field("keyPath", at: \.keyPath)
+            .description("The dotted key path of the entry, for example tools.mcp.github or cluster.")
+          Field("kind", at: \.kind).description("The kind of the entry.")
+          Field("name", at: \.name).description("The name of the entry that a person reads.")
+          Field("address", at: \.address)
+            .description("The text of the address of the entry now, as a person reads it.")
+          Field("hosts", at: \.hosts)
+            .description(
+              "The hosts of the cluster section now, as the file has them, or null for another kind "
+                + "and for a section with no hosts key. A person who writes them again to "
+                + "cluster.hosts at the USER level confirms the address.")
+        }
+        .description(
+          "An entry whose address now is not the address that a person recorded. It gets no secret: "
+            + "an MCP server does not connect, a web API key is not set, and the cluster is off. It "
+            + "holds no secret value.")
         Input(SettingsGraphUpdateInput.self, as: "UpdateSettingInput") {
           InputField("keyPath", at: \.keyPath).description(Self.keyPathDescription)
           InputField("value", at: \.value)
@@ -852,8 +964,9 @@ struct SettingsGraphAPI: API {
         }
         .description(
           "The load error of each level whose file changed and does not read, render or parse: USER, "
-            + "and SESSION when a cwd applies. Empty when each file is good. A change with no keyPath "
-            + "comes when an error starts, changes or clears.")
+            + "and SESSION when a cwd applies, then each entry whose address is not the address that "
+            + "a person recorded. Empty when each file is good and each address is recorded. A change "
+            + "with no keyPath comes when an error starts, changes or clears.")
         Field("cursor", at: SettingsGraphResolver.cursor) {
           Argument("cwd", at: \.cwd)
             .description(

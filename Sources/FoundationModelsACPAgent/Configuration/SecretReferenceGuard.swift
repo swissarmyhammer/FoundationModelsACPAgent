@@ -89,9 +89,6 @@ struct SecretReferenceGuard: Sendable {
   ///   `tools.mcp.github` or `tools.web.apiKeys.tavily`.
   /// - Returns: The warning: the entry gets no secret.
   func addressRefusal(of keyPath: String) -> ConfigurationWarning? {
-    unrecorded[keyPath].map { entry in
-      .secretAddressChanged(
-        keyPath: entry.keyPath, kind: entry.kind, name: entry.name, address: entry.address.text)
-    }
+    unrecorded[keyPath]?.changedWarning
   }
 }

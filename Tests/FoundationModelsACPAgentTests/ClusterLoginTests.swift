@@ -60,7 +60,7 @@ import Testing
   ) throws -> ClusterConfiguration {
     let fixture = ConfigurationLoaderTests.Fixture()
     fixture.writeConfig(yaml(lines), in: fixture.userDirectory)
-    return try fixture.makeLoader(secretStore: InMemorySecretStore(values)).loadUserCluster()
+    return try fixture.makeLoader(secretStore: InMemorySecretStore(values)).loadUserCluster().section
   }
 
   /// The text of the error that the decode of a section throws.
