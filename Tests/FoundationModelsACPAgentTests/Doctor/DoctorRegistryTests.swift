@@ -4,6 +4,7 @@ import FoundationModelsExtras
 import FoundationModelsMultitool
 import Testing
 
+import FoundationModelsACPAgentKanban
 @testable import FoundationModelsACPAgent
 @testable import acp_agent
 
@@ -26,7 +27,7 @@ struct DoctorRegistryTests {
   private static let toolsCategory = "tools"
 
   /// The number of components the registry states.
-  private static let registeredComponentCount = 10
+  private static let registeredComponentCount = 11
 
   // MARK: - Helpers
 
@@ -52,7 +53,8 @@ struct DoctorRegistryTests {
   /// The registry states the configuration component, the component of the addresses of the
   /// secrets, the home component, the marketplaces component, the profile component, the
   /// transcripts component, the runtime component, the cluster component, the folder watch
-  /// component of the rules and the component of the GraphQL groups, in that order.
+  /// component of the rules, the component of the GraphQL groups and the component of the kanban
+  /// files that Empty Trash removed, in that order.
   @Test func theRegistryStatesTheComponentsInPlanOrder() {
     let fixture = ConfigCommandFixture(label: "DoctorRegistryTests-registry")
 
@@ -64,7 +66,7 @@ struct DoctorRegistryTests {
         ConfigurationDoctor.category, SecretAddressDoctor.category, HomeDoctor.category,
         MarketplacesDoctor.category,
         ProfileDoctor.category, TranscriptsDoctor.category, RuntimeDoctor.category, ClusterRouterDoctor.category,
-        FolderWatchDoctor.category, ComposedGraphQLDoctor.category,
+        FolderWatchDoctor.category, ComposedGraphQLDoctor.category, KanbanPurgedFilesDoctor.category,
       ])
   }
 
