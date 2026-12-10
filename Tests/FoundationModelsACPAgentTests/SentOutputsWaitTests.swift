@@ -188,26 +188,11 @@ import Testing
     await fixture.close()
   }
 
-  /// Makes the state of an inbox reader with no open prompt and no source.
-  ///
-  /// - Returns: The state.
-  private static func makeState() -> ProjectionState {
-    let sink = RecordingSink()
-    let joins = RunCallJoinTable()
-    return ProjectionState(
-      translator: ACPEventTranslator(
-        sessionId: SessionId(rawValue: syntheticSessionIdValue), parentSessionId: nil,
-        send: sink.send, modelName: syntheticModelName, runCallJoins: joins),
-      send: sink.send, holds: joins.holds, relay: nil, stateLedger: nil,
-      background: BackgroundWatch(), settlements: SettlementWatch(), liftMailDeliveryPause: {},
-      mailTurnEnded: {}, recordDelivery: { _ in }, contextBreakdown: { nil })
-  }
-
   @Test(
     "a cancel after a wait ended with its source keeps no id of the signal",
     arguments: [false, true])
   func aLateCancelOfAnEndedWaitKeepsNoId(sourceEndsDuringTheWait: Bool) async throws {
-    var state = Self.makeState()
+    var state = ProjectionState.makeSynthetic()
     let sourceId = ULID()
     let signal = SignalID()
     let (continuations, input) = AsyncStream.makeStream(of: CheckedContinuation<Void, Never>.self)
@@ -215,7 +200,7 @@ import Testing
     let handled = try #require(await continuations.first { _ in true })
 
     if sourceEndsDuringTheWait {
-      await state.handle(.sourceAttached(sourceId))
+      await state.handle(.sourceAttached(sourceId, session: nil))
     }
     await state.handle(.signalAwaited(signal, from: sourceId, handled: handled))
     await state.handle(.sourceEnded(sourceId))

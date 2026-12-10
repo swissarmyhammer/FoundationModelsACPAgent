@@ -1039,20 +1039,9 @@ extension RoutedACPAgent {
       parent: nil,
       build: SessionBuild(
         composition: composition, placement: placement, commands: commands,
+        builtinContext: commandContext,
         selectedSlot: composition.startSlot, announcedConfigOptions: configOptions,
         history: history))
-    // The builtins take the projector that the registration made. No command runs before the
-    // response of the mount, so the bind comes before each command.
-    if let projector = sessions[sessionId]?.projector {
-      commandContext.bind(
-        BuiltinCommandContext.Binding(
-          session: session,
-          sessionId: sessionId,
-          transcriptDirectory: session.recordingDirectory,
-          projector: projector,
-          registry: commands))
-    }
-    sessions[sessionId]?.builtinContext = commandContext
 
     // The announcer of the agent runs of the surface sends through this agent from now on. So
     // each run is announced on this root session.

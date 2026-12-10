@@ -25,8 +25,8 @@ import Testing
     /// The input end of the outputs that the projector reads.
     let input: AsyncStream<SessionOutput>.Continuation
 
-    /// The id of the synthetic source.
-    let sourceId: ULID
+    /// The synthetic source.
+    let source: SessionProjector.Source
 
     /// Starts a wait for the start of the compaction `signal`, and gives it back when the start
     /// closure of the wait ran. The projector then has the open of the wait in its inbox, before
@@ -38,7 +38,7 @@ import Testing
     func startWait(for signal: SignalID) async throws -> Task<Int, Never> {
       let (started, didStart) = AsyncStream.makeStream(of: Void.self)
       let wait = Task {
-        _ = await projector.startCompaction(on: sourceId) {
+        _ = await projector.startCompaction(on: source) {
           didStart.yield()
           return signal
         }
@@ -71,9 +71,9 @@ import Testing
       sessionId: SessionId(rawValue: syntheticSessionIdValue), modelName: syntheticModelName,
       send: sink.send, relay: nil, runCallJoins: RunCallJoinTable())
     let (outputs, input) = AsyncStream.makeStream(of: SessionOutput.self)
-    let sourceId = ULID()
-    await projector.attach(outputs, from: SessionProjector.Source(id: sourceId, session: nil))
-    return Fixture(projector: projector, sink: sink, input: input, sourceId: sourceId)
+    let source = SessionProjector.Source(id: ULID(), session: nil)
+    await projector.attach(outputs, from: source)
+    return Fixture(projector: projector, sink: sink, input: input, source: source)
   }
 
   /// The start of the compaction `signal`.
@@ -115,7 +115,7 @@ import Testing
     let fixture = await Self.makeFixture()
     let signal = SignalID()
 
-    _ = await fixture.projector.startCompaction(on: fixture.sourceId) {
+    _ = await fixture.projector.startCompaction(on: fixture.source) {
       fixture.feed(Self.started(signal))
       return signal
     }
@@ -159,6 +159,31 @@ import Testing
 
     #expect(await wait.value == 0)
     await fixture.close()
+  }
+
+  /// A model slot switch reads the same source id with a new Router session. A wait that a caller
+  /// opened on the old session would wait for no event: the closed old session skips its
+  /// compaction. So the projector keeps no wait whose session is not the session it reads now.
+  @Test("a wait on a session that the projector does not read now ends at once")
+  func aWaitOnAReplacedSessionEndsAtOnce() async throws {
+    var state = ProjectionState.makeSynthetic()
+    let sourceId = ULID()
+    let read = NSObject()
+    let replaced = NSObject()
+    let token = ULID()
+    let (continuations, input) = AsyncStream.makeStream(of: CheckedContinuation<Void, Never>.self)
+    let wait = Task { await withCheckedContinuation { _ = input.yield($0) } }
+    let handled = try #require(await continuations.first { _ in true })
+
+    await state.handle(.sourceAttached(sourceId, session: ObjectIdentifier(read)))
+    await state.handle(
+      .compactionWaitOpened(token: token, sourceId: sourceId, session: ObjectIdentifier(replaced)))
+    await state.handle(
+      .compactionStartAwaited(token: token, id: SignalID().description, handled: handled))
+    await wait.value
+
+    #expect(state.compactionWaits.isEmpty)
+    withExtendedLifetime((read, replaced)) {}
   }
 
   @Test("the wait ends when its task is cancelled")

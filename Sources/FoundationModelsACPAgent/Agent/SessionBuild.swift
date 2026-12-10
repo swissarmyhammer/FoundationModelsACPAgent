@@ -63,6 +63,11 @@ struct SessionBuild {
   /// The methods that the client can use on the session.
   let capabilities: SessionCapabilitySet
 
+  /// The context of the builtin commands of the session, or `nil` for a nested session. The
+  /// registration binds it before the session is in the table
+  /// (``RoutedACPAgent/registerSession(_:sessionId:parent:build:events:)``).
+  let builtinContext: BuiltinCommandContext?
+
   /// The build of a root session. Its parts come from the composition, the
   /// placement and the command registry that the mount made.
   ///
@@ -70,6 +75,7 @@ struct SessionBuild {
   ///   - composition: What the composition pipeline built for the session.
   ///   - placement: Where the session works, and its user presence.
   ///   - commands: The command registry of the session.
+  ///   - builtinContext: The context of the builtin commands of the session.
   ///   - selectedSlot: The model slot of the Router session.
   ///   - announcedConfigOptions: The config-option list of the first
   ///     announcement.
@@ -78,6 +84,7 @@ struct SessionBuild {
     composition: SessionComposition,
     placement: SessionPlacement,
     commands: CommandRegistry,
+    builtinContext: BuiltinCommandContext,
     selectedSlot: ModelSlot,
     announcedConfigOptions: [SessionConfigOption],
     history: SessionMergeEngine
@@ -91,6 +98,7 @@ struct SessionBuild {
     transcriptRoot = composition.transcriptRoot
     surface = composition.surface
     self.commands = commands
+    self.builtinContext = builtinContext
     self.selectedSlot = selectedSlot
     self.announcedConfigOptions = announcedConfigOptions
     agentOption = composition.agent?.option
@@ -138,6 +146,7 @@ struct SessionBuild {
     runCallJoins = RunCallJoinTable(
       holds: parent.surface.runCallJoins.holds, messages: parent.surface.runCallJoins.messages)
     capabilities = SessionCapabilitySet(advertised: SubagentAnnouncer.childCapabilities)
+    builtinContext = nil
   }
 }
 
@@ -278,6 +287,12 @@ extension RoutedACPAgent {
       await projector.stop()
       throw error
     }
+    // The builtins have their session and projector before the entry is in the table: a client
+    // that knows the id can send a command as soon as the entry is there.
+    build.builtinContext?.bind(
+      BuiltinCommandContext.Binding(
+        session: session, sessionId: sessionId, transcriptDirectory: session.recordingDirectory,
+        projector: projector, registry: build.commands))
     sessions[sessionId] = ActiveSession(
       session: session,
       configuration: build.configuration,
@@ -301,6 +316,7 @@ extension RoutedACPAgent {
       capabilities: build.capabilities,
       isReplayOnly: build.isReplayOnly,
       retainedHistory: RetainedHistory(build.history))
+    sessions[sessionId]?.builtinContext = build.builtinContext
     if let parent {
       sessions[parent]?.children.append(sessionId)
     }

@@ -306,7 +306,9 @@ enum BuiltinCommands {
       return "No active session to compact."
     }
     let session = binding.session
-    let signal = await binding.projector.startCompaction(on: session.id) { session.compact() }
+    let signal = await binding.projector.startCompaction(
+      on: SessionProjector.Source(id: session.id, session: session)
+    ) { session.compact() }
     return compactionStartedText(signal)
   }
 
