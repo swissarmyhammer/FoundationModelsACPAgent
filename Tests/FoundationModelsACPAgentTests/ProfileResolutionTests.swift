@@ -179,11 +179,16 @@ struct FailingModelLoader: ModelLoader {
   @Test func theResidentProfileSurvivesTwoSequentialSessions() async throws {
     let agent = try await Self.makeAgent()
 
-    let firstSession = agent.residentProfile.standard.makeSession(inlineSettleGrace: CatalogContext.defaultInlineSettleGrace, correctiveRetryCap: nil, personNoticeSink: DroppingPersonNoticeSink())
+    // The sessions of this test run no tool, so they have no session folder.
+    let firstSession = agent.residentProfile.standard.makeSession(
+      workingDirectory: nil, inlineSettleGrace: CatalogContext.defaultInlineSettleGrace,
+      correctiveRetryCap: nil, personNoticeSink: DroppingPersonNoticeSink())
     #expect(firstSession.profile === agent.residentProfile)
     await firstSession.close()
 
-    let secondSession = agent.residentProfile.standard.makeSession(inlineSettleGrace: CatalogContext.defaultInlineSettleGrace, correctiveRetryCap: nil, personNoticeSink: DroppingPersonNoticeSink())
+    let secondSession = agent.residentProfile.standard.makeSession(
+      workingDirectory: nil, inlineSettleGrace: CatalogContext.defaultInlineSettleGrace,
+      correctiveRetryCap: nil, personNoticeSink: DroppingPersonNoticeSink())
     #expect(secondSession.profile === agent.residentProfile)
     await secondSession.close()
   }

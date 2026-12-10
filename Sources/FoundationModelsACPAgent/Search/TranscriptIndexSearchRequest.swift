@@ -17,6 +17,10 @@ public struct TranscriptIndexSearchRequest: Sendable, Equatable {
   /// The query, with each value that depends on the caller resolved.
   public var query: SearchQuery
 
+  /// The filter: a query that only tests, apart from ``query``, or `nil` for none. The registry
+  /// applies it inside the search, as it applies ``query``.
+  public var filter: SearchQuery?
+
   /// The sessions that the caller can see, or `nil` for each session of the index. This is the
   /// access rule: no term of ``query`` can make it wider. It does not apply to the sessions of
   /// other agents.
@@ -42,6 +46,7 @@ public struct TranscriptIndexSearchRequest: Sendable, Equatable {
   ///
   /// - Parameters:
   ///   - query: The query.
+  ///   - filter: The filter, or `nil` for none. `nil` by default.
   ///   - sessions: The sessions that the caller can see, or `nil` for each session.
   ///   - preferredFolder: The folder whose sessions come first, or `nil`.
   ///   - session: The one session whose hits the search gives, or `nil`.
@@ -49,10 +54,11 @@ public struct TranscriptIndexSearchRequest: Sendable, Equatable {
   ///   - cursor: The cursor of the page, or `nil` for the first page.
   ///   - includesExternalSessions: True when the page also gives the sessions of other agents.
   public init(
-    query: SearchQuery, sessions: Set<SessionId>?, preferredFolder: URL?, session: SessionId?,
-    limit: Int, cursor: String?, includesExternalSessions: Bool
+    query: SearchQuery, filter: SearchQuery? = nil, sessions: Set<SessionId>?, preferredFolder: URL?,
+    session: SessionId?, limit: Int, cursor: String?, includesExternalSessions: Bool
   ) {
     self.query = query
+    self.filter = filter
     self.sessions = sessions
     self.preferredFolder = preferredFolder
     self.session = session

@@ -48,7 +48,8 @@ extension TranscriptSearchIndex {
       of: request.cursor, preferredFolder: preferredPath)
     let scope = scope(of: request, preferredPath: preferredPath)
     let search = TranscriptGroupSearch(
-      searcher: searcher, query: request.query, canSeeTarget: scope.canSeeTarget,
+      searcher: searcher, query: request.query, filter: request.filter,
+      canSeeTarget: scope.canSeeTarget,
       cursorText: request.cursor ?? "")
     do {
       if let session = request.session {
@@ -82,7 +83,8 @@ extension TranscriptSearchIndex {
     let visible = request.visible.map { Set($0.map(Self.sessionId(of:))) }
     let page = try await search(
       TranscriptIndexSearchRequest(
-        query: request.query, sessions: visible.map(shown.intersection) ?? shown,
+        query: request.query, filter: request.filter,
+        sessions: visible.map(shown.intersection) ?? shown,
         preferredFolder: request.preferredFolder, session: request.session.map(Self.sessionId(of:)),
         limit: request.limit, cursor: request.cursor,
         includesExternalSessions: request.includesExternalSessions))
@@ -381,6 +383,10 @@ struct TranscriptGroupSearch: Sendable {
   /// The query of the request.
   let query: SearchQuery
 
+  /// The filter of the request: a query that only tests, apart from ``query``, or `nil` for
+  /// none (Multitool's `SessionQueryRequest.filter`).
+  let filter: SearchQuery?
+
   /// The rule of the registry for the target of a reference, or `nil`.
   let canSeeTarget: TargetVisibility?
 
@@ -422,7 +428,7 @@ struct TranscriptGroupSearch: Sendable {
         continue
       }
       let page = try await searcher.searchGroups(
-        query: query, limit: wanted, hitsPerGroup: hitsPerGroup, snippet: snippet,
+        query: query, filter: filter, limit: wanted, hitsPerGroup: hitsPerGroup, snippet: snippet,
         cursor: try place.searchCursor(of: cursorText), visible: visible,
         canSeeTarget: canSeeTarget)
       found += page.groups
@@ -457,7 +463,7 @@ struct TranscriptGroupSearch: Sendable {
       return ([], nil, [])
     }
     let page = try await searcher.search(
-      query: query, limit: limit, snippet: snippet,
+      query: query, filter: filter, limit: limit, snippet: snippet,
       cursor: try start.searchCursor(of: cursorText), visible: list.visible(group: 0),
       canSeeTarget: canSeeTarget)
     return (
@@ -475,7 +481,7 @@ struct TranscriptGroupSearch: Sendable {
   /// - Throws: The errors of the searcher.
   func hitCount(of list: TranscriptSearchList) async throws -> Int {
     let page = try await searcher.searchGroups(
-      query: query, limit: 1, hitsPerGroup: 0, snippet: nil, visible: list.visible(group: 0),
+      query: query, filter: filter, limit: 1, hitsPerGroup: 0, snippet: nil, visible: list.visible(group: 0),
       canSeeTarget: canSeeTarget)
     return page.groups.first?.hitCount ?? 0
   }
@@ -494,7 +500,7 @@ struct TranscriptGroupSearch: Sendable {
       return 0
     }
     return try await searcher.searchGroups(
-      query: query, limit: members, hitsPerGroup: 0, snippet: nil, visible: list.everyItem,
+      query: query, filter: filter, limit: members, hitsPerGroup: 0, snippet: nil, visible: list.everyItem,
       canSeeTarget: canSeeTarget
     ).groups.count
   }
@@ -507,7 +513,7 @@ struct TranscriptGroupSearch: Sendable {
   /// - Throws: The errors of the searcher.
   func unknownKeys(visible: @escaping @Sendable (String) -> Bool) async throws -> [String] {
     try await searcher.search(
-      query: query, limit: 0, snippet: nil, visible: visible, canSeeTarget: canSeeTarget
+      query: query, filter: filter, limit: 0, snippet: nil, visible: visible, canSeeTarget: canSeeTarget
     ).unknownKeys
   }
 
@@ -518,7 +524,7 @@ struct TranscriptGroupSearch: Sendable {
   /// - Throws: The errors of the searcher.
   private func hasMatch(visible: @escaping @Sendable (String) -> Bool) async throws -> Bool {
     try await !searcher.searchGroups(
-      query: query, limit: 1, hitsPerGroup: 0, snippet: nil, visible: visible,
+      query: query, filter: filter, limit: 1, hitsPerGroup: 0, snippet: nil, visible: visible,
       canSeeTarget: canSeeTarget
     ).groups.isEmpty
   }

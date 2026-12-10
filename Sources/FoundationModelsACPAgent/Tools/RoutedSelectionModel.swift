@@ -67,7 +67,9 @@ struct RoutedSelectionModel: LanguageModel {
     self.init(tokenCounter: profile.flash.tokenCounter) { grammar, instructions in
       profile.flash.makeSession(
         configuration: SessionConfiguration(
-          instructions: instructions, grammar: grammar,
+          // A selection call is a grammar call of the host, for example the rule judge: it runs
+          // no tool and has no session folder.
+          instructions: instructions, workingDirectory: nil, grammar: grammar,
           inlineSettleGrace: CatalogContext.defaultInlineSettleGrace,
           correctiveRetryCap: CatalogContext.correctiveRetryCap,
           personNoticeSink: DroppingPersonNoticeSink()))

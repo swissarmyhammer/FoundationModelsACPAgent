@@ -105,7 +105,8 @@ import Testing
       let session = CloseCountingRoutedSession(
         wrapping: profile.flash.makeSession(
           configuration: SessionConfiguration(
-            instructions: instructions, grammar: grammar,
+            // A selection call has no session folder, as in the product.
+            instructions: instructions, workingDirectory: nil, grammar: grammar,
             inlineSettleGrace: CatalogContext.defaultInlineSettleGrace,
             correctiveRetryCap: CatalogContext.correctiveRetryCap,
             personNoticeSink: DroppingPersonNoticeSink())))

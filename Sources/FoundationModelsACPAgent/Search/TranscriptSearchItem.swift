@@ -237,16 +237,16 @@ public struct TranscriptSearchItem: SearchableMetadata, Codable, Hashable {
   /// session does not have is an empty text, so each field always has the same line.
   ///
   /// - Parameter summary: The session.
-  /// - Returns: The name of each field, as ``ExternalSessionSearchResult/field`` gives it, with
+  /// - Returns: The name of each field, as ``ExternalSessionQueryResult/field`` gives it, with
   ///   its text.
   static func externalFields(of summary: ExternalSessionSummary) -> [(name: String, text: String)]
   {
     [
-      (ExternalSessionSearchResult.titleField, summary.title ?? ""),
-      (ExternalSessionSearchResult.firstPromptField, summary.firstPrompt ?? ""),
-      (ExternalSessionSearchResult.lastPromptField, summary.lastPrompt ?? ""),
-      (ExternalSessionSearchResult.folderField, summary.cwd?.path ?? ""),
-      (ExternalSessionSearchResult.branchField, summary.gitBranch ?? ""),
+      (ExternalSessionQueryResult.titleField, summary.title ?? ""),
+      (ExternalSessionQueryResult.firstPromptField, summary.firstPrompt ?? ""),
+      (ExternalSessionQueryResult.lastPromptField, summary.lastPrompt ?? ""),
+      (ExternalSessionQueryResult.folderField, summary.cwd?.path ?? ""),
+      (ExternalSessionQueryResult.branchField, summary.gitBranch ?? ""),
     ]
   }
 

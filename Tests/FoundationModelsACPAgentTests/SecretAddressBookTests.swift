@@ -323,7 +323,7 @@ import Testing
     let control = root.appendingPathComponent("local/control.txt")
     try Self.controlText.write(to: control, atomically: true, encoding: .utf8)
     let builder = MultiTool.Builder(mode: .open)
-    builder.withFiles(
+    try builder.withFiles(
       root: root, deniedPaths: ToolCatalog.secretDeniedPaths(home: home), folderWatch: .none)
     let registry = try builder.buildRegistry()
     let readVerb = try #require(registry.tools[FilesVerbSupport.readVerbPath])

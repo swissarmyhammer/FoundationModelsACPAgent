@@ -292,21 +292,27 @@ import Testing
     #expect(page.sessions.map(\.session) == [try fixture.sessionId.ulid()])
   }
 
-  /// The method of the first port refuses: Multitool calls only the query port of a
-  /// `SessionQuerySearcher`.
-  @Test func theFirstPortRefuses() async throws {
+  /// The searcher applies the filter of the request, a query that only tests, apart from the
+  /// query (Multitool a9327049): with a filter that no item matches, the session of the word is
+  /// not on the page.
+  @Test func theSearcherAppliesTheFilterOfTheRequest() async throws {
     let fixture = try await ScriptedPromptFixture.make(
-      script: [.endPass], label: "\(Self.label)-first-port")
-    let searcher = AgentTranscriptSearcher(agent: fixture.harness.agent)
-    let request = SessionSearchRequest(
-      query: try SessionSearchQuery(parsing: Self.word), sessions: nil, includeArchived: false,
-      preferredFolder: nil, session: nil, limit: Self.pageLimit, cursor: nil)
+      script: [.endPass], label: "\(Self.label)-filter")
+    let agent = fixture.harness.agent
+    try await Self.indexSettled(
+      [fixture.sessionId: Self.snippetTail], on: agent, folder: fixture.cwd)
+    await agent.transcriptSearchUpdates.waitUntilApplied()
+    var request = try Self.wordRequest()
+    request.filter = try SearchQuery(parsing: Self.unmatchedWord, timeZone: .gmt)
 
-    await #expect(throws: TranscriptSearchPortError.firstPortRefused) {
-      try await searcher.search(request)
-    }
+    let page = try await AgentTranscriptSearcher(agent: agent).search(request)
     await fixture.close()
+
+    #expect(page.sessions.isEmpty)
   }
+
+  /// A word that no chunk of the tests holds.
+  private static let unmatchedWord = "nochunkholdsthisword"
 
   // MARK: - The tool and the endpoint
 

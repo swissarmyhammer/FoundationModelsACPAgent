@@ -112,7 +112,7 @@ public struct FilesToolOptions: ToolSectionOptions, KeyCheckedSection {
   public var recordsChanges: Bool
 
   /// The exclude patterns, in gitignore syntax, that the search verbs of
-  /// the files capability (`files.grep`, `files.glob` and each other verb
+  /// the files capability (`files.search`, `files.list` and each other verb
   /// that walks a tree) skip. A read or a write of an explicit path does
   /// not change, and a call that sets `respectGitIgnore: false` does not
   /// turn these patterns off.
@@ -517,8 +517,8 @@ public struct SwitchOnlyToolOptions: SwitchableToolOptions, KeyCheckedSection {
 ///     enabled: true
 /// ```
 ///
-/// The environment verbs — `tools.environment.variables`, `os` and `now` —
-/// only read the process, thus the capability is on by default (the user
+/// The GraphQL group `environment` — its fields `variables`, `os` and `now` —
+/// only reads the process, thus the capability is on by default (the user
 /// decided this on 2026-10-09). `variables` gives the model each variable of
 /// the agent process, secrets too: set `enabled: false` to keep them out of
 /// the model context. The section has no variable filter.
@@ -1002,7 +1002,7 @@ public struct ToolsConfiguration: Codable, Equatable, Sendable, KeyCheckedSectio
   public var codeContext = ToolSection<CodeContextToolOptions>.enabled(CodeContextToolOptions())
 
   /// The web capability's entry: `tools.web.search` and
-  /// `tools.web.fetch`, with the keyless providers when no key is set.
+  /// `tools.web.read`, with the keyless providers when no key is set.
   public var web = ToolSection<WebToolOptions>.enabled(WebToolOptions())
 
   /// The environment capability's entry: the read-only

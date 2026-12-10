@@ -789,7 +789,7 @@ public enum ToolCatalog {
   /// `nil` excludes no path; the loader puts the dotfolder default in
   /// before the catalog sees the configuration), `shell` runs each command
   /// with no sandbox, by default in the session working directory, `web`
-  /// mounts `tools.web.search` and `tools.web.fetch` with the providers
+  /// mounts `tools.web.search` and `tools.web.read` with the providers
   /// that ``CatalogContext/environment`` and `tools.web.apiKeys` select (see
   /// ``WebComposition``), `git` mounts the read-only `tools.git` verbs
   /// over the session working directory through `withGit(root:deniedPaths:)`,
@@ -802,7 +802,7 @@ public enum ToolCatalog {
   /// (``composeCodeContext(into:context:)``), and mounts the operations of
   /// its `code` tool as the verbs of the noun `tools.code`, with the group `code`.
   /// With a ``CatalogContext/snapshotStore``, `snapshots` mounts the
-  /// `tools.snapshots` verbs (`list`, `take` and `rollback`) over the
+  /// `tools.snapshots` verbs (`take` and `rollback`; the list is the GraphQL group) over the
   /// snapshot store of the agent. It has no config section.
   /// With a ``CatalogContext/ruleGate``, the registry checks each call
   /// inside a `runCode` snippet with that gate before the call runs
@@ -881,7 +881,7 @@ public enum ToolCatalog {
       // folder watcher of the host, so the process has one FSEvents stream.
       // A context with no watcher gives `.none`: no watch of the disk, and a
       // change through the tools still reaches the change feed.
-      builder.withFiles(
+      try builder.withFiles(
         root: context.workingDirectory,
         additionalRoots: Set(context.additionalRoots),
         readOnly: options.readOnly,
@@ -962,7 +962,7 @@ public enum ToolCatalog {
   /// environment, and its runner starts each child with the process
   /// environment.
   ///
-  /// The shell runs with no sandbox. A `tools.shell.execute` call that
+  /// The shell runs with no sandbox. A `tools.shell.run` call that
   /// omits `workingDirectory` runs in the session working directory, never
   /// in the agent process directory.
   ///
@@ -989,7 +989,7 @@ public enum ToolCatalog {
     // each raw chunk into it, the terminal projection reads it, and the
     // settlement reads `snapshot(for:)` on the same stream.
     let mount = ShellMount(output: ShellOutputChunkStream(), storeLease: lease)
-    builder.withShell(
+    try builder.withShell(
       store: lease.store,
       outputChunkStream: mount.output,
       defaultWorkingDirectory: context.workingDirectory)
@@ -1018,13 +1018,13 @@ public enum ToolCatalog {
     into builder: MultiTool.Builder, context: CatalogGroupContext, catalog: CatalogMounts,
     shell: ShellMount?, codeContext: CodeContextStep, started: inout StartedSessionParts
   ) async throws -> BuiltRegistry {
-    WebComposition.compose(into: builder, context: context)
+    try WebComposition.compose(into: builder, context: context)
     // The `git` group is always on (card ^zrrkt8x): the rules gate each change.
     builder.withGit(
       root: context.workingDirectory,
       deniedPaths: secretDeniedPaths(home: context.settingsFolders.home))
     if context.configuration.tools.environment.mountedOptions != nil {
-      // `tools.environment.variables` reads the environment of the
+      // The field `variables` of the group `environment` reads the environment of the
       // process, not the context environment: Multitool gives no public
       // way to give the capability an environment
       // (`EnvironmentContext.init` is internal).
@@ -1037,7 +1037,7 @@ public enum ToolCatalog {
     // because one store has one change log.
     if let snapshotStore = context.snapshotStore {
       builder.withCapability(
-        SnapshotSessionKeys.shared.makeCapability(
+        try SnapshotSessionKeys.shared.makeCapability(
           over: snapshotStore, accessSource: context.sessionAccessSource,
           directory: context.sessionDirectory))
     }

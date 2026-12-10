@@ -6,9 +6,8 @@ import FoundationModelsMultitool
 /// The searcher of the transcripts of the sessions of an agent (D207), for the `search sessions`
 /// operation of the `sessions` tool and the `searchSessions` field of the `sessions` endpoint.
 ///
-/// The searcher takes the query of the metadata registry (`SessionQuerySearcher`, ^zjbkcwk), so
-/// Multitool never calls the method of the first port (`SessionTranscriptSearcher`). That port
-/// has a query type of its own, which this package does not apply.
+/// The searcher takes the query of the metadata registry (`SessionQuerySearcher`, ^zjbkcwk),
+/// with the filter of the request, which only tests, apart from the query.
 ///
 /// The searcher holds the agent weakly, as ``AgentTranscriptExporter`` does. The endpoint of the
 /// directory holds the searcher, and the agent holds the directory. When the agent is gone, each
@@ -38,33 +37,6 @@ final class AgentTranscriptSearcher: SessionQuerySearcher, Sendable {
         unknownKeys: [])
     }
     return try await agent.searchTranscripts(request)
-  }
-
-  /// The method of the first port. Multitool calls ``search(_:)-(SessionQueryRequest)`` of a
-  /// `SessionQuerySearcher`, and never this method, so it only refuses.
-  ///
-  /// - Parameter request: The request of the first port.
-  /// - Returns: Never.
-  /// - Throws: ``TranscriptSearchPortError/firstPortRefused``.
-  func search(_ request: SessionSearchRequest) async throws -> SessionSearchPage {
-    throw TranscriptSearchPortError.firstPortRefused
-  }
-}
-
-/// The error of a call of the first search port of Multitool.
-enum TranscriptSearchPortError: Error, Equatable, CustomStringConvertible {
-  /// The searcher takes only the query of the metadata registry.
-  case firstPortRefused
-
-  /// The corrective of the error.
-  var description: String {
-    switch self {
-    case .firstPortRefused:
-      """
-      The transcript search takes only the query of the metadata registry \
-      (SessionQuerySearcher). Give a SessionQueryRequest.
-      """
-    }
   }
 }
 

@@ -515,7 +515,7 @@ private let familyDependencyNames = [
 /// The family packages that this lane tracks on a branch that is not
 /// `mainBranch`, by name.
 ///
-/// Rules tracks `step5-rules-tool` (87d892df70d853577cdd90ce8cedfd90f513902a,
+/// Rules tracks `step5-rules-tool` (96cd31d6d0b10e44de1e600da9c8be69aeff5d28,
 /// card ^4gj3a0j): there `RulesTool` is no longer a model tool. That branch
 /// merges into the `main` of Rules at the release of step 5, and then this
 /// entry goes. A package that another family package requires on `main`

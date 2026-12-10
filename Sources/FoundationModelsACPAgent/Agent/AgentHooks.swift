@@ -162,11 +162,12 @@ final class SnapshotSessionKeys: Sendable {
   ///   - directory: The session directory of the agent, or `nil` for a
   ///     catalog that has no agent.
   /// - Returns: The capability.
+  /// - Throws: The error of the capability of Multitool.
   func makeCapability(
     over store: SnapshotStore, accessSource: (any SessionAccessSource)?,
     directory: (any SessionDirectory)?
-  ) -> SnapshotsCapability {
-    SnapshotsCapability(
+  ) throws -> SnapshotsCapability {
+    try SnapshotsCapability(
       store: store, sessionKey: sessionKey(of:), accessSource: accessSource, directory: directory)
   }
 }
