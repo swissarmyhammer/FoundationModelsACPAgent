@@ -16,11 +16,8 @@ enum ToolOutputText {
   static func of(
     _ updates: [UpdateSessionNotification], in sessionId: SessionId
   ) throws -> String {
-    try updates.filter { $0.sessionId == sessionId }.compactMap { notification -> String? in
-      guard case .toolCallUpdate(let update) = notification.update else {
-        return nil
-      }
-      return try encodedText(of: update.rawOutput) + encodedText(of: update.content)
+    try toolCallUpdates(of: updates, in: sessionId).map { update in
+      try encodedText(of: update.rawOutput) + encodedText(of: update.content)
     }.joined()
   }
 
@@ -34,13 +31,28 @@ enum ToolOutputText {
   static func rawOutputStrings(
     of updates: [UpdateSessionNotification], in sessionId: SessionId
   ) -> [String] {
-    updates.filter { $0.sessionId == sessionId }.compactMap { notification -> String? in
-      guard case .toolCallUpdate(let update) = notification.update,
-        case .value(.string(let text)) = update.rawOutput
-      else {
+    toolCallUpdates(of: updates, in: sessionId).compactMap { update in
+      guard case .value(.string(let text)) = update.rawOutput else {
         return nil
       }
       return text
+    }
+  }
+
+  /// The tool call updates of one session, in order.
+  ///
+  /// - Parameters:
+  ///   - updates: The notifications.
+  ///   - sessionId: The session.
+  /// - Returns: The tool call updates.
+  private static func toolCallUpdates(
+    of updates: [UpdateSessionNotification], in sessionId: SessionId
+  ) -> [ToolCallUpdate] {
+    updates.filter { $0.sessionId == sessionId }.compactMap { notification in
+      guard case .toolCallUpdate(let update) = notification.update else {
+        return nil
+      }
+      return update
     }
   }
 

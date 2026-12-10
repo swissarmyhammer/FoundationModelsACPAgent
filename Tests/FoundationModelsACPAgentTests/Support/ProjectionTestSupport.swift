@@ -878,16 +878,23 @@ extension SAH.GraphQL.ExecutionResult {
   /// The `extensions.code` of each error of the result, in order. An error
   /// with no code gives no entry.
   var errorCodes: [String] {
-    (errors ?? []).compactMap { error in
-      jsonString(of: jsonObject(of: jsonObject(of: error)?["extensions"])?["code"])
-    }
+    errorExtensionStrings(at: "code")
   }
 
   /// The `extensions.correction` of each error of the result, in order. An
   /// error with no correction gives no entry.
   var errorCorrections: [String] {
+    errorExtensionStrings(at: "correction")
+  }
+
+  /// The string at one key of the `extensions` of each error of the result,
+  /// in order. An error with no string at the key gives no entry.
+  ///
+  /// - Parameter key: The key in `extensions`.
+  /// - Returns: The strings.
+  private func errorExtensionStrings(at key: String) -> [String] {
     (errors ?? []).compactMap { error in
-      jsonString(of: jsonObject(of: jsonObject(of: error)?["extensions"])?["correction"])
+      jsonString(of: jsonObject(of: jsonObject(of: error)?["extensions"])?[key])
     }
   }
 
