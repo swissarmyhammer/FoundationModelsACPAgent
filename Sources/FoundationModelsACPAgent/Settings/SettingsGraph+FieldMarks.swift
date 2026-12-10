@@ -6,14 +6,24 @@ extension SettingsGraph {
   /// API key that an edit stores goes to the secret store; the edit sends it to no address.
   /// Each query and subscription field has a mark that allows each viewer, so the endpoint keeps
   /// its own rule of an untrusted client.
+  ///
+  /// A model and a child run may run each mutation, as on main before 2026-12-09 (D100 (a); D218
+  /// for the effort of the own session): the rule gate checks each one, and the engine refuses a
+  /// child run's change of `profile`, `tools.marketplaces` and a template that a later load
+  /// applies with `CHILD_RUN` (D193), as before. A secret value never passes (D100 (d)).
   public var fieldMarks: GraphQLFieldMarks {
     EndpointChangeMarks.marks(
       tool: Self.endpointName,
       fields: [
-        .init(name: "updateSetting", verb: "update", noun: "setting", facts: [.change]),
-        .init(name: "clearSetting", verb: "clear", noun: "setting", facts: [.change]),
         .init(
-          name: "setReasoningEffort", verb: "set", noun: "reasoning effort", facts: [.change]),
+          name: "updateSetting", verb: "update", noun: "setting", facts: [.change],
+          personOnly: false, parentOnly: false),
+        .init(
+          name: "clearSetting", verb: "clear", noun: "setting", facts: [.change],
+          personOnly: false, parentOnly: false),
+        .init(
+          name: "setReasoningEffort", verb: "set", noun: "reasoning effort", facts: [.change],
+          personOnly: false, parentOnly: false),
       ],
       reads: [
         "Query.sections", "Query.setting", "Query.problems", "Query.cursor",

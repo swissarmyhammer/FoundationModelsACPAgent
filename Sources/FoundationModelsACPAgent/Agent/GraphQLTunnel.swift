@@ -119,8 +119,8 @@ extension RoutedACPAgent {
     let check = RuleGateFieldCheck(gate: tunnelRuleGate(of: call.sessionId))
     if let denial = await GraphQLGate.check(
       query: call.query, variables: call.variables, operationName: call.operationName,
-      endpoint: endpoint, viewer: viewer, checks: [check], refusesUnknownCaller: true,
-      nameHints: Self.tunnelNameHints)
+      endpoint: endpoint, viewer: viewer, checks: [check], isChildRun: ChildAgentRun.isCurrent(),
+      refusesUnknownCaller: true, nameHints: Self.tunnelNameHints)
     {
       throw denial
     }

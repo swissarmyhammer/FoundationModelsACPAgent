@@ -585,7 +585,8 @@ private struct GitEndpoint: GraphQLEndpoint {
       "Mutation.push": GraphQLFieldMark(
         externalViewer: false,
         operation: GraphQLFieldOperation(
-          tool: GitPushTool.toolName, descriptor: GitPushTool.pushDescriptor)),
+          tool: GitPushTool.toolName, descriptor: GitPushTool.pushDescriptor),
+        parentOnly: false, personOnly: false),
     ])
   }
 
