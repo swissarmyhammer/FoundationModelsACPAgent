@@ -303,6 +303,12 @@ final class ConnectionTable: SessionAccessSource {
   /// the owner, and the old owner loses the session. Each connection can
   /// take each session. The change is one locked step.
   ///
+  /// The owner is a rule for outbound traffic only. No inbound request is
+  /// compared with the owner: the old owner, and each other connection that
+  /// knows the session id, can still call each method on the session (a
+  /// decision of the user, 2026-12-07, "Keep it as today"; the README
+  /// section "Design decisions").
+  ///
   /// A take can hold the live updates of the session and of the sessions
   /// nested in it (``SessionResumeHold``). The take ends the hold of an
   /// earlier take, because the new owner gets its own replay.

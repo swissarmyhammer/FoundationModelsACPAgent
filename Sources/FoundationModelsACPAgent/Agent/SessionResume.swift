@@ -161,7 +161,9 @@ extension RoutedACPAgent {
     // The resume takes the session for the connection of the request
     // (D120 c) before anything else changes. From here on, each update and
     // each request for the user goes to the new owner, and the old owner
-    // gets none.
+    // gets none. The rule is for outbound traffic only: the old owner can
+    // still call each method on the session (a decision of the user,
+    // 2026-12-07, "Keep it as today").
     connections.take(params.sessionId, by: caller)
 
     // A live entry gets the full teardown of `session/close` first: its
