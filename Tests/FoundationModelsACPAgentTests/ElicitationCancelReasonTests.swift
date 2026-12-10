@@ -18,7 +18,7 @@ import Testing
   private static let askMarker = "Ask and wait"
 
   /// The snippet that asks one question.
-  private static let askingSnippet = #"return await elicit("Which colour do you want?");"#
+  private static let askingSnippet = #"return await tools.ask.text({ message: "Which colour do you want?" });"#
 
   /// The method of the cancel notification on the wire.
   private static let cancelRequestMethod = "$/cancel_request"

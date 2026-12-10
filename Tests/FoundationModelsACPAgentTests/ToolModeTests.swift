@@ -322,7 +322,7 @@ import Testing
   ///   - group: The tool group.
   ///   - values: The template values.
   /// - Returns: The value, or `nil` when the values have no such entry.
-  private static func isEnabled(
+  static func isEnabled(
     _ group: String, in values: [String: TemplateValue]
   ) -> Bool? {
     if case .dictionary(let groups)? = values[toolsTemplateKey],
@@ -426,14 +426,14 @@ import Testing
 
   @Test func theSandboxedTemplateValuesTurnTheShellOff() {
     let values = ToolCatalog.skillsTemplateContext(
-      Self.makeConfiguration().tools, mode: .sandboxed)
+      Self.makeConfiguration().tools, mode: .sandboxed, userPresence: .interactive)
 
     #expect(Self.isEnabled(Self.shellTemplateGroup, in: values) == false)
   }
 
   @Test func theSandboxedTemplateValuesTurnTheCodeContextOff() {
     let values = ToolCatalog.skillsTemplateContext(
-      Self.makeConfiguration().tools, mode: .sandboxed)
+      Self.makeConfiguration().tools, mode: .sandboxed, userPresence: .interactive)
 
     #expect(Self.isEnabled(Self.codeContextTemplateGroup, in: values) == false)
   }
@@ -504,13 +504,15 @@ import Testing
   }
 
   @Test func theOpenTemplateValuesKeepAnEnabledShellOn() {
-    let values = ToolCatalog.skillsTemplateContext(Self.makeConfiguration().tools, mode: .open)
+    let values = ToolCatalog.skillsTemplateContext(
+      Self.makeConfiguration().tools, mode: .open, userPresence: .interactive)
 
     #expect(Self.isEnabled(Self.shellTemplateGroup, in: values) == true)
   }
 
   @Test func theOpenTemplateValuesKeepAnEnabledCodeContextOn() {
-    let values = ToolCatalog.skillsTemplateContext(Self.makeConfiguration().tools, mode: .open)
+    let values = ToolCatalog.skillsTemplateContext(
+      Self.makeConfiguration().tools, mode: .open, userPresence: .interactive)
 
     #expect(Self.isEnabled(Self.codeContextTemplateGroup, in: values) == true)
   }

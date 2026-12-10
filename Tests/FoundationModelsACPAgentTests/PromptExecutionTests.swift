@@ -1199,7 +1199,7 @@ import ULID
   // still waits.
 
   /// The snippet of the elicitation proof: one question to the person.
-  private static let elicitingSnippet = #"return await elicit("Which colour do you want?");"#
+  private static let elicitingSnippet = #"return await tools.ask.text({ message: "Which colour do you want?" });"#
 
   /// The name of the named pipe that the shell command of the tool-body
   /// proof reads. Nothing writes the pipe, thus the read waits until the
