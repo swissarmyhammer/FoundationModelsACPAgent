@@ -83,7 +83,7 @@ public func composeStubAgent(
 ) async throws -> ComposedAgent {
   let workspace = workspace ?? makeResolvedDirectory(label: "\(label)-repo")
   let home = home ?? AgentHomeFixture.make(label: label)
-  return try await ComposedAgent.compose(
+  let composed = try await ComposedAgent.compose(
     name: DotfolderName(name),
     workingDirectory: workspace,
     home: home,
@@ -100,6 +100,12 @@ public func composeStubAgent(
     profileFitSource: profileFitSource,
     modelLoader: modelLoader,
     ruleJudgeModel: ruleJudgeModel)
+  // As for an agent of `makeStubAgent`: the trait of the test shuts the agent down after the
+  // test, so each watch of the agent stops on the close path of the product and not on its
+  // release (card ^qytf60q). A suite with no trait has no check of the watched folders, and
+  // there is nothing to register with.
+  HarnessRegistry.current?.endAfterTheTest(composed.agent)
+  return composed
 }
 
 /// The model storage of a test: a `ModelStorage` over the model cache of

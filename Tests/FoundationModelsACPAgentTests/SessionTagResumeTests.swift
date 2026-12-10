@@ -55,6 +55,7 @@ import Testing
       variables: [:], operationName: nil, viewer: nil)
     #expect(try Self.isUndone(operation: "addTask", in: history))
     await resume.fixture.close()
+    await before.close()
   }
 
   /// Whether the history holds a change of `operation` that a later undo reversed.

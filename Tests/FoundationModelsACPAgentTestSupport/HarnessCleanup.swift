@@ -53,6 +53,10 @@ public final class HarnessRegistry: Sendable {
   /// test (``endAfterTheTest(_:)``), in the order of their registration.
   private let agentsToEnd = Mutex<[RoutedACPAgent]>([])
 
+  /// The settings stores whose watches the trait ends after the test
+  /// (``endAfterTheTest(_:)-(SettingsStore)``).
+  private let storesToEnd = Mutex<[SettingsStore]>([])
+
   /// The directories that the test made (``makeResolvedDirectory(label:)``). At the end of the
   /// test, no folder in them may stay watched by the folder watcher of the host
   /// (``leakedWatches()``, card ^6bxzhhx).
@@ -211,6 +215,29 @@ public final class HarnessRegistry: Sendable {
   public func endAfterTheTest(_ agent: RoutedACPAgent) {
     agentsToEnd.withLock { $0.append(agent) }
     agentsOfTheTest.withLock { $0.append(agent) }
+  }
+
+  /// Keeps `store`, so that the trait ends its watches after the test
+  /// (`SettingsStore.endWatching()`).
+  ///
+  /// A fixture calls it for a store that no agent owns. Such a store stops its watches only at
+  /// its release, and the check of the watched folders after the test can come first.
+  ///
+  /// - Parameter store: The store.
+  public func endAfterTheTest(_ store: SettingsStore) {
+    storesToEnd.withLock { $0.append(store) }
+  }
+
+  /// Ends the watches of each store of ``endAfterTheTest(_:)-(SettingsStore)``, and lets go of
+  /// the stores.
+  func endStores() async {
+    let stores = storesToEnd.withLock { stores in
+      defer { stores.removeAll() }
+      return stores
+    }
+    for store in stores {
+      await store.endWatching()
+    }
   }
 
   /// Waits until each watch of the skills registries of the agents of the test stopped, also a
@@ -443,10 +470,12 @@ public struct ClosesHarnessesTrait: SuiteTrait, TestTrait, TestScoping {
       registry.runEndActions()
       await registry.closeAll()
       await registry.endAgents()
+      await registry.endStores()
       throw error
     }
     registry.runEndActions()
     await registry.endAgents()
+    await registry.endStores()
     await registry.waitForWatchStops()
     await registry.waitForTheEndOfTheWatches()
     registry.recordLeakedWatches()

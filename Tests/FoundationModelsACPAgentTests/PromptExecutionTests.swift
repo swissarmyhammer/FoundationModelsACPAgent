@@ -891,7 +891,8 @@ import ULID
     let newLines = Self.newReasoningLine + Self.repeatedReasoningLines.joined()
     #expect(Array(cut.keptUTF8Lengths.values) == [newLines.utf8.count])
 
-    await fixture.harness.agent.markSessionClosed(fixture.sessionId)
+    _ = try await fixture.harness.connection.closeSession(
+      CloseSessionRequest(sessionId: fixture.sessionId))
     let live = ReplayedMessage.live(in: await fixture.collector.updates.map(\.update))
     let countBefore = await fixture.collector.updates.count
     _ = try await fixture.harness.connection.resumeSession(
@@ -1317,7 +1318,10 @@ import ULID
   @Test
   func aClosedSessionIdAnswersInvalidParamsWithTheResumeHint() async throws {
     let fixture = try await Self.makeFixture(script: [.endPass])
-    await fixture.harness.agent.markSessionClosed(fixture.sessionId)
+    // The close of the wire, not `markSessionClosed`: only the close ends the surface of the
+    // session, and its folder watches.
+    _ = try await fixture.harness.connection.closeSession(
+      CloseSessionRequest(sessionId: fixture.sessionId))
 
     do {
       _ = try await fixture.harness.connection.prompt(

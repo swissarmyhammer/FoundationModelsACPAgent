@@ -186,6 +186,7 @@ struct SettingsGraphFixture {
     store = SettingsStore(
       settingsFolders: settingsFolders, secretStore: secretStore,
       fallbackProfileName: fallbackProfileName)
+    HarnessRegistry.current?.endAfterTheTest(store)
     graph = try SettingsGraph(store: store)
     firstDirectory = makeResolvedDirectory(label: "SettingsGraph-\(label)-first")
     secondDirectory = makeResolvedDirectory(label: "SettingsGraph-\(label)-second")

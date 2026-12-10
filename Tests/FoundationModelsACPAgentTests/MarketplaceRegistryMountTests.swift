@@ -54,7 +54,8 @@ import Testing
 
     let other = SettingsMarketplaceSourceStorage(
       store: SettingsStore(
-        settingsFolders: fixture.store.settingsFolders, secretStore: InMemorySecretStore()))
+        settingsFolders: fixture.store.settingsFolders, secretStore: InMemorySecretStore(),
+        watchService: nil))
     let loaded = try await other.loadSources()
     #expect(loaded.last == disabled)
     #expect(disabled.yamlValue.value(at: ["enabled"]) == .bool(false))

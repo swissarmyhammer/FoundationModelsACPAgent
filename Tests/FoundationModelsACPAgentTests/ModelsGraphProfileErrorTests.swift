@@ -9,8 +9,8 @@ import Testing
 @Suite struct ModelsGraphProfileErrorTests {
   private typealias Catalog = ModelsGraphProfileCatalogTests.Catalog
 
-  /// The documents that change or remove a file of one profile, the alias
-  /// `deleteProfile` included.
+  /// The documents that change or remove a file of one profile (version 2 of
+  /// the schema has no `deleteProfile`: `removeProfile` removes a profile).
   ///
   /// - Parameter id: The id of the profile.
   /// - Returns: The documents.
@@ -20,7 +20,6 @@ import Testing
       #"mutation { updateProfile(input: {id: "\#(id)", layer: USER, description: "x"}) { id } }"#,
       #"mutation { removeProfile(input: {id: "\#(id)"}) { id } }"#,
       #"mutation { removeProfile(input: {id: "\#(id)", layer: USER}) { id } }"#,
-      #"mutation { deleteProfile(input: {id: "\#(id)", layer: USER}) { id } }"#,
     ]
   }
 
@@ -59,7 +58,6 @@ import Testing
     #"mutation { addProfile(input: {id: "new", layer: MARKETPLACE, standard: ["a/b"]}) { id } }"#,
     #"mutation { updateProfile(input: {id: "custom", layer: MARKETPLACE, description: "x"}) { id } }"#,
     #"mutation { removeProfile(input: {id: "custom", layer: MARKETPLACE}) { id } }"#,
-    #"mutation { deleteProfile(input: {id: "custom", layer: MARKETPLACE}) { id } }"#,
   ])
   func aWriteToTheMarketplaceLayerIsReadOnly(document: String) async throws {
     let catalog = try Catalog(

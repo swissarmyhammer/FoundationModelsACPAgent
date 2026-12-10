@@ -70,6 +70,7 @@ import Testing
     let mounts = try await KanbanOperationTool.sessionToolFactory(context)
 
     #expect(mounts.map(\.noun) == [KanbanOperationTool.noun])
+    await Self.close(mounts)
   }
 
   /// The mount of the `kanban` tool has a close: the close of its board view. A view that is
@@ -83,6 +84,17 @@ import Testing
     let mounts = try await KanbanOperationTool.sessionToolFactory(context)
 
     #expect(mounts.allSatisfy { $0.close != nil })
+    await Self.close(mounts)
+  }
+
+  /// Closes each mount that a test made with no session, so its board is not watched after
+  /// the test.
+  ///
+  /// - Parameter mounts: The mounts.
+  private static func close(_ mounts: [SessionOperationMount]) async {
+    for mount in mounts {
+      await mount.close?()
+    }
   }
 
   /// The close of a session awaits the close of each mount of its factories one time.
