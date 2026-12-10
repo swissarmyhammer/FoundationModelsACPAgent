@@ -272,9 +272,21 @@ public final class HarnessRegistry: Sendable {
     guard !leaked.isEmpty else {
       return
     }
-    let folders = leaked.map(\.path).joined(separator: ", ")
     Issue.record(
-      "The test left \(leaked.count) folders watched, so a session or a registry of the test did not end: \(folders)")
+      "The test left \(leaked.count) folders watched, so a session or a registry of the test did not end: \(Self.describe(leaked))")
+  }
+
+  /// Names each folder with the owners of its live watches (``HostWatchOwners``), or with
+  /// `package` when no watch of the agent package watches it: then a package that watches through
+  /// its own code holds it.
+  ///
+  /// - Parameter folders: The watched folders.
+  /// - Returns: The text, one folder after the other.
+  public static func describe(_ folders: [URL]) -> String {
+    folders.map { folder in
+      let owners = HostWatchOwners.owners(of: folder)
+      return "\(folder.path) [\(owners.isEmpty ? "package" : owners.joined(separator: ", "))]"
+    }.joined(separator: ", ")
   }
 
   /// Keeps `action`, so that the trait runs it at the end of the test, on each path: when the
@@ -323,10 +335,10 @@ public final class HarnessRegistry: Sendable {
       defer { agents.removeAll() }
       return agents
     }
-    for agent in agents.reversed() {
+    var ended = Set<ObjectIdentifier>()
+    for agent in agents.reversed() where ended.insert(ObjectIdentifier(agent)).inserted {
       await agent.shutdown()
     }
-    let ended = Set(agents.map(ObjectIdentifier.init))
     for agent in distinctAgentsOfTheTest() where !ended.contains(ObjectIdentifier(agent)) {
       await agent.shutdown()
     }

@@ -451,7 +451,8 @@ final class LibraryWatches: Sendable {
         Self.canWatch(domain, in: state.openFolders, isStopped: state.isStopped)
       else { return }
       state.files[domain] = DotfolderRootWatch(
-        root: root, source: source, service: watchService, onChange: onChange)
+        root: root, source: source, service: watchService,
+        owner: domain.kind == .agent ? .libraryAgents : .librarySkills, onChange: onChange)
     }
   }
 

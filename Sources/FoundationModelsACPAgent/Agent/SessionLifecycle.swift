@@ -282,6 +282,9 @@ extension RoutedACPAgent {
     await closeSessions(where: { _ in true }, isShutdown: true)
     await stopAgentWatches()
     await stopStores()
+    // The end of the watch of the settings comes after the stop of each of their readers that
+    // the agent stops, and no read after it watches a level again.
+    await settingsStore.endWatching()
     await transcriptSearchUpdates.waitUntilApplied()
     await transcriptSearchUpdates.stopFollowingExternalSessions()
     await transcriptSearchIndex.waitForSaves()

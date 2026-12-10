@@ -137,7 +137,7 @@ public func makeStubAgent(
     tracer: tracer,
     hooks: hooks.dispatcher)
   await prepareRouter(router)
-  return try await RoutedACPAgent(
+  let agent = try await RoutedACPAgent(
     name: DotfolderName(name),
     router: router,
     hooks: hooks,
@@ -156,6 +156,11 @@ public func makeStubAgent(
     folderWatcher: folderWatcher,
     scheduleSeams: scheduleSeams,
     ruleJudgeModel: ruleJudgeModel)
+  // The trait of the test shuts the agent down after the test, so each watch of the agent stops
+  // on the close path of the product and not on its release (card ^qytf60q). A test that waits
+  // for the release of the agent hands it back (`HarnessRegistry.letGo(of:)`).
+  HarnessRegistry.current?.endAfterTheTest(agent)
+  return agent
 }
 
 // MARK: - The defaults layer of a stub agent

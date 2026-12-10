@@ -259,6 +259,10 @@ public actor SettingsStore {
   /// level go, and stops its watch.
   private var followers: [String: Int] = [:]
 
+  /// `true` after ``endWatching()``: the store holds no level, thus a read
+  /// starts no watch.
+  private var isEnded = false
+
   /// A copy of the rendered tree of each level in ``levels``, keyed by the
   /// path of its `config.yaml`. The store changes it each time that it
   /// changes ``levels``: at the first read of a level, at a `set` or a
@@ -576,13 +580,21 @@ public actor SettingsStore {
       return
     }
     followers.removeValue(forKey: key)
-    guard let file = try? levelFile(of: .session(cwd)).file,
-      let state = levels.removeValue(forKey: file.path)
-    else {
-      return
+    // Each kept state of the level goes, also a state whose file has another spelling of the same
+    // folder (`/tmp` and `/private/tmp`): a session of a fork or a resume can give the folder in
+    // the other spelling, and a state that stayed in the table kept its folder watched (card
+    // ^qytf60q).
+    let gone = levels.filter { _, state in
+      guard case .session(let other) = state.level else { return false }
+      return Self.followerKey(of: other) == key
     }
-    levelRoots.withLock { _ = $0.removeValue(forKey: file.path) }
-    await state.watcher?.stop()
+    for path in gone.keys {
+      levels.removeValue(forKey: path)
+      levelRoots.withLock { _ = $0.removeValue(forKey: path) }
+    }
+    for state in gone.values {
+      await state.watcher?.stop()
+    }
   }
 
   /// The count of the followers of the session level of `cwd` (``startWatching(cwd:)``). Only a
@@ -592,6 +604,14 @@ public actor SettingsStore {
   /// - Returns: The count.
   func followerCount(of cwd: URL) -> Int {
     followers[Self.followerKey(of: cwd)] ?? 0
+  }
+
+  /// The key of each followed session level, and the file of each level that the store keeps,
+  /// sorted. Only a test reads it, to find the holder of a watch of a folder.
+  ///
+  /// - Returns: The keys of the followers and the paths of the kept levels.
+  func heldLevels() -> (followers: [String], levels: [String]) {
+    (followers.keys.sorted(), levels.keys.sorted())
   }
 
   /// Tells whether the store keeps the state of the session level of `cwd`, with a watch of its
@@ -609,18 +629,23 @@ public actor SettingsStore {
   /// The key of the followers of the session level of a folder.
   ///
   /// - Parameter cwd: The working directory of the session level.
-  /// - Returns: The standardized path of the folder.
+  /// - Returns: The standardized path of the folder, with each symbolic link resolved, so that
+  ///   `/tmp/x` and `/private/tmp/x` give one key.
   private static func followerKey(of cwd: URL) -> String {
-    cwd.standardizedFileURL.path
+    cwd.canonicalPath
   }
 
-  /// Tells whether the store holds `level`: the user level always, a
-  /// session level while it has a follower.
+  /// Tells whether the store holds `level`: none after ``endWatching()``;
+  /// before it, the user level always, and a session level while it has a
+  /// follower.
   ///
   /// - Parameter level: The level.
   /// - Returns: `true` when the store keeps the state of the level.
   private func holds(_ level: SettingsLevel) -> Bool {
-    switch level {
+    guard !isEnded else {
+      return false
+    }
+    return switch level {
     case .user:
       true
     case .session(let cwd):
@@ -731,6 +756,17 @@ public actor SettingsStore {
     for watcher in watchers {
       await watcher.stop()
     }
+  }
+
+  /// Stops each watch as ``stopWatching()`` does, and starts no watch after
+  /// it: a later read reads the file of its level and keeps no state of it.
+  /// The shutdown of the agent calls it. After a ``stopWatching()``, a read
+  /// of the user level watched the user level again, thus a read that came
+  /// after the shutdown left a watch on the one folder watcher of the
+  /// process (card ^qytf60q).
+  public func endWatching() async {
+    isEnded = true
+    await stopWatching()
   }
 
   // MARK: - Writes
@@ -1282,6 +1318,7 @@ public actor SettingsStore {
     let watcher = watchService.map { service in
       DotfolderRootWatch(
         root: levelFile.layer.root, source: levelFile.layer.source, service: service,
+        owner: .settingsLevel,
         concerns: { DotfolderRootWatch.names($0, file: file.lastPathComponent) }
       ) { [weak self] in
         self?.fileDidChange(at: file)

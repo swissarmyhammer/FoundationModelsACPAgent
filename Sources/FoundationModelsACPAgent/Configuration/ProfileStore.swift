@@ -715,7 +715,7 @@ public actor ProfileStore {
         continue
       }
       watchers[folder.path] = DotfolderRootWatch(
-        root: folder, source: level.source, service: watchService
+        root: folder, source: level.source, service: watchService, owner: .profilesStore
       ) { [weak self] in
         self?.send(ProfileChange(level: level, name: nil))
       }

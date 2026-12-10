@@ -379,7 +379,9 @@ extension RoutedACPAgent {
   ///     starts from. It is empty for a new run.
   /// - Returns: The ACP session id of the nested session.
   /// - Throws: Whatever ``registerSession(_:sessionId:parent:build:events:)``
-  ///   throws.
+  ///   throws. When the call throws, the agent does not own `session`: the
+  ///   caller closes it (`RoutedSession.close()`), or its inbox watch and its
+  ///   other work stay on the one folder watcher of the process.
   @discardableResult
   func registerNestedSession(
     _ session: any RoutedSession, parent: SessionId, events: AsyncStream<SessionOutput>? = nil,

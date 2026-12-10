@@ -25,20 +25,23 @@ final class DotfolderRootWatch: Sendable {
   ///   - root: The folder to watch.
   ///   - source: The source of the layer of `root`, for the stack of one layer.
   ///   - service: The dotfolder watch service of the host.
+  ///   - owner: The owner of the watch. ``HostWatchOwners`` keeps it while the watch runs.
   ///   - concerns: Tells whether a change concerns the caller. The default takes each change.
   ///   - onChange: The action for each change that concerns the caller.
   init(
-    root: URL, source: DotfolderStack.Source, service: DotfolderWatchService,
+    root: URL, source: DotfolderStack.Source, service: DotfolderWatchService, owner: WatchOwner,
     concerns: @escaping @Sendable (DotfolderChange) -> Bool = { _ in true },
     onChange: @escaping @Sendable () -> Void
   ) {
     let stack = DotfolderStack(layers: [DotfolderStack.Layer(source: source, root: root)])
     reader = Task {
       let watch = await stack.watch(with: service)
+      let token = HostWatchOwners.add(root, owner: owner)
       for await change in watch.changes where concerns(change) {
         onChange()
       }
       await watch.stop()
+      HostWatchOwners.remove(token)
     }
   }
 

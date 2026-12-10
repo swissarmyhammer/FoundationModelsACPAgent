@@ -85,7 +85,7 @@ import Testing
     let (changes, continuation) = AsyncStream<Void>.makeStream()
     let end = ReaderEnd(continuation)
     holder.watch = DotfolderRootWatch(
-      root: root, source: .user, service: HostDotfolderWatch.shared
+      root: root, source: .user, service: HostDotfolderWatch.shared, owner: .settingsLevel
     ) {
       end.continuation.yield()
     }

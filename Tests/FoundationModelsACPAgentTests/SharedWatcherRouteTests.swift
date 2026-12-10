@@ -35,6 +35,9 @@ import Testing
   /// The prompt of the child run.
   private static let childPrompt = "ROUTE-CHILD-RUNS"
 
+  /// The key of the profile in the settings, for a read of the user level.
+  private static let profileKey = "profile"
+
   /// The text of each answer of the scripted model.
   private static let answerText = "done"
 
@@ -63,7 +66,7 @@ import Testing
     await agent.waitForWatchStops()
 
     let kept = Set(HarnessRegistry.watchedFoldersOfTheCurrentTest()).subtracting(base)
-    #expect(kept.isEmpty, "\(kept.map(\.path).sorted())")
+    #expect(kept.isEmpty, "\(HarnessRegistry.describe(kept.sorted { $0.path < $1.path }))")
   }
 
   // MARK: - Agent shutdown
@@ -79,6 +82,19 @@ import Testing
     await session.harness.close()
 
     await Self.shutDown(agent)
+
+    Self.expectNoRouteOfTheTest()
+  }
+
+  /// A read of the user settings after the shutdown starts no watch: the shutdown ended the
+  /// watches of the settings store for good (`SettingsStore.endWatching()`).
+  @Test func aReadOfTheSettingsAfterTheShutdownStartsNoWatch() async throws {
+    let agent = try await makeStubAgent(
+      name: AgentClientHarness.dotfolderName,
+      cacheDirectory: makeResolvedDirectory(label: "\(Self.label)-read-cache"))
+    await Self.shutDown(agent)
+
+    _ = try await agent.settingsStore.value(at: [Self.profileKey], cwd: nil)
 
     Self.expectNoRouteOfTheTest()
   }
@@ -163,11 +179,12 @@ import Testing
     let followers = await agent.settingsStore.followerCount(of: fixture.cwd)
     let leases = await agent.marketplaceStores.leaseCount(of: fixture.cwd)
     let watchesLevel = await agent.settingsStore.watchesLevel(of: fixture.cwd)
+    let held = await agent.settingsStore.heldLevels()
     #expect(
       kept.isEmpty,
       """
-      \(kept.map(\.path)); settings followers \(followers), settings level watched \(watchesLevel), \
-      marketplace leases \(leases)
+      \(HarnessRegistry.describe(kept)); settings followers \(followers), settings level watched \(watchesLevel), \
+      marketplace leases \(leases), held levels \(held)
       """)
     await shutDown(fixture.harness.agent)
     expectNoRouteOfTheTest()
@@ -185,6 +202,6 @@ import Testing
   /// Expects that the shared watcher watches no folder of the test.
   private static func expectNoRouteOfTheTest() {
     let kept = HarnessRegistry.watchedFoldersOfTheCurrentTest()
-    #expect(kept.isEmpty, "\(kept.map(\.path))")
+    #expect(kept.isEmpty, "\(HarnessRegistry.describe(kept))")
   }
 }

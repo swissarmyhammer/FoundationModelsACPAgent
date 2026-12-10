@@ -207,6 +207,8 @@ import Testing
       try await agent.registerNestedSession(nested, parent: unknown)
     }
     #expect(agent.sessionTree.parent(of: SessionId(rawValue: nested.id.description)) == nil)
+    // The agent refused the session, so the test that made it closes it.
+    await nested.close()
     await fixture.close()
   }
 
