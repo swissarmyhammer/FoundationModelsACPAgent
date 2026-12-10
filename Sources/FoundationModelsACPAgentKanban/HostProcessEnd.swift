@@ -8,8 +8,9 @@ import FoundationModelsKanban
 /// the PROCESS: each agent of the process shares them. Thus the shutdown of one agent does not
 /// close them, and only the end of the process does. The order:
 ///
-/// 1. The shutdown of each live agent (`ComposedAgent.shutdownAfterConnectionTeardown()`). An agent
-///    stops its own watches, and its sessions hold no board after it.
+/// 1. The shutdown of each live agent (`ComposedAgent.shutdownAfterConnectionTeardown()`). It
+///    writes the history, pauses the open tool calls and stops the MCP servers and the shell
+///    commands. An agent stops its own watches, and its sessions hold no board after it.
 /// 2. The close of the Kanban host (`KanbanHost.close()`). After it, no board work runs and the
 ///    host holds no watch.
 /// 3. The stop of the folder watcher (`FolderWatcher.stop()`), LAST. After it, no FSEvents stream
@@ -24,9 +25,10 @@ public enum HostProcessEnd {
   /// the process, then the stop of the folder watcher of the process.
   ///
   /// Do not call it from inside work of the Kanban host (`KanbanHost.close()` refuses such a
-  /// close). A cancel of the caller's task cuts the wait for the agents and for the Kanban close
-  /// (``Steps/run()``), and the folder watcher stop still runs. The CLI cancels it at a `SIGINT`
-  /// or a `SIGTERM`; an app can cancel it when its quit must not wait more.
+  /// close). A cancel of the caller's task cuts ONE wait: the wait for the Kanban close
+  /// (``Steps/run()``). The shutdown of each agent and the folder watcher stop always run to their
+  /// end. The CLI cancels it at a `SIGINT` or a `SIGTERM`; an app can cancel it when its quit must
+  /// not wait for the boards.
   ///
   /// - Parameter agents: Each live agent of the process, or none when no agent is live (for example
   ///   after a failed composition, or when the caller already shut down its agents).
@@ -53,22 +55,33 @@ public enum HostProcessEnd {
     let folderWatcherStop: @Sendable () async -> Void
 
     /// Runs the steps: each agent's shutdown, one after the other, then the Kanban close, then the
-    /// folder watcher stop.
+    /// folder watcher stop. Each step starts after the step before it ended, or, for the Kanban
+    /// close only, after a cancel cut the wait for it.
     ///
-    /// A cancel of the caller's task cuts the wait for each agent's shutdown and for the Kanban
-    /// close, and the next step then starts. `KanbanHost.close()` (Kanban b88428be) waits for each
-    /// task of the host with no cancel, so a host task that never ends would hold the close for
-    /// ever. The order stays: the Kanban close ends, or the cancel cuts its wait, before the
-    /// folder watcher stop starts.
+    /// A cancel of the caller's task does not reach the agent shutdowns: a shutdown that is cut
+    /// loses the history of its sessions and leaves its child processes. It does not reach the
+    /// folder watcher stop: `FolderWatcher.stop()` returns before its streams ended when its task
+    /// is cancelled.
     ///
-    /// The folder watcher stop runs in the caller's task, so it always starts, also after a cancel:
-    /// `FolderWatcher.stop()` ends its own wait at a cancel, and the watcher stays stopped.
+    /// The cancel cuts the wait for the Kanban close, also a cancel that came before the close
+    /// started. `KanbanHost.close()` (Kanban b88428be) waits for each task of the host with no
+    /// cancel, so a host task that never ends would hold the close for ever.
     func run() async {
       for shutdown in agentShutdowns {
-        await Self.waitForEndOrCancel(of: shutdown)
+        await Self.waitForEnd(of: shutdown)
       }
       await Self.waitForEndOrCancel(of: kanbanClose)
-      await folderWatcherStop()
+      await Self.waitForEnd(of: folderWatcherStop)
+    }
+
+    /// Runs `step` in a task that does not get the cancel of the caller, and waits until the step
+    /// ends.
+    ///
+    /// - Parameter step: The step.
+    static func waitForEnd(of step: @escaping @Sendable () async -> Void) async {
+      // An unstructured task does not inherit the cancel, and the wait for the value of a task
+      // that cannot fail does not end before the task does.
+      await Task { await step() }.value
     }
 
     /// Runs `step` in a task of its own, and waits until the step ends or until the caller's

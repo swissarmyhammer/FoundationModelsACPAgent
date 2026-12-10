@@ -3,53 +3,49 @@ import Testing
 @testable import acp_agent
 
 /// The process end window of `acp` and `run` (card `^30w4z4s`): a signal cancels the process end.
+/// What the cancel cuts is a rule of the process end itself (``HostProcessEndOrderTests``).
 ///
-/// The watches are scripted, so no suite arms a process-wide signal. The process end of each test
-/// waits until a cancel ends its wait, so a test that gets no cancel does not end.
+/// The watches are scripted, so no suite arms a process-wide signal.
 @Suite("A signal cancels the process end")
 struct ProcessEndWindowTests {
-  /// Runs the window with the scripted watches and a process end that waits for its cancel. The
-  /// script sends one arrival after the process end started.
+  /// Runs the window with the watches, and a process end that waits until the window handled the
+  /// arrival of `signal`.
   ///
   /// - Parameters:
+  ///   - signal: The script of the one arrival.
   ///   - interrupt: The `SIGINT` watch of the window.
   ///   - terminate: The `SIGTERM` watch of the window.
-  ///   - sendArrival: Sends the one arrival of the script.
   /// - Returns: `true` when the process end saw the cancel.
-  static func processEndSawCancel(
+  static func processEndSawCancel<Element: Sendable>(
+    after signal: ScriptedSignal<Element>,
     interruptedBy interrupt: InterruptHandler.Installer,
-    terminatedBy terminate: TerminationHandler.Installer,
-    sendingArrival sendArrival: @escaping @Sendable () -> Void
+    terminatedBy terminate: TerminationHandler.Installer
   ) async -> Bool {
     let seen = CancelRecord()
-    // A stream that gets no element: its iteration ends only at the cancel of its task.
-    let (holds, hold) = AsyncStream<Never>.makeStream()
     await ProcessEndWindow.run(interruptedBy: interrupt, terminatedBy: terminate) {
-      sendArrival()
-      for await _ in holds {}
+      await signal.waitUntilHandled()
       await seen.record(Task.isCancelled)
     }
-    hold.finish()
     return await seen.isCancelled
   }
 
   @Test("a SIGTERM during the process end cancels it")
   func aTerminationCancelsTheProcessEnd() async {
-    let (arrivals, arrival) = AsyncStream<Void>.makeStream()
+    let signal = ScriptedSignal<Void>(())
     let sawCancel = await Self.processEndSawCancel(
+      after: signal,
       interruptedBy: InterruptHandler.unwatched,
-      terminatedBy: { TerminationWatch(arrivals: arrivals, disarm: { arrival.finish() }) },
-      sendingArrival: { arrival.yield() })
+      terminatedBy: { TerminationWatch(arrivals: signal.arrivals, disarm: {}) })
     #expect(sawCancel)
   }
 
   @Test("the first SIGINT during the process end cancels it")
   func anInterruptCancelsTheProcessEnd() async {
-    let (arrivals, arrival) = AsyncStream<Int>.makeStream()
+    let signal = ScriptedSignal(InterruptHandler.firstArrival)
     let sawCancel = await Self.processEndSawCancel(
-      interruptedBy: { InterruptWatch(arrivals: arrivals, disarm: { arrival.finish() }) },
-      terminatedBy: TerminationHandler.unwatched,
-      sendingArrival: { arrival.yield(InterruptHandler.firstArrival) })
+      after: signal,
+      interruptedBy: { InterruptWatch(arrivals: signal.arrivals, disarm: {}) },
+      terminatedBy: TerminationHandler.unwatched)
     #expect(sawCancel)
   }
 

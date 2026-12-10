@@ -7,6 +7,7 @@ import FoundationModelsKanban
 import Testing
 
 @testable import FoundationModelsACPAgentKanban
+@testable import acp_agent
 
 /// The end of the process runs its steps in one order (card `^30w4z4s`): each agent's shutdown,
 /// then the close of the Kanban host of the process, then the stop of the folder watcher of the
@@ -55,25 +56,88 @@ struct HostProcessEndOrderTests {
     #expect(order.suffix(2) == ["kanban", "watcher"])
   }
 
+  /// A signal during the shutdown of an agent does not cut the shutdown: the process end waits
+  /// for its whole work, and only then starts the Kanban close. A client that closes stdin and
+  /// then sends `SIGTERM` loses nothing.
+  ///
+  /// The Kanban close is cut, because the signal came before it, so its place against the watcher
+  /// stop is not fixed.
+  @Test("a signal during an agent shutdown does not cut it: the next step waits for its end")
+  func aSignalDuringAnAgentShutdownDoesNotCutIt() async {
+    let log = StepLog()
+    let gate = HeldStepGate()
+    let (kanbanRuns, kanbanRan) = AsyncStream<Never>.makeStream()
+    let signal = ScriptedSignal<Void>((), after: { await gate.waitUntilHeld() })
+    let ending = Task {
+      await Self.runInTheWindow(
+        signalledBy: signal,
+        HostProcessEnd.Steps(
+          agentShutdowns: [
+            {
+              await gate.hold()
+              await log.record("agent shutdown ended, cancelled: \(Task.isCancelled)")
+            }
+          ],
+          kanbanClose: {
+            await log.record("kanban")
+            kanbanRan.finish()
+          },
+          folderWatcherStop: { await log.record("watcher") }))
+    }
+
+    await signal.waitUntilHandled()
+    await log.record("the test releases the shutdown")
+    await gate.release()
+    await ending.value
+    for await _ in kanbanRuns {}
+
+    let names = await log.names
+    #expect(
+      names.prefix(2) == [
+        "the test releases the shutdown", "agent shutdown ended, cancelled: false",
+      ])
+    #expect(Set(names.dropFirst(2)) == ["kanban", "watcher"])
+  }
+
   /// A Kanban close that does not return (`KanbanHost.close()` waits for its tasks with no
-  /// cancel): a cancel of the process end cuts the wait, and the folder watcher is still stopped.
-  /// The watcher is a watcher of this test, not the watcher of the process.
-  @Test("a Kanban close that does not return: a cancel ends the process end, and the watcher stops")
-  func aKanbanCloseThatDoesNotReturn() async {
+  /// cancel): a signal cuts the wait, and the folder watcher is still stopped, by a stop that the
+  /// cancel does not reach. The watcher is a watcher of this test, not the watcher of the process.
+  @Test("a signal while the Kanban close is held cuts it, and the watcher stops")
+  func aSignalWhileTheKanbanCloseIsHeldCutsIt() async {
+    let log = StepLog()
     let watcher = FolderWatcher()
     let gate = HeldStepGate()
-    let ending = Task {
-      await HostProcessEnd.Steps(
+    let signal = ScriptedSignal<Void>((), after: { await gate.waitUntilHeld() })
+
+    await Self.runInTheWindow(
+      signalledBy: signal,
+      HostProcessEnd.Steps(
         agentShutdowns: [],
         kanbanClose: { await gate.hold() },
-        folderWatcherStop: { await watcher.stop() }
-      ).run()
-    }
-    await gate.waitUntilHeld()
-    ending.cancel()
-    await ending.value
+        folderWatcherStop: {
+          await log.record("watcher stop, cancelled: \(Task.isCancelled)")
+          await watcher.stop()
+        }))
+
     #expect(watcher.isStopped)
+    #expect(await log.names == ["watcher stop, cancelled: false"])
     await gate.release()
+  }
+
+  /// Runs the steps in the process end window, with `signal` as its `SIGTERM` watch.
+  ///
+  /// - Parameters:
+  ///   - signal: The script of the one `SIGTERM`.
+  ///   - steps: The steps of the process end.
+  static func runInTheWindow(
+    signalledBy signal: ScriptedSignal<Void>, _ steps: HostProcessEnd.Steps
+  ) async {
+    await ProcessEndWindow.run(
+      interruptedBy: InterruptHandler.unwatched,
+      terminatedBy: { TerminationWatch(arrivals: signal.arrivals, disarm: {}) }
+    ) {
+      await steps.run()
+    }
   }
 
   /// A gate that holds a step until the test releases it. The hold does not obey a cancel, as the

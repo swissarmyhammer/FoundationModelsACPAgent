@@ -6,6 +6,21 @@
 /// exit code 4 belongs to (§5.8).
 struct CompositionInterrupted: Error {}
 
+/// The agents of compositions that a signal stopped as they succeeded. The
+/// command does not use such an agent, but it is live, so the process end shuts
+/// it down (``ProcessEndWindow/run(shuttingDown:)``).
+actor AbandonedAgents {
+  /// The agents, in the order in which they came.
+  private(set) var agents: [AgentComposition.Composed] = []
+
+  /// Keeps an agent for the process end.
+  ///
+  /// - Parameter agent: The agent.
+  func add(_ agent: AgentComposition.Composed) {
+    agents.append(agent)
+  }
+}
+
 /// The `Ctrl-C` watch of the composition window: the configuration load, the
 /// model download and the model load that stand between the command line and
 /// the open wire (cli-plan.md §5.9).
@@ -43,6 +58,9 @@ enum InterruptibleComposition {
   ///     a process-wide signal.
   ///   - terminate: How this window gets its `SIGTERM` watch, on the same
   ///     terms. The default watches nothing.
+  ///   - abandon: Gets the value of `compose` when `compose` succeeded and
+  ///     this function throws: a `SIGTERM` arrived as the composition ended.
+  ///     The caller must end what the value holds.
   ///   - compose: The composition work to run under the watches.
   /// - Returns: Whatever `compose` produced.
   /// - Throws: ``TerminationHandler/signalEnd`` when a `SIGTERM` arrived,
@@ -51,13 +69,23 @@ enum InterruptibleComposition {
   static func run<Composition: Sendable>(
     interruptedBy install: InterruptHandler.Installer,
     terminatedBy terminate: TerminationHandler.Installer = TerminationHandler.unwatched,
+    abandoning abandon: @Sendable (Composition) async -> Void,
     _ compose: @escaping @Sendable () async throws -> Composition
   ) async throws -> Composition {
     let composition = Task { try await compose() }
-    return try await TerminationHandler.run(
-      watchedBy: terminate, stoppingWith: { composition.cancel() }
-    ) {
-      try await awaitComposition(composition, interruptedBy: install)
+    do {
+      return try await TerminationHandler.run(
+        watchedBy: terminate, stoppingWith: { composition.cancel() }
+      ) {
+        try await awaitComposition(composition, interruptedBy: install)
+      }
+    } catch {
+      // A composition that does not check for the cancel in its last steps
+      // succeeds, and the window throws all the same.
+      if case .success(let value) = await composition.result {
+        await abandon(value)
+      }
+      throw error
     }
   }
 

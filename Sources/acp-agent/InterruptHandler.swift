@@ -67,8 +67,8 @@ private final class InterruptState: Sendable {
 /// (card `^54ay5s0`), stops the transfer, and leaves the part files in
 /// the Hugging Face cache. The process end window of `acp` and of `run`
 /// (``ProcessEndWindow``) comes after the other windows: there the first
-/// signal cancels the process end. Outside these windows `SIGINT` keeps
-/// its default disposition and ends the process.
+/// signal cuts only the wait for the Kanban close. Outside these windows
+/// `SIGINT` keeps its default disposition and ends the process.
 enum InterruptHandler {
   /// How a prompt gets its watch: a closure, so `run()` gives the real
   /// `SIGINT` watch and a test gives a scripted one. No suite arms a
