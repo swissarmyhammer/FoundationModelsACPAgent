@@ -1465,9 +1465,11 @@ code gives the local detail.
   write records an entry only when it sets, changes or confirms an address
   key or a secret key of that entry: not a write of `enabled` or `policy`,
   not a write that changes nothing, and not a rename or a restore of a
-  server whose address had no record. A write of one key of the cluster
-  records the cluster only when it had a record before; a write of the whole
-  section records it. A person who moves a server to the Trash keys its
+  server whose address had no record. The cluster is recorded only by a write
+  that sets its `hosts`, `user` or `sshKey`, or by a write of the whole
+  section that changes it; a write of its password only never records it,
+  and its warning reads "The hosts of the cluster changed to <hosts>. Check
+  the hosts in Settings and save them." A person who moves a server to the Trash keys its
   record to the Trash record, and a restore records the server only when
   the Trash record still has that address. A save of the `mcpServers`
   endpoint moves the Keychain items of the servers that it changes only. A write with no viewer (a model, the

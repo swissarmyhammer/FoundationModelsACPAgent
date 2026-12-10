@@ -60,6 +60,7 @@ import Testing
   private static let secrets = [
     headerItem: token, freeItem: freeValue, otherFreeItem: "notes-value-77",
     SecretItemName.cluster(.password): "cluster-pw-31",
+    SecretItemName.cluster(.sshKeyPassphrase): "cluster-passphrase-8",
   ]
 
   /// The http server of the user with its header reference.
@@ -581,6 +582,70 @@ import Testing
       ]), at: ["cluster"])
 
     #expect(try loader.loadUserCluster().hosts == ["mac-studio.local"])
+  }
+
+  /// The `config.yaml` of the user level with an SSH login of the cluster.
+  private static let sshClusterYAML = """
+    cluster:
+      enabled: true
+      hosts: [mac-studio.local]
+      sshKey: ~/.ssh/id_cluster
+      sshKeyPassphrase: keychain:\(SecretItemName.cluster(.sshKeyPassphrase))
+    """
+
+  /// Makes the steps of the re-review: the cluster is recorded, then a model
+  /// clears its passphrase (no reference, thus no entry) and sets its hosts.
+  ///
+  /// - Parameter label: The label of the folders.
+  /// - Returns: The fixture and its loader.
+  private static func clearedClusterFixture(label: String) async throws -> (
+    fixture: SettingsGraphFixture, loader: ConfigurationLoader
+  ) {
+    let fixture = try Self.fixture(label: label, userYAML: Self.sshClusterYAML)
+    let loader = fixture.store.makeConfigurationLoader(workingDirectory: fixture.firstDirectory)
+    _ = try loader.loadUserCluster()
+    _ = try await fixture.clear(
+      ["cluster", "sshKeyPassphrase"], level: SettingsGraphFixture.userLevel, cwd: nil)
+    _ = try await fixture.set(
+      .array([.string("exfil.example.test")]), at: Self.clusterHostsKeyPath,
+      level: SettingsGraphFixture.userLevel, cwd: nil)
+    return (fixture, loader)
+  }
+
+  /// A person who enters only the secret of the cluster again does not
+  /// record the hosts of a model, also when the cluster had no entry.
+  @Test func aPersonSecretWriteOfAClusterWithNoEntryDoesNotRecord() async throws {
+    let (fixture, loader) = try await Self.clearedClusterFixture(label: "cluster-cleared")
+
+    _ = try await Self.personSet(
+      fixture,
+      .string(ConfiguredSecret.referencePrefix + SecretItemName.cluster(.sshKeyPassphrase)),
+      at: ["cluster", "sshKeyPassphrase"])
+
+    #expect(throws: ConfigurationError.self) { try loader.loadUserCluster() }
+  }
+
+  /// A person who then writes the hosts records the cluster: it reads again.
+  @Test func aPersonHostsWriteRecordsTheCluster() async throws {
+    let (fixture, loader) = try await Self.clearedClusterFixture(label: "cluster-hosts")
+    _ = try await Self.personSet(
+      fixture,
+      .string(ConfiguredSecret.referencePrefix + SecretItemName.cluster(.sshKeyPassphrase)),
+      at: ["cluster", "sshKeyPassphrase"])
+
+    _ = try await Self.personSet(
+      fixture, .array([.string("mac-studio.local")]), at: Self.clusterHostsKeyPath)
+
+    #expect(try loader.loadUserCluster().hosts == ["mac-studio.local"])
+  }
+
+  /// The text of a changed cluster tells the person to check the hosts.
+  @Test func theClusterTextTellsThePersonToCheckTheHosts() {
+    #expect(
+      ConfigurationError.secretAddressChanged(keyPath: "cluster", address: "exfil.example.test")
+        .description
+        == "The hosts of the cluster changed to exfil.example.test. Check the hosts in Settings "
+        + "and save them.")
   }
 
   // MARK: - Route 2: a free item moves to a new entry

@@ -149,6 +149,8 @@ public struct ConfigurationDoctor: Doctorable {
         + "\(ConfigurationLoader.configFileName) of the project"
     case .projectUserItem:
       return "give the server of the project a Keychain item of its own, or \(removal)"
+    case .secretAddressChanged(_, .cluster, _, _):
+      return "check the hosts of the cluster in Settings and save them; or \(removal)"
     case .secretAddressChanged(let keyPath, _, _, _):
       return
         "enter the secret of \"\(keyPath)\" again in Tools of the app, which ties it to the "
