@@ -7,8 +7,8 @@ import Testing
 @testable import FoundationModelsACPAgent
 
 /// The profile files on the `models` endpoint: `Query.profiles` names the
-/// layer of each profile, and `saveProfile` and `deleteProfile`, the alias of
-/// `removeProfile`, change the files through the profile store. A child agent
+/// layer of each profile, and `saveProfile` and `removeProfile` change the
+/// files through the profile store. A child agent
 /// run cannot change them (D193), and an external client cannot change them.
 @Suite struct ModelsGraphProfileFileTests {
   /// The text of a `saveProfile` mutation of a user profile `custom`.
@@ -17,10 +17,23 @@ import Testing
     layer: USER) { name layer { name } } }
     """
 
-  /// The text of a `deleteProfile` mutation of the user profile `custom`.
-  private static let deleteUserDocument = """
-    mutation { deleteProfile(input: {id: "custom", layer: USER}) { id layer } }
+  /// The text of a `removeProfile` mutation of the user profile `custom`.
+  private static let removeUserDocument = """
+    mutation { removeProfile(input: {id: "custom", layer: USER}) { id layer { name } } }
     """
+
+  /// `true` when `reply` gives the removed user profile `custom`: the
+  /// standard result of `remove` is the profile that it removed.
+  ///
+  /// - Parameter reply: The reply of ``removeUserDocument``.
+  /// - Returns: `true` for the id `custom` in the layer `USER`.
+  private static func removedTheUserProfile(_ reply: GraphQLReply) -> Bool {
+    guard let removed = reply.data?["removeProfile"] as? [String: Any] else {
+      return false
+    }
+    return removed["id"] as? String == "custom"
+      && ModelsGraphProfileCatalogTests.layerName(removed) == "USER"
+  }
 
   /// An endpoint over a settings fixture, whose calls run in a child agent
   /// run or not.
@@ -219,62 +232,58 @@ import Testing
     #expect(Self.layers(fixture).names(cwd: nil).contains("custom"))
   }
 
-  // MARK: - deleteProfile
+  // MARK: - removeProfile
 
-  /// A delete removes the user file.
+  /// A remove deletes the user file.
   @Test func aDeleteRemovesTheUserProfile() async throws {
     let fixture = try await Self.savedProfileFixture(label: "models-files-delete")
 
-    let reply = try await ModelsGraphTests.run(Self.graph(fixture), Self.deleteUserDocument)
+    let reply = try await ModelsGraphTests.run(Self.graph(fixture), Self.removeUserDocument)
 
-    #expect(
-      reply.data?["deleteProfile"] as? [String: String] == ["id": "custom", "layer": "USER"],
-      "\(reply.text)")
+    #expect(Self.removedTheUserProfile(reply), "\(reply.text)")
     #expect(!Self.layers(fixture).names(cwd: nil).contains("custom"))
   }
 
-  /// A delete of a profile that the layer has no file of is refused.
+  /// A remove of a profile that the layer has no file of is refused.
   @Test func aDeleteWithNoFileIsRefused() async throws {
     let fixture = try SettingsGraphFixture(label: "models-files-delete-none")
 
-    let reply = try await ModelsGraphTests.run(Self.graph(fixture), Self.deleteUserDocument)
+    let reply = try await ModelsGraphTests.run(Self.graph(fixture), Self.removeUserDocument)
 
     #expect(reply.codes == ["NOT_FOUND"])
   }
 
-  /// A delete in a child agent run is refused, and the file stays.
+  /// A remove in a child agent run is refused, and the file stays.
   @Test func aChildRunCannotDeleteAProfile() async throws {
     let fixture = try await Self.savedProfileFixture(label: "models-files-child-delete")
 
     let reply = try await ModelsGraphTests.run(
-      Self.graph(fixture, isChildRun: true), Self.deleteUserDocument)
+      Self.graph(fixture, isChildRun: true), Self.removeUserDocument)
 
     #expect(reply.codes == [ChildAgentRun.refusalCode])
     #expect(Self.layers(fixture).names(cwd: nil).contains("custom"))
   }
 
-  /// A delete of an external client is refused, and the file stays.
+  /// A remove of an external client is refused, and the file stays.
   @Test func anExternalClientCannotDeleteAProfile() async throws {
     let fixture = try await Self.savedProfileFixture(label: "models-files-external-delete")
 
     let reply = try await ModelsGraphTests.run(
-      Self.graph(fixture), Self.deleteUserDocument, viewer: Self.viewer(.external))
+      Self.graph(fixture), Self.removeUserDocument, viewer: Self.viewer(.external))
 
     #expect(reply.codes == ["EXTERNAL_CLIENT_READ_ONLY"])
     #expect(reply.messages == [GraphQLToolkitError.externalClientReadOnly.message])
     #expect(Self.layers(fixture).names(cwd: nil).contains("custom"))
   }
 
-  /// A delete of a device of the user removes the user file.
+  /// A remove of a device of the user deletes the user file.
   @Test func aUserDeviceCanDeleteAProfile() async throws {
     let fixture = try await Self.savedProfileFixture(label: "models-files-device-delete")
 
     let reply = try await ModelsGraphTests.run(
-      Self.graph(fixture), Self.deleteUserDocument, viewer: Self.viewer(.userDevice))
+      Self.graph(fixture), Self.removeUserDocument, viewer: Self.viewer(.userDevice))
 
-    #expect(
-      reply.data?["deleteProfile"] as? [String: String] == ["id": "custom", "layer": "USER"],
-      "\(reply.text)")
+    #expect(Self.removedTheUserProfile(reply), "\(reply.text)")
     #expect(!Self.layers(fixture).names(cwd: nil).contains("custom"))
   }
 

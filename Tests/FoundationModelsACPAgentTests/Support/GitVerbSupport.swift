@@ -1,32 +1,17 @@
 import Foundation
+import FoundationModelsExtras
 import FoundationModelsMultitool
 import Testing
 
-/// The shared helpers of the tests of the mounted `tools.git` verbs: the
-/// surface path of each verb, a temporary git repository with one commit or
-/// with a detached HEAD, and the invoke of `tools.git.status`,
-/// `tools.git.changes`, and `tools.git.diff`, in the pattern of
-/// ``FilesVerbSupport``. `SkillsMarketplaceTests` also makes its local
-/// marketplace repository with these helpers.
+/// The shared helpers of the tests of the `git` group of a registry: a
+/// temporary git repository with one commit or with a detached HEAD, and the
+/// reads of the `status`, `changes` and `diff` fields of the group. The git
+/// capability is a GraphQL group only (Multitool step 5): it has no verb of
+/// `runCode`. `SkillsMarketplaceTests` also makes its local marketplace
+/// repository with these helpers.
 enum GitVerbSupport {
-  /// The noun the git capability owns on the surface.
-  static let gitNoun = "git"
-
-  /// The surface path of the git status verb.
-  static let statusVerbPath = "git.status"
-
-  /// The surface path of the git changes verb.
-  static let changesVerbPath = "git.changes"
-
-  /// The surface path of the git diff verb.
-  static let diffVerbPath = "git.diff"
-
-  /// The surface path of each read-only verb that the git capability
-  /// mounts.
-  static let verbPaths = [
-    "git.blame", "git.show", "git.log", "git.commit", statusVerbPath, "git.branches",
-    changesVerbPath, diffVerbPath,
-  ]
+  /// The name of the group of the git capability.
+  static let groupName = "git"
 
   /// The name of the Swift source file that the second commit of a
   /// detached-HEAD repository adds.
@@ -68,55 +53,14 @@ enum GitVerbSupport {
     "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1",
   ]
 
-  /// The slice of the status verb's wire result these tests assert on.
-  ///
-  /// The verb's own output struct is internal upstream; the wire JSON is
-  /// the public shape.
-  struct StatusVerbResult: Decodable {
-    /// The branch that HEAD names, or `nil` for a detached HEAD.
-    let branch: String?
+  /// The changes of a `diff` read: the kind of each entity and its file.
+  struct DiffChange: Equatable {
+    /// The kind of the entity, or `lines` for changed lines that no
+    /// entity holds.
+    let entityType: String
 
-    /// Why the status answered no list, or `nil` when the lists stand.
-    let correction: String?
-  }
-
-  /// The slice of the changes verb's wire result these tests assert on.
-  ///
-  /// The verb's own output struct is internal upstream; the wire JSON is
-  /// the public shape.
-  struct ChangesVerbResult: Decodable {
-    /// The branch the verb read: a branch name, or `HEAD` for a detached
-    /// HEAD.
-    let branch: String
-
-    /// The paths of the files that changed, relative to the root.
-    let files: [String]
-
-    /// Why the verb answered no list, or `nil` when the files stand.
-    let correction: String?
-  }
-
-  /// The slice of the diff verb's wire result these tests assert on.
-  ///
-  /// The verb's own output struct is internal upstream; the wire JSON is
-  /// the public shape.
-  struct DiffVerbResult: Decodable {
-    /// One change to one entity of the diff.
-    struct Change: Decodable {
-      /// The kind of the entity, or `lines` for changed lines that no
-      /// entity holds.
-      let entityType: String
-
-      /// The path of the file that holds the entity, relative to the
-      /// root.
-      let filePath: String
-    }
-
-    /// The changes, file by file.
-    let changes: [Change]
-
-    /// Why the diff answered no change, or `nil` when the changes stand.
-    let correction: String?
+    /// The path of the file that holds the entity, relative to the root.
+    let filePath: String
   }
 
   /// Makes a git repository in `directory` with one commit on `branch`.
@@ -162,46 +106,94 @@ enum GitVerbSupport {
       to: directory.appendingPathComponent(sourceFileName), atomically: true, encoding: .utf8)
   }
 
-  /// Invokes the mounted `tools.git.status` verb of `registry` and decodes
-  /// the wire result.
-  ///
-  /// - Parameter registry: The built registry whose status verb to invoke.
-  /// - Returns: The decoded wire result.
-  /// - Throws: Whatever the invocation or the decode throws.
-  static func invokeStatus(in registry: MultiTool.Registry) async throws -> StatusVerbResult {
-    try await FilesVerbSupport.invoke(try #require(registry.tools[statusVerbPath]), arguments: [:])
-  }
-
-  /// Invokes the mounted `tools.git.changes` verb of `registry` and
-  /// decodes the wire result.
+  /// Runs one query on the endpoint of the `git` group of `registry`. The
+  /// group reads only, so the query needs no viewer.
   ///
   /// - Parameters:
-  ///   - registry: The built registry whose changes verb to invoke.
-  ///   - arguments: The string arguments of the verb, by name: `branch`,
-  ///     `range`, or none.
-  /// - Returns: The decoded wire result.
-  /// - Throws: Whatever the invocation or the decode throws.
-  static func invokeChanges(
-    in registry: MultiTool.Registry, arguments: [String: String]
-  ) async throws -> ChangesVerbResult {
-    try await FilesVerbSupport.invoke(
-      try #require(registry.tools[changesVerbPath]), arguments: arguments)
+  ///   - document: The query, in the names of the `git` endpoint.
+  ///   - registry: The built registry that holds the group.
+  /// - Returns: The reply.
+  /// - Throws: A failed requirement when the registry has no `git` group,
+  ///   and whatever the run or the parse throws.
+  static func read(_ document: String, in registry: MultiTool.Registry) async throws -> GraphQLReply {
+    let group = try #require(registry.graphQLGroups.first { $0.name == groupName })
+    return try GraphQLReply(
+      try await group.endpoint(nil).execute(
+        query: document, variables: [:], operationName: nil, viewer: nil))
   }
 
-  /// Invokes the mounted `tools.git.diff` verb of `registry` in the file
-  /// mode, and decodes the wire result.
+  /// Reads the branch of the working tree (`status { branch { name } }`).
+  ///
+  /// - Parameter registry: The built registry that holds the group.
+  /// - Returns: The reply, with the branch name at `status.branch.name`.
+  /// - Throws: Whatever ``read(_:in:)`` throws.
+  static func status(in registry: MultiTool.Registry) async throws -> GraphQLReply {
+    try await read("{ status { branch { name } } }", in: registry)
+  }
+
+  /// Reads the changes of a branch (`changes`): the branch and the path of
+  /// each changed file.
   ///
   /// - Parameters:
-  ///   - registry: The built registry whose diff verb to invoke.
+  ///   - registry: The built registry that holds the group.
+  ///   - range: The git range, or `nil` for the changes of the branch.
+  /// - Returns: The reply, with the branch at `changes.branch` and the
+  ///   paths at `changes.files.items`.
+  /// - Throws: Whatever ``read(_:in:)`` throws.
+  static func changes(in registry: MultiTool.Registry, range: String?) async throws -> GraphQLReply {
+    let arguments = range.map { #"(range: "\#($0)")"# } ?? ""
+    return try await read("{ changes\(arguments) { branch files { items { path } } } }", in: registry)
+  }
+
+  /// The branch of a reply of ``changes(in:range:)``.
+  ///
+  /// - Parameter reply: The reply.
+  /// - Returns: The branch, or `nil` when the reply has none.
+  static func branch(ofChanges reply: GraphQLReply) -> String? {
+    (reply.data?["changes"] as? [String: Any])?["branch"] as? String
+  }
+
+  /// The paths of the files of a reply of ``changes(in:range:)``.
+  ///
+  /// - Parameter reply: The reply.
+  /// - Returns: The paths, or `nil` when the reply has no page.
+  static func files(ofChanges reply: GraphQLReply) -> [String]? {
+    let changes = reply.data?["changes"] as? [String: Any]
+    let items = (changes?["files"] as? [String: Any])?["items"] as? [[String: Any]]
+    return items?.compactMap { $0["path"] as? String }
+  }
+
+  /// Reads the semantic diff of one file in the file mode (`diff(left:right:)`).
+  ///
+  /// - Parameters:
+  ///   - registry: The built registry that holds the group.
   ///   - left: The old side: a path, or `path@ref`.
   ///   - right: The new side: a path, or `path@ref`.
-  /// - Returns: The decoded wire result.
-  /// - Throws: Whatever the invocation or the decode throws.
-  static func invokeDiff(
-    in registry: MultiTool.Registry, left: String, right: String
-  ) async throws -> DiffVerbResult {
-    try await FilesVerbSupport.invoke(
-      try #require(registry.tools[diffVerbPath]), arguments: ["left": left, "right": right])
+  /// - Returns: The reply, with the changes at `diff.changes.items`.
+  /// - Throws: Whatever ``read(_:in:)`` throws.
+  static func diff(in registry: MultiTool.Registry, left: String, right: String) async throws
+    -> GraphQLReply
+  {
+    try await read(
+      #"{ diff(left: "\#(left)", right: "\#(right)") { changes { items { entityType filePath } } } }"#,
+      in: registry)
+  }
+
+  /// The changes of a reply of ``diff(in:left:right:)``.
+  ///
+  /// - Parameter reply: The reply.
+  /// - Returns: The changes, or `nil` when the reply has no page.
+  static func changes(ofDiff reply: GraphQLReply) -> [DiffChange]? {
+    let diff = reply.data?["diff"] as? [String: Any]
+    let items = (diff?["changes"] as? [String: Any])?["items"] as? [[String: Any]]
+    return items?.compactMap { item in
+      guard let entityType = item["entityType"] as? String,
+        let filePath = item["filePath"] as? String
+      else {
+        return nil
+      }
+      return DiffChange(entityType: entityType, filePath: filePath)
+    }
   }
 
   /// Writes `text` to the file `name` in `directory`, stages it, and

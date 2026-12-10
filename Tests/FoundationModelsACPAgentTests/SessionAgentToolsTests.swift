@@ -706,13 +706,18 @@ import Testing
   // MARK: - The refresh of the registry
 
   /// A registry that the MCP refresher stages through the staging of the
-  /// surface gets the selection of the session agent again.
+  /// surface gets the selection of the session agent again: the session
+  /// agent keeps only `git`, so the staged surface has no verb of the
+  /// `remotes` tool. The git capability is a GraphQL group only and has no
+  /// verb.
   @Test func aStagedRegistryGetsTheSelectionAgain() throws {
     let recorder = RecordingStaging()
     let staging = SessionRegistryStaging(wrapping: recorder)
-    let registry = try MultiTool.Builder(mode: .open).withEnvironment().withGit(
-      root: makeResolvedDirectory(label: "\(Self.label)-git"), deniedPaths: .none
-    ).buildRegistry()
+    let registry = try MultiTool.Builder(mode: .open)
+      .withGit(root: makeResolvedDirectory(label: "\(Self.label)-git"), deniedPaths: .none)
+      .withOperationTool(noun: RemotesTestGroup.name, tool: RemotesTestTool(probe: RemotesProbe()))
+      .buildRegistry()
+    try #require(registry.surface.entries.contains { $0.group == RemotesTestGroup.name })
     staging.select(
       RegistrySelection(
         definition: try Self.definition(keys: ["tools: [git]"]), topLevelNames: [],
@@ -721,7 +726,8 @@ import Testing
 
     staging.stage(registry)
 
-    #expect(Set(recorder.staged.flatMap { $0.surface.entries.compactMap(\.group) }) == ["git"])
+    let stagedGroups = Set(recorder.staged.flatMap { $0.surface.entries.compactMap(\.group) })
+    #expect(!stagedGroups.contains(RemotesTestGroup.name))
   }
 
   /// A registry that the selection of a session agent filters keeps the
@@ -782,19 +788,22 @@ import Testing
   }
 
   /// The selection of ``sourceGroupsDenial`` removes the `code`
-  /// group from a registry of the root `runCode`. The stub session mounts
-  /// no code context, thus this test gives the registry a probe group.
+  /// group from a registry of the root `runCode`, and keeps the verbs of
+  /// another tool. The stub session mounts no code context, thus this test
+  /// gives the registry a probe group, and the `remotes` tool as the other
+  /// tool.
   @Test func disallowedCodeContextLeavesTheRegistry() throws {
-    let registry = try MultiTool.Builder(mode: .open).withEnvironment().addGroup(
-      named: ToolCatalog.codeContextGroupName, [CodeContextProbeTool()]
-    ).buildRegistry()
+    let registry = try MultiTool.Builder(mode: .open)
+      .withOperationTool(noun: RemotesTestGroup.name, tool: RemotesTestTool(probe: RemotesProbe()))
+      .addGroup(named: ToolCatalog.codeContextGroupName, [CodeContextProbeTool()])
+      .buildRegistry()
     let selection = RegistrySelection(
       definition: try Self.definition(keys: [Self.sourceGroupsDenial]), topLevelNames: [],
       mcpServerNames: [])
 
     #expect(
       Set(selection.applied(to: registry).surface.entries.compactMap(\.group))
-        == [Self.environmentName])
+        == [RemotesTestGroup.name])
   }
 
   // MARK: - model:

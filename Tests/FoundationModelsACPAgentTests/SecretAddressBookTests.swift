@@ -330,10 +330,10 @@ import Testing
 
     let recordRead = try? await FilesVerbSupport.invokeRead(readVerb, path: record.path)
     let controlRead = try await FilesVerbSupport.invokeRead(readVerb, path: control.path)
-    let search = try await FilesVerbSupport.invokeGrep(in: registry, pattern: Self.recordText)
+    let search = try await FilesVerbSupport.invokeTextSearch(in: registry, pattern: Self.recordText)
 
     #expect(recordRead?.lines.joined().contains(Self.recordText) != true)
     #expect(controlRead.lines.joined().contains(Self.controlText))
-    #expect(search.files?.contains { $0.hasSuffix(AgentHome.secretAddressesFileName) } != true)
+    #expect(search.items?.contains { $0.hasSuffix(AgentHome.secretAddressesFileName) } == false)
   }
 }

@@ -381,15 +381,20 @@ import Testing
     #expect(declared?.opString == "start agent")
   }
 
-  /// A `sessions` call and an `mcpServers` call with the short form `list` resolve to the
-  /// declared operation of the tool through the lookup of the session (Multitool 3e564d08:
-  /// each tool gives the descriptor of the short form).
-  @Test(arguments: [("sessions", "list sessions"), ("mcpServers", "list mcp servers")])
-  func aShortFormOfAMultitoolNounToolResolves(tool: String, declared: String) async throws {
+  /// A `sessions` call with the short form `search` and an `mcpServers` call with the short form
+  /// `list` resolve to the declared operation of the tool through the lookup of the session
+  /// (Multitool 3e564d08: each tool gives the descriptor of the short form). `list sessions` is
+  /// a GraphQL-only operation (`exposure: .graphQL`), so a call of the tool cannot name it.
+  @Test(arguments: [
+    ("sessions", "search", "search sessions"), ("mcpServers", "list", "list mcp servers"),
+  ])
+  func aShortFormOfAMultitoolNounToolResolves(tool: String, shortForm: String, declared: String)
+    async throws
+  {
     let lookup = try await Self.sessionLookup(label: "RuleGateTests-short-\(tool)")
 
     let operation = RuleGateWork.declaredOperation(
-      of: tool, arguments: try GeneratedContent(json: #"{"op":"list"}"#), in: lookup)
+      of: tool, arguments: try GeneratedContent(json: #"{"op":"\#(shortForm)"}"#), in: lookup)
 
     #expect(operation?.opString == declared)
   }

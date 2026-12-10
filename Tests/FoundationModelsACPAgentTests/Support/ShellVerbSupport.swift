@@ -14,14 +14,18 @@ enum ShellVerbSupport {
   /// The surface path of the shell run verb.
   static let executeVerbPath = "shell.run"
 
-  /// Invokes `tools.shell.run` and returns the rendered report.
+  /// Invokes `tools.shell.run` and returns its report as JSON text.
+  ///
+  /// The verb answers a generable value (`commandID`, `exitCode`, `lines`
+  /// and the rest), not text, so this gives the JSON of that value.
   ///
   /// - Parameters:
   ///   - registry: The built registry whose execute verb to invoke.
   ///   - command: The shell command to run.
   ///   - workingDirectory: The directory the command runs in.
-  /// - Returns: The verb's rendered answer.
-  /// - Throws: Whatever the invocation throws.
+  /// - Returns: The JSON text of the verb's answer.
+  /// - Throws: Whatever the invocation throws, and a failed requirement
+  ///   when the answer is not a generable value.
   static func invokeExecute(
     in registry: MultiTool.Registry, command: String, workingDirectory: URL
   ) async throws -> String {
@@ -30,14 +34,16 @@ enum ShellVerbSupport {
       command: command, workingDirectory: workingDirectory)
     let output = try await ToolInvoker.invoke(
       tool, content: try GeneratedContent(json: argumentsJSON))
-    return try #require(output as? String)
+    return try #require(output as? any ConvertibleToGeneratedContent).generatedContent.jsonString
   }
 
-  /// The surface path of the shell verb that reads the lines of one command.
-  static let getLinesVerbPath = "shell.getLines"
+  /// The surface path of the shell verb that reads the lines of one command
+  /// (`read shell`).
+  static let getLinesVerbPath = "shell.read"
 
-  /// The surface path of the shell verb that searches the stored lines.
-  static let grepHistoryVerbPath = "shell.grepHistory"
+  /// The surface path of the shell verb that searches the stored lines
+  /// (`search shell`).
+  static let grepHistoryVerbPath = "shell.search"
 
   /// Invokes `tools.shell.run` and decodes its rendered report: the
   /// JSON object with `commandID`, `sessionID` and the rest.
@@ -56,7 +62,7 @@ enum ShellVerbSupport {
     return try decodedObject(answer)
   }
 
-  /// Invokes `tools.shell.getLines` for every line of one command.
+  /// Invokes `tools.shell.read` for every line of one command.
   ///
   /// - Parameters:
   ///   - registry: The built registry whose verb to invoke.
@@ -69,7 +75,7 @@ enum ShellVerbSupport {
     try await invokeStructured(getLinesVerbPath, in: registry, arguments: ["commandID": commandID])
   }
 
-  /// Invokes `tools.shell.grepHistory` over every stored command.
+  /// Invokes `tools.shell.search` over every stored command.
   ///
   /// - Parameters:
   ///   - registry: The built registry whose verb to invoke.

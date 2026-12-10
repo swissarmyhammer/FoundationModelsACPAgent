@@ -43,21 +43,18 @@ import Testing
   /// The surface path of the web search verb.
   private static let webSearchPath = "web.search"
 
-  /// The surface path of the web fetch verb.
-  private static let webFetchPath = "web.fetch"
+  /// The surface path of the web read verb (`read web`; `fetch` is a
+  /// synonym of its verb, not a verb of the surface).
+  private static let webReadPath = "web.read"
 
-  /// The noun the environment capability owns on the surface.
-  private static let environmentNoun = "environment"
+  /// The group of the environment capability: a GraphQL group only, with no
+  /// verb of `runCode` (Multitool step 5).
+  private static let environmentGroup = "environment"
 
-  /// The surface path of the environment `now` verb.
-  private static let environmentNowPath = "environment.now"
+  /// The query of the local date on the `environment` group.
+  private static let nowQuery = "{ now { date } }"
 
-  /// The surface path of each verb that the environment capability mounts.
-  private static let environmentVerbPaths = [
-    "environment.variables", "environment.os", environmentNowPath,
-  ]
-
-  /// The format of the `date` field of the `now` verb: `yyyy-MM-dd`.
+  /// The format of the `date` field of `now`: `yyyy-MM-dd`.
   private static let nowDatePattern = #"^\d{4}-\d{2}-\d{2}$"#
 
   /// The branch of the one commit of the temporary git repository.
@@ -527,7 +524,8 @@ import Testing
   // MARK: The web group
 
   /// With no configuration and an empty environment, the surface has the
-  /// two web verbs. The capability sends no request when it mounts.
+  /// two web verbs, `web.search` and `web.read`. The capability sends no
+  /// request when it mounts.
   @Test func aDefaultRegistryMountsTheWebVerbs() async throws {
     let context = try await Self.makeContext(environment: [:], keepsCodeContext: true)
 
@@ -535,7 +533,7 @@ import Testing
 
     let paths = built.registry.surface.entries.map(\.path)
     #expect(paths.contains(Self.webSearchPath))
-    #expect(paths.contains(Self.webFetchPath))
+    #expect(paths.contains(Self.webReadPath))
     let lease = try #require(built.codeContextLease)
     await lease.release()
   }
@@ -554,118 +552,99 @@ import Testing
 
   // MARK: The git group
 
-  /// With the default configuration, the surface has each read-only git
-  /// verb. The capability reads no repository when it mounts.
-  @Test func aDefaultRegistryMountsTheGitVerbs() async throws {
+  /// With the default configuration, the registry has the `git` group. The
+  /// git capability is a GraphQL group only, and it reads no repository
+  /// when it mounts.
+  @Test func aDefaultRegistryHasTheGitGroup() async throws {
     let context = try await Self.makeContext()
 
     let registry = try await ToolCatalog.makeRegistry(context: context).registry
 
-    let paths = Set(registry.surface.entries.map(\.path))
-    for verbPath in GitVerbSupport.verbPaths {
-      #expect(paths.contains(verbPath), "the surface has no \(verbPath)")
-    }
+    #expect(registry.graphQLGroups.contains { $0.name == GitVerbSupport.groupName })
   }
 
-  /// In a git repository, `tools.git.status` reads the session working
-  /// directory and gives the current branch.
-  @Test func theGitStatusVerbGivesTheCurrentBranch() async throws {
+  /// In a git repository, `status` of the `git` group reads the session
+  /// working directory and gives the current branch.
+  @Test func theGitStatusGivesTheCurrentBranch() async throws {
     let context = try await Self.makeContext()
     try GitVerbSupport.makeRepository(in: context.workingDirectory, branch: Self.repositoryBranch)
 
     let registry = try await ToolCatalog.makeRegistry(context: context).registry
-    let status = try await GitVerbSupport.invokeStatus(in: registry)
+    let reply = try await GitVerbSupport.status(in: registry)
 
-    #expect(status.correction == nil)
-    #expect(status.branch == Self.repositoryBranch)
+    #expect(reply.codes.isEmpty, "\(reply.text)")
+    let branch = (reply.data?["status"] as? [String: Any])?["branch"] as? [String: Any]
+    #expect(branch?["name"] as? String == Self.repositoryBranch, "\(reply.text)")
   }
 
-  /// On a detached HEAD, `tools.git.changes` with no `branch` reads HEAD:
-  /// it gives no correction, and the result names the branch `HEAD`.
-  @Test func theGitChangesVerbReadsADetachedHeadWithNoBranch() async throws {
+  /// On a detached HEAD, `changes` of the `git` group with no `branch` reads
+  /// HEAD: it gives no error, and the result names the branch `HEAD`.
+  @Test func theGitChangesReadADetachedHeadWithNoBranch() async throws {
     let context = try await Self.makeContext()
     try GitVerbSupport.makeDetachedRepository(
       in: context.workingDirectory, branch: Self.repositoryBranch)
 
     let registry = try await ToolCatalog.makeRegistry(context: context).registry
-    let changes = try await GitVerbSupport.invokeChanges(in: registry, arguments: [:])
+    let reply = try await GitVerbSupport.changes(in: registry, range: nil)
 
-    #expect(changes.correction == nil)
-    #expect(changes.branch == Self.headReference)
+    #expect(reply.codes.isEmpty, "\(reply.text)")
+    #expect(GitVerbSupport.branch(ofChanges: reply) == Self.headReference)
   }
 
-  /// On a detached HEAD, `tools.git.changes` with the range of the last
-  /// commit lists the file of that commit, and only that file.
-  @Test func theGitChangesVerbReadsARangeOnADetachedHead() async throws {
+  /// On a detached HEAD, `changes` of the `git` group with the range of the
+  /// last commit lists the file of that commit, and only that file.
+  @Test func theGitChangesReadARangeOnADetachedHead() async throws {
     let context = try await Self.makeContext()
     try GitVerbSupport.makeDetachedRepository(
       in: context.workingDirectory, branch: Self.repositoryBranch)
 
     let registry = try await ToolCatalog.makeRegistry(context: context).registry
-    let changes = try await GitVerbSupport.invokeChanges(
-      in: registry, arguments: ["range": Self.lastCommitRange])
+    let reply = try await GitVerbSupport.changes(in: registry, range: Self.lastCommitRange)
 
-    #expect(changes.correction == nil)
-    #expect(changes.files == [GitVerbSupport.sourceFileName])
+    #expect(reply.codes.isEmpty, "\(reply.text)")
+    #expect(GitVerbSupport.files(ofChanges: reply) == [GitVerbSupport.sourceFileName])
   }
 
-  /// `tools.git.diff` of a tracked source file at HEAD against the work
-  /// tree reports a comment line added at the end of the file, as changed
-  /// lines that no entity holds.
-  @Test func theGitDiffVerbReportsACommentLineAddedAtTheEndOfAFile() async throws {
+  /// `diff` of the `git` group, of a tracked source file at HEAD against the
+  /// work tree, reports a comment line added at the end of the file, as
+  /// changed lines that no entity holds.
+  @Test func theGitDiffReportsACommentLineAddedAtTheEndOfAFile() async throws {
     let context = try await Self.makeContext()
     try GitVerbSupport.makeDetachedRepository(
       in: context.workingDirectory, branch: Self.repositoryBranch)
     try GitVerbSupport.appendCommentLine(in: context.workingDirectory)
 
     let registry = try await ToolCatalog.makeRegistry(context: context).registry
-    let diff = try await GitVerbSupport.invokeDiff(
+    let reply = try await GitVerbSupport.diff(
       in: registry,
       left: "\(GitVerbSupport.sourceFileName)@\(Self.headReference)",
       right: GitVerbSupport.sourceFileName)
 
-    #expect(diff.correction == nil)
-    #expect(
-      diff.changes.contains {
-        $0.entityType == Self.uncoveredLinesEntityType
-          && $0.filePath == GitVerbSupport.sourceFileName
-      })
+    #expect(reply.codes.isEmpty, "\(reply.text)")
+    let expected = GitVerbSupport.DiffChange(
+      entityType: Self.uncoveredLinesEntityType, filePath: GitVerbSupport.sourceFileName)
+    #expect(GitVerbSupport.changes(ofDiff: reply)?.contains(expected) == true, "\(reply.text)")
   }
 
   // MARK: The environment group
 
-  /// The slice of the wire result of the `now` verb that these tests
-  /// assert on. The output struct of the verb is internal upstream; the
-  /// wire JSON is the public shape.
-  private struct NowVerbResult: Decodable {
-    /// The local date, as `yyyy-MM-dd`.
-    let date: String
-
-    /// Why the verb gave no date, or `nil` when the date stands.
-    let correction: String?
-  }
-
-  /// With the default configuration, the surface has each environment
-  /// verb. The capability reads nothing from the process when it mounts.
-  @Test func aDefaultRegistryMountsTheEnvironmentVerbs() async throws {
+  /// With the default configuration, the registry has the `environment`
+  /// group. The capability reads nothing from the process when it mounts.
+  @Test func aDefaultRegistryHasTheEnvironmentGroup() async throws {
     let context = try await Self.makeContext()
 
     let registry = try await ToolCatalog.makeRegistry(context: context).registry
 
-    let paths = Set(registry.surface.entries.map(\.path))
-    for verbPath in Self.environmentVerbPaths {
-      #expect(paths.contains(verbPath), "the surface has no \(verbPath)")
-    }
+    #expect(registry.graphQLGroups.contains { $0.name == Self.environmentGroup })
   }
 
   /// `tools.environment: false` and `tools.environment.enabled: false`
-  /// each mount no `tools.environment` namespace, and the other
-  /// capabilities stay.
+  /// each mount no `environment` group, and the other capabilities stay.
   @Test(arguments: [
     ToolSection<EnvironmentToolOptions>.disabled,
     .enabled(EnvironmentToolOptions(enabled: false)),
   ])
-  func anEnvironmentSectionThatIsOffMountsNoEnvironmentNamespace(
+  func anEnvironmentSectionThatIsOffMountsNoEnvironmentGroup(
     section: ToolSection<EnvironmentToolOptions>
   ) async throws {
     let context = try await Self.makeContext { configuration in
@@ -674,23 +653,24 @@ import Testing
 
     let registry = try await ToolCatalog.makeRegistry(context: context).registry
 
-    #expect(!registry.surface.entries.contains { $0.group == Self.environmentNoun })
+    #expect(!registry.graphQLGroups.contains { $0.name == Self.environmentGroup })
     #expect(registry.surface.entries.contains { $0.path == Self.readVerbPath })
   }
 
-  /// `tools.environment.now`, called through the registry with no time
-  /// zone, gives the local date and no correction.
-  @Test func theEnvironmentNowVerbGivesTheDate() async throws {
+  /// `now` of the `environment` group, with no time zone, gives the local
+  /// date and no error.
+  @Test func theEnvironmentNowGivesTheDate() async throws {
     let context = try await Self.makeContext()
     let registry = try await ToolCatalog.makeRegistry(context: context).registry
+    let group = try #require(registry.graphQLGroups.first { $0.name == Self.environmentGroup })
 
-    let now: NowVerbResult = try await FilesVerbSupport.invoke(
-      try #require(registry.tools[Self.environmentNowPath]), arguments: [:])
+    let reply = try GraphQLReply(
+      try await group.endpoint(nil).execute(
+        query: Self.nowQuery, variables: [:], operationName: nil, viewer: nil))
 
-    #expect(now.correction == nil)
-    #expect(
-      now.date.range(of: Self.nowDatePattern, options: .regularExpression) != nil,
-      "the date is \(now.date)")
+    #expect(reply.codes.isEmpty, "\(reply.text)")
+    let date = (reply.data?["now"] as? [String: Any])?["date"] as? String ?? ""
+    #expect(date.range(of: Self.nowDatePattern, options: .regularExpression) != nil, "\(reply.text)")
   }
 
   // MARK: The settings tool
@@ -914,4 +894,5 @@ import Testing
     #expect(install.failureRecordDirectory == home.languageServerInstallRecordDirectory)
     #expect(install.isEnabled == autoInstall)
   }
+
 }

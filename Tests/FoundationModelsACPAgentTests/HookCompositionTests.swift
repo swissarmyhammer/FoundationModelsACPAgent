@@ -46,15 +46,8 @@ import Testing
   /// The marker of the prompt that lists the snapshots.
   private static let listPromptText = "list the snapshots now"
 
-  /// The marker of the prompt that rolls back to the baseline.
-  private static let rollbackPromptText = "roll back to the baseline now"
-
   /// The label of the checkpoint count that the list snippet answers.
   private static let checkpointCountLabel = "checkpoints="
-
-  /// The answer of the rollback snippet when the rollback restored the
-  /// files.
-  private static let rolledBackAnswer = "the rollback restored the files"
 
   /// The checkpoint index of the baseline: the work tree before the first
   /// checkpoint.
@@ -68,20 +61,21 @@ import Testing
     """
   }
 
+  /// The start of each list snippet: it reads the snapshots of the session
+  /// of the call through the `snapshots` group (`list`; the snapshots are a
+  /// GraphQL group, with no list verb). In a snippet, `tools.graphql` gives
+  /// the data of the response and throws the errors of a response with an
+  /// error, so the snippet answers the text of that error.
+  private static let listReadCode = """
+    let data;
+    try { data = await tools.graphql('{ snapshots { list { items { owner } } } }'); }
+    catch (error) { return String(error && error.message ? error.message : error); }
+    const items = data.snapshots.list.items;
+    """
+
   /// The snippet that lists the snapshots and answers their count.
   private static var listCode: String {
-    """
-    const listed = await tools.snapshots.list({});
-    return listed.correction ? listed.correction : "\(checkpointCountLabel)" + listed.checkpoints.length;
-    """
-  }
-
-  /// The snippet that rolls back to the baseline.
-  private static var rollbackCode: String {
-    """
-    const rolledBack = await tools.snapshots.rollback({ index: \(baselineIndex) });
-    return rolledBack.correction ? rolledBack.correction : "\(rolledBackAnswer)";
-    """
+    listReadCode + "\nreturn \"\(checkpointCountLabel)\" + items.length;"
   }
 
   /// The marker of the prompt that lists the owner of each snapshot.
@@ -91,14 +85,9 @@ import Testing
   private static let ownersLabel = "owners="
 
   /// The snippet that lists the snapshots and answers the owner of each,
-  /// oldest first, separated by commas.
+  /// newest first, separated by commas.
   private static var listOwnersCode: String {
-    """
-    const listed = await tools.snapshots.list({});
-    return listed.correction
-        ? listed.correction
-        : "\(ownersLabel)" + listed.checkpoints.map((checkpoint) => checkpoint.owner).join(",");
-    """
+    listReadCode + "\nreturn \"\(ownersLabel)\" + items.map((item) => item.owner).join(\",\");"
   }
 
   // MARK: - The hooks folder of the home
@@ -246,9 +235,12 @@ import Testing
   // MARK: - The snapshots
 
   /// In a git work tree, a tool call that writes a file makes one
-  /// checkpoint, which `tools.snapshots.list` of the session gives, and
-  /// `tools.snapshots.rollback` to the baseline puts the committed content
-  /// of the file back.
+  /// checkpoint, which `list` of the `snapshots` group gives the session,
+  /// and a rollback to the baseline puts the committed content of the file
+  /// back. The rollback runs on the `snapshots` endpoint as a person: the
+  /// group has no field that a model can roll back to the baseline with
+  /// (`rollbackSnapshot` takes the id of a snapshot, and the baseline is no
+  /// snapshot).
   @Test
   func aToolCallThatWritesAFileMakesOneCheckpointThatARollbackRestores() async throws {
     let fixture = try await Self.makeSnapshotFixture(
@@ -260,8 +252,8 @@ import Testing
     #expect(try String(contentsOf: note, encoding: .utf8) == Self.writtenNoteContent)
     let listed = try await Self.runTurn(Self.listPromptText, in: fixture)
     #expect(listed.toolCallText.contains("\(Self.checkpointCountLabel)1"))
-    let rolledBack = try await Self.runTurn(Self.rollbackPromptText, in: fixture)
-    #expect(rolledBack.toolCallText.contains(Self.rolledBackAnswer))
+    let rolledBack = try await Self.rollBackToTheBaseline(fixture)
+    #expect(rolledBack.errors == nil)
     #expect(try String(contentsOf: note, encoding: .utf8) == Self.committedNoteContent)
     await fixture.close()
   }
@@ -273,7 +265,7 @@ import Testing
   /// - Throws: The arguments-encoding error.
   private static func makeSnapshotScript() throws -> [ScriptedPassStep] {
     let plays = [
-      (writePromptText, writeCode), (listPromptText, listCode), (rollbackPromptText, rollbackCode),
+      (writePromptText, writeCode), (listPromptText, listCode),
       (listOwnersPromptText, listOwnersCode),
     ]
     return try plays.map { marker, code in
@@ -392,8 +384,9 @@ import Testing
 
     _ = try await Self.runTurn(Self.writePromptText, in: fixture)
     let listed = try await Self.runTurn(Self.listPromptText, in: fixture, sessionId: second)
-    _ = try await Self.runTurn(Self.rollbackPromptText, in: fixture)
+    let rolledBack = try await Self.rollBackToTheBaseline(fixture)
 
+    #expect(rolledBack.errors == nil)
     #expect(listed.toolCallText.contains("\(Self.checkpointCountLabel)1"))
     let checkpoints = try await Self.ownedCheckpoints(of: second, in: fixture)
     #expect(checkpoints.map(\.owner) == [fixture.sessionId.rawValue, fixture.sessionId.rawValue])
@@ -502,6 +495,29 @@ import Testing
     try JSONDecoder().decode(EndpointReply<Payload>.self, from: Data(json.utf8))
   }
 
+  /// Rolls the timeline of the session of `fixture` back to the baseline
+  /// with ``rollbackMutation`` on the `snapshots` endpoint of the agent, as
+  /// a person (the gate refuses a mutation whose caller is not known).
+  ///
+  /// This is an interim door. The `snapshots` group has no field that rolls
+  /// back to the baseline: `rollbackSnapshot` takes the id of a snapshot,
+  /// and the baseline has no id. When Multitool gives the baseline as an
+  /// item of `snapshots { list }` with its own id, the rollback moves to the
+  /// model's door: `graphql` → `snapshots { rollbackSnapshot }` with the id
+  /// of the baseline.
+  ///
+  /// - Parameter fixture: The fixture of the session.
+  /// - Returns: The reply.
+  /// - Throws: The error of the call or of the decode.
+  private static func rollBackToTheBaseline(_ fixture: ScriptedPromptFixture) async throws
+    -> EndpointReply<RollbackPayload>
+  {
+    let json = try await fixture.harness.agent.snapshotsEndpoint.execute(
+      query: rollbackMutation, variables: ["sessionId": .string(fixture.sessionId.rawValue)],
+      operationName: nil, viewer: PersonViewer.device)
+    return try decode(json, as: RollbackPayload.self)
+  }
+
   /// Subscribes to the changes of `sessionId` after the newest cursor of
   /// the `snapshots` endpoint of the agent of `fixture`.
   ///
@@ -557,12 +573,8 @@ import Testing
     try await fixture.switchModelSlot(drainingHooks: true)
     _ = try await Self.runTurn(Self.writePromptText, in: fixture)
 
-    let json = try await fixture.harness.agent.snapshotsEndpoint.execute(
-      query: Self.rollbackMutation,
-      variables: ["sessionId": .string(fixture.sessionId.rawValue)], operationName: nil, viewer: nil
-    )
+    let reply = try await Self.rollBackToTheBaseline(fixture)
 
-    let reply = try Self.decode(json, as: RollbackPayload.self)
     #expect(reply.errors == nil)
     #expect(
       reply.data?.rollbackTimeline
@@ -570,8 +582,9 @@ import Testing
     await fixture.close()
   }
 
-  /// After a model-slot switch, `tools.snapshots.list` names the ACP
-  /// session as the owner of a checkpoint that the restored session took.
+  /// After a model-slot switch, `list` of the `snapshots` group names the
+  /// ACP session as the owner of a checkpoint that the restored session
+  /// took.
   @Test
   func theListAfterASwitchNamesTheACPSessionAsOwner() async throws {
     let fixture = try await Self.makeSnapshotFixture(
@@ -897,13 +910,14 @@ import Testing
   /// No log record and no span may hold it.
   private static let secondNoteContent = "the note of the second owner"
 
-  /// The text before the cause in the Multitool correction of
-  /// `tools.snapshots` for a session with no snapshots.
+  /// The text before the cause in the message of `SNAPSHOTS_NOT_AVAILABLE`
+  /// of the `snapshots` group for a session with no snapshots.
   private static let notAvailablePrefix = "Snapshots are not available for this session: "
 
-  /// The text after the cause in the Multitool correction of
-  /// `tools.snapshots` for a session with no snapshots.
-  private static let stopCallingSnapshotsText = "Do not call tools.snapshots again in this session."
+  /// The text after the cause in the message of `SNAPSHOTS_NOT_AVAILABLE`
+  /// of the `snapshots` group for a session with no snapshots.
+  private static let stopCallingSnapshotsText =
+    "The session gets no snapshot until it opens its session key again."
 
   /// The metadata key of the session key in a log record of `SnapshotHook`.
   private static let hookSessionKeyMetadataKey = "sessionKey"
@@ -911,8 +925,8 @@ import Testing
   /// A resume in a work tree that is not the work tree of the timeline of
   /// the session key. The open of the `SessionStart` gets
   /// `workingDirectoryMismatch`. The turn ends normally, and
-  /// `tools.snapshots.list` gives the correction with that cause, not a
-  /// thrown error and not the checkpoint of the second owner of the key.
+  /// `list` of the `snapshots` group gives the error with that cause, not
+  /// a thrown error and not the checkpoint of the second owner of the key.
   @Test
   func aSessionWithAWorkingDirectoryMismatchEndsItsTurnWithNoSnapshots() async throws {
     try await TelemetryCapture.run(forbidding: [Self.secondNoteContent]) { context in
@@ -948,8 +962,8 @@ import Testing
   /// timeline ref of the session key after the `SessionStart` of the
   /// session. The next snapshot of the session gets `timelineConflict`.
   /// The turn of that snapshot ends normally, the next turn ends normally
-  /// too, and `tools.snapshots.list` gives the correction with that cause,
-  /// not a thrown error and not the checkpoints of the second store.
+  /// too, and `list` of the `snapshots` group gives the error with that
+  /// cause, not a thrown error and not the checkpoints of the second store.
   @Test
   func aSessionWithATimelineConflictEndsItsTurnWithNoSnapshots() async throws {
     try await TelemetryCapture.run(forbidding: [Self.secondNoteContent]) { context in
@@ -999,9 +1013,9 @@ import Testing
     _ = try #require(checkpoint)
   }
 
-  /// Expects that `turn` ended normally, and that its `tools.snapshots.list`
-  /// call gave the Multitool correction with `cause` and no checkpoint
-  /// count.
+  /// Expects that `turn` ended normally, and that its read of `list` of the
+  /// `snapshots` group gave the `SNAPSHOTS_NOT_AVAILABLE` message with
+  /// `cause` and no checkpoint count.
   ///
   /// - Parameters:
   ///   - turn: The turn that listed the snapshots.

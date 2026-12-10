@@ -6,8 +6,8 @@ import Testing
 @testable import acp_agent
 
 /// The `tools.files.exclude` list of the composed files capability (task
-/// ^t30r8aj): with the default configuration of the CLI, the search verbs
-/// `files.grep` and `files.glob` do not give a path under the dotfolder
+/// ^t30r8aj): with the default configuration of the CLI, the text search and
+/// the name search of `files.search` do not give a path under the dotfolder
 /// `.acp-agent/`, which holds the transcripts of the agent. With
 /// `exclude: []` the old behavior returns.
 ///
@@ -16,11 +16,11 @@ import Testing
 /// gives, and calls each verb through its public wire door.
 @Suite struct FilesExcludeTests {
   /// The text that each file of the workspace holds, and the pattern that
-  /// grep searches for.
+  /// the text search searches for.
   private static let needle = "transcript-needle"
 
   /// The glob pattern that matches each file of the workspace. It names
-  /// the file, because the glob verb refuses the broad `**/*.<ext>` shape
+  /// the file, because the name search refuses the broad `**/*.<ext>` shape
   /// over the whole session root.
   private static let jsonlGlob = "**/x.jsonl"
 
@@ -80,36 +80,37 @@ import Testing
 
   // MARK: - The default list
 
-  /// With the default configuration, `files.grep` gives the source file
-  /// and not the transcript under `.acp-agent/`.
-  @Test func theDefaultConfigurationKeepsTheTranscriptOutOfGrep() async throws {
+  /// With the default configuration, a text search of `files.search` gives
+  /// the source file and not the transcript under `.acp-agent/`.
+  @Test func theDefaultConfigurationKeepsTheTranscriptOutOfATextSearch() async throws {
     let workspace = try Self.makeWorkspace()
     let registry = try await CatalogRegistryFixture.makeRegistry(
       workingDirectory: workspace, configuration: try Self.loadConfiguration(of: workspace))
 
-    let result = try await FilesVerbSupport.invokeGrep(in: registry, pattern: Self.needle)
+    let result = try await FilesVerbSupport.invokeTextSearch(in: registry, pattern: Self.needle)
 
     #expect(result.correction == nil)
-    #expect(result.files == [Self.sourcePath])
+    #expect(result.items == [Self.sourcePath])
   }
 
-  /// With the default configuration, `files.glob` gives the source file
-  /// and not the transcript under `.acp-agent/`.
-  @Test func theDefaultConfigurationKeepsTheTranscriptOutOfGlob() async throws {
+  /// With the default configuration, a name search of `files.search` gives
+  /// the source file and not the transcript under `.acp-agent/`.
+  @Test func theDefaultConfigurationKeepsTheTranscriptOutOfANameSearch() async throws {
     let workspace = try Self.makeWorkspace()
     let registry = try await CatalogRegistryFixture.makeRegistry(
       workingDirectory: workspace, configuration: try Self.loadConfiguration(of: workspace))
 
-    let result = try await FilesVerbSupport.invokeGlob(in: registry, pattern: Self.jsonlGlob)
+    let result = try await FilesVerbSupport.invokeNameSearch(in: registry, glob: Self.jsonlGlob)
 
     #expect(result.correction == nil)
-    #expect(result.files == [Self.sourcePath])
+    #expect(result.items == [Self.sourcePath])
   }
 
   // MARK: - The empty list
 
-  /// With `tools.files.exclude: []`, the old behavior returns: grep and
-  /// glob each give the transcript beside the source file.
+  /// With `tools.files.exclude: []`, the old behavior returns: the text
+  /// search and the name search each give the transcript beside the source
+  /// file.
   @Test func anEmptyExcludeListGivesTheTranscriptAgain() async throws {
     let workspace = try Self.makeWorkspace()
     let configuration = try Self.loadConfiguration(
@@ -117,10 +118,10 @@ import Testing
     let registry = try await CatalogRegistryFixture.makeRegistry(
       workingDirectory: workspace, configuration: configuration)
 
-    let grep = try await FilesVerbSupport.invokeGrep(in: registry, pattern: Self.needle)
-    let glob = try await FilesVerbSupport.invokeGlob(in: registry, pattern: Self.jsonlGlob)
+    let text = try await FilesVerbSupport.invokeTextSearch(in: registry, pattern: Self.needle)
+    let names = try await FilesVerbSupport.invokeNameSearch(in: registry, glob: Self.jsonlGlob)
 
-    #expect(Set(grep.files ?? []) == [Self.transcriptPath, Self.sourcePath])
-    #expect(Set(glob.files ?? []) == [Self.transcriptPath, Self.sourcePath])
+    #expect(Set(text.items ?? []) == [Self.transcriptPath, Self.sourcePath])
+    #expect(Set(names.items ?? []) == [Self.transcriptPath, Self.sourcePath])
   }
 }
