@@ -35,7 +35,8 @@ struct TerminationWatch: Sendable {
 ///   does (``RunPrompt``). The out-of-process handshake reaps the child.
 /// - The process end window of `acp` and of `run`, the last window, cuts the
 ///   wait for the Kanban close, as the first `Ctrl-C` does
-///   (``ProcessEndWindow``). It does not stop the shutdown of an agent.
+///   (``ProcessEndWindow``). It does not stop the shutdown of an agent, which
+///   runs inside it.
 ///
 /// The windows do not overlap, with one exception: in `acp` the process end
 /// window opens inside the close of the serve window, so that the watch of the

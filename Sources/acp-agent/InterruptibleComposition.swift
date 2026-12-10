@@ -8,7 +8,7 @@ struct CompositionInterrupted: Error {}
 
 /// The agents of compositions that a signal stopped as they succeeded. The
 /// command does not use such an agent, but it is live, so the process end shuts
-/// it down (``ProcessEndWindow/run(shuttingDown:)``).
+/// it down (``ProcessEndWindow/run(closingWire:shuttingDown:)``).
 actor AbandonedAgents {
   /// The agents, in the order in which they came.
   private(set) var agents: [AgentComposition.Composed] = []

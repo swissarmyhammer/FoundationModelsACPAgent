@@ -13,14 +13,25 @@ import FoundationModelsACPAgentKanban
 ///
 /// In `acp` the window opens inside the close of the serve window, so the `SIGTERM` watch of that
 /// window stands for the whole end, with no moment in which a `SIGTERM` has its default action.
+/// In `run` it opens when the prompt ends, and it holds the close of the wire and the shutdown of
+/// the agent: a `Ctrl-C` or a `SIGTERM` then does not end the process before the history is
+/// written.
 enum ProcessEndWindow {
   /// Runs the process end of the CLI with the real `SIGINT` and `SIGTERM` watches.
   ///
-  /// - Parameter agents: Each live agent of the process, or none.
-  static func run(shuttingDown agents: [ComposedAgent]) async {
+  /// - Parameters:
+  ///   - closeWire: The close of a wire that must come before the shutdown of its agent. It
+  ///     runs inside the window, and a cancel does not reach it. The default closes nothing.
+  ///   - agents: Each live agent of the process, or none.
+  static func run(
+    closingWire closeWire: @escaping @Sendable () async -> Void = {},
+    shuttingDown agents: [ComposedAgent]
+  ) async {
     await run(
       interruptedBy: InterruptHandler.onSIGINT, terminatedBy: TerminationHandler.onSIGTERM
     ) {
+      // An unstructured task does not inherit the cancel.
+      await Task { await closeWire() }.value
       await HostProcessEnd.run(shuttingDown: agents)
     }
   }
@@ -63,5 +74,17 @@ enum ProcessEndWindow {
       // is cancelled.
       group.cancelAll()
     }
+  }
+}
+
+/// Whether the process end of one `run` ran at the end of its prompt. If it did not, `run()` runs
+/// it on its way out, so that it runs one time.
+actor ProcessEndRecord {
+  /// `true` after the process end ran.
+  private(set) var hasRun = false
+
+  /// Records that the process end ran.
+  func recordRun() {
+    hasRun = true
   }
 }
