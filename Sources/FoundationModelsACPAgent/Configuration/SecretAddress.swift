@@ -179,7 +179,14 @@ public struct SecretAddressEntry: Codable, Hashable, Sendable {
     /// refusal, no warning and no doctor error, as before card ^m9df7c5. A
     /// cluster entry in a record file is ignored. The code of the bind of
     /// the cluster stays: add ``cluster`` to this list to bind it again.
-    /// The rules of the items (card ^42v3rrv) still apply to the cluster.
+    /// The rules of the items (card ^42v3rrv) still apply to the cluster, and
+    /// a write that is not a person's can give a cluster secret only its own
+    /// item (``SecretItemName/modelOwnItemKeyPaths``), so a model cannot move
+    /// the item of a web API key or of an MCP server to the cluster.
+    ///
+    /// What stays open until the repair path lands: a model's change of the
+    /// hosts can send the cluster's OWN password (`cluster-<key>`) to a new
+    /// host, as at a8047616.
     static let bound: Set<Kind> = [.mcpServer, .webAPIKey]
 
     /// Tells if the secret of an entry of this kind is bound to its address

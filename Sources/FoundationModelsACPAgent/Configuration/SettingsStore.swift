@@ -128,6 +128,14 @@ public enum SettingsStoreError: Error, Equatable, Sendable, CustomStringConverti
   /// name.
   case secretSharedItem(keyPath: String, otherKeyPath: String, reference: String)
 
+  /// A write that is not a person's (a model, a tool call) gives a secret
+  /// key of the `cluster` section a `keychain:<name>` reference that is not
+  /// the own item of that key (``SecretItemName/modelOwnItemKeyPaths``).
+  /// `keyPath` is the dotted key path of the secret key, `reference` is the
+  /// name, and `ownItem` is the one item that the write can name. It has the
+  /// code of ``secretNotOwnItem(keyPath:reference:ownItem:)``.
+  case modelSecretNotOwnItem(keyPath: String, reference: String, ownItem: String)
+
   /// A human-readable reason that names the level or the key.
   public var description: String {
     switch self {
@@ -151,6 +159,10 @@ public enum SettingsStoreError: Error, Equatable, Sendable, CustomStringConverti
       return
         "\"\(keyPath)\" names \"\(ConfiguredSecret.referencePrefix)\(reference)\", a Keychain item that "
         + "another key names; " + SecretItemName.sharedItemHint
+    case .modelSecretNotOwnItem(let keyPath, let reference, let ownItem):
+      return
+        "\"\(keyPath)\" names \"\(ConfiguredSecret.referencePrefix)\(reference)\"; "
+        + SecretItemName.modelOwnItemCorrection(keyPath: keyPath, ownItem: ownItem)
     case .noLayer(.user):
       return "the settings folders give no folder for the user level"
     case .noLayer(.session(let workingDirectory)):
@@ -829,7 +841,8 @@ public actor SettingsStore {
       throw SettingsStoreError.marketplacesChange(keyPath: SettingsTreeDifference.id(of: keyPath))
     }
     let merged = try check(root, of: level, requiresKnownProfile: requiresKnownProfile)
-    try Self.requireOwnItems(addedBy: state.root, to: root, merged: merged)
+    try Self.requireOwnItems(
+      addedBy: state.root, to: root, merged: merged, byPerson: isPersonWrite)
     try Self.write(text, to: state.file)
     let clearsLoadError = state.loadError != nil
     state.root = root
@@ -980,25 +993,36 @@ public actor SettingsStore {
   /// (``SecretItemName/namesOtherItem(_:ownItem:)``), or an item that
   /// another key of the merged settings names already
   /// (``SettingsSecretKeys/sharedReferenceNames(in:)``). A free item name
-  /// (D101) passes. A reference that the level held before the change does
-  /// not refuse it, so an old file does not stop the change of another key;
-  /// the configuration load does not resolve such a reference.
+  /// (D101) passes, except in a secret key of the `cluster` section for a
+  /// write that is not a person's: that write can name only the own item of
+  /// the key (``SecretItemName/modelOwnItemKeyPaths``). A reference that the
+  /// level held before the change does not refuse it, so an old file does
+  /// not stop the change of another key; the configuration load does not
+  /// resolve such a reference.
   ///
   /// - Parameters:
   ///   - before: The rendered tree of the level before the change.
   ///   - after: The rendered tree of the level after the change.
   ///   - merged: The merged tree of the levels after the change.
+  ///   - byPerson: `true` for a write of a person (``SettingsPersonWrite``).
   /// - Throws: ``SettingsStoreError/secretNotOwnItem(keyPath:reference:ownItem:)``
-  ///   for the first added reference to the own item of another key, or
+  ///   for the first added reference to the own item of another key;
+  ///   ``SettingsStoreError/modelSecretNotOwnItem(keyPath:reference:ownItem:)``
+  ///   for the first added reference of a cluster key to another item than
+  ///   its own, in a write that is not a person's; or
   ///   ``SettingsStoreError/secretSharedItem(keyPath:otherKeyPath:reference:)``
   ///   for the first added reference to an item that another key names.
   private static func requireOwnItems(
-    addedBy before: YAMLValue, to after: YAMLValue, merged: YAMLValue
+    addedBy before: YAMLValue, to after: YAMLValue, merged: YAMLValue, byPerson: Bool
   ) throws {
     let added = SettingsSecretKeys.addedReferenceSlots(addedBy: before, to: after)
     if let slot = added.first(where: \.namesOtherItem) {
       throw SettingsStoreError.secretNotOwnItem(
         keyPath: slot.keyPath, reference: slot.referenceName ?? "", ownItem: slot.ownItem)
+    }
+    if !byPerson, let slot = added.first(where: \.refusesModelReference) {
+      throw SettingsStoreError.modelSecretNotOwnItem(
+        keyPath: slot.keyPath, reference: slot.referenceName ?? "", ownItem: slot.ownItem ?? "")
     }
     let shared = SettingsSecretKeys.sharedReferenceNames(in: merged)
     let sharedSlot = added.first { slot in
@@ -1424,7 +1448,7 @@ extension SettingsStoreError: CodedError {
     switch self {
     case .noLayer, .retiredKey: Self.noLevelCode
     case .marketplacesChange, .templateChange: ChildAgentRun.refusalCode
-    case .secretNotOwnItem: Self.secretNotOwnItemCode
+    case .secretNotOwnItem, .modelSecretNotOwnItem: Self.secretNotOwnItemCode
     case .secretSharedItem: Self.secretSharedItemCode
     }
   }
@@ -1438,6 +1462,8 @@ extension SettingsStoreError: CodedError {
       SecretItemName.notOwnItemMessage
     case .secretSharedItem:
       SecretItemName.sharedItemMessage
+    case .modelSecretNotOwnItem:
+      SecretItemName.modelNotOwnItemMessage
     case .noLayer, .retiredKey, .marketplacesChange, .templateChange:
       description
     }
@@ -1451,6 +1477,8 @@ extension SettingsStoreError: CodedError {
       SecretItemName.ownItemCorrection(keyPath: keyPath, ownItem: ownItem)
     case .secretSharedItem(let keyPath, let otherKeyPath, _):
       SecretItemName.sharedItemCorrection(keyPath: keyPath, otherKeyPath: otherKeyPath)
+    case .modelSecretNotOwnItem(let keyPath, _, let ownItem):
+      SecretItemName.modelOwnItemCorrection(keyPath: keyPath, ownItem: ownItem)
     case .noLayer, .retiredKey, .marketplacesChange, .templateChange:
       nil
     }
