@@ -734,7 +734,7 @@ extension RoutedACPAgent {
   ///   can start.
   ///   `RequestError.invalidParams` for a relative cwd.
   ///   The same error for a cwd or an additional directory that is not an existing directory.
-  ///   `RequestError.unreadableSessionAgent(file:reason:)` (`AGENT_FILE_UNREADABLE`) when the
+  ///   `RequestError.unreadableSessionAgent(file:in:reason:)` (`AGENT_FILE_UNREADABLE`) when the
   ///   `AGENT.md` of the cwd cannot be read.
   ///   `CancellationError` (the wire `requestCancelled`) at once when the request is cancelled
   ///   while a file read of the open waits (card ^bzk6xe7).

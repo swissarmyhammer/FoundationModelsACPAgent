@@ -216,32 +216,17 @@ extension RoutedACPAgent {
     case .unknownSession(let id):
       return RequestError.sessionNotFound(SessionId(rawValue: id.ulidString))
     case .moveConflict(let id, let path):
-      return codedDeletionError(
+      return RequestError.codedInternalError(
         DeletionErrorCode.moveConflict, message: message,
         data: ["sessionId": .string(id.ulidString), "path": .string(path)])
     case .unreadableSession(let path):
-      return codedDeletionError(
+      return RequestError.codedInternalError(
         DeletionErrorCode.unreadableSession, message: message, data: ["path": .string(path)])
     case .duplicateSession(let id, let paths):
-      return codedDeletionError(
+      return RequestError.codedInternalError(
         DeletionErrorCode.duplicateSession, message: message,
         data: ["sessionId": .string(id.ulidString), "paths": .array(paths.map(FoundationModelsACP.JSONValue.string))])
     }
-  }
-
-  /// One coded internal error of the delete plan.
-  ///
-  /// - Parameters:
-  ///   - code: The name of the case, for `data.code`.
-  ///   - message: The text of the error.
-  ///   - data: The other members of `data`.
-  /// - Returns: The error.
-  private static func codedDeletionError(
-    _ code: String, message: String, data: [String: FoundationModelsACP.JSONValue]
-  ) -> RequestError {
-    RequestError(
-      code: .internalError, message: message,
-      data: .object(data.merging(["code": .string(code)]) { current, _ in current }))
   }
 }
 
