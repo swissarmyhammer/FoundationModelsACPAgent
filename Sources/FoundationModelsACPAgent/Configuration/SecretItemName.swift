@@ -37,9 +37,7 @@ public enum SecretItemName {
 
   /// The keys of the `cluster` section whose value is a
   /// ``ConfiguredSecret``.
-  static let clusterSecretKeys: [ClusterConfiguration.CodingKeys] = [
-    .password, .adminPassword, .sshKeyPassphrase,
-  ]
+  static let clusterSecretKeys = ClusterConfiguration.secretKeys
 
   /// The own item names of the web API keys and of the cluster secrets.
   private static let ownNamesOfFixedKeys = Set(
@@ -160,15 +158,23 @@ public enum SecretItemName {
   /// as `cluster.password`. A write that is not a person's (a model, a tool
   /// call) can give such a key only its own item (``cluster(_:)``): a free
   /// name is refused there (``SettingsStoreError/modelSecretNotOwnItem(keyPath:reference:ownItem:)``).
+  /// A file edit does not pass the store: the load refuses a free name that
+  /// is not in the record (``SecretAddressEntry/Kind/clusterItem``).
   ///
   /// The reason: the cluster is not bound to its address
   /// (``SecretAddressEntry/Kind/bound``). With a free name, a model could
   /// clear a web API key or an MCP server, give its free item to the
   /// cluster, and change the hosts: the cluster would then send that secret
   /// to the new host. A person's write and a file keep free names (D101).
-  static let modelOwnItemKeyPaths = Set(
-    clusterSecretKeys.map { key in
-      [clusterPart, key.stringValue].joined(separator: LoadedConfiguration.keyPathSeparator)
+  static var modelOwnItemKeyPaths: Set<String> {
+    Set(clusterOwnItems.keys)
+  }
+
+  /// The own item of each secret key of the `cluster` section, by the dotted
+  /// key path of the key, such as `cluster.password` → `cluster-password`.
+  static let clusterOwnItems = Dictionary(
+    uniqueKeysWithValues: clusterSecretKeys.map { key in
+      ([clusterPart, key.stringValue].joined(separator: LoadedConfiguration.keyPathSeparator), cluster(key))
     })
 
   /// The message for a person of a refused reference of a model to an item

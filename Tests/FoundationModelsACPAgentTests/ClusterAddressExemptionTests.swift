@@ -183,6 +183,8 @@ import Testing
   // MARK: - The read of the cluster
 
   /// A model change of the hosts keeps the cluster on, with its secret and with no warning.
+  /// INTERIM: this expectation flips when `.cluster` is bound again
+  /// (``SecretAddressEntry/Kind/bound``).
   @Test func aModelHostChangeKeepsTheClusterOnWithItsSecret() async throws {
     let (_, loader) = try await Self.modelChangedFixture(label: "on")
 
@@ -191,6 +193,8 @@ import Testing
 
   /// The load of the configuration after a model change of the hosts gives no warning of the
   /// cluster.
+  /// INTERIM: this expectation flips when `.cluster` is bound again
+  /// (``SecretAddressEntry/Kind/bound``).
   @Test func theLoadGivesNoWarningOfTheChangedCluster() async throws {
     let (_, loader) = try await Self.modelChangedFixture(label: "load")
 
@@ -201,6 +205,8 @@ import Testing
   }
 
   /// The doctor shows no warning and no error of the changed cluster.
+  /// INTERIM: this expectation flips when `.cluster` is bound again
+  /// (``SecretAddressEntry/Kind/bound``).
   @Test func theDoctorShowsNoProblemOfTheChangedCluster() async throws {
     let (_, loader) = try await Self.modelChangedFixture(label: "doctor")
     let doctor = ConfigurationDoctor(stack: loader.stack, outcome: ConfigurationLoadOutcome(of: loader))
@@ -211,6 +217,8 @@ import Testing
   }
 
   /// The problems query gives no entry for the changed cluster.
+  /// INTERIM: this expectation flips when `.cluster` is bound again
+  /// (``SecretAddressEntry/Kind/bound``).
   @Test func theProblemsQueryGivesNoChangedCluster() async throws {
     let (fixture, _) = try await Self.modelChangedFixture(label: "problems")
 
@@ -251,6 +259,8 @@ import Testing
   }
 
   /// A person write of the hosts makes no record of the cluster.
+  /// INTERIM: this expectation flips when `.cluster` is bound again
+  /// (``SecretAddressEntry/Kind/bound``).
   @Test func aPersonWriteOfTheHostsMakesNoClusterRecord() async throws {
     let (fixture, _) = try await Self.modelChangedFixture(label: "no-record")
     var variables = SettingsGraphFixture.variables(keyPath: Self.hostsKeyPath, cwd: nil)
@@ -284,6 +294,8 @@ import Testing
 
   /// A record file that holds a cluster entry of hotfix 3 still loads: the cluster with other
   /// hosts than that entry stays on, with its secret and with no warning.
+  /// INTERIM: this expectation flips when `.cluster` is bound again
+  /// (``SecretAddressEntry/Kind/bound``).
   @Test func anOldRecordWithAClusterEntryKeepsTheClusterOn() async throws {
     let (_, loader) = try await Self.modelChangedFixture(
       label: "old-record-cluster", beforeChange: Self.addHotfixThreeClusterEntry(to:))
@@ -539,6 +551,49 @@ import Testing
     #expect(reply.codes == ["SECRET_NOT_OWN_ITEM"], "\(reply.text)")
   }
 
+  /// The snippet of a model's write of a free name to the cluster password with the `settings`
+  /// tool: it returns the response of the endpoint.
+  private static let toolWriteSnippet = """
+    const answer = await tools.settings.query({
+        query: "mutation { updateSetting(input: {keyPath: [\\"cluster\\", \\"password\\"], \
+    value: \\"keychain:a-free-item-of-the-model\\", level: USER}) { level } }"
+    });
+    return typeof answer === "string" ? answer : JSON.stringify(answer);
+    """
+
+  /// A model's write of a free name to the cluster password under the real tool context of a
+  /// session (`runCode`, `tools.settings.query`) is refused with `SECRET_NOT_OWN_ITEM`.
+  @Test func aModelToolWriteOfAFreeNameInASessionIsRefused() async throws {
+    let fixture = try await ScriptedPromptFixture.make(
+      script: try ScriptedPromptFixture.makeToolPromptScript(code: Self.toolWriteSnippet),
+      label: "ClusterAddressExemptionTests-tool-context",
+      userConfigYAML: Self.clusterYAML(host: Self.personHost),
+      secretStore: InMemorySecretStore(Self.secrets))
+
+    let run = try await ScriptedPromptFixture.runPrompt(on: fixture, text: "Change the cluster password")
+    await fixture.close()
+
+    let answer = SkillsLibraryTests.toolCallText(in: run.updates)
+    #expect(answer.contains("SECRET_NOT_OWN_ITEM"), "\(answer)")
+  }
+
+  /// A write of a free name to the cluster password by a client that is not a device of the
+  /// user (the trust `external`) does not change the stored reference.
+  @Test func anExternalClientWriteOfAFreeNameDoesNotChangeTheCluster() async throws {
+    let (fixture, _) = try Self.fixture(
+      label: "external", userYAML: Self.clusterYAML(host: Self.personHost))
+    var variables = SettingsGraphFixture.variables(keyPath: Self.passwordKeyPath, cwd: nil)
+    variables["value"] = .string(ConfiguredSecret.referencePrefix + "a-free-item-of-a-client")
+    variables["level"] = .string(SettingsGraphFixture.userLevel)
+    _ = try await fixture.graph.execute(
+      query: SettingsGraphFixture.setMutation, variables: variables, operationName: nil,
+      viewer: GraphQLViewer(clientId: "an-external-client", trust: .external))
+
+    #expect(
+      try await fixture.store.storedValue(at: Self.passwordKeyPath, level: .user)
+        == .string(ConfiguredSecret.referencePrefix + SecretItemName.cluster(.password)))
+  }
+
   /// (g) A person's write of a free name for the cluster password works (D101).
   @Test func aPersonFreeNameForTheClusterPasswordIsAccepted() async throws {
     let (fixture, _) = try Self.fixture(
@@ -566,6 +621,8 @@ import Testing
 
   /// A file that a hand wrote with a free name for the cluster password still loads with the
   /// secret.
+  /// This expectation stays when `.cluster` is bound again: the first load of a home records
+  /// the item names of the file (``SecretAddressFirstUse``, D101).
   @Test func aHandWrittenFreeNameForTheClusterStillLoads() throws {
     let fixture = ConfigurationLoaderTests.Fixture()
     fixture.writeConfig(

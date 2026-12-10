@@ -12,9 +12,10 @@ import FoundationModelsExtras
 /// read, or that a process removed after the first record, gives one error
 /// row: then no `keychain:` reference resolves.
 ///
-/// While the cluster is not a bound kind (``SecretAddressEntry/Kind/bound``),
-/// one more row tells it. That row is `ok`, not an error: the cluster works
-/// as before the record. (The `HealthCheck` of FoundationModelsExtras has no
+/// While the hosts of the cluster are not bound (``SecretAddressEntry/Kind/bound``),
+/// one more row tells it, and names the hosts of the cluster now, so that a
+/// person sees a change of them (review of 7ed85c9e, finding F4). That row is
+/// `ok`, not an error: the cluster works with each secret that resolves. (The `HealthCheck` of FoundationModelsExtras has no
 /// level for a note; `ok` is the level that is not a problem.)
 ///
 /// The component reads the record only. It makes no first record, and it
@@ -49,6 +50,10 @@ public struct SecretAddressDoctor: Doctorable {
   /// The record that the rows show.
   private let book: SecretAddressBook
 
+  /// Gives the hosts of the `cluster` section of the user level now, as the file has them, or
+  /// `nil` when there is no section or no `hosts` key.
+  private let clusterHosts: @Sendable () -> [String]?
+
   /// What this component is called in the doctor report.
   public let doctorName = SecretAddressDoctor.category
 
@@ -57,9 +62,13 @@ public struct SecretAddressDoctor: Doctorable {
 
   /// Makes the component over the record of one home.
   ///
-  /// - Parameter home: The resolved home of the agent.
-  public init(home: AgentHome) {
+  /// - Parameters:
+  ///   - home: The resolved home of the agent.
+  ///   - clusterHosts: Gives the hosts of the `cluster` section of the user level now
+  ///     (``ConfigurationLoader/userClusterHosts()``). The default gives none.
+  public init(home: AgentHome, clusterHosts: @escaping @Sendable () -> [String]? = { nil }) {
     book = SecretAddressBook(home: home)
+    self.clusterHosts = clusterHosts
   }
 
   /// One row for each recorded entry, or one row for an empty or an
@@ -79,8 +88,22 @@ public struct SecretAddressDoctor: Doctorable {
       return []
     }
     return [
-      .ok(name: Self.clusterCheckName, message: Self.clusterNotBoundMessage, category: Self.category)
+      .ok(name: Self.clusterCheckName, message: Self.clusterMessage(hosts: clusterHosts()), category: Self.category)
     ]
+  }
+
+  /// The separator of the host names in the row of the cluster.
+  static let hostSeparator = ", "
+
+  /// The message of the row of the cluster: ``clusterNotBoundMessage``, and the hosts now.
+  ///
+  /// - Parameter hosts: The hosts of the cluster now, or `nil` for no section or no `hosts` key.
+  /// - Returns: The message.
+  static func clusterMessage(hosts: [String]?) -> String {
+    guard let hosts else {
+      return clusterNotBoundMessage
+    }
+    return clusterNotBoundMessage + " Its hosts now: \(hosts.joined(separator: hostSeparator))."
   }
 
   /// One row for each recorded entry, or one row for an empty or an

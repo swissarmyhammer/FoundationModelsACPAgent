@@ -1443,17 +1443,28 @@ code gives the local detail.
   reference (an MCP server, a web API key), the agent records the address
   that the entry had when a person last wrote it: the `url` of an http
   server; the `command`, the `args` and the `env` of a stdio server; the
-  provider of a web key; and the references of the entry. The `cluster`
-  section is not bound to its address yet, because the app has no repair
-  path for it: its secret resolves for each host list, as before the record,
-  and `doctor` says "The address of the cluster is not bound to its secret
-  yet." A cluster secret still cannot name the own Keychain item of another
-  key, or an item that another key names. A write that is not a person's (a
-  model, a tool call) can give a cluster secret only its own item
+  provider of a web key; and the references of the entry. The HOSTS of the
+  `cluster` section are not bound yet, because the app has no repair path for
+  them: `doctor` says "The address of the cluster is not bound to its secret
+  yet. Its hosts now: …", so a person sees a change of the hosts. The ITEM
+  NAMES of the three cluster secrets (`password`, `adminPassword`,
+  `sshKeyPassphrase`) are bound: each one resolves only from its own item
   (`keychain:cluster-password`, `keychain:cluster-adminpassword`,
-  `keychain:cluster-sshkeypassphrase`); a person and a file keep free names.
-  What stays open: a model's change of the hosts can send the cluster's own
-  password to a new host, as before the record. The record is the file
+  `keychain:cluster-sshkeypassphrase`), or from a free item name that a
+  person wrote for that key in the app, or that the first load of the home
+  found in the file. A hand edit or a model that names another item turns
+  the cluster off for that start, with a `doctor` row and a notice in the
+  next new session; neither names the item, and only the correction of the
+  `doctor` row does. A cluster secret also cannot name the own Keychain item
+  of another key, or an item that another key names. A write that is not a
+  person's (a model, a tool call) can give a cluster secret only its own
+  item. What stays open until the repair path lands: a model's change of the
+  hosts sends each cluster secret that resolves (all three, from their own
+  items or from items that a person recorded) to the new host, as before
+  the record. This needs FoundationModelsRules 74f4c614 (or newer, with the
+  fix "a rule for a tool's operation applies to the GraphQL field that runs
+  it") and FoundationModelsMetadataRegistry c4bcd926 in `Package.resolved`,
+  which is not in git. The record is the file
   `secrets/addresses.json` in the local root of the home (`<local>/secrets/`,
   `$XDG_DATA_HOME/acp-agent/secrets/` for the CLI). It is not in
   `config.yaml`, and it does not sync. A reference resolves only when the

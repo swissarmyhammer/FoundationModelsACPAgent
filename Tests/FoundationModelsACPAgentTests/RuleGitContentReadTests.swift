@@ -51,6 +51,13 @@ import Testing
   /// line that is not committed.
   private static let statusDiffQuery = "{ git { status { files { items { path diff } } } } }"
 
+  /// A content field in a list: the diff of each commit of the commit list.
+  private static let commitListDiffQuery = "{ git { commits { items { diff } } } }"
+
+  /// The head of each unified diff that git gives: the text of a diff, which a denied read
+  /// does not hold.
+  private static let diffText = "diff --git"
+
   /// The snippet of the control case: a direct read of the Swift source file of the repository.
   private static let directReadSnippet =
     #"return await tools.files.read({ path: "\#(GitVerbSupport.sourceFileName)" });"#
@@ -116,6 +123,16 @@ import Testing
     let response = try await Self.response(to: Self.commitDiffQuery, name: "commit-diff")
 
     #expect(response.contains(RuleDeniedError.errorCode), "\(response)")
+    #expect(!response.contains(Self.diffText), "\(response)")
+  }
+
+  /// A model's read of the diff of each commit of the commit list through `graphql` meets the
+  /// rule on `files read file`: a content field in a list is checked too.
+  @Test func aReadOfTheDiffsOfTheCommitListIsDenied() async throws {
+    let response = try await Self.response(to: Self.commitListDiffQuery, name: "commit-list-diff")
+
+    #expect(response.contains(RuleDeniedError.errorCode), "\(response)")
+    #expect(!response.contains(Self.diffText), "\(response)")
   }
 
   /// A model's read of the diff of an uncommitted file through `graphql` meets the rule on
@@ -124,5 +141,6 @@ import Testing
     let response = try await Self.response(to: Self.statusDiffQuery, name: "status-diff")
 
     #expect(response.contains(RuleDeniedError.errorCode), "\(response)")
+    #expect(!response.contains(Self.diffText), "\(response)")
   }
 }

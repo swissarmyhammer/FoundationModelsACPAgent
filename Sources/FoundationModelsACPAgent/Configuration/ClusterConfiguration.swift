@@ -193,10 +193,16 @@ public struct ClusterConfiguration: Codable, Equatable, Sendable, KeyCheckedSect
     sectionKey + LoadedConfiguration.keyPathSeparator + key.stringValue
   }
 
-  /// The login secrets of the section with their keys.
-  private var loginSecrets: [(key: CodingKeys, secret: ConfiguredSecret?)] {
-    [(.sshKeyPassphrase, sshKeyPassphrase), (.adminPassword, adminPassword), (.password, password)]
+  /// The login secrets of the section with their keys: the one list of the secret keys of the
+  /// section (review of 7ed85c9e, finding F5). ``secretKeys`` and
+  /// ``SecretItemName/clusterSecretKeys`` come from it; ``resolvingSecrets(through:)`` resolves
+  /// each one, and a test pins that.
+  var loginSecrets: [(key: CodingKeys, secret: ConfiguredSecret?)] {
+    [(.password, password), (.adminPassword, adminPassword), (.sshKeyPassphrase, sshKeyPassphrase)]
   }
+
+  /// The keys of the login secrets of the section, in the order of ``loginSecrets``.
+  static let secretKeys: [CodingKeys] = ClusterConfiguration().loginSecrets.map(\.key)
 
   /// The warnings of the login secrets that a read of the section does not resolve (card
   /// ^42v3rrv): a reference to the own Keychain item of another key (``SecretItemName``), and a

@@ -145,7 +145,7 @@ extension AcpAgentCommand {
       let outcome = ConfigurationLoadOutcome(of: loader)
       return [
         ConfigurationDoctor(stack: loader.stack, outcome: outcome),
-        SecretAddressDoctor(home: home),
+        SecretAddressDoctor(home: home, clusterHosts: { (try? loader.userClusterHosts()) ?? nil }),
         HomeDoctor(home: home),
         MarketplacesDoctor(home: home),
         ProfileDoctor(

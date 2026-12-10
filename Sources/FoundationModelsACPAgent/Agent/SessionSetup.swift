@@ -820,6 +820,7 @@ extension RoutedACPAgent {
     sessions[activation.sessionId]?.retainedHistory.seed(from: response)
     announceName(of: session, sessionId: activation.sessionId)
     announceSecretAddresses(in: activation.sessionId)
+    announceClusterRefusal(in: activation.sessionId, workingDirectory: workingDirectory)
     return response
   }
 

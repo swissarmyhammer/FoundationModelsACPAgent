@@ -189,8 +189,9 @@ enum SettingsGraphSecretAddressKind: String, Codable, CaseIterable, Sendable {
   /// A key of `tools.web.apiKeys`.
   case webAPIKey = "WEB_API_KEY"
 
-  /// The `cluster` section. It is not bound now
-  /// (``SecretAddressEntry/Kind/bound``), thus no problem has this kind.
+  /// The `cluster` section: a secret key of it whose item name is not in the
+  /// record (``SecretAddressEntry/Kind/clusterItem``). Its hosts are not
+  /// bound now (``SecretAddressEntry/Kind/bound``).
   case cluster = "CLUSTER"
 
   /// Gives the kind of an entry of the record.
@@ -202,7 +203,7 @@ enum SettingsGraphSecretAddressKind: String, Codable, CaseIterable, Sendable {
       self = .mcpServer
     case .webAPIKey:
       self = .webAPIKey
-    case .cluster:
+    case .cluster, .clusterItem:
       self = .cluster
     }
   }
@@ -895,7 +896,7 @@ struct SettingsGraphAPI: API {
         Enum(SettingsGraphSecretAddressKind.self, as: "SecretAddressKind") {
           Value(.mcpServer).description("A server of tools.mcp.")
           Value(.webAPIKey).description("A key of tools.web.apiKeys.")
-          Value(.cluster).description("The cluster section. Not bound now.")
+          Value(.cluster).description("A secret key of the cluster section.")
         }
         .description("The kind of an entry whose secret is tied to its address.")
         Type(SettingsGraphSecretAddress.self, as: "SecretAddressProblem") {
@@ -908,13 +909,13 @@ struct SettingsGraphAPI: API {
           Field("hosts", at: \.hosts)
             .description(
               "The hosts of the cluster section now, as the file has them, or null for another kind "
-                + "and for a section with no hosts key. The cluster is not bound now, thus it has no "
-                + "problem.")
+                + "and for a section with no hosts key. The hosts of the cluster are not bound now, thus "
+                + "this is null.")
         }
         .description(
           "An entry whose address now is not the address that a person recorded. It gets no secret: "
-            + "an MCP server does not connect, and a web API key is not set. It holds no secret "
-            + "value.")
+            + "an MCP server does not connect, a web API key is not set, and the cluster is off. It "
+            + "holds no secret value.")
         Input(SettingsGraphUpdateInput.self, as: "UpdateSettingInput") {
           InputField("keyPath", at: \.keyPath).description(Self.keyPathDescription)
           InputField("value", at: \.value)
