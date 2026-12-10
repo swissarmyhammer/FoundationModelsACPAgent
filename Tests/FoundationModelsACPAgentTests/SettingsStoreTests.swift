@@ -42,8 +42,9 @@ import Testing
   /// A key that the `compaction` section does not decode.
   private static let unknownCompactionKey = "bogus"
 
-  /// The reference name of the Tavily key.
-  private static let referenceName = "tavily-api-key"
+  /// The reference name of the Tavily key: the own item of the key (card
+  /// ^42v3rrv).
+  private static let referenceName = SecretItemName.webAPIKey(.tavily)
 
   /// The value that the secret store holds for ``referenceName``.
   private static let secretValue = "settings-store-secret-5e19c3"

@@ -49,6 +49,9 @@ struct SettingsMCPServerStorage: MCPServerStorage, TrashStorage {
     ToolsConfiguration.CodingKeys.mcpTrash.stringValue,
   ]
 
+  /// The key of a record of the Trash that holds the server.
+  static let trashRecordItemKey = "item"
+
   /// The owner part of the secret items of a record of the Trash: the items
   /// are `mcp.<owner>.header.<n>` and `mcp.<owner>.env.<n>`.
   ///
@@ -116,6 +119,10 @@ struct SettingsMCPServerStorage: MCPServerStorage, TrashStorage {
     }
     let oldServers = try await loadServers()
     let oldTrash = try await loadTrash()
+    try Self.requireMovableItems(
+      of: Self.entries(servers: servers, trash: trash, oldTrash: oldTrash),
+      before: oldServers + oldTrash.map(\.item),
+      after: (servers ?? oldServers) + (trash ?? oldTrash).map(\.item))
     let names = Set((servers ?? oldServers).map(\.name))
     let oldTrashIDs = Set(oldTrash.map(\.trashID))
     var written: [String] = []
@@ -143,6 +150,66 @@ struct SettingsMCPServerStorage: MCPServerStorage, TrashStorage {
       // The save is done; an item that the store cannot delete stays, and
       // the change still applies.
       try? secrets.removeValue(forReference: item)
+    }
+  }
+
+  /// One entry that a save writes, and the owner of its items after the
+  /// save: the name of a live server, or the trash owner of a new record of
+  /// the Trash.
+  private typealias OwnedEntry = (entry: MCPServerEntry, owner: String, keyPath: [String])
+
+  /// The entries that a save writes and can move items into: each live
+  /// server, and each record of the Trash that the save adds.
+  ///
+  /// - Parameters:
+  ///   - servers: The live servers of the save, or `nil` for no change.
+  ///   - trash: The records of the Trash of the save, or `nil` for no change.
+  ///   - oldTrash: The records of the Trash before the save.
+  /// - Returns: The entries, with their owners and key paths.
+  private static func entries(
+    servers: [MCPServerEntry]?, trash: [TrashedItem<MCPServerEntry>]?,
+    oldTrash: [TrashedItem<MCPServerEntry>]
+  ) -> [OwnedEntry] {
+    let oldIDs = Set(oldTrash.map(\.trashID))
+    let live = (servers ?? []).map { server in (server, server.name, keyPath + [server.name]) }
+    let trashed = (trash ?? []).filter { !oldIDs.contains($0.trashID) }.map { record in
+      (record.item, trashOwner(of: record.trashID), trashKeyPath + [record.trashID])
+    }
+    return live + trashed
+  }
+
+  /// Refuses a save that would move the Keychain item of another key into
+  /// an entry (card ^42v3rrv). An entry can name an item of another owner
+  /// only when the item moves with its entry: the entries before the save
+  /// named it (a rename, a trash or a restore), and no other entry after the
+  /// save names it. Thus a new or changed reference to the item of a live
+  /// server, of a record that stays in the Trash, or of a removed server is
+  /// refused, and its value is never copied into the own item of the entry.
+  /// An entry that the save does not change is not checked: an old file
+  /// does not stop the change of another server.
+  ///
+  /// - Parameters:
+  ///   - entries: The entries of the save that can get moved items.
+  ///   - before: Each server and each server of a record before the save.
+  ///   - after: Each server and each server of a record after the save.
+  /// - Throws: ``SettingsStoreError/secretNotOwnItem(keyPath:reference:ownItem:)``
+  ///   for the first reference that names the item of another key.
+  private static func requireMovableItems(
+    of entries: [OwnedEntry], before: [MCPServerEntry], after: [MCPServerEntry]
+  ) throws {
+    let held = Set(before.flatMap { $0.schemeItems.map(\.item) })
+    for (entry, owner, keyPath) in entries where !before.contains(entry) {
+      for (key, item, itemOwner) in entry.schemeItems where itemOwner != owner {
+        let holders = after.filter { $0.schemeItems.contains { $0.item == item } }.count
+        let movesWithItsEntry = held.contains(item) && holders == 1
+        guard !movesWithItsEntry else {
+          continue
+        }
+        throw SettingsStoreError.secretNotOwnItem(
+          keyPath: (keyPath + key.keyPathParts).joined(
+            separator: LoadedConfiguration.keyPathSeparator),
+          reference: item, ownItem: SecretItemName.mcpServerOwnItem(owner, key))
+      }
     }
   }
 
@@ -234,7 +301,8 @@ extension TrashedItem where Item == MCPServerEntry {
   /// ISO 8601 text, which the decode of a `Date` reads.
   var yamlValue: YAMLValue {
     .dictionary([
-      "trashID": .string(trashID), "item": item.yamlValue, "index": .int(index),
+      "trashID": .string(trashID), SettingsMCPServerStorage.trashRecordItemKey: item.yamlValue,
+      "index": .int(index),
       "trashed": .string(trashed.formatted(.iso8601)),
     ])
   }
@@ -258,6 +326,17 @@ extension TrashedItem where Item == MCPServerEntry {
       trashID: trashID,
       item: try item.movingSecrets(to: owner, keeping: names, in: secrets, written: &written),
       index: index, trashed: trashed)
+  }
+}
+
+extension MCPSecretKey {
+  /// The keys of the key path of this secret below its server: the map and
+  /// the key of the map, such as `headers` and `Authorization`.
+  var keyPathParts: [String] {
+    switch self {
+    case .header(let name): [MCPServerConfiguration.CodingKeys.headers.stringValue, name]
+    case .env(let name): [MCPServerConfiguration.CodingKeys.env.stringValue, name]
+    }
   }
 }
 

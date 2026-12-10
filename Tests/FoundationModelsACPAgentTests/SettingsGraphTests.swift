@@ -22,14 +22,16 @@ import Testing
   /// The value of `compaction.trigger` that a session level sets.
   private static let sessionTrigger = 0.9
 
-  /// The reference name of the Tavily key.
-  private static let referenceName = "tavily-api-key"
+  /// The reference name of the Tavily key: the one Keychain item that the
+  /// key can name (card ^42v3rrv).
+  private static let referenceName = SecretItemName.webAPIKey(.tavily)
 
   /// The reference of the Tavily key, as the file holds it.
   private static let reference = "keychain:\(referenceName)"
 
-  /// A second reference of the Tavily key, which a session level holds.
-  private static let sessionReference = "keychain:session-tavily-api-key"
+  /// The reference of the Tavily key that a session level holds. The key
+  /// can name only its own item, thus it is the same reference.
+  private static let sessionReference = reference
 
   /// A session `config.yaml` that is not valid YAML, thus the store cannot
   /// read the level.

@@ -1,6 +1,7 @@
 import Foundation
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
+import FoundationModelsMultitool
 import Testing
 
 @testable import FoundationModelsACPAgent
@@ -29,11 +30,11 @@ import Testing
   private static let triggers = [0.7, 0.9]
 
   /// The reference name of each web API key that the user file gives as
-  /// a `keychain:` reference.
+  /// a `keychain:` reference: the own item of the key (card ^42v3rrv).
   private static let webReferences: [WebAPIKeyName: String] = [
-    .brave: "brave-api-key",
-    .tavily: "tavily-api-key",
-    .exa: "exa-api-key",
+    .brave: SecretItemName.webAPIKey(.brave),
+    .tavily: SecretItemName.webAPIKey(.tavily),
+    .exa: SecretItemName.webAPIKey(.exa),
   ]
 
   /// The literal text of each web API key that the user file gives as a
@@ -44,11 +45,14 @@ import Testing
     .searxngURL: "https://searxng.example.test",
   ]
 
-  /// The reference name of the MCP header token.
-  private static let headerReference = "github-mcp-token"
+  /// The reference name of the MCP header token: the own item of the
+  /// header (card ^42v3rrv).
+  private static let headerReference = SecretItemName.mcpServer(
+    "github-remote", .header("Authorization"))
 
-  /// The reference name of the MCP env token.
-  private static let envReference = "github-token"
+  /// The reference name of the MCP env token: the own item of the env
+  /// variable.
+  private static let envReference = SecretItemName.mcpServer("github-local", .env("GITHUB_TOKEN"))
 
   /// A literal MCP header value in the session file.
   private static let literalHeaderValue = "mcp-literal-header-value-3b07f9"
@@ -59,9 +63,9 @@ import Testing
   /// The value that the secret store holds for each reference name of
   /// the files. No flush may write one of these values.
   private static let storeValues: [String: String] = [
-    "brave-api-key": "brave-keychain-value-11f3a2",
-    "tavily-api-key": "tavily-keychain-value-52c8e0",
-    "exa-api-key": "exa-keychain-value-9d4b71",
+    SecretItemName.webAPIKey(.brave): "brave-keychain-value-11f3a2",
+    SecretItemName.webAPIKey(.tavily): "tavily-keychain-value-52c8e0",
+    SecretItemName.webAPIKey(.exa): "exa-keychain-value-9d4b71",
     headerReference: "mcp-header-keychain-value-08e6c3",
     envReference: "mcp-env-keychain-value-6fa21d",
   ]

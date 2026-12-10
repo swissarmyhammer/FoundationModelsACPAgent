@@ -116,15 +116,19 @@ public struct ConfigurationDoctor: Doctorable {
   /// The fix of one loader warning. A secret reference with no item is
   /// repaired in the secret store, or by the removal of its key. A secret
   /// reference whose lookup failed is repaired when the store can read the
-  /// item, or by the removal of its key. A profile name that no layer has
-  /// is repaired by the name of an available profile, or by the removal of
-  /// the key. A load with no profile at all is repaired by the first clone
-  /// of the marketplace, or by a profile file. Each other warning is
-  /// repaired by the removal of its key.
+  /// item, or by the removal of its key. A secret reference that names the
+  /// own item of another key, or an item that another key names too, is
+  /// repaired by an item of its own (``SecretItemName``), or by the removal
+  /// of its key. A project MCP server that the project rules refuse is
+  /// repaired by another name or an item of its own, or by its removal. A
+  /// profile name that no layer has is repaired by the name of an available
+  /// profile, or by the removal of the key. A load with no profile at all is
+  /// repaired by the first clone of the marketplace, or by a profile file.
+  /// Each other warning is repaired by the removal of its key.
   ///
   /// - Parameter warning: The warning the loader returned.
   /// - Returns: The fix text.
-  private static func fix(for warning: ConfigurationWarning) -> String {
+  static func fix(for warning: ConfigurationWarning) -> String {
     let removal = "remove \"\(warning.sectionKeyPath)\" from \(ConfigurationLoader.configFileName)"
     switch warning {
     case .unresolvedSecret(_, let reference):
@@ -132,6 +136,18 @@ public struct ConfigurationDoctor: Doctorable {
     case .unreadableSecret(_, let reference):
       return
         "unlock the secret store and let this app read the item for the reference \"\(reference)\", or \(removal)"
+    case .otherItemSecret(_, _, let ownItem?):
+      return "\(SecretItemName.ownItemHint(ownItem)); or \(removal)"
+    case .otherItemSecret(_, _, nil):
+      return "\(SecretItemName.ownItemHint(nil)); or \(removal)"
+    case .sharedSecret:
+      return "\(SecretItemName.sharedItemHint); or \(removal)"
+    case .projectServerChanged(let name):
+      return
+        "give the server of the project another name than \"\(name)\", or remove it from the "
+        + "\(ConfigurationLoader.configFileName) of the project"
+    case .projectUserItem:
+      return "give the server of the project a Keychain item of its own, or \(removal)"
     case .retiredKey(let section, _) where section == AgentConfiguration.CodingKeys.profile.stringValue:
       return removal + ", and select a profile with \"profile: <name>\""
     case .unknownProfile(_, let available, _):

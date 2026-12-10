@@ -195,14 +195,31 @@ public struct ClusterConfiguration: Codable, Equatable, Sendable, KeyCheckedSect
 
   /// This section with each login secret resolved through `store`.
   ///
-  /// - Parameter store: The secret store of the loader.
+  /// - Parameters:
+  ///   - store: The secret store of the loader.
+  ///   - sharedNames: The items that two or more keys of the configuration
+  ///     name (``SettingsSecretKeys/sharedReferenceNames(in:)``).
   /// - Returns: The section, whose secrets have their values.
-  /// - Throws: ``ConfigurationError/unresolvedSecret(keyPath:reference:)`` for a reference with
-  ///   no value; the error of the store for a reference it cannot read.
-  func resolvingSecrets(through store: any SecretStore) throws -> ClusterConfiguration {
+  /// - Throws: ``ConfigurationError/otherItemSecret(keyPath:reference:ownItem:)`` for a reference
+  ///   to the own Keychain item of another key (``SecretItemName``, card ^42v3rrv), and
+  ///   ``ConfigurationError/sharedSecret(keyPath:reference:)`` for a reference to an item that
+  ///   another key names too, which the read does not resolve;
+  ///   ``ConfigurationError/unresolvedSecret(keyPath:reference:)`` for a
+  ///   reference with no value; the error of the store for a reference it cannot read.
+  func resolvingSecrets(through store: any SecretStore, sharedNames: Set<String>) throws
+    -> ClusterConfiguration
+  {
     func resolved(_ secret: ConfiguredSecret?, _ key: CodingKeys) throws -> ConfiguredSecret? {
       guard let secret, let name = secret.reference else {
         return secret
+      }
+      let ownItem = SecretItemName.cluster(key)
+      guard !secret.namesOtherItem(than: ownItem) else {
+        throw ConfigurationError.otherItemSecret(
+          keyPath: Self.keyPath(of: key), reference: name, ownItem: ownItem)
+      }
+      guard !sharedNames.contains(name) else {
+        throw ConfigurationError.sharedSecret(keyPath: Self.keyPath(of: key), reference: name)
       }
       guard let value = try store.value(forReference: name) else {
         throw ConfigurationError.unresolvedSecret(keyPath: Self.keyPath(of: key), reference: name)
