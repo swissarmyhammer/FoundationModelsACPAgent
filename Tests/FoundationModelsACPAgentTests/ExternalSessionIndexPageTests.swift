@@ -7,7 +7,9 @@ import Testing
 
 /// The pages of a query of ``ExternalSessionIndex``: the shared page of Extras
 /// (`ListPaging.page`), the newest ``ExternalSessionSummary/displayDate`` first, with a cursor
-/// of the query (^0xrs2jj).
+/// of the query (^0xrs2jj). The cursor names the last row, not its place, so a session that is
+/// removed or moves to the start between two pages makes no row go missing and no row come two
+/// times (Multitool card ^ws6qak9).
 @Suite struct ExternalSessionIndexPageTests {
   /// The number of files of the store: two full default pages and a part of a third page, so a
   /// walk crosses each kind of page.
@@ -22,6 +24,17 @@ import Testing
 
   /// A query of each session of the store, with no limit.
   private static let everySession = ExternalSessionQuery(automated: true)
+
+  /// The number of the newest file of the store: the first row of the first page.
+  private static let newestNumber = 0
+
+  /// The number of the first row of the second page: the store dates file `n` `n` seconds
+  /// before the newest file, thus row `n` of the walk is file `n`.
+  private static let secondPageFirstNumber = ListPaging.defaultSize
+
+  /// The time that a changed file moves ahead of the newest session, so it becomes the first
+  /// row of the list.
+  private static let moveAhead: TimeInterval = 60
 
   /// The store of each test.
   private let store = FakeSessionStore.make(fileCount: fileCount, projectCount: projectCount)
@@ -89,6 +102,59 @@ import Testing
         ExternalSessionQuery(
           folder: store.folder(ofProject: Self.queriedProject), automated: true, cursor: cursor))
     }
+    await index.stop()
+  }
+
+  /// Reads the pages after a cursor of ``everySession``.
+  ///
+  /// - Parameters:
+  ///   - cursor: The cursor of a page.
+  ///   - index: The index.
+  /// - Returns: The sessions of each page after the cursor.
+  /// - Throws: The error of a query.
+  private static func walk(
+    after cursor: String, of index: ExternalSessionIndex
+  ) async throws -> [ExternalSessionSummary] {
+    var query = everySession
+    query.cursor = cursor
+    return try await walk(query, of: index)
+  }
+
+  @Test("a session removed from the first page between two pages makes the next page lose no row")
+  func aRemovalBetweenTwoPagesLosesNoRow() async throws {
+    let index = await readIndex()
+    let firstPage = try await index.externalSessions(Self.everySession)
+    let cursor = try #require(firstPage.nextCursor)
+    let removed = store.url(of: Self.newestNumber)
+
+    store.fileSystem.removeFile(removed)
+    store.fileSystem.emit([removed])
+    await index.waitUntilIdle()
+    let newFirstPage = try await index.externalSessions(Self.everySession)
+    try #require(!newFirstPage.sessions.contains { $0.sourceID == store.id(of: Self.newestNumber) })
+    let sessions = try await firstPage.sessions + Self.walk(after: cursor, of: index)
+
+    #expect(Set(sessions.map(\.sourceID)).count == Self.fileCount)
+    await index.stop()
+  }
+
+  @Test("a session that moves to the start between two pages is not given two times")
+  func aMoveToTheStartBetweenTwoPagesGivesNoRowTwoTimes() async throws {
+    let index = await readIndex()
+    let firstPage = try await index.externalSessions(Self.everySession)
+    let cursor = try #require(firstPage.nextCursor)
+    let newest = try #require(firstPage.sessions.first).displayDate
+    let moved = store.url(of: Self.secondPageFirstNumber)
+
+    store.clock.advance(by: ExternalSessionIndex.rereadInterval)
+    store.fileSystem.change(moved, growth: 1) { $0.modified = newest.addingTimeInterval(Self.moveAhead) }
+    store.fileSystem.emit([moved])
+    await index.waitUntilIdle()
+    let newFirstPage = try await index.externalSessions(Self.everySession)
+    try #require(newFirstPage.sessions.first?.sourceID == store.id(of: Self.secondPageFirstNumber))
+    let ids = try await (firstPage.sessions + Self.walk(after: cursor, of: index)).map(\.sourceID)
+
+    #expect(ids.count == Set(ids).count)
     await index.stop()
   }
 
