@@ -13,10 +13,10 @@ import Foundation
 /// A write of a person records an entry only when the write itself sets,
 /// changes or confirms an address key or a secret key of that entry:
 ///
-/// - An entry whose address the write changes. For the `cluster` section, a
-///   write of one of its keys records the section only when the section had
-///   a record before the write: the other keys then hold what the person
-///   wrote before. A write of the whole section records it.
+/// - An entry whose address the write changes. The `cluster` section is
+///   recorded only by a write that sets one of its address keys (`hosts`,
+///   `user`, `sshKey`), or by a write of the whole section that changes it;
+///   a write of its secret key only never records it.
 /// - A web API key whose key the write names: the app writes the key when
 ///   the person enters the secret again. A write of `cluster.enabled` or
 ///   `cluster.policy`, or of a whole section that changes no address,
@@ -143,10 +143,14 @@ struct SecretAddressWriteRecord: Equatable {
     _ change: Change, at keyPath: [String], recorded: Set<SecretAddressEntry>
   ) -> Self {
     let live = change.after.filter { entry in
-      guard let old = change.before.first(where: { $0.isSameEntry(as: entry) }) else {
+      let old = change.before.first { $0.isSameEntry(as: entry) }
+      guard entry.kind != .cluster else {
+        return recordsCluster(entry, old: old, at: keyPath)
+      }
+      guard let old else {
         return recordsNewEntry(entry, change: change, recorded: recorded)
       }
-      return recordsKeptEntry(entry, old: old, at: keyPath, recorded: recorded)
+      return old != entry || addressKeyPaths(of: entry).contains { keyPath.starts(with: $0) }
     }
     let trashed = removed(from: change.trashEntriesAfter, in: change.trashEntriesBefore)
       .filter { trashEntry in
@@ -161,23 +165,25 @@ struct SecretAddressWriteRecord: Equatable {
         + removed(from: change.trashEntriesBefore, in: change.trashEntriesAfter))
   }
 
-  /// Tells if a person write records an entry that was there before it.
+  /// Tells if a person write records the `cluster` section: only a write
+  /// that sets an address key of the section (`hosts`, `user`, `sshKey`)
+  /// records it, and a write of the whole section records it when it adds
+  /// or changes the section. A write of a secret key only (`password`,
+  /// `adminPassword`, `sshKeyPassphrase`) never records it: a model can
+  /// first clear the secret and change the hosts.
   ///
   /// - Parameters:
-  ///   - entry: The entry after the write.
-  ///   - old: The entry before the write.
+  ///   - entry: The entry of the section after the write.
+  ///   - old: The entry before the write, or `nil` for none.
   ///   - keyPath: The key path of the write.
-  ///   - recorded: The recorded entries before the write.
-  /// - Returns: `true` when the write records the entry.
-  private static func recordsKeptEntry(
-    _ entry: SecretAddressEntry, old: SecretAddressEntry, at keyPath: [String],
-    recorded: Set<SecretAddressEntry>
+  /// - Returns: `true` when the write records the section.
+  private static func recordsCluster(
+    _ entry: SecretAddressEntry, old: SecretAddressEntry?, at keyPath: [String]
   ) -> Bool {
-    let namesKey = addressKeyPaths(of: entry).contains { keyPath.starts(with: $0) }
-    guard entry.kind != .cluster || !namesKey else {
-      return recorded.contains(old)
+    if addressKeyPaths(of: entry).contains(where: { keyPath.starts(with: $0) }) {
+      return true
     }
-    return old != entry || namesKey
+    return [ClusterConfiguration.sectionKey].starts(with: keyPath) && old != entry
   }
 
   /// Tells if a person write records a new entry: an entry with no former
