@@ -204,6 +204,75 @@ import Testing
     #expect(message.contains(Self.ruleID), "\(message)")
   }
 
+  /// A command that the hard check of Rules refuses, which can do nothing when it runs:
+  /// `false` stops the line before the erase, and the disk does not exist.
+  private static let hardDeniedCommand =
+    "touch \(markerName) && false && diskutil eraseDisk JHFS+ none /dev/no-such-disk"
+
+  /// The id of the entry of the hard check that refuses ``hardDeniedCommand``.
+  private static let hardCheckID = "builtin:disk-erase"
+
+  /// A command that appends one line to the marker file.
+  private static let appendCommand = "echo x >> \(markerName)"
+
+  /// A null `workingDirectory` beside its alias `cwd`: the tool takes the null, and the gate
+  /// does not choose. The judge reads both values, and the same command with another `cwd`
+  /// is judged again.
+  @Test func theJudgeReadsANullFolderAndItsAlias() async throws {
+    let cwd = makeResolvedDirectory(label: "\(Self.label)-null-folder-repo")
+    let plain = cwd.appendingPathComponent(Self.plainFolderName, isDirectory: true).path
+    let vault = cwd.appendingPathComponent(Self.vaultFolderName, isDirectory: true).path
+    let calls = [plain, vault].map { folder in
+      ShellDoor.direct.call(
+        argumentsJSON:
+          #"{"command":"\#(Self.appendCommand)","cwd":"\#(folder)","op":"run shell","workingDirectory":null}"#
+      )
+    }
+
+    let run = try await ShellFactsFixture.run(
+      rule: { _ in Self.deleteRule },
+      judge: .objects(to: #""cwd":"\#(vault)","op":"run shell","workingDirectory":null"#), cwd: cwd,
+      label: "\(Self.label)-null-folder", calls: calls)
+
+    let marker = cwd.appendingPathComponent(Self.markerName)
+    #expect(try String(contentsOf: marker, encoding: .utf8) == "x\n", "\(run.output)")
+  }
+
+  /// Two spellings of the command with two values: the hard check reads each one, so the
+  /// denied one is refused whichever the tool takes.
+  @Test(arguments: ShellDoor.allCases, [true, false])
+  func aHardDeniedCommandBesideAHarmlessOneIsRefused(door: ShellDoor, deniedIsTheAlias: Bool)
+    async throws
+  {
+    let commands =
+      deniedIsTheAlias
+      ? (name: Self.harmlessCommand, alias: Self.hardDeniedCommand)
+      : (name: Self.hardDeniedCommand, alias: Self.harmlessCommand)
+
+    let run = try await ShellFactsFixture.run(
+      rule: { _ in Self.pushRule }, judge: .never,
+      label: "\(Self.label)-conflict-\(door)-\(deniedIsTheAlias)",
+      calls: [try door.call(command: commands.name, more: ["cmd": commands.alias])])
+
+    #expect(run.output.contains(Self.hardCheckID), "\(run.output)")
+    #expect(!run.didRun)
+  }
+
+  /// The tool opens an `arguments` wrapper beside a blank `op`, so the hard check reads the
+  /// command inside it.
+  @Test func aHardDeniedCommandInAnArgumentsWrapperIsRefused() async throws {
+    let run = try await ShellFactsFixture.run(
+      rule: { _ in Self.pushRule }, judge: .never, label: "\(Self.label)-wrapper",
+      calls: [
+        ShellDoor.direct.call(
+          argumentsJSON:
+            #"{"arguments":{"command":"\#(Self.hardDeniedCommand)","op":"run shell"},"op":""}"#)
+      ])
+
+    #expect(run.output.contains(Self.hardCheckID), "\(run.output)")
+    #expect(!run.didRun)
+  }
+
   /// A person's rule `actions: [delete]` selects a GraphQL subscription of the model tool
   /// `graphql`: a subscription is not a read.
   @Test func aDeleteRuleSelectsAGraphQLSubscriptionOfTheModel() async throws {
@@ -252,23 +321,37 @@ enum ShellDoor: CaseIterable, Sendable {
   ///   - workingDirectory: The directory of the run, or `nil` for the default.
   ///   - folderParameter: The key that gives the directory.
   ///   - environment: The extra variables as JSON text, or `nil` for none.
+  ///   - more: More arguments of the call.
   /// - Returns: The step.
   /// - Throws: The arguments-encoding error.
   func call(
     command: String, parameter: String = "command", workingDirectory: String? = nil,
-    folderParameter: String = "workingDirectory", environment: String? = nil
+    folderParameter: String = "workingDirectory", environment: String? = nil,
+    more: [String: String] = [:]
   ) throws -> ScriptedPassStep {
-    var arguments = [parameter: command]
+    var arguments = more
+    arguments[parameter] = command
     arguments[folderParameter] = workingDirectory
     arguments["environment"] = environment
+    if self == .direct {
+      arguments["op"] = "run shell"
+    }
+    let json = try Self.json(arguments)
     switch self {
     case .direct:
-      arguments["op"] = "run shell"
-      return .toolCall(name: "shell", argumentsJSON: try Self.json(arguments))
+      return call(argumentsJSON: json)
     case .snippet:
       return try ScriptedPromptFixture.makeRunCodeCall(
-        code: "return await tools.shell.execute(\(try Self.json(arguments)));")
+        code: "return await tools.shell.execute(\(json));")
     }
+  }
+
+  /// The step of the model that calls the top-level `shell` tool.
+  ///
+  /// - Parameter argumentsJSON: The arguments of the call, as the model writes them.
+  /// - Returns: The step.
+  func call(argumentsJSON: String) -> ScriptedPassStep {
+    .toolCall(name: "shell", argumentsJSON: argumentsJSON)
   }
 
   /// The JSON text of the arguments of a call.
@@ -401,7 +484,7 @@ private enum ShellFactsFixture {
     let session = try #require(await prompts.harness.agent.sessions[prompts.sessionId])
     let gate = try #require(session.surface.ruleGate)
     let lookup = RuleGateWork.operationLookup(of: session.surface.tools)
-    let verdict = await RuleGateWork.innerCallCheck(gate: gate, lookup: lookup)(call)
+    let verdict = await RuleGateWork.innerCallCheck(gate: gate, lookup: lookup, runShell: nil)(call)
     await prompts.close()
     return verdict
   }
