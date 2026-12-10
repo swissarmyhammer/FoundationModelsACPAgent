@@ -1018,12 +1018,6 @@ extension RoutedACPAgent {
       providers: composition.commandProviders,
       workingDirectory: workingDirectory)
     await commands.load()
-    commandContext.bind(
-      BuiltinCommandContext.Binding(
-        session: session,
-        sessionId: sessionId,
-        transcriptDirectory: session.recordingDirectory,
-        registry: commands))
 
     // The first announcement of the config-option list is one select over the profile's chat slots,
     // then the reasoning effort select when the model of the session has levels (D218),
@@ -1047,6 +1041,17 @@ extension RoutedACPAgent {
         composition: composition, placement: placement, commands: commands,
         selectedSlot: composition.startSlot, announcedConfigOptions: configOptions,
         history: history))
+    // The builtins take the projector that the registration made. No command runs before the
+    // response of the mount, so the bind comes before each command.
+    if let projector = sessions[sessionId]?.projector {
+      commandContext.bind(
+        BuiltinCommandContext.Binding(
+          session: session,
+          sessionId: sessionId,
+          transcriptDirectory: session.recordingDirectory,
+          projector: projector,
+          registry: commands))
+    }
     sessions[sessionId]?.builtinContext = commandContext
 
     // The announcer of the agent runs of the surface sends through this agent from now on. So

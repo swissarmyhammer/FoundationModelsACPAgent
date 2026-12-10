@@ -354,11 +354,16 @@ public actor RoutedACPAgent: Agent {
   /// transcript directory, and idle/busy state.
   var sessions: [SessionId: ActiveSession] = [:]
 
-  /// The waits of ``awaitPromptsFinished(of:)``, keyed by the session.
+  /// The waits of ``awaitPromptsFinished(of:)``, keyed by the session and
+  /// then by the token of each wait.
   /// ``promptFinished(_:sessionId:)`` resumes them when the session has no
   /// open prompt and the end work of the last prompt is done, and
-  /// ``markSessionClosed(_:)`` resumes them when the session closes.
-  var promptsFinishedWaits: [SessionId: [CheckedContinuation<Void, Never>]] = [:]
+  /// ``markSessionClosed(_:)`` resumes them when the session closes. A
+  /// cancel of the task of a wait resumes that wait.
+  var promptsFinishedWaits: [SessionId: [UInt64: CheckedContinuation<Void, Never>]] = [:]
+
+  /// The token of the next wait of ``awaitPromptsFinished(of:)``.
+  var nextPromptsFinishedWaitToken: UInt64 = 0
 
   /// The count of the end works of ``promptFinished(_:sessionId:)`` that
   /// run now, keyed by the session. A session with no running end work has

@@ -352,6 +352,67 @@ import Testing
     #expect(completed < idle)
   }
 
+  /// `/compact` streams its text only after the projector took the start of
+  /// its compaction. Router sends the work event of the compaction before
+  /// its start, so the session took that work before the prompt of the
+  /// command ends, and no `idle` can come between the end of the prompt and
+  /// the end of the compaction.
+  @Test
+  func compactStreamsItsTextAfterItsCompactionStarted() async throws {
+    let fixture = try await Fixture.make(
+      label: "BuiltinCommandsTests-compact-start-first",
+      loader: CompactionStubBackend.makeLoader(shouldFail: false))
+
+    _ = try await fixture.harness.connection.prompt(
+      AgentClientHarness.makePromptRequest(sessionId: fixture.sessionId, text: "/compact"))
+    await ScriptedPromptFixture.waitForPromptsFinished(fixture.harness.agent, fixture.sessionId)
+    let atPromptEnd = await fixture.collector.updates
+    _ = try await ScriptedPromptFixture.waitForIdle(fixture.collector)
+    await fixture.close()
+
+    let started = try #require(
+      atPromptEnd.firstIndex { notification in
+        if case .compactionUpdate(let update) = notification.update {
+          return update.status == .inProgress
+        }
+        return false
+      })
+    let text = try #require(
+      atPromptEnd.firstIndex { notification in
+        ScriptedPromptFixture.agentText(in: [notification]).contains("Compaction started.")
+      })
+    #expect(started < text)
+  }
+
+  /// A wait for the end of the prompts of a session ends when its task is
+  /// cancelled, while a prompt is still open. A second `/compact` keeps its
+  /// prompt open: Router runs one compaction at a time, so its compaction
+  /// starts only after the first one, which waits at the gate.
+  @Test
+  func aCancelledWaitForThePromptsEndsWhileAPromptIsOpen() async throws {
+    let gate = SummarizerGate()
+    let fixture = try await Fixture.make(
+      label: "BuiltinCommandsTests-compact-cancelled-wait",
+      loader: CompactionStubBackend.makeLoader(shouldFail: false, gate: gate))
+    let agent = fixture.harness.agent
+    _ = try await fixture.harness.connection.prompt(
+      AgentClientHarness.makePromptRequest(sessionId: fixture.sessionId, text: "/compact"))
+    await ScriptedPromptFixture.waitForPromptsFinished(agent, fixture.sessionId)
+    try await gate.waitForArrival(beforeSettleOf: fixture.collector)
+    _ = try await fixture.harness.connection.prompt(
+      AgentClientHarness.makePromptRequest(sessionId: fixture.sessionId, text: "/compact"))
+
+    let wait = Task { await agent.awaitPromptsFinished(of: fixture.sessionId) }
+    wait.cancel()
+    await wait.value
+    let openPrompts = await agent.sessions[fixture.sessionId]?.openPrompts.count
+    gate.open()
+    _ = try await ScriptedPromptFixture.waitForIdle(fixture.collector)
+    await fixture.close()
+
+    #expect(openPrompts == 1)
+  }
+
   // MARK: - /config
 
   /// `/config` prints the effective configuration as YAML: the section keys
