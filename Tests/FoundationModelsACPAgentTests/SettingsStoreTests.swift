@@ -718,27 +718,26 @@ import Testing
     #expect(await changes.next() == nil)
   }
 
-  /// After `stopWatching()`, an outside write sends no change, and the next
-  /// read gives the new text of the file, because the store forgot the
-  /// level. A second store over the same folders still watches, and its
-  /// change shows that the watch period of the write is over. The next
-  /// change of the stopped store is the change of a later `set`.
+  /// After `stopWatching()`, the store watches no folder of a level, so an
+  /// outside write sends no change, and the next read gives the new text of
+  /// the file, because the store forgot the level. The next change of the
+  /// stopped store is the change of a later `set`.
+  ///
+  /// The case reads the state of the store after the stop: no folder of the
+  /// session level is watched. It does not wait for a change that a level
+  /// with no follower cannot give (a wait with no end).
   @Test func aStopForgetsEachLevel() async throws {
     let fixture = try Fixture(label: "stop-outside")
-    let witness = SettingsStore(
-      settingsFolders: fixture.settingsFolders, secretStore: InMemorySecretStore())
     let sessionRoot = try fixture.sessionRoot(of: fixture.firstDirectory)
     try ConfigFileFixture.write(Self.sessionTriggerYAML, in: sessionRoot)
     #expect(try await fixture.mergedTrigger(for: fixture.firstDirectory) == Self.sessionTrigger)
-    _ = try await witness.merged(for: fixture.firstDirectory)
-    var witnessChanges = witness.changes().makeAsyncIterator()
     await fixture.store.stopWatching()
     var changes = fixture.store.changes().makeAsyncIterator()
 
     try ConfigFileFixture.write(Self.outsideTriggerYAML, in: sessionRoot)
 
-    let session = SettingsLevel.session(fixture.firstDirectory)
-    #expect(await witnessChanges.next() == SettingsChange(level: session, keyPath: nil))
+    #expect(await !fixture.store.watchesLevel(of: fixture.firstDirectory))
+    #expect(HarnessRegistry.watchedFolders(under: [sessionRoot]).isEmpty)
     try await fixture.store.set(
       .double(Self.userTrigger), at: Self.triggerKeyPath, level: .user, byChildRun: false)
     #expect(await changes.next() == SettingsChange(level: .user, keyPath: Self.triggerKeyPath))

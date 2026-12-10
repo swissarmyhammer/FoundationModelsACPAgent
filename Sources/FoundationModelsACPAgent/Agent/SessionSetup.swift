@@ -96,8 +96,11 @@ struct ActiveSession: Sendable {
 
   /// The mounted tool surface. The session-close task calls
   /// `surface.serverPool.shutdownAll()` after the session sweep, never
-  /// before, so the settling runs still have their transports.
-  let surface: SessionSurface
+  /// before, so the settling runs still have their transports. After the
+  /// close of a session that owns it, the entry keeps the surface with no
+  /// tool: the table keeps the entry of a closed session, and a tool of the
+  /// surface holds the graph of each group (card ^qytf60q).
+  var surface: SessionSurface
 
   /// The session's slash-command registry, assembled
   /// at session creation. The `prompt()` handler dispatches a leading

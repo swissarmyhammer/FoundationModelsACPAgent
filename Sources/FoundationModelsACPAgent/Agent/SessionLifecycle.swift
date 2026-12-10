@@ -482,6 +482,9 @@ extension RoutedACPAgent {
       // server of this session (card ^fty10wn).
       await mcpConnections.detach(session: entry.session.id)
       await entry.surface.shutdown()
+      // The entry of the closed session stays in the table, so it lets the tools go: they hold
+      // the graph of each group. The agents mount stays, with its stopped runs and registries.
+      sessions[sessionId]?.surface = entry.surface.replacing(tools: [], agents: entry.surface.agents)
     }
     // The retained history goes to its file last, with each update that
     // came after the last prompt, so a new process resumes it whole.

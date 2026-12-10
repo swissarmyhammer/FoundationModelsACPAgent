@@ -49,7 +49,9 @@ struct OneProcessHostTests {
     // standard error of the child does not reach this process.
     let file = (try? String(contentsOf: reportFile, encoding: .utf8)) ?? ""
     let error = String(decoding: result?.standardErrorContent ?? [], as: UTF8.self)
-    #expect(file.contains("after the shutdown"), "report file: \(file) standard error: \(error)")
+    #expect(
+      file.contains("after the shutdown") && result?.exitStatus == .exitCode(EXIT_SUCCESS),
+      "report file: \(file) standard error: \(error)")
   }
 }
 
@@ -64,6 +66,7 @@ private enum AgentRouteMeasurement {
   /// the count of before. The report goes to the standard error, with each folder that the shared
   /// watcher still watches after the shutdown, or with the error of the agent.
   static func run() async {
+    note("the body of the child runs")
     let before = FolderWatcher.liveRouteCount
     note("routes before \(before)")
     let measured: (during: Int, agent: RoutedACPAgent)
