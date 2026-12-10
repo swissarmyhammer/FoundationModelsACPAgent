@@ -27,8 +27,7 @@ import Graphiti
 ///   or of a project layer through the profile store (D251). The older
 ///   `Mutation.saveProfile(name:profile:layer:cwd:)`, which adds or replaces,
 ///   stays as its own field, and writes through the same code. A child agent
-///   run cannot call a mutation (D193). A client with the trust `external` cannot call one:
-///   each one gives `EXTERNAL_CLIENT_READ_ONLY`.
+///   run cannot call a mutation (D193).
 /// - `Query.models` gives one row for each slot of the selected profile:
 ///   `STANDARD`, `FLASH`, `EMBEDDING` and `DECISION`. It is read-only.
 /// - Each model of a row, and each profile (its `standard` model), gives
@@ -338,21 +337,9 @@ struct ModelsGraphResolver: Sendable {
   func saveProfile(context: ModelsGraphContext, arguments: ModelsGraphSaveProfileArguments)
     async throws -> ModelsGraphProfile
   {
-    try Self.refuseExternal(context)
-    return try await context.engine.saveProfile(
+    try await context.engine.saveProfile(
       name: arguments.name, keys: YAMLValue(graphQLMap: arguments.profile), layer: arguments.layer,
       cwd: Self.workingDirectory(arguments.cwd))
-  }
-
-  /// Refuses a profile change of an external client.
-  ///
-  /// - Parameter context: The context of the call.
-  /// - Throws: `GraphQLToolkitError.externalClientReadOnly` for a viewer with
-  ///   the trust `external`.
-  static func refuseExternal(_ context: ModelsGraphContext) throws {
-    guard context.viewer?.trust != .external else {
-      throw GraphQLToolkitError.externalClientReadOnly
-    }
   }
 
   /// The URL of the working directory of a call.

@@ -64,8 +64,8 @@ import Testing
     subscription($after: String, $cwd: String) { changes(after: $after, cwd: $cwd) { cursor cwd keyPath } }
     """
 
-  /// Two connections on one agent, a `userDevice` and an `external` one,
-  /// each make a session and a `_sah/graphql/execute` call on it. The
+  /// Two connections on one agent, one with the token of a device of the
+  /// user and one with another token, each make a session and a `_sah/graphql/execute` call on it. The
   /// resolver gets a viewer with the id and the trust of the calling
   /// connection, the session that it owns and started, and both sessions
   /// as owned by a client.
@@ -75,26 +75,24 @@ import Testing
 
     let deviceResult = try await fixture.device.execute(
       endpoint: Self.folderProbeName, sessionId: fixture.deviceSession, query: Self.probeQuery)
-    let externalResult = try await fixture.external.execute(
-      endpoint: Self.folderProbeName, sessionId: fixture.externalSession, query: Self.probeQuery)
+    let otherResult = try await fixture.other.execute(
+      endpoint: Self.folderProbeName, sessionId: fixture.otherSession, query: Self.probeQuery)
 
     let bothSessions: Set<String> = [
-      fixture.deviceSession.rawValue, fixture.externalSession.rawValue,
+      fixture.deviceSession.rawValue, fixture.otherSession.rawValue,
     ]
     let deviceViewer = GraphQLViewer(
       clientId: fixture.device.routedConnection.id.rawValue, trust: .userDevice,
       ownedSessions: [fixture.deviceSession.rawValue], clientOwnedSessions: bothSessions,
       startedSessions: [fixture.deviceSession.rawValue], actor: LocalUser.current.actor)
-    let externalViewer = GraphQLViewer(
-      clientId: fixture.external.routedConnection.id.rawValue, trust: .external,
-      ownedSessions: [fixture.externalSession.rawValue], clientOwnedSessions: bothSessions,
-      startedSessions: [fixture.externalSession.rawValue],
-      actor: GraphQLActor(
-        id: "external/\(fixture.external.routedConnection.id.rawValue)",
-        name: "External client \(fixture.external.routedConnection.id.rawValue)"))
-    #expect(fixture.log.viewers.value == [deviceViewer, externalViewer])
+    let otherViewer = GraphQLViewer(
+      clientId: fixture.other.routedConnection.id.rawValue, trust: .external,
+      ownedSessions: [fixture.otherSession.rawValue], clientOwnedSessions: bothSessions,
+      startedSessions: [fixture.otherSession.rawValue],
+      actor: LocalUser.current.actor)
+    #expect(fixture.log.viewers.value == [deviceViewer, otherViewer])
     #expect(deviceResult == ProbeEndpoint.answer)
-    #expect(externalResult == ProbeEndpoint.answer)
+    #expect(otherResult == ProbeEndpoint.answer)
   }
 
   /// The viewer of a tunnel call carries the trust that the credential of
@@ -128,10 +126,9 @@ import Testing
     #expect(log.viewers.value.map { $0?.trust } == [.userDevice, .external])
   }
 
-  /// A `userDevice` client claims an identity in the `_meta` of
-  /// `initialize`, and an `external` client claims the same one. The
-  /// resolver of a tunnel call gets the claim for the first and a server
-  /// made `external/<id>` actor for the second.
+  /// Two clients claim an identity in the `_meta` of `initialize`: one with
+  /// the token of a device of the user, and one with another token. The
+  /// resolver of a tunnel call of each gets the claim.
   @Test
   func aTunnelCallReachesTheEndpointWithTheActorOfItsConnection() async throws {
     let agent = try await makeStubAgent(
@@ -163,10 +160,7 @@ import Testing
     _ = try await other.execute(
       endpoint: Self.serverProbeName, sessionId: nil, query: Self.probeQuery)
 
-    let otherId = other.routedConnection.id.rawValue
-    #expect(
-      log.viewers.value.map { $0?.actor }
-        == [claimed, GraphQLActor(id: "external/\(otherId)", name: "External client \(otherId)")])
+    #expect(log.viewers.value.map { $0?.actor } == [claimed, claimed])
   }
 
   /// A call that names an endpoint that the agent does not have gives a
@@ -185,7 +179,7 @@ import Testing
 
   /// A call of a connection that has no row in the connection table (it
   /// closed) has no known caller: the tunnel gives `UNKNOWN_CALLER`, and no
-  /// endpoint runs (card `^xh0zmsz`). It is no longer read as `external`.
+  /// endpoint runs (card `^xh0zmsz`).
   @Test
   func aCallOfAConnectionWithNoRowGivesUnknownCaller() async throws {
     let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-closed")
@@ -199,29 +193,14 @@ import Testing
     #expect(fixture.log.viewers.value.isEmpty)
   }
 
-  /// An `external` connection that names the session of another
-  /// connection, in a folder that it cannot see, on a session-folder
-  /// endpoint, gets `NOT_FOUND` (EXTRAS-9 rule 4). The resolver never
-  /// runs.
-  @Test
-  func anExternalCallOnTheFolderOfAnotherConnectionGivesNotFound() async throws {
-    let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-folder")
-
-    let result = try await fixture.external.execute(
-      endpoint: Self.folderProbeName, sessionId: fixture.deviceSession, query: Self.probeQuery)
-
-    #expect(result.errorCodes == ["NOT_FOUND"])
-    #expect(fixture.log.viewers.value.isEmpty)
-  }
-
-  /// A `userDevice` connection sees each folder: its call on the session of
-  /// another connection reaches the resolver (EXTRAS-9 rule 4).
+  /// A connection sees each folder: its call on the session of another
+  /// connection reaches the resolver (EXTRAS-9 rule 4).
   @Test
   func aUserDeviceCallOnTheFolderOfAnotherConnectionReachesTheResolver() async throws {
     let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-device-folder")
 
     let result = try await fixture.device.execute(
-      endpoint: Self.folderProbeName, sessionId: fixture.externalSession, query: Self.probeQuery)
+      endpoint: Self.folderProbeName, sessionId: fixture.otherSession, query: Self.probeQuery)
 
     #expect(result == ProbeEndpoint.answer)
     #expect(
@@ -250,7 +229,7 @@ import Testing
   func theServerEndpointsAnswerACallWithNoSession() async throws {
     let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-server")
 
-    let probe = try await fixture.external.execute(
+    let probe = try await fixture.other.execute(
       endpoint: Self.serverProbeName, sessionId: nil, query: Self.probeQuery)
     let settings = try await fixture.device.execute(
       endpoint: SettingsGraph.endpointName, sessionId: nil, query: Self.cursorQuery)
@@ -312,10 +291,10 @@ import Testing
   func aSubscriptionSendsEachEventAndThenComplete() async throws {
     let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-subscribe")
     let subscriptionId = SAH.GraphQL.SubscriptionId(rawValue: "subscription-1")
-    let recorder = try #require(fixture.external.graphQLNotifications)
+    let recorder = try #require(fixture.other.graphQLNotifications)
 
-    _ = try await fixture.external.subscribe(
-      id: subscriptionId, endpoint: Self.folderProbeName, sessionId: fixture.externalSession,
+    _ = try await fixture.other.subscribe(
+      id: subscriptionId, endpoint: Self.folderProbeName, sessionId: fixture.otherSession,
       query: Self.probeQuery)
     let notifications = try await recorder.wait(for: "the end of the subscription") { recorded in
       recorded.contains(where: \.endsSubscription)
@@ -330,7 +309,7 @@ import Testing
       ])
     #expect(
       fixture.log.viewers.value.map { $0?.clientId } == [
-        fixture.external.routedConnection.id.rawValue
+        fixture.other.routedConnection.id.rawValue
       ])
   }
 
@@ -390,30 +369,30 @@ import Testing
       label: "GraphQLTunnelTests-shared-id", holdsStreams: true)
     let subscriptionId = SAH.GraphQL.SubscriptionId(rawValue: "subscription-shared")
     let deviceRecorder = try #require(fixture.device.graphQLNotifications)
-    let externalRecorder = try #require(fixture.external.graphQLNotifications)
+    let otherRecorder = try #require(fixture.other.graphQLNotifications)
 
     _ = try await fixture.device.subscribe(
       id: subscriptionId, endpoint: Self.folderProbeName, sessionId: fixture.deviceSession,
       query: Self.probeQuery)
-    _ = try await fixture.external.subscribe(
-      id: subscriptionId, endpoint: Self.folderProbeName, sessionId: fixture.externalSession,
+    _ = try await fixture.other.subscribe(
+      id: subscriptionId, endpoint: Self.folderProbeName, sessionId: fixture.otherSession,
       query: Self.probeQuery)
     _ = try await deviceRecorder.wait(for: "the first device event") { !$0.isEmpty }
-    _ = try await externalRecorder.wait(for: "the first external event") { !$0.isEmpty }
+    _ = try await otherRecorder.wait(for: "the first event of the other connection") { !$0.isEmpty }
     try await fixture.device.connection.sendExtensionNotification(
       SAH.GraphQL.Method.unsubscribe,
       SAH.GraphQL.UnsubscribeNotification(subscriptionId: subscriptionId))
     _ = try await fixture.log.endedStreams.wait(for: "the end of the device stream") { $0 == 1 }
-    await fixture.external.close()
+    await fixture.other.close()
 
-    _ = try await fixture.log.endedStreams.wait(for: "the end of the external stream") { $0 == 2 }
+    _ = try await fixture.log.endedStreams.wait(for: "the end of the stream of the other connection") { $0 == 2 }
     // The two subscribe calls run on two connections, so the endpoint can start the two
     // streams in either order: the test reads which viewers it saw, not their order.
     #expect(
       Set(fixture.log.viewers.value.map { $0?.clientId })
         == [
           fixture.device.routedConnection.id.rawValue,
-          fixture.external.routedConnection.id.rawValue,
+          fixture.other.routedConnection.id.rawValue,
         ])
   }
 
@@ -423,13 +402,13 @@ import Testing
     let fixture = try await TunnelFixture.make(
       label: "GraphQLTunnelTests-close", holdsStreams: true)
     let subscriptionId = SAH.GraphQL.SubscriptionId(rawValue: "subscription-closed")
-    let recorder = try #require(fixture.external.graphQLNotifications)
+    let recorder = try #require(fixture.other.graphQLNotifications)
 
-    _ = try await fixture.external.subscribe(
-      id: subscriptionId, endpoint: Self.folderProbeName, sessionId: fixture.externalSession,
+    _ = try await fixture.other.subscribe(
+      id: subscriptionId, endpoint: Self.folderProbeName, sessionId: fixture.otherSession,
       query: Self.probeQuery)
     _ = try await recorder.wait(for: "the first event") { !$0.isEmpty }
-    await fixture.external.close()
+    await fixture.other.close()
 
     _ = try await fixture.log.endedStreams.wait(for: "the end of the held stream") { $0 == 1 }
   }
@@ -439,9 +418,7 @@ import Testing
   /// One agent serves two connections at the same time, each with a
   /// session in its own folder, over one `settings` endpoint (D88, D120,
   /// EXTRAS-9 rule 1): the `cursor` query of each connection, for the
-  /// folder of its own session, gives the same cursor. The two connections
-  /// are devices of the user, because an `external` connection reads no
-  /// setting.
+  /// folder of its own session, gives the same cursor.
   @Test
   func twoConnectionsInTwoFoldersReadOneSettingsCursor() async throws {
     let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-settings-cursor")
@@ -493,42 +470,9 @@ import Testing
     #expect(!notifications.contains { $0.endsSubscription })
   }
 
-  /// An `external` connection cannot watch the settings: its subscription
-  /// to `changes(after:)`, for the folder of its own session, ends at once,
-  /// with the code `UNTRUSTED_CLIENT` and no change. The endpoint gives the
-  /// refusal of the source as a GraphQL response with `errors`, thus the
-  /// code comes in a `_sah/graphql/next` before the end, or in the
-  /// `_sah/graphql/error` of the end.
-  @Test
-  func anExternalSettingsChangesSubscriptionEndsWithTheUntrustedClientCode() async throws {
-    let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-settings-external")
-    let subscriptionId = SAH.GraphQL.SubscriptionId(rawValue: "subscription-settings-external")
-    let recorder = try #require(fixture.external.graphQLNotifications)
-
-    _ = try await fixture.external.subscribe(
-      id: subscriptionId, endpoint: SettingsGraph.endpointName, sessionId: fixture.externalSession,
-      query: Self.settingsChangesSubscription,
-      variables: .object(["cwd": .string(fixture.externalFolder.path)]))
-    let notifications = try await recorder.wait(for: "the end of the subscription") { recorded in
-      recorded.contains(where: \.endsSubscription)
-    }
-
-    let codes = notifications.flatMap { notification -> [String] in
-      switch notification {
-      case .next(let next): next.payload.errorCodes
-      case .error(let error): SAH.GraphQL.ExecutionResult(errors: error.payload).errorCodes
-      case .complete: []
-      }
-    }
-    #expect(Self.triggerChange(in: notifications) == nil)
-    #expect(codes == [SettingsGraphError.untrustedClient.code])
-  }
-
   /// The `snapshots` endpoint is one endpoint of the agent as well (D88,
   /// EXTRAS-9 rule 1): the `cursor` query of each of two connections, on
-  /// the session of each in its own folder, gives the same cursor. The two
-  /// connections are devices of the user, because the marks of the endpoint
-  /// do not let an `external` connection read the `cursor`.
+  /// the session of each in its own folder, gives the same cursor.
   @Test
   func twoConnectionsInTwoFoldersReadOneSnapshotsCursor() async throws {
     let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-snapshots-cursor")
@@ -544,21 +488,6 @@ import Testing
     #expect(other.errors == nil)
     let deviceCursor = try #require(device.cursor)
     #expect(other.cursor == deviceCursor)
-  }
-
-  /// The `snapshots` endpoint marks its `cursor` (Multitool 3192c6e2), and a
-  /// mark lets each viewer select its field: the user removed the external
-  /// client (2026-12-08, Extras `GraphQLFieldMark`). So the gate lets an
-  /// `external` connection read the `cursor`.
-  @Test
-  func anExternalConnectionReadsTheSnapshotsCursor() async throws {
-    let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-snapshots-external")
-
-    let external = try await fixture.external.execute(
-      endpoint: SnapshotsGraph.endpointName, sessionId: fixture.externalSession,
-      query: Self.cursorQuery)
-
-    #expect(external.errorCodes.isEmpty, "\(external.errorCodes)")
   }
 
   // MARK: - Helpers
@@ -609,27 +538,28 @@ import Testing
 }
 
 /// One agent with two bound connections, each with one session in its own
-/// folder: a `userDevice` connection and an `external` one. A host tool
-/// gives each session the two probe endpoints.
+/// folder: a connection with no token (a device of the user) and a
+/// connection with another token. A host tool gives each session the two
+/// probe endpoints.
 private struct TunnelFixture {
-  /// The `userDevice` connection.
+  /// The connection with no token.
   let device: AgentClientHarness
 
-  /// The `external` connection.
-  let external: AgentClientHarness
+  /// The connection with another token.
+  let other: AgentClientHarness
 
   /// The session that ``device`` started.
   let deviceSession: SessionId
 
-  /// The session that ``external`` started.
-  let externalSession: SessionId
+  /// The session that ``other`` started.
+  let otherSession: SessionId
 
   /// The working directory of ``deviceSession``.
   let deviceFolder: URL
 
-  /// The working directory of ``externalSession``: a different folder
+  /// The working directory of ``otherSession``: a different folder
   /// from ``deviceFolder``.
-  let externalFolder: URL
+  let otherFolder: URL
 
   /// The record of the probe endpoints.
   let log: ProbeLog
@@ -648,16 +578,16 @@ private struct TunnelFixture {
     let log = ProbeLog()
     await agent.registerHostTools([ProbeTool(log: log, holdsStreams: holdsStreams)])
     let device = await AgentClientHarness.makeRecording(agent: agent)
-    let external = await AgentClientHarness.makeRecording(
+    let other = await AgentClientHarness.makeRecording(
       agent: agent, connectionInfo: .makeHTTP(bearerToken: TestBearerToken.other))
     let deviceFolder = makeResolvedDirectory(label: "\(label)-device")
-    let externalFolder = makeResolvedDirectory(label: "\(label)-external")
+    let otherFolder = makeResolvedDirectory(label: "\(label)-other")
     let deviceSession = try await openSession(on: device, in: deviceFolder)
-    let externalSession = try await openSession(on: external, in: externalFolder)
+    let otherSession = try await openSession(on: other, in: otherFolder)
     return TunnelFixture(
-      device: device, external: external, deviceSession: deviceSession,
-      externalSession: externalSession,
-      deviceFolder: deviceFolder, externalFolder: externalFolder, log: log)
+      device: device, other: other, deviceSession: deviceSession,
+      otherSession: otherSession,
+      deviceFolder: deviceFolder, otherFolder: otherFolder, log: log)
   }
 
   /// Binds a second `userDevice` connection to the agent of ``device``,

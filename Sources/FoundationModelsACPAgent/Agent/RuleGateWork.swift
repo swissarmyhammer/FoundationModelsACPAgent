@@ -57,20 +57,24 @@ enum RuleGateWork {
   /// - A `tools.graphql` call reads only when its document reads only
   ///   (``graphQLDocumentReadsOnly(argumentsJSON:)``).
   ///
+  /// The work reads the arguments with each secret value removed
+  /// (``SecretArgumentRedaction``, card ^ydpf5mm).
+  ///
   /// - Parameter call: The call, as the check of Multitool gives it.
   /// - Returns: The work.
   static func work(of call: InnerCall) -> RuleWork {
-    switch call.path {
+    let argumentsJSON = SecretArgumentRedaction.redacted(call.argumentsJSON)
+    return switch call.path {
     case shellExecutePath:
-      .shell(command: text(at: commandKey, in: call.argumentsJSON) ?? call.argumentsJSON)
+      .shell(command: text(at: commandKey, in: argumentsJSON) ?? argumentsJSON)
     case runCodePath:
-      snippet(code: code(inArguments: call.argumentsJSON))
+      snippet(code: code(inArguments: argumentsJSON))
     case ToolCatalog.graphQLToolName:
-      graphQLCall(tool: tool(ofPath: call.path), argumentsJSON: call.argumentsJSON)
+      graphQLCall(tool: tool(ofPath: call.path), argumentsJSON: argumentsJSON)
     default:
       .toolCall(
         tool: tool(ofPath: call.path), op: call.operation?.opString ?? call.op,
-        argumentsJSON: call.argumentsJSON, isReadOnly: call.isReadOnly,
+        argumentsJSON: argumentsJSON, isReadOnly: call.isReadOnly,
         facts: facts(of: call.facts))
     }
   }
@@ -87,9 +91,16 @@ enum RuleGateWork {
   ///   - gate: The rule gate of the session.
   ///   - lookup: The lookup of the operations of the session.
   /// - Returns: The check. A denial has the code `RULE_DENIED` and the
-  ///   message of the denial, which names each rule.
+  ///   message of the denial, which names each rule. A call that no deny
+  ///   rule can check is denied with ``UnreadableSecretCallError``
+  ///   (card ^s8gz3tc).
   static func innerCallCheck(gate: RuleGate, lookup: OperationLookup) -> InnerCallCheck {
     { call in
+      if let refusal = SecretArgumentRedaction.refusal(
+        ofCallWith: call.argumentsJSON, hasDenyRule: gate.hasDenyRule)
+      {
+        return .deny(code: refusal.code, message: refusal.fullText)
+      }
       guard let denial = await check(work(of: call), with: gate, lookup: lookup).denial else {
         return .allow
       }

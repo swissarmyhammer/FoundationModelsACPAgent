@@ -10,9 +10,9 @@ import Testing
 /// stays after a take. A connection that closed, or that the table does not
 /// know, sees no session.
 @Suite struct SessionAccessSourceTests {
-  /// An external connection, a device of the user, and two sessions.
-  private static let external = ConnectionId(rawValue: "access-external")
-  private static let device = ConnectionId(rawValue: "access-device")
+  /// Two connections and two sessions.
+  private static let starter = ConnectionId(rawValue: "access-starter")
+  private static let taker = ConnectionId(rawValue: "access-taker")
   private static let started = SessionId(rawValue: "access-started")
   private static let resumed = SessionId(rawValue: "access-resumed")
 
@@ -23,7 +23,7 @@ import Testing
   @Test func aConnectionSeesItsOwnedAndItsStartedSessions() {
     let table = Self.table()
 
-    #expect(table.sessions(ofClient: Self.external.rawValue) == [
+    #expect(table.sessions(ofClient: Self.starter.rawValue) == [
       Self.started.rawValue, Self.resumed.rawValue,
     ])
   }
@@ -34,10 +34,10 @@ import Testing
   @Test func aTakeRemovesAnOwnedSessionAndKeepsAStartedSession() {
     let table = Self.table()
 
-    #expect(table.take(Self.resumed, by: Self.device))
-    #expect(table.take(Self.started, by: Self.device))
+    table.take(Self.resumed, by: Self.taker)
+    table.take(Self.started, by: Self.taker)
 
-    #expect(table.sessions(ofClient: Self.external.rawValue) == [Self.started.rawValue])
+    #expect(table.sessions(ofClient: Self.starter.rawValue) == [Self.started.rawValue])
   }
 
   /// A connection that closed sees no session, also the sessions that it
@@ -45,25 +45,25 @@ import Testing
   @Test func aClosedOrUnknownConnectionSeesNoSession() {
     let table = Self.table()
 
-    table.remove(Self.external)
+    table.remove(Self.starter)
 
-    #expect(table.sessions(ofClient: Self.external.rawValue).isEmpty)
+    #expect(table.sessions(ofClient: Self.starter.rawValue).isEmpty)
     #expect(table.sessions(ofClient: "access-unknown").isEmpty)
-    #expect(table.starter(of: Self.started) == Self.external)
+    #expect(table.starter(of: Self.started) == Self.starter)
   }
 
   // MARK: - Helpers
 
-  /// A table with an external connection that started ``started`` and owns
-  /// ``resumed``, which it did not start, and a device of the user.
+  /// A table with a connection that started ``started`` and owns
+  /// ``resumed``, which it did not start, and a second connection.
   ///
   /// - Returns: The table.
   private static func table() -> ConnectionTable {
     let table = ConnectionTable()
-    table.add(nil, id: external, trust: .external)
-    table.add(nil, id: device, trust: .userDevice)
-    table.recordStart(of: started, by: external)
-    #expect(table.take(resumed, by: external))
+    table.add(nil, id: starter, trust: .userDevice)
+    table.add(nil, id: taker, trust: .userDevice)
+    table.recordStart(of: started, by: starter)
+    table.take(resumed, by: starter)
     return table
   }
 }

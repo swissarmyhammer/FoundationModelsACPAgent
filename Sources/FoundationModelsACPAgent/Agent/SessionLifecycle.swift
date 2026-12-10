@@ -262,8 +262,7 @@ extension RoutedACPAgent {
   /// active (``tearDownConnection(_:after:)``), and nothing is suspended.
   ///
   /// After the close, the shutdown stops each folder watch of the agent: the watches of the
-  /// agent itself (``stopAgentWatches()``), and the watches of the stores. The process rule
-  /// book watches until the release of the agent: `RuleRegistry` of Rules gives no stop.
+  /// agent itself (``stopAgentWatches()``), and the watches of the stores.
   ///
   /// Then the shutdown waits until the transcript search index applied each change
   /// that it got (the history of each closed session too), and until the index wrote its
@@ -292,13 +291,17 @@ extension RoutedACPAgent {
   }
 
   /// Stops the watches that the agent holds for its whole life: the watch of the `profiles`
-  /// folder of the ``modelsEndpoint``, and the watch of each library domain
-  /// (``libraryWatches``). The process has one folder watcher, so the shutdown stops them and
-  /// does not wait for the release of the agent (card ^qytf60q). The models endpoint stops
-  /// before the settings store: the endpoint starts the watch of the user level of the store.
+  /// folder of the ``modelsEndpoint``, the watch of each library domain
+  /// (``libraryWatches``), the watch of the book of the ``processRuleGate``, and the watch of
+  /// the user rule folders of the ``ruleRegistry`` (card ^tct4078). The process has one folder
+  /// watcher, so the shutdown stops them and does not wait for the release of the agent (card
+  /// ^qytf60q). The models endpoint stops before the settings store: the endpoint starts the
+  /// watch of the user level of the store. The book stops before the registry that it follows.
   private func stopAgentWatches() async {
     await modelsEndpoint.stopWatching()
     await libraryWatches.stopAll()
+    await processRuleGate.book.stopWatching()
+    await ruleRegistry.stopWatching()
   }
 
   /// Closes each open session that has no owner now, as `session/close`

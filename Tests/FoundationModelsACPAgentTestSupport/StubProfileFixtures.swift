@@ -136,7 +136,7 @@ public func makeStubAgent(
     recordingsDirectory: recordingsDirectory,
     loader: loader,
     tracer: tracer,
-    hooks: hooks.dispatcher)
+    hooks: hooks.routerSetup)
   await prepareRouter(router)
   let agent = try await RoutedACPAgent(
     name: DotfolderName(name),

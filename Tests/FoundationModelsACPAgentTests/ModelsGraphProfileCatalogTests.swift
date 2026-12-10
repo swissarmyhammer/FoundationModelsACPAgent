@@ -544,20 +544,6 @@ import Testing
     #expect(try !FileManager.default.fileExists(atPath: catalog.userFile("other").path))
   }
 
-  /// An external client cannot call a new mutation.
-  @Test(arguments: mutations) func anExternalClientCannotChangeAProfile(document: String)
-    async throws
-  {
-    let catalog = try Catalog("external", userFile: Self.fileText)
-
-    let reply = try await catalog.run(
-      document, viewer: GraphQLViewer(clientId: "external", trust: .external))
-
-    #expect(reply.codes == [GraphQLToolkitError.externalClientReadOnly.code])
-    #expect(try catalog.userText() == Self.fileText)
-    #expect(try !FileManager.default.fileExists(atPath: catalog.userFile("other").path))
-  }
-
   // MARK: - The old names
 
   /// One old name of a field, an argument or an `input` field: a name that

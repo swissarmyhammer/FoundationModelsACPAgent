@@ -72,10 +72,12 @@ public final class HarnessRegistry: Sendable {
   /// reference here keeps the agent until the end of the test (card ^qytf60q).
   private let agentsOfTheTest = Mutex<[RoutedACPAgent]>([])
 
-  /// `true` after the test handed an agent back (``letGo(of:)``). Then the check of the watched
-  /// folders first waits until the release of that agent stopped each watch of the folders of the
-  /// test (``waitForTheEndOfTheWatches()``).
-  private let hasLetGo = Mutex(false)
+  /// `true` when a watch of the test can end after the end of the test body and of the shutdown
+  /// of its agents: after the test handed an agent back (``letGo(of:)``), or opened a part whose
+  /// stop does not wait for its watch (``expectLateWatchEnds()``). Then the check of the watched
+  /// folders first waits for the end of each watch of the folders of the test
+  /// (``waitForTheEndOfTheWatches()``).
+  private let hasLateWatchEnds = Mutex(false)
 
   /// The actions that end a resource of the test, for example the writer of a named pipe that
   /// the test held, which the trait runs at the end of the test on each path, before it closes a
@@ -174,15 +176,24 @@ public final class HarnessRegistry: Sendable {
     let isAgent: (RoutedACPAgent) -> Bool = { $0 === agent }
     agentsOfTheTest.withLock { $0.removeAll(where: isAgent) }
     agentsToEnd.withLock { $0.removeAll(where: isAgent) }
-    hasLetGo.withLock { $0 = true }
+    expectLateWatchEnds()
   }
 
-  /// Waits until the folder watcher of the host watches no folder of the test, when the test
-  /// handed an agent back (``letGo(of:)``). The wait reads each change of the states of the
-  /// watcher, with no clock and no time limit: a release that never stops a watch keeps the test
-  /// open, and the hang watcher of the run names it.
+  /// Tells the registry that a watch of the test can end after the stop of its owner returned,
+  /// so the check of the watched folders waits for that end (``waitForTheEndOfTheWatches()``).
+  ///
+  /// A test that opens a code context calls it (card ^tct4078): `CodeContext.stop()` only
+  /// cancels the task of its file events, and that task stops the watch of the root later.
+  public func expectLateWatchEnds() {
+    hasLateWatchEnds.withLock { $0 = true }
+  }
+
+  /// Waits until the folder watcher of the host watches no folder of the test, when a watch of
+  /// the test can end late (``letGo(of:)``, ``expectLateWatchEnds()``). The wait reads each
+  /// change of the states of the watcher, with no clock and no time limit: a watch that never
+  /// stops keeps the test open, and the hang watcher of the run names it.
   func waitForTheEndOfTheWatches() async {
-    guard hasLetGo.withLock({ $0 }) else {
+    guard hasLateWatchEnds.withLock({ $0 }) else {
       return
     }
     for await _ in HostFolderWatcher.shared.stateChanges() where leakedWatches().isEmpty {

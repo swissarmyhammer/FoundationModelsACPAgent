@@ -118,7 +118,7 @@ struct SessionResumeHoldTests {
     let table = try Self.makeLinkedTable()
     let hold = SessionResumeHold(rootSessionId: Self.root)
 
-    _ = table.take(Self.root, by: Self.taker, holding: hold)
+    table.take(Self.root, by: Self.taker, holding: hold)
 
     #expect(table.route(forSession: Self.child)?.hold === hold)
   }
@@ -129,10 +129,10 @@ struct SessionResumeHoldTests {
     let table = try Self.makeLinkedTable()
     let hold = SessionResumeHold(rootSessionId: Self.root)
     let log = SentLog()
-    _ = table.take(Self.root, by: Self.taker, holding: hold)
+    table.take(Self.root, by: Self.taker, holding: hold)
     await Self.submitEachLabel(to: hold, loggingTo: log)
 
-    _ = table.take(Self.root, by: Self.taker)
+    table.take(Self.root, by: Self.taker)
     await hold.release()
 
     #expect(log.labels.isEmpty)
@@ -143,7 +143,7 @@ struct SessionResumeHoldTests {
     let table = try Self.makeLinkedTable()
     let hold = SessionResumeHold(rootSessionId: Self.root)
     let log = SentLog()
-    _ = table.take(Self.root, by: Self.taker, holding: hold)
+    table.take(Self.root, by: Self.taker, holding: hold)
     await Self.submitEachLabel(to: hold, loggingTo: log)
 
     table.remove(Self.taker)
@@ -156,7 +156,7 @@ struct SessionResumeHoldTests {
   @Test func theRemovalOfAReleasedHoldLeavesNoHold() throws {
     let table = try Self.makeLinkedTable()
     let hold = SessionResumeHold(rootSessionId: Self.root)
-    _ = table.take(Self.root, by: Self.taker, holding: hold)
+    table.take(Self.root, by: Self.taker, holding: hold)
 
     table.removeHold(hold, of: Self.root)
 

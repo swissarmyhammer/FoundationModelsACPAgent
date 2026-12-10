@@ -33,18 +33,13 @@ import Testing
   /// it, so the judge sees it only in an action that names it.
   fileprivate static let remoteMarker = "origin"
 
-  /// The most rules of one judge call of the tests: the built-in rules and
-  /// the rule of the tests. A snippet has each hint key unseen, so each
-  /// built-in rule with a hint is a candidate of its judge call too.
-  private static let mostJudgedRules = BuiltInRules.rules.count + 1
-
   /// The steps that answer a judge prompt with `matches` for each of its
   /// labels: the branch of the highest label of the prompt plays.
   ///
   /// - Parameter matches: The verdict of each label.
   /// - Returns: The steps.
   private static func judgeAnswerSteps(matches: Bool) -> [ScriptedPassStep] {
-    ScriptedRuleJudge.steps(matches: matches, mostRules: mostJudgedRules)
+    ScriptedRuleJudge.steps(matches: matches, mostRules: RuleGateFixture.mostJudgedRules)
   }
 
   /// The prompt that makes the model call the `git` tool.
@@ -433,9 +428,15 @@ import Testing
 
 /// One session in a folder with the deny rule in its project layer, and the
 /// `git` host tool, over the scripted model with the hook layers.
-private struct RuleGateFixture {
+/// ``RuleGateUnreadableCallTests`` uses it too.
+struct RuleGateFixture {
   /// The name of the marker file of the shell command.
   static let shellMark = "shell"
+
+  /// The most rules of one judge call of the tests: the built-in rules and
+  /// the rule of the tests. A snippet has each hint key unseen, so each
+  /// built-in rule with a hint is a candidate of its judge call too.
+  static let mostJudgedRules = BuiltInRules.rules.count + 1
 
   /// The folder of the marker files.
   let markers: URL
@@ -462,18 +463,22 @@ private struct RuleGateFixture {
   /// - Parameters:
   ///   - script: The script of the model.
   ///   - label: The prefix of the names of the folders.
+  ///   - withRule: `false` for a folder with no deny rule. `true` by default.
   ///   - sessionToolFactories: The session tool factories of the agent.
   ///     None by default.
   /// - Returns: The fixture.
   /// - Throws: Whatever a write, the agent or the session throws.
   static func make(
-    script: [ScriptedPassStep], label: String, sessionToolFactories: [SessionToolFactory] = []
+    script: [ScriptedPassStep], label: String, withRule: Bool = true,
+    sessionToolFactories: [SessionToolFactory] = []
   ) async throws -> RuleGateFixture {
     let cwd = makeResolvedDirectory(label: "\(label)-repo")
     let rules = cwd.appendingPathComponent(".agents/rules", isDirectory: true)
     try FileManager.default.createDirectory(at: rules, withIntermediateDirectories: true)
     let ruleFile = rules.appendingPathComponent("\(RuleGateTests.ruleName).md", isDirectory: false)
-    try RuleGateTestsText.rule.write(to: ruleFile, atomically: true, encoding: .utf8)
+    if withRule {
+      try RuleGateTestsText.rule.write(to: ruleFile, atomically: true, encoding: .utf8)
+    }
     let prompts = try await ScriptedPromptFixture.make(
       loader: makeHookLayeredModelLoader(script: script), label: label, workingDirectory: cwd,
       hostTools: [GitPushTool(markers: cwd)], sessionToolFactories: sessionToolFactories,
@@ -507,7 +512,7 @@ private enum RuleGateTestsText {
 /// A host tool `git` with one operation, `push branch`, and its GraphQL
 /// endpoint `git` with the mutation `push`. Each run makes a marker file,
 /// so a test can see that a denied push did not run.
-private struct GitPushTool: GraphQLEndpointTool, OperationDescribing {
+struct GitPushTool: GraphQLEndpointTool, OperationDescribing {
   /// The name of the tool and of its endpoint.
   static let toolName = "git"
 

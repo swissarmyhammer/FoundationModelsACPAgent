@@ -122,6 +122,53 @@ enum ElicitationWait {
     throw WaitEndedOnFailure(condition: condition, event: event)
   }
 
+  /// Waits for the end of the prompt of `session`, and declines each
+  /// question that the agent asks the client while it waits.
+  ///
+  /// A turn that asks a question does not end before the client answers it.
+  /// So a test that waits only for the idle update hangs on a question that
+  /// it does not expect. This wait answers each question, so the turn ends
+  /// and the test reads what the agent asked.
+  ///
+  /// The wait also ends when the session closes (test rule T1).
+  ///
+  /// - Parameters:
+  ///   - session: The session model that receives the questions.
+  ///   - collector: The collector that gets the updates of the prompt.
+  /// - Throws: ``WaitEndedOnFailure`` when the session closed before the
+  ///   prompt ended, and ``ConditionWaitCancelled`` when the test is
+  ///   cancelled first.
+  static func declineEachQuestionUntilIdle(
+    of session: SessionModel, in collector: UpdateCollector
+  ) async throws {
+    try await withThrowingTaskGroup(of: Void.self) { group in
+      group.addTask { _ = try await ScriptedPromptFixture.waitForIdle(collector) }
+      group.addTask { try await declineEachQuestion(of: session) }
+      try await group.next()
+      group.cancelAll()
+    }
+  }
+
+  /// Declines each question that `session` receives, until the session
+  /// closes or the task is cancelled.
+  ///
+  /// - Parameter session: The session model that receives the questions.
+  /// - Throws: ``WaitEndedOnFailure`` when the session closed, and
+  ///   ``ConditionWaitCancelled`` when the task is cancelled.
+  private static func declineEachQuestion(of session: SessionModel) async throws {
+    let sessionId = session.sessionId
+    let condition = "a question of \(sessionId.rawValue) reaches the client"
+    while true {
+      try await ObservedValue.wait(for: condition) {
+        !session.pendingElicitations.isEmpty || session.isClosed
+      }
+      guard let question = await pendingElicitations(in: session).first else {
+        throw WaitEndedOnFailure(condition: condition, event: "the session closed")
+      }
+      await MainActor.run { session.declineElicitation(question.id) }
+    }
+  }
+
   /// Waits until the first child of `root` holds a pending elicitation, and
   /// gives that child.
   ///

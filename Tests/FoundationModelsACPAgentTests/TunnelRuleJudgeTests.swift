@@ -73,12 +73,14 @@ import Testing
   /// - Parameters:
   ///   - name: The name of the test, for the folders.
   ///   - projectYAML: The project `config.yaml` of the working folder, or `nil` (the default)
-  ///     for no file.
+  ///     for no file. Each file of this suite turns the code context on, whose watch of the
+  ///     working folder ends late (`HarnessRegistry.expectLateWatchEnds()`).
   /// - Returns: The fixture.
   /// - Throws: Whatever a write, the composition or the wire throws.
   private static func fixture(_ name: String, projectYAML: String? = nil) async throws -> Fixture {
     let cwd = makeResolvedDirectory(label: "\(label)-\(name)-cwd")
     if let projectYAML {
+      HarnessRegistry.current?.expectLateWatchEnds()
       try ConfigFileFixture.write(
         projectYAML,
         in: cwd.appendingPathComponent(".\(AgentClientHarness.dotfolderName)", isDirectory: true))

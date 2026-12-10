@@ -317,12 +317,9 @@ import Testing
     let fixture = try await ScriptedPromptFixture.make(script: [.endPass], label: Self.label)
     let agent = fixture.harness.agent
     let childId = try await Self.openNestedSession(in: fixture, below: fixture.sessionId)
-    let viewer = try #require(agent.connections.viewer(of: .direct))
 
     await #expect(throws: GraphQLTunnelError.sessionNotFound(childId)) {
-      try await agent.tunnelEndpoint(
-        named: Self.missingEndpointName, sessionId: childId,
-        viewer: viewer)
+      try await agent.tunnelEndpoint(named: Self.missingEndpointName, sessionId: childId)
     }
     await fixture.close()
   }

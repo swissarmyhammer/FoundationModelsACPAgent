@@ -412,8 +412,7 @@ fixture) is read directly.
 - **The writes.** `ProfileStore` adds, updates, saves and deletes the file of the user layer or of
   a project layer, after a decode checks it, and sends a change on its `changes()` stream. The
   `models` endpoint, the `models` tool and `acp-agent profiles` write through it. A child agent run
-  cannot change or select a profile (D193, `ChildAgentRun`), and an external client cannot change
-  one (`EXTERNAL_CLIENT_READ_ONLY`).
+  cannot change or select a profile (D193, `ChildAgentRun`).
 - **The findings.** `ModelsEngine.diagnostics(cwd:)` is the one list of the findings of the profile
   files, as `CatalogDiagnostic` values of Extras. `ProfileDiagnosticCode` holds the codes
   `FAILED_READ`, `UNKNOWN_KEY`, `MISMATCHED_NAME`, `DECODE_FAILURE` and `REQUIRES_NEWER_VERSION`, and
@@ -490,6 +489,22 @@ tunnel) and in `Tools/` (the catalog context and the surface).
 - **The work of a call.** `RuleGateWork` only tells Rules what a call is: its tool, its op (resolved
   with the aliases of an operation tool), its arguments, its facts and its app parameters. Rules
   decides the verdict.
+- **No secret value in the work (D100 (d), card ^ydpf5mm).** The gate gets the raw call before the
+  door of Multitool, which refuses a secret value of a model (`SECRET_VALUE_REFUSED`). So each way
+  in reads the arguments through `SecretArgumentRedaction`, the one redaction of the agent: the
+  hook, the inner call check, and the field check (`SecretArgumentRedaction.FieldCheck` around
+  `RuleGateFieldCheck`, in the catalog, the `settings` tool and the tunnel). It calls
+  `SecretArgumentPaths.redact` of Multitool, so the list of the secret paths stays in Multitool. No
+  secret value goes to the judge, to the reason of a denial or to the audit. Each router of the
+  agent gets `AgentHooks.routerSetup`, so the arguments of each tool event (`PreToolUse`,
+  `PreToolResult`, `PostToolUse`) are the same redacted view; the tool itself gets the arguments of
+  the model. The transcript keeps the model's own text.
+- **A call that no rule can check (card ^s8gz3tc).** The redaction replaces the whole arguments with
+  its mark when a text names a field of a secret value and it cannot read the text, for example a
+  snippet or a shell command. The rule gate fails closed: each of the three ways in refuses such a
+  call with `SECRET_FIELD_UNREADABLE` when the session has a deny rule (`RuleGate.hasDenyRule`: an
+  active rule of the user, agent or project layer, or a layer that cannot be read). With only the
+  locked built-in rules, the call runs.
 
 The dependency direction does not change: the agent depends on Rules, Extras, Multitool and Hooks,
 and none of them depends on the agent.

@@ -89,8 +89,7 @@ extension RoutedACPAgent {
   ///   - caller: The connection of the request.
   /// - Returns: The response. It holds the commands and the options that the live session has.
   /// - Throws: An internal error when a replay is asked for and the caller has no connection to
-  ///   notify through; the session is not taken then. Or the owner refusal of an `external`
-  ///   connection (``RequestError/sessionHasOwner(id:)``).
+  ///   notify through; the session is not taken then.
   func resumeLiveSession(
     _ params: ResumeSessionRequest, entry: ActiveSession, replayCursor: ReplayCursor?,
     from caller: ConnectionId
@@ -100,7 +99,7 @@ extension RoutedACPAgent {
       throw RequestError.internalError(detail: "the agent has no connection to notify through")
     }
     let hold = SessionResumeHold(rootSessionId: sessionId)
-    try takeSession(sessionId, for: caller, holding: hold)
+    connections.take(sessionId, by: caller, holding: hold)
     // The same step of the actor as the take: no update is recorded between the two. So a pause
     // recorded after the take is not the pause of the sync, and it goes live through the hold.
     let tree = replayCursor.map { _ in replayedTree(of: sessionId, history: entry.history) }

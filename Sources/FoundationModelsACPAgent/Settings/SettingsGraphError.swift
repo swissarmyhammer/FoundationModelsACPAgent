@@ -86,13 +86,6 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
   /// that the session can take, and is empty for a model with no levels.
   case unknownReasoningEffort(level: String, levels: [String])
 
-  /// `UNTRUSTED_CLIENT`: a client with the trust `external` called a field
-  /// of the endpoint that reads the settings. Such a client reads no
-  /// setting: a setting can hold the `env` of an MCP server, and the
-  /// session level of a folder that the client does not own. The same code
-  /// as the `mcpServers` endpoint gives.
-  case untrustedClient
-
   /// `SECRET_NOT_OWN_ITEM`: a `keychain:<name>` reference of a secret key
   /// names the Keychain item of another key (card ^42v3rrv). `keyPath` is
   /// the dotted key path of the secret key, and `ownItem` is the one item
@@ -137,7 +130,6 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
     case .nullValue: "NULL_VALUE"
     case .noSessionReasoningEffort: "NO_SESSION"
     case .unknownReasoningEffort: "UNKNOWN_EFFORT"
-    case .untrustedClient: "UNTRUSTED_CLIENT"
     case .secretNotOwnItem: Self.secretNotOwnItemCode
     case .secretSharedItem: Self.secretSharedItemCode
     case .mcpTrashWrite: "MCP_TRASH_READ_ONLY"
@@ -192,9 +184,6 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
     case .unknownReasoningEffort(let level, let levels):
       "\"\(level)\" is not a reasoning effort level of the model of this session. Give one of these levels: "
         + "\(levels.joined(separator: ", "))."
-    case .untrustedClient:
-      "An external client cannot read the settings: the settings hold the MCP servers of the user and the "
-        + "settings of each project folder. Use a device of the user."
     case .secretNotOwnItem:
       SecretItemName.notOwnItemMessage
     case .secretSharedItem:
@@ -222,7 +211,7 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
     case .unknownSection, .invalidKeyPath, .relativeWorkingDirectory, .missingWorkingDirectory,
       .otherSessionWorkingDirectory, .templateNotKept, .invalidValue, .noLevel, .unreadableSecret,
       .childRunProfile, .childRunMarketplaces, .childRunTemplate, .nullValue,
-      .noSessionReasoningEffort, .unknownReasoningEffort, .untrustedClient:
+      .noSessionReasoningEffort, .unknownReasoningEffort:
       nil
     }
   }
