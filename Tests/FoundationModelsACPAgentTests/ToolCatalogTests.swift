@@ -734,15 +734,19 @@ import Testing
   }
 
   /// A call of the `settings` verb through the registry with no `cwd`
-  /// writes the session level of the working directory of the session.
+  /// writes the session level of the working directory of the session. The
+  /// call runs as the tool call of a model run (``ModelRun``): a mutation with
+  /// no tool context and no viewer gets `UNKNOWN_CALLER` (``KnownCallerGate``,
+  /// Extras 190a058).
   @Test func aSettingsCallThroughTheRegistryWritesTheSessionLevelOfTheSession() async throws {
     let context = try await Self.makeContext(hasSettingsStore: true)
     let endpoint = try #require(context.settingsEndpoint)
     let registry = try await ToolCatalog.makeRegistry(context: context).registry
+    let verb = try #require(registry.tools[Self.settingsVerbPath])
 
-    let answer: SettingsSetResult = try await FilesVerbSupport.invoke(
-      try #require(registry.tools[Self.settingsVerbPath]),
-      arguments: ["query": Self.sessionTriggerMutation])
+    let answer: SettingsSetResult = try await ModelRun.run {
+      try await FilesVerbSupport.invoke(verb, arguments: ["query": Self.sessionTriggerMutation])
+    }
 
     #expect(answer.data?.updateSetting?.level == SettingsGraphFixture.sessionLevel)
     let stored = try GraphQLReply(

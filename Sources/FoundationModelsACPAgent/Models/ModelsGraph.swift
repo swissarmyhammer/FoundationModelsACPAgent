@@ -172,9 +172,29 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
     }
   }
 
-  /// The name hints of the correction of a wrong name: none. The endpoint is not a catalog group,
-  /// and its fields have one name each, which the GraphQL validation names.
-  public let nameHints: [String: String] = [:]
+  /// The name hints of the correction of a wrong name (``GraphQLNameHintTable``): the real name
+  /// of each old name that the endpoint rewrote before GraphQL was strict (Extras
+  /// "GraphQL is strict"). An old name still fails validation; the correction names the field,
+  /// the argument or the `input` field to use.
+  public let nameHints = ModelsGraph.oldNameHints
+
+  /// The `input` types of the profile mutations.
+  private static let profileInputs = ["AddProfileInput", "UpdateProfileInput", "RemoveProfileInput"]
+
+  /// The hints of ``nameHints``: only the old names that the nearest-name search of Extras does
+  /// not correct (`ModelsGraphProfileCatalogTests.anOldNameGetsTheCorrection` and
+  /// `anOldSubscriptionNameGetsTheCorrection` are red with no hint for each one).
+  static let oldNameHints = GraphQLNameHintTable.joined([
+    GraphQLNameHintTable.hints(from: ["slots"], to: "models", at: ["Query"]),
+    GraphQLNameHintTable.hints(from: ["presets"], to: "profiles", at: ["Query"]),
+    GraphQLNameHintTable.hints(from: ["createProfile"], to: "addProfile", at: ["Mutation"]),
+    GraphQLNameHintTable.hints(from: ["since"], to: "after", at: ["Subscription.changes"]),
+    GraphQLNameHintTable.hints(
+      from: ["name", "profileName"], to: "id", at: ["Query.profile"] + profileInputs),
+    GraphQLNameHintTable.hints(
+      from: ["text"], to: "content", at: ["AddProfileInput", "UpdateProfileInput"]),
+    GraphQLNameHintTable.hints(from: ["source", "target"], to: "layer", at: profileInputs),
+  ])
 
   /// The schema of the endpoint for `GraphQLGate`: the one built schema of each `models` endpoint,
   /// or, when that schema did not build, a gate schema of this endpoint, which refuses each call
@@ -206,7 +226,7 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
       return denial
     }
     return try await ModelsGraphAPI(schema: try ModelsGraphAPI.builtSchema.get()).respond(
-      to: query, variables: variables, operationName: operationName, nameHints: [:],
+      to: query, variables: variables, operationName: operationName, nameHints: nameHints,
       formattedWith: .sortedKeys, context: context(of: viewer))
   }
 
@@ -223,7 +243,7 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
     query: String, variables: [String: Map], operationName: String?, viewer: GraphQLViewer?
   ) async throws -> AsyncThrowingStream<String, Error> {
     try await ModelsGraphAPI(schema: try ModelsGraphAPI.builtSchema.get()).subscribe(
-      to: query, variables: variables, operationName: operationName, nameHints: [:],
+      to: query, variables: variables, operationName: operationName, nameHints: nameHints,
       formattedWith: .sortedKeys, context: context(of: viewer))
   }
 

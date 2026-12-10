@@ -64,9 +64,15 @@ import Testing
     {"op": "remove rule", "id": "\(addedRuleID)"}
     """
 
-  /// The `removeRule` mutation of the rule ``addedRuleID``.
+  /// The `removeRule` mutation of the rule ``addedRuleID``: an old name of
+  /// `trashRule`.
   private static let removeMutation = """
     mutation { removeRule(input: {id: "\(addedRuleID)"}) { id } }
+    """
+
+  /// The `trashRule` mutation of the rule ``addedRuleID``.
+  private static let trashMutation = """
+    mutation { trashRule(input: {id: "\(addedRuleID)"}) { id } }
     """
 
   /// An `updateRule` mutation that disables the rule in the `id` variable.
@@ -152,19 +158,31 @@ import Testing
     #expect(!FileManager.default.fileExists(atPath: Self.addedRuleFile(in: fixture).path))
   }
 
-  /// A `removeRule` mutation of the `rules` endpoint moves the rule file
-  /// out of the rules folder, to the Trash of its layer. `removeRule` is an
-  /// alias of `trashRule` (Rules `RuleNames.rule`), and `RulesGraph` gives its
-  /// alias rules to the gate (`nameRules`, Rules 77842fe), so the strict gate
-  /// reads it as `trashRule`.
+  /// A `trashRule` mutation of the `rules` endpoint moves the rule file
+  /// out of the rules folder, to the Trash of its layer.
   @Test
-  func aRemoveRuleMutationMovesTheFileOutOfTheRulesFolder() async throws {
+  func aTrashRuleMutationMovesTheFileOutOfTheRulesFolder() async throws {
+    let fixture = try await RulesFixture.make(label: "RulesEndpointTests-trash")
+    _ = try await fixture.execute(Self.addMutation)
+
+    _ = try await fixture.execute(Self.trashMutation)
+
+    #expect(!FileManager.default.fileExists(atPath: Self.addedRuleFile(in: fixture).path))
+  }
+
+  /// GraphQL is strict: the old name `removeRule` is no alias now (Rules
+  /// 363fccb). It fails validation with a correction that names `trashRule`,
+  /// and the rule file stays.
+  @Test
+  func aRemoveRuleMutationGetsTheCorrectionThatNamesTrashRule() async throws {
     let fixture = try await RulesFixture.make(label: "RulesEndpointTests-remove")
     _ = try await fixture.execute(Self.addMutation)
 
-    _ = try await fixture.execute(Self.removeMutation)
+    let result = try await fixture.execute(Self.removeMutation)
 
-    #expect(!FileManager.default.fileExists(atPath: Self.addedRuleFile(in: fixture).path))
+    #expect(result.errorCodes == [GraphQLReply.validationFailedCode])
+    #expect(result.errorCorrections.contains { $0.contains(#""trashRule""#) })
+    #expect(FileManager.default.fileExists(atPath: Self.addedRuleFile(in: fixture).path))
   }
 
   /// `updateRule` with `enabled: false` disables a user rule.

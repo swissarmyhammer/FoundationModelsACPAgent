@@ -190,6 +190,9 @@ import Testing
   /// The `graphql` tool of a session holds the rule gate for each marked
   /// field by itself: a direct call, with no hook of a model tool call and
   /// no inner call check, gets `RULE_DENIED`, and the field gets no call.
+  /// The call runs in the `ToolContext` of a model run of the session: a
+  /// mutation with no tool context and no viewer gets `UNKNOWN_CALLER`
+  /// before the rule gate (Extras 190a058, Multitool 3de126c0).
   @Test
   func theGraphQLToolOfASessionChecksAMarkedFieldWithTheRuleGate() async throws {
     let probe = RemotesProbe()
@@ -198,7 +201,9 @@ import Testing
       sessionToolFactories: [RemotesTestGroup.sessionToolFactory(probe: probe)])
     let tool = try await GraphQLToolCalls.tool(of: fixture.prompts)
 
-    let response = try await tool.call(arguments: GraphQLArguments(query: Self.groupPushMutation))
+    let response = try await ModelRun.run(in: fixture.prompts.sessionId) {
+      try await tool.call(arguments: GraphQLArguments(query: Self.groupPushMutation))
+    }
     await fixture.prompts.close()
 
     #expect(response.contains(RuleDeniedError.errorCode), "\(response)")

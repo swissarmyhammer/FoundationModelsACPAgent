@@ -107,9 +107,26 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
     api.sdl
   }
 
-  /// The name hints of the correction of a wrong name: none. The endpoint is not a catalog group,
-  /// and its fields have one name each, which the GraphQL validation names.
-  public let nameHints: [String: String] = [:]
+  /// The name hints of the correction of a wrong name (``GraphQLNameHintTable``): the real name
+  /// of each old name that the endpoint rewrote before GraphQL was strict (Extras
+  /// "GraphQL is strict"). An old name still fails validation; the correction names the field,
+  /// the argument or the `input` field to use.
+  public let nameHints = SettingsGraph.oldNameHints
+
+  /// The hints of ``nameHints``: only the old names that the nearest-name search of Extras does
+  /// not correct (`SettingsGraphTests.anOldNameGetsTheCorrection` is red with no hint for each
+  /// one): `set`, `unset` and `remove`, and the old names of the working directory at each
+  /// position of `cwd`.
+  static let oldNameHints = GraphQLNameHintTable.joined([
+    GraphQLNameHintTable.hints(from: ["set"], to: "updateSetting", at: ["Mutation"]),
+    GraphQLNameHintTable.hints(from: ["unset", "remove"], to: "clearSetting", at: ["Mutation"]),
+    GraphQLNameHintTable.hints(
+      from: ["workingDirectory", "directory", "folder"], to: "cwd",
+      at: [
+        "Query.setting", "Query.problems", "Query.cursor", "Subscription.changes",
+        "UpdateSettingInput", "ClearSettingInput",
+      ]),
+  ])
 
   /// Binds the reasoning effort control of the agent (D218), so that the
   /// ``SettingsTool`` of each session reads and sets the level of its
@@ -173,7 +190,7 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
       return denial
     }
     return try await api.respond(
-      to: query, variables: variables, operationName: operationName, nameHints: [:],
+      to: query, variables: variables, operationName: operationName, nameHints: nameHints,
       formattedWith: .sortedKeys,
       context: SettingsGraphContext(
         viewer: viewer, sessionDirectory: sessionDirectory,
@@ -193,7 +210,7 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
     query: String, variables: [String: Map], operationName: String?, viewer: GraphQLViewer?
   ) async throws -> AsyncThrowingStream<String, Error> {
     try await api.subscribe(
-      to: query, variables: variables, operationName: operationName, nameHints: [:],
+      to: query, variables: variables, operationName: operationName, nameHints: nameHints,
       formattedWith: .sortedKeys,
       context: SettingsGraphContext(viewer: viewer, sessionDirectory: nil, reasoningEffort: nil))
   }

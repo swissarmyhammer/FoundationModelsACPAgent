@@ -1,5 +1,7 @@
 import Foundation
+import FoundationModelsACP
 import FoundationModelsExtras
+import Testing
 import ULID
 
 @testable import FoundationModelsACPAgent
@@ -13,12 +15,20 @@ import ULID
 /// ^m9df7c5).
 enum ModelRun {
   /// The context of one tool call of a root model run in an interactive session.
-  static let context = ToolContext(
-    sessionID: ULID(), runPlane: RunPlane(userPresence: .interactive),
-    sink: DroppingEventSink(), tool: "settings", op: "query settings",
-    completionToken: RunPlane.makeCompletionToken(), isCancelled: { false },
-    inlineSettleGrace: CatalogContext.defaultInlineSettleGrace, correctiveRetryCap: nil,
-    personNoticeSink: DroppingPersonNoticeSink())
+  static let context = context(of: ULID())
+
+  /// The context of one tool call of a root model run in one interactive session.
+  ///
+  /// - Parameter session: The session of the run.
+  /// - Returns: The context.
+  static func context(of session: ULID) -> ToolContext {
+    ToolContext(
+      sessionID: session, runPlane: RunPlane(userPresence: .interactive),
+      sink: DroppingEventSink(), tool: "settings", op: "query settings",
+      completionToken: RunPlane.makeCompletionToken(), isCancelled: { false },
+      inlineSettleGrace: CatalogContext.defaultInlineSettleGrace, correctiveRetryCap: nil,
+      personNoticeSink: DroppingPersonNoticeSink())
+  }
 
   /// Runs `body` as the tool call of a model run (``context``).
   ///
@@ -29,6 +39,22 @@ enum ModelRun {
     _ body: @Sendable () async throws -> Result
   ) async rethrows -> Result {
     try await ToolContext.$current.withValue(context, operation: body)
+  }
+
+  /// Runs `body` as the tool call of a model run of one session of the agent, so a tool of
+  /// that session (for example its `graphql` tool) calls the groups of that session.
+  ///
+  /// - Parameters:
+  ///   - session: The session of the run.
+  ///   - body: The call.
+  /// - Returns: The result of the call.
+  /// - Throws: An expectation failure when the id of the session is not a ULID, or what the
+  ///   call throws.
+  static func run<Result: Sendable>(
+    in session: SessionId, _ body: @Sendable () async throws -> Result
+  ) async throws -> Result {
+    let id = try #require(ULID(ulidString: session.rawValue))
+    return try await ToolContext.$current.withValue(context(of: id), operation: body)
   }
 
   /// A sink that drops each event of the tool call: the tests read the response only.
