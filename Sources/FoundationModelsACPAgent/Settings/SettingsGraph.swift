@@ -92,10 +92,12 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
   /// Makes the endpoint over a store.
   ///
   /// - Parameter store: The store of the agent settings.
-  /// - Throws: An error of the schema builder.
+  /// - Throws: An error of the schema builder, or a `GraphQLNameHintError` for a name hint that
+  ///   does not agree with the schema.
   public init(store: SettingsStore) throws {
     api = try SettingsGraphAPI(engine: SettingsEngine(store: store))
     gateSchema = GraphQLGateSchema(schema: api.schema.schema)
+    nameHints = try Self.oldNameHints(schema: api.sdl)
   }
 
   /// The schema of the endpoint for `GraphQLGate`, built one time from the built schema of the
@@ -107,26 +109,34 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
     api.sdl
   }
 
-  /// The name hints of the correction of a wrong name (``GraphQLNameHintTable``): the real name
-  /// of each old name that the endpoint rewrote before GraphQL was strict (Extras
+  /// The name hints of the correction of a wrong name (`GraphQLNameHints` of Extras): the real
+  /// name of each old name that the endpoint rewrote before GraphQL was strict (Extras
   /// "GraphQL is strict"). An old name still fails validation; the correction names the field,
   /// the argument or the `input` field to use.
-  public let nameHints = SettingsGraph.oldNameHints
+  public let nameHints: [String: String]
 
-  /// The hints of ``nameHints``: only the old names that the nearest-name search of Extras does
-  /// not correct (`SettingsGraphTests.anOldNameGetsTheCorrection` is red with no hint for each
-  /// one): `set`, `unset` and `remove`, and the old names of the working directory at each
+  /// Builds the table of ``nameHints``: only the old names that the nearest-name search of Extras
+  /// does not correct (`SettingsGraphTests.anOldNameGetsTheCorrection` is red with no hint for
+  /// each one): `set`, `unset` and `remove`, and the old names of the working directory at each
   /// position of `cwd`.
-  static let oldNameHints = GraphQLNameHintTable.joined([
-    GraphQLNameHintTable.hints(from: ["set"], to: "updateSetting", at: ["Mutation"]),
-    GraphQLNameHintTable.hints(from: ["unset", "remove"], to: "clearSetting", at: ["Mutation"]),
-    GraphQLNameHintTable.hints(
-      from: ["workingDirectory", "directory", "folder"], to: "cwd",
+  ///
+  /// - Parameter sdl: The SDL of the endpoint. The builder checks each hint against it.
+  /// - Returns: The real name of each old name, by the key of the old name.
+  /// - Throws: `GraphQLNameHintError` for a hint that does not agree with the schema.
+  private static func oldNameHints(schema sdl: String) throws(GraphQLNameHintError)
+    -> [String: String]
+  {
+    var hints = try GraphQLNameHints(schema: sdl)
+    try hints.hint(["set"], to: "updateSetting", at: ["Mutation"])
+    try hints.hint(["unset", "remove"], to: "clearSetting", at: ["Mutation"])
+    try hints.hint(
+      ["workingDirectory", "directory", "folder"], to: "cwd",
       at: [
         "Query.setting", "Query.problems", "Query.cursor", "Subscription.changes",
         "UpdateSettingInput", "ClearSettingInput",
-      ]),
-  ])
+      ])
+    return hints.table
+  }
 
   /// Binds the reasoning effort control of the agent (D218), so that the
   /// ``SettingsTool`` of each session reads and sets the level of its

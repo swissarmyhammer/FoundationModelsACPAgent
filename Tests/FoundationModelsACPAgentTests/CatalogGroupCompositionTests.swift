@@ -77,16 +77,15 @@ import Testing
   ///   - query: The document.
   ///   - name: The name of the test, for the folders.
   ///   - projectYAML: The project `config.yaml` of the folder, or `nil` for no file.
-  /// - Returns: The response object.
+  /// - Returns: The response.
   /// - Throws: Whatever the run throws, or a failed `#require` for a call with no response
   ///   object.
   private static func graphQLResponse(
     to query: String, name: String, projectYAML: String? = nil
-  ) async throws -> [String: Any] {
+  ) async throws -> GraphQLReply {
     let run = try await updates(to: query, name: name, judges: true, projectYAML: projectYAML)
-    let text = try #require(ToolOutputText.rawOutputStrings(of: run.updates, in: run.sessionId).first)
-    return try #require(
-      try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any], "\(text)")
+    let outputs = ToolOutputText.rawOutputStrings(of: run.updates, in: run.sessionId)
+    return try GraphQLReply(try #require(outputs.first))
   }
 
   /// Runs one document through the model tool `graphql` of a new session, as
@@ -153,7 +152,8 @@ import Testing
   /// `Diagnostic` and `File` of CodeContext before 899d8c2).
   @Test func theGroupsOfASessionComposeOneSchema() async throws {
     let response = try await Self.response(
-      to: "{ __typename }", name: "compose", projectYAML: CodeContextEndpointTests.codeContextOnYAML)
+      to: "{ __typename }", name: "compose", projectYAML: CodeContextEndpointTests.codeContextOnYAML
+    )
 
     #expect(response.contains("Query"), "\(response)")
     #expect(!response.contains("GRAPHQL_COMPOSITION_FAILED"), "\(response)")
@@ -162,13 +162,13 @@ import Testing
   /// The `code` group of CodeContext (`CodeContextGraph.catalogGroup`, card ^mk1ja7g) is in the
   /// one schema of a session whose code context is on, beside the other groups.
   @Test func theSchemaOfASessionWithTheCodeContextHasTheCodeGroup() async throws {
-    let response = try await Self.graphQLResponse(
+    let reply = try await Self.graphQLResponse(
       to: #"{ __type(name: "Query") { fields { name } } }"#, name: "code-group",
       projectYAML: CodeContextEndpointTests.codeContextOnYAML)
 
-    let type = (response["data"] as? [String: Any])?["__type"] as? [String: Any]
-    let fields = try #require(type?["fields"] as? [[String: Any]], "\(response)")
-    #expect(fields.contains { $0["name"] as? String == "code" }, "\(response)")
+    let type = reply.data?["__type"] as? [String: Any]
+    let fields = try #require(type?["fields"] as? [[String: Any]], "\(reply.text)")
+    #expect(fields.contains { $0["name"] as? String == "code" }, "\(reply.text)")
   }
 
   /// A project rule denies a mutation of the `code` group: the judged project rule of the suite

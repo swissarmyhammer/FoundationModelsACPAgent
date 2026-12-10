@@ -143,7 +143,9 @@ import Testing
     ///   - document: The document.
     ///   - viewer: The client. The default is a person (``PersonViewer/device``).
     /// - Returns: The reply.
-    func run(_ document: String, viewer: GraphQLViewer? = PersonViewer.device) async throws -> GraphQLReply {
+    func run(_ document: String, viewer: GraphQLViewer? = PersonViewer.device) async throws
+      -> GraphQLReply
+    {
       try await ModelsGraphTests.run(graph, document, viewer: viewer)
     }
 
@@ -629,7 +631,9 @@ import Testing
     Alias(from: "presets", to: "profiles", document: "{ presets { items { name } } }"),
     Alias(from: "listProfiles", to: "profiles", document: "{ listProfiles { items { name } } }"),
     Alias(from: "allProfiles", to: "profiles", document: "{ allProfiles { items { name } } }"),
-    Alias(from: "listDiagnostics", to: "diagnostics", document: "{ listDiagnostics { items { code } } }"),
+    Alias(
+      from: "listDiagnostics", to: "diagnostics", document: "{ listDiagnostics { items { code } } }"
+    ),
     Alias(from: "getProfile", to: "profile", document: #"{ getProfile(id: "custom") { name } }"#),
     Alias(from: "showProfile", to: "profile", document: #"{ showProfile(id: "custom") { name } }"#),
     Alias(from: "name", to: "id", document: #"{ profile(name: "custom") { name } }"#),
@@ -658,6 +662,12 @@ import Testing
     #expect(rows.allSatisfy { ($0["layer"] as? [String: Any])?["name"] as? String == "USER" })
   }
 
+  /// Each name hint of the endpoint agrees with the schema, so the table
+  /// builds.
+  @Test func theNameHintsBuild() throws {
+    #expect(try !ModelsGraph.oldNameHints().isEmpty)
+  }
+
   /// A document is strict: each old name fails validation, and the
   /// correction names the name of the schema.
   @Test(arguments: aliases) func anOldNameGetsTheCorrection(alias: Alias) async throws {
@@ -668,11 +678,15 @@ import Testing
 
   /// Each old name of the subscription and of its argument `after`.
   static let subscriptionAliases = [
-    Alias(from: "modelChanges", to: "changes", document: "subscription { modelChanges { reason } }"),
-    Alias(from: "profileChanges", to: "changes", document: "subscription { profileChanges { reason } }"),
     Alias(
-      from: "profilesChanges", to: "changes", document: "subscription { profilesChanges { reason } }"),
-    Alias(from: "since", to: "after", document: #"subscription { changes(since: "0") { reason } }"#),
+      from: "modelChanges", to: "changes", document: "subscription { modelChanges { reason } }"),
+    Alias(
+      from: "profileChanges", to: "changes", document: "subscription { profileChanges { reason } }"),
+    Alias(
+      from: "profilesChanges", to: "changes",
+      document: "subscription { profilesChanges { reason } }"),
+    Alias(
+      from: "since", to: "after", document: #"subscription { changes(since: "0") { reason } }"#),
   ]
 
   /// A subscription document is strict: each old name ends the stream with
