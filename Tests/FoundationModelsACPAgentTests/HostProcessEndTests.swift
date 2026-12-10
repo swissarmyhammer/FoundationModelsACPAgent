@@ -185,7 +185,7 @@ private struct HostProcessEndMeasurement {
       _ = try await HostFolderWatcher.shared.watch(folder)
       fail("a late watch started")
     } catch {
-      check(error as? FolderWatchError == .stopped, "a late watch throws \(error)")
+      check(error == .stopped, "a late watch throws \(error)")
     }
   }
 
