@@ -236,7 +236,7 @@ enum AgentsComposition {
       callerMail: context.agentRunHost?.callerMail,
       instructionsPreamble: StyleInstructions.text,
       runTemplateContext: ToolCatalog.runTemplateContext(
-        context.configuration.tools, mode: context.toolMode),
+        context.configuration.tools, mode: context.toolMode, userPresence: context.userPresence),
       sandboxProbe: context.sandboxProbe,
       personNoticeSink: context.personNoticeSink)
     let environment = context.agentRunHost?.linking(made) ?? made
@@ -352,7 +352,7 @@ enum AgentsComposition {
     let stack = context.settingsFolders.stack(
       for: .agents, workingDirectory: context.workingDirectory)
     let templateContext = ToolCatalog.skillsTemplateContext(
-      context.configuration.tools, mode: context.toolMode)
+      context.configuration.tools, mode: context.toolMode, userPresence: context.userPresence)
     guard let marketplaces else {
       return AgentRegistry(
         stack: stack, templateContext: templateContext, watchService: context.dotfolderWatch,

@@ -477,7 +477,7 @@ import Testing
   {
     enabledValues(
       of: ToolCatalog.skillsTemplateContext(
-        AgentConfiguration.withoutMarketplaces.tools, mode: mode,
+        AgentConfiguration.withoutMarketplaces.tools, mode: mode, userPresence: .interactive,
         sessionAgent: try keys.map(definition(keys:))))
   }
 
@@ -612,7 +612,7 @@ import Testing
     -> [String: Bool]
   {
     let closure = ToolCatalog.runTemplateContext(
-      AgentConfiguration.withoutMarketplaces.tools, mode: .open)
+      AgentConfiguration.withoutMarketplaces.tools, mode: .open, userPresence: .interactive)
     return enabledValues(of: closure(try definition(keys: keys), toolNames))
   }
 

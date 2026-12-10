@@ -1373,7 +1373,7 @@ extension RoutedACPAgent {
         resolvedAgent, catalog: catalog, runner: fullSurface.agents?.runner,
         templateContext: ToolCatalog.skillsTemplateContext(
           catalogContext.configuration.tools, mode: catalogContext.toolMode,
-          sessionAgent: resolvedAgent.definition))
+          userPresence: catalogContext.userPresence, sessionAgent: resolvedAgent.definition))
       // The `rules` tool of the session over its rule book. It gives the
       // `rules` endpoint, the rule file editor. The agent selection keeps
       // the tool, because it gives an endpoint (D90 (c)).
