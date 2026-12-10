@@ -228,8 +228,9 @@ public struct BoardContentCatalog: Sendable {
   /// The source of the boards, or `nil`.
   private let source: (any BoardContentSource)?
 
-  /// The stamp of each folder that a read of this part gave, for the catch-up of a new watch.
-  private let given: BoardGivenStamps
+  /// The stamp of each folder that a read of this part gave, for the catch-up of a new watch, and
+  /// the tasks that the reader of each open watch can have, for its removals.
+  private let given: BoardGivenReads
 
   /// Makes the part.
   ///
@@ -237,10 +238,11 @@ public struct BoardContentCatalog: Sendable {
   ///   - directory: The session directory.
   ///   - readableFolder: The folder rule of the host.
   ///   - source: The source of the boards, or `nil`.
-  ///   - given: The stamps that the reads gave. Each part of one agent uses the same value.
+  ///   - given: The stamps that the reads gave and the tasks of the open watches. Each part of one
+  ///     agent uses the same value.
   init(
     directory: any SessionDirectory, readableFolder: @escaping @Sendable (URL) -> Bool,
-    source: (any BoardContentSource)?, given: BoardGivenStamps = BoardGivenStamps()
+    source: (any BoardContentSource)?, given: BoardGivenReads = BoardGivenReads()
   ) {
     self.directory = directory
     self.readableFolder = readableFolder
@@ -296,7 +298,9 @@ public struct BoardContentCatalog: Sendable {
   /// its own.
   ///
   /// - Changed tasks give `changed` with their records.
-  /// - Removed tasks give `removed` with their ids.
+  /// - Removed tasks give `removed` with their ids. An id that the reader cannot have gives no
+  ///   change: a task that was not live when the watch started and that no read gave while the
+  ///   watch was open, or a task whose removal the stream gave before.
   /// - A change of the board gives `changed` with each task.
   /// - A removed board gives `domainRemoved`.
   ///
@@ -364,7 +368,27 @@ public struct BoardContentCatalog: Sendable {
     // The stamp before the read: a board that changes during the read gives one more change of
     // the catch-up, never one less.
     given.record(source.stamp(ofFolder: folder), for: folder)
-    return try await source.board(inFolder: folder)
+    let content = try await source.board(inFolder: folder)
+    given.record(taskIDs: Set(content?.tasks.map(\.id.taskID) ?? []), for: folder)
+    return content
+  }
+
+  /// The tasks of the board of a folder now. The read does not record a given stamp, so the
+  /// catch-up of another watch is kept.
+  ///
+  /// - Parameters:
+  ///   - folder: The folder.
+  ///   - source: The source of the boards.
+  /// - Returns: The ids of the tasks, none for a folder with no board, or `unknown` when the read
+  ///   failed.
+  private static func liveTasks(of folder: URL, in source: any BoardContentSource) async
+    -> BoardWatchTasks
+  {
+    do {
+      return .known(Set(try await source.board(inFolder: folder)?.tasks.map(\.id.taskID) ?? []))
+    } catch {
+      return .unknown
+    }
   }
 
   /// Follows the changes of the board of one folder, and yields each change of the catalog.
@@ -376,6 +400,10 @@ public struct BoardContentCatalog: Sendable {
     _ folder: URL, into buffer: SubscriberBuffer<ContentCatalogChange<URL, TaskContentRecord>>
   ) async {
     guard let source, let changes = try? await source.changes(inFolder: folder) else { return }
+    // The watch is open before the read of the live tasks, so a read in between adds its tasks.
+    let watch = given.openWatch(of: folder)
+    defer { given.closeWatch(watch, of: folder) }
+    given.add(await Self.liveTasks(of: folder, in: source), to: watch, of: folder)
     // The watch starts after the call of `changes()`. A change of the board before the watch
     // started gives no event, so compare the stamp now with the stamp that a read gave.
     if case .some(let seen) = given.stamp(of: folder) {
@@ -396,8 +424,10 @@ public struct BoardContentCatalog: Sendable {
           buffer.yield(.changed(folder, records))
         }
       case .tasksRemoved(let ids):
-        buffer.yield(
-          .removed(folder, ids.sorted().map { TaskContentID(folder: folder, taskID: $0) }))
+        let gone = given.takeRemoved(ids, by: watch, of: folder)
+        if !gone.isEmpty {
+          buffer.yield(.removed(folder, gone.map { TaskContentID(folder: folder, taskID: $0) }))
+        }
       case .boardChanged:
         buffer.yield(.changed(folder, (try? await records(of: folder)) ?? []))
       case .boardRemoved:
@@ -407,11 +437,35 @@ public struct BoardContentCatalog: Sendable {
   }
 }
 
-/// The stamp of the board of each folder that a read of the boards part gave. A new watch of a
-/// folder compares it with the stamp now, so that a change before the watch started is not lost.
-final class BoardGivenStamps: Sendable {
+/// The id of one open watch of the boards part: one stream of the catalog and one folder.
+struct BoardWatchID: Hashable, Sendable {
+  /// The value of the id.
+  let value = UUID()
+}
+
+/// The tasks that the reader of one open watch can have.
+enum BoardWatchTasks: Equatable, Sendable {
+  /// The reader can have these tasks and no other: the tasks that were live when the watch
+  /// started and the tasks that a read gave after that, less each task whose removal the watch
+  /// gave.
+  case known(Set<String>)
+
+  /// The read of the live tasks failed, so the watch cannot tell which tasks the reader has. Each
+  /// removal goes to the reader, also a repeat: the watch never loses a removal.
+  case unknown
+}
+
+/// The stamp of the board of each folder that a read of the boards part gave, and the tasks of
+/// each open watch. A new watch of a folder compares the stamp with the stamp now, so that a change
+/// before the watch started is not lost. A watch gives the removal of a task only when its reader
+/// can have the task, and only one time. The tasks of a watch go away with their removal and with
+/// the close of the watch, so they do not grow without end.
+final class BoardGivenReads: Sendable {
   /// The stamp of each folder that a read gave: `nil` for a folder with no board.
   private let stamps = Mutex<[URL: ContentStamp?]>([:])
+
+  /// The tasks of each open watch, for each folder that has an open watch.
+  private let watches = Mutex<[URL: [BoardWatchID: BoardWatchTasks]]>([:])
 
   /// Records the stamp that a read gave.
   ///
@@ -429,6 +483,96 @@ final class BoardGivenStamps: Sendable {
   func stamp(of folder: URL) -> ContentStamp?? {
     stamps.withLock { $0[folder.standardizedFileURL] }
   }
+
+  /// Opens a watch of a folder with no known task.
+  ///
+  /// - Parameter folder: The folder.
+  /// - Returns: The id of the watch.
+  func openWatch(of folder: URL) -> BoardWatchID {
+    let watch = BoardWatchID()
+    watches.withLock { $0[folder.standardizedFileURL, default: [:]][watch] = .known([]) }
+    return watch
+  }
+
+  /// Closes a watch: its tasks go away, and the folder goes away with its last watch.
+  ///
+  /// - Parameters:
+  ///   - watch: The watch.
+  ///   - folder: The folder of the watch.
+  func closeWatch(_ watch: BoardWatchID, of folder: URL) {
+    let key = folder.standardizedFileURL
+    watches.withLock { all in
+      all[key]?[watch] = nil
+      if all[key]?.isEmpty == true {
+        all[key] = nil
+      }
+    }
+  }
+
+  /// Adds the tasks of a read to one open watch.
+  ///
+  /// - Parameters:
+  ///   - tasks: The tasks of the read, or `unknown` when the read failed.
+  ///   - watch: The watch.
+  ///   - folder: The folder of the watch.
+  func add(_ tasks: BoardWatchTasks, to watch: BoardWatchID, of folder: URL) {
+    watches.withLock { all in
+      guard let now = all[folder.standardizedFileURL]?[watch] else { return }
+      all[folder.standardizedFileURL]?[watch] = now.adding(tasks)
+    }
+  }
+
+  /// Records the tasks that a read gave in each open watch of the folder.
+  ///
+  /// - Parameters:
+  ///   - ids: The ids of the tasks.
+  ///   - folder: The folder.
+  func record(taskIDs ids: Set<String>, for folder: URL) {
+    watches.withLock { all in
+      all[folder.standardizedFileURL] = all[folder.standardizedFileURL]?.mapValues {
+        $0.adding(.known(ids))
+      }
+    }
+  }
+
+  /// Takes the ids of a removal of the source for one watch: gives the ids that its reader can
+  /// have, and forgets them, so that a second removal of the same id gives none.
+  ///
+  /// - Parameters:
+  ///   - ids: The ids that the source gave as removed.
+  ///   - watch: The watch.
+  ///   - folder: The folder of the watch.
+  /// - Returns: The ids to give to the reader, sorted.
+  func takeRemoved(_ ids: Set<String>, by watch: BoardWatchID, of folder: URL) -> [String] {
+    let key = folder.standardizedFileURL
+    return watches.withLock { all in
+      guard case .known(let known) = all[key]?[watch] else { return ids.sorted() }
+      let gone = ids.intersection(known)
+      all[key]?[watch] = .known(known.subtracting(gone))
+      return gone.sorted()
+    }
+  }
+
+  /// The tasks of the open watches of a folder. The size test of the watches reads it.
+  ///
+  /// - Parameter folder: The folder.
+  /// - Returns: The tasks of each open watch, or `nil` when the folder has no open watch.
+  func watchTasks(of folder: URL) -> [BoardWatchTasks]? {
+    watches.withLock { $0[folder.standardizedFileURL].map { Array($0.values) } }
+  }
+}
+
+extension BoardWatchTasks {
+  /// These tasks with the tasks of a read added.
+  ///
+  /// - Parameter other: The tasks of the read.
+  /// - Returns: The union, or `unknown` when one of the two is `unknown`.
+  func adding(_ other: BoardWatchTasks) -> BoardWatchTasks {
+    switch (self, other) {
+    case (.known(let ids), .known(let more)): .known(ids.union(more))
+    case (.unknown, _), (_, .unknown): .unknown
+    }
+  }
 }
 
 /// The source of the boards that a host gives to the agent.
@@ -436,8 +580,8 @@ final class BoardContentSourceHolder: Sendable {
   /// The source, or `nil`.
   private let held = Mutex<(any BoardContentSource)?>(nil)
 
-  /// The stamps that the reads of the boards part gave.
-  let given = BoardGivenStamps()
+  /// The stamps that the reads of the boards part gave, and the tasks of the open watches.
+  let given = BoardGivenReads()
 
   /// The source now.
   var source: (any BoardContentSource)? {

@@ -114,6 +114,29 @@ import FoundationModelsACPAgentKanban
     return nil
   }
 
+  /// Reads the changes of `stream` until a removal of `folder` names `last`, and gives each id
+  /// that the removals of `folder` named up to that removal. The wait ends on the removal of a
+  /// task that the reader knows. The wait does not end on the removal of a task that can be missing.
+  ///
+  /// - Parameters:
+  ///   - stream: The stream of the catalog.
+  ///   - folder: The folder of the board.
+  ///   - last: The id whose removal ends the read.
+  /// - Returns: The removed ids, or the ids up to the end of the stream.
+  private static func removedIDs(
+    of stream: AsyncStream<ContentCatalogChange<URL, TaskContentRecord>>, in folder: URL,
+    through last: TaskContentID
+  ) async -> Set<TaskContentID> {
+    var removed: Set<TaskContentID> = []
+    for await change in stream {
+      if case .removed(folder, let ids) = change {
+        removed.formUnion(ids)
+        if ids.contains(last) { break }
+      }
+    }
+    return removed
+  }
+
   // MARK: - The seam
 
   /// The part gives the tasks and the stamp of a known folder, and maps the changes of the
@@ -164,6 +187,77 @@ import FoundationModelsACPAgentKanban
     #expect(await Self.firstChange(of: changes) { $0 == .changed(folder, [first, second]) } != nil)
   }
 
+  /// An id in `tasksRemoved` that the catalog does not know gives no change. The task was not live
+  /// when the watch started, and no read gave its record, so no reader has the task.
+  @Test func aRemovedTaskThatNoReadGaveGivesNoChange() async throws {
+    let folder = makeResolvedDirectory(label: "BoardContentCatalogTests-unknown").standardizedFileURL
+    let source = FakeSource()
+    let first = Self.task("01AAAAAAAAAAAAAAAAAAAAAAAA", title: "Feed the zebra", in: folder)
+    source.content.withLock {
+      $0 = BoardContent(board: BoardContentRecord(folder: folder, columns: []), tasks: [first])
+    }
+    let part = BoardContentCatalog(
+      directory: Self.directory(with: folder), readableFolder: { _ in true }, source: source)
+    let changes = part.changes()
+
+    source.send(.tasksRemoved(["01CCCCCCCCCCCCCCCCCCCCCCCC"]))
+    source.send(.tasksRemoved([first.id.taskID]))
+
+    #expect(await Self.firstChange(of: changes) { _ in true } == .removed(folder, [first.id]))
+  }
+
+  /// An id that `tasksRemoved` names two times gives one removal: the second one gives no change.
+  @Test func aRemovedTaskThatComesTwoTimesGivesOneChange() async throws {
+    let folder = makeResolvedDirectory(label: "BoardContentCatalogTests-repeat").standardizedFileURL
+    let source = FakeSource()
+    let first = Self.task("01AAAAAAAAAAAAAAAAAAAAAAAA", title: "Feed the zebra", in: folder)
+    source.content.withLock {
+      $0 = BoardContent(board: BoardContentRecord(folder: folder, columns: []), tasks: [first])
+    }
+    let part = BoardContentCatalog(
+      directory: Self.directory(with: folder), readableFolder: { _ in true }, source: source)
+    let changes = part.changes()
+    source.send(.tasksRemoved([first.id.taskID]))
+    try #require(await Self.firstChange(of: changes) { _ in true } == .removed(folder, [first.id]))
+
+    source.send(.tasksRemoved([first.id.taskID]))
+    source.send(.boardRemoved)
+
+    #expect(await Self.firstChange(of: changes) { _ in true } == .domainRemoved(folder))
+  }
+
+  /// The number of tasks that the test of the size of a watch makes and removes.
+  private static let madeTaskCount = 3
+
+  /// The tasks of a watch do not grow without end: the removal of each task that the reader got
+  /// takes the task away, and the close of the watch takes the folder away.
+  @Test func theTasksOfAWatchGoAwayWithTheirRemovalAndWithTheClose() async throws {
+    let folder = makeResolvedDirectory(label: "BoardContentCatalogTests-size").standardizedFileURL
+    let source = FakeSource()
+    let board = BoardContentRecord(folder: folder, columns: [])
+    source.content.withLock { $0 = BoardContent(board: board, tasks: []) }
+    let directory = Self.directory(with: folder)
+    let given = BoardGivenReads()
+    let part = BoardContentCatalog(
+      directory: directory, readableFolder: { _ in true }, source: source, given: given)
+    let changes = part.changes()
+    let tasks = (0..<Self.madeTaskCount).map { index in
+      Self.task("01DDDDDDDDDDDDDDDDDDDDDDD\(index)", title: "Feed animal \(index)", in: folder)
+    }
+    source.content.withLock { $0 = BoardContent(board: board, tasks: tasks) }
+    source.send(.tasksChanged(Set(tasks.map(\.id.taskID))))
+    try #require(await Self.firstChange(of: changes) { _ in true } == .changed(folder, tasks))
+    source.send(.tasksRemoved(Set(tasks.map(\.id.taskID))))
+    try #require(
+      await Self.firstChange(of: changes) { _ in true } == .removed(folder, tasks.map(\.id)))
+
+    #expect(given.watchTasks(of: folder) == [.known([])])
+
+    directory.finishEventStreams()
+    for await _ in changes {}
+    #expect(given.watchTasks(of: folder) == nil)
+  }
+
   /// A folder that the `readableFolder` rule refuses gives no record and no stamp.
   @Test func aFolderThatTheRuleRefusesGivesNoRecord() async throws {
     let folder = makeResolvedDirectory(label: "BoardContentCatalogTests-refused").standardizedFileURL
@@ -184,6 +278,12 @@ import FoundationModelsACPAgentKanban
 
   /// A task that the kanban tool of a session adds gives a change with the task record to a
   /// reader with no session of its own; a delete gives the id of the task.
+  ///
+  /// The wait for the removal of the lion ends on the removal of the zebra, which the test deletes
+  /// after the lion. Kanban gives the removals of one batch in one change, and the batches in the
+  /// order of the writes. The zebra was live before the watch started, so its removal cannot be
+  /// missing. The lion can be made and deleted before Kanban reads the batch of its write
+  /// (^ye1dsjb), so a wait for the lion alone can have no end.
   @Test func theAdapterGivesTheTaskOfAWriteAndTheIdOfADelete() async throws {
     let fixture = try await KanbanFixture.make(label: "board-catalog", sessions: 1)
     let session = fixture.sessions[0]
@@ -192,7 +292,9 @@ import FoundationModelsACPAgentKanban
     let source = KanbanBoardContentSource()
     let part = BoardContentCatalog(
       directory: fixture.agent.sessionDirectory, readableFolder: { _ in true }, source: source)
-    #expect(try await part.records(of: folder).map(\.title) == ["Feed the zebra"])
+    let before = try await part.records(of: folder)
+    #expect(before.map(\.title) == ["Feed the zebra"])
+    let zebra = try #require(before.first)
     #expect(source.stamp(ofFolder: folder) != nil)
     let changes = part.changes()
 
@@ -207,10 +309,10 @@ import FoundationModelsACPAgentKanban
     try Self.requireNoError(
       try await fixture.modelExecute(
         #"mutation { trashTask(input: { id: "\#(lion.id.taskID)" }) { id } }"#, in: session))
-    let removed = await Self.firstChange(of: changes) {
-      guard case .removed(folder, let ids) = $0 else { return false }
-      return ids.contains(lion.id)
-    }
-    #expect(removed != nil)
+    try Self.requireNoError(
+      try await fixture.modelExecute(
+        #"mutation { trashTask(input: { id: "\#(zebra.id.taskID)" }) { id } }"#, in: session))
+    let removed = await Self.removedIDs(of: changes, in: folder, through: zebra.id)
+    #expect(removed.contains(lion.id))
   }
 }
