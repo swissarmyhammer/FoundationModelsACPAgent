@@ -153,7 +153,7 @@ enum ModelChangeApplies {
 """
 The reasoning effort levels of one model, which the probe of its chat template found when it loaded.
 """
-type ReasoningEffort {
+type ModelReasoningEffort {
   """
   The levels of the model in the order of the probe, with the names of the model. Empty when the model has no levels.
   """
@@ -223,7 +223,7 @@ type SlotModel {
   """
   The reasoning effort levels of the model, or null when no load on this machine probed the model. A model gives its levels after its first load.
   """
-  reasoningEffort: ReasoningEffort
+  reasoningEffort: ModelReasoningEffort
 }
 
 """The model of one slot of a profile: the first candidate of the slot."""
@@ -263,7 +263,7 @@ type ProfileModel {
   """
   The reasoning effort levels of the model, or null when no load on this machine probed the model. A model gives its levels after its first load.
   """
-  reasoningEffort: ReasoningEffort
+  reasoningEffort: ModelReasoningEffort
 }
 
 """The layer of the file of a profile."""
@@ -371,7 +371,7 @@ type ModelProfile {
   """
   The reasoning effort levels of the standard model of the profile: the values of the setting profiles.<name>.effort. Null when no load on this machine probed that model.
   """
-  reasoningEffort: ReasoningEffort
+  reasoningEffort: ModelReasoningEffort
 }
 
 """
@@ -575,7 +575,7 @@ type Query {
   ): DiagnosticPage!
 
   """
-  One row for each profile file that reads: the PROJECT layer of cwd, the USER layer, then the MARKETPLACE layer; the first layer of a name wins. A file that needs a higher agent version is not a row: diagnostics gives a finding for it. To select one, give its name to the settings endpoint: updateSetting(keyPath: ["profile"], value: "<name>", level: USER). No read downloads or loads a model.
+  One row for each profile file that reads: the PROJECT layer of cwd, the USER layer, then the MARKETPLACE layer; the first layer of a name wins. A file that needs a higher agent version is not a row: diagnostics gives a finding for it. To select one, give its name to the settings endpoint: updateSetting(input: {id: "profile", value: "<name>", level: USER}). No read downloads or loads a model.
   """
   profiles(
     """
