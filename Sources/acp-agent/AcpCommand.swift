@@ -1,7 +1,6 @@
 import ArgumentParser
 import Foundation
 import FoundationModelsACP
-import FoundationModelsACPAgentKanban
 
 extension AcpAgentCommand {
   /// `acp-agent acp`: serve ACP on stdin and stdout (cli-plan.md §5.3).
@@ -68,9 +67,10 @@ extension AcpAgentCommand {
             environment: environment)
         }
       } catch {
-        // No agent is live. A part of the composition can have started a watch, and the process end stops it
-        // before the exit (card ^30w4z4s).
-        await HostProcessEnd.run(shuttingDown: [])
+        // No agent is live. A part of the composition can have started
+        // a watch, and the process end stops it before the exit (card
+        // ^30w4z4s).
+        await ProcessEndWindow.run(shuttingDown: [])
         if error is CompositionInterrupted {
           throw AgentExitCode.cancelled.parserError
         }
@@ -92,16 +92,23 @@ extension AcpAgentCommand {
       // `session/close` before it closes stdin. A closed connection
       // only frees its sessions (ACPA-5d), so the process closes each
       // open session itself after the close, and waits for that, so
-      // the history is written before the exit. The process end then
-      // closes the Kanban host and stops the folder watcher of the
-      // process, last (card ^30w4z4s).
-      try await TerminationHandler.serve(
-        untilInboundEnd: { await transport.waitForInboundEnd() },
-        closing: {
-          await connection.close()
-          await HostProcessEnd.run(shuttingDown: [composed])
-        },
-        watchedBy: TerminationHandler.onSIGTERM)
+      // the history is written before the exit. That close is the
+      // first step of the process end, which then closes the Kanban
+      // host and stops the folder watcher of the process, last. The
+      // process end runs after the serve window, in a window of its
+      // own, where a signal cancels it (card ^30w4z4s).
+      let served: Result<Void, any Error>
+      do {
+        try await TerminationHandler.serve(
+          untilInboundEnd: { await transport.waitForInboundEnd() },
+          closing: { await connection.close() },
+          watchedBy: TerminationHandler.onSIGTERM)
+        served = .success(())
+      } catch {
+        served = .failure(error)
+      }
+      await ProcessEndWindow.run(shuttingDown: [composed])
+      try served.get()
     }
   }
 }

@@ -54,6 +54,62 @@ struct HostProcessEndOrderTests {
     let order = await Self.recordedOrder()
     #expect(order.suffix(2) == ["kanban", "watcher"])
   }
+
+  /// A Kanban close that does not return (`KanbanHost.close()` waits for its tasks with no
+  /// cancel): a cancel of the process end cuts the wait, and the folder watcher is still stopped.
+  /// The watcher is a watcher of this test, not the watcher of the process.
+  @Test("a Kanban close that does not return: a cancel ends the process end, and the watcher stops")
+  func aKanbanCloseThatDoesNotReturn() async {
+    let watcher = FolderWatcher()
+    let gate = HeldStepGate()
+    let ending = Task {
+      await HostProcessEnd.Steps(
+        agentShutdowns: [],
+        kanbanClose: { await gate.hold() },
+        folderWatcherStop: { await watcher.stop() }
+      ).run()
+    }
+    await gate.waitUntilHeld()
+    ending.cancel()
+    await ending.value
+    #expect(watcher.isStopped)
+    await gate.release()
+  }
+
+  /// A gate that holds a step until the test releases it. The hold does not obey a cancel, as the
+  /// wait of `KanbanHost.close()` does not.
+  actor HeldStepGate {
+    /// The wait of the held step, until ``release()``.
+    private var held: CheckedContinuation<Void, Never>?
+
+    /// The wait of the test for the step to arrive at the gate.
+    private var arrivalWaiter: CheckedContinuation<Void, Never>?
+
+    /// `true` after the step arrived at the gate.
+    private var hasArrived = false
+
+    /// Holds the calling step until ``release()``, with no end at a cancel.
+    func hold() async {
+      hasArrived = true
+      arrivalWaiter?.resume()
+      arrivalWaiter = nil
+      await withCheckedContinuation { held = $0 }
+    }
+
+    /// Returns when the step is at the gate.
+    func waitUntilHeld() async {
+      if hasArrived {
+        return
+      }
+      await withCheckedContinuation { arrivalWaiter = $0 }
+    }
+
+    /// Lets the held step go on, so that its task ends.
+    func release() {
+      held?.resume()
+      held = nil
+    }
+  }
 }
 
 /// The end of the whole process stops the real process-wide parts (card `^30w4z4s`).

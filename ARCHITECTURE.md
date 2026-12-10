@@ -49,8 +49,10 @@ lives. All of it is in `Sources/FoundationModelsACPAgent/Agent/`.
 - **The end of the process.** The Kanban host (`HostKanban.shared`) and the folder watcher
   (`HostFolderWatcher.shared`) are of the process, so the shutdown of one agent does not close
   them. `HostProcessEnd.run(shuttingDown:)` (FoundationModelsACPAgentKanban) runs the order: the
-  shutdown of each agent, then `KanbanHost.close()`, then `FolderWatcher.stop()`, last. The exit
-  paths of `acp-agent acp` and `acp-agent run` call it, and an app calls it at its quit.
+  shutdown of each agent, then `KanbanHost.close()`, then `FolderWatcher.stop()`, last. A cancel
+  cuts the wait for the agents and the Kanban close, and the watcher stop still runs. The exit
+  paths of `acp-agent acp` and `acp-agent run` call it in `ProcessEndWindow`, where the first
+  `SIGINT` or `SIGTERM` cancels it, and an app calls it at its quit.
 - **The cold resume.** `SessionResume` is the entry. `SessionResumeNested` restores the
   interrupted children through the runner of FoundationModelsAgents. `SessionResumeOpenCalls`
   rebuilds the join of the open `agents` calls. `SessionResumeBackgroundCalls` ends or joins

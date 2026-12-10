@@ -24,7 +24,9 @@ public enum HostProcessEnd {
   /// the process, then the stop of the folder watcher of the process.
   ///
   /// Do not call it from inside work of the Kanban host (`KanbanHost.close()` refuses such a
-  /// close).
+  /// close). A cancel of the caller's task cuts the wait for the agents and for the Kanban close
+  /// (``Steps/run()``), and the folder watcher stop still runs. The CLI cancels it at a `SIGINT`
+  /// or a `SIGTERM`; an app can cancel it when its quit must not wait more.
   ///
   /// - Parameter agents: Each live agent of the process, or none when no agent is live (for example
   ///   after a failed composition, or when the caller already shut down its agents).
@@ -52,12 +54,45 @@ public enum HostProcessEnd {
 
     /// Runs the steps: each agent's shutdown, one after the other, then the Kanban close, then the
     /// folder watcher stop.
+    ///
+    /// A cancel of the caller's task cuts the wait for each agent's shutdown and for the Kanban
+    /// close, and the next step then starts. `KanbanHost.close()` (Kanban b88428be) waits for each
+    /// task of the host with no cancel, so a host task that never ends would hold the close for
+    /// ever. The order stays: the Kanban close ends, or the cancel cuts its wait, before the
+    /// folder watcher stop starts.
+    ///
+    /// The folder watcher stop runs in the caller's task, so it always starts, also after a cancel:
+    /// `FolderWatcher.stop()` ends its own wait at a cancel, and the watcher stays stopped.
     func run() async {
       for shutdown in agentShutdowns {
-        await shutdown()
+        await Self.waitForEndOrCancel(of: shutdown)
       }
-      await kanbanClose()
+      await Self.waitForEndOrCancel(of: kanbanClose)
       await folderWatcherStop()
+    }
+
+    /// Runs `step` in a task of its own, and waits until the step ends or until the caller's
+    /// task is cancelled.
+    ///
+    /// A child task of a task group cannot do this: the group waits for each child before it
+    /// returns, also after a cancel. Thus the step has its own task. A cancel of the caller
+    /// cancels that task too, and the wait does not go on. A step that does not obey the cancel
+    /// then runs on until the process exits.
+    ///
+    /// - Parameter step: The step.
+    static func waitForEndOrCancel(of step: @escaping @Sendable () async -> Void) async {
+      let (ends, end) = AsyncStream<Never>.makeStream()
+      let running = Task {
+        await step()
+        end.finish()
+      }
+      // The iteration of an `AsyncStream` ends when the stream finishes, or at once when the
+      // iterating task is cancelled.
+      await withTaskCancellationHandler {
+        for await _ in ends {}
+      } onCancel: {
+        running.cancel()
+      }
     }
   }
 }

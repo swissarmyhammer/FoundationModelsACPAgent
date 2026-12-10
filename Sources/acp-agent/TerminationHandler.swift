@@ -33,6 +33,8 @@ struct TerminationWatch: Sendable {
 ///   as the first `Ctrl-C` does (``InterruptibleComposition``).
 /// - The prompt window of `run` sends `session/cancel`, as the first `Ctrl-C`
 ///   does (``RunPrompt``). The out-of-process handshake reaps the child.
+/// - The process end window of `acp` and of `run`, the last window, cancels
+///   the process end, as the first `Ctrl-C` does (``ProcessEndWindow``).
 ///
 /// The windows never overlap, so `SIGTERM` has one watcher at most at each
 /// moment. Outside them `SIGTERM` keeps its default action: the read of the
