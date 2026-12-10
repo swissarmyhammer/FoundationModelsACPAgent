@@ -71,7 +71,7 @@ import Testing
     try clusterYAML(host: personHost).write(to: file, atomically: true, encoding: .utf8)
     let loader = fixture.store.makeConfigurationLoader(workingDirectory: fixture.firstDirectory)
     _ = try loader.loadUserCluster()
-    let reply = try await fixture.set(
+    let reply = try await fixture.setAsModel(
       .array([.string(modelHost)]), at: hostsKeyPath, level: SettingsGraphFixture.userLevel,
       cwd: nil)
     try #require(reply.codes.isEmpty, "\(reply.text)")
@@ -83,18 +83,22 @@ import Testing
   /// - Parameters:
   ///   - fixture: The fixture.
   ///   - hosts: The hosts.
-  ///   - viewer: The viewer of the call, or `nil` for a model.
+  ///   - viewer: The viewer of the call, or `nil` for a model, which calls in the tool call of
+  ///     its run (``SettingsGraphFixture/runAsModel(_:variables:)``).
   /// - Returns: The response.
   private static func setHosts(
     _ fixture: SettingsGraphFixture, _ hosts: [String], viewer: GraphQLViewer?
   ) async throws -> GraphQLReply {
-    var variables = SettingsGraphFixture.variables(keyPath: hostsKeyPath, cwd: nil)
-    variables["value"] = .array(hosts.map(Map.string))
-    variables["level"] = .string(SettingsGraphFixture.userLevel)
-    return try GraphQLReply(
-      await fixture.graph.execute(
-        query: SettingsGraphFixture.setMutation, variables: variables, operationName: nil,
-        viewer: viewer))
+    let variables = SettingsGraphFixture.setVariables(
+      .array(hosts.map(Map.string)), at: hostsKeyPath, level: SettingsGraphFixture.userLevel,
+      cwd: nil)
+    if let viewer {
+      return try GraphQLReply(
+        await fixture.graph.execute(
+          query: SettingsGraphFixture.setMutation, variables: variables, operationName: nil,
+          viewer: viewer))
+    }
+    return try await fixture.runAsModel(SettingsGraphFixture.setMutation, variables: variables)
   }
 
   /// The problems of the user level with the fields of a changed address.

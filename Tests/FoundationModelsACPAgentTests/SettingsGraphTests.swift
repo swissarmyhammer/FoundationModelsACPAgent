@@ -671,8 +671,9 @@ import Testing
 
   // MARK: - Secrets
 
-  /// A literal value for a secret key is refused with a message that asks
-  /// for a `keychain:` reference, and the response does not hold the value.
+  /// A literal value for a secret key is refused with a correction that
+  /// asks for a `keychain:` reference, and the response does not hold the
+  /// value.
   @Test func aLiteralValueForASecretKeyIsRefused() async throws {
     let fixture = try SettingsGraphFixture(label: "secret-literal")
 
@@ -681,7 +682,7 @@ import Testing
       level: SettingsGraphFixture.userLevel, cwd: fixture.firstDirectory)
 
     #expect(reply.codes == [SettingsGraphError.secretNeedsReference(keyPath: "").code])
-    #expect(reply.messages.first?.contains(ConfiguredSecret.referencePrefix) == true)
+    #expect(reply.corrections.first?.contains(ConfiguredSecret.referencePrefix) == true)
     #expect(!reply.text.contains(Self.literalKey))
     let stored = try await fixture.store.value(
       at: SettingsGraphFixture.tavilyKeyPath, cwd: fixture.firstDirectory)
@@ -698,7 +699,7 @@ import Testing
       cwd: fixture.firstDirectory)
 
     #expect(reply.codes == [SettingsGraphError.secretNeedsReference(keyPath: "").code])
-    #expect(reply.messages.first?.contains(SettingsGraphFixture.tavilyDottedKeyPath) == true)
+    #expect(reply.corrections.first?.contains(SettingsGraphFixture.tavilyDottedKeyPath) == true)
     #expect(!reply.text.contains(Self.literalKey))
   }
 
@@ -718,7 +719,7 @@ import Testing
       cwd: fixture.firstDirectory)
 
     #expect(reply.codes == [SettingsGraphError.secretNeedsReference(keyPath: "").code])
-    #expect(reply.messages.first?.contains("tools.mcp.remote.headers.Authorization") == true)
+    #expect(reply.corrections.first?.contains("tools.mcp.remote.headers.Authorization") == true)
     #expect(!reply.text.contains(Self.literalKey))
   }
 
@@ -734,7 +735,7 @@ import Testing
       cwd: fixture.firstDirectory)
 
     #expect(reply.codes == [SettingsGraphError.secretNeedsReference(keyPath: "").code])
-    #expect(reply.messages.first?.contains("cluster.\(secret.key)") == true)
+    #expect(reply.corrections.first?.contains("cluster.\(secret.key)") == true)
     #expect(!reply.text.contains(Self.literalKey))
     #expect(try await fixture.store.value(at: keyPath, cwd: fixture.firstDirectory) == nil)
   }

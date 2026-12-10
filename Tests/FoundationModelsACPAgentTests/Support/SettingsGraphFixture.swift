@@ -213,7 +213,7 @@ struct SettingsGraphFixture {
 
   // MARK: - Calls
 
-  /// Runs one document against the endpoint with no viewer.
+  /// Runs one document against the endpoint as a person (``PersonViewer/device``).
   ///
   /// - Parameters:
   ///   - document: The GraphQL document.
@@ -225,6 +225,26 @@ struct SettingsGraphFixture {
     try GraphQLReply(
       await graph.execute(
         query: document, variables: variables, operationName: nil, viewer: PersonViewer.device))
+  }
+
+  /// Runs one document against the endpoint as a model: with no viewer, inside the tool call of
+  /// a model run (``ModelRun``). A write of a model records no address of a secret (card
+  /// ^m9df7c5).
+  ///
+  /// - Parameters:
+  ///   - document: The GraphQL document.
+  ///   - variables: The values of its variables.
+  /// - Returns: The parsed response.
+  /// - Throws: What ``run(_:variables:)`` throws.
+  func runAsModel(_ document: String, variables: [String: Map] = [:]) async throws
+    -> GraphQLReply
+  {
+    let graph = graph
+    return try GraphQLReply(
+      await ModelRun.run {
+        try await graph.execute(
+          query: document, variables: variables, operationName: nil, viewer: nil)
+      })
   }
 
   /// Reads one setting through the endpoint.
@@ -254,10 +274,44 @@ struct SettingsGraphFixture {
     async throws
     -> GraphQLReply
   {
-    var variables = Self.variables(keyPath: keyPath, cwd: workingDirectory)
-    variables["value"] = value
-    variables["level"] = .string(level)
-    return try await run(Self.setMutation, variables: variables)
+    try await run(
+      Self.setMutation,
+      variables: Self.setVariables(value, at: keyPath, level: level, cwd: workingDirectory))
+  }
+
+  /// Sets one value through the endpoint as a model (``runAsModel(_:variables:)``).
+  ///
+  /// - Parameters:
+  ///   - value: The new value.
+  ///   - keyPath: The key path.
+  ///   - level: The `SettingLevel` name.
+  ///   - workingDirectory: The working directory of the session, or `nil`
+  ///     for a call with no `cwd`.
+  /// - Returns: The response.
+  /// - Throws: What ``run(_:variables:)`` throws.
+  func setAsModel(_ value: Map, at keyPath: [String], level: String, cwd workingDirectory: URL?)
+    async throws -> GraphQLReply
+  {
+    try await runAsModel(
+      Self.setMutation,
+      variables: Self.setVariables(value, at: keyPath, level: level, cwd: workingDirectory))
+  }
+
+  /// The variables of a ``setMutation`` call.
+  ///
+  /// - Parameters:
+  ///   - value: The new value.
+  ///   - keyPath: The key path.
+  ///   - level: The `SettingLevel` name.
+  ///   - workingDirectory: The working directory of the session, or `nil`
+  ///     for a call with no `cwd`.
+  /// - Returns: The variables.
+  static func setVariables(
+    _ value: Map, at keyPath: [String], level: String, cwd workingDirectory: URL?
+  ) -> [String: Map] {
+    var values = clearVariables(at: keyPath, level: level, cwd: workingDirectory)
+    values["value"] = value
+    return values
   }
 
   /// Clears one key through the endpoint.
@@ -272,9 +326,42 @@ struct SettingsGraphFixture {
   func clear(_ keyPath: [String], level: String, cwd workingDirectory: URL?) async throws
     -> GraphQLReply
   {
-    var variables = Self.variables(keyPath: keyPath, cwd: workingDirectory)
-    variables["level"] = .string(level)
-    return try await run(Self.clearMutation, variables: variables)
+    try await run(
+      Self.clearMutation,
+      variables: Self.clearVariables(at: keyPath, level: level, cwd: workingDirectory))
+  }
+
+  /// Clears one key through the endpoint as a model (``runAsModel(_:variables:)``).
+  ///
+  /// - Parameters:
+  ///   - keyPath: The key path.
+  ///   - level: The `SettingLevel` name.
+  ///   - workingDirectory: The working directory of the session, or `nil`
+  ///     for a call with no `cwd`.
+  /// - Returns: The response.
+  /// - Throws: What ``run(_:variables:)`` throws.
+  func clearAsModel(_ keyPath: [String], level: String, cwd workingDirectory: URL?) async throws
+    -> GraphQLReply
+  {
+    try await runAsModel(
+      Self.clearMutation,
+      variables: Self.clearVariables(at: keyPath, level: level, cwd: workingDirectory))
+  }
+
+  /// The variables of a ``clearMutation`` call.
+  ///
+  /// - Parameters:
+  ///   - keyPath: The key path.
+  ///   - level: The `SettingLevel` name.
+  ///   - workingDirectory: The working directory of the session, or `nil`
+  ///     for a call with no `cwd`.
+  /// - Returns: The variables.
+  static func clearVariables(at keyPath: [String], level: String, cwd workingDirectory: URL?)
+    -> [String: Map]
+  {
+    var values = variables(keyPath: keyPath, cwd: workingDirectory)
+    values["level"] = .string(level)
+    return values
   }
 
   /// Starts the subscription of each change for `workingDirectory`.
@@ -382,10 +469,10 @@ struct GraphQLReply {
     let errors = object["errors"] as? [[String: Any]] ?? []
     codes = errors.compactMap { error in (error["extensions"] as? [String: Any])?["code"] as? String
     }
+    messages = errors.compactMap { error in error["message"] as? String }
     corrections = errors.compactMap { error in
       (error["extensions"] as? [String: Any])?["correction"] as? String
     }
-    messages = errors.compactMap { error in error["message"] as? String }
     let extensions = object["extensions"] as? [String: Any]
     let warnings = extensions?["warnings"] as? [[String: Any]] ?? []
     warningCodes = warnings.compactMap { warning in warning["code"] as? String }
