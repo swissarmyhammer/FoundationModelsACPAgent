@@ -104,17 +104,17 @@ import Testing
     #expect(answer.contains(Self.runCodeTaskTitle), "\(answer)")
   }
 
-  /// A session of the executable composition has a `kanban` endpoint in the
-  /// tunnel.
+  /// The endpoint of the tunnel of the executable composition has the group
+  /// `kanban`.
   @Test
-  func aSessionHasAKanbanEndpointInTheTunnel() async throws {
+  func theTunnelHasTheKanbanGroup() async throws {
     let fixture = try await KanbanFixture.make(label: "kanban-endpoint", sessions: 1)
 
     let list = try await fixture.device.connection.callExtensionMethod(
       SAH.GraphQL.Method.endpoints, SAH.GraphQL.EndpointsRequest(),
       returning: SAH.GraphQL.EndpointsResponse.self)
 
-    #expect(list.endpoints.map(\.name).contains("kanban"))
+    #expect(list.endpoints.flatMap(\.groups).map(\.name).contains(KanbanOperationTool.noun))
   }
 
   /// The model writes with the actor of its session; a tunnel write of a
@@ -294,7 +294,9 @@ struct KanbanFixture {
 
   /// Adds a task through the tunnel call of the device connection.
   func tunnelWrite(_ title: String, in session: SessionId) async throws -> SAH.GraphQL.ExecutionResult {
-    try await device.execute(endpoint: "kanban", sessionId: session, query: Self.addTask(title))
+    try await device.execute(
+      sessionId: session,
+      query: "mutation { kanban { add(input: { title: \"\(title)\" }) { title } } }")
   }
 
   /// The query that reads the history of the board with the actor of each

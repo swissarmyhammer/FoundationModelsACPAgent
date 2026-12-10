@@ -16,9 +16,6 @@ import Testing
   /// The prefix of the folders of each fixture of this suite.
   private static let label = "SessionSetupNestedTests"
 
-  /// The name of an endpoint that no session has.
-  private static let missingEndpointName = "no-such-endpoint"
-
   /// The value of the `active_sessions` gauge when one session is open.
   private static let oneOpenSession = 1.0
 
@@ -276,7 +273,7 @@ import Testing
     #expect(lastValue == Self.oneOpenSession)
   }
 
-  /// The tunnel reaches a session through its own endpoints. A nested
+  /// The tunnel reaches a session through its own groups. A nested
   /// session has none. It borrows the tools of its parent. So a call that
   /// names it gets `NOT_FOUND`. This is the same answer as for a session
   /// that the agent does not have.
@@ -285,12 +282,9 @@ import Testing
     let fixture = try await ScriptedPromptFixture.make(script: [.endPass], label: Self.label)
     let agent = fixture.harness.agent
     let childId = try await Self.openNestedSession(in: fixture, below: fixture.sessionId)
-    let viewer = try #require(agent.connections.viewer(of: .direct))
 
     await #expect(throws: GraphQLTunnelError.sessionNotFound(childId)) {
-      try await agent.tunnelEndpoint(
-        named: Self.missingEndpointName, sessionId: childId,
-        viewer: viewer)
+      try await agent.callGroups(of: childId)
     }
     await fixture.close()
   }

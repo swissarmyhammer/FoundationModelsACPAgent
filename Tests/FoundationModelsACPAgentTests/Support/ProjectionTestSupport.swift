@@ -883,10 +883,20 @@ extension SAH.GraphQL.ExecutionResult {
     }
   }
 
-  /// The `cursor` field of the data of the result, or `nil` when the data
-  /// has no cursor text.
-  var cursor: String? {
-    jsonString(of: jsonObject(of: data)?["cursor"])
+  /// The data of one group of the result.
+  ///
+  /// - Parameter group: The name of the group, for example `settings`.
+  /// - Returns: The members, or `nil` when the data has no object of the group.
+  func groupData(_ group: String) -> [String: FoundationModelsACP.JSONValue]? {
+    jsonObject(of: jsonObject(of: data)?[group])
+  }
+
+  /// The `cursor` field of one group of the result.
+  ///
+  /// - Parameter group: The name of the group.
+  /// - Returns: The cursor, or `nil` when the group has no cursor text.
+  func cursor(ofGroup group: String) -> String? {
+    jsonString(of: groupData(group)?["cursor"])
   }
 }
 

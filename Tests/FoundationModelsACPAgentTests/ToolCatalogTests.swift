@@ -425,7 +425,9 @@ import Testing
     let built = try await ToolCatalog.makeRegistry(context: context)
 
     let lease = try #require(built.codeContextLease)
-    let graph = try #require(built.codeContextEndpoint)
+    let group = try #require(
+      built.registry.graphQLGroups.first { $0.name == ToolCatalog.codeContextGroupName })
+    let graph = try #require(group.endpoint(nil) as? CodeContextGraph)
     let prefix = "\(ToolCatalog.codeContextGroupName)."
     let verbs = built.registry.surface.entries.map(\.path).filter { $0.hasPrefix(prefix) }
     let modelNames = try CodeContextTools.make(context: lease.context, graph: graph)

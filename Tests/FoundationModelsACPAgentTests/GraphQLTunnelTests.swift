@@ -1,5 +1,4 @@
 import Foundation
-import FoundationModels
 import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
@@ -11,35 +10,55 @@ import Testing
 @testable import FoundationModelsACPAgent
 
 /// The GraphQL tunnel of the agent (ACPA-13, ACP-5): each `_sah/graphql/*`
-/// call of a connection reaches the endpoint that it names, and the resolver
-/// gets a `GraphQLViewer` built from the row of that connection in the
-/// connection table: its id, its trust, the sessions that it owns, the
-/// sessions that any connection owns, and the sessions that it started.
+/// call of a connection runs on the one endpoint `sah`, and the resolver of
+/// each group that it selects gets a `GraphQLViewer` built from the row of
+/// that connection in the connection table: its id, its trust, the sessions
+/// that it owns, the sessions that any connection owns, and the sessions that
+/// it started.
 ///
-/// Each test binds its connections to one agent over the in-memory wire. A
-/// host tool gives two probe endpoints, one with the session-folder scope
-/// and one with the server scope, so each session of the agent has them as
-/// top-level endpoints, and each probe records the viewer of each call.
+/// Each test binds its connections to one agent over the in-memory wire. Two
+/// session tool factories give two probe groups, one with the session-folder
+/// scope and one with the server scope, so the start schema and each session
+/// of the agent have them, and each probe records the viewer of each call.
 @Suite(.closesHarnesses) struct GraphQLTunnelTests {
-  /// The name of the probe endpoint with the session-folder scope.
+  /// The name of the probe group with the session-folder scope.
   fileprivate static let folderProbeName = "folderProbe"
 
-  /// The name of the probe endpoint with the server scope.
+  /// The name of the probe group with the server scope.
   fileprivate static let serverProbeName = "serverProbe"
 
-  /// The name of an endpoint that the agent does not have.
-  private static let unknownEndpointName = "noSuchEndpoint"
+  /// The document that calls the session-folder probe.
+  private static let folderQuery = "{ folderProbe { probe } }"
 
-  /// The document that each probe call sends.
-  private static let probeQuery = "{ probe }"
+  /// The document that calls the server probe.
+  private static let serverQuery = "{ serverProbe { probe } }"
 
-  /// The `cursor` query, which the `settings` and the `snapshots`
-  /// endpoints both have (EXTRAS-9 rule 9).
-  private static let cursorQuery = "{ cursor }"
+  /// The subscription to the feed of the session-folder probe.
+  private static let folderSubscription = "subscription { folderProbeProbe }"
 
-  /// The `cursor` query of the `settings` endpoint for one working
+  /// A document that selects the session-folder probe and a group that the
+  /// schema does not have.
+  private static let unknownGroupQuery = "{ folderProbe { probe } noSuchGroup { probe } }"
+
+  /// A subscription to a feed that the schema does not have.
+  private static let unknownFeedSubscription = "subscription { noSuchGroupChanged }"
+
+  /// The code of a document that does not validate against the schema.
+  private static let validationFailedCode = "GRAPHQL_VALIDATION_FAILED"
+
+  /// The `cursor` query of the `settings`, `snapshots` and `profiles`
+  /// groups (EXTRAS-9 rule 9).
+  private static let settingsCursorOnlyQuery = "{ settings { cursor } }"
+
+  /// The `cursor` query of the `snapshots` group.
+  private static let snapshotsCursorQuery = "{ snapshots { cursor } }"
+
+  /// The `cursor` query of the `profiles` group.
+  private static let profilesCursorQuery = "{ profiles { cursor } }"
+
+  /// The `cursor` query of the `settings` group for one working
   /// directory, given in the `cwd` variable.
-  private static let settingsCursorQuery = "query($cwd: String) { cursor(cwd: $cwd) }"
+  private static let settingsCursorQuery = "query($cwd: String) { settings { cursor(cwd: $cwd) } }"
 
   /// The key path that the session-level change of the settings tests
   /// changes.
@@ -48,20 +67,19 @@ import Testing
   /// The value of ``triggerKeyPath`` that the session-level change sets.
   private static let sessionTrigger = 0.9
 
-  /// An `updateSetting` mutation on the session level of the working
-  /// directory in the `cwd` variable: the key path in the `keyPath`
+  /// An update of a setting on the session level of the working
+  /// directory in the `cwd` variable: the key path in the `id`
   /// variable gets the value in the `value` variable.
   private static let sessionSetMutation = """
     mutation($id: ID!, $value: JSON!, $cwd: String) {
-      updateSetting(input: {id: $id, value: $value, level: SESSION, cwd: $cwd}) { level }
+      settings { update(input: {id: $id, value: $value, level: SESSION, cwd: $cwd}) { level } }
     }
     """
 
-  /// A `changes(after:)` subscription of the `settings` endpoint after the
-  /// cursor in the `after` variable, for the working directory in the
-  /// `cwd` variable.
+  /// A subscription to the feed of the `settings` group after the cursor in
+  /// the `after` variable, for the working directory in the `cwd` variable.
   private static let settingsChangesSubscription = """
-    subscription($after: String, $cwd: String) { changes(after: $after, cwd: $cwd) { cursor cwd keyPath } }
+    subscription($after: String, $cwd: String) { settingsChanged(after: $after, cwd: $cwd) { cursor cwd keyPath } }
     """
 
   /// Two connections on one agent, a `userDevice` and an `external` one,
@@ -74,9 +92,9 @@ import Testing
     let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-viewers")
 
     let deviceResult = try await fixture.device.execute(
-      endpoint: Self.folderProbeName, sessionId: fixture.deviceSession, query: Self.probeQuery)
+      sessionId: fixture.deviceSession, query: Self.folderQuery)
     let externalResult = try await fixture.external.execute(
-      endpoint: Self.folderProbeName, sessionId: fixture.externalSession, query: Self.probeQuery)
+      sessionId: fixture.externalSession, query: Self.folderQuery)
 
     let bothSessions: Set<String> = [
       fixture.deviceSession.rawValue, fixture.externalSession.rawValue,
@@ -93,8 +111,8 @@ import Testing
         id: "external/\(fixture.external.routedConnection.id.rawValue)",
         name: "External client \(fixture.external.routedConnection.id.rawValue)"))
     #expect(fixture.log.viewers.value == [deviceViewer, externalViewer])
-    #expect(deviceResult == ProbeEndpoint.answer)
-    #expect(externalResult == ProbeEndpoint.answer)
+    #expect(deviceResult == ProbeEndpoint.answer(ofGroup: Self.folderProbeName))
+    #expect(externalResult == ProbeEndpoint.answer(ofGroup: Self.folderProbeName))
   }
 
   /// The viewer of a tunnel call carries the trust that the credential of
@@ -108,7 +126,7 @@ import Testing
       cacheDirectory: makeResolvedDirectory(label: "GraphQLTunnelTests-credential-cache"),
       userDeviceTokens: Set([TestBearerToken.userDevice]))
     let log = ProbeLog()
-    await agent.registerHostTools([ProbeTool(log: log, holdsStreams: false)])
+    try await agent.registerSessionToolFactories(ProbeGroups.factories(log: log, holdsStreams: false))
     let device = await AgentClientHarness.makeRecording(
       agent: agent, connectionInfo: .makeHTTP(bearerToken: TestBearerToken.userDevice))
     let other = await AgentClientHarness.makeRecording(
@@ -121,9 +139,8 @@ import Testing
     }
 
     _ = try await device.execute(
-      endpoint: Self.serverProbeName, sessionId: nil, query: Self.probeQuery)
-    _ = try await other.execute(
-      endpoint: Self.serverProbeName, sessionId: nil, query: Self.probeQuery)
+      sessionId: nil, query: Self.serverQuery)
+    _ = try await other.execute(sessionId: nil, query: Self.serverQuery)
 
     #expect(log.viewers.value.map { $0?.trust } == [.userDevice, .external])
   }
@@ -139,7 +156,7 @@ import Testing
       cacheDirectory: makeResolvedDirectory(label: "GraphQLTunnelTests-actor-cache"),
       userDeviceTokens: Set([TestBearerToken.userDevice]))
     let log = ProbeLog()
-    await agent.registerHostTools([ProbeTool(log: log, holdsStreams: false)])
+    try await agent.registerSessionToolFactories(ProbeGroups.factories(log: log, holdsStreams: false))
     let claimed = GraphQLActor(id: "icloud/ABC", name: "Pat Person", aliases: ["local/pat"])
     let plain = AgentClientHarness.makeInitializeRequest()
     let claiming = InitializeRequest(
@@ -159,9 +176,8 @@ import Testing
     }
 
     _ = try await device.execute(
-      endpoint: Self.serverProbeName, sessionId: nil, query: Self.probeQuery)
-    _ = try await other.execute(
-      endpoint: Self.serverProbeName, sessionId: nil, query: Self.probeQuery)
+      sessionId: nil, query: Self.serverQuery)
+    _ = try await other.execute(sessionId: nil, query: Self.serverQuery)
 
     let otherId = other.routedConnection.id.rawValue
     #expect(
@@ -169,16 +185,17 @@ import Testing
         == [claimed, GraphQLActor(id: "external/\(otherId)", name: "External client \(otherId)")])
   }
 
-  /// A call that names an endpoint that the agent does not have gives a
-  /// result with one error coded `UNKNOWN_ENDPOINT`, and no data.
+  /// A call that selects a group that the schema of `sah` does not have gives
+  /// a result with the validation error, and no data. No group of the call
+  /// runs, also not the group that the schema has.
   @Test
-  func aCallToAnUnknownEndpointGivesTheUnknownEndpointCode() async throws {
+  func aCallThatSelectsAnUnknownGroupRunsNoGroup() async throws {
     let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-unknown")
 
     let result = try await fixture.device.execute(
-      endpoint: Self.unknownEndpointName, sessionId: fixture.deviceSession, query: Self.probeQuery)
+      sessionId: fixture.deviceSession, query: Self.unknownGroupQuery)
 
-    #expect(result.errorCodes == ["UNKNOWN_ENDPOINT"])
+    #expect(result.errorCodes == [Self.validationFailedCode])
     #expect(result.data == nil)
     #expect(fixture.log.viewers.value.isEmpty)
   }
@@ -191,8 +208,7 @@ import Testing
     let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-closed")
 
     let result = await fixture.device.agent.executeGraphQL(
-      SAH.GraphQL.ExecuteRequest(
-        endpoint: Self.folderProbeName, sessionId: fixture.deviceSession, query: Self.probeQuery),
+      SAH.GraphQL.ExecuteRequest(sessionId: fixture.deviceSession, query: Self.folderQuery),
       from: ConnectionId(rawValue: "GraphQLTunnelTests-closed-connection"))
 
     #expect(result.errorCodes == [GraphQLFieldDenial.unknownCallerCode])
@@ -201,14 +217,14 @@ import Testing
 
   /// An `external` connection that names the session of another
   /// connection, in a folder that it cannot see, on a session-folder
-  /// endpoint, gets `NOT_FOUND` (EXTRAS-9 rule 4). The resolver never
+  /// group, gets `NOT_FOUND` (EXTRAS-9 rule 4). The resolver never
   /// runs.
   @Test
   func anExternalCallOnTheFolderOfAnotherConnectionGivesNotFound() async throws {
     let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-folder")
 
     let result = try await fixture.external.execute(
-      endpoint: Self.folderProbeName, sessionId: fixture.deviceSession, query: Self.probeQuery)
+      sessionId: fixture.deviceSession, query: Self.folderQuery)
 
     #expect(result.errorCodes == ["NOT_FOUND"])
     #expect(fixture.log.viewers.value.isEmpty)
@@ -221,78 +237,76 @@ import Testing
     let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-device-folder")
 
     let result = try await fixture.device.execute(
-      endpoint: Self.folderProbeName, sessionId: fixture.externalSession, query: Self.probeQuery)
+      sessionId: fixture.externalSession, query: Self.folderQuery)
 
-    #expect(result == ProbeEndpoint.answer)
+    #expect(result == ProbeEndpoint.answer(ofGroup: Self.folderProbeName))
     #expect(
       fixture.log.viewers.value.map { $0?.clientId } == [
         fixture.device.routedConnection.id.rawValue
       ])
   }
 
-  /// A call on a session-folder endpoint with no session gives
+  /// A call on a session-folder group with no session gives
   /// `SESSION_REQUIRED`: the session selects the folder.
   @Test
   func aFolderCallWithNoSessionGivesTheSessionRequiredCode() async throws {
     let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-no-session")
 
-    let result = try await fixture.device.execute(
-      endpoint: Self.folderProbeName, sessionId: nil, query: Self.probeQuery)
+    let result = try await fixture.device.execute(sessionId: nil, query: Self.folderQuery)
 
     #expect(result.errorCodes == ["SESSION_REQUIRED"])
     #expect(fixture.log.viewers.value.isEmpty)
   }
 
-  /// A server endpoint needs no session: the server probe of the session
-  /// tools, the `settings` endpoint, the `snapshots` endpoint and the
-  /// `models` endpoint of the agent each answer a call with no session.
+  /// A server group needs no session: the server probe of the session
+  /// tools, and the `settings`, `snapshots` and `profiles` groups of the
+  /// agent, each answer a call with no session.
   @Test
-  func theServerEndpointsAnswerACallWithNoSession() async throws {
+  func theServerGroupsAnswerACallWithNoSession() async throws {
     let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-server")
 
-    let probe = try await fixture.external.execute(
-      endpoint: Self.serverProbeName, sessionId: nil, query: Self.probeQuery)
+    let probe = try await fixture.external.execute(sessionId: nil, query: Self.serverQuery)
     let settings = try await fixture.device.execute(
-      endpoint: SettingsGraph.endpointName, sessionId: nil, query: Self.cursorQuery)
+      sessionId: nil, query: Self.settingsCursorOnlyQuery)
     let snapshots = try await fixture.device.execute(
-      endpoint: SnapshotsGraph.endpointName, sessionId: nil, query: Self.cursorQuery)
-    let models = try await fixture.device.execute(
-      endpoint: ModelsGraph.endpointName, sessionId: nil, query: Self.cursorQuery)
+      sessionId: nil, query: Self.snapshotsCursorQuery)
+    let profiles = try await fixture.device.execute(
+      sessionId: nil, query: Self.profilesCursorQuery)
 
-    #expect(probe == ProbeEndpoint.answer)
+    #expect(probe == ProbeEndpoint.answer(ofGroup: Self.serverProbeName))
     #expect(fixture.log.viewers.value.map { $0?.trust } == [.external])
-    for result in [settings, snapshots, models] {
-      #expect(result.errors == nil)
-      #expect(result.cursor != nil)
-    }
+    #expect([settings, snapshots, profiles].compactMap(\.errors).isEmpty)
+    #expect(settings.cursor(ofGroup: SettingsGraph.endpointName) != nil)
+    #expect(snapshots.cursor(ofGroup: SnapshotsGraph.endpointName) != nil)
+    #expect(profiles.cursor(ofGroup: ModelsGraph.groupName) != nil)
   }
 
-  /// `_sah/graphql/endpoints` lists the endpoints of the agent and of the
-  /// top-level tools of its sessions, each name one time.
+  /// `_sah/graphql/endpoints` lists the one endpoint `sah`, with a group for
+  /// each package, each group of the agent and each session tool factory.
   @Test
-  func theEndpointListNamesTheAgentAndTheSessionEndpoints() async throws {
+  func theEndpointListHasTheOneEndpointWithItsGroups() async throws {
     let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-list")
 
     let response = try await fixture.device.connection.callExtensionMethod(
       SAH.GraphQL.Method.endpoints, SAH.GraphQL.EndpointsRequest(),
       returning: SAH.GraphQL.EndpointsResponse.self)
 
-    let names = response.endpoints.map(\.name)
-    #expect(Set(names).count == names.count)
+    #expect(response.endpoints.map(\.name) == [SAH.GraphQL.oneEndpointName])
+    let endpoint = try #require(response.endpoints.first)
     let expected: Set<String> = [
-      SettingsGraph.endpointName, SnapshotsGraph.endpointName, ModelsGraph.endpointName,
+      SettingsGraph.endpointName, SnapshotsGraph.endpointName, ModelsGraph.groupName,
       MarketplacesGraph.endpointName, Self.folderProbeName, Self.serverProbeName,
     ]
-    #expect(expected.isSubset(of: Set(names)))
-    let folderProbe = try #require(response.endpoints.first { $0.name == Self.folderProbeName })
+    #expect(expected.isSubset(of: Set(endpoint.groups.map(\.name))))
+    let folderProbe = try #require(endpoint.groups.first { $0.name == Self.folderProbeName })
     #expect(folderProbe.scope == .sessionFolder)
-    #expect(folderProbe.schema == ProbeEndpoint.probeSchema)
+    #expect(endpoint.schema.contains("folderProbeProbe"))
   }
 
   /// The `initialize` response advertises the tunnel in `_meta.sah`, with
-  /// the endpoints of the agent.
+  /// the one endpoint and the groups of the agent.
   @Test
-  func initializeAdvertisesTheEndpointsOfTheTunnel() async throws {
+  func initializeAdvertisesTheEndpointOfTheTunnel() async throws {
     let agent = try await AgentClientHarness.makeAgent()
     let harness = await AgentClientHarness.makeRecording(agent: agent)
 
@@ -301,8 +315,9 @@ import Testing
 
     let advertised = try #require(SAH.InitializeMeta.extract(from: response.meta))
     #expect(advertised.version == SAH.version)
-    let names = Set(advertised.graphql.map(\.name))
-    #expect(names.isSuperset(of: [SettingsGraph.endpointName, SnapshotsGraph.endpointName]))
+    #expect(advertised.graphql.map(\.name) == [SAH.GraphQL.oneEndpointName])
+    let groups = Set(advertised.graphql.flatMap(\.groups).map(\.name))
+    #expect(groups.isSuperset(of: [SettingsGraph.endpointName, SnapshotsGraph.endpointName]))
   }
 
   /// `_sah/graphql/subscribe` sends each event of the stream of the
@@ -315,8 +330,7 @@ import Testing
     let recorder = try #require(fixture.external.graphQLNotifications)
 
     _ = try await fixture.external.subscribe(
-      id: subscriptionId, endpoint: Self.folderProbeName, sessionId: fixture.externalSession,
-      query: Self.probeQuery)
+      id: subscriptionId, sessionId: fixture.externalSession, query: Self.folderSubscription)
     let notifications = try await recorder.wait(for: "the end of the subscription") { recorded in
       recorded.contains(where: \.endsSubscription)
     }
@@ -324,7 +338,9 @@ import Testing
     #expect(
       notifications == [
         .next(
-          SAH.GraphQL.NextNotification(subscriptionId: subscriptionId, payload: ProbeEndpoint.event)
+          SAH.GraphQL.NextNotification(
+            subscriptionId: subscriptionId,
+            payload: ProbeEndpoint.event(ofGroup: Self.folderProbeName))
         ),
         .complete(SAH.GraphQL.CompleteNotification(subscriptionId: subscriptionId)),
       ])
@@ -334,31 +350,44 @@ import Testing
       ])
   }
 
-  /// A subscription on an unknown endpoint ends with one
-  /// `_sah/graphql/error` coded `UNKNOWN_ENDPOINT`.
+  /// A subscription to a feed that the schema does not have gives the
+  /// validation error, and no resolver runs.
   @Test
-  func aSubscriptionOnAnUnknownEndpointEndsWithTheUnknownEndpointCode() async throws {
+  func aSubscriptionToAnUnknownFeedGivesTheValidationError() async throws {
     let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-subscribe-unknown")
-    let subscriptionId = SAH.GraphQL.SubscriptionId(rawValue: "subscription-unknown")
-    let recorder = try #require(fixture.device.graphQLNotifications)
 
-    _ = try await fixture.device.subscribe(
-      id: subscriptionId, endpoint: Self.unknownEndpointName, sessionId: fixture.deviceSession,
-      query: Self.probeQuery)
-    let notifications = try await recorder.wait(for: "the end of the subscription") { recorded in
-      recorded.contains(where: \.endsSubscription)
-    }
+    let codes = try await Self.errorCodesOfSubscription(
+      Self.unknownFeedSubscription, on: fixture.device, sessionId: fixture.deviceSession)
 
-    let errors = notifications.compactMap { notification in
-      if case .error(let error) = notification { error } else { nil }
-    }
-    #expect(notifications.count == 1)
-    let error = try #require(errors.first)
-    #expect(error.subscriptionId == subscriptionId)
-    #expect(
-      SAH.GraphQL.ExecutionResult(errors: error.payload).errorCodes == [
-        "UNKNOWN_ENDPOINT"
-      ])
+    #expect(codes == [Self.validationFailedCode])
+    #expect(fixture.log.viewers.value.isEmpty)
+  }
+
+  /// A subscription of an `external` connection on the session of another
+  /// connection, in a folder that it cannot see, gives `NOT_FOUND` (EXTRAS-9
+  /// rule 4), and the feed never starts.
+  @Test
+  func anExternalSubscriptionOnTheFolderOfAnotherConnectionGivesNotFound() async throws {
+    let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-subscribe-folder")
+
+    let codes = try await Self.errorCodesOfSubscription(
+      Self.folderSubscription, on: fixture.external, sessionId: fixture.deviceSession)
+
+    #expect(codes == ["NOT_FOUND"])
+    #expect(fixture.log.viewers.value.isEmpty)
+  }
+
+  /// A subscription to the feed of a session-folder group with no session
+  /// gives `SESSION_REQUIRED`, and the feed never starts.
+  @Test
+  func aFolderSubscriptionWithNoSessionGivesTheSessionRequiredCode() async throws {
+    let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-subscribe-no-session")
+
+    let codes = try await Self.errorCodesOfSubscription(
+      Self.folderSubscription, on: fixture.device, sessionId: nil)
+
+    #expect(codes == ["SESSION_REQUIRED"])
+    #expect(fixture.log.viewers.value.isEmpty)
   }
 
   /// `_sah/graphql/unsubscribe` stops a subscription that is still open:
@@ -371,8 +400,7 @@ import Testing
     let recorder = try #require(fixture.device.graphQLNotifications)
 
     _ = try await fixture.device.subscribe(
-      id: subscriptionId, endpoint: Self.folderProbeName, sessionId: fixture.deviceSession,
-      query: Self.probeQuery)
+      id: subscriptionId, sessionId: fixture.deviceSession, query: Self.folderSubscription)
     _ = try await recorder.wait(for: "the first event") { !$0.isEmpty }
     try await fixture.device.connection.sendExtensionNotification(
       SAH.GraphQL.Method.unsubscribe,
@@ -393,11 +421,9 @@ import Testing
     let externalRecorder = try #require(fixture.external.graphQLNotifications)
 
     _ = try await fixture.device.subscribe(
-      id: subscriptionId, endpoint: Self.folderProbeName, sessionId: fixture.deviceSession,
-      query: Self.probeQuery)
+      id: subscriptionId, sessionId: fixture.deviceSession, query: Self.folderSubscription)
     _ = try await fixture.external.subscribe(
-      id: subscriptionId, endpoint: Self.folderProbeName, sessionId: fixture.externalSession,
-      query: Self.probeQuery)
+      id: subscriptionId, sessionId: fixture.externalSession, query: Self.folderSubscription)
     _ = try await deviceRecorder.wait(for: "the first device event") { !$0.isEmpty }
     _ = try await externalRecorder.wait(for: "the first external event") { !$0.isEmpty }
     try await fixture.device.connection.sendExtensionNotification(
@@ -426,8 +452,7 @@ import Testing
     let recorder = try #require(fixture.external.graphQLNotifications)
 
     _ = try await fixture.external.subscribe(
-      id: subscriptionId, endpoint: Self.folderProbeName, sessionId: fixture.externalSession,
-      query: Self.probeQuery)
+      id: subscriptionId, sessionId: fixture.externalSession, query: Self.folderSubscription)
     _ = try await recorder.wait(for: "the first event") { !$0.isEmpty }
     await fixture.external.close()
 
@@ -458,8 +483,8 @@ import Testing
 
   /// A change of the settings from one connection reaches the other
   /// connection (D88, D120): a second device of the user subscribes to
-  /// `changes(after:)` for the folder of its own session, after its own
-  /// cursor, and the `updateSetting` of the first device on the session
+  /// `settingsChanged` for the folder of its own session, after its own
+  /// cursor, and the `settings { update }` of the first device on the session
   /// level of the other folder comes to it in `_sah/graphql/next`.
   @Test
   func aSettingsChangeFromOneConnectionReachesTheChangesOfTheOther() async throws {
@@ -471,12 +496,10 @@ import Testing
       on: second.harness, sessionId: second.session, folder: second.folder)
 
     _ = try await second.harness.subscribe(
-      id: subscriptionId, endpoint: SettingsGraph.endpointName, sessionId: second.session,
-      query: Self.settingsChangesSubscription,
+      id: subscriptionId, sessionId: second.session, query: Self.settingsChangesSubscription,
       variables: .object(["after": .string(after), "cwd": .string(second.folder.path)]))
     let mutation = try await fixture.device.execute(
-      endpoint: SettingsGraph.endpointName, sessionId: fixture.deviceSession,
-      query: Self.sessionSetMutation,
+      sessionId: fixture.deviceSession, query: Self.sessionSetMutation,
       variables: .object([
         "id": .string(Self.triggerKeyPath.joined(separator: ".")), "value": .number(Self.sessionTrigger),
         "cwd": .string(fixture.deviceFolder.path),
@@ -494,7 +517,7 @@ import Testing
   }
 
   /// An `external` connection cannot watch the settings: its subscription
-  /// to `changes(after:)`, for the folder of its own session, ends at once,
+  /// to `settingsChanged`, for the folder of its own session, ends at once,
   /// with the code `UNTRUSTED_CLIENT` and no change. The endpoint gives the
   /// refusal of the source as a GraphQL response with `errors`, thus the
   /// code comes in a `_sah/graphql/next` before the end, or in the
@@ -506,22 +529,15 @@ import Testing
     let recorder = try #require(fixture.external.graphQLNotifications)
 
     _ = try await fixture.external.subscribe(
-      id: subscriptionId, endpoint: SettingsGraph.endpointName, sessionId: fixture.externalSession,
+      id: subscriptionId, sessionId: fixture.externalSession,
       query: Self.settingsChangesSubscription,
       variables: .object(["cwd": .string(fixture.externalFolder.path)]))
     let notifications = try await recorder.wait(for: "the end of the subscription") { recorded in
       recorded.contains(where: \.endsSubscription)
     }
 
-    let codes = notifications.flatMap { notification -> [String] in
-      switch notification {
-      case .next(let next): next.payload.errorCodes
-      case .error(let error): SAH.GraphQL.ExecutionResult(errors: error.payload).errorCodes
-      case .complete: []
-      }
-    }
     #expect(Self.triggerChange(in: notifications) == nil)
-    #expect(codes == [SettingsGraphError.untrustedClient.code])
+    #expect(Self.errorCodes(of: notifications) == [SettingsGraphError.untrustedClient.code])
   }
 
   /// The `snapshots` endpoint is one endpoint of the agent as well (D88,
@@ -535,15 +551,14 @@ import Testing
     let second = try await fixture.secondDevice(label: "GraphQLTunnelTests-snapshots-cursor")
 
     let device = try await fixture.device.execute(
-      endpoint: SnapshotsGraph.endpointName, sessionId: fixture.deviceSession,
-      query: Self.cursorQuery)
+      sessionId: fixture.deviceSession, query: Self.snapshotsCursorQuery)
     let other = try await second.harness.execute(
-      endpoint: SnapshotsGraph.endpointName, sessionId: second.session, query: Self.cursorQuery)
+      sessionId: second.session, query: Self.snapshotsCursorQuery)
 
     #expect(device.errors == nil)
     #expect(other.errors == nil)
-    let deviceCursor = try #require(device.cursor)
-    #expect(other.cursor == deviceCursor)
+    let deviceCursor = try #require(device.cursor(ofGroup: SnapshotsGraph.endpointName))
+    #expect(other.cursor(ofGroup: SnapshotsGraph.endpointName) == deviceCursor)
   }
 
   /// The `snapshots` endpoint marks its `cursor` (Multitool 3192c6e2), and a
@@ -555,8 +570,7 @@ import Testing
     let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-snapshots-external")
 
     let external = try await fixture.external.execute(
-      endpoint: SnapshotsGraph.endpointName, sessionId: fixture.externalSession,
-      query: Self.cursorQuery)
+      sessionId: fixture.externalSession, query: Self.snapshotsCursorQuery)
 
     #expect(external.errorCodes.isEmpty, "\(external.errorCodes)")
   }
@@ -568,7 +582,42 @@ import Testing
     .array(triggerKeyPath.map(JSONValue.string))
   }
 
-  /// Reads the cursor of the `settings` endpoint over the wire of
+  /// Sends one subscription and waits for its end.
+  ///
+  /// - Parameters:
+  ///   - query: The subscription document.
+  ///   - harness: The harness whose client subscribes.
+  ///   - sessionId: The session of the call, or `nil`.
+  /// - Returns: The error codes of each notification of the subscription.
+  /// - Throws: Whatever the wire throws.
+  private static func errorCodesOfSubscription(
+    _ query: String, on harness: AgentClientHarness, sessionId: SessionId?
+  ) async throws -> [String] {
+    let recorder = try #require(harness.graphQLNotifications)
+    _ = try await harness.subscribe(
+      id: SAH.GraphQL.SubscriptionId(rawValue: "subscription-refused"), sessionId: sessionId,
+      query: query)
+    let notifications = try await recorder.wait(for: "the end of the subscription") { recorded in
+      recorded.contains(where: \.endsSubscription)
+    }
+    return errorCodes(of: notifications)
+  }
+
+  /// The error codes of each notification of a subscription.
+  ///
+  /// - Parameter notifications: The recorded notifications.
+  /// - Returns: The codes, in order.
+  private static func errorCodes(of notifications: [GraphQLTunnelNotification]) -> [String] {
+    notifications.flatMap { notification -> [String] in
+      switch notification {
+      case .next(let next): next.payload.errorCodes
+      case .error(let error): SAH.GraphQL.ExecutionResult(errors: error.payload).errorCodes
+      case .complete: []
+      }
+    }
+  }
+
+  /// Reads the cursor of the `settings` group over the wire of
   /// `harness`, for the folder of the session of the call.
   ///
   /// - Parameters:
@@ -582,13 +631,13 @@ import Testing
     on harness: AgentClientHarness, sessionId: SessionId, folder: URL
   ) async throws -> String {
     let result = try await harness.execute(
-      endpoint: SettingsGraph.endpointName, sessionId: sessionId, query: settingsCursorQuery,
+      sessionId: sessionId, query: settingsCursorQuery,
       variables: .object(["cwd": .string(folder.path)]))
     #expect(result.errors == nil)
-    return try #require(result.cursor)
+    return try #require(result.cursor(ofGroup: SettingsGraph.endpointName))
   }
 
-  /// The first `changes` object of the `_sah/graphql/next` notifications
+  /// The first `settingsChanged` object of the `_sah/graphql/next` notifications
   /// whose key path is ``triggerKeyPath``.
   ///
   /// - Parameter notifications: The recorded notifications.
@@ -602,15 +651,15 @@ import Testing
         guard case .next(let next) = notification else {
           return nil
         }
-        return jsonObject(of: jsonObject(of: next.payload.data)?["changes"])
+        return jsonObject(of: jsonObject(of: next.payload.data)?["settingsChanged"])
       }
       .first { $0["keyPath"] == triggerKeyPathValue }
   }
 }
 
 /// One agent with two bound connections, each with one session in its own
-/// folder: a `userDevice` connection and an `external` one. A host tool
-/// gives each session the two probe endpoints.
+/// folder: a `userDevice` connection and an `external` one. Two session tool
+/// factories give each session the two probe groups.
 private struct TunnelFixture {
   /// The `userDevice` connection.
   let device: AgentClientHarness
@@ -634,7 +683,7 @@ private struct TunnelFixture {
   /// The record of the probe endpoints.
   let log: ProbeLog
 
-  /// Makes the agent, registers the probe tool, binds the two
+  /// Makes the agent, registers the probe factories, binds the two
   /// connections, and opens one session on each.
   ///
   /// - Parameters:
@@ -646,7 +695,8 @@ private struct TunnelFixture {
   static func make(label: String, holdsStreams: Bool = false) async throws -> TunnelFixture {
     let agent = try await AgentClientHarness.makeAgent()
     let log = ProbeLog()
-    await agent.registerHostTools([ProbeTool(log: log, holdsStreams: holdsStreams)])
+    try await agent.registerSessionToolFactories(
+      ProbeGroups.factories(log: log, holdsStreams: holdsStreams))
     let device = await AgentClientHarness.makeRecording(agent: agent)
     let external = await AgentClientHarness.makeRecording(
       agent: agent, connectionInfo: .makeHTTP(bearerToken: TestBearerToken.other))
@@ -709,22 +759,41 @@ private struct ProbeEndpoint: GraphQLEndpoint {
   /// The probe endpoint states no name hints.
   let nameHints: [String: String] = [:]
 
-  /// The SDL of the probe schema.
-  static let probeSchema = "type Query { probe: String }"
+  /// The SDL of the probe schema: one query field and one feed.
+  static let probeSchema = """
+    type Query { probe: String }
+    type Subscription { probe: String }
+    """
 
   /// The JSON text of the answer of each execute.
   static let answerText = #"{"data":{"probe":"ok"}}"#
 
-  /// The JSON text of the one event of each subscription.
-  static let eventText = #"{"data":{"probe":"event"}}"#
+  /// The answer of a call of a probe group, as the tunnel gives it.
+  ///
+  /// - Parameter group: The name of the group.
+  /// - Returns: The result.
+  static func answer(ofGroup group: String) -> SAH.GraphQL.ExecutionResult {
+    SAH.GraphQL.ExecutionResult(data: .object([group: .object(["probe": .string("ok")])]))
+  }
 
-  /// The answer of each execute, as the tunnel gives it.
-  static let answer = SAH.GraphQL.ExecutionResult(data: .object(["probe": .string("ok")]))
+  /// The name of the field of `Subscription` of `sah` that is the feed of a
+  /// probe group.
+  ///
+  /// - Parameter group: The name of the group.
+  /// - Returns: The name.
+  static func feed(ofGroup group: String) -> String {
+    "\(group)Probe"
+  }
 
-  /// The one event of each subscription, as the tunnel gives it.
-  static let event = SAH.GraphQL.ExecutionResult(data: .object(["probe": .string("event")]))
+  /// The one event of the feed of a probe group, as the tunnel gives it.
+  ///
+  /// - Parameter group: The name of the group.
+  /// - Returns: The result.
+  static func event(ofGroup group: String) -> SAH.GraphQL.ExecutionResult {
+    SAH.GraphQL.ExecutionResult(data: .object([feed(ofGroup: group): .string("event")]))
+  }
 
-  /// The name of the endpoint.
+  /// The name of the endpoint and of its group.
   let name: String
 
   /// The version of the schema.
@@ -750,9 +819,10 @@ private struct ProbeEndpoint: GraphQLEndpoint {
     return Self.answerText
   }
 
-  /// Records the viewer, and gives a stream of one ``eventText``. The
-  /// stream ends after the event unless ``holdsStreams``; its end counts
-  /// in ``ProbeLog/endedStreams``.
+  /// Records the viewer, and gives a stream of one event. The composer gives
+  /// the field of the package the name of the feed, so the event has that
+  /// name. The stream ends after the event unless ``holdsStreams``; its end
+  /// counts in ``ProbeLog/endedStreams``.
   func subscribe(
     query _: String, variables _: [String: Map], operationName _: String?, viewer: GraphQLViewer?
   ) async throws -> AsyncThrowingStream<String, Error> {
@@ -760,7 +830,7 @@ private struct ProbeEndpoint: GraphQLEndpoint {
     let (stream, continuation) = AsyncThrowingStream<String, Error>.makeStream()
     let log = log
     continuation.onTermination = { _ in log.endedStreams.update { $0 += 1 } }
-    continuation.yield(Self.eventText)
+    continuation.yield(#"{"data":{"\#(Self.feed(ofGroup: name))":"event"}}"#)
     if !holdsStreams {
       continuation.finish()
     }
@@ -768,38 +838,24 @@ private struct ProbeEndpoint: GraphQLEndpoint {
   }
 }
 
-/// A host tool that gives the two probe endpoints, as a top-level tool of
-/// each session.
-private struct ProbeTool: GraphQLEndpointTool {
-  /// The wire arguments; the tool reads nothing from them.
-  @Generable
-  struct Arguments {}
-
-  let name = "graphql_probe"
-
-  let description = "a host tool that gives the GraphQL probe endpoints"
-
-  /// The session-folder probe and the server probe.
-  let graphQLEndpoints: [any GraphQLEndpoint]
-
-  /// Makes the tool over one log.
+/// The two probe groups.
+private enum ProbeGroups {
+  /// The factories of the session-folder probe and of the server probe.
   ///
   /// - Parameters:
   ///   - log: Where the probes record each call.
   ///   - holdsStreams: Whether each subscription stream stays open.
-  init(log: ProbeLog, holdsStreams: Bool) {
-    graphQLEndpoints = [
-      ProbeEndpoint(
-        name: GraphQLTunnelTests.folderProbeName, scope: .sessionFolder, log: log,
-        holdsStreams: holdsStreams),
-      ProbeEndpoint(
-        name: GraphQLTunnelTests.serverProbeName, scope: .server, log: log,
-        holdsStreams: holdsStreams),
-    ]
-  }
-
-  /// The model never calls the probe tool.
-  func call(arguments _: Arguments) async throws -> String {
-    ""
+  /// - Returns: The factories.
+  static func factories(log: ProbeLog, holdsStreams: Bool) -> [SessionToolFactory] {
+    [
+      (GraphQLTunnelTests.folderProbeName, GraphQLEndpointScope.sessionFolder),
+      (GraphQLTunnelTests.serverProbeName, GraphQLEndpointScope.server),
+    ].map { name, scope in
+      EndpointGroupTool(
+        endpoint: ProbeEndpoint(name: name, scope: scope, log: log, holdsStreams: holdsStreams),
+        fields: GraphQLCatalogGroup.Fields(query: ["probe": "probe"]),
+        feeds: [ProbeEndpoint.feed(ofGroup: name): "probe"]
+      ).sessionToolFactory
+    }
   }
 }

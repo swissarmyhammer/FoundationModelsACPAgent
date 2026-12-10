@@ -246,7 +246,8 @@ struct StdioContractTests {
       command: command.path, arguments: [TierThreeFixture.acpSubcommand])
     let tap = InboundTapTransport(wrapping: agent.transport)
     let model = await ConnectionModel()
-    let connection = await model.connect(over: tap)
+    // No time limit: a prompt waits for the model, and the close of the wire ends it.
+    let connection = await model.connect(over: tap, requestTimeLimit: .noLimit)
 
     // `acp-agent acp` starts and answers `initialize` over stdio —
     // asserted here, not by hand. The await also covers the agent's

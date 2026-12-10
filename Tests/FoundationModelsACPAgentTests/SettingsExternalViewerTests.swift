@@ -7,11 +7,11 @@ import Testing
 
 @testable import FoundationModelsACPAgent
 
-/// The `settings` endpoint through the GraphQL tunnel: a connection with the
+/// The group `settings` through the GraphQL tunnel: a connection with the
 /// trust `external` cannot change or read the settings. Each mutation of the
-/// endpoint refuses an `external` viewer with `EXTERNAL_CLIENT_READ_ONLY`, the
-/// same as the `models` endpoint. Each field that reads the settings refuses
-/// it with `UNTRUSTED_CLIENT`, the same as the `mcpServers` endpoint: a
+/// group refuses an `external` viewer with `EXTERNAL_CLIENT_READ_ONLY`, the
+/// same as the group `profiles`. Each field that reads the settings refuses
+/// it with `UNTRUSTED_CLIENT`, the same as the group `mcpServers`: a
 /// setting can hold the `env` of an MCP server, and the session level of a
 /// folder that the client does not own. A `userDevice` connection, and a call
 /// with no viewer (the agent itself), keep each write and each read.
@@ -27,55 +27,62 @@ import Testing
   /// The code of the refusal of a read of an external client.
   private static let untrustedCode = SettingsGraphError.untrustedClient.code
 
-  /// An `updateSetting` mutation on the user level: the key path in the
-  /// `keyPath` variable gets the value in the `value` variable.
+  /// An update on the user level: the key path in the `id` variable gets the
+  /// value in the `value` variable.
   private static let userUpdateMutation = """
     mutation($id: ID!, $value: JSON!) {
-      updateSetting(input: {id: $id, value: $value, level: USER}) { level }
+      settings { update(input: {id: $id, value: $value, level: USER}) { level } }
     }
     """
 
-  /// A `clearSetting` mutation on the user level of the key path in the
-  /// `keyPath` variable.
+  /// A clear on the user level of the key path in the `id` variable.
   private static let userClearMutation = """
     mutation($id: ID!) {
-      clearSetting(input: {id: $id, level: USER}) { level }
+      settings { clear(input: {id: $id, level: USER}) { level } }
     }
     """
 
   /// A `setReasoningEffort` mutation.
   private static let reasoningEffortMutation = """
-    mutation { setReasoningEffort(input: {level: "high"}) { level } }
+    mutation { settings { setReasoningEffort(input: {level: "high"}) { level } } }
     """
 
-  /// A `setting` query of the key path in the `keyPath` variable, with no
-  /// working directory: the user level over the builtin layers.
+  /// A query of the key path in the `id` variable, with no working
+  /// directory: the user level over the builtin layers.
   private static let settingQuery = """
-    query($id: ID!) { setting(id: $id) { level } }
+    query($id: ID!) { settings { show(id: $id) { level } } }
     """
 
-  /// A `setting` query of the key path in the `keyPath` variable for the
-  /// working directory in the `cwd` variable, with the value.
+  /// A query of the key path in the `id` variable for the working directory
+  /// in the `cwd` variable, with the value.
   private static let folderSettingQuery = """
-    query($id: ID!, $cwd: String!) { setting(id: $id, cwd: $cwd) { value level } }
+    query($id: ID!, $cwd: String!) { settings { show(id: $id, cwd: $cwd) { value level } } }
     """
 
-  /// An `updateSetting` mutation on the session level of the working
-  /// directory in the `cwd` variable.
+  /// An update on the session level of the working directory in the `cwd`
+  /// variable.
   private static let sessionUpdateMutation = """
     mutation($id: ID!, $value: JSON!, $cwd: String!) {
-      updateSetting(input: {id: $id, value: $value, level: SESSION, cwd: $cwd}) { level }
+      settings { update(input: {id: $id, value: $value, level: SESSION, cwd: $cwd}) { level } }
     }
     """
 
-  /// A document of each root field of the endpoint that reads the settings,
-  /// with no variable and no working directory.
+  /// The user-level update as a document of the `settings` package endpoint,
+  /// for the call that goes to the endpoint with no tunnel.
+  private static let packageUserUpdateMutation = """
+    mutation($id: ID!, $value: JSON!) {
+      updateSetting(input: {id: $id, value: $value, level: USER}) { level }
+    }
+    """
+
+  /// A document of each field of the group that reads the settings, with no
+  /// variable and no working directory.
   static let readDocuments = [
-    #"query { setting(id: "tools.mcp") { value level } }"#,
-    "query { sections }",
-    "query { problems { items { level path } } }",
-    "query { cursor }",
-    "query { reasoningEffort { level } }",
+    #"query { settings { show(id: "tools.mcp") { value level } } }"#,
+    "query { settings { sections } }",
+    "query { settings { diagnostics { items { level path } } } }",
+    "query { settings { cursor } }",
+    "query { settings { reasoningEffort { level } } }",
   ]
 
   /// The documents of ``readDocuments`` that a `userDevice` connection with
@@ -135,7 +142,7 @@ import Testing
     let fixture = try await ViewerFixture.make()
 
     let result = try await fixture.external.execute(
-      endpoint: SettingsGraph.endpointName, sessionId: nil, query: Self.userUpdateMutation,
+      sessionId: nil, query: Self.userUpdateMutation,
       variables: .object([
         "id": Self.idValue(Self.mcpKeyPath), "value": Self.mcpServers,
       ]))
@@ -152,7 +159,7 @@ import Testing
     let set = try await Self.updateTrigger(on: fixture.device)
 
     let result = try await fixture.external.execute(
-      endpoint: SettingsGraph.endpointName, sessionId: nil, query: Self.userClearMutation,
+      sessionId: nil, query: Self.userClearMutation,
       variables: .object(["id": Self.idValue(Self.triggerKeyPath)]))
 
     #expect(set.errors == nil)
@@ -167,7 +174,7 @@ import Testing
     let fixture = try await ViewerFixture.make()
 
     let result = try await fixture.external.execute(
-      endpoint: SettingsGraph.endpointName, sessionId: nil, query: Self.reasoningEffortMutation)
+      sessionId: nil, query: Self.reasoningEffortMutation)
 
     #expect(result.errorCodes == [Self.readOnlyCode])
   }
@@ -178,17 +185,16 @@ import Testing
   func anExternalReadOfTheEnvOfAnMCPServerIsRefused() async throws {
     let fixture = try await ViewerFixture.make()
     let set = try await fixture.device.execute(
-      endpoint: SettingsGraph.endpointName, sessionId: nil, query: Self.userUpdateMutation,
+      sessionId: nil, query: Self.userUpdateMutation,
       variables: .object([
         "id": Self.idValue(Self.mcpKeyPath), "value": Self.mcpServersWithEnv,
       ]))
 
     let result = try await fixture.external.execute(
-      endpoint: SettingsGraph.endpointName, sessionId: nil, query: Self.settingQuery,
+      sessionId: nil, query: Self.settingQuery,
       variables: .object(["id": Self.idValue(Self.mcpKeyPath)]))
     let withValue = try await fixture.external.execute(
-      endpoint: SettingsGraph.endpointName, sessionId: nil,
-      query: #"query { setting(id: "tools.mcp") { value } }"#)
+      sessionId: nil, query: #"query { settings { show(id: "tools.mcp") { value } } }"#)
 
     #expect(set.errors == nil)
     #expect(result.errorCodes == [Self.untrustedCode])
@@ -204,7 +210,7 @@ import Testing
     let fixture = try await ViewerFixture.make()
     let folder = makeResolvedDirectory(label: "SettingsExternalViewerTests-project")
     let set = try await fixture.device.execute(
-      endpoint: SettingsGraph.endpointName, sessionId: nil, query: Self.sessionUpdateMutation,
+      sessionId: nil, query: Self.sessionUpdateMutation,
       variables: .object([
         "id": Self.idValue(Self.triggerKeyPath), "value": .number(Self.folderTrigger),
         "cwd": .string(folder.path),
@@ -214,32 +220,30 @@ import Testing
     ])
 
     let result = try await fixture.external.execute(
-      endpoint: SettingsGraph.endpointName, sessionId: nil, query: Self.folderSettingQuery,
+      sessionId: nil, query: Self.folderSettingQuery,
       variables: variables)
     let device = try await fixture.device.execute(
-      endpoint: SettingsGraph.endpointName, sessionId: nil, query: Self.folderSettingQuery,
+      sessionId: nil, query: Self.folderSettingQuery,
       variables: variables)
 
     #expect(set.errors == nil)
     #expect(result.errorCodes == [Self.untrustedCode])
     #expect(!(try Self.text(of: result)).contains(String(Self.folderTrigger)))
     #expect(device.errors == nil)
-    #expect(
-      jsonString(of: jsonObject(of: jsonObject(of: device.data)?["setting"])?["level"])
-        == "SESSION")
+    #expect(Self.shownLevel(of: device) == "SESSION")
   }
 
-  /// Each root field that reads the settings refuses an `external`
+  /// Each field of the group that reads the settings refuses an `external`
   /// connection.
   @Test(arguments: readDocuments)
   func anExternalReadOfEachFieldIsRefused(document: String) async throws {
     let fixture = try await ViewerFixture.make()
 
     let result = try await fixture.external.execute(
-      endpoint: SettingsGraph.endpointName, sessionId: nil, query: document)
+      sessionId: nil, query: document)
 
     #expect(result.errorCodes == [Self.untrustedCode])
-    #expect(jsonObject(of: result.data)?.values.allSatisfy { $0 == .null } ?? true)
+    #expect(result.groupData(SettingsGraph.endpointName)?.values.allSatisfy { $0 == .null } ?? true)
   }
 
   // MARK: - User device and the agent
@@ -250,7 +254,7 @@ import Testing
     let fixture = try await ViewerFixture.make()
 
     let result = try await fixture.device.execute(
-      endpoint: SettingsGraph.endpointName, sessionId: nil, query: Self.userUpdateMutation,
+      sessionId: nil, query: Self.userUpdateMutation,
       variables: .object([
         "id": Self.idValue(Self.mcpKeyPath), "value": Self.mcpServers,
       ]))
@@ -265,7 +269,7 @@ import Testing
     let fixture = try await ViewerFixture.make()
 
     let result = try await fixture.device.execute(
-      endpoint: SettingsGraph.endpointName, sessionId: nil, query: document)
+      sessionId: nil, query: document)
 
     #expect(result.errors == nil)
   }
@@ -277,7 +281,7 @@ import Testing
     _ = try await Self.updateTrigger(on: fixture.device)
 
     let result = try await fixture.device.execute(
-      endpoint: SettingsGraph.endpointName, sessionId: nil, query: Self.userClearMutation,
+      sessionId: nil, query: Self.userClearMutation,
       variables: .object(["id": Self.idValue(Self.triggerKeyPath)]))
 
     #expect(result.errors == nil)
@@ -295,7 +299,7 @@ import Testing
       ]))
 
     let text = try await fixture.agent.settingsEndpoint.execute(
-      query: Self.userUpdateMutation, variables: variables, operationName: nil, viewer: nil)
+      query: Self.packageUserUpdateMutation, variables: variables, operationName: nil, viewer: nil)
 
     #expect(try GraphQLReply(text).codes == [GraphQLFieldDenial.unknownCallerCode], "\(text)")
   }
@@ -329,7 +333,7 @@ import Testing
     -> SAH.GraphQL.ExecutionResult
   {
     try await harness.execute(
-      endpoint: SettingsGraph.endpointName, sessionId: nil, query: userUpdateMutation,
+      sessionId: nil, query: userUpdateMutation,
       variables: .object([
         "id": idValue(triggerKeyPath), "value": .number(trigger),
       ]))
@@ -347,10 +351,19 @@ import Testing
     -> String?
   {
     let result = try await harness.execute(
-      endpoint: SettingsGraph.endpointName, sessionId: nil, query: settingQuery,
+      sessionId: nil, query: settingQuery,
       variables: .object(["id": idValue(keyPath)]))
     #expect(result.errors == nil)
-    return jsonString(of: jsonObject(of: jsonObject(of: result.data)?["setting"])?["level"])
+    return shownLevel(of: result)
+  }
+
+  /// The `level` of the `show` field of the group in a result.
+  ///
+  /// - Parameter result: The result.
+  /// - Returns: The name of the level, or `nil` when the result has none.
+  private static func shownLevel(of result: SAH.GraphQL.ExecutionResult) -> String? {
+    jsonString(
+      of: jsonObject(of: result.groupData(SettingsGraph.endpointName)?["show"])?["level"])
   }
 }
 

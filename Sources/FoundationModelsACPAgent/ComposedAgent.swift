@@ -34,7 +34,8 @@ import Marketplace
 ///     name: try DotfolderName("my-host"), workingDirectory: projectDirectory,
 ///     home: .makeCustom(synced: syncedFolder, local: localFolder, projects: projectsFolder),
 ///     mode: .sandboxed)
-/// let connection = await AgentSideConnection(stream: transport) { connection in
+/// let connection = await AgentSideConnection(stream: transport, requestTimeLimit: .noLimit) {
+///     connection in
 ///     composed.agent(boundTo: connection)
 /// }
 /// ```
@@ -399,7 +400,11 @@ public struct ComposedAgent: Sendable {
   public func serve(
     over transport: any ACPTransport, logger: ACPLogger = .disabled
   ) async -> AgentSideConnection {
-    await AgentSideConnection(stream: transport, logger: logger) { connection in
+    // No time limit: a request of the agent to the client (a permission, an
+    // elicitation) waits for a person, so no number has a source. A cancel
+    // and the close of the connection end it.
+    await AgentSideConnection(stream: transport, logger: logger, requestTimeLimit: .noLimit) {
+      connection in
       agent(boundTo: connection)
     }
   }

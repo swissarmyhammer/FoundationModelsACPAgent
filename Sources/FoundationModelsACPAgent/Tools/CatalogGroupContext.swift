@@ -185,8 +185,8 @@ public struct CatalogGroupContext: Sendable {
   /// The `rules` operations of the session over its rule book, or `nil` for a
   /// catalog with no rules. They are no model tool (card ^4gj3a0j). The
   /// registry gives their group `rules` to the one GraphQL endpoint `sah` of
-  /// the session (card ^hc9q8th), and the surface gives their `rules`
-  /// endpoint to the tunnel. The session composition sets it with
+  /// the session (card ^hc9q8th), and the tunnel reaches that group.
+  /// The session composition sets it with
   /// ``ruleGate``.
   var rulesTool: RulesTool?
 

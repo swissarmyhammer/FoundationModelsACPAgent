@@ -34,7 +34,8 @@ public enum ComposedClientWire {
     _ requests: (ClientSideConnection) async throws -> Value
   ) async throws -> Value {
     let model = await ConnectionModel()
-    let connection = await model.connect(over: clientEnd)
+    // No time limit: a request of a test waits for its event, and the close of the wire ends it.
+    let connection = await model.connect(over: clientEnd, requestTimeLimit: .noLimit)
     // Swift has no asynchronous `defer`, and the wire must come down on
     // the failing path as well, so the outcome is held here and given
     // back after the teardown.

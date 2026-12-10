@@ -1,41 +1,31 @@
 import Foundation
 import FoundationModelsACP
-import FoundationModelsCodeContext
 import FoundationModelsExtras
 import FoundationModelsMultitool
-import FoundationModelsRules
 import GraphQL
 
 /// The host of the GraphQL tunnel (ACPA-13, ACP-5, D55): the
 /// `_sah/graphql/*` extension methods of each connection.
 ///
-/// A call names its endpoint, and the agent routes it by name:
+/// The agent has ONE endpoint, `sah` (step 5, card ^4gj3a0j): the start
+/// schema (``StartComposition``), which the agent composes one time before a
+/// session exists. A call names no endpoint. It names its session, or none:
 ///
-/// - The endpoints of the agent itself (``agentGraphQLEndpoints``), with the
-///   server scope: `settings`, `snapshots`, `models` and `mcpServers`. A call
-///   reaches them with or without a session.
-/// - The endpoints of the top-level tools of a session
-///   (`GraphQLEndpointTool`, EXTRAS-7). A call with a session reaches the
-///   endpoints of that session. A call with no session reaches an endpoint
-///   with the server scope of any live session; an endpoint with the
-///   session-folder scope needs the session, because the session selects the
-///   folder.
+/// - A call with a session reaches each group: the groups of the agent
+///   itself and the groups of the registry of that session.
+/// - A call with no session reaches the groups of the agent itself and each
+///   server-scope group of a live session. A field of a session-folder group
+///   gets the coded `SESSION_REQUIRED` of the composer.
 ///
 /// Each call gets the `GraphQLViewer` of its connection
-/// (``ConnectionTable/viewer(of:)``). The host also checks the folder of a
-/// session-folder call (EXTRAS-9 rule 4): an `external` viewer sees only the
-/// folders of the sessions that it owns or started. Each call then goes
-/// through `GraphQLGate` with the rule gate of its session, or of the
-/// process for a call with no session (``passGate(_:on:viewer:)``). A call
-/// that the agent cannot route gets a GraphQL result with one coded error
-/// (``GraphQLTunnelError``), as each endpoint error.
+/// (``ConnectionTable/viewer(of:)``). The gate of each call
+/// (``startEndpoint(of:)``) has the rule gate of its session, or of the
+/// process for a call with no session; the folder check of the agent
+/// (EXTRAS-9 rule 4: an `external` viewer sees only the folders of the
+/// sessions that it owns or started); and the person mark of the viewer for
+/// each group (``SettingsPersonWrite``). A call that cannot run gets a
+/// GraphQL result with one coded error.
 extension RoutedACPAgent {
-  /// The GraphQL endpoints that the agent holds one time for all its
-  /// sessions and connections (EXTRAS-9 rule 1), with the server scope.
-  nonisolated var agentGraphQLEndpoints: [any GraphQLEndpoint] {
-    [settingsEndpoint, snapshotsEndpoint, modelsEndpoint, mcpServersEndpoint]
-  }
-
   /// The handlers of the `_sah/graphql/*` methods for one connection. Each
   /// handler names `caller` on its call to the agent, so each call gets the
   /// viewer of its own connection.
@@ -64,9 +54,8 @@ extension RoutedACPAgent {
     return handlers
   }
 
-  /// Serves `_sah/graphql/execute`: runs one query or mutation on the
-  /// endpoint that the call names, with the viewer of the calling
-  /// connection.
+  /// Serves `_sah/graphql/execute`: runs one query or mutation on `sah`, with
+  /// the session and the viewer of the call.
   ///
   /// - Parameters:
   ///   - request: The params of the call.
@@ -80,83 +69,13 @@ extension RoutedACPAgent {
       return GraphQLTunnelJSON.result(failingWith: Self.closedConnectionDenial)
     }
     do {
-      let endpoint = try tunnelEndpoint(
-        named: request.endpoint, sessionId: request.sessionId, viewer: viewer)
-      let variables = try GraphQLTunnelJSON.variables(from: request.variables)
-      try await passGate(
-        TunnelCall(
-          query: request.query, variables: variables, operationName: request.operationName,
-          sessionId: request.sessionId),
-        on: endpoint, viewer: viewer)
-      let text = try await personMarked(on: endpoint, viewer: viewer) {
-        try await endpoint.execute(
-          query: request.query, variables: variables,
-          operationName: request.operationName, viewer: viewer)
-      }
-      return try GraphQLTunnelJSON.result(fromResponse: text)
+      let call = TunnelCall(
+        query: request.query, variables: try GraphQLTunnelJSON.variables(from: request.variables),
+        operationName: request.operationName, sessionId: request.sessionId)
+      return try GraphQLTunnelJSON.result(
+        fromResponse: try await executeOnStartComposition(call, viewer: viewer))
     } catch {
       return GraphQLTunnelJSON.result(failingWith: error)
-    }
-  }
-
-  /// Runs one call of the `mcpServers` endpoint with the mark of a person
-  /// write of its viewer (``SettingsPersonWrite``, card ^m9df7c5), so that
-  /// a change of a server by the app records the address of its secrets.
-  /// The endpoint is in Multitool and does not read the viewer for the
-  /// store; the `settings` endpoint sets the mark itself. A call of each
-  /// other endpoint runs with no mark.
-  ///
-  /// - Parameters:
-  ///   - endpoint: The endpoint of the call.
-  ///   - viewer: The viewer of the call.
-  ///   - call: The call of the endpoint.
-  /// - Returns: The response of the call.
-  /// - Throws: What the call throws.
-  private func personMarked(
-    on endpoint: any GraphQLEndpoint, viewer: GraphQLViewer,
-    _ call: () async throws -> String
-  ) async throws -> String {
-    guard endpoint.name == mcpServersEndpoint.name else {
-      return try await call()
-    }
-    return try await SettingsPersonWrite.run(as: viewer, call)
-  }
-
-  /// Checks one call of the tunnel with `GraphQLGate` before the endpoint
-  /// runs it (card ^bvb4ck3, D3): the rule of an external viewer, and the
-  /// rule gate (``tunnelRuleGate(of:)``) on each marked root field. A
-  /// denied call runs no field.
-  ///
-  /// The gate gets the real viewer of the call for each endpoint, and it
-  /// refuses a mutation whose caller is not known (`refusesUnknownCaller`;
-  /// card `^xh0zmsz`). The user removed the external client, so the earlier
-  /// exception of an endpoint with no field marks (card `^bvb4ck3`) is gone.
-  /// The gate gets the name hints of the endpoint for the correction of a
-  /// wrong name.
-  ///
-  /// An endpoint behind the tunnel is an endpoint of a package, and
-  /// `GraphQLEndpoint` gives no gate schema that the endpoint built: so the
-  /// tunnel builds the gate schema of the endpoint for each call
-  /// (`GraphQLGateSchema(endpoint:)`), and keeps no copy (the user's rule: no
-  /// cache).
-  ///
-  /// - Parameters:
-  ///   - call: The document, its variables, its operation and its session.
-  ///   - endpoint: The endpoint of the call.
-  ///   - viewer: The viewer of the call.
-  /// - Throws: The `GraphQLFieldDenial` of the gate, for example
-  ///   `RULE_DENIED` with `extensions.rules` and `extensions.checkId`.
-  func passGate(_ call: TunnelCall, on endpoint: any GraphQLEndpoint, viewer: GraphQLViewer)
-    async throws
-  {
-    let check = RuleGateFieldCheck(gate: tunnelRuleGate(of: call.sessionId))
-    if let denial = await GraphQLGate.check(
-      query: call.query, variables: call.variables, operationName: call.operationName,
-      endpoint: endpoint, schema: GraphQLGateSchema(endpoint: endpoint), viewer: viewer,
-      checks: [check], isChildRun: ChildAgentRun.isCurrent(), refusesUnknownCaller: true,
-      nameHints: endpoint.nameHints)
-    {
-      throw denial
     }
   }
 
@@ -168,98 +87,22 @@ extension RoutedACPAgent {
     code: GraphQLFieldDenial.unknownCallerCode,
     message: "This connection is closed, so the call can't run. Open a new connection and try again.")
 
-  /// The endpoints that the tunnel reaches, each name one time: the
-  /// endpoints of the agent, then the endpoints of the live sessions. It
-  /// is the result of `_sah/graphql/endpoints` and the list in
+  /// The one endpoint that the tunnel reaches, `sah`, with its groups. It is
+  /// the result of `_sah/graphql/endpoints` and the list in
   /// `_meta.sah.graphql` of `initialize`.
   ///
-  /// - Returns: The endpoint entries, in that order.
+  /// - Returns: The entry of `sah`.
   func graphQLEndpointList() -> [SAH.GraphQL.Endpoint] {
-    var seen: Set<String> = []
-    return (agentGraphQLEndpoints + liveSessionGraphQLEndpoints())
-      .filter { seen.insert($0.name).inserted }
-      .map { endpoint in
-        SAH.GraphQL.Endpoint(
-          name: endpoint.name, version: endpoint.version,
-          scope: SAH.GraphQL.Scope(rawValue: endpoint.scope.rawValue), schema: endpoint.schema)
-      }
-  }
-
-  /// The endpoint that a call names, for the viewer of the call.
-  ///
-  /// - Parameters:
-  ///   - name: The name of the endpoint.
-  ///   - sessionId: The session of the call, or `nil`.
-  ///   - viewer: The viewer of the call.
-  /// - Returns: The endpoint.
-  /// - Throws: ``GraphQLTunnelError/unknownEndpoint(name:known:)`` for a name
-  ///   that the agent and the session do not have;
-  ///   ``GraphQLTunnelError/sessionRequired(endpoint:)`` for a session-folder
-  ///   endpoint with no session; `NOT_FOUND` for a session that the agent
-  ///   does not have, that is closed, or whose folder the viewer cannot see.
-  func tunnelEndpoint(
-    named name: String, sessionId: SessionId?, viewer: GraphQLViewer
-  ) throws -> any GraphQLEndpoint {
-    if let endpoint = agentGraphQLEndpoints.first(where: { $0.name == name }) {
-      return endpoint
-    }
-    guard let sessionId else {
-      return try serverEndpointOfTheSessions(named: name)
-    }
-    guard let session = sessions[sessionId], !session.isClosed, session.ownsSurface else {
-      throw GraphQLTunnelError.sessionNotFound(sessionId)
-    }
-    guard let endpoint = session.surface.graphQLEndpoints.first(where: { $0.name == name }) else {
-      throw unknownEndpoint(named: name)
-    }
-    switch endpoint.scope {
-    case .sessionFolder:
-      try requireVisibleFolder(of: session, named: sessionId, for: viewer)
-    case .server:
-      break
-    }
-    return endpoint
-  }
-
-  /// The endpoint with the server scope of a live session that a call
-  /// with no session names.
-  ///
-  /// - Parameter name: The name of the endpoint.
-  /// - Returns: The endpoint.
-  /// - Throws: ``GraphQLTunnelError/unknownEndpoint(name:known:)`` when no
-  ///   live session has the name;
-  ///   ``GraphQLTunnelError/sessionRequired(endpoint:)`` when the endpoint
-  ///   has the session-folder scope.
-  private func serverEndpointOfTheSessions(named name: String) throws -> any GraphQLEndpoint {
-    guard let endpoint = liveSessionGraphQLEndpoints().first(where: { $0.name == name }) else {
-      throw unknownEndpoint(named: name)
-    }
-    switch endpoint.scope {
-    case .sessionFolder:
-      throw GraphQLTunnelError.sessionRequired(endpoint: name)
-    case .server:
-      return endpoint
-    }
-  }
-
-  /// The `UNKNOWN_ENDPOINT` of a name, with the names that the tunnel
-  /// reaches now.
-  ///
-  /// - Parameter name: The name that the call sent.
-  /// - Returns: The error.
-  private func unknownEndpoint(named name: String) -> GraphQLTunnelError {
-    .unknownEndpoint(name: name, known: graphQLEndpointList().map(\.name))
-  }
-
-  /// The endpoints of the top-level tools of each live session, in the
-  /// order of the session ids, so each list has the same order.
-  ///
-  /// - Returns: The endpoints; a name can be in more than one session.
-  private func liveSessionGraphQLEndpoints() -> [any GraphQLEndpoint] {
-    sessions
-      .filter { !$0.value.isClosed && $0.value.ownsSurface }
-      .sorted { $0.key.rawValue < $1.key.rawValue }
-      .flatMap { $0.value.surface.graphQLEndpoints }
+    let endpoint = startComposition.endpoint
+    return [
+      SAH.GraphQL.Endpoint(
+        name: endpoint.name, version: endpoint.version, schema: endpoint.schema,
+        groups: endpoint.wireGroups.map { group in
+          SAH.GraphQL.Group(
+            name: group.name, scope: SAH.GraphQL.Scope(rawValue: group.scope.rawValue),
+            owner: group.owner, version: group.version)
+        })
+    ]
   }
 
   /// Checks the folder of a session-folder call (EXTRAS-9 rule 4). A
@@ -306,31 +149,4 @@ struct TunnelCall {
 
   /// The session of the call, or `nil`.
   let sessionId: SessionId?
-}
-
-extension SessionSurface {
-  /// The GraphQL endpoints of the top-level tools of the session, in tool
-  /// order: each tool that is a `GraphQLEndpointTool` gives its endpoints
-  /// (EXTRAS-7, D76), for example the `models` endpoint of the `models` tool.
-  /// The endpoints of the tools that the registry holds under a noun and the
-  /// `rules` endpoint of the group `rules` follow (``registryEndpoints``),
-  /// then the `codeContext` endpoint of the session
-  /// (``codeContextEndpoint``), which no tool gives, then the endpoint of
-  /// each other group of the registry of the root `runCode`, for example
-  /// `files` and `snapshots`: `runCode` is no `GraphQLEndpointTool` (Multitool
-  /// step 5), so each of its capabilities gives its endpoint only through its
-  /// group.
-  ///
-  /// The list has one endpoint for each name, the first one: a noun tool
-  /// that is a top-level tool and an operation tool of the registry
-  /// (``CatalogMounts``, card ^hc9q8th) gives its one endpoint both ways.
-  var graphQLEndpoints: [any GraphQLEndpoint] {
-    let groups = registryGraphQLGroups
-    let all =
-      tools.flatMap { tool in (tool as? any GraphQLEndpointTool)?.graphQLEndpoints ?? [] }
-      + registryEndpoints + [codeContextEndpoint].compactMap { $0 }
-      + groups.map { $0.endpoint(nil) }
-    var names: Set<String> = []
-    return all.filter { names.insert($0.name).inserted }
-  }
 }

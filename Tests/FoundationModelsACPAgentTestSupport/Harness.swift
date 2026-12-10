@@ -250,7 +250,8 @@ public struct AgentClientHarness: Sendable {
     await HarnessRegistry.holdSlotOfCurrentTest()
     let parts = await makeParts(
       agent: try await makeAgent(), agentEnd: wire.agentEnd)
-    let connection = await parts.client.connect(over: wire.clientEnd)
+    // No time limit: a request of a test waits for its event, and the close of the wire ends it.
+    let connection = await parts.client.connect(over: wire.clientEnd, requestTimeLimit: .noLimit)
     return registered(
       AgentClientHarness(
         agent: parts.agent,
@@ -286,7 +287,7 @@ public struct AgentClientHarness: Sendable {
   /// script — with a ``RecordingClient`` in front of the router of the
   /// model.
   ///
-  /// The `client` closure of `ConnectionModel.connect(over:client:)`
+  /// The `client` closure of `ConnectionModel.connect(over:requestTimeLimit:client:)`
   /// puts the recorder in front of the router. The
   /// recorder forwards each message to the router, so the router still
   /// gives each permission request and each elicitation to its session
@@ -326,7 +327,9 @@ public struct AgentClientHarness: Sendable {
     let graphQLNotifications = GraphQLTunnelRecorder()
     let wireTap = tapsWire ? WireTap(tapping: wire.clientEnd) : nil
     let clientEnd: any ACPTransport = wireTap ?? wire.clientEnd
-    let connection = await parts.client.connect(over: clientEnd) { router in
+    // No time limit: a request of a test waits for its event, and the close of the wire ends it.
+    let connection = await parts.client.connect(over: clientEnd, requestTimeLimit: .noLimit) {
+      router in
       RecordingClient(
         forwardingTo: router, collector: collector, elicitations: elicitations,
         graphQLNotifications: graphQLNotifications)
@@ -405,7 +408,9 @@ public struct AgentClientHarness: Sendable {
     // The factory runs inside the construction of the connection, so
     // the box holds the bind result when the construction returns.
     let bound = WatchedValue<RoutedACPConnection?>(nil)
-    let agentConnection = await AgentSideConnection(stream: agentEnd) { connection in
+    // No time limit: a request of a test waits for its event, and the close of the wire ends it.
+    let agentConnection = await AgentSideConnection(stream: agentEnd, requestTimeLimit: .noLimit) {
+      connection in
       let routed = agent.bind(connection: connection)
       bound.update { $0 = routed }
       return routed

@@ -88,12 +88,13 @@ import Testing
     let session = try await DeviceSessionFixture.open(
       on: composed.agent, workingDirectory: makeResolvedDirectory(label: "\(Self.label)-default-cwd"))
     let result = try await session.harness.execute(
-      endpoint: "mcpServers", sessionId: session.sessionId,
+      sessionId: session.sessionId,
       query:
-        #"mutation { addMCPServer(input: {id: "judge-default", url: "https://example.com/mcp", headerSecrets: [{name: "Authorization", value: "Bearer judge-default"}], enabled: false}) { __typename } }"#,
-      variables: nil)
+        #"mutation { mcpServers { add(input: {id: "judge-default", url: "https://example.com/mcp", headerSecrets: [{name: "Authorization", value: "Bearer judge-default"}], enabled: false}) { __typename } } }"#)
     await session.harness.close()
 
+    // The call reached the gate: the schema took the document.
+    #expect(!result.errorCodes.contains("GRAPHQL_VALIDATION_FAILED"), "\(result.errorCodes)")
     #expect(!result.errorCodes.contains(RuleDeniedError.errorCode), "\(result.errorCodes)")
   }
 }

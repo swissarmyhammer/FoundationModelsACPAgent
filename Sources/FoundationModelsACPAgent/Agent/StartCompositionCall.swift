@@ -46,6 +46,29 @@ extension RoutedACPAgent {
     }
   }
 
+  /// Starts one subscription document on the start schema of `sah`, with the viewer of the
+  /// call. The composer resolves the group of the feed before this method returns, so the
+  /// stream holds the store of the call.
+  ///
+  /// - Parameters:
+  ///   - call: The document, its variables, its operation and its session.
+  ///   - viewer: The viewer of the call.
+  /// - Returns: The response of each event, as JSON text. A denial of the gate is the one
+  ///   response of the stream.
+  /// - Throws: `NOT_FOUND` for a session that the agent does not have, that is closed, or that
+  ///   does not own its surface; a fault that is not a GraphQL error.
+  func subscribeOnStartComposition(_ call: TunnelCall, viewer: GraphQLViewer) async throws
+    -> AsyncThrowingStream<String, Error>
+  {
+    let endpoint = startEndpoint(of: call.sessionId)
+    let groups = CallGroups(groups: try callGroups(of: call.sessionId))
+    return try await CallGroups.$current.withValue(groups) {
+      try await endpoint.subscribe(
+        query: call.query, variables: call.variables, operationName: call.operationName,
+        viewer: viewer)
+    }
+  }
+
   /// The endpoint `sah` of one call: the start schema with the session and the gate of the call.
   ///
   /// The gate has the rule gate of the session of the call, or of the process for a call with no

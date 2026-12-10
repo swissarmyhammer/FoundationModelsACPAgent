@@ -3,7 +3,7 @@ import FoundationModelsExtras
 
 /// The subscriptions of the GraphQL tunnel (ACPA-13, ACP-5): the
 /// `graphql-transport-ws` shape over `_sah/graphql/subscribe`. The server
-/// sends each event of the stream of the endpoint in `_sah/graphql/next`,
+/// sends each event of the stream of `sah` in `_sah/graphql/next`,
 /// and ends the subscription with one `_sah/graphql/complete` or one
 /// `_sah/graphql/error`. A subscription that the client stops with
 /// `_sah/graphql/unsubscribe`, or whose connection closes, ends with no
@@ -13,8 +13,8 @@ extension RoutedACPAgent {
   private static let subscriptionIdInUseReason = "the subscription id is in use on this connection"
 
   /// Serves `_sah/graphql/subscribe`: starts the task of the subscription,
-  /// and answers at once. The task routes the call, runs the stream of the
-  /// endpoint, and sends its notifications.
+  /// and answers at once. The task runs the stream of `sah`, and sends its
+  /// notifications.
   ///
   /// - Parameters:
   ///   - request: The params of the call.
@@ -43,7 +43,7 @@ extension RoutedACPAgent {
     return SAH.GraphQL.SubscribeResponse()
   }
 
-  /// Runs one subscription: routes it, sends each event of its stream in
+  /// Runs one subscription: sends each event of its stream in
   /// `_sah/graphql/next`, then ends it with `complete` or `error`.
   ///
   /// `release` frees the subscription id before the last message, so the
@@ -81,33 +81,26 @@ extension RoutedACPAgent {
     }
   }
 
-  /// Routes one subscription and sends each event of the stream of its
-  /// endpoint in `_sah/graphql/next`, until the stream ends or the task is
-  /// cancelled.
+  /// Runs one subscription on `sah`, and sends each event of its stream in
+  /// `_sah/graphql/next`, until the stream ends or the task is cancelled.
   ///
   /// - Parameters:
   ///   - request: The params of the call.
   ///   - caller: The connection of the call.
-  /// - Throws: A routing error; the denial of the gate (``passGate(_:on:viewer:)``);
-  ///   an error of the endpoint or of its stream; an error of the wire.
+  /// - Throws: ``closedConnectionDenial``; `NOT_FOUND` for a session that the
+  ///   call cannot reach; an error of the endpoint or of its stream; an error
+  ///   of the wire. A denial of the gate is no error here: it is the one
+  ///   response of the stream.
   private func forwardEvents(of request: SAH.GraphQL.SubscribeRequest, from caller: ConnectionId)
     async throws
   {
     guard let viewer = connections.viewer(of: caller) else {
       throw Self.closedConnectionDenial
     }
-    let endpoint = try tunnelEndpoint(
-      named: request.endpoint, sessionId: request.sessionId, viewer: viewer)
-    let variables = try GraphQLTunnelJSON.variables(from: request.variables)
-    try await passGate(
-      TunnelCall(
-        query: request.query, variables: variables, operationName: request.operationName,
-        sessionId: request.sessionId),
-      on: endpoint, viewer: viewer)
-    let stream = try await endpoint.subscribe(
-      query: request.query, variables: variables,
-      operationName: request.operationName, viewer: viewer)
-    for try await text in stream {
+    let call = TunnelCall(
+      query: request.query, variables: try GraphQLTunnelJSON.variables(from: request.variables),
+      operationName: request.operationName, sessionId: request.sessionId)
+    for try await text in try await subscribeOnStartComposition(call, viewer: viewer) {
       let next = SAH.GraphQL.NextNotification(
         subscriptionId: request.subscriptionId,
         payload: try GraphQLTunnelJSON.result(fromResponse: text))

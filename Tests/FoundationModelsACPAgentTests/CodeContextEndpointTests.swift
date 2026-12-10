@@ -7,20 +7,20 @@ import Testing
 
 @testable import FoundationModelsACPAgent
 
-/// The `codeContext` endpoint of each session through the GraphQL tunnel:
-/// the code intelligence of the files of the session folder
+/// The group `code` of each session through the GraphQL tunnel: the code
+/// intelligence of the files of the session folder
 /// (FoundationModelsCodeContext `CodeContextGraph`).
 ///
-/// The endpoint is on only when the tool mode is `open` and the
-/// `tools.codeContext` section is on. The defaults layer of a stub agent
-/// turns the section off, thus a test that needs the endpoint turns the
-/// section on in the project layer of its working folder. A `userDevice`
-/// connection opens one session and reads the endpoint list or calls the
-/// endpoint with that session.
+/// The start schema of `sah` always has the group. A session binds its store
+/// only when the tool mode is `open` and the `tools.codeContext` section is
+/// on. The defaults layer of a stub agent turns the section off, thus a test
+/// that needs the store turns the section on in the project layer of its
+/// working folder. A `userDevice` connection opens one session and calls the
+/// group with that session.
 @Suite(.closesHarnesses) struct CodeContextEndpointTests {
   /// The project `config.yaml` that turns the code context section on, with
   /// no language server install and no embedder, so the session starts
-  /// nothing more than the index. Other suites that need the endpoint use it too.
+  /// nothing more than the index. Other suites that need the group use it too.
   static let codeContextOnYAML =
     "tools:\n  codeContext:\n    autoInstall: false\n    semanticSearch: false\n"
 
@@ -34,18 +34,11 @@ import Testing
   private static let symbolName = "answer"
 
   /// The query of the symbols of ``sourceFileName``.
-  private static let symbolsQuery = "query { symbols(path: \"\(sourceFileName)\") { name } }"
+  private static let symbolsQuery =
+    "query { code { symbols(path: \"\(sourceFileName)\") { name } } }"
 
-  /// In the `open` mode with the section on, the endpoint list has `codeContext`.
-  @Test
-  func theOpenModeWithTheSectionOnListsTheEndpoint() async throws {
-    let fixture = try await CodeContextFixture.make(
-      label: "CodeContextEndpointTests-open", mode: .open, projectYAML: Self.codeContextOnYAML)
-
-    let names = try await fixture.endpointNames()
-
-    #expect(names.contains(CodeContextGraph.endpointName))
-  }
+  /// The code of a call of a group whose store the session does not have.
+  private static let storeNotBoundCode = "STORE_NOT_BOUND"
 
   /// `symbols(path:)` gives the symbols of a file of the session folder.
   @Test
@@ -60,29 +53,29 @@ import Testing
     #expect(Self.symbolNames(of: result) == [Self.symbolName])
   }
 
-  /// In the `sandboxed` mode with the section on, the endpoint list has no
-  /// `codeContext`.
+  /// In the `sandboxed` mode with the section on, the session has no code
+  /// context: a call of the group gets `STORE_NOT_BOUND`.
   @Test
-  func theSandboxedModeListsNoEndpoint() async throws {
+  func theSandboxedModeBindsNoCodeContext() async throws {
     let fixture = try await CodeContextFixture.make(
       label: "CodeContextEndpointTests-sandboxed", mode: .sandboxed,
       projectYAML: Self.codeContextOnYAML)
 
-    let names = try await fixture.endpointNames()
+    let result = try await fixture.execute(Self.symbolsQuery)
 
-    #expect(!names.contains(CodeContextGraph.endpointName))
+    #expect(result.errorCodes == [Self.storeNotBoundCode])
   }
 
-  /// In the `open` mode with the section off, the endpoint list has no
-  /// `codeContext`.
+  /// In the `open` mode with the section off, the session has no code
+  /// context: a call of the group gets `STORE_NOT_BOUND`.
   @Test
-  func theSectionOffListsNoEndpoint() async throws {
+  func theSectionOffBindsNoCodeContext() async throws {
     let fixture = try await CodeContextFixture.make(
       label: "CodeContextEndpointTests-off", mode: .open, projectYAML: nil)
 
-    let names = try await fixture.endpointNames()
+    let result = try await fixture.execute(Self.symbolsQuery)
 
-    #expect(!names.contains(CodeContextGraph.endpointName))
+    #expect(result.errorCodes == [Self.storeNotBoundCode])
   }
 
   /// The names of the `symbols` field of a result, in order.
@@ -90,7 +83,8 @@ import Testing
   /// - Parameter result: The result of ``symbolsQuery``.
   /// - Returns: The names, or an empty list when the data has no symbols.
   private static func symbolNames(of result: SAH.GraphQL.ExecutionResult) -> [String] {
-    guard case .array(let symbols)? = jsonObject(of: result.data)?["symbols"] else {
+    let group = result.groupData(ToolCatalog.codeContextGroupName)
+    guard case .array(let symbols)? = group?["symbols"] else {
       return []
     }
     return symbols.compactMap { jsonString(of: jsonObject(of: $0)?["name"]) }
@@ -98,7 +92,7 @@ import Testing
 }
 
 /// One agent in one tool mode, with one `userDevice` connection and one
-/// session on it, and the calls of the `codeContext` endpoint of that session.
+/// session on it, and the calls of the group `code` of that session.
 private struct CodeContextFixture {
   /// The agent, the connection and the session.
   let session: DeviceSessionFixture
@@ -128,17 +122,6 @@ private struct CodeContextFixture {
         label: label, mode: mode, projectYAML: projectYAML, files: files))
   }
 
-  /// The names of the endpoints that `_sah/graphql/endpoints` lists.
-  ///
-  /// - Returns: The names, in list order.
-  /// - Throws: Whatever the wire throws.
-  func endpointNames() async throws -> [String] {
-    try await harness.connection.callExtensionMethod(
-      SAH.GraphQL.Method.endpoints, SAH.GraphQL.EndpointsRequest(),
-      returning: SAH.GraphQL.EndpointsResponse.self
-    ).endpoints.map(\.name)
-  }
-
   /// Waits for the first index pass of the code context of the session.
   ///
   /// - Throws: When the session has no code context lease.
@@ -148,14 +131,12 @@ private struct CodeContextFixture {
     await lease.context.waitForFirstIndexPass()
   }
 
-  /// Sends one `_sah/graphql/execute` call to the `codeContext` endpoint of
-  /// the session.
+  /// Sends one `_sah/graphql/execute` call with the session.
   ///
   /// - Parameter query: The document.
   /// - Returns: The result of the call.
   /// - Throws: Whatever the wire throws.
   func execute(_ query: String) async throws -> SAH.GraphQL.ExecutionResult {
-    try await harness.execute(
-      endpoint: CodeContextGraph.endpointName, sessionId: sessionId, query: query)
+    try await harness.execute(sessionId: sessionId, query: query)
   }
 }

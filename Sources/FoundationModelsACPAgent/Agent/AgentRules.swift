@@ -17,10 +17,10 @@ import FoundationModelsRules
 /// (``CatalogMounts``), and the model lists, shows, adds, edits, disables,
 /// enables and removes the rules with the `graphql` tool. The operations give
 /// the `rules` GraphQL endpoint (`RulesGraph`), the rule file editor of the
-/// host app, and the surface gives it to the tunnel
-/// (``SessionSurface/registryEndpoints``). The group and the endpoint use one
-/// engine, thus a write through the group comes as a change on the `changes`
-/// subscription of the endpoint.
+/// host app, and the tunnel reaches it through the group `rules`
+/// (``SessionSurface/registryGraphQLGroups``). The model and the tunnel use
+/// one engine, thus a write of the model comes as a change on the
+/// `rulesChanged` subscription of the tunnel.
 ///
 /// The gate of a session checks each tool call of the model
 /// (``RuleGateHook``), each call inside a `runCode` snippet (the inner call

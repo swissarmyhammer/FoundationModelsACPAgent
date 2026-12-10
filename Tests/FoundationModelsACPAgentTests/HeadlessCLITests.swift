@@ -38,7 +38,9 @@ import Testing
     // The bind of `ComposedAgent.serve(over:logger:)`, with the
     // connection of the bind kept, so the case reads its row.
     let bound = WatchedValue<RoutedACPConnection?>(nil)
-    let agentConnection = await AgentSideConnection(stream: agentEnd) { connection in
+    // No time limit: a request of a test waits for its event, and the close of the wire ends it.
+    let agentConnection = await AgentSideConnection(stream: agentEnd, requestTimeLimit: .noLimit) {
+      connection in
       let routed = composed.agent.bind(connection: connection)
       bound.update { $0 = routed }
       return routed
@@ -47,7 +49,7 @@ import Testing
     // the connection of the bind, and it opens no session.
     let routed = try #require(bound.value)
     let model = await ConnectionModel()
-    let connection = await model.connect(over: clientEnd)
+    let connection = await model.connect(over: clientEnd, requestTimeLimit: .noLimit)
 
     try await RunPrompt.handshake(over: connection)
     let capabilities = routed.clientCapabilities

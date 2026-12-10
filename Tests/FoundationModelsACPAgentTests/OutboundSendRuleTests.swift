@@ -93,7 +93,10 @@ import Testing
     let (clientEnd, agentEnd) = InMemoryTransport.pair()
     let agent = try await makeStubAgent(
       name: AgentClientHarness.dotfolderName, cacheDirectory: makeResolvedDirectory(label: label))
-    let connection = await AgentSideConnection(stream: agentEnd) { _ in agent }
+    // No time limit: a request of a test waits for its event, and the close of the wire ends it.
+    let connection = await AgentSideConnection(stream: agentEnd, requestTimeLimit: .noLimit) { _ in
+      agent
+    }
     try await body(connection)
     await connection.close()
     clientEnd.close()

@@ -47,7 +47,8 @@ in-process transport, gives the agent from the factory closure. The call is
 synchronous and does not throw, and it starts no transport of its own:
 
 ```swift
-let connection = await AgentSideConnection(stream: transport) { connection in
+// No time limit: a request of the agent to the client waits for a person.
+let connection = await AgentSideConnection(stream: transport, requestTimeLimit: .noLimit) { connection in
     composed.agent(boundTo: connection)
 }
 ```

@@ -547,7 +547,8 @@ public actor RoutedACPAgent: Agent {
   /// the result:
   ///
   /// ```swift
-  /// let connection = await AgentSideConnection(stream: transport) { connection in
+  /// let connection = await AgentSideConnection(stream: transport, requestTimeLimit: .noLimit) {
+  ///     connection in
   ///     agent.bind(connection: connection)
   /// }
   /// ```
@@ -589,10 +590,33 @@ public actor RoutedACPAgent: Agent {
     // Never wait for `closed` in an inbound handler: the value waits
     // for each handler to end. This task is not a handler.
     let teardown = Task {
-      await tearDownConnection(id, after: await connection.closed)
+      await tearDownConnectionAtItsClose(id, of: connection)
     }
     connectionTeardowns.withLock { $0[id] = teardown }
     return RoutedACPConnection(id: id, agent: self)
+  }
+
+  /// Waits for the close of a connection, then tears it down
+  /// (``tearDownConnection(_:after:)``). The work of the teardown task of
+  /// ``bind(connection:)``.
+  ///
+  /// The wait throws only when its task is cancelled. The connection is then
+  /// still open, so the method removes nothing. No code cancels a teardown
+  /// task, so a cancel is a fault of the code, and it is logged.
+  ///
+  /// - Parameters:
+  ///   - id: The id of the connection.
+  ///   - connection: The connection.
+  private func tearDownConnectionAtItsClose(
+    _ id: ConnectionId, of connection: AgentSideConnection
+  ) async {
+    do {
+      tearDownConnection(id, after: try await connection.closed)
+    } catch {
+      ACPAgentTelemetry.logger(.sessionLifecycle).error(
+        "The wait for the close of a connection was cancelled. Its row stays.",
+        metadata: ACPAgentTelemetry.errorMetadata(error))
+    }
   }
 
   /// The teardown task of each connection that ``bind(connection:)``

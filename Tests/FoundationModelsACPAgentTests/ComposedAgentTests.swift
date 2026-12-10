@@ -106,7 +106,9 @@ import Marketplace
       name: Self.dotfolderName, label: "ComposedAgentTests-factory")
     let (clientEnd, agentEnd) = InMemoryTransport.pair()
 
-    let agentConnection = await AgentSideConnection(stream: agentEnd) { connection in
+    // No time limit: a request of a test waits for its event, and the close of the wire ends it.
+    let agentConnection = await AgentSideConnection(stream: agentEnd, requestTimeLimit: .noLimit) {
+      connection in
       composed.agent(boundTo: connection)
     }
     let response = try await Self.initialize(

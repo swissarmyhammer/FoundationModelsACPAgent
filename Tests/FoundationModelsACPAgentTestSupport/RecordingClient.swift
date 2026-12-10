@@ -278,7 +278,7 @@ public final class GraphQLTunnelRecorder: Sendable {
 /// `sessionUpdate(_:)` and `elicitationComplete(_:)`.
 ///
 /// Wire it with the `client` closure of
-/// `ConnectionModel.connect(over:client:)`, which gives the router.
+/// `ConnectionModel.connect(over:requestTimeLimit:client:)`, which gives the router.
 ///
 /// There is no configurable permission answer. This agent sends
 /// `session/request_permission` only for the `permission` step of the stub

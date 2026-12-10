@@ -174,7 +174,10 @@ enum RunPrompt {
     let (clientEnd, agentEnd) = InMemoryTransport.pair()
     let agentConnection = await composed.serve(over: agentEnd)
     let model = await ConnectionModel()
-    let connection = await model.connect(over: clientEnd)
+    // No time limit: a request of the agent to this client waits for a
+    // person, and a prompt waits for the model, so no number has a source. A
+    // cancel and the close of the connection end each request.
+    let connection = await model.connect(over: clientEnd, requestTimeLimit: .noLimit)
     // Swift has no asynchronous `defer`, and the wire must come down
     // on the failing path as well, so the outcome is held here and
     // rethrown after the teardown.

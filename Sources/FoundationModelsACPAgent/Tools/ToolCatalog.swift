@@ -80,22 +80,6 @@ public struct SessionSurface: Sendable {
   /// agent run, and the terminal stream of the session reads each entry.
   let runCallJoins: RunCallJoinTable
 
-  /// The GraphQL endpoints of the tools that the Multitool registry of the
-  /// session holds under a noun (``SessionOperationMount``), and the `rules`
-  /// and `marketplaces` endpoints of the groups `rules` and `marketplaces` of
-  /// the registry (``CatalogMounts``; neither has a model tool at step 5). Such a tool is no
-  /// top-level tool, thus ``graphQLEndpoints`` adds these endpoints to those
-  /// of the top-level tools. The surface owns them, so they go with it when
-  /// the session closes.
-  let registryEndpoints: [any GraphQLEndpoint]
-
-  /// The `codeContext` endpoint of the code context of the session working
-  /// folder, or `nil` when the session has no ``codeContextLease``: the
-  /// tool mode is `sandboxed` or the `codeContext:` section is off. The
-  /// endpoint reads the context of that lease, thus the endpoint and the
-  /// `tools.code` verbs share one context and one index.
-  let codeContextEndpoint: CodeContextGraph?
-
   /// The staging of the root `runCode`, which applies the selection of the
   /// session agent to each staged registry (``SessionRegistryStaging``), or
   /// `nil` for a surface that the catalog did not compose.
@@ -156,13 +140,8 @@ public struct SessionSurface: Sendable {
   ///     the catalog did not compose.
   ///   - runCallJoins: The join table of the session, which the agent
   ///     environment of `agents` writes.
-  ///   - registryEndpoints: The endpoints of the tools of the registry that
-  ///     a noun holds, and the `rules` and `marketplaces` endpoints. Empty by
-  ///     default.
   ///   - registryStaging: The staging of the root `runCode`, or `nil` for
   ///     none. `nil` by default.
-  ///   - codeContextEndpoint: The `codeContext` endpoint over the context of
-  ///     `codeContextLease`, or `nil` for none. `nil` by default.
   ///   - ruleGate: The rule gate of the session, or `nil` for none. `nil`
   ///     by default.
   init(
@@ -177,14 +156,10 @@ public struct SessionSurface: Sendable {
     inlineSettleGrace: TimeInterval,
     agents: AgentsMount?,
     runCallJoins: RunCallJoinTable,
-    registryEndpoints: [any GraphQLEndpoint] = [],
     registryStaging: SessionRegistryStaging? = nil,
-    codeContextEndpoint: CodeContextGraph? = nil,
     ruleGate: RuleGate? = nil
   ) {
     self.ruleGate = ruleGate
-    self.codeContextEndpoint = codeContextEndpoint
-    self.registryEndpoints = registryEndpoints
     self.registryStaging = registryStaging
     self.tools = tools
     self.serverPool = serverPool
@@ -230,9 +205,7 @@ public struct SessionSurface: Sendable {
       inlineSettleGrace: inlineSettleGrace,
       agents: agents,
       runCallJoins: runCallJoins,
-      registryEndpoints: registryEndpoints,
       registryStaging: registryStaging,
-      codeContextEndpoint: codeContextEndpoint,
       ruleGate: ruleGate)
   }
 
@@ -426,11 +399,6 @@ public enum ToolCatalog {
     /// directory, or `nil` when the `codeContext:` section is off.
     let codeContextLease: CodeContextLease?
 
-    /// The `codeContext` endpoint over the context of
-    /// ``codeContextLease``: the endpoint of the tunnel and of the `code`
-    /// group of the build, or `nil` with no lease.
-    let codeContextEndpoint: CodeContextGraph?
-
     /// The lease of the build on the shared shell store of its store
     /// directory, or `nil` when the shell section is off.
     let shellStoreLease: ShellStoreLease?
@@ -465,8 +433,8 @@ public enum ToolCatalog {
   /// so the model tool `graphql` reads the group of each one, and the same
   /// `skills`, `mcpServers` and `sessions` tools are top-level tools of the
   /// session. The `marketplaces` endpoint has no model tool (Marketplaces
-  /// step 5): the registry mounts its group, and the surface gives the
-  /// endpoint to the tunnel (``SessionSurface/registryEndpoints``).
+  /// step 5): the registry mounts its group, and the tunnel reaches that
+  /// group (``SessionSurface/registryGraphQLGroups``).
   ///
   /// The MCP servers connect inside ``makeRegistry(context:catalog:)``, before
   /// the registry build, because Router's tool-instancing pipeline is
@@ -647,11 +615,7 @@ public enum ToolCatalog {
       inlineSettleGrace: context.inlineSettleGrace,
       agents: agents,
       runCallJoins: runCallJoins,
-      registryEndpoints: context.sessionOperationTools.flatMap { $0.tool.graphQLEndpoints }
-        + (context.rulesTool?.graphQLEndpoints ?? [])
-        + (parts.marketplaces.map { [$0 as any GraphQLEndpoint] } ?? []),
       registryStaging: staging,
-      codeContextEndpoint: built.codeContextEndpoint,
       ruleGate: context.ruleGate)
   }
 
@@ -843,12 +807,11 @@ public enum ToolCatalog {
   }
 
   /// The step of a registry build that leases the code context of the session, queues its
-  /// groups in the builder, and gives the lease and the one `codeContext` endpoint
+  /// groups in the builder, and gives the lease
   /// (``composeCodeContext(into:context:)``). It needs the resolved profile
   /// of the session, thus a build with no model (``doctorGroups(context:)``) gives a step that
   /// leases nothing.
-  typealias CodeContextStep =
-    @Sendable (MultiTool.Builder) async throws -> (lease: CodeContextLease, endpoint: CodeContextGraph)?
+  typealias CodeContextStep = @Sendable (MultiTool.Builder) async throws -> CodeContextLease?
 
   /// Builds the Multitool registry of a session over the parts that need no model
   /// (``CatalogGroupContext``), and the code context through `codeContext`: the work of
@@ -1069,8 +1032,8 @@ public enum ToolCatalog {
     }
     // The code context is the last composition step, so a failure
     // before it leaves no lease behind.
-    let codeContextParts = try await codeContext(builder)
-    started.codeContextLease = codeContextParts?.lease
+    let codeContextLease = try await codeContext(builder)
+    started.codeContextLease = codeContextLease
     return BuiltRegistry(
       registry: try builder.buildRegistry(),
       source: builder.registrySource,
@@ -1078,8 +1041,7 @@ public enum ToolCatalog {
       mcpServers: composed.servers,
       mcpServerOutcomes: composed.outcomes,
       shellOutput: shell?.output,
-      codeContextLease: codeContextParts?.lease,
-      codeContextEndpoint: codeContextParts?.endpoint,
+      codeContextLease: codeContextLease,
       shellStoreLease: shell?.storeLease)
   }
 
@@ -1133,17 +1095,17 @@ public enum ToolCatalog {
   ///   - builder: The builder that gets the tool group.
   ///   - context: The session whose working directory and profile the
   ///     code context reads.
-  /// - Returns: The lease of the session on the code context and the one
-  ///   `codeContext` endpoint over it, or `nil` when the section is off or
-  ///   the mode is `sandboxed`. The tunnel and the `code` group read that
-  ///   one endpoint.
+  /// - Returns: The lease of the session on the code context, or `nil` when
+  ///   the section is off or the mode is `sandboxed`. The tool gives the
+  ///   group `code` over one `codeContext` endpoint, which the model and the
+  ///   tunnel read.
   /// - Throws: Whatever the open or the start of the context,
   ///   `CodeContextTools.make(context:graph:)` or the schema of the endpoint
   ///   throws, or ``CodeContextMountError`` when the package does not give
   ///   one operation tool. After a failure the lease is given back.
   static func composeCodeContext(
     into builder: MultiTool.Builder, context: CatalogContext
-  ) async throws -> (lease: CodeContextLease, endpoint: CodeContextGraph)? {
+  ) async throws -> CodeContextLease? {
     guard
       let options = childProcessOptions(
         of: context.configuration.tools.codeContext, in: context.groups)
@@ -1165,7 +1127,7 @@ public enum ToolCatalog {
         throw CodeContextMountError.notOneOperationTool(names: tools.map(\.name))
       }
       builder.withOperationTool(noun: codeContextGroupName, tool: code)
-      return (lease, endpoint)
+      return lease
     } catch {
       await lease.release()
       throw error

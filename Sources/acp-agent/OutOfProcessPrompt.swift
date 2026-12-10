@@ -102,7 +102,10 @@ enum OutOfProcessPrompt {
     // `.disabled` and never stdout: the answer of the prompt owns file
     // descriptor 1 (§5.6). The child writes its own diagnostics to the
     // stderr it inherits.
-    let connection = await model.connect(over: agent.transport)
+    // No time limit: a request of the child agent to this client waits for a
+    // person, and a prompt waits for the model, so no number has a source. A
+    // cancel and the close of the connection end each request.
+    let connection = await model.connect(over: agent.transport, requestTimeLimit: .noLimit)
     // Swift has no asynchronous `defer`, and the child must be reaped
     // on the failing path as well, so the outcome is held here and
     // rethrown after the teardown.

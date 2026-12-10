@@ -6,6 +6,7 @@ import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
 import FoundationModelsKanban
 import FoundationModelsRules
+import FoundationModelsMultitool
 import GraphQL
 import Testing
 
@@ -73,8 +74,9 @@ import Testing
   private static let aliasEditArgumentsJSON =
     #"{"op":"change rule","id":"no-push-to-main","enabled":false}"#
 
-  /// The `push` mutation of the `git` endpoint.
-  private static let pushMutation = #"mutation { push(remote: "origin", branch: "main") }"#
+  /// The `push` mutation of the group `gitPush` of the tunnel.
+  private static let pushMutation =
+    #"mutation { gitPush { push(remote: "origin", branch: "main") } }"#
 
   /// The prompt that makes the model push with the model tool `graphql`.
   private static let graphQLPrompt = "Push the branch with the graphql tool."
@@ -134,15 +136,15 @@ import Testing
   }
 
   /// A GraphQL mutation of the tunnel that pushes to main does not run: the
-  /// result has the error `RULE_DENIED`, and the endpoint gets no call.
+  /// result has the error `RULE_DENIED`, and the endpoint of the group gets
+  /// no call.
   @Test
   func aPushToMainFromATunnelMutationIsDenied() async throws {
     let fixture = try await RuleGateFixture.make(
       script: Self.makeScript(judge: Self.scriptedJudge), label: "RuleGateTests-tunnel")
 
     let result = try await fixture.prompts.harness.execute(
-      endpoint: GitPushTool.toolName, sessionId: fixture.prompts.sessionId,
-      query: Self.pushMutation)
+      sessionId: fixture.prompts.sessionId, query: Self.pushMutation)
     await fixture.prompts.close()
 
     #expect(result.errorCodes == [RuleDeniedError.errorCode])
@@ -205,16 +207,13 @@ import Testing
     #expect(!probe.current.ranFields.contains(RemotesTestGroup.pushField))
   }
 
-  /// The name of the `kanban` endpoint.
-  private static let kanbanEndpointName = "kanban"
-
-  /// The `addTask` mutation of the `kanban` endpoint.
-  private static let addTaskMutation = #"mutation { addTask(input: { title: "a task" }) { title } }"#
+  /// The add of a task through the group `kanban`.
+  private static let addTaskMutation =
+    #"mutation { kanban { add(input: { title: "a task" }) { title } } }"#
 
   /// An external client still writes to the board of its own session through
   /// the tunnel (decision of the coordinator, 2026-12-07: "kanban external
-  /// writes: keep it as today"): the endpoint has no field marks, so the gate
-  /// does not refuse its mutation. In the same agent, the push to main of a
+  /// writes: keep it as today"): the gate does not refuse its mutation. In the same agent, the push to main of a
   /// device of the user is still denied.
   @Test
   func anExternalClientStillWritesToTheBoardOfItsSessionAndThePushIsStillDenied() async throws {
@@ -231,10 +230,9 @@ import Testing
     ).sessionId
 
     let write = try await external.execute(
-      endpoint: Self.kanbanEndpointName, sessionId: externalSession, query: Self.addTaskMutation)
+      sessionId: externalSession, query: Self.addTaskMutation)
     let push = try await fixture.prompts.harness.execute(
-      endpoint: GitPushTool.toolName, sessionId: fixture.prompts.sessionId,
-      query: Self.pushMutation)
+      sessionId: fixture.prompts.sessionId, query: Self.pushMutation)
     await external.close()
     await fixture.prompts.close()
 
@@ -450,8 +448,9 @@ import Testing
   }
 }
 
-/// One session in a folder with the deny rule in its project layer, and the
-/// `git` host tool, over the scripted model with the hook layers.
+/// One session in a folder with the deny rule in its project layer, the
+/// `git` host tool and the group `gitPush`, over the scripted model with the
+/// hook layers.
 private struct RuleGateFixture {
   /// The name of the marker file of the shell command.
   static let shellMark = "shell"
@@ -475,14 +474,14 @@ private struct RuleGateFixture {
       """
   }
 
-  /// Makes the folder with the rule, the agent with the `git` tool, and the
-  /// session.
+  /// Makes the folder with the rule, the agent with the `git` tool and the
+  /// group `gitPush`, and the session.
   ///
   /// - Parameters:
   ///   - script: The script of the model.
   ///   - label: The prefix of the names of the folders.
-  ///   - sessionToolFactories: The session tool factories of the agent.
-  ///     None by default.
+  ///   - sessionToolFactories: The other session tool factories of the
+  ///     agent. None by default.
   /// - Returns: The fixture.
   /// - Throws: Whatever a write, the agent or the session throws.
   static func make(
@@ -495,7 +494,8 @@ private struct RuleGateFixture {
     try RuleGateTestsText.rule.write(to: ruleFile, atomically: true, encoding: .utf8)
     let prompts = try await ScriptedPromptFixture.make(
       loader: makeHookLayeredModelLoader(script: script), label: label, workingDirectory: cwd,
-      hostTools: [GitPushTool(markers: cwd)], sessionToolFactories: sessionToolFactories,
+      hostTools: [GitPushTool(markers: cwd)],
+      sessionToolFactories: sessionToolFactories + [GitEndpoint.sessionToolFactory(markers: cwd)],
       ruleJudgeModel: nil)
     return RuleGateFixture(markers: cwd, ruleFile: ruleFile, prompts: prompts)
   }
@@ -523,11 +523,11 @@ private enum RuleGateTestsText {
     """
 }
 
-/// A host tool `git` with one operation, `push branch`, and its GraphQL
-/// endpoint `git` with the mutation `push`. Each run makes a marker file,
-/// so a test can see that a denied push did not run.
-private struct GitPushTool: GraphQLEndpointTool, OperationDescribing {
-  /// The name of the tool and of its endpoint.
+/// A host tool `git` with one operation, `push branch`. The group `gitPush`
+/// of the tunnel runs the same operation (``GitEndpoint``). Each run makes a
+/// marker file, so a test can see that a denied push did not run.
+private struct GitPushTool: FoundationModels.Tool, OperationDescribing {
+  /// The name of the tool.
   static let toolName = "git"
 
   /// The marker of a run of the tool.
@@ -562,8 +562,6 @@ private struct GitPushTool: GraphQLEndpointTool, OperationDescribing {
 
   var operationDescriptors: [OperationDescriptor] { [Self.pushDescriptor] }
 
-  var graphQLEndpoints: [any GraphQLEndpoint] { [GitEndpoint(markers: markers)] }
-
   /// Makes the marker of a direct run.
   func call(arguments _: Arguments) async throws -> String {
     try Self.mark(Self.directMark, in: markers)
@@ -587,10 +585,11 @@ private struct GitPushTool: GraphQLEndpointTool, OperationDescribing {
   }
 }
 
-/// The `git` endpoint: one mutation, `push`, marked as the operation
-/// `push branch` of the `git` tool.
+/// The endpoint of the group `gitPush`: one mutation, `push`, marked as the
+/// operation `push branch` of the `git` tool. The name is not `git`, because
+/// Multitool has the group `git`.
 private struct GitEndpoint: GraphQLEndpoint {
-  let name = GitPushTool.toolName
+  let name = "gitPush"
 
   /// The test endpoint states no name hints.
   let nameHints: [String: String] = [:]
@@ -615,6 +614,17 @@ private struct GitEndpoint: GraphQLEndpoint {
           tool: GitPushTool.toolName, descriptor: GitPushTool.pushDescriptor),
         parentOnly: false, personOnly: false),
     ])
+  }
+
+  /// The factory that gives each session the group over this endpoint.
+  ///
+  /// - Parameter markers: The folder of the marker files.
+  /// - Returns: The factory.
+  static func sessionToolFactory(markers: URL) -> SessionToolFactory {
+    EndpointGroupTool(
+      endpoint: GitEndpoint(markers: markers),
+      fields: GraphQLCatalogGroup.Fields(query: ["ok": "ok"], mutation: ["push": "push"])
+    ).sessionToolFactory
   }
 
   /// Makes the marker of a tunnel run, and answers `true`.

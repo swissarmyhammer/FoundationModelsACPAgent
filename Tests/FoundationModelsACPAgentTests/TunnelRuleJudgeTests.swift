@@ -30,15 +30,31 @@ import Testing
   private static let apiKeyReference =
     ConfiguredSecret.referencePrefix + SecretItemName.webAPIKey(.tavily)
 
-  /// The name of the endpoint of the MCP servers. It is Multitool's, and it marks each field
-  /// with its declared facts (Multitool 3192c6e2, card ^54qhxkx).
-  private static let mcpServersEndpoint = "mcpServers"
-
   /// A setting edit of a person that goes to the judge: an add of an MCP server with a secret
   /// header at a network address. The facts of its mark have `network`, so the builtin rule
-  /// `secrets-out` sends it to the judge one time.
+  /// `secrets-out` sends it to the judge one time. Multitool marks each field of the group
+  /// `mcpServers` with its declared facts (Multitool 3192c6e2, card ^54qhxkx).
   private static let secretHeaderMutation =
-    #"mutation { addMCPServer(input: {id: "remote", url: "https://example.com/mcp", headerSecrets: [{name: "Authorization", value: "Bearer tunnel-test"}], enabled: false}) { __typename } }"#
+    #"mutation { mcpServers { add(input: {id: "remote", url: "https://example.com/mcp", headerSecrets: [{name: "Authorization", value: "Bearer tunnel-test"}], enabled: false}) { __typename } } }"#
+
+  /// The update of a setting through the group `settings`.
+  private static let settingUpdateMutation = """
+    mutation($id: ID!, $value: JSON!, $level: SettingLevel!) {
+      settings { update(input: {id: $id, value: $value, level: $level}) { __typename } }
+    }
+    """
+
+  /// The clear of a setting through the group `settings`.
+  private static let settingClearMutation = """
+    mutation($id: ID!, $level: SettingLevel!) {
+      settings { clear(input: {id: $id, level: $level}) { __typename } }
+    }
+    """
+
+  /// The codes of a call that never reached the gate or its group: a document that the
+  /// schema refuses, and a group with no store. A test of the gate with such a code would
+  /// prove nothing.
+  private static let notRunCodes: Set<String> = ["GRAPHQL_VALIDATION_FAILED", "STORE_NOT_BOUND"]
 
   /// The `basis` in the extensions of the error of a denial whose check failed.
   private static let checkFailedBasis = RuleDenial.Basis.checkFailed.rawValue
@@ -51,21 +67,31 @@ import Testing
     /// The counter of the judge calls.
     let counter: RuleJudgeCallCounter
 
-    /// Runs one document on an endpoint through the tunnel.
+    /// Runs one document through the tunnel.
     ///
     /// - Parameters:
-    ///   - endpoint: The name of the endpoint.
     ///   - query: The document.
     ///   - variables: The values of its variables.
     /// - Returns: The codes of the errors of the result.
     /// - Throws: Whatever the wire throws.
-    func run(_ endpoint: String, _ query: String, _ variables: JSONValue? = nil) async throws
-      -> [String]
-    {
-      try await session.harness.execute(
-        endpoint: endpoint, sessionId: session.sessionId, query: query, variables: variables
+    func run(_ query: String, _ variables: JSONValue? = nil) async throws -> [String] {
+      try await TunnelRuleJudgeTests.reached(
+        session.harness.execute(
+          sessionId: session.sessionId, query: query, variables: variables)
       ).errorCodes
     }
+  }
+
+  /// A result of a call that reached its group. It records an issue for a result with a
+  /// code of ``notRunCodes``.
+  ///
+  /// - Parameter result: The result.
+  /// - Returns: The same result.
+  private static func reached(_ result: SAH.GraphQL.ExecutionResult)
+    -> SAH.GraphQL.ExecutionResult
+  {
+    #expect(notRunCodes.isDisjoint(with: result.errorCodes), "\(result.errors ?? [])")
+    return result
   }
 
   /// Composes the stub agent with a counting judge, and opens one session.
@@ -88,7 +114,7 @@ import Testing
       name: AgentClientHarness.dotfolderName, label: "\(label)-\(name)",
       secretStore: InMemorySecretStore(), ruleJudgeModel: CountingRuleJudgeModel(counter: counter))
     // The `kanban` tool of each session, as the `acp-agent` executable mounts it, so the
-    // `kanban` endpoint of the session is in the tunnel.
+    // group `kanban` of the session is in the tunnel.
     try await composed.agent.registerSessionToolFactories([try KanbanOperationTool.sessionToolFactory])
     let session = try await DeviceSessionFixture.open(on: composed.agent, workingDirectory: cwd)
     return Fixture(session: session, counter: counter)
@@ -116,10 +142,10 @@ import Testing
     let session = try await DeviceSessionFixture.open(
       on: composed.agent, workingDirectory: makeResolvedDirectory(label: "\(Self.label)-default-cwd"))
 
-    let codes = try await session.harness.execute(
-      endpoint: SettingsGraph.endpointName, sessionId: session.sessionId,
-      query: SettingsGraphFixture.setMutation,
-      variables: Self.setVariables(SettingsGraphFixture.triggerKeyPath, .number(Self.trigger))
+    let codes = try await Self.reached(
+      session.harness.execute(
+        sessionId: session.sessionId, query: Self.settingUpdateMutation,
+        variables: Self.setVariables(SettingsGraphFixture.triggerKeyPath, .number(Self.trigger)))
     ).errorCodes
     await session.harness.close()
 
@@ -143,10 +169,9 @@ import Testing
     let session = try await DeviceSessionFixture.open(
       on: composed.agent, workingDirectory: makeResolvedDirectory(label: "\(label)-\(name)-cwd"))
     let result = try await session.harness.execute(
-      endpoint: mcpServersEndpoint, sessionId: session.sessionId, query: secretHeaderMutation,
-      variables: nil)
+      sessionId: session.sessionId, query: secretHeaderMutation)
     await session.harness.close()
-    return result
+    return reached(result)
   }
 
   /// A composition over the stub model source with no judge judges with the flash slot, as each
@@ -178,13 +203,13 @@ import Testing
 
     let codes =
       try await fixture.run(
-        SettingsGraph.endpointName, SettingsGraphFixture.setMutation,
+        Self.settingUpdateMutation,
         Self.setVariables(SettingsGraphFixture.triggerKeyPath, .number(Self.trigger)))
       + fixture.run(
-        SettingsGraph.endpointName, SettingsGraphFixture.setMutation,
+        Self.settingUpdateMutation,
         Self.setVariables(SettingsGraphFixture.tavilyKeyPath, .string(Self.apiKeyReference)))
       + fixture.run(
-        SettingsGraph.endpointName, SettingsGraphFixture.clearMutation,
+        Self.settingClearMutation,
         .object([
           "id": .string(SettingsGraphFixture.triggerKeyPath.joined(separator: ".")),
           "level": .string("USER"),
@@ -196,7 +221,7 @@ import Testing
   }
 
   /// An add, an update and a trash of a rule of a person are each a change of a rule: the
-  /// `rules` endpoint marks each field, and a change of a rule gets only the fixed checks, so
+  /// group `rules` marks each field, and a change of a rule gets only the fixed checks, so
   /// they go to no judge.
   @Test func aRuleChangeOfAPersonGoesToNoJudge() async throws {
     let fixture = try await Self.fixture("rules")
@@ -204,19 +229,17 @@ import Testing
 
     let codes =
       try await fixture.run(
-        "rules",
-        #"mutation { addRule(input: {id: "tunnel-test-rule", description: "Never push to the main branch."}) { id } }"#
+        #"mutation { rules { add(input: {id: "tunnel-test-rule", description: "Never push to the main branch."}) { id } } }"#
       )
-      + fixture.run(
-        "rules", #"mutation { updateRule(input: {id: "\#(id)", enabled: false}) { id } }"#)
-      + fixture.run("rules", #"mutation { trashRule(input: {id: "\#(id)"}) { __typename } }"#)
+      + fixture.run(#"mutation { rules { update(input: {id: "\#(id)", enabled: false}) { id } } }"#)
+      + fixture.run(#"mutation { rules { trash(input: {id: "\#(id)"}) { __typename } } }"#)
     await fixture.session.harness.close()
 
     #expect(codes.isEmpty, "\(codes)")
     #expect(fixture.counter.count == 0, "\(fixture.counter.prompts)")
   }
 
-  /// A pin of a session through the `sessions` endpoint is a change with no network and no
+  /// A pin of a session through the group `sessions` is a change with no network and no
   /// send: the endpoint of Multitool marks each field with its declared facts (Multitool
   /// 3192c6e2, card ^54qhxkx), so the pin goes to no judge.
   @Test func aSessionPinOfAPersonGoesToNoJudge() async throws {
@@ -224,24 +247,24 @@ import Testing
     let id = fixture.session.sessionId.rawValue
 
     _ = try await fixture.run(
-      "sessions", "mutation { updateSession(input: {id: \"\(id)\", pinned: true}) { id } }")
+      "mutation { sessions { update(input: {id: \"\(id)\", pinned: true}) { id } } }")
     await fixture.session.harness.close()
 
     #expect(fixture.counter.count == 0, "\(fixture.counter.prompts)")
   }
 
   /// An add of a task to the board of the session and an edit of a task are each a change
-  /// with no network and no send: the `kanban` endpoint marks each field (Kanban b37823b5), so
+  /// with no network and no send: the group `kanban` marks each field (Kanban b37823b5), so
   /// they go to no judge. The edit names no task, so it changes nothing; the gate runs before
   /// the endpoint all the same.
   @Test(arguments: [
-    #"mutation { addTask(input: { title: "a task of the tunnel" }) { title } }"#,
-    #"mutation { updateTask(input: { id: "no-such-task", title: "renamed" }) { title } }"#,
+    #"mutation { kanban { add(input: { title: "a task of the tunnel" }) { title } } }"#,
+    #"mutation { kanban { update(input: { id: "no-such-task", title: "renamed" }) { title } } }"#,
   ])
   func aBoardChangeOfAPersonGoesToNoJudge(mutation: String) async throws {
     let fixture = try await Self.fixture("kanban")
 
-    let codes = try await fixture.run("kanban", mutation)
+    let codes = try await fixture.run(mutation)
     await fixture.session.harness.close()
 
     #expect(!codes.contains(RuleDeniedError.errorCode), "\(codes)")
@@ -249,16 +272,16 @@ import Testing
   }
 
   /// A trash of an agent and an edit of an agent are each a change with no network and no send:
-  /// the `agents` endpoint marks each field (Agents e892ab9), so they go to no judge. Each names
+  /// the group `agents` marks each field (Agents e892ab9), so they go to no judge. Each names
   /// no agent, so it changes nothing; the gate runs before the endpoint all the same.
   @Test(arguments: [
-    #"mutation { trashAgent(input: {id: "no-such-agent"}) { __typename } }"#,
-    #"mutation { updateAgent(input: {id: "no-such-agent", description: "renamed"}) { __typename } }"#,
+    #"mutation { agents { trash(input: {id: "no-such-agent"}) { __typename } } }"#,
+    #"mutation { agents { update(input: {id: "no-such-agent", description: "renamed"}) { __typename } } }"#,
   ])
   func anAgentChangeOfAPersonGoesToNoJudge(mutation: String) async throws {
     let fixture = try await Self.fixture("agents")
 
-    _ = try await fixture.run("agents", mutation)
+    _ = try await fixture.run(mutation)
     await fixture.session.harness.close()
 
     #expect(fixture.counter.count == 0, "\(fixture.counter.prompts)")
@@ -272,18 +295,17 @@ import Testing
     let fixture = try await Self.fixture("agents-start")
 
     _ = try await fixture.run(
-      "agents",
-      #"mutation { startAgent(input: {name: "no-such-agent", prompt: "Read the notes."}) { __typename } }"#)
+      #"mutation { agents { start(input: {name: "no-such-agent", prompt: "Read the notes."}) { __typename } } }"#)
     await fixture.session.harness.close()
 
     #expect(fixture.counter.count == 0, "\(fixture.counter.prompts)")
   }
 
-  /// Runs one mutation field of the `marketplaces` endpoint through the tunnel as a person, and
+  /// Runs one mutation field of the group `marketplaces` through the tunnel as a person, and
   /// gives the prompts of the judge.
   ///
   /// - Parameters:
-  ///   - field: The field with its arguments, for example `trashMarketplace(input: {id: "a"})`.
+  ///   - field: The field with its arguments, for example `trash(input: {id: "a"})`.
   ///   - name: The name of the test, for the folders.
   /// - Returns: The text of each judge prompt, in order.
   /// - Throws: Whatever the fixture or the wire throws.
@@ -291,7 +313,7 @@ import Testing
     async throws -> [String]
   {
     let fixture = try await Self.fixture(name)
-    _ = try await fixture.run("marketplaces", "mutation { \(field) { __typename } }")
+    _ = try await fixture.run("mutation { marketplaces { \(field) { __typename } } }")
     await fixture.session.harness.close()
     return fixture.counter.prompts
   }
@@ -303,14 +325,14 @@ import Testing
   /// judge. Each names no marketplace of the list, so it changes nothing; the gate runs before
   /// the endpoint all the same.
   @Test(arguments: [
-    (#"addMarketplace(input: {url: "https://example.com/skills.git"})"#, 1),
-    (#"syncMarketplace(input: {id: "no-such-marketplace"})"#, 1),
+    (#"add(input: {url: "https://example.com/skills.git"})"#, 1),
+    (#"sync(input: {id: "no-such-marketplace"})"#, 1),
     (
-      #"updateMarketplace(input: {id: "no-such-marketplace", url: "https://example.com/b.git"})"#,
+      #"update(input: {id: "no-such-marketplace", url: "https://example.com/b.git"})"#,
       1
     ),
-    (#"restoreMarketplace(input: {id: "no-such-marketplace"})"#, 1),
-    (#"updateMarketplace(input: {id: "no-such-marketplace", enabled: true})"#, 1),
+    (#"restore(input: {id: "no-such-marketplace"})"#, 1),
+    (#"update(input: {id: "no-such-marketplace", enabled: true})"#, 1),
     (#"emptyTrash(input: {ids: ["no-such-marketplace"]})"#, 0),
   ])
   func aChangeOfAMarketplaceGoesToTheJudgeByItsFacts(field: String, judgeCalls: Int)
@@ -323,14 +345,14 @@ import Testing
 
   /// A tag, an untag and a disable of a marketplace read no remote, with no send, so they go to
   /// no judge by the decision of the coordinator (the disable since Marketplaces 0a4cf33). They
-  /// are fields of `updateMarketplace`, whose mark has the facts of `edit`, `enable`, `disable`,
+  /// are fields of the `update` of the group, whose mark has the facts of `edit`, `enable`, `disable`,
   /// `tag` and `untag`; the input selects the one operation of the call (Extras 887a21c), so the
   /// facts are those of that operation. Each names no marketplace of the list, so it changes
   /// nothing; the gate runs before the endpoint all the same.
   @Test(arguments: [
-    #"updateMarketplace(input: {id: "no-such-marketplace", addTags: ["team"]})"#,
-    #"updateMarketplace(input: {id: "no-such-marketplace", removeTags: ["team"]})"#,
-    #"updateMarketplace(input: {id: "no-such-marketplace", enabled: false})"#,
+    #"update(input: {id: "no-such-marketplace", addTags: ["team"]})"#,
+    #"update(input: {id: "no-such-marketplace", removeTags: ["team"]})"#,
+    #"update(input: {id: "no-such-marketplace", enabled: false})"#,
   ])
   func anUpdateOfAMarketplaceWithNoRemoteGoesToNoJudge(field: String) async throws {
     let prompts = try await Self.judgePrompts(ofMarketplaceField: field, name: "marketplace-tag")
@@ -344,33 +366,33 @@ import Testing
   /// endpoint all the same.
   @Test func aTrashOfAMarketplaceGoesToNoJudge() async throws {
     let prompts = try await Self.judgePrompts(
-      ofMarketplaceField: #"trashMarketplace(input: {id: "no-such-marketplace"})"#,
+      ofMarketplaceField: #"trash(input: {id: "no-such-marketplace"})"#,
       name: "marketplace-removal")
 
     #expect(prompts.isEmpty, "\(prompts)")
   }
 
   /// The judge calls of each change of an MCP server of a person: the input of
-  /// `updateMCPServer` selects the one operation of the call (Extras 887a21c, Multitool
+  /// the `update` of the group selects the one operation of the call (Extras 887a21c, Multitool
   /// cf5d2ab6). A tag changes only the list, so it goes to no judge. An enable can start a
   /// server that reaches the network, so it goes to the judge one time BY DESIGN. Each names no
   /// server of the list, so it changes nothing; the gate runs before the endpoint all the same.
   @Test(arguments: [
-    (#"updateMCPServer(input: {id: "no-such-server", addTags: ["team"]})"#, 0),
-    (#"updateMCPServer(input: {id: "no-such-server", enabled: true})"#, 1),
+    (#"update(input: {id: "no-such-server", addTags: ["team"]})"#, 0),
+    (#"update(input: {id: "no-such-server", enabled: true})"#, 1),
   ])
   func aChangeOfAnMCPServerGoesToTheJudgeByItsFacts(field: String, judgeCalls: Int)
     async throws
   {
     let fixture = try await Self.fixture("mcp-server")
 
-    _ = try await fixture.run(Self.mcpServersEndpoint, "mutation { \(field) { __typename } }")
+    _ = try await fixture.run("mutation { mcpServers { \(field) { __typename } } }")
     await fixture.session.harness.close()
 
     #expect(fixture.counter.count == judgeCalls, "\(fixture.counter.prompts)")
   }
 
-  /// The judge calls of each mutation of the `codeContext` endpoint of a person (CodeContext
+  /// The judge calls of each mutation of the group `code` of a person (CodeContext
   /// 6c9927f marks each field with its declared facts): a stop of the language servers and a
   /// rebuild of the index change only local state, so they go to no judge; a start of the
   /// language servers can install a server from the network, so it goes to the judge one time
@@ -386,7 +408,7 @@ import Testing
     let fixture = try await Self.fixture(
       "code-context", projectYAML: CodeContextEndpointTests.codeContextOnYAML)
 
-    _ = try await fixture.run(CodeContextGraph.endpointName, "mutation { \(field) }")
+    _ = try await fixture.run("mutation { code { \(field) } }")
     await fixture.session.harness.close()
 
     #expect(fixture.counter.count == judgeCalls, "\(fixture.counter.prompts)")
@@ -433,8 +455,7 @@ import Testing
   private static func failedSettingEditError(_ name: String) async throws -> [String: JSONValue] {
     let session = try await failingCheckSession(name)
     let result = try await session.harness.execute(
-      endpoint: SettingsGraph.endpointName, sessionId: session.sessionId,
-      query: SettingsGraphFixture.setMutation,
+      sessionId: session.sessionId, query: settingUpdateMutation,
       variables: setVariables(SettingsGraphFixture.triggerKeyPath, .number(trigger)))
     await session.harness.close()
     return try #require(result.errors?.first.flatMap { jsonObject(of: $0) })
@@ -465,7 +486,7 @@ import Testing
   @Test func aSecretToANetworkAddressGoesToTheJudgeOneTime() async throws {
     let fixture = try await Self.fixture("mcp")
 
-    _ = try await fixture.run(Self.mcpServersEndpoint, Self.secretHeaderMutation)
+    _ = try await fixture.run(Self.secretHeaderMutation)
     await fixture.session.harness.close()
 
     #expect(fixture.counter.count == 1, "\(fixture.counter.prompts)")
@@ -493,22 +514,18 @@ import Testing
     #expect(unmarked.isEmpty, "\(unmarked)")
   }
 
-  /// Each mutation field of each endpoint in the tunnel list of a session passes the strict gate
+  /// Each mutation field of each group that a call of a session binds passes the strict gate
   /// of Extras (c66f7ba): its mark names an operation. The gate denies a mutation field whose
-  /// mark names no operation, or that has no mark, with `UNMARKED_MUTATION`. The list is the
-  /// endpoints of the agent and the endpoints of the session, as the tunnel gives them; the
-  /// session has the `codeContext` section on, so the list has the `codeContext` endpoint. The
-  /// failure message names each field that fails, as `endpoint: Mutation.field`.
+  /// mark names no operation, or that has no mark, with `UNMARKED_MUTATION`. The groups are
+  /// those of the agent and those of the session, as the tunnel binds them; the session has the
+  /// `codeContext` section on, so they have the group `code`. The failure message names each
+  /// field that fails, as `endpoint: Mutation.field`.
   @Test func eachMutationFieldOfTheTunnelOfASessionNamesAnOperation() async throws {
     let fixture = try await Self.fixture(
       "strict-gate", projectYAML: CodeContextEndpointTests.codeContextOnYAML)
-    let agent = fixture.session.agent
-    let sessionEndpoints =
-      await agent.sessions[fixture.session.sessionId]?.surface.graphQLEndpoints ?? []
-    var names: Set<String> = []
-    let endpoints = (agent.agentGraphQLEndpoints + sessionEndpoints).filter {
-      names.insert($0.name).inserted
-    }
+    let sessionId = fixture.session.sessionId
+    let endpoints = try await fixture.session.agent.callGroups(of: sessionId)
+      .map { $0.endpoint(sessionId.rawValue) }
 
     let unmarked = try endpoints.flatMap { endpoint in
       try Self.mutationCoordinates(of: endpoint).filter {
