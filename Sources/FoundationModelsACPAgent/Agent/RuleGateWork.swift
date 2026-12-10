@@ -40,6 +40,12 @@ enum RuleGateWork {
   /// opens it. Compared in the normalized form of a key.
   private static let argumentsWrapperKey = "arguments"
 
+  /// The separator of the parts of a path.
+  private static let pathSeparator = "/"
+
+  /// The start of a relative path that names the current folder.
+  private static let currentFolderPrefix = "./"
+
   /// The key of the code in the arguments of a `runCode` call.
   private static let codeKey = "code"
 
@@ -348,6 +354,37 @@ enum RuleGateWork {
     return nil
   }
 
+  /// Each folder that the working directory `value` of a shell call can
+  /// mean, as the shell runner of Multitool reads it
+  /// (`ShellRunner.effectiveWorkingDirectory` and `namesRootItself`):
+  ///
+  /// - A value that starts with `/` is that path.
+  /// - Each other value is a path inside the session folder. The runner
+  ///   expands no `~`.
+  /// - A value that is the name of the session folder, with no leading `./`
+  ///   and no trailing `/`, means the session folder when it has no folder of
+  ///   that name. The gate gives both, so that it does not read the disk
+  ///   before the runner does.
+  ///
+  /// - Parameters:
+  ///   - value: The working directory of the call.
+  ///   - sessionFolder: The folder of the session, where the runner starts.
+  /// - Returns: The folders.
+  private static func folders(named value: String, in sessionFolder: URL) -> [URL] {
+    guard !value.hasPrefix(pathSeparator) else {
+      return [URL(filePath: value)]
+    }
+    let inside = URL(filePath: (sessionFolder.path as NSString).appendingPathComponent(value))
+    var name = Substring(value)
+    while name.hasPrefix(currentFolderPrefix) {
+      name = name.dropFirst(currentFolderPrefix.count)
+    }
+    while name.hasSuffix(pathSeparator) {
+      name = name.dropLast(pathSeparator.count)
+    }
+    return name == sessionFolder.lastPathComponent ? [inside, sessionFolder] : [inside]
+  }
+
   // MARK: - A GraphQL document
 
   /// The work of a call of `graphql`: a tool call with no operation. The
@@ -525,8 +562,8 @@ enum RuleGateWork {
     }
     subject.shellCommands = run.commands
     subject.code = run.actionText
-    subject.paths += run.workingDirectories.map {
-      URL(filePath: $0, relativeTo: gate.book.context.workingFolder).absoluteURL
+    subject.paths += run.workingDirectories.flatMap {
+      folders(named: $0, in: gate.book.context.workingFolder)
     }
     return subject
   }

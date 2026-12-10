@@ -273,6 +273,39 @@ import Testing
     #expect(!run.didRun)
   }
 
+  /// The runner of the shell expands no `~`: such a directory is a folder of the session
+  /// folder, and the judge sees that path.
+  @Test func theJudgeSeesATildeDirectoryAsAFolderOfTheSession() async throws {
+    let cwd = makeResolvedDirectory(label: "\(Self.label)-tilde-repo")
+
+    let run = try await ShellFactsFixture.run(
+      rule: { _ in Self.deleteRule },
+      judge: .objects(to: "paths: \(cwd.path)/~/\(Self.vaultFolderName)"), cwd: cwd,
+      label: "\(Self.label)-tilde",
+      calls: [
+        try ShellDoor.direct.call(
+          command: Self.harmlessCommand, workingDirectory: "~/\(Self.vaultFolderName)")
+      ])
+
+    #expect(run.output.contains(Self.ruleID), "\(run.output)")
+  }
+
+  /// A directory that is the name of the session folder means the session folder to the
+  /// runner, so the session folder is a path of the action too.
+  @Test func theJudgeSeesTheSessionFolderForADirectoryWithItsName() async throws {
+    let cwd = makeResolvedDirectory(label: "\(Self.label)-own-name-repo")
+
+    let run = try await ShellFactsFixture.run(
+      rule: { _ in Self.deleteRule }, judge: .objects(to: "\(cwd.path), not known"), cwd: cwd,
+      label: "\(Self.label)-own-name",
+      calls: [
+        try ShellDoor.direct.call(
+          command: Self.harmlessCommand, workingDirectory: "./\(cwd.lastPathComponent)/")
+      ])
+
+    #expect(run.output.contains(Self.ruleID), "\(run.output)")
+  }
+
   /// A person's rule `actions: [delete]` selects a GraphQL subscription of the model tool
   /// `graphql`: a subscription is not a read.
   @Test func aDeleteRuleSelectsAGraphQLSubscriptionOfTheModel() async throws {
