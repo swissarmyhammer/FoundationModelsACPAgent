@@ -459,6 +459,30 @@ public actor SettingsStore {
     try SettingsLevel.watched(cwd: cwd).compactMap { try levelState(of: $0).loadError }
   }
 
+  /// Each entry of the merged levels of a working directory whose address
+  /// now is not the address that a person recorded (card ^m9df7c5): the
+  /// entries that a load of the same levels refuses, with the warning that
+  /// it gives. A home with no record file first gets its first record, as a
+  /// load does (``SecretAddressBook/recordedEntries(firstUse:)``).
+  ///
+  /// - Parameter cwd: The working directory of the session level, or `nil`
+  ///   for the user level only.
+  /// - Returns: The changed entries, in the order of the load: the MCP
+  ///   servers, the web API keys, then the cluster.
+  /// - Throws: What ``startWatching(cwd:)`` throws.
+  public func secretAddressProblems(cwd: URL?) throws -> [SecretAddressProblem] {
+    let settings = try mergedSettings(for: cwd).settings
+    let entries = SecretAddressEntries.entries(in: settings, project: cwd)
+    let recorded = secretAddressBook.recordedEntries(firstUse: entries)
+    let hosts = SecretAddressEntries.userCluster(in: settings)?.hosts
+    return try entries.filter { recorded?.contains($0) != true }.map { entry in
+      let level = cwd.flatMap { entry.scope == .user ? nil : SettingsLevel.session($0) } ?? .user
+      return SecretAddressProblem(
+        level: level, path: try levelState(of: level).file.path, entry: entry,
+        hosts: entry.kind == .cluster ? hosts : nil)
+    }
+  }
+
   /// A stream of each change that the store makes or reads from now on.
   ///
   /// - Returns: The stream. It ends when the caller stops to iterate it, or
@@ -1372,5 +1396,65 @@ public actor SettingsStore {
         path: path, line: line,
         message: SettingsLoadError.parserMessage(message, hidingLinesOf: rendered))
     }
+  }
+}
+
+extension SettingsStoreError: CodedError {
+  /// The code of ``secretNotOwnItem(keyPath:reference:ownItem:)``.
+  public static let secretNotOwnItemCode = "SECRET_NOT_OWN_ITEM"
+
+  /// The code of ``secretSharedItem(keyPath:reference:)``.
+  public static let secretSharedItemCode = "SECRET_SHARED_ITEM"
+
+  /// The code of ``noLayer(_:)`` and ``retiredKey(keyPath:)``: the code that
+  /// the `settings` endpoint gives for them too.
+  public static let noLevelCode = "NO_LEVEL"
+
+  /// The code of the error. Each endpoint that gives a store error gives
+  /// this code, for example the `mcpServers` endpoint, whose secret port
+  /// writes through the store; the `settings` endpoint gives the same codes
+  /// (``SettingsGraphError``).
+  public var code: String {
+    switch self {
+    case .noLayer, .retiredKey: Self.noLevelCode
+    case .marketplacesChange, .templateChange: ChildAgentRun.refusalCode
+    case .secretNotOwnItem: Self.secretNotOwnItemCode
+    case .secretSharedItem: Self.secretSharedItemCode
+    }
+  }
+
+  /// The message of the error. For a refused secret item it is the text
+  /// for a person, and ``correction`` is the text for a model; each other
+  /// case has one text, its ``description``.
+  public var message: String {
+    switch self {
+    case .secretNotOwnItem(let keyPath, _, _):
+      "\(keyPath) names the own Keychain item of another key."
+    case .secretSharedItem(let keyPath, _):
+      "\(keyPath) names a Keychain item that another key names."
+    case .noLayer, .retiredKey, .marketplacesChange, .templateChange:
+      description
+    }
+  }
+
+  /// The text for a model of a refused secret item: which item to name
+  /// next. `nil` for each other case.
+  public var correction: String? {
+    switch self {
+    case .secretNotOwnItem(_, _, let ownItem):
+      Self.sentence(SecretItemName.ownItemHint(ownItem))
+    case .secretSharedItem:
+      Self.sentence(SecretItemName.sharedItemHint)
+    case .noLayer, .retiredKey, .marketplacesChange, .templateChange:
+      nil
+    }
+  }
+
+  /// A hint as a sentence: its first letter in uppercase, and a full stop.
+  ///
+  /// - Parameter hint: The hint, which starts in lowercase.
+  /// - Returns: The sentence.
+  private static func sentence(_ hint: String) -> String {
+    hint.prefix(1).uppercased() + hint.dropFirst() + "."
   }
 }
