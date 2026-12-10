@@ -139,7 +139,10 @@ struct SettingsMCPServerStorage: MCPServerStorage, TrashStorage {
       movedServers = try servers?.map { server in
         // A server that keeps its name keeps its references: an item that a
         // hand edit gave it stays where the load refuses it (card ^m9df7c5).
-        guard !oldNames.contains(server.name) else {
+        // No item moves to a name that owns no item: the item name of such a
+        // server can be the item of another server.
+        guard !oldNames.contains(server.name), SecretItemName.mcpItemOwner(server.name) != nil
+        else {
           return server
         }
         return try server.movingSecrets(

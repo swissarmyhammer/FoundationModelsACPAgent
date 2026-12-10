@@ -46,8 +46,11 @@ final class RuleGateHook: HookVisitor, @unchecked Sendable {
     let work = RuleGateWork.work(
       ofToolCall: context.event.toolName, argumentsJSON: context.event.argumentsJSON,
       among: scope.tools, lookup: scope.lookup)
-    guard let denial = await RuleGateWork.check(work, with: scope.gate, lookup: scope.lookup).denial
-    else {
+    let run = RuleGateWork.shellRun(
+      ofToolCall: context.event.toolName, argumentsJSON: context.event.argumentsJSON,
+      among: scope.tools, lookup: scope.lookup)
+    let verdict = await RuleGateWork.check(work, run: run, with: scope.gate, lookup: scope.lookup)
+    guard let denial = verdict.denial else {
       return .proceed
     }
     return .block(reason: denial.message)

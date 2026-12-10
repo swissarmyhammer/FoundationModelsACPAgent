@@ -32,6 +32,12 @@ enum RuleGateWork {
   /// The key of the command in the arguments of a shell call.
   private static let commandKey = "command"
 
+  /// The key of the directory of a run in the arguments of a shell call.
+  private static let workingDirectoryKey = "workingDirectory"
+
+  /// The key of the extra variables in the arguments of a shell call.
+  private static let environmentKey = "environment"
+
   /// The key of the code in the arguments of a `runCode` call.
   private static let codeKey = "code"
 
@@ -41,22 +47,62 @@ enum RuleGateWork {
   /// The key of the document in the arguments of a call of `graphql`.
   private static let queryKey = "query"
 
+  // MARK: - A shell command
+
+  /// What one shell command runs with, as the arguments of its call give it.
+  struct ShellRun: Equatable, Sendable {
+    /// The arguments of the call, as JSON text.
+    let argumentsJSON: String
+
+    /// The command, or `nil` when the arguments give no command text.
+    let command: String?
+
+    /// The directory of the run, or `nil` for the default directory.
+    let workingDirectory: String?
+
+    /// The extra variables of the run as text, or `nil` for none.
+    let environment: String?
+
+    /// The rule work of the run: the command, or the whole arguments when
+    /// the command is not text.
+    var work: RuleWork {
+      .shell(command: command ?? argumentsJSON)
+    }
+
+    /// The text of the action for the judge: a JSON object with the command,
+    /// the directory and the variables, with sorted keys, so that two
+    /// different runs never give one text. The whole arguments when the
+    /// command is not text. The values go as the call gave them, as the
+    /// arguments of each other tool call do.
+    var actionText: String {
+      guard let command else {
+        return argumentsJSON
+      }
+      var values = [RuleGateWork.commandKey: command]
+      values[RuleGateWork.workingDirectoryKey] = workingDirectory
+      values[RuleGateWork.environmentKey] = environment
+      let data = try? JSONSerialization.data(
+        withJSONObject: values, options: [.sortedKeys, .withoutEscapingSlashes])
+      return data.map { String(decoding: $0, as: UTF8.self) } ?? argumentsJSON
+    }
+  }
+
   // MARK: - A call inside a snippet
 
   /// The work of one call inside a running snippet.
   ///
   /// - A shell command is ``RuleWork/shell(command:)`` with the command
-  ///   that the call runs. When the command is not text, the whole
-  ///   arguments are the command: no step can read them, so no hint drops
-  ///   the rule. The check gives each shell command each fact
-  ///   (``check(_:with:lookup:)``).
+  ///   that the call runs (``shellRun(of:)``). When the command is not text,
+  ///   the whole arguments are the command. The check gives each shell
+  ///   command each fact, and what the command runs with
+  ///   (``check(_:run:with:lookup:)``).
   /// - The nested `runCode` is a snippet (``snippet(code:)``).
   /// - Each other call is a tool call with the declared name of the
   ///   operation that Multitool resolved (`InnerCall.operation`, for example
   ///   `edit file` for `tools.files.edit`), else the raw `op` of the binding,
   ///   the arguments that it runs with and the facts that Multitool gives.
   ///   Its tool is the first part of its path. The gate resolves the `op`
-  ///   with the lookup of the session (``check(_:with:lookup:)``), so a
+  ///   with the lookup of the session (``check(_:run:with:lookup:)``), so a
   ///   short form or a synonym in it cannot miss the `commands` hint of a
   ///   rule (card ^z8700f2).
   /// - A `tools.graphql` call has the facts of its document
@@ -68,7 +114,7 @@ enum RuleGateWork {
   static func work(of call: InnerCall) -> RuleWork {
     switch call.path {
     case shellExecutePath:
-      .shell(command: text(at: commandKey, in: call.argumentsJSON) ?? call.argumentsJSON)
+      shellRun(argumentsJSON: call.argumentsJSON, parameters: snippetShellParameters).work
     case runCodePath:
       snippet(code: code(inArguments: call.argumentsJSON))
     case ToolCatalog.graphQLToolName:
@@ -98,7 +144,8 @@ enum RuleGateWork {
   ///   message of the denial, which names each rule.
   static func innerCallCheck(gate: RuleGate, lookup: OperationLookup) -> InnerCallCheck {
     { call in
-      guard let denial = await check(work(of: call), with: gate, lookup: lookup).denial else {
+      let verdict = await check(work(of: call), run: shellRun(of: call), with: gate, lookup: lookup)
+      guard let denial = verdict.denial else {
         return .allow
       }
       return .deny(code: RuleDeniedError.errorCode, message: denial.message)
@@ -117,7 +164,7 @@ enum RuleGateWork {
   ///   command inside a snippet is, so the `commands` hint and the hard
   ///   check read its words.
   /// - Each other call has the raw `op` text of the call. The gate resolves
-  ///   it with the lookup of the session (``check(_:with:lookup:)``). The
+  ///   it with the lookup of the session (``check(_:run:with:lookup:)``). The
   ///   facts, the read-only mark and the app parameters come from the
   ///   declared operation that the call resolves to
   ///   (``declaredOperation(of:arguments:in:)``). A call that does not
@@ -157,9 +204,8 @@ enum RuleGateWork {
           tool: name, op: op, argumentsJSON: argumentsJSON, isReadOnly: false,
           facts: RuleWork.unknownFacts)
       }
-      if called is ShellTool, descriptor.opString == runShellOperation {
-        return .shell(
-          command: command(of: descriptor, argumentsJSON: argumentsJSON) ?? argumentsJSON)
+      if let run = shellRun(of: called, running: descriptor, argumentsJSON: argumentsJSON) {
+        return run.work
       }
       return .toolCall(
         tool: name, op: op, argumentsJSON: argumentsJSON, isReadOnly: descriptor.isReadOnly,
@@ -167,31 +213,114 @@ enum RuleGateWork {
     }
   }
 
-  // MARK: - A command of the shell tool
+  // MARK: - What a shell command runs with
 
-  /// The command of a call of the `shell` tool, read as the tool reads it:
-  /// under the name of the parameter, under an alias of it (`cmd`), or in
-  /// another letter case.
+  /// What a call of `tools.shell.execute` inside a snippet runs with.
+  ///
+  /// - Parameter call: The call, as the check of Multitool gives it.
+  /// - Returns: The run, or `nil` for a call that runs no shell command.
+  static func shellRun(of call: InnerCall) -> ShellRun? {
+    guard call.path == shellExecutePath else {
+      return nil
+    }
+    return shellRun(argumentsJSON: call.argumentsJSON, parameters: snippetShellParameters)
+  }
+
+  /// What a tool call of the model runs with, when it runs a command of the
+  /// top-level `shell` tool.
   ///
   /// - Parameters:
-  ///   - descriptor: The operation that the call runs.
+  ///   - name: The name of the tool.
   ///   - argumentsJSON: The arguments of the call.
-  /// - Returns: The command, or `nil` when the arguments give no command
-  ///   text.
-  private static func command(of descriptor: OperationDescriptor, argumentsJSON: String)
-    -> String?
-  {
-    let spellings = descriptor.parameters.map {
-      ParameterSpellings(name: $0.name, aliases: $0.aliases)
-    }
+  ///   - tools: The top-level tools of the session.
+  ///   - lookup: The lookup of the operations of `tools`.
+  /// - Returns: The run, or `nil` for a call that runs no shell command.
+  static func shellRun(
+    ofToolCall name: String, argumentsJSON: String, among tools: [any FoundationModels.Tool],
+    lookup: OperationLookup
+  ) -> ShellRun? {
     guard let arguments = try? GeneratedContent(json: argumentsJSON),
-      case .structure(let fields, _) = arguments.kind,
-      let reading = try? ParameterReader.read(fields, for: spellings),
-      case .string(let command) = reading.parameters[commandKey]?.kind
+      let descriptor = declaredOperation(of: name, arguments: arguments, in: lookup)
     else {
       return nil
     }
-    return command
+    return shellRun(
+      of: tools.first(where: { $0.name == name }), running: descriptor,
+      argumentsJSON: argumentsJSON)
+  }
+
+  /// The run of a call of `tool` that runs the operation `descriptor`.
+  ///
+  /// - Parameters:
+  ///   - tool: The called tool.
+  ///   - descriptor: The operation that the call runs.
+  ///   - argumentsJSON: The arguments of the call.
+  /// - Returns: The run, or `nil` when the call is not `run shell` of the
+  ///   `shell` tool.
+  private static func shellRun(
+    of tool: (any FoundationModels.Tool)?, running descriptor: OperationDescriptor,
+    argumentsJSON: String
+  ) -> ShellRun? {
+    guard tool is ShellTool, descriptor.opString == runShellOperation else {
+      return nil
+    }
+    return shellRun(
+      argumentsJSON: argumentsJSON,
+      parameters: descriptor.parameters.map {
+        ParameterSpellings(name: $0.name, aliases: $0.aliases)
+      })
+  }
+
+  /// The parameters of a shell call inside a snippet. Multitool gives such a
+  /// call with the names of the parameters, after it renamed the aliases.
+  private static var snippetShellParameters: [ParameterSpellings] {
+    [commandKey, workingDirectoryKey, environmentKey].map { ParameterSpellings(name: $0) }
+  }
+
+  /// Reads the arguments of a shell call as the tool reads them: each
+  /// parameter under its name, under an alias of it (`cmd`, `cwd`), or in
+  /// another letter case.
+  ///
+  /// - Parameters:
+  ///   - argumentsJSON: The arguments of the call.
+  ///   - parameters: The spellings of each parameter.
+  /// - Returns: The run. Its command is `nil` when the arguments give no
+  ///   command text, or give one parameter two different values.
+  private static func shellRun(argumentsJSON: String, parameters: [ParameterSpellings])
+    -> ShellRun
+  {
+    var fields: [String: GeneratedContent] = [:]
+    if let arguments = try? GeneratedContent(json: argumentsJSON),
+      case .structure(let properties, _) = arguments.kind,
+      let reading = try? ParameterReader.read(properties, for: parameters)
+    {
+      fields = reading.parameters
+    }
+    var command: String?
+    if case .string(let text) = fields[commandKey]?.kind {
+      command = text
+    }
+    return ShellRun(
+      argumentsJSON: argumentsJSON, command: command,
+      workingDirectory: text(of: fields[workingDirectoryKey]),
+      environment: text(of: fields[environmentKey]))
+  }
+
+  /// The text of the value of a parameter: a text as it is, and each other
+  /// value as JSON text.
+  ///
+  /// - Parameter value: The value, or `nil` for a parameter that the call
+  ///   does not give.
+  /// - Returns: The text, or `nil` for no value and for null.
+  private static func text(of value: GeneratedContent?) -> String? {
+    guard let value else {
+      return nil
+    }
+    switch value.kind {
+    case .null: return nil
+    case .string(let text): return text
+    default: return value.jsonString
+    }
   }
 
   // MARK: - A GraphQL document
@@ -309,27 +438,66 @@ enum RuleGateWork {
   /// with the lookup, so a short form, a verb synonym or an alias of an
   /// operation cannot miss the hint of a rule (card ^z8700f2).
   ///
-  /// A shell command gets each fact (`RuleWork.unknownFacts`): no step can
-  /// know what a command does, so each `actions` hint of a rule keeps the
-  /// rule (card ^1rs9t06). `RuleWork.shell` carries no facts and Rules gives
-  /// it only `change`, so the check sets the facts on the subject of the
-  /// work. The subject keeps the command for the `commands` hint and the
-  /// hard check.
+  /// A shell command goes to the checker with the subject that the gate
+  /// completes (``shellSubject(of:run:with:lookup:)``): `RuleWork.shell`
+  /// holds only the command.
   ///
   /// - Parameters:
   ///   - work: The work.
+  ///   - run: What a shell command runs with, or `nil` for other work.
   ///   - gate: The gate of the session.
   ///   - lookup: The lookup of the operations of the session.
   /// - Returns: The verdict.
-  static func check(_ work: RuleWork, with gate: RuleGate, lookup: OperationLookup) async
-    -> RuleVerdict
-  {
+  static func check(
+    _ work: RuleWork, run: ShellRun? = nil, with gate: RuleGate, lookup: OperationLookup
+  ) async -> RuleVerdict {
     guard case .shell = work else {
       return await gate.check(work, lookup: lookup)
     }
+    return await gate.checker.check(
+      shellSubject(of: work, run: run, with: gate, lookup: lookup), in: gate.book)
+  }
+
+  /// The subject of a shell command: the subject that Rules makes from the
+  /// work, which keeps the command for the `commands` hint and the hard
+  /// check, with these changes (card ^1rs9t06):
+  ///
+  /// - Each fact (`RuleWork.unknownFacts`): no step can know what a command
+  ///   does, so each `actions` hint of a rule keeps the rule. Rules gives a
+  ///   shell command only `change`.
+  /// - The text of the action is the command with its directory and its
+  ///   extra variables (``ShellRun/actionText``), because each one can change
+  ///   what the command does. The judge reads this text, and the fingerprint
+  ///   of the check is made from it: a verdict is not used again for the same
+  ///   command in another directory or with other variables.
+  /// - The directory is a path of the action. The `folders` hint stays
+  ///   unseen: a command reaches paths that its directory does not name.
+  /// - A command that is not text leaves `commands` unseen: no step can read
+  ///   its words, so no `commands` hint takes a rule out.
+  ///
+  /// - Parameters:
+  ///   - work: The shell work.
+  ///   - run: What the command runs with, or `nil` for the command alone.
+  ///   - gate: The gate of the session.
+  ///   - lookup: The lookup of the operations of the session.
+  /// - Returns: The subject.
+  private static func shellSubject(
+    of work: RuleWork, run: ShellRun?, with gate: RuleGate, lookup: OperationLookup
+  ) -> ActionSubject {
     var subject = work.subject(home: gate.checker.home, lookup: lookup)
     subject.facts = RuleWork.unknownFacts
-    return await gate.checker.check(subject, in: gate.book)
+    guard let run else {
+      return subject
+    }
+    subject.code = run.actionText
+    if let directory = run.workingDirectory {
+      subject.paths.append(
+        URL(filePath: directory, relativeTo: gate.book.context.workingFolder).absoluteURL)
+    }
+    if run.command == nil {
+      subject.unseen.insert(.commands)
+    }
+    return subject
   }
 
   // MARK: - A snippet

@@ -649,6 +649,47 @@ import Testing
     #expect(try secrets.value(forReference: trashItem) == nil)
   }
 
+  /// A Trash record with a `.` in its name, which a file edit wrote: a
+  /// restore of the storage moves nothing into the item name of that server,
+  /// because such a name is also the item of a header of another server. (The
+  /// MCP server registry refuses the name before the storage; this is the
+  /// rule of the storage itself.)
+  @Test func aRestoreOfARecordWithADotInItsNameWritesNoItemOfAnotherServer() async throws {
+    let dotted = "svc.header.notes"
+    let trashID = "01M9GZ0000000000000000000A"
+    let trashItem = SecretItemName.mcpServer(
+      SettingsMCPServerStorage.trashOwner(of: trashID), .header(Self.headerName))
+    // The item of the header `notes.header.Authorization` of the server `svc`.
+    let otherItem = SecretItemName.mcpServer(dotted, .header(Self.headerName))
+    let secrets = InMemoryWritableSecretStore([trashItem: Self.token, otherItem: "token-of-svc"])
+    let fixture = try SettingsGraphFixture(label: "secret-address-dotted-restore", secretStore: secrets)
+    try ConfigFileFixture.write(
+      """
+      tools:
+        mcp: []
+        mcpTrash:
+          - trashID: \(trashID)
+            index: 0
+            trashed: "2026-12-10T00:00:00Z"
+            item:
+              name: \(dotted)
+              url: \(Self.userURL)
+              headers:
+                \(Self.headerName): keychain:\(trashItem)
+      """, in: try fixture.userRoot)
+    _ = try Self.load(fixture, cwd: fixture.firstDirectory)
+    let storage = SettingsMCPServerStorage(store: fixture.store, secrets: secrets)
+    let record = try #require(try await storage.loadTrash().first)
+
+    await #expect(throws: (any Error).self) {
+      try await SettingsPersonWrite.run(as: Self.person) {
+        try await storage.save(live: [record.item], trash: [])
+      }
+    }
+
+    #expect(try secrets.value(forReference: otherItem) == "token-of-svc")
+  }
+
   // MARK: - The text of the cluster, which waits behind the bound kinds
 
   /// The text of a changed cluster says that the cluster is off.
