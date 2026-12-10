@@ -960,6 +960,32 @@ enum MCPComposition {
       .map { StdioServerProcess.EnvVariable(name: $0.key, value: $0.value) }
   }
 
+  /// The transport factory of one entry for a connect that the registry starts after an edit
+  /// (``MCPEditTransports``): the same transport as the first connect of a session. A stdio entry
+  /// gets its own `StdioServerProcess`: the disconnect of the server ends its program.
+  ///
+  /// - Parameters:
+  ///   - entry: The entry, with each secret that it may use resolved.
+  ///   - mode: The tool mode that a stdio process gets.
+  /// - Returns: The factory.
+  /// - Throws: What the process construction throws, and
+  ///   ``MCPCompositionError/invalidServerURL(serverName:url:)``.
+  static func transportFactory(of entry: MCPServerConfiguration, mode: ToolMode) throws
+    -> TransportFactory
+  {
+    switch entry.transport {
+    case .stdio(let command, let args, let env):
+      let process = try StdioServerProcess(
+        command: command, args: args, env: envVariables(env), name: entry.name, mode: mode)
+      return process.respawn
+    case .http(let url, let headers):
+      guard let endpoint = URL(string: url), endpoint.scheme != nil else {
+        throw MCPCompositionError.invalidServerURL(serverName: entry.name, url: url)
+      }
+      return httpTransportFactory(endpoint: endpoint, headers: headers)
+    }
+  }
+
   /// A transport factory that builds a fresh `HTTPClientTransport` per
   /// connect attempt, with `headers` applied to every request.
   ///

@@ -298,8 +298,10 @@ public actor RoutedACPAgent: Agent {
   /// running session (the stdio process ends, or the http connection closes), its tools leave at
   /// the next submission and a later call gets `MCP_SERVER_DISABLED`; an enable connects it
   /// again. Each session that owns its surface attaches its servers at its start, and detaches
-  /// them at its close, before the server pool shuts down.
-  nonisolated let mcpConnections = MCPSessionConnections()
+  /// them at its close, before the server pool shuts down. An edit of a server connects it again
+  /// in each running session with the transport of ``MCPEditTransports`` (card `^zwscner`), whose
+  /// secrets pass the guards of a load.
+  nonisolated let mcpConnections: MCPSessionConnections
 
   /// The one marketplace registry of the agent (`MarketplaceRegistry`
   /// of FoundationModelsMarketplaces, D190): it adds, edits and removes one
@@ -781,6 +783,9 @@ public actor RoutedACPAgent: Agent {
       fallbackProfileName: chosenProfileName,
       watchService: dotfolderWatch)
     self.settingsEndpoint = try SettingsGraph(store: settingsStore)
+    self.mcpConnections = MCPSessionConnections(
+      logger: ACPAgentTelemetry.logger(.mcpComposition),
+      transports: MCPEditTransports.maker(settings: settingsStore, mode: toolMode))
     self.mcpServerRegistry = MCPServerRegistry(
       storage: SettingsMCPServerStorage(
         store: settingsStore, secrets: self.secretStore as? any SecretStore & SecretWriter),

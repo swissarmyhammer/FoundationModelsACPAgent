@@ -415,6 +415,17 @@ public actor SettingsStore {
     return try loader.loadedConfiguration(from: merged)
   }
 
+  /// The merged settings of the user level only (no session level), from the levels in memory,
+  /// with the steps of ``merged(for:)``: each secret reference resolved by the same guards
+  /// (``SecretReferenceGuard``), also the record of the addresses of the secrets.
+  ///
+  /// - Returns: The decoded configuration, its warnings, and the layer that set each key.
+  /// - Throws: What ``merged(for:)`` throws.
+  func mergedUserLevel() throws -> LoadedConfiguration {
+    let (merged, loader) = try mergedSettings(for: nil)
+    return try loader.loadedConfiguration(from: merged)
+  }
+
   /// The merged value of one key for a working directory, or for the user
   /// level only, and the layer that set it. A secret reference stays a
   /// reference. The old key path of the marketplace list reads the new key path
