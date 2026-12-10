@@ -156,6 +156,39 @@ public enum SecretItemName {
   /// path and no item name; the correction gives them to the model.
   static let notOwnItemMessage = "This secret names the Keychain item of another setting."
 
+  /// The dotted key paths of the secret keys of the `cluster` section, such
+  /// as `cluster.password`. A write that is not a person's (a model, a tool
+  /// call) can give such a key only its own item (``cluster(_:)``): a free
+  /// name is refused there (``SettingsStoreError/modelSecretNotOwnItem(keyPath:reference:ownItem:)``).
+  ///
+  /// The reason: the cluster is not bound to its address
+  /// (``SecretAddressEntry/Kind/bound``). With a free name, a model could
+  /// clear a web API key or an MCP server, give its free item to the
+  /// cluster, and change the hosts: the cluster would then send that secret
+  /// to the new host. A person's write and a file keep free names (D101).
+  static let modelOwnItemKeyPaths = Set(
+    clusterSecretKeys.map { key in
+      [clusterPart, key.stringValue].joined(separator: LoadedConfiguration.keyPathSeparator)
+    })
+
+  /// The message for a person of a refused reference of a model to an item
+  /// that is not the own item of a cluster key: what happened, in one
+  /// sentence.
+  static let modelNotOwnItemMessage = "This cluster secret must name its own Keychain item."
+
+  /// The correction for a model of a refused reference to an item that is
+  /// not the own item of a cluster key: the key path, and the one reference
+  /// that the model can give.
+  ///
+  /// - Parameters:
+  ///   - keyPath: The dotted key path of the secret key.
+  ///   - ownItem: The own item of the key.
+  /// - Returns: The correction.
+  static func modelOwnItemCorrection(keyPath: String, ownItem: String) -> String {
+    "\(keyPath) can name only its own Keychain item: \(ConfiguredSecret.referencePrefix)\(ownItem). "
+      + "Put the value in the Keychain under \(ownItem). Only a person can give it another item name."
+  }
+
   /// The message for a person of a refused reference to an item that
   /// another key names: what happened, in one sentence. A person reads no
   /// key path and no item name; the correction gives them to the model.

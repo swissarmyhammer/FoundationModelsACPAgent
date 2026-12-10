@@ -1448,7 +1448,12 @@ code gives the local detail.
   path for it: its secret resolves for each host list, as before the record,
   and `doctor` says "The address of the cluster is not bound to its secret
   yet." A cluster secret still cannot name the own Keychain item of another
-  key, or an item that another key names. The record is the file
+  key, or an item that another key names. A write that is not a person's (a
+  model, a tool call) can give a cluster secret only its own item
+  (`keychain:cluster-password`, `keychain:cluster-adminpassword`,
+  `keychain:cluster-sshkeypassphrase`); a person and a file keep free names.
+  What stays open: a model's change of the hosts can send the cluster's own
+  password to a new host, as before the record. The record is the file
   `secrets/addresses.json` in the local root of the home (`<local>/secrets/`,
   `$XDG_DATA_HOME/acp-agent/secrets/` for the CLI). It is not in
   `config.yaml`, and it does not sync. A reference resolves only when the
