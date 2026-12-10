@@ -101,8 +101,8 @@ import Testing
   /// The verb paths of the two locally composed capabilities.
   private static let readVerbPath = "files.read"
 
-  /// The shell execute verb path.
-  private static let executeVerbPath = "shell.execute"
+  /// The shell run verb path.
+  private static let executeVerbPath = "shell.run"
 
   /// The `journalOp` of the read verb — "verb noun" (Multitool's
   /// `APISurface.Entry`).
@@ -168,7 +168,7 @@ import Testing
   private static let librarianTask = "read one text file from the workspace"
 
   /// The selection the stub librarian answers, in the shape
-  /// `SelectionTier` decodes. It names the shell execute verb, which
+  /// `SelectionTier` decodes. It names the shell run verb, which
   /// is not the verb ``librarianTask`` describes, so an answer that
   /// reports that verb can only have come from the librarian slot.
   private static let librarianSelectionJSON = #"{"ids":["\#(executeVerbPath)"]}"#

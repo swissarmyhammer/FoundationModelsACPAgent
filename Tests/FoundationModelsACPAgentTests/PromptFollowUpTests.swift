@@ -43,7 +43,7 @@ import Tracing
   /// shell call runs to its end, and the read waits for the test. Thus the
   /// `runCode` call goes to the background when its settle period ends.
   private static let pipeReadingSnippet =
-    #"return await tools.shell.execute({ command: "cat \#(releasePipeName)" });"#
+    #"return await tools.shell.run({ command: "cat \#(releasePipeName)" });"#
 
   /// The completion token of the synthetic background run.
   private static let runToken = "run-1"

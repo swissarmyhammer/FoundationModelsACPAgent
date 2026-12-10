@@ -234,7 +234,7 @@ import Testing
 
   /// The snippet of session B: one shell read of the named pipe.
   private static let pipeReadingSnippet =
-    #"return await tools.shell.execute({ command: "cat \#(releasePipeName)" });"#
+    #"return await tools.shell.run({ command: "cat \#(releasePipeName)" });"#
 
   /// The script of the mail proof. The pass of B starts the background
   /// run, and the pass of A holds the model on `hold`. The answer that the

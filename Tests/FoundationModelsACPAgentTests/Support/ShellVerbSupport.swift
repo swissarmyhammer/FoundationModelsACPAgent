@@ -6,15 +6,15 @@ import Testing
 
 @testable import FoundationModelsACPAgent
 
-/// The shared helpers that invoke the mounted `tools.shell.execute` verb
+/// The shared helpers that invoke the mounted `tools.shell.run` verb
 /// in a built registry. `ShellCompositionTests` and
 /// `TerminalStreamTests` run real commands through the same door, so the
 /// helpers live here once.
 enum ShellVerbSupport {
-  /// The surface path of the shell execute verb.
-  static let executeVerbPath = "shell.execute"
+  /// The surface path of the shell run verb.
+  static let executeVerbPath = "shell.run"
 
-  /// Invokes `tools.shell.execute` and returns the rendered report.
+  /// Invokes `tools.shell.run` and returns the rendered report.
   ///
   /// - Parameters:
   ///   - registry: The built registry whose execute verb to invoke.
@@ -39,7 +39,7 @@ enum ShellVerbSupport {
   /// The surface path of the shell verb that searches the stored lines.
   static let grepHistoryVerbPath = "shell.grepHistory"
 
-  /// Invokes `tools.shell.execute` and decodes its rendered report: the
+  /// Invokes `tools.shell.run` and decodes its rendered report: the
   /// JSON object with `commandID`, `sessionID` and the rest.
   ///
   /// - Parameters:

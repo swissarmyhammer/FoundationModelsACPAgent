@@ -23,7 +23,7 @@ import Testing
 ///
 /// The proofs drive the real agent over the scripted model: the agent
 /// composes its real tool catalog and a Router session that records. The
-/// scripted model calls `runCode`, the snippet calls `tools.shell.execute`,
+/// scripted model calls `runCode`, the snippet calls `tools.shell.run`,
 /// and the command runs in the background as a real process. The prompt
 /// waits for the mail of the settled run, so the run has ended when the
 /// prompt is idle. No weights load and no network is used.
@@ -62,7 +62,7 @@ import Testing
   /// background only when the writer does not end in the settle period of
   /// the call.
   private static let writerSnippet =
-    #"return await tools.shell.execute({ command: "\#(writerCommand)" });"#
+    #"return await tools.shell.run({ command: "\#(writerCommand)" });"#
 
   // MARK: - One recorded run
 

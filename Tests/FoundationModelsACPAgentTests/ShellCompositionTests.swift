@@ -96,7 +96,7 @@ import Testing
   /// - Throws: When the arguments of the `runCode` call cannot be encoded.
   private static func makePromptScript() throws -> [ScriptedPassStep] {
     let command = "printf \(promptFileText) > \(promptFileName)"
-    let snippet = #"return await tools.shell.execute({ command: "\#(command)" });"#
+    let snippet = #"return await tools.shell.run({ command: "\#(command)" });"#
     return try ScriptedPromptFixture.makeToolPromptScript(
       code: snippet, onPromptContaining: promptMarker)
   }

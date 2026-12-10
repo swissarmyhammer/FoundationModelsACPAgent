@@ -18,10 +18,10 @@ import Testing
   private static let pushArgumentsJSON = #"{"command":"git push origin main"}"#
 
   /// The op of a shell call, as Multitool gives it.
-  private static let shellOp = "execute shell"
+  private static let shellOp = "run shell"
 
   /// The code of a snippet that calls the shell.
-  private static let shellSnippet = "return await tools.shell.execute({ command: text });"
+  private static let shellSnippet = "return await tools.shell.run({ command: text });"
 
   /// The arguments of a delete of a file inside a snippet.
   private static let deleteArgumentsJSON = #"{"path":"/tmp/a"}"#
@@ -31,7 +31,7 @@ import Testing
   @Test
   func aShellCallInsideASnippetIsTheShellCommandOfTheCall() {
     let call = InnerCall(
-      path: RuleGateWork.shellExecutePath, op: Self.shellOp, argumentsJSON: Self.pushArgumentsJSON,
+      path: RuleGateWork.shellRunPath, op: Self.shellOp, argumentsJSON: Self.pushArgumentsJSON,
       facts: OperationFact.allCases)
 
     #expect(RuleGateWork.work(of: call) == .shell(command: Self.pushCommand))
@@ -43,7 +43,7 @@ import Testing
   func aShellCallWithNoCommandTextGivesItsArgumentsAsTheCommand() {
     let arguments = #"{"command":["git","push"]}"#
     let call = InnerCall(
-      path: RuleGateWork.shellExecutePath, op: Self.shellOp, argumentsJSON: arguments,
+      path: RuleGateWork.shellRunPath, op: Self.shellOp, argumentsJSON: arguments,
       facts: OperationFact.allCases)
 
     #expect(RuleGateWork.work(of: call) == .shell(command: arguments))

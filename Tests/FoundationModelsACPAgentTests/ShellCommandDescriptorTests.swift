@@ -80,7 +80,7 @@ private enum ShellCommandDescriptorMeasurement {
     }
   }
 
-  /// Runs one shell command through the `shell.execute` verb of `surface`, and waits for its end.
+  /// Runs one shell command through the `shell.run` verb of `surface`, and waits for its end.
   ///
   /// - Parameters:
   ///   - command: The shell command.
@@ -89,7 +89,7 @@ private enum ShellCommandDescriptorMeasurement {
   /// - Throws: When the surface has no execute verb, or what the call throws.
   private static func runCommand(_ command: String, on surface: SessionSurface, in folder: URL) async throws {
     let runCode = try #require(surface.tools.compactMap { $0 as? MultiTool }.first)
-    let execute = try #require(runCode.currentRegistry.tools["shell.execute"])
+    let execute = try #require(runCode.currentRegistry.tools["shell.run"])
     let arguments = ["command": command, "workingDirectory": folder.path]
     let json = String(decoding: try JSONEncoder().encode(arguments), as: UTF8.self)
     _ = try await ToolInvoker.invoke(execute, content: try GeneratedContent(json: json))

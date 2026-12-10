@@ -1208,7 +1208,7 @@ import ULID
 
   /// The snippet of the tool-body proof: one shell read of the named pipe.
   private static let waitingSnippet =
-    #"return await tools.shell.execute({ command: "cat \#(pipeName)" });"#
+    #"return await tools.shell.run({ command: "cat \#(pipeName)" });"#
 
   /// The marker of the prompt of session A in the tool-body proof. Its
   /// pass starts the shell read.

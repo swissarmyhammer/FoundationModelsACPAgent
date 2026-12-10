@@ -17,9 +17,9 @@ import Operations
 /// its tool, its operation, its arguments and its facts.
 enum RuleGateWork {
   /// The path of a shell command inside a snippet, as Multitool names it
-  /// (`tools.shell.execute`). Rules gets the command of such a call as a
+  /// (`tools.shell.run`, the verb `run shell`). Rules gets the command of such a call as a
   /// shell command, so the `commands` hint and the hard check read it.
-  static let shellExecutePath = "shell.execute"
+  static let shellRunPath = "shell.run"
 
   /// The path of the nested `runCode` inside a snippet, and the name of the
   /// top-level `runCode` tool, as Multitool names them.
@@ -61,7 +61,7 @@ enum RuleGateWork {
   /// - Returns: The work.
   static func work(of call: InnerCall) -> RuleWork {
     switch call.path {
-    case shellExecutePath:
+    case shellRunPath:
       .shell(command: text(at: commandKey, in: call.argumentsJSON) ?? call.argumentsJSON)
     case runCodePath:
       snippet(code: code(inArguments: call.argumentsJSON))

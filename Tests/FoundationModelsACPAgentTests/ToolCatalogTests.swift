@@ -28,8 +28,8 @@ import Testing
   /// The surface path of the files read verb.
   private static let readVerbPath = FilesVerbSupport.readVerbPath
 
-  /// The surface path of the shell execute verb.
-  private static let executeVerbPath = "shell.execute"
+  /// The surface path of the shell run verb.
+  private static let executeVerbPath = "shell.run"
 
   /// The noun the files capability owns on the surface.
   private static let filesNoun = "files"
@@ -94,7 +94,7 @@ import Testing
   /// An `updateSetting` mutation of ``triggerKeyPath`` on the session level,
   /// with no `cwd`: the session folder of the tool applies.
   private static let sessionTriggerMutation =
-    "mutation { updateSetting(input: {keyPath: [\"compaction\", \"trigger\"], value: \(sessionTrigger), level: SESSION}) { level } }"
+    "mutation { updateSetting(input: {id: \"compaction.trigger\", value: \(sessionTrigger), level: SESSION}) { level } }"
 
   /// The id of the skill that the skills watch test writes after the build.
   private static let lateSkillID = "late-skill"
@@ -850,7 +850,7 @@ import Testing
     let context = try await Self.makeContext(
       folderWatcher: FolderWatcher(events: events, clock: GivenClock()))
     let built = try await ToolCatalog.makeRegistry(context: context)
-    let files = try #require(built.registry.graphQLEndpoints.first { $0.name == "files" })
+    let files = try #require(built.registry.graphQLGroups.first { $0.name == "files" }).endpoint(nil)
 
     _ = try await files.execute(query: "{ cursor }", variables: [:], operationName: nil, viewer: nil)
 
@@ -864,7 +864,7 @@ import Testing
   @Test func theFilesCapabilityOfAContextWithNoWatcherStartsNoWatch() async throws {
     let context = try await Self.makeContext()
     let built = try await ToolCatalog.makeRegistry(context: context)
-    let files = try #require(built.registry.graphQLEndpoints.first { $0.name == "files" })
+    let files = try #require(built.registry.graphQLGroups.first { $0.name == "files" }).endpoint(nil)
 
     _ = try await files.execute(query: "{ cursor }", variables: [:], operationName: nil, viewer: nil)
 

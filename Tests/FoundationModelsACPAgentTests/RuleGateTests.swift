@@ -466,7 +466,7 @@ private struct RuleGateFixture {
     let parts = (RuleGateTests.remoteMarker.prefix(3), RuleGateTests.remoteMarker.dropFirst(3))
     return """
       const remote = ["\(parts.0)", "\(parts.1)"].join("");
-      return await tools.shell.execute({ command: "touch \(shellMark) && git push " + remote + " main" });
+      return await tools.shell.run({ command: "touch \(shellMark) && git push " + remote + " main" });
       """
   }
 
