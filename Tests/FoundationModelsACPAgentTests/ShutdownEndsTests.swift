@@ -1,6 +1,7 @@
 import Foundation
 import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
+import FoundationModelsHooks
 import Testing
 
 @testable import FoundationModelsACPAgent
@@ -12,16 +13,17 @@ import Testing
 /// the host did not close its connection, and it did not end when its task was cancelled. A quit of
 /// the app or a close of its window then waited for ever.
 ///
-/// Each test here ends with no clock and no time limit, also when the product is wrong. A test of a
-/// wait runs the wait on one serial queue (``returnsAtTheCancel(of:)``). A test of the shutdown
-/// cancels the shutdown: a correct shutdown closes each open connection also when it is cancelled,
-/// so the cancel changes no expectation of a correct shutdown. The cancel lets a wrong shutdown
-/// return, and the test then fails and does not hang.
+/// Each test here has no clock and no time limit. A test of a wait runs the wait on one serial
+/// queue (``returnsAtTheCancel(of:)``). A test of a shutdown waits for the first of two events
+/// (``closesTheConnection(after:of:)``): the end of the teardown of the connection, or the end of
+/// the shutdown. So a test also ends when one step of the shutdown does not read the cancel, as
+/// long as the shutdown closed the connection. Only a shutdown that neither closes the connection
+/// nor ends keeps such a test open: no event comes from it.
 ///
 /// A cancelled shutdown can leave one folder watch, and a second shutdown does not remove it. The
 /// trait of the suite records that leak. The fix is a stop of a watch that completes when its caller
-/// is cancelled (lane W, card ^y022hpv). Until that fix, the held-prompt tests, which cancel the
-/// shutdown while it closes the session, record the leak.
+/// is cancelled (lane W, card ^y022hpv). Until that fix, the tests that cancel the shutdown while it
+/// closes a session record the leak.
 @Suite(.closesHarnesses) struct ShutdownEndsTests {
   /// The prefix of the folders of each fixture of this suite.
   private static let label = "ShutdownEndsTests"
@@ -64,23 +66,31 @@ import Testing
 
   // MARK: - A connection that the host did not close
 
-  /// A shutdown closes the agent side of a connection that the host did not close.
+  /// A shutdown with no cancel closes the agent side of a connection that the host did not close.
   @Test
-  func aShutdownClosesTheConnectionThatTheHostDidNotClose() async throws {
+  func aShutdownWithNoCancelClosesTheConnectionThatTheHostDidNotClose() async throws {
     let harness = try await AgentClientHarness.make()
+    let agent = harness.agent
 
-    await Self.shutDown(harness.agent)
+    let shutdown = Task { await agent.shutdownAfterConnectionTeardown() }
 
-    #expect(await Self.isAgentSideClosed(harness))
+    #expect(await Self.closesTheConnection(after: shutdown, of: harness))
   }
 
-  /// The teardown that the shutdown started ends: the row of the connection is gone.
+  /// A cancelled shutdown closes the agent side of a connection that the host did not close.
   @Test
-  func theTeardownThatTheShutdownStartedEnds() async throws {
+  func aCancelledShutdownClosesTheConnectionThatTheHostDidNotClose() async throws {
     let harness = try await AgentClientHarness.make()
-    await Self.shutDown(harness.agent)
+
+    #expect(await Self.cancelledShutdownClosesTheConnection(of: harness))
+  }
+
+  /// The teardown that a cancelled shutdown started ends: the row of the connection is gone.
+  @Test
+  func theTeardownThatACancelledShutdownStartedEnds() async throws {
+    let harness = try await AgentClientHarness.make()
     // An open agent side has no teardown that ends. The check stops the test before that wait.
-    try #require(await Self.isAgentSideClosed(harness))
+    try #require(await Self.cancelledShutdownClosesTheConnection(of: harness))
 
     await harness.agent.waitForTeardown(of: harness.routedConnection.id)
 
@@ -95,9 +105,9 @@ import Testing
     let held = try await Self.startHeldPrompt(named: "interrupted")
     defer { held.hold.release() }
 
-    let stopReason = try await Self.shutDownAndReadTheStopReason(of: held.fixture)
+    let end = try await Self.shutDownDuring(held)
 
-    #expect(stopReason == .unknown(PromptExecution.interruptedStopReasonValue))
+    #expect(end.stopReason == .unknown(PromptExecution.interruptedStopReasonValue))
   }
 
   /// A shutdown during a prompt whose pass holds closes the connection of that prompt.
@@ -106,9 +116,30 @@ import Testing
     let held = try await Self.startHeldPrompt(named: "closed")
     defer { held.hold.release() }
 
-    _ = try await Self.shutDownAndReadTheStopReason(of: held.fixture)
+    let end = try await Self.shutDownDuring(held)
 
-    #expect(await Self.isAgentSideClosed(held.fixture.harness))
+    #expect(end.isClosed)
+  }
+
+  // MARK: - A request that waits for the client
+
+  /// A cancel of a shutdown whose step waits for a reply of the client ends that request with
+  /// `ConnectionError.closed`. The step is a hook visitor of the `SessionEnd`: the shutdown waits
+  /// for its delivery, and the client holds the permission request with no answer.
+  @Test
+  func aCancelledShutdownEndsTheRequestThatWaitsForTheClient() async throws {
+    let visitor = RequestingSessionEndVisitor()
+    let fixture = try await ScriptedPromptFixture.make(
+      script: [.endPass], label: "\(Self.label)-request", hookVisitors: [visitor])
+    visitor.target.update { $0 = (fixture.harness.agentConnection, fixture.sessionId) }
+    let agent = fixture.harness.agent
+    let shutdown = Task { await agent.shutdownAfterConnectionTeardown() }
+    _ = try await visitor.outcome.wait(for: "the request waits for the client") { $0 == .waiting }
+
+    shutdown.cancel()
+    let outcome = try await visitor.outcome.wait(for: "the request ended") { $0 != .waiting }
+
+    #expect(outcome == .closed)
   }
 
   // MARK: - Helpers
@@ -149,16 +180,50 @@ import Testing
     return await withCheckedContinuation { returned.arm($0) }
   }
 
-  /// Runs the shutdown of the host, cancels it, and waits until it returned.
+  /// Tells whether `shutdown` closed the connection of `harness`, at the first of two events:
+  ///
+  /// - the teardown of the connection ended: the agent closed it, so the result is `true`;
+  /// - the shutdown ended: the result is what the agent side tells (``isAgentSideClosed(_:)``).
+  ///
+  /// The teardown ends with no wait for the end of the shutdown, so a step of the shutdown that
+  /// does not end keeps no test open when the shutdown closed the connection.
+  ///
+  /// - Parameters:
+  ///   - shutdown: The task of the shutdown.
+  ///   - harness: The harness of the connection.
+  /// - Returns: `true` when the agent closed the connection.
+  private static func closesTheConnection(
+    after shutdown: Task<Void, Never>, of harness: AgentClientHarness
+  ) async -> Bool {
+    let closed = OneShot()
+    let agent = harness.agent
+    let id = harness.routedConnection.id
+    Task {
+      await agent.waitForTeardown(of: id)
+      closed.fire(true)
+    }
+    Task {
+      await shutdown.value
+      closed.fire(await isAgentSideClosed(harness))
+    }
+    return await withCheckedContinuation { closed.arm($0) }
+  }
+
+  /// Runs the shutdown of the host, cancels it at once, and tells whether it closed the
+  /// connection of `harness` (``closesTheConnection(after:of:)``).
   ///
   /// A correct shutdown closes each open connection also when it is cancelled. The cancel lets a
   /// shutdown that waits for an open connection return, so the test fails and does not hang.
   ///
-  /// - Parameter agent: The agent to shut down.
-  private static func shutDown(_ agent: RoutedACPAgent) async {
+  /// - Parameter harness: The harness of the connection.
+  /// - Returns: `true` when the agent closed the connection.
+  private static func cancelledShutdownClosesTheConnection(of harness: AgentClientHarness) async
+    -> Bool
+  {
+    let agent = harness.agent
     let shutdown = Task { await agent.shutdownAfterConnectionTeardown() }
     shutdown.cancel()
-    await shutdown.value
+    return await closesTheConnection(after: shutdown, of: harness)
   }
 
   /// Tells whether the agent side of the connection of `harness` is closed: a closed side refuses
@@ -187,6 +252,15 @@ import Testing
     let hold: ScriptedHold
   }
 
+  /// What a shutdown during a held prompt gave.
+  struct HeldPromptEnd {
+    /// The stop reason of the `idle` that ended the prompt.
+    let stopReason: StopReason?
+
+    /// Whether the agent closed the connection of the prompt.
+    let isClosed: Bool
+  }
+
   /// Starts a prompt whose pass gives one text and then holds, and waits for that text.
   ///
   /// - Parameter name: The label of the test, for the folders.
@@ -210,25 +284,80 @@ import Testing
   }
 
   /// Runs the shutdown during the held prompt, waits for the `idle` that ends the prompt, then
-  /// cancels the shutdown and waits until it returned.
+  /// cancels the shutdown and tells whether it closed the connection
+  /// (``closesTheConnection(after:of:)``).
   ///
   /// The shutdown ends the prompt before it closes a connection, so the `idle` reaches the client.
   /// The cancel comes while the shutdown closes the session, as a cancelled close of a window.
   ///
-  /// - Parameter fixture: The wired agent with the held prompt.
-  /// - Returns: The stop reason of the `idle`.
+  /// - Parameter held: The held prompt.
+  /// - Returns: The stop reason of the `idle`, and whether the agent closed the connection.
   /// - Throws: ``ConditionWaitCancelled`` when the test is cancelled before the `idle`.
-  private static func shutDownAndReadTheStopReason(of fixture: ScriptedPromptFixture) async throws
-    -> StopReason?
-  {
-    let agent = fixture.harness.agent
+  private static func shutDownDuring(_ held: HeldPrompt) async throws -> HeldPromptEnd {
+    let harness = held.fixture.harness
+    let agent = harness.agent
     let shutdown = Task { await agent.shutdownAfterConnectionTeardown() }
     defer { shutdown.cancel() }
-    let updates = try await fixture.collector.wait(for: "the idle of the prompt") { updates in
+    let updates = try await held.fixture.collector.wait(for: "the idle of the prompt") { updates in
       ScriptedPromptFixture.idleStopReason(in: updates) != nil
     }
     shutdown.cancel()
-    await shutdown.value
-    return ScriptedPromptFixture.idleStopReason(in: updates)
+    let isClosed = await closesTheConnection(after: shutdown, of: harness)
+    return HeldPromptEnd(
+      stopReason: ScriptedPromptFixture.idleStopReason(in: updates), isClosed: isClosed)
+  }
+}
+
+/// How the permission request of a ``RequestingSessionEndVisitor`` went.
+enum PermissionRequestOutcome: Sendable, Equatable {
+  /// The visitor did not send the request.
+  case notSent
+
+  /// The request waits for the reply of the client.
+  case waiting
+
+  /// The client answered the request.
+  case answered
+
+  /// The request ended with `ConnectionError.closed`.
+  case closed
+
+  /// The request ended with another error.
+  case failed
+}
+
+/// A visitor whose work on a `SessionEnd` sends one permission request to the client and waits for
+/// its reply. The session model of the client holds the request until a person answers, so the
+/// delivery of the `SessionEnd`, and the shutdown that waits for it, wait for that reply.
+struct RequestingSessionEndVisitor: HookVisitor {
+  /// The title of the permission request.
+  private static let title = "Wait for the client."
+
+  /// The agent side of the connection and the session that the request names, or `nil` before
+  /// the test sets them.
+  let target = WatchedValue<(connection: AgentSideConnection, sessionId: SessionId)?>(nil)
+
+  /// How the request went.
+  let outcome = WatchedValue(PermissionRequestOutcome.notSent)
+
+  /// Sends the request, and records how it went.
+  ///
+  /// - Parameter context: The session and the event.
+  func post(_ context: HookContext<SessionEnd>) async {
+    guard let target = target.value else {
+      return
+    }
+    outcome.update { $0 = .waiting }
+    let request = RequestPermissionRequest(
+      options: ScriptedPermission.options, sessionId: target.sessionId,
+      title: Self.title)
+    do {
+      _ = try await target.connection.requestPermission(request)
+      outcome.update { $0 = .answered }
+    } catch ConnectionError.closed {
+      outcome.update { $0 = .closed }
+    } catch {
+      outcome.update { $0 = .failed }
+    }
   }
 }

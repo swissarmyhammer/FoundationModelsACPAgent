@@ -268,6 +268,9 @@ extension RoutedACPAgent {
   /// Then the index of the external sessions stops its watches and its reads, and writes its
   /// last index file (D212).
   ///
+  /// A cancel of the shutdown ends the wait for the index and for its saves at once, and the
+  /// work goes on with no waiter.
+  ///
   /// The call is for `acp-agent acp` and `acp-agent run` when the process ends: on the end of
   /// the input, on `SIGTERM`, and after a prompt of the command line. With no live session it
   /// closes nothing and returns.
@@ -277,9 +280,13 @@ extension RoutedACPAgent {
     sessionDirectory.suspendLiveSessions()
     await closeSessions(where: { _ in true }, isShutdown: true)
     await stopStores()
-    await transcriptSearchUpdates.waitUntilApplied()
+    // The two waits for the index end at the cancel of the shutdown: their work does not read
+    // the cancel (card ^b4zf9hh).
+    let updates = transcriptSearchUpdates
+    await CancellableWait.untilEnd { await updates.waitUntilApplied() }
     await transcriptSearchUpdates.stopFollowingExternalSessions()
-    await transcriptSearchIndex.waitForSaves()
+    let index = transcriptSearchIndex
+    await CancellableWait.untilEnd { await index.waitForSaves() }
     await sessionImporter.index.stop()
   }
 

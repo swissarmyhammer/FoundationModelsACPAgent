@@ -440,7 +440,13 @@ public struct ComposedAgent: Sendable {
   ///
   /// `acp-agent acp` and `acp-agent run` call it when the process ends. The order matters:
   /// a closed connection is torn down only after its open prompts end, so the shutdown must pause
-  /// the open work first. The call returns at once when its task is cancelled during the wait.
+  /// the open work first. A cancel of the call closes the open connections at once, and the call
+  /// then returns.
+  ///
+  /// After the call, the host cannot use a connection that the agent closed. Over
+  /// `InMemoryTransport`, the end of the host reads the end of its input: its `closed` gives
+  /// `endOfInput`, and each later request on it fails with `ConnectionError.closed`. A host that
+  /// keeps a window open after the shutdown binds a new connection to a new agent.
   public func shutdownAfterConnectionTeardown() async {
     await agent.shutdownAfterConnectionTeardown()
   }
