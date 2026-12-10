@@ -1,5 +1,6 @@
 import Foundation
 import FoundationModelsACPAgentTestSupport
+import FoundationModelsExtras
 import FoundationModelsMultitool
 import FoundationModelsRouter
 import Testing
@@ -58,7 +59,8 @@ import Testing
       configuration: configuration,
       profile: agent.profile,
       settingsFolders: agent.settingsFolders, mode: .open,
-      environment: [:], agentConflictVersions: InertConflictVersionSource())
+      environment: [:], agentConflictVersions: InertConflictVersionSource(),
+      personNoticeSink: DroppingPersonNoticeSink())
   }
 
   /// Builds the registry of one session of `agent` in `workingDirectory`.

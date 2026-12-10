@@ -148,7 +148,9 @@ import Testing
     let restored = try await fixture.profile.standard.restoreSessionWithHostChecks(
       id: recorded.id, recordingRoot: fixture.recordingRoot,
       instructions: NoOpSessionFixture.instructions,
-      tools: fixture.tools, userPresence: .interactive, transcriptReader: nil)
+      tools: fixture.tools, userPresence: .interactive, transcriptReader: nil,
+      inlineSettleGrace: CatalogContext.defaultInlineSettleGrace,
+      personNoticeSink: DroppingPersonNoticeSink())
     _ = try await restored.session.respond(to: Self.callerPrompt)
     await restored.session.close()
 
@@ -220,7 +222,7 @@ struct NoOpSessionFixture {
       compaction: CompactionConfiguration(),
       repetition: RepetitionConfiguration(),
       inlineSettleGrace: CatalogContext.defaultInlineSettleGrace,
-      transcriptReader: nil)
+      transcriptReader: nil, personNoticeSink: DroppingPersonNoticeSink())
   }
 
   /// Removes the temporary directory.

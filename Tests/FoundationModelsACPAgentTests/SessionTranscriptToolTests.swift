@@ -141,7 +141,7 @@ import Testing
         compaction: CompactionConfiguration(),
         repetition: RepetitionConfiguration(),
         inlineSettleGrace: CatalogContext.defaultInlineSettleGrace,
-        transcriptReader: transcriptReader)
+        transcriptReader: transcriptReader, personNoticeSink: DroppingPersonNoticeSink())
     }
   }
 
@@ -208,7 +208,9 @@ import Testing
 
     let restored = try await fixture.profile.standard.restoreSessionWithHostChecks(
       id: recorded.id, recordingRoot: fixture.recordingRoot, instructions: "Do the task.",
-      tools: [tool], userPresence: .interactive, transcriptReader: fixture.reader)
+      tools: [tool], userPresence: .interactive, transcriptReader: fixture.reader,
+      inlineSettleGrace: CatalogContext.defaultInlineSettleGrace,
+      personNoticeSink: DroppingPersonNoticeSink())
     _ = try await restored.session.respond(to: Self.probePrompt)
     await restored.session.close()
 

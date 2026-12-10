@@ -185,7 +185,7 @@ import Testing
         )
         : nil,
       folderWatcher: folderWatcher,
-      agentConflictVersions: InertConflictVersionSource())
+      agentConflictVersions: InertConflictVersionSource(), personNoticeSink: DroppingPersonNoticeSink())
   }
 
   /// Invokes `tools.files.read` on `path` and decodes the wire result
@@ -774,7 +774,7 @@ import Testing
         SessionOperationMount(
           noun: KanbanOperationTool.noun, tool: try KanbanOperationTool(graph: graph))
       ],
-      agentConflictVersions: InertConflictVersionSource())
+      agentConflictVersions: InertConflictVersionSource(), personNoticeSink: DroppingPersonNoticeSink())
 
     let registry = try await ToolCatalog.makeRegistry(context: context).registry
     let surface = try await ToolCatalog.sessionSurface(context: context)
@@ -800,7 +800,7 @@ import Testing
       sessionOperationTools: [
         SessionOperationMount(noun: MarketplacesTool.toolName, tool: try MarketplacesTool(graph: graph))
       ],
-      agentConflictVersions: InertConflictVersionSource())
+      agentConflictVersions: InertConflictVersionSource(), personNoticeSink: DroppingPersonNoticeSink())
 
     let registry = try await ToolCatalog.makeRegistry(context: context).registry
 

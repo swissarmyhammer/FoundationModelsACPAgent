@@ -1,6 +1,7 @@
 import Foundation
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsAgents
+import FoundationModelsExtras
 import FoundationModelsSkills
 import Testing
 
@@ -170,7 +171,8 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
         cacheDirectory: makeResolvedDirectory(label: "SkillsMarketplaceTests-models")),
       settingsFolders: SettingsFolders(
         name: try DotfolderName(dotfolderName), home: home, environment: [:]), mode: .open,
-      environment: environment, agentConflictVersions: InertConflictVersionSource())
+      environment: environment, agentConflictVersions: InertConflictVersionSource(),
+      personNoticeSink: DroppingPersonNoticeSink())
   }
 
   /// Makes the skills source of `context`, and reads the entry names of

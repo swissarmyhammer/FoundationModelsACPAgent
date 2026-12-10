@@ -2,6 +2,7 @@ import Foundation
 import FoundationModels
 import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
+import FoundationModelsExtras
 import FoundationModelsRouter
 import Testing
 
@@ -102,7 +103,8 @@ import Testing
       profile: try await makeStubProfile(
         cacheDirectory: makeResolvedDirectory(label: "SkillsLibraryTests-\(label)-cache")),
       settingsFolders: try SettingsFoldersFixture.make(label: "SkillsLibraryTests-\(label)"),
-      mode: .open, agentConflictVersions: InertConflictVersionSource())
+      mode: .open, agentConflictVersions: InertConflictVersionSource(),
+      personNoticeSink: DroppingPersonNoticeSink())
     return try await ToolCatalog.sessionSurface(context: context)
   }
 

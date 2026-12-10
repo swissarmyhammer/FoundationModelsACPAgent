@@ -45,7 +45,7 @@ extension RoutedACPAgent {
   /// - Parameter sessionId: The new root session.
   func announceSecretAddresses(in sessionId: SessionId) {
     guard let starter = connections.starter(of: sessionId),
-      connections.viewer(of: starter).trust == .userDevice,
+      connections.viewer(of: starter)?.trust == .userDevice,
       let connection = connections.path(forSession: sessionId)?.connection
     else {
       return

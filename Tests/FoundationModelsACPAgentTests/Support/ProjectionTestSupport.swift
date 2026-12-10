@@ -431,7 +431,7 @@ enum RoutedPrompt {
       compaction: CompactionConfiguration(),
       repetition: RepetitionConfiguration(),
       inlineSettleGrace: CatalogContext.defaultInlineSettleGrace,
-      transcriptReader: nil)
+      transcriptReader: nil, personNoticeSink: DroppingPersonNoticeSink())
     let recorder = SinkRecorder()
     let send: SessionUpdateSink = { update in
       await recorder.append(update)

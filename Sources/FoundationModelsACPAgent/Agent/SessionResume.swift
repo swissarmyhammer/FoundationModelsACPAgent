@@ -533,7 +533,9 @@ extension RoutedACPAgent {
         hookSessionKey: hookLineage.sessionKey,
         claimingRuns: claimingRuns,
         transcriptReader: transcriptReader,
-        acceptingResidentModel: true)
+        acceptingResidentModel: true,
+        inlineSettleGrace: composition.surface.inlineSettleGrace,
+        personNoticeSink: personNoticeSink)
       logRestoreReports(of: restored, sessionId: sessionId)
       return restored
     } catch {

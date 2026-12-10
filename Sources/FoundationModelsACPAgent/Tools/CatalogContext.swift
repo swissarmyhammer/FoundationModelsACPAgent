@@ -27,9 +27,21 @@ public struct CatalogContext: Sendable {
   /// was released before the call.
   public let profile: LanguageModelProfile
 
-  /// The settle period of each session that this agent makes: the
-  /// settle period of the Router session, `ToolMount.defaultInlineSettleGrace`.
-  public static let defaultInlineSettleGrace: TimeInterval = ToolMount.defaultInlineSettleGrace
+  /// The settle period of each session that this agent makes, in seconds: 6. Extras states no
+  /// default since its numbers break (2ba803a), so the host states it (card `^fzesm5t`). The source
+  /// is the design of Extras c18a9aa (2026-10-08), which chose 6 s; that design has no measurement
+  /// of the number, and the number waits for the decision of the coordinator and the user.
+  public static let defaultInlineSettleGrace: TimeInterval = 6
+
+  /// The most corrective retries of a wrong call of a model: no cap. Each wrong call gets its
+  /// corrective, because no measurement gives a reason for a cap (card `^kkq0vwz`). Each session,
+  /// each restored session and each agent run of this agent gets it.
+  public static let correctiveRetryCap: Int? = nil
+
+  /// The receiver of the person notices of this session (``SessionPersonNoticeSink``): a model's
+  /// change of an item shows to the person as a notice in the session (D78 (c)). The agent runs of
+  /// the session post to it too.
+  public let personNoticeSink: any PersonNoticeSink
 
   /// The settle period of the sessions of this surface, in seconds: how
   /// long a background call, for example `start agent`, waits for its own
@@ -202,6 +214,9 @@ public struct CatalogContext: Sendable {
   ///   - agentConflictVersions: The source of the conflict versions of the
   ///     agent registry (``agentConflictVersions``). The default is
   ///     `FileVersionConflictSource`.
+  ///   - personNoticeSink: The receiver of the person notices of the session
+  ///     (``personNoticeSink``). It has no default: a host that forgot it would show no notice.
+  ///     A catalog with no person states `DroppingPersonNoticeSink()`.
   public init(
     workingDirectory: URL,
     additionalRoots: [URL] = [],
@@ -228,7 +243,8 @@ public struct CatalogContext: Sendable {
     modelsEndpoint: ModelsGraph? = nil,
     mcpServerRegistry: MCPServerRegistry? = nil,
     marketplaceStores: MarketplaceStoreTable? = nil,
-    agentConflictVersions: any AgentConflictVersionSource = FileVersionConflictSource()
+    agentConflictVersions: any AgentConflictVersionSource = FileVersionConflictSource(),
+    personNoticeSink: any PersonNoticeSink
   ) {
     groups = CatalogGroupContext(
       workingDirectory: workingDirectory,
@@ -254,6 +270,7 @@ public struct CatalogContext: Sendable {
       marketplaceStores: marketplaceStores,
       agentConflictVersions: agentConflictVersions)
     self.profile = profile
+    self.personNoticeSink = personNoticeSink
     self.inlineSettleGrace = inlineSettleGrace
     self.agentRunHost = agentRunHost
     self.modelsEndpoint = modelsEndpoint

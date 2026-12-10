@@ -1,6 +1,7 @@
 import Foundation
 import FoundationModels
 import FoundationModelsACPAgentTestSupport
+import FoundationModelsExtras
 import FoundationModelsRanker
 import FoundationModelsRouter
 import Testing
@@ -103,7 +104,11 @@ import Testing
     RoutedSelectionModel(tokenCounter: profile.flash.tokenCounter) { grammar, instructions in
       let session = CloseCountingRoutedSession(
         wrapping: profile.flash.makeSession(
-          configuration: SessionConfiguration(instructions: instructions, grammar: grammar)))
+          configuration: SessionConfiguration(
+            instructions: instructions, grammar: grammar,
+            inlineSettleGrace: CatalogContext.defaultInlineSettleGrace,
+            correctiveRetryCap: CatalogContext.correctiveRetryCap,
+            personNoticeSink: DroppingPersonNoticeSink())))
       await log.record(grammar: grammar, instructions: instructions, session: session)
       return session
     }

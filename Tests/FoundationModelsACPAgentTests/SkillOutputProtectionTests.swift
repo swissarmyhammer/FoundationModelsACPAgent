@@ -286,7 +286,7 @@ import Testing
       compaction: CompactionConfiguration(),
       repetition: RepetitionConfiguration(),
       inlineSettleGrace: CatalogContext.defaultInlineSettleGrace,
-      transcriptReader: nil)
+      transcriptReader: nil, personNoticeSink: DroppingPersonNoticeSink())
     let requestCount = 6
     for request in 0..<requestCount {
       _ = try await session.respond(to: "request \(request)")
@@ -347,7 +347,7 @@ extension SkillOutputProtectionTests {
       compaction: CompactionConfiguration(),
       repetition: RepetitionConfiguration(),
       inlineSettleGrace: CatalogContext.defaultInlineSettleGrace,
-      transcriptReader: nil)
+      transcriptReader: nil, personNoticeSink: DroppingPersonNoticeSink())
     let requestCount = 6
     for request in 0..<requestCount {
       _ = try await session.respond(to: "request \(request)")

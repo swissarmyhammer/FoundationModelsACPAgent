@@ -638,7 +638,8 @@ import Testing
       profile: try await makeStubProfile(
         cacheDirectory: makeResolvedDirectory(label: "SettingsFoldersTests-cache")),
       settingsFolders: try fixture.settingsFolders(hasRoot: hasRoot), mode: .open,
-      environment: fixture.environment, agentConflictVersions: InertConflictVersionSource())
+      environment: fixture.environment, agentConflictVersions: InertConflictVersionSource(),
+      personNoticeSink: DroppingPersonNoticeSink())
   }
 
   // MARK: - Agents

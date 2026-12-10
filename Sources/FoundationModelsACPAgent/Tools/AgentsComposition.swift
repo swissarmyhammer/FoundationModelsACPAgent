@@ -230,13 +230,15 @@ enum AgentsComposition {
       workingDirectory: context.workingDirectory,
       tools: parts.runTools,
       inlineSettleGrace: context.inlineSettleGrace,
+      correctiveRetryCap: CatalogContext.correctiveRetryCap,
       runEventObserver: makeRunEventObserver(
         runCallJoins: parts.runCallJoins, announcer: announcer),
       callerMail: context.agentRunHost?.callerMail,
       instructionsPreamble: StyleInstructions.text,
       runTemplateContext: ToolCatalog.runTemplateContext(
         context.configuration.tools, mode: context.toolMode),
-      sandboxProbe: context.sandboxProbe)
+      sandboxProbe: context.sandboxProbe,
+      personNoticeSink: context.personNoticeSink)
     let environment = context.agentRunHost?.linking(made) ?? made
     let runner = AgentRunner(registry: registry, environment: environment)
     let tool = try await AgentsTool.make(context: AgentsToolContext(runner: runner))

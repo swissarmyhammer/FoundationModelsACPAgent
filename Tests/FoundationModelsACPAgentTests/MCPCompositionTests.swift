@@ -2,6 +2,7 @@ import Foundation
 import FoundationModels
 import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
+import FoundationModelsExtras
 import FoundationModelsRouter
 import Logging
 import MCPTestServer
@@ -125,7 +126,8 @@ import Testing
         cacheDirectory: try makeTemporaryDirectory(label: "cache")),
       clientMCPServers: clientServers,
       settingsFolders: try SettingsFoldersFixture.make(label: "MCPCompositionTests"), mode: .open,
-      userPresence: userPresence, agentConflictVersions: InertConflictVersionSource())
+      userPresence: userPresence, agentConflictVersions: InertConflictVersionSource(),
+      personNoticeSink: DroppingPersonNoticeSink())
   }
 
   /// A config-derived stdio entry that spawns the `mcp-test-server`

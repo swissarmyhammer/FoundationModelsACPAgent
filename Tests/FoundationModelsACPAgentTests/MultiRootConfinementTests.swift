@@ -3,6 +3,7 @@ import FoundationModels
 import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsACPClient
+import FoundationModelsExtras
 import FoundationModelsMultitool
 import Testing
 
@@ -241,7 +242,8 @@ import Testing
       profile: try await makeStubProfile(
         cacheDirectory: Self.makeResolvedDirectory(named: "shell-cache")),
       settingsFolders: try SettingsFoldersFixture.make(label: "MultiRootConfinementTests"),
-      mode: .open, agentConflictVersions: InertConflictVersionSource())
+      mode: .open, agentConflictVersions: InertConflictVersionSource(),
+      personNoticeSink: DroppingPersonNoticeSink())
     let registry = try await ToolCatalog.makeRegistry(context: context).registry
 
     _ = try await ShellVerbSupport.invokeExecute(

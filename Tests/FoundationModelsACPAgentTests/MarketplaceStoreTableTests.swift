@@ -114,7 +114,8 @@ import Testing
         profile: try await makeStubProfile(
           cacheDirectory: makeResolvedDirectory(label: "MarketplaceStoreTableTests-models")),
         settingsFolders: settings.settingsFolders, mode: .open, environment: [:],
-        marketplaceStores: table, agentConflictVersions: InertConflictVersionSource())
+        marketplaceStores: table, agentConflictVersions: InertConflictVersionSource(),
+        personNoticeSink: DroppingPersonNoticeSink())
     }
 
     /// Stops the table and the watch of the settings.

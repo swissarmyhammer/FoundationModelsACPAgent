@@ -2,6 +2,7 @@ import Darwin
 import Foundation
 import FoundationModels
 import FoundationModelsACPAgentTestSupport
+import FoundationModelsExtras
 import FoundationModelsMultitool
 import Testing
 
@@ -59,7 +60,7 @@ private enum ShellCommandDescriptorMeasurement {
     let context = CatalogContext(
       workingDirectory: folder, configuration: configuration, profile: profile,
       settingsFolders: settingsFolders, mode: .open, environment: [:],
-      agentConflictVersions: InertConflictVersionSource())
+      agentConflictVersions: InertConflictVersionSource(), personNoticeSink: DroppingPersonNoticeSink())
     let warmUp = try await ToolCatalog.sessionSurface(context: context)
     try await runCommand("true", on: warmUp, in: folder)
     await warmUp.shutdown()

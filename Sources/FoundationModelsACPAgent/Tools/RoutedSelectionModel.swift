@@ -66,7 +66,11 @@ struct RoutedSelectionModel: LanguageModel {
   init(profile: LanguageModelProfile) {
     self.init(tokenCounter: profile.flash.tokenCounter) { grammar, instructions in
       profile.flash.makeSession(
-        configuration: SessionConfiguration(instructions: instructions, grammar: grammar))
+        configuration: SessionConfiguration(
+          instructions: instructions, grammar: grammar,
+          inlineSettleGrace: CatalogContext.defaultInlineSettleGrace,
+          correctiveRetryCap: CatalogContext.correctiveRetryCap,
+          personNoticeSink: DroppingPersonNoticeSink()))
     }
   }
 

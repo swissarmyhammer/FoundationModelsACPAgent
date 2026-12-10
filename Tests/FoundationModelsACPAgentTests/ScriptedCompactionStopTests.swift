@@ -1,6 +1,7 @@
 import Foundation
 import FoundationModels
 import FoundationModelsACPAgentTestSupport
+import FoundationModelsExtras
 import FoundationModelsRouter
 import Testing
 
@@ -109,7 +110,7 @@ import Testing
       compaction: compaction,
       repetition: RepetitionConfiguration(),
       inlineSettleGrace: CatalogContext.defaultInlineSettleGrace,
-      transcriptReader: nil)
+      transcriptReader: nil, personNoticeSink: DroppingPersonNoticeSink())
     _ = try await session.respond(to: prompt)
     return await session.transcript
   }

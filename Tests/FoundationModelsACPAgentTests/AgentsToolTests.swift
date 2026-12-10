@@ -178,7 +178,7 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
       settingsFolders: try SettingsFoldersFixture.make(label: "AgentsToolTests"), mode: .open,
       environment: [:],
       inlineSettleGrace: inlineSettleGrace,
-      agentConflictVersions: InertConflictVersionSource())
+      agentConflictVersions: InertConflictVersionSource(), personNoticeSink: DroppingPersonNoticeSink())
   }
 
   /// The script of the `start agent` proofs. Each run plays the branch of
@@ -231,7 +231,7 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
       compaction: AgentConfiguration().compaction,
       repetition: AgentConfiguration().repetition,
       inlineSettleGrace: surface.inlineSettleGrace,
-      transcriptReader: nil)
+      transcriptReader: nil, personNoticeSink: DroppingPersonNoticeSink())
   }
 
   /// The text of each output of the `agents` tool in a transcript, in

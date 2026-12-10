@@ -66,7 +66,7 @@ enum CatalogRegistryFixture {
       mode: mode,
       sandboxProbe: sandboxProbe,
       environment: [:],
-      agentConflictVersions: agentConflictVersions)
+      agentConflictVersions: agentConflictVersions, personNoticeSink: DroppingPersonNoticeSink())
   }
 
   /// Builds the catalog registry of a session over `workingDirectory`

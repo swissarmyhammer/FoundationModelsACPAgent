@@ -869,7 +869,8 @@ extension RoutedACPAgent {
       agentName: composition.agent?.name,
       reasoningEffort: startEffort(of: composition, on: handle),
       start: start,
-      transcriptReader: transcriptReader)
+      transcriptReader: transcriptReader,
+      personNoticeSink: personNoticeSink)
     let sessionId = SessionId(rawValue: session.id.description)
     SnapshotSessionKeys.shared.record(hookLineage.sessionKey, for: sessionId)
     recordSessionTag(of: composition, for: sessionId)
@@ -1245,7 +1246,8 @@ extension RoutedACPAgent {
       modelsEndpoint: modelsEndpoint,
       mcpServerRegistry: mcpServerRegistry,
       marketplaceStores: marketplaceStores,
-      agentConflictVersions: agentConflictVersions)
+      agentConflictVersions: agentConflictVersions,
+      personNoticeSink: personNoticeSink)
     catalog.mcpConnectTimeLimit = mcpConnectTimeLimit
     catalog.schedulesGraph = processSchedules?.graph
     return catalog
@@ -1501,7 +1503,7 @@ extension RoutedACPAgent {
 
 extension RoutedLLM {
   /// Vends one session with the derived auto-compaction budget
-  /// (``budgetedConfiguration(instructions:workingDirectory:recordingRoot:tools:compaction:repetition:inlineSettleGrace:userPresence:mailOnlyAnswerLimit:hookLineage:agentID:agentName:reasoningEffort:transcriptReader:)``).
+  /// (``budgetedConfiguration(instructions:workingDirectory:recordingRoot:tools:compaction:repetition:inlineSettleGrace:userPresence:mailOnlyAnswerLimit:hookLineage:agentID:agentName:reasoningEffort:transcriptReader:personNoticeSink:)``).
   /// `session/new` vends through this one door.
   ///
   /// - Parameters:
@@ -1532,6 +1534,9 @@ extension RoutedLLM {
   ///     registers, so its one `started` event holds them.
   ///   - transcriptReader: The reader that a tool of the session uses to
   ///     read the transcript of a session.
+  ///   - personNoticeSink: The receiver of the person notices of the session
+  ///     (``SessionPersonNoticeSink``). A session with no person states
+  ///     `DroppingPersonNoticeSink()`.
   /// - Returns: A new session over this model, with automatic compaction on.
   func makeBudgetedSession(
     instructions: String,
@@ -1548,7 +1553,8 @@ extension RoutedLLM {
     agentName: String? = nil,
     reasoningEffort: String? = nil,
     start: SessionStartRequest? = nil,
-    transcriptReader: (any SessionTranscriptReader)?
+    transcriptReader: (any SessionTranscriptReader)?,
+    personNoticeSink: any PersonNoticeSink
   ) -> any RoutedSession {
     var configuration = budgetedConfiguration(
       instructions: instructions, workingDirectory: workingDirectory,
@@ -1556,7 +1562,8 @@ extension RoutedLLM {
       repetition: repetition, inlineSettleGrace: inlineSettleGrace,
       userPresence: userPresence, mailOnlyAnswerLimit: mailOnlyAnswerLimit,
       hookLineage: hookLineage, agentID: agentID, agentName: agentName,
-      reasoningEffort: reasoningEffort, transcriptReader: transcriptReader)
+      reasoningEffort: reasoningEffort, transcriptReader: transcriptReader,
+      personNoticeSink: personNoticeSink)
     if let start {
       configuration.tags = start.tags
       configuration.title = start.title
@@ -1571,7 +1578,7 @@ extension RoutedLLM {
   /// The context size comes from the model, never from configuration.
   /// `compaction` carries the fractions and the tool-output cap.
   /// This model carries the resolved working context that the fractions measure against.
-  /// A new session (``makeBudgetedSession(instructions:workingDirectory:recordingRoot:tools:compaction:repetition:inlineSettleGrace:userPresence:mailOnlyAnswerLimit:hookLineage:agentID:agentName:reasoningEffort:transcriptReader:)``)
+  /// A new session (``makeBudgetedSession(instructions:workingDirectory:recordingRoot:tools:compaction:repetition:inlineSettleGrace:userPresence:mailOnlyAnswerLimit:hookLineage:agentID:agentName:reasoningEffort:start:transcriptReader:personNoticeSink:)``)
   /// and an imported session (``RoutedACPAgent/importTarget(for:)``) take it, so the two
   /// cannot differ.
   ///
@@ -1613,6 +1620,9 @@ extension RoutedLLM {
   ///     transcript of a session (``RoutedACPAgent/transcriptReader``).
   ///     Every session that the agent makes gets it.
   ///     It is `nil` only in a test that checks the missing source.
+  ///   - personNoticeSink: The receiver of the person notices of the session
+  ///     (``SessionPersonNoticeSink``). A session with no person states
+  ///     `DroppingPersonNoticeSink()`.
   /// - Returns: The configuration of a session over this model, with
   ///   automatic compaction on. The compaction keeps each skill that the
   ///   model loads with `use skill` (``SkillOutputProtection``). While an
@@ -1632,7 +1642,8 @@ extension RoutedLLM {
     agentID: String? = nil,
     agentName: String? = nil,
     reasoningEffort: String? = nil,
-    transcriptReader: (any SessionTranscriptReader)?
+    transcriptReader: (any SessionTranscriptReader)?,
+    personNoticeSink: any PersonNoticeSink
   ) -> SessionConfiguration {
     // The resolved context decides two things that a reader cannot see otherwise.
     // They are the fold point of the compaction, and the token ceiling
@@ -1666,6 +1677,8 @@ extension RoutedLLM {
       repetitionDetection: repetition.detection,
       mailOnlyAnswerLimit: mailOnlyAnswerLimit,
       inlineSettleGrace: inlineSettleGrace,
+      correctiveRetryCap: CatalogContext.correctiveRetryCap,
+      personNoticeSink: personNoticeSink,
       isNoOpToolCall: HostRules.isNoOpToolCall,
       userPresence: userPresence,
       hookSessionKey: hookLineage?.sessionKey,
@@ -1677,7 +1690,7 @@ extension RoutedLLM {
   }
 
   /// Restores one recorded session with the host rules that
-  /// ``makeBudgetedSession(instructions:workingDirectory:recordingRoot:tools:compaction:repetition:inlineSettleGrace:)``
+  /// ``makeBudgetedSession(instructions:workingDirectory:recordingRoot:tools:compaction:repetition:inlineSettleGrace:userPresence:mailOnlyAnswerLimit:hookLineage:agentID:agentName:reasoningEffort:start:transcriptReader:personNoticeSink:)``
   /// gives a new session. `session/resume` restores through this one door,
   /// so a restored session and a new session cannot differ.
   ///
@@ -1714,8 +1727,13 @@ extension RoutedLLM {
   ///     recorded slot, also when the session was recorded on another model of that slot (a
   ///     resume after a change of the profile). `false` (the default) refuses that restore with
   ///     `SessionTreeRestorationError.modelMismatch`.
+  ///   - inlineSettleGrace: The settle period of the restored sessions, in seconds
+  ///     (``CatalogContext/defaultInlineSettleGrace``).
+  ///   - personNoticeSink: The receiver of the person notices of the session
+  ///     (``SessionPersonNoticeSink``). A session with no person states
+  ///     `DroppingPersonNoticeSink()`.
   /// - Returns: The restored session and its reports, with the host rules of
-  ///   ``makeBudgetedSession(instructions:workingDirectory:recordingRoot:tools:compaction:repetition:inlineSettleGrace:)``.
+  ///   ``makeBudgetedSession(instructions:workingDirectory:recordingRoot:tools:compaction:repetition:inlineSettleGrace:userPresence:mailOnlyAnswerLimit:hookLineage:agentID:agentName:reasoningEffort:start:transcriptReader:personNoticeSink:)``.
   /// - Throws: Whatever Router's restore throws.
   func restoreSessionWithHostChecks(
     id: ULID,
@@ -1727,7 +1745,9 @@ extension RoutedLLM {
     claimingRuns: Set<RunKey> = [],
     transcriptReader: (any SessionTranscriptReader)?,
     switchingModel: Bool = false,
-    acceptingResidentModel: Bool = false
+    acceptingResidentModel: Bool = false,
+    inlineSettleGrace: TimeInterval,
+    personNoticeSink: any PersonNoticeSink
   ) async throws -> RestoredSession {
     try await restoreSession(
       id: id,
@@ -1736,6 +1756,9 @@ extension RoutedLLM {
       tools: tools,
       toolOutputProtection: HostRules.toolOutputProtection(among: tools),
       isNoOpToolCall: HostRules.isNoOpToolCall,
+      inlineSettleGrace: inlineSettleGrace,
+      correctiveRetryCap: CatalogContext.correctiveRetryCap,
+      personNoticeSink: personNoticeSink,
       userPresence: userPresence,
       hookSessionKey: hookSessionKey,
       claimingRuns: claimingRuns,
@@ -1746,8 +1769,8 @@ extension RoutedLLM {
 }
 
 /// The host rules that every Router session of the agent carries. A new
-/// session (``RoutedACPAgent/makeBudgetedSession(instructions:workingDirectory:recordingRoot:tools:compaction:repetition:inlineSettleGrace:userPresence:mailOnlyAnswerLimit:hookLineage:agentID:agentName:reasoningEffort:transcriptReader:)``)
-/// and a restored session (``RoutedACPAgent/restoreSessionWithHostChecks(id:recordingRoot:instructions:tools:userPresence:hookSessionKey:claimingRuns:transcriptReader:)``)
+/// session (``RoutedACPAgent/makeBudgetedSession(instructions:workingDirectory:recordingRoot:tools:compaction:repetition:inlineSettleGrace:userPresence:mailOnlyAnswerLimit:hookLineage:agentID:agentName:reasoningEffort:start:transcriptReader:personNoticeSink:)``)
+/// and a restored session (``RoutedACPAgent/restoreSessionWithHostChecks(id:recordingRoot:instructions:tools:userPresence:hookSessionKey:claimingRuns:transcriptReader:switchingModel:acceptingResidentModel:inlineSettleGrace:personNoticeSink:)``)
 /// both read the rules here, so the two cannot differ.
 private enum HostRules {
   /// The rule that keeps the output of a skill tool call out of the fold:

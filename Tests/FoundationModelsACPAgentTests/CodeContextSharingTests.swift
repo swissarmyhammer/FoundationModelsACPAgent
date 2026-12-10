@@ -2,6 +2,7 @@ import Foundation
 import FoundationModels
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsCodeContext
+import FoundationModelsExtras
 import FoundationModelsRouter
 import Testing
 
@@ -88,7 +89,8 @@ import Testing
         configuration: configuration,
         profile: agent.profile,
         settingsFolders: agent.settingsFolders, mode: .open,
-        environment: [:], agentConflictVersions: InertConflictVersionSource()))
+        environment: [:], agentConflictVersions: InertConflictVersionSource(),
+        personNoticeSink: DroppingPersonNoticeSink()))
   }
 
   /// The code context that `surface` leased.

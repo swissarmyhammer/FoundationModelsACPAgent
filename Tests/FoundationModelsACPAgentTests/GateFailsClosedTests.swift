@@ -106,7 +106,11 @@ import Testing
       on: composed.agent, workingDirectory: makeResolvedDirectory(label: "GateFailsClosedTests-cwd"))
     let surface = try #require(await composed.agent.sessions[session.sessionId]?.surface)
     let runCode = try #require(surface.tools.lazy.compactMap { $0 as? MultiTool }.first)
-    let endpoint = try ComposedGraphQLEndpoint(groups: runCode.currentRegistry.graphQLGroups)
+    // The gate of a call with no rule check, of a root run, over each group: only the
+    // unknown-caller rule of each package can refuse the mutation.
+    let endpoint = try ComposedGraphQLEndpoint(
+      groups: runCode.currentRegistry.graphQLGroups,
+      gate: ComposedGraphQLGate(checks: [], isChildRun: false, sessionGroups: nil, folderCheck: nil))
     var results: [String: String] = [:]
     for item in Self.groupCases {
       let text = try await endpoint.execute(
