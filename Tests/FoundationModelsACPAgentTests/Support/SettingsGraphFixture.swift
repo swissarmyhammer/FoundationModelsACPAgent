@@ -362,6 +362,9 @@ struct GraphQLReply {
   /// The `message` of each error, in order.
   let messages: [String]
 
+  /// The `extensions.correction` of each error that has one, in order.
+  let corrections: [String]
+
   /// The `code` of each item of `extensions.warnings`, in order.
   let warningCodes: [String]
 
@@ -382,6 +385,9 @@ struct GraphQLReply {
     codes = errors.compactMap { error in (error["extensions"] as? [String: Any])?["code"] as? String
     }
     messages = errors.compactMap { error in error["message"] as? String }
+    corrections = errors.compactMap { error in
+      (error["extensions"] as? [String: Any])?["correction"] as? String
+    }
     let extensions = object["extensions"] as? [String: Any]
     let warnings = extensions?["warnings"] as? [[String: Any]] ?? []
     warningCodes = warnings.compactMap { warning in warning["code"] as? String }
