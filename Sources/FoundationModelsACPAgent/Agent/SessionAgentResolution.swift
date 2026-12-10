@@ -110,13 +110,14 @@ enum SessionAgentResolution {
   ///     directory. The default is ``coordinatedRootAgentReader``.
   /// - Returns: The agent of the session.
   /// - Throws: `RequestError.invalidConfigOptionValue(id:)` when no agent
-  ///   that a user can start has the id `requested`.
+  ///   that a user can start has the id `requested`. The errors of
+  ///   ``workingDirectoryAgent(in:id:readRootAgent:)``.
   static func resolve(
     requested: String?, catalog: AgentCatalog, workingDirectory: URL, layerRoots: [URL],
     readRootAgent: @escaping RootAgentReader = coordinatedRootAgentReader
   ) async throws -> ResolvedSessionAgent {
     guard let requested else {
-      return await resolveUnselected(
+      return try await resolveUnselected(
         catalog: catalog, workingDirectory: workingDirectory, layerRoots: layerRoots,
         readRootAgent: readRootAgent)
     }
@@ -138,16 +139,17 @@ enum SessionAgentResolution {
   ///   - readRootAgent: The reader of the `AGENT.md` of the working
   ///     directory. The default is ``coordinatedRootAgentReader``.
   /// - Returns: The agent of the session.
+  /// - Throws: The errors of ``workingDirectoryAgent(in:id:readRootAgent:)``.
   static func restore(
     _ choice: SessionAgentChoice, catalog: AgentCatalog, workingDirectory: URL,
     layerRoots: [URL], readRootAgent: @escaping RootAgentReader = coordinatedRootAgentReader
-  ) async -> ResolvedSessionAgent {
+  ) async throws -> ResolvedSessionAgent {
     let restored: ResolvedSessionAgent?
     switch choice.source {
     case .option, .defaultAgent:
       restored = catalogAgent(id: choice.id, source: choice.source, in: catalog)
     case .workingDirectory:
-      restored = await workingDirectoryAgent(
+      restored = try await workingDirectoryAgent(
         in: workingDirectory, id: choice.id, readRootAgent: readRootAgent)
     }
     if let restored {
@@ -156,7 +158,7 @@ enum SessionAgentResolution {
     ACPAgentTelemetry.logger(.sessionResume).warning(
       "The recorded agent of the session is gone. The session gets the agent of a new session.",
       metadata: [ACPAgentTelemetry.LogMetadataKey.agentID: "\(choice.id)"])
-    return await resolveUnselected(
+    return try await resolveUnselected(
       catalog: catalog, workingDirectory: workingDirectory, layerRoots: layerRoots,
       readRootAgent: readRootAgent)
   }
@@ -164,12 +166,14 @@ enum SessionAgentResolution {
   /// The agent of a session when the client gives no `agent` option: the
   /// `AGENT.md` of the working directory, else the default agent, else the
   /// builtin floor.
+  ///
+  /// - Throws: The errors of ``workingDirectoryAgent(in:id:readRootAgent:)``.
   private static func resolveUnselected(
     catalog: AgentCatalog, workingDirectory: URL, layerRoots: [URL],
     readRootAgent: @escaping RootAgentReader
-  ) async -> ResolvedSessionAgent {
+  ) async throws -> ResolvedSessionAgent {
     let id = workingDirectoryAgentID(of: workingDirectory, layerRoots: layerRoots)
-    if let agent = await workingDirectoryAgent(
+    if let agent = try await workingDirectoryAgent(
       in: workingDirectory, id: id, readRootAgent: readRootAgent)
     {
       return agent
@@ -206,17 +210,30 @@ enum SessionAgentResolution {
   ///
   /// The read is a coordinated read, which can wait for a file presenter or
   /// a sync engine. Thus it runs off the cooperative pool
-  /// (``BlockingFileReads/read(_:)``).
+  /// (``BlockingFileReads/read(_:)``), and a cancel of the session open ends
+  /// the wait at once (card ^bzk6xe7).
+  ///
+  /// A file that the read cannot read (the `FAILED_READ` diagnostic of
+  /// Agents: the coordinated read failed) is an error, and not a folder
+  /// with no agent: the session would else get the default agent with no
+  /// word to the client.
   ///
   /// - Parameters:
   ///   - workingDirectory: The working directory of the session.
   ///   - id: The id of the agent.
   ///   - readRootAgent: The reader of the `AGENT.md`.
   /// - Returns: The agent, or `nil` when the folder has no valid `AGENT.md`.
+  /// - Throws: `CancellationError` when the task is cancelled during the
+  ///   read. ``RequestError/unreadableSessionAgent(file:reason:)``
+  ///   when the file cannot be read.
   private static func workingDirectoryAgent(
     in workingDirectory: URL, id: String, readRootAgent: @escaping RootAgentReader
-  ) async -> ResolvedSessionAgent? {
-    let load = await BlockingFileReads.read { readRootAgent(workingDirectory, id) }
+  ) async throws -> ResolvedSessionAgent? {
+    let load = try await BlockingFileReads.read { readRootAgent(workingDirectory, id) }
+    if let failedRead = load.diagnostics.first(where: { $0.code == .failedRead }) {
+      throw RequestError.unreadableSessionAgent(
+        file: failedRead.provenance.url, reason: failedRead.message)
+    }
     for diagnostic in load.diagnostics {
       ACPAgentTelemetry.logger(.session).warning(
         "The AGENT.md of the working directory has a problem: \(diagnostic)")
@@ -339,5 +356,32 @@ extension URL {
   /// standardized, so two spellings of one file compare equal.
   var canonicalPath: String {
     resolvingSymlinksInPath().standardizedFileURL.path
+  }
+}
+
+extension RequestError {
+  /// The `data.code` of ``unreadableSessionAgent(file:reason:)``, for a
+  /// client that tells the errors apart by code.
+  static let unreadableSessionAgentCode = "AGENT_FILE_UNREADABLE"
+
+  /// The error of a session whose `AGENT.md` cannot be read (card
+  /// ^bzk6xe7): a JSON-RPC internal error, with
+  /// ``unreadableSessionAgentCode``, the path of the file and the reason in
+  /// `data`. The request is valid; the agent cannot read the file now, for
+  /// example because a file presenter or a sync engine refused the read.
+  ///
+  /// - Parameters:
+  ///   - file: The `AGENT.md` that cannot be read.
+  ///   - reason: Why the read failed.
+  /// - Returns: The coded internal error.
+  static func unreadableSessionAgent(file: URL, reason: String) -> RequestError {
+    RequestError(
+      code: .internalError,
+      message: RequestError.internalError().message,
+      data: .object([
+        "code": .string(unreadableSessionAgentCode),
+        "path": .string(file.path),
+        "reason": .string(reason),
+      ]))
   }
 }

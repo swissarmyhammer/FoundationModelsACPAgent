@@ -209,7 +209,8 @@ public actor RoutedACPAgent: Agent {
   nonisolated let sandboxProbe: SandboxProbe
 
   /// The source of the conflict versions of the agent registry of each
-  /// session (``CatalogContext/agentConflictVersions``).
+  /// session (``CatalogContext/agentConflictVersions``) and of the scheduler
+  /// of the process (``ProcessSchedules``).
   nonisolated let agentConflictVersions: any AgentConflictVersionSource
 
   /// The client capabilities of the `initialize` of one connection.
@@ -694,7 +695,8 @@ public actor RoutedACPAgent: Agent {
   ///     agent runs it when it makes the choice of the fallback profile. The default is a
   ///     sync that shows no step.
   ///   - agentConflictVersions: The source of the conflict versions of the agent registry of
-  ///     each session (``CatalogContext/agentConflictVersions``). The default is
+  ///     each session (``CatalogContext/agentConflictVersions``) and of the scheduler of the
+  ///     process (``ProcessSchedules``). The default is
   ///     `FileVersionConflictSource`, which adds one file presenter for each watched root. A
   ///     test agent gives a source that adds no presenter.
   ///   - readableFolder: Tells whether the process can read a working folder now with no
@@ -773,7 +775,7 @@ public actor RoutedACPAgent: Agent {
     self.processSchedules = ProcessSchedules.make(
       settingsFolders: settingsFolders, directory: routerDirectory,
       lastReply: { try await routerDirectory.lastReply(of: $0) }, watchService: dotfolderWatch,
-      seams: scheduleSeams)
+      conflictVersions: agentConflictVersions, seams: scheduleSeams)
     self.sessionUseRecorder = Self.makeSessionUseRecorder(directory: router.sessionDirectory)
     self.hooks = hooks
     self.userDeviceTokens = userDeviceTokens

@@ -1,0 +1,290 @@
+import Darwin
+import Foundation
+import FoundationModelsACP
+import FoundationModelsACPAgentTestSupport
+import FoundationModelsAgents
+import Synchronization
+import Testing
+
+@testable import FoundationModelsACPAgent
+
+/// A session open never waits with no end for a blocking file read (card
+/// ^bzk6xe7).
+///
+/// A coordinated read (`NSFileCoordinator`) waits until each file presenter
+/// and each sync engine with a claim on the item lets it go. A claim that is
+/// never let go makes the read wait for ever. The read runs on the queue of
+/// ``BlockingFileReads``, and the thread of the read cannot see the cancel of
+/// the task that waits for it. So the wait of the task, and not the read,
+/// ends on the cancel: the task gets a cancel error at once, and the late
+/// result of the read is dropped.
+///
+/// Each wait of a test waits for an event of a gate, and uses no clock.
+@Suite(.closesHarnesses) struct BlockingFileReadCancelTests {
+  /// The prefix of the directory labels of this suite.
+  private static let label = "BlockingFileReadCancelTests"
+
+  /// The id of the project agent, whose file each build of the agent
+  /// registry reads.
+  private static let projectAgentID = "reader"
+
+  /// The `name` key of the root `AGENT.md` of the working directory of the
+  /// session tests.
+  fileprivate static let folderAgentName = "folder"
+
+  /// The value that a held read gives when its gate opens.
+  private static let lateValue = 7
+
+  /// The name of the system value of the most worker threads of the
+  /// dispatch queues that are not overcommit queues, as the concurrent
+  /// queue of ``BlockingFileReads``: `kern.wq_max_constrained_threads`
+  /// (`sysctl(8)`; 150 on a Mac with 30 cores, 160 on a Mac with 32).
+  private static let threadLimitName = "kern.wq_max_constrained_threads"
+
+  // MARK: - The read of the queue
+
+  /// A read that blocks gives the cancel error to the waiting task at once:
+  /// the gate of the read is still closed when the error comes.
+  @Test func aCancelledReadIsAnsweredAtOnce() async throws {
+    let gate = ReadGate()
+    defer { gate.open() }
+    let read = Task {
+      try await BlockingFileReads.read { () -> Int in
+        gate.pass()
+        return Self.lateValue
+      }
+    }
+    _ = try await gate.enteredReads.wait(for: "the read in the gate") { $0 == 1 }
+
+    read.cancel()
+
+    await #expect(throws: CancellationError.self) { try await read.value }
+  }
+
+  /// More reads than the queue has threads all finish: a read waits for a
+  /// thread, and it never starves.
+  @Test func moreReadsThanTheQueueHasThreadsAllFinish() async throws {
+    let count = try Self.threadLimit() + 1
+    let gate = ReadGate()
+    defer { gate.open() }
+    let callers = WatchedValue(0)
+    let values = try await withThrowingTaskGroup(of: Int.self) { group in
+      for _ in 0..<count {
+        group.addTask {
+          callers.update { $0 += 1 }
+          return try await BlockingFileReads.read { () -> Int in
+            gate.pass()
+            return Self.lateValue
+          }
+        }
+      }
+      _ = try await callers.wait(for: "each caller of a read") { $0 == count }
+      gate.open()
+      return try await group.reduce(into: [Int]()) { $0.append($1) }
+    }
+
+    #expect(values.count == count)
+  }
+
+  /// Async work on the executor of the reads that blocks gives the cancel
+  /// error to the waiting task at once.
+  @Test func cancelledWorkOnTheReadExecutorIsAnsweredAtOnce() async throws {
+    let gate = ReadGate()
+    defer { gate.open() }
+    let work = Task {
+      try await BlockingFileReads.withReadExecutor { () async -> Int in
+        gate.pass()
+        return Self.lateValue
+      }
+    }
+    _ = try await gate.enteredReads.wait(for: "the work in the gate") { $0 == 1 }
+
+    work.cancel()
+
+    await #expect(throws: CancellationError.self) { try await work.value }
+  }
+
+  /// The late result of cancelled work on the executor of the reads runs
+  /// the end action: the caller that dropped the result ends what the work
+  /// started, for example the watch of a loaded agent registry.
+  @Test func theLateResultOfCancelledWorkRunsTheEndAction() async throws {
+    let gate = ReadGate()
+    defer { gate.open() }
+    let endActions = WatchedValue(0)
+    let work = Task {
+      try await BlockingFileReads.withReadExecutor(
+        { () async -> Int in
+          gate.pass()
+          return Self.lateValue
+        },
+        afterLateResult: { endActions.update { $0 += 1 } })
+    }
+    _ = try await gate.enteredReads.wait(for: "the work in the gate") { $0 == 1 }
+    work.cancel()
+    _ = await work.result
+
+    gate.open()
+    let count = try await endActions.wait(for: "the end action of the late result") { $0 > 0 }
+
+    #expect(count == 1)
+  }
+
+  // MARK: - The session open
+
+  /// A session open whose `AGENT.md` a file presenter holds ends with a
+  /// cancel error at once when its task is cancelled.
+  @Test func aHeldSessionOpenEndsWithACancelErrorOnCancel() async throws {
+    let gate = ReadGate()
+    let held = try await HeldSessionOpen.start(label: "\(Self.label)-cancel", gate: gate)
+    defer { held.end() }
+
+    held.open.cancel()
+
+    await #expect(throws: CancellationError.self) { try await held.open.value }
+  }
+
+  /// After the presenter lets the file go, a new session open in the same
+  /// folder succeeds.
+  @Test func aSessionOpenAfterTheHoldEndsSucceeds() async throws {
+    let gate = ReadGate()
+    let held = try await HeldSessionOpen.start(label: "\(Self.label)-again", gate: gate)
+    defer { held.end() }
+    held.open.cancel()
+    _ = await held.open.result
+
+    gate.open()
+    let response = try await held.agent.newSession(
+      AgentClientHarness.makeNewSessionRequest(cwd: held.workingDirectory))
+
+    #expect(!response.sessionId.rawValue.isEmpty)
+  }
+
+  /// A session open whose `AGENT.md` cannot be read answers with the coded
+  /// error of an agent file that cannot be read.
+  @Test func anUnreadableAgentFileGivesACodedErrorToTheSessionOpen() async throws {
+    let label = "\(Self.label)-open"
+    let unreadable = try UnreadableAgentFolder(label: label)
+    defer { unreadable.presenter.remove() }
+    let agent = try await AgentClientHarness.makeInitializedAgent(label: label)
+
+    let error = await #expect(throws: RequestError.self) {
+      try await agent.newSession(AgentClientHarness.makeNewSessionRequest(cwd: unreadable.folder))
+    }
+
+    #expect(jsonObject(of: error?.data)?["code"] == .string(RequestError.unreadableSessionAgentCode))
+  }
+
+  /// The resolution of the agent of a session gives the coded error, and
+  /// not the default agent, when the `AGENT.md` of the working directory
+  /// cannot be read.
+  @Test func anUnreadableAgentFileGivesACodedErrorToTheResolution() async throws {
+    let unreadable = try UnreadableAgentFolder(label: "\(Self.label)-resolve")
+    defer { unreadable.presenter.remove() }
+
+    let error = await #expect(throws: RequestError.self) {
+      _ = try await SessionAgentResolution.resolve(
+        requested: nil, catalog: AgentRegistry(layers: [], watchService: nil).catalog(),
+        workingDirectory: unreadable.folder, layerRoots: [])
+    }
+
+    #expect(jsonObject(of: error?.data)?["code"] == .string(RequestError.unreadableSessionAgentCode))
+  }
+
+  // MARK: - Helpers
+
+  /// Reads the most worker threads of a queue that is not an overcommit
+  /// queue (``threadLimitName``).
+  ///
+  /// - Returns: The limit.
+  /// - Throws: A failed `#require` when the system has no such value.
+  private static func threadLimit() throws -> Int {
+    var limit: Int32 = 0
+    var size = MemoryLayout<Int32>.size
+    let status = sysctlbyname(threadLimitName, &limit, &size, nil, 0)
+    try #require(status == 0)
+    return Int(limit)
+  }
+}
+
+/// A `session/new` of an initialized stub agent whose read of the root
+/// `AGENT.md` of the working directory waits: a file presenter holds the
+/// file at a gate.
+private struct HeldSessionOpen {
+  /// The agent of the session.
+  let agent: RoutedACPAgent
+
+  /// The working directory of the session.
+  let workingDirectory: URL
+
+  /// The presenter that holds the `AGENT.md`.
+  let presenter: ItemHoldingPresenter
+
+  /// The gate of the presenter.
+  let gate: ReadGate
+
+  /// The task of the `session/new`.
+  let open: Task<NewSessionResponse, any Error>
+
+  /// Writes the `AGENT.md`, holds it with a presenter, starts the
+  /// `session/new`, and waits until its read waits at the gate.
+  ///
+  /// - Parameters:
+  ///   - label: The label of the folders.
+  ///   - gate: The gate of the presenter.
+  /// - Returns: The open that waits.
+  /// - Throws: The error of the write or of the agent start, or a cancelled
+  ///   wait.
+  static func start(label: String, gate: ReadGate) async throws -> HeldSessionOpen {
+    let workingDirectory = makeResolvedDirectory(label: label)
+    try AgentFolderFixture.writeAgent(
+      named: BlockingFileReadCancelTests.folderAgentName, in: workingDirectory)
+    let agent = try await AgentClientHarness.makeInitializedAgent(label: label)
+    let presenter = ItemHoldingPresenter(
+      of: workingDirectory.appendingPathComponent(AgentFolderFixture.documentName),
+      claim: .holdReads(gate))
+    let open = Task {
+      try await agent.newSession(AgentClientHarness.makeNewSessionRequest(cwd: workingDirectory))
+    }
+    let held = HeldSessionOpen(
+      agent: agent, workingDirectory: workingDirectory, presenter: presenter, gate: gate,
+      open: open)
+    do {
+      _ = try await gate.enteredReads.wait(for: "the read of the AGENT.md") { $0 == 1 }
+    } catch {
+      held.end()
+      throw error
+    }
+    return held
+  }
+
+  /// Opens the gate, cancels the open, and removes the presenter. Each exit
+  /// path of a test calls it, so no thread stays at the gate.
+  func end() {
+    gate.open()
+    open.cancel()
+    presenter.remove()
+  }
+}
+
+/// A folder whose root `AGENT.md` cannot be read: a file presenter fails
+/// the save before each coordinated read of the file.
+private struct UnreadableAgentFolder {
+  /// The folder.
+  let folder: URL
+
+  /// The presenter that fails each read. A test removes it on each exit
+  /// path.
+  let presenter: ItemHoldingPresenter
+
+  /// Writes the `AGENT.md` of a new folder, and registers the presenter.
+  ///
+  /// - Parameter label: The label of the folder.
+  /// - Throws: The error of the write.
+  init(label: String) throws {
+    folder = makeResolvedDirectory(label: label)
+    try AgentFolderFixture.writeAgent(
+      named: BlockingFileReadCancelTests.folderAgentName, in: folder)
+    presenter = ItemHoldingPresenter(
+      of: folder.appendingPathComponent(AgentFolderFixture.documentName), claim: .failSaves)
+  }
+}
