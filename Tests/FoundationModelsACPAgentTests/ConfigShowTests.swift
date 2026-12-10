@@ -455,11 +455,12 @@ struct ConfigShowTests {
 
   /// A `keychain:` reference shows as its reference in the YAML, the JSON
   /// and the annotated report, and the value that the store gives never
-  /// shows.
+  /// shows. The reference is at the user level: a reference of the project
+  /// level gets no first record of its address (card ^m9df7c5).
   @Test(arguments: [[], ["--json"], ["--source"]])
   func aSecretReferenceShowsAsItsReference(arguments: [String]) async throws {
     let fixture = ConfigCommandFixture(label: "ConfigShowTests-web-reference")
-    try fixture.writeProjectConfig(Self.webReferenceYAML)
+    try fixture.writeUserConfig(Self.webReferenceYAML)
 
     let report = try await Self.report(
       arguments, in: fixture,
@@ -474,11 +475,11 @@ struct ConfigShowTests {
 
   /// An MCP header reference shows as its reference, and a literal header
   /// is redacted, in the YAML, the JSON and the annotated report. No value
-  /// shows.
+  /// shows. The server is at the user level (card ^m9df7c5).
   @Test(arguments: [[], ["--json"], ["--source"]])
   func anMCPHeaderShowsAsItsReferenceOrRedacted(arguments: [String]) async throws {
     let fixture = ConfigCommandFixture(label: "ConfigShowTests-mcp-secrets")
-    try fixture.writeProjectConfig(Self.mcpSecretsYAML)
+    try fixture.writeUserConfig(Self.mcpSecretsYAML)
 
     let report = try await Self.report(
       arguments, in: fixture,

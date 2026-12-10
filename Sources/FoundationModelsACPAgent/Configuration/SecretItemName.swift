@@ -25,7 +25,7 @@ import FoundationModelsMultitool
 ///   each other character changed to `-`).
 /// - A login secret of the `cluster` section: `cluster-<key>` by the same
 ///   rule, for example `cluster-password`.
-enum SecretItemName {
+public enum SecretItemName {
   /// The separator between two parts of a web or cluster item name.
   private static let separator: Character = "-"
 
@@ -56,7 +56,7 @@ enum SecretItemName {
   ///
   /// - Parameter name: The name of the key.
   /// - Returns: The item name.
-  static func webAPIKey(_ name: WebAPIKeyName) -> String {
+  public static func webAPIKey(_ name: WebAPIKeyName) -> String {
     joined([webPart, name.rawValue])
   }
 

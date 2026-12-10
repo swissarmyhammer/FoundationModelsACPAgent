@@ -841,7 +841,9 @@ public actor SettingsStore {
     byChildRun: Bool,
     transform: (YAMLValue) throws -> (tree: YAMLValue, ids: ChangedIDs)
   ) async throws {
+    let isPersonWrite = SettingsPersonWrite.isCurrent
     var state = try levelState(of: level)
+    let oldRoot = state.root
     let source = try SettingsSourceText(text: state.text, keyPath: keyPath)
     try source.requireKeepable(keyPath)
     var tree = source.tree
@@ -851,6 +853,9 @@ public actor SettingsStore {
     }
     let (changed, ids) = try transform(tree)
     guard changed != source.tree else {
+      if isPersonWrite {
+        recordWrite(at: keyPath, level: level, from: oldRoot, to: oldRoot, byPerson: true)
+      }
       return
     }
     if source.addsTokens(changed) {
@@ -883,12 +888,141 @@ public actor SettingsStore {
     state.text = text
     state.loadError = nil
     keep(state)
+    recordWrite(at: keyPath, level: level, from: oldRoot, to: root, byPerson: isPersonWrite)
     await record(
       SettingsLoggedChange(change: SettingsChange(level: level, keyPath: keyPath), ids: ids))
     if clearsLoadError {
       await record(
         SettingsLoggedChange(change: SettingsChange(level: level, keyPath: nil), ids: ChangedIDs()))
     }
+  }
+
+  // MARK: - The addresses of the secrets
+
+  /// The record of the addresses of the secrets of the home of this store
+  /// (card ^m9df7c5).
+  public nonisolated var secretAddressBook: SecretAddressBook {
+    SecretAddressBook(home: settingsFolders.home)
+  }
+
+  /// Changes the record of the addresses of the secrets for one write of
+  /// `level` (``SecretAddressWriteRecord``, card ^m9df7c5): a write of a
+  /// person records the entries whose address or secret it sets, changes or
+  /// confirms; each other write drops the record of each entry that it
+  /// adds, changes or removes. A home with no record file first gets the
+  /// first record of the entries of the user level before the write.
+  ///
+  /// The write of the level is saved before this call, so a read that
+  /// fails here does not fail the write: the log gets an error, and the
+  /// entries keep their old records (a person write then fails closed).
+  ///
+  /// - Parameters:
+  ///   - keyPath: The key path of the write.
+  ///   - level: The level of the write.
+  ///   - before: The rendered tree of the level before the write.
+  ///   - after: The rendered tree of the level after the write.
+  ///   - byPerson: `true` for a write of a person (``SettingsPersonWrite``).
+  private func recordWrite(
+    at keyPath: [String], level: SettingsLevel, from before: YAMLValue, to after: YAMLValue,
+    byPerson: Bool
+  ) {
+    do {
+      try recordWriteNow(at: keyPath, level: level, from: before, to: after, byPerson: byPerson)
+    } catch {
+      Self.logUnrecordedPersonWrite(error)
+    }
+  }
+
+  /// The work of ``recordWrite(at:level:from:to:byPerson:)``.
+  ///
+  /// - Parameters:
+  ///   - keyPath: The key path of the write.
+  ///   - level: The level of the write.
+  ///   - before: The rendered tree of the level before the write.
+  ///   - after: The rendered tree of the level after the write.
+  ///   - byPerson: `true` for a write of a person.
+  /// - Throws: What a read of the user level or of the defaults layer
+  ///   throws.
+  private func recordWriteNow(
+    at keyPath: [String], level: SettingsLevel, from before: YAMLValue, to after: YAMLValue,
+    byPerson: Bool
+  ) throws {
+    let lower = level == .user ? [] : [try levelState(of: .user).tree]
+    let project = level.workingDirectory
+    let scope = project.map(SecretAddressScope.project(of:)) ?? .user
+    let mergedBefore = try mergedSettings(over: lower + [(source: level.source, root: before)])
+    let mergedAfter = try mergedSettings(over: lower + [(source: level.source, root: after)])
+    let change = SecretAddressWriteRecord.Change(
+      before: SecretAddressEntries.entries(in: mergedBefore, project: project)
+        .filter { $0.scope == scope },
+      after: SecretAddressEntries.entries(in: mergedAfter, project: project)
+        .filter { $0.scope == scope },
+      serversBefore: MCPToolSection.servers(in: mergedBefore.root),
+      serversAfter: MCPToolSection.servers(in: mergedAfter.root),
+      trashBefore: Self.trashRecords(in: before),
+      trashAfter: Self.trashRecords(in: after))
+    let record =
+      byPerson
+      ? SecretAddressWriteRecord.ofPersonWrite(
+        change, at: keyPath, recorded: Set(secretAddressBook.recordedEntries() ?? []))
+      : SecretAddressWriteRecord.ofOtherWrite(change)
+    let userEntries =
+      level == .user
+      ? change.before
+      : SecretAddressEntries.entries(in: try mergedSettings(over: lower), project: nil)
+    secretAddressBook.update(
+      recording: record.written, dropping: record.dropped, firstUse: userEntries)
+  }
+
+  /// The records of the Trash of the MCP servers of a level tree: the
+  /// Trash ID and the server of each one.
+  ///
+  /// - Parameter root: The tree of the level.
+  /// - Returns: The records, or none when the level has no Trash or its
+  ///   Trash does not decode.
+  private static func trashRecords(in root: YAMLValue) -> [SecretAddressWriteRecord.TrashRecord] {
+    guard let list = root.value(at: SettingsMCPServerStorage.trashKeyPath),
+      let records = try? list.decoded(as: [TrashedItem<MCPServerConfiguration>].self)
+    else {
+      return []
+    }
+    return records.map { ($0.trashID, $0.item) }
+  }
+
+  /// Records the address now of the user server `name`, after a person
+  /// wrote one of its secrets through the MCP server registry (card
+  /// ^m9df7c5): a person who enters the token again confirms the address
+  /// that the server has now. A call that is not a person records nothing.
+  ///
+  /// A read that fails gives an error in the log, and the server keeps its
+  /// old record (fail closed): the value of the secret is written already.
+  ///
+  /// - Parameter name: The name of the server.
+  func recordPersonSecret(ofServer name: String) {
+    guard SettingsPersonWrite.isCurrent else {
+      return
+    }
+    do {
+      let entries = SecretAddressEntries.entries(
+        in: try mergedSettings(over: [try levelState(of: .user).tree]), project: nil
+      ).filter { $0.scope == .user }
+      let keyPath = MCPServerConfiguration.keyPath(ofServer: name)
+      secretAddressBook.update(
+        recording: entries.filter { $0.keyPath == keyPath }, dropping: [], firstUse: entries)
+    } catch {
+      Self.logUnrecordedPersonWrite(error)
+    }
+  }
+
+  /// Writes the log record of a write of a person whose address the store
+  /// could not record. The record holds the case of the error, never a
+  /// value.
+  ///
+  /// - Parameter error: The error of the read.
+  private static func logUnrecordedPersonWrite(_ error: any Error) {
+    ACPAgentTelemetry.logger(.configuration).error(
+      "The address of a secret that a person wrote was not recorded. The entry gets no secret.",
+      metadata: ACPAgentTelemetry.errorMetadata(error))
   }
 
   /// Refuses a change that writes a `keychain:<name>` reference to the

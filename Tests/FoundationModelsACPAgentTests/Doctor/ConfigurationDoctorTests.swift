@@ -218,11 +218,14 @@ struct ConfigurationDoctorTests {
 
   // MARK: - The secret references
 
+  // Each test writes the reference at the user level: a reference of the
+  // project level gets no first record of its address (card ^m9df7c5).
+
   /// A reference with no item is one `.warning` whose message names the
   /// reference and the key path, and whose fix names the reference.
   @Test func aReferenceWithNoItemGivesOneWarningThatNamesTheReference() async throws {
     let fixture = ConfigCommandFixture(label: "ConfigurationDoctorTests-reference-missing")
-    try fixture.writeProjectConfig(Self.referenceYAML)
+    try fixture.writeUserConfig(Self.referenceYAML)
 
     let checks = try await Self.checks(in: fixture)
 
@@ -238,7 +241,7 @@ struct ConfigurationDoctorTests {
   /// the reference and does not tell the operator to add an item.
   @Test func aFailedLookupGivesOneWarningThatSaysTheLookupFailed() async throws {
     let fixture = ConfigCommandFixture(label: "ConfigurationDoctorTests-reference-unreadable")
-    try fixture.writeProjectConfig(Self.referenceYAML)
+    try fixture.writeUserConfig(Self.referenceYAML)
 
     let checks = try await Self.checks(in: fixture, secretStore: FailingSecretStore())
 
@@ -255,7 +258,7 @@ struct ConfigurationDoctorTests {
   /// A reference with an item passes, and no finding shows the value.
   @Test func aReferenceWithAnItemPassesAndNoFindingShowsTheValue() async throws {
     let fixture = ConfigCommandFixture(label: "ConfigurationDoctorTests-reference-found")
-    try fixture.writeProjectConfig(Self.referenceYAML)
+    try fixture.writeUserConfig(Self.referenceYAML)
 
     let checks = try await Self.checks(
       in: fixture, secretStore: InMemorySecretStore([Self.referenceName: Self.referenceValue]))

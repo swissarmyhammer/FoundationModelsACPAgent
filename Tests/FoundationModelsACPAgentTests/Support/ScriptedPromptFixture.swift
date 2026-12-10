@@ -133,6 +133,10 @@ struct ScriptedPromptFixture {
   ///     pre-made directory when the script embeds its path.
   ///   - projectConfigYAML: The project `config.yaml` to write under
   ///     `<cwd>/.<name>/` before `session/new`, or `nil` for none.
+  ///   - userConfigYAML: The user `config.yaml` to write in the user layer,
+  ///     or `nil` to write none. A `keychain:` reference resolves only here:
+  ///     a reference of the project level gets no first record of its
+  ///     address (card ^m9df7c5).
   ///   - mcpServers: The client's per-session MCP servers to pass in
   ///     `session/new`, or `nil` for none.
   ///   - additionalDirectories: The `session/new` additional roots, or
@@ -188,6 +192,7 @@ struct ScriptedPromptFixture {
     capabilities: ClientCapabilities = ACPClient.advertisedCapabilities,
     workingDirectory: URL? = nil,
     projectConfigYAML: String? = nil,
+    userConfigYAML: String? = nil,
     mcpServers: [MCPServer]? = nil,
     additionalDirectories: [AbsolutePath]? = nil,
     tapsAgentWire: Bool = false,
@@ -212,6 +217,7 @@ struct ScriptedPromptFixture {
       capabilities: capabilities,
       workingDirectory: workingDirectory,
       projectConfigYAML: projectConfigYAML,
+      userConfigYAML: userConfigYAML,
       mcpServers: mcpServers,
       additionalDirectories: additionalDirectories,
       tapsAgentWire: tapsAgentWire,
@@ -252,6 +258,10 @@ struct ScriptedPromptFixture {
   ///     pre-made directory when the script embeds its path.
   ///   - projectConfigYAML: The project `config.yaml` to write under
   ///     `<cwd>/.<name>/` before `session/new`, or `nil` for none.
+  ///   - userConfigYAML: The user `config.yaml` to write in the user layer,
+  ///     or `nil` to write none. A `keychain:` reference resolves only here:
+  ///     a reference of the project level gets no first record of its
+  ///     address (card ^m9df7c5).
   ///   - mcpServers: The client's per-session MCP servers to pass in
   ///     `session/new`, or `nil` for none.
   ///   - additionalDirectories: The `session/new` additional roots, or
@@ -306,6 +316,7 @@ struct ScriptedPromptFixture {
     capabilities: ClientCapabilities = ACPClient.advertisedCapabilities,
     workingDirectory: URL? = nil,
     projectConfigYAML: String? = nil,
+    userConfigYAML: String? = nil,
     mcpServers: [MCPServer]? = nil,
     additionalDirectories: [AbsolutePath]? = nil,
     tapsWire: Bool = false,
@@ -328,6 +339,9 @@ struct ScriptedPromptFixture {
     let cwd = workingDirectory ?? makeResolvedDirectory(label: "\(label)-repo")
     if let projectConfigYAML {
       try writeProjectConfig(yaml: projectConfigYAML, under: cwd)
+    }
+    if let userConfigYAML {
+      try ConfigFileFixture.write(userConfigYAML, in: userDirectory)
     }
     let agent = try await makeStubAgent(
       name: AgentClientHarness.dotfolderName,

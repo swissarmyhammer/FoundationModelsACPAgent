@@ -28,10 +28,20 @@ enum ComposedPromptFixture {
   /// injected so no composition touches the real home directory.
   private static let configHomeVariable = "XDG_CONFIG_HOME"
 
+  /// The environment variable that roots the local root of the home,
+  /// injected so no composition writes into the real home directory.
+  private static let dataHomeVariable = "XDG_DATA_HOME"
+
+  /// The folder in `configHome` that the environment of a suite gives as
+  /// ``dataHomeVariable``.
+  private static let dataHomeFolderName = "xdg-data"
+
   /// The environment a suite composes the CLI agent over: the stub model,
-  /// the user layer rooted at `configHome`, and the defaults layer of
-  /// `StubAgentDefaultsLayer`, which turns the code context and the skills
-  /// marketplaces off for each session.
+  /// the user layer rooted at `configHome`, the local root of the home in a
+  /// folder of `configHome` (so the record of the addresses of the secrets,
+  /// card ^m9df7c5, never goes into the real home), and the defaults layer
+  /// of `StubAgentDefaultsLayer`, which turns the code context and the
+  /// skills marketplaces off for each session.
   ///
   /// - Parameter configHome: The directory the user layer roots under.
   /// - Returns: The environment.
@@ -40,7 +50,10 @@ enum ComposedPromptFixture {
     try StubAgentDefaultsLayer.makeEnvironment(
       name: AgentComposition.dotfolderName,
       base: [
-        configHomeVariable: configHome.path
+        configHomeVariable: configHome.path,
+        dataHomeVariable: configHome.appendingPathComponent(
+          dataHomeFolderName, isDirectory: true
+        ).path,
       ])
   }
 

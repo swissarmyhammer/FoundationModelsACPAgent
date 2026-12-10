@@ -97,13 +97,14 @@ import Testing
 
   // MARK: - Helpers
 
-  /// Loads ``serversYAML`` as the project `config.yaml` over `store`.
+  /// Loads ``serversYAML`` as the user `config.yaml` over `store`: a
+  /// reference of the user level resolves (card ^m9df7c5).
   ///
   /// - Parameter store: The store of the load.
   /// - Returns: The load.
   /// - Throws: Whatever the load throws.
   private static func load(store: any SecretStore) throws -> LoadedConfiguration {
-    try ConfigurationLoaderTests.Fixture().loadProjectConfig(serversYAML, secretStore: store)
+    try ConfigurationLoaderTests.Fixture().loadUserConfig(serversYAML, secretStore: store)
   }
 
   /// The server named `name` of `loaded`.
@@ -352,7 +353,7 @@ import Testing
     let loaded = try Self.load(store: Self.storeWithItems)
     let yaml = try ConfigurationYAML.documentText(for: loaded.configuration, secrets: .omitted)
 
-    let reloaded = try ConfigurationLoaderTests.Fixture().loadProjectConfig(
+    let reloaded = try ConfigurationLoaderTests.Fixture().loadUserConfig(
       yaml, secretStore: Self.storeWithItems)
 
     #expect(

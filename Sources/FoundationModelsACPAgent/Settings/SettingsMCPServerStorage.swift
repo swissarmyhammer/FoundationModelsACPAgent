@@ -21,7 +21,9 @@ import FoundationModelsMultitool
 ///
 /// - A save first moves each item of a server whose name is not in the new
 ///   list to the name of the server that holds the reference (a rename), and
-///   changes the reference.
+///   changes the reference. Only a server that the save changes moves items:
+///   a server that the save keeps as it is keeps its references (card
+///   ^m9df7c5), so a reference that a hand edit gave it stays refused.
 /// - After the save, it deletes each item of the old lists that no server
 ///   and no record of the Trash of the new lists uses (an empty of the
 ///   Trash, or a secret that a change replaced or dropped).
@@ -130,7 +132,14 @@ struct SettingsMCPServerStorage: MCPServerStorage, TrashStorage {
     var movedTrash: [TrashedItem<MCPServerEntry>]?
     do {
       movedServers = try servers?.map { server in
-        try server.movingSecrets(to: server.name, keeping: names, in: secrets, written: &written)
+        // A server that the save does not change keeps its references: an
+        // item that a hand edit gave it stays where the load refuses it
+        // (card ^m9df7c5).
+        guard !oldServers.contains(server) else {
+          return server
+        }
+        return try server.movingSecrets(
+          to: server.name, keeping: names, in: secrets, written: &written)
       }
       movedTrash = try trash?.map { record in
         guard !oldTrashIDs.contains(record.trashID) else {

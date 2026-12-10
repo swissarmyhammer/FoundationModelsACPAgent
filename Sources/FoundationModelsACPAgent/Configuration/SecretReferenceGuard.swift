@@ -16,17 +16,20 @@ import FoundationModelsExtras
 ///   connect (``ConfigurationWarning/projectUserItem(keyPath:reference:)``).
 ///   A file of a cloned repository can then not send the token of the user
 ///   to its own host.
+/// - An entry whose address now is not in the record of the addresses of
+///   the secrets (``SecretAddressBook``, card ^m9df7c5) gets no secret: an
+///   MCP server does not connect, and a web API key acts as not set
+///   (``ConfigurationWarning/secretAddressChanged(keyPath:kind:name:address:)``).
 ///
 /// The rule of the own item of another key is
 /// ``SecretItemName/namesOtherItem(_:ownItem:)``.
 struct SecretReferenceGuard: Sendable {
-  /// The key path of the MCP server list.
-  private static let mcpKeyPath = [
-    AgentConfiguration.CodingKeys.tools.stringValue, ToolsConfiguration.CodingKeys.mcp.stringValue,
-  ]
-
   /// The names of the items that two or more keys name.
   let sharedNames: Set<String>
+
+  /// The entries of the load whose address now is not in the record, by
+  /// their dotted key path.
+  private let unrecorded: [String: SecretAddressEntry]
 
   /// The servers of the levels below the project level, when the merged
   /// `tools.mcp` list comes from the project level; else none.
@@ -39,16 +42,21 @@ struct SecretReferenceGuard: Sendable {
 
   /// Reads the rules from the merged levels.
   ///
-  /// - Parameter settings: The merged levels of the load.
-  init(settings: MergedSettings) {
+  /// - Parameters:
+  ///   - settings: The merged levels of the load.
+  ///   - unrecorded: The entries of the load whose address now is not in
+  ///     the record of the addresses of the secrets.
+  init(settings: MergedSettings, unrecorded: [SecretAddressEntry]) {
     sharedNames = SettingsSecretKeys.sharedReferenceNames(in: settings.root)
-    guard settings.source(of: Self.mcpKeyPath) == .project else {
+    self.unrecorded = Dictionary(
+      unrecorded.map { ($0.keyPath, $0) }, uniquingKeysWith: { first, _ in first })
+    guard settings.source(of: SecretAddressEntries.mcpKeyPath) == .project else {
       lowerServers = []
       lowerItems = []
       return
     }
     let lowerRoots = settings.levels.filter { $0.source != .project }.map(\.root)
-    let servers = lowerRoots.flatMap(Self.servers(in:))
+    let servers = lowerRoots.flatMap(MCPToolSection.servers(in:))
     lowerServers = servers
     lowerItems = Set(
       lowerRoots.flatMap { root in
@@ -74,17 +82,16 @@ struct SecretReferenceGuard: Sendable {
     }
   }
 
-  /// The MCP servers of the `tools.mcp` list of one level.
+  /// The warning of an entry whose address now is not in the record, or
+  /// `nil` for an entry that the record holds, or that holds no reference.
   ///
-  /// - Parameter root: The tree of the level.
-  /// - Returns: The servers, or none when the level has no list or its list
-  ///   does not decode.
-  private static func servers(in root: YAMLValue) -> [MCPServerConfiguration] {
-    guard let list = root.value(at: mcpKeyPath),
-      case .enabled(let servers)? = try? list.decoded(as: MCPToolSection.self)
-    else {
-      return []
+  /// - Parameter keyPath: The dotted key path of the entry, such as
+  ///   `tools.mcp.github` or `tools.web.apiKeys.tavily`.
+  /// - Returns: The warning: the entry gets no secret.
+  func addressRefusal(of keyPath: String) -> ConfigurationWarning? {
+    unrecorded[keyPath].map { entry in
+      .secretAddressChanged(
+        keyPath: entry.keyPath, kind: entry.kind, name: entry.name, address: entry.address.text)
     }
-    return servers
   }
 }

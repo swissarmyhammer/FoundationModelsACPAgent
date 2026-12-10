@@ -59,6 +59,10 @@ import Testing
     ///     to the echo loader, which no builtin drives.
     ///   - projectConfigYAML: The `config.yaml` to write under
     ///     `<cwd>/.<name>/`, or `nil` to write none.
+    ///   - userConfigYAML: The `config.yaml` to write in the user layer, or
+    ///     `nil` to write none. A `keychain:` reference resolves only here:
+    ///     a reference of the project level gets no first record of its
+    ///     address (card ^m9df7c5).
     ///   - agentsMarkdown: The `AGENTS.md` to write in `cwd`, or `nil`.
     ///   - secretStore: The store that gives the value of each secret
     ///     reference of the configuration. The default is an empty
@@ -69,6 +73,7 @@ import Testing
       label: String,
       loader: any ModelLoader = StubModelLoader(),
       projectConfigYAML: String? = nil,
+      userConfigYAML: String? = nil,
       agentsMarkdown: String? = nil,
       secretStore: any SecretStore = InMemorySecretStore()
     ) async throws -> Fixture {
@@ -81,6 +86,11 @@ import Testing
           at: dotfolder, withIntermediateDirectories: true)
         try projectConfigYAML.write(
           to: dotfolder.appendingPathComponent(ConfigurationLoader.configFileName),
+          atomically: true, encoding: .utf8)
+      }
+      if let userConfigYAML {
+        try userConfigYAML.write(
+          to: userDirectory.appendingPathComponent(ConfigurationLoader.configFileName),
           atomically: true, encoding: .utf8)
       }
       if let agentsMarkdown {
@@ -427,7 +437,7 @@ import Testing
   @Test
   func configShowsAReferenceAndNeverItsValue() async throws {
     let fixture = try await Fixture.make(
-      label: "BuiltinCommandsTests-config-reference", projectConfigYAML: Self.referenceYAML,
+      label: "BuiltinCommandsTests-config-reference", userConfigYAML: Self.referenceYAML,
       secretStore: InMemorySecretStore([Self.referenceName: Self.referenceValue]))
 
     let result = try await fixture.runCommand("/config")
@@ -442,7 +452,7 @@ import Testing
   @Test
   func configExportKeepsAReferenceAndNeverItsValue() async throws {
     let fixture = try await Fixture.make(
-      label: "BuiltinCommandsTests-export-reference", projectConfigYAML: Self.referenceYAML,
+      label: "BuiltinCommandsTests-export-reference", userConfigYAML: Self.referenceYAML,
       secretStore: InMemorySecretStore([Self.referenceName: Self.referenceValue]))
 
     let result = try await fixture.runCommand("/config export project")
@@ -498,7 +508,7 @@ import Testing
   @Test
   func configShowsAnMCPEnvReferenceAndNeverItsValue() async throws {
     let fixture = try await Fixture.make(
-      label: "BuiltinCommandsTests-config-mcp-env", projectConfigYAML: try Self.makeMCPEnvYAML(),
+      label: "BuiltinCommandsTests-config-mcp-env", userConfigYAML: try Self.makeMCPEnvYAML(),
       secretStore: InMemorySecretStore([Self.envReferenceName: Self.referenceValue]))
 
     let result = try await fixture.runCommand("/config")
@@ -513,7 +523,7 @@ import Testing
   /// The `/config` text shows an MCP header reference as its reference and
   /// redacts a literal header value. No value shows.
   @Test func theConfigTextRedactsALiteralMCPHeader() throws {
-    let configuration = try ConfigurationLoaderTests.Fixture().loadProjectConfig(
+    let configuration = try ConfigurationLoaderTests.Fixture().loadUserConfig(
       """
       tools:
         mcp:
@@ -540,7 +550,7 @@ import Testing
   @Test
   func configExportKeepsAnMCPEnvReferenceAndNamesTheHeaders() async throws {
     let fixture = try await Fixture.make(
-      label: "BuiltinCommandsTests-export-mcp-env", projectConfigYAML: try Self.makeMCPEnvYAML(),
+      label: "BuiltinCommandsTests-export-mcp-env", userConfigYAML: try Self.makeMCPEnvYAML(),
       secretStore: InMemorySecretStore([Self.envReferenceName: Self.referenceValue]))
 
     let result = try await fixture.runCommand("/config export project")

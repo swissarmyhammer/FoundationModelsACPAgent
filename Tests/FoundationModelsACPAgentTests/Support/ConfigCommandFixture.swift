@@ -18,6 +18,11 @@ struct ConfigCommandFixture {
   /// The injected `XDG_CONFIG_HOME` root; the user layer roots under it.
   let configHome: URL
 
+  /// The injected `XDG_DATA_HOME` root; the local root of the home roots
+  /// under it, so a load writes its record of the addresses of the secrets
+  /// (card ^m9df7c5) here and never into the real home.
+  let dataHome: URL
+
   /// Makes the two directories under `/private/tmp`.
   ///
   /// The agent has no compiled profile (D226), and the subcommands read
@@ -33,16 +38,17 @@ struct ConfigCommandFixture {
   init(label: String, userProfiles: Bool = true) {
     workspace = makeResolvedDirectory(label: "\(label)-repo")
     configHome = makeResolvedDirectory(label: "\(label)-config")
+    dataHome = makeResolvedDirectory(label: "\(label)-data")
     if userProfiles {
       try! ProfileMarketplaceFixture.copyProfiles(
         into: userDirectory.appendingPathComponent(ProfileFile.folderName, isDirectory: true))
     }
   }
 
-  /// The environment the subcommands read: the config home, and nothing
-  /// else.
+  /// The environment the subcommands read: the config home and the data
+  /// home, and nothing else.
   var environment: [String: String] {
-    [Self.configHomeVariable: configHome.path]
+    [Self.configHomeVariable: configHome.path, AgentHome.dataHomeEnvironmentKey: dataHome.path]
   }
 
   /// Makes the environment a composing subcommand reads, rooted at

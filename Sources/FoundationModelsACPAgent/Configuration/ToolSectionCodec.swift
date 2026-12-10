@@ -414,22 +414,32 @@ public struct WebToolOptions: SwitchableToolOptions, KeyCheckedSection {
   /// ``ConfigurationWarning/unreadableSecret(keyPath:reference:)``. The
   /// warnings come in the provider table order. No warning holds a value.
   ///
+  /// A key whose address is not in the record of the addresses of the
+  /// secrets (card ^m9df7c5) acts as not set, and adds one
+  /// ``ConfigurationWarning/secretAddressChanged(keyPath:kind:name:address:)``.
+  ///
   /// - Parameters:
   ///   - store: The store that gives the value of each reference.
-  ///   - sharedNames: The items that two or more keys name; a key with one
-  ///     of them acts as not set.
+  ///   - secretGuard: The rules of the references that span more than one
+  ///     key: a key with an item that two or more keys name acts as not set,
+  ///     and so does a key with an address that the record does not hold.
   ///   - warnings: The warnings of the load. This adds one warning for
   ///     each reference that has no value.
   /// - Returns: The options with each reference resolved.
   func resolvingSecrets(
-    through store: any SecretStore, sharedNames: Set<String>,
+    through store: any SecretStore, secretGuard: SecretReferenceGuard,
     warnings: inout [ConfigurationWarning]
   ) -> WebToolOptions {
     var resolved = self
     for name in WebAPIKeyName.allCases {
+      if let refusal = secretGuard.addressRefusal(of: Self.keyPath(of: name)) {
+        warnings.append(refusal)
+        resolved.apiKeys[name] = nil
+        continue
+      }
       resolved.apiKeys[name] = apiKeys[name]?.resolved(
         through: store, keyPath: Self.keyPath(of: name), ownItem: SecretItemName.webAPIKey(name),
-        sharedNames: sharedNames, warnings: &warnings)
+        sharedNames: secretGuard.sharedNames, warnings: &warnings)
     }
     return resolved
   }
@@ -709,6 +719,78 @@ public struct MCPServerConfiguration: Codable, Equatable, Sendable, KeyCheckedSe
     }
   }
 
+  /// The address of this entry for the record of the addresses of the
+  /// secrets (``SecretAddress``, card ^m9df7c5): the `url` and the headers
+  /// of an http server, or the `command`, the `args` and the `env` of a
+  /// stdio server. A person reads the scheme, the host and the port of the
+  /// url, or the name of the program and the numbers of its arguments and
+  /// environment names (``programText(command:arguments:environment:)``);
+  /// each other fact stays in the digest only.
+  var secretAddress: SecretAddress {
+    switch transport {
+    case .stdio(let command, let args, let env):
+      SecretAddress(
+        text: Self.programText(command: command, arguments: args.count, environment: env.count),
+        facts: SecretAddress.facts(of: env, prefix: CodingKeys.env.stringValue).merging([
+          CodingKeys.command.stringValue: command,
+          CodingKeys.args.stringValue: args.joined(separator: SecretAddress.listSeparator),
+        ]) { _, fact in fact })
+    case .http(let url, let headers):
+      SecretAddress(
+        text: SecretAddress.shownURL(url),
+        facts: SecretAddress.facts(of: headers, prefix: CodingKeys.headers.stringValue).merging([
+          CodingKeys.url.stringValue: url
+        ]) { _, fact in fact })
+    }
+  }
+
+  /// Tells if this entry has the same place as another entry: the same
+  /// address (``hasSameAddress(as:)``) and the same literal `env` values.
+  /// The references can differ: a rename and a restore move the items of
+  /// a server to its name (``SecretAddressWriteRecord``, card ^m9df7c5).
+  ///
+  /// - Parameter other: The other entry.
+  /// - Returns: `true` for the same place.
+  func hasSamePlace(as other: MCPServerConfiguration) -> Bool {
+    hasSameAddress(as: other) && literalEnv == other.literalEnv
+  }
+
+  /// The literal values of the `env` of a stdio server, by their names;
+  /// none for an http server.
+  private var literalEnv: [String: String] {
+    guard case .stdio(_, _, let env) = transport else {
+      return [:]
+    }
+    return env.compactMapValues { $0.reference == nil ? $0.value : nil }
+  }
+
+  /// The text of the address of a stdio server: the name of its program
+  /// and the numbers of its arguments and of its environment names, such
+  /// as `npx, 3 arguments, 1 environment name`. No argument and no value
+  /// shows: an argument can hold a token.
+  ///
+  /// - Parameters:
+  ///   - command: The command of the server.
+  ///   - arguments: The number of the arguments.
+  ///   - environment: The number of the environment names.
+  /// - Returns: The text.
+  static func programText(command: String, arguments: Int, environment: Int) -> String {
+    let program = (command as NSString).lastPathComponent
+    return "\(program), \(arguments) \(arguments == 1 ? "argument" : "arguments"), "
+      + "\(environment) \(environment == 1 ? "environment name" : "environment names")"
+  }
+
+  /// The dotted key path of one server of the `tools.mcp` list, such as
+  /// `tools.mcp.github`. The name stands in place of the list index, so
+  /// that a warning and a record name the server.
+  ///
+  /// - Parameter name: The name of the server.
+  /// - Returns: The key path.
+  static func keyPath(ofServer name: String) -> String {
+    [ToolsConfiguration.dottedSection(ToolsConfiguration.CodingKeys.mcp.stringValue), name]
+      .joined(separator: LoadedConfiguration.keyPathSeparator)
+  }
+
   /// Tells if this entry has the same address as another entry: the same
   /// `url` of an http server, or the same `command` and `args` of a stdio
   /// server.
@@ -733,11 +815,7 @@ public struct MCPServerConfiguration: Codable, Equatable, Sendable, KeyCheckedSe
   /// - Parameter key: The key of the map.
   /// - Returns: The key path.
   private func keyPath(of key: CodingKeys) -> String {
-    [
-      ToolsConfiguration.dottedSection(ToolsConfiguration.CodingKeys.mcp.stringValue), name,
-      key.stringValue,
-    ]
-    .joined(separator: LoadedConfiguration.keyPathSeparator)
+    Self.keyPath(ofServer: name) + LoadedConfiguration.keyPathSeparator + key.stringValue
   }
 
   /// Throws when `key` is present although it belongs to the other
@@ -779,6 +857,20 @@ public enum MCPToolSection: Codable, Equatable, Sendable {
     self = .enabled(servers: try container.decode([MCPServerConfiguration].self))
   }
 
+  /// The MCP servers of the `tools.mcp` list of a settings tree.
+  ///
+  /// - Parameter root: The tree of a level, or a merged tree.
+  /// - Returns: The servers, or none when the tree has no list, the list is
+  ///   off, or the list does not decode.
+  static func servers(in root: YAMLValue) -> [MCPServerConfiguration] {
+    guard let list = root.value(at: SecretAddressEntries.mcpKeyPath),
+      case .enabled(let servers)? = try? list.decoded(as: MCPToolSection.self)
+    else {
+      return []
+    }
+    return servers
+  }
+
   /// Encodes `false` for `.disabled` and the server list for `.enabled`.
   public func encode(to encoder: any Encoder) throws {
     switch self {
@@ -793,6 +885,10 @@ public enum MCPToolSection: Codable, Equatable, Sendable {
   /// each server from `store`. A section that is off holds no server. A
   /// server with a reference to the item of another key, and a server that
   /// the project rules of `secretGuard` refuse, is left out (card ^42v3rrv).
+  /// A server whose address is not in the record of the addresses of the
+  /// secrets is left out too, with one
+  /// ``ConfigurationWarning/secretAddressChanged(keyPath:kind:name:address:)``
+  /// (card ^m9df7c5).
   ///
   /// - Parameters:
   ///   - store: The store that gives the value of each reference.
@@ -814,6 +910,12 @@ public enum MCPToolSection: Codable, Equatable, Sendable {
           let refusals = secretGuard.projectRefusals(of: server)
           guard refusals.isEmpty else {
             warnings += refusals
+            return nil
+          }
+          if let refusal = secretGuard.addressRefusal(
+            of: MCPServerConfiguration.keyPath(ofServer: server.name))
+          {
+            warnings.append(refusal)
             return nil
           }
           return server.resolvingSecrets(
