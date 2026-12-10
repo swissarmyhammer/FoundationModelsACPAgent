@@ -474,6 +474,10 @@ struct SettingsGraphResolver: Sendable {
 
   /// Resolves `Mutation.updateSetting`.
   ///
+  /// A call of a person (a viewer of a device of the user) records the
+  /// address of each secret entry that it writes (``SettingsPersonWrite``,
+  /// card ^m9df7c5). A call with no viewer records none.
+  ///
   /// A failure of the read after the change does not fail the mutation,
   /// because the change is saved before that read. Then the result has an
   /// unknown part, as ``settingAfterChange(at:cwd:context:)`` tells.
@@ -500,12 +504,18 @@ struct SettingsGraphResolver: Sendable {
       throw SettingsGraphError.nullValue(keyPath: input.keyPath.joined(separator: "."))
     }
     let cwd = try context.workingDirectory(given: input.cwd)
-    try await engine.set(
-      YAMLValue(graphQLMap: value), at: input.keyPath, level: input.level, cwd: cwd)
+    try await SettingsPersonWrite.run(as: context.viewer) {
+      try await engine.set(
+        YAMLValue(graphQLMap: value), at: input.keyPath, level: input.level, cwd: cwd)
+    }
     return await settingAfterChange(at: input.keyPath, cwd: cwd, context: context)
   }
 
   /// Resolves `Mutation.clearSetting`.
+  ///
+  /// A call of a person (a viewer of a device of the user) records the
+  /// address of each secret entry that it writes (``SettingsPersonWrite``,
+  /// card ^m9df7c5). A call with no viewer records none.
   ///
   /// A failure of the read after the change does not fail the mutation,
   /// because the change is saved before that read. Then the result has an
@@ -530,7 +540,9 @@ struct SettingsGraphResolver: Sendable {
     try context.requireMutationAccess()
     let input = arguments.input
     let cwd = try context.workingDirectory(given: input.cwd)
-    try await engine.clear(at: input.keyPath, level: input.level, cwd: cwd)
+    try await SettingsPersonWrite.run(as: context.viewer) {
+      try await engine.clear(at: input.keyPath, level: input.level, cwd: cwd)
+    }
     return await settingAfterChange(at: input.keyPath, cwd: cwd, context: context)
   }
 

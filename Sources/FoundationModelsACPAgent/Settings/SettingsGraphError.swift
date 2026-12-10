@@ -102,6 +102,13 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
   /// value is the dotted key path of the secret key.
   case secretSharedItem(keyPath: String)
 
+  /// `MCP_TRASH_READ_ONLY`: a change of the settings writes the Trash of the
+  /// MCP servers, `tools.mcpTrash` (card ^m9df7c5). The endpoint and the
+  /// tool refuse it for each caller: a record of the Trash and a restore go
+  /// through the `mcpServers` endpoint and tool, which move each secret
+  /// with its server. The value is the dotted key path of the change.
+  case mcpTrashWrite(keyPath: String)
+
   /// The code of ``secretSharedItem(keyPath:)``.
   public static let secretSharedItemCode = "SECRET_SHARED_ITEM"
 
@@ -127,6 +134,7 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
     case .untrustedClient: "UNTRUSTED_CLIENT"
     case .secretNotOwnItem: Self.secretNotOwnItemCode
     case .secretSharedItem: Self.secretSharedItemCode
+    case .mcpTrashWrite: "MCP_TRASH_READ_ONLY"
     case .childRunProfile, .childRunMarketplaces, .childRunTemplate: ChildAgentRun.refusalCode
     }
   }
@@ -183,6 +191,9 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
       "\(keyPath) names the own Keychain item of another key. " + SecretItemName.ownItemHint(ownItem)
     case .secretSharedItem(let keyPath):
       "\(keyPath) names a Keychain item that another key names. " + SecretItemName.sharedItemHint
+    case .mcpTrashWrite(let keyPath):
+      "The change of \(keyPath) writes the Trash of the MCP servers, which the settings cannot change. "
+        + "Move an MCP server to the Trash and restore it with the mcpServers endpoint or tool."
     }
   }
 

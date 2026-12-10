@@ -335,6 +335,19 @@ The endpoint does not read the files. The store does.
   of the parser with no line of the parsed text, and a render error or a read error gives a fixed
   message.
 
+- **The address of a secret (card ^m9df7c5).** `SecretAddressBook` (in
+  `Sources/FoundationModelsACPAgent/Configuration/`) is a file of the local root of the home,
+  not of `config.yaml`. It holds, for each entry with a `keychain:` reference, the address of
+  the entry at the last write of a person (`SecretAddressEntries` reads the entries of the
+  merged levels). `ConfigurationLoader` resolves a reference only for a recorded entry and
+  address (`SecretReferenceGuard`). The store records a write only when the call is a write of
+  a person (`SettingsPersonWrite`, a task local): the `settings` endpoint sets it from the
+  viewer of the call, and the GraphQL tunnel sets it for a call of the `mcpServers` endpoint.
+  `SecretAddressFirstUse` holds the policy of the first record of a home. The first new root
+  session sends the notice of that first record (`SecretAddressNotice`), `doctor` lists the
+  record (`SecretAddressDoctor`), and `acp-agent secrets confirm` records an entry after a hand
+  edit (`SecretAddressConfirmation`).
+
 - **The recap policy (D206).** `RoutedACPAgent` gives the Router session directory a recap policy
   (`RouterSessionDirectory.useRecapPolicy(_:)`): a synchronous closure that calls
   `SettingsStore.isSessionRecapOnNow(for:)` for the working folder of a session. The store keeps a

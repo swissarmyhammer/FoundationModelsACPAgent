@@ -217,7 +217,7 @@ import Testing
   private static func driveEachContentPath(in context: TelemetryCapture.Context) async throws {
     let fixture = try await ScriptedPromptFixture.make(
       script: try makeScript(), label: fixtureLabel, workingDirectory: try makeWorkingDirectory(),
-      projectConfigYAML: try makeConfigYAML(), tracer: context.tracer,
+      userConfigYAML: try makeConfigYAML(), tracer: context.tracer,
       commandProviders: [StubCommandProvider(commandSet: [failingCommand])],
       secretStore: InMemorySecretStore([
         secretReferenceName: secretValue, secretEnvReferenceName: secretValue,
@@ -366,7 +366,9 @@ import Testing
     ]
   }
 
-  /// The project `config.yaml`: the loopback MCP server with an `env`
+  /// The user `config.yaml` (a `keychain:` reference of the project level
+  /// gets no first record of its address, card ^m9df7c5): the loopback MCP
+  /// server with an `env`
   /// value and an `env` value that is a `keychain:` reference, a
   /// `keychain:` reference that the store holds, a `keychain:` reference
   /// that no store holds, and an unknown section with a value.

@@ -233,6 +233,36 @@ public struct ClusterConfiguration: Codable, Equatable, Sendable, KeyCheckedSect
     return section
   }
 
+  /// The address of the section for the record of the addresses of the secrets
+  /// (``SecretAddress``, card ^m9df7c5), or `nil` when no login secret is a reference: the
+  /// hosts, the user and the key file, and each login secret. A person reads the hosts and the
+  /// user.
+  var secretAddress: SecretAddress? {
+    let secrets = Dictionary(
+      uniqueKeysWithValues: [
+        (CodingKeys.password, password), (.adminPassword, adminPassword),
+        (.sshKeyPassphrase, sshKeyPassphrase),
+      ].compactMap { key, secret in secret.map { (key.stringValue, $0) } })
+    guard secrets.values.contains(where: { $0.reference != nil }) else {
+      return nil
+    }
+    let shownHosts = hosts.map { $0.joined(separator: Self.hostSeparator) } ?? Self.bonjourHostsText
+    return SecretAddress(
+      text: user.map { "\(shownHosts) as \($0)" } ?? shownHosts,
+      facts: SecretAddress.facts(of: secrets, prefix: Self.sectionKey).merging([
+        CodingKeys.hosts.stringValue: hosts?.joined(separator: SecretAddress.listSeparator)
+          ?? Self.bonjourHostsText,
+        CodingKeys.user.stringValue: user ?? "",
+        CodingKeys.sshKey.stringValue: sshKey ?? "",
+      ]) { _, fact in fact })
+  }
+
+  /// The separator of the host names in the text of the hosts that a person reads.
+  private static let hostSeparator = ", "
+
+  /// The text of the hosts of a section with no `hosts` key.
+  private static let bonjourHostsText = "the Macs that Bonjour finds"
+
   /// The cluster mode of the Router: `.off` when the section is not enabled; a password login
   /// when ``password`` is set; else an SSH login with the key file of ``sshKey`` and its
   /// passphrase, or with the SSH agent and `~/.ssh` when there is no key file, and with the

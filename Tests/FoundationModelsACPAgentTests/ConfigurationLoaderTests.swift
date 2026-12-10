@@ -105,6 +105,24 @@ import Testing
       writeConfig(contents, in: projectDirectory)
       return try makeLoader(secretStore: secretStore).load()
     }
+
+    /// Writes `contents` as the user-layer `config.yaml` and loads the
+    /// stack. A `keychain:` reference of the user level resolves: the first
+    /// load of the new home of each loader records the address of each
+    /// user entry (trust on first use, card ^m9df7c5). A reference of the
+    /// project level gets no such first record, so a suite that needs a
+    /// resolved reference loads it here.
+    ///
+    /// - Parameters:
+    ///   - contents: The user `config.yaml`.
+    ///   - secretStore: The store that gives the value of each secret
+    ///     reference. The default is an empty in-memory store.
+    func loadUserConfig(
+      _ contents: String, secretStore: any SecretStore = InMemorySecretStore()
+    ) throws -> LoadedConfiguration {
+      writeConfig(contents, in: userDirectory)
+      return try makeLoader(secretStore: secretStore).load()
+    }
   }
 
   /// A configuration with an unread profile of the same name in place of
