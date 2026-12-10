@@ -289,9 +289,27 @@ extension SettingsMCPServerStorage {
 }
 
 /// Why the agent refused a change of the Trash of the MCP servers.
-enum MCPServerChangeRefusal: Error, Equatable, LocalizedError, CustomStringConvertible {
+///
+/// It is a coded error, thus the `mcpServers` endpoint gives its code, and
+/// not `INTERNAL`.
+enum MCPServerChangeRefusal: CodedError, Equatable, LocalizedError, CustomStringConvertible {
   /// The change came from a child agent run.
   case childRun
+
+  /// The code of the refusal: the code of each refusal of a child run.
+  var code: String {
+    ChildAgentRun.refusalCode
+  }
+
+  /// The text for a person: what happened, in one sentence.
+  var message: String {
+    "A child agent run cannot change the MCP Trash."
+  }
+
+  /// The text for the model: the corrective text of the refusal.
+  var correction: String? {
+    SettingsMCPServerStorage.childRunRefusal
+  }
 
   /// The corrective text for the model.
   var errorDescription: String? {
