@@ -118,21 +118,23 @@ import Testing
     #expect(options.apiKeys[.tavily] == nil)
   }
 
-  /// A cluster secret that names the item of another key fails the read of
-  /// the section.
-  @Test func aClusterSecretWithTheItemOfAnOtherKeyFailsTheRead() throws {
+  /// A cluster secret that names the item of another key turns the cluster
+  /// off, with a warning that names the own item of the key.
+  @Test func aClusterSecretWithTheItemOfAnOtherKeyTurnsTheClusterOff() throws {
     let fixture = ConfigurationLoaderTests.Fixture()
     fixture.writeConfig(
       "cluster:\n  enabled: true\n  user: ml\n  password: keychain:\(Self.otherItem)\n",
       in: fixture.userDirectory)
 
     #expect(
-      throws: ConfigurationError.otherItemSecret(
-        keyPath: "cluster.password", reference: Self.otherItem,
-        ownItem: SecretItemName.cluster(.password))
-    ) {
       try fixture.makeLoader(secretStore: Self.store).loadUserCluster()
-    }
+        == LoadedCluster(
+          section: ClusterConfiguration(),
+          warnings: [
+            .otherItemSecret(
+              keyPath: "cluster.password", reference: Self.otherItem,
+              ownItem: SecretItemName.cluster(.password))
+          ]))
   }
 
   // MARK: - Free item names (D101)

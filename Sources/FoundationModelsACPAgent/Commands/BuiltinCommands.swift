@@ -7,8 +7,8 @@ import Synchronization
 /// The session state the six builtins read, bound in two phases. The
 /// configuration, the instructions, the model and the profile are
 /// known when `session/new` composes the session; the live ``RoutedSession``,
-/// its id, its transcript directory and the assembled registry come only
-/// after the session is made — and `/help` reads the registry that carries
+/// its id, its transcript directory, its projector and the assembled registry
+/// come only after the session is made — and `/help` reads the registry that carries
 /// the builtins, so the reference is late-bound. The known fields are `let`;
 /// the late fields sit behind a `Mutex`, set once before any command runs.
 final class BuiltinCommandContext: Sendable {
@@ -22,6 +22,10 @@ final class BuiltinCommandContext: Sendable {
 
     /// The session's transcript directory `/status` names.
     let transcriptDirectory: URL
+
+    /// The projector of the session. `/compact` starts its compaction through it, so the
+    /// command ends only after the projector took the start of the compaction.
+    let projector: SessionProjector
 
     /// The session's command registry `/help` lists, or `nil` after the
     /// release of the registry.
@@ -39,14 +43,16 @@ final class BuiltinCommandContext: Sendable {
     ///   - session: The live root session.
     ///   - sessionId: The ACP session id.
     ///   - transcriptDirectory: The session's transcript directory.
+    ///   - projector: The projector of the session.
     ///   - registry: The session's command registry.
     init(
       session: any RoutedSession, sessionId: SessionId, transcriptDirectory: URL,
-      registry: CommandRegistry
+      projector: SessionProjector, registry: CommandRegistry
     ) {
       self.session = session
       self.sessionId = sessionId
       self.transcriptDirectory = transcriptDirectory
+      self.projector = projector
       self.registry = registry
     }
   }
@@ -104,11 +110,11 @@ final class BuiltinCommandContext: Sendable {
     self.userLayerRoot = userLayerRoot
   }
 
-  /// Sets the late-bound references. Call once, after the session and the
-  /// registry exist and before any command runs.
+  /// Sets the late-bound references. Call once, after the session, its
+  /// projector and the registry exist and before any command runs.
   ///
   /// - Parameter binding: The live session, its id, its transcript
-  ///   directory and the registry.
+  ///   directory, its projector and the registry.
   func bind(_ binding: Binding) {
     bound.withLock { $0 = binding }
   }
@@ -126,7 +132,8 @@ final class BuiltinCommandContext: Sendable {
       guard let current = binding, let registry = current.registry else { return false }
       binding = Binding(
         session: session, sessionId: current.sessionId,
-        transcriptDirectory: current.transcriptDirectory, registry: registry)
+        transcriptDirectory: current.transcriptDirectory, projector: current.projector,
+        registry: registry)
       return true
     }
   }
@@ -273,8 +280,17 @@ enum BuiltinCommands {
     "Compaction started. (\(signal))"
   }
 
-  /// The `/compact` command: it sends the `compact` signal and returns at
-  /// once (`mailbox.md`, section 3, "`/compact` only starts the work").
+  /// The `/compact` command: it sends the `compact` signal and returns when
+  /// the compaction started, not when it ends (`mailbox.md`, section 3,
+  /// "`/compact` only starts the work").
+  ///
+  /// The command starts the compaction through the projector of the session
+  /// (``SessionProjector/startCompaction(on:with:)``), and its text goes out
+  /// after the projector took the start of the compaction. Router sends the
+  /// work event of the compaction before that start, so the state ledger of
+  /// the session took the work before the prompt of the command ends. Thus
+  /// the end of the prompt sends no `idle` while the compaction runs, and the
+  /// one `idle` comes after the terminal entry of the compaction.
   ///
   /// The compaction is a long background process. Its report comes from
   /// its events (``CompactionReporter``), under its `SignalID`: the
@@ -289,7 +305,11 @@ enum BuiltinCommands {
     guard let binding = context.binding else {
       return "No active session to compact."
     }
-    return compactionStartedText(binding.session.compact())
+    let session = binding.session
+    let signal = await binding.projector.startCompaction(
+      on: SessionProjector.Source(id: session.id, session: session)
+    ) { session.compact() }
+    return compactionStartedText(signal)
   }
 
   // MARK: - /context

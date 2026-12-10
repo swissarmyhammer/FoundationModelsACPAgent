@@ -49,11 +49,7 @@ enum SecretAddressEntries {
   /// - Parameter settings: The merged levels.
   /// - Returns: The entry, or none.
   static func clusterEntries(in settings: MergedSettings) -> [SecretAddressEntry] {
-    let userLevels = MergedSettings(levels: settings.levels.filter { $0.source != .project })
-    guard let body = userLevels.root.value(at: clusterKeyPath),
-      let cluster = try? body.decoded(as: ClusterConfiguration.self),
-      let address = cluster.secretAddress
-    else {
+    guard let address = userCluster(in: settings)?.secretAddress else {
       return []
     }
     return [
@@ -61,6 +57,26 @@ enum SecretAddressEntries {
         scope: .user, keyPath: ClusterConfiguration.sectionKey, kind: .cluster,
         name: ClusterConfiguration.sectionKey, address: address)
     ]
+  }
+
+  /// The levels below the project level: the agent reads the `cluster`
+  /// section there only.
+  ///
+  /// - Parameter settings: The merged levels.
+  /// - Returns: The merged levels with no project level.
+  static func userLevels(of settings: MergedSettings) -> MergedSettings {
+    MergedSettings(levels: settings.levels.filter { $0.source != .project })
+  }
+
+  /// The `cluster` section of the levels below the project level, or `nil`
+  /// when no such level sets it or it does not decode.
+  ///
+  /// - Parameter settings: The merged levels.
+  /// - Returns: The section, or `nil`.
+  static func userCluster(in settings: MergedSettings) -> ClusterConfiguration? {
+    userLevels(of: settings).root.value(at: clusterKeyPath).flatMap { body in
+      try? body.decoded(as: ClusterConfiguration.self)
+    }
   }
 
   /// The scope of a key that a level set.

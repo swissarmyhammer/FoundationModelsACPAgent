@@ -928,3 +928,21 @@ extension ToolCallUpdate {
     return BackgroundRunMeta.completionToken(in: meta) != nil
   }
 }
+
+extension ProjectionState {
+  /// Makes the state of an inbox reader with no open prompt and no source, for a test that feeds
+  /// the items of the inbox by hand.
+  ///
+  /// - Returns: The state.
+  static func makeSynthetic() -> ProjectionState {
+    let sink = RecordingSink()
+    let joins = RunCallJoinTable()
+    return ProjectionState(
+      translator: ACPEventTranslator(
+        sessionId: SessionId(rawValue: syntheticSessionIdValue), parentSessionId: nil,
+        send: sink.send, modelName: syntheticModelName, runCallJoins: joins),
+      send: sink.send, holds: joins.holds, relay: nil, stateLedger: nil,
+      background: BackgroundWatch(), settlements: SettlementWatch(), liftMailDeliveryPause: {},
+      mailTurnEnded: {}, recordDelivery: { _ in }, contextBreakdown: { nil })
+  }
+}

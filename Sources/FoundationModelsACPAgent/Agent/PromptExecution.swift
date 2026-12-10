@@ -1021,7 +1021,8 @@ extension RoutedACPAgent {
   ///
   /// The idle of a prompt goes out before its end work, so a reader of
   /// the session table or of the history file waits here after the idle.
-  /// The wait uses no clock: the end work resumes it.
+  /// The wait uses no clock: the end work resumes it. A cancel of the
+  /// calling task also ends the wait, so no wait stays open.
   ///
   /// - Parameter sessionId: The session to wait for.
   func awaitPromptsFinished(of sessionId: SessionId) async {
@@ -1030,16 +1031,37 @@ extension RoutedACPAgent {
     else {
       return
     }
-    await withCheckedContinuation { continuation in
-      promptsFinishedWaits[sessionId, default: []].append(continuation)
+    let token = nextPromptsFinishedWaitToken
+    nextPromptsFinishedWaitToken += 1
+    await withTaskCancellationHandler {
+      await withCheckedContinuation { continuation in
+        guard !Task.isCancelled else {
+          continuation.resume()
+          return
+        }
+        promptsFinishedWaits[sessionId, default: [:]][token] = continuation
+      }
+    } onCancel: {
+      Task { await self.endPromptsFinishedWait(token, of: sessionId) }
     }
+  }
+
+  /// Resumes one wait of ``awaitPromptsFinished(of:)`` whose task was
+  /// cancelled. A wait that ended before does not change.
+  ///
+  /// - Parameters:
+  ///   - token: The token of the wait.
+  ///   - sessionId: The session of the wait.
+  private func endPromptsFinishedWait(_ token: UInt64, of sessionId: SessionId) {
+    promptsFinishedWaits[sessionId]?.removeValue(forKey: token)?.resume()
   }
 
   /// Resumes each wait of ``awaitPromptsFinished(of:)`` for the session.
   ///
   /// - Parameter sessionId: The session whose waits end.
   private func resumePromptsFinishedWaits(of sessionId: SessionId) {
-    for wait in promptsFinishedWaits.removeValue(forKey: sessionId) ?? [] {
+    let waits = promptsFinishedWaits.removeValue(forKey: sessionId) ?? [:]
+    for wait in waits.values {
       wait.resume()
     }
   }

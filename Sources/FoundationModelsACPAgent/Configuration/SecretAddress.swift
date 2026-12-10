@@ -169,8 +169,11 @@ public struct SecretAddressEntry: Codable, Hashable, Sendable {
     case cluster
 
     /// The text that a person reads when the address of an entry of this
-    /// kind is not the recorded address: the entry gets no secret until the
-    /// person enters it again.
+    /// kind is not the recorded address: the one text of the warning, the
+    /// doctor and the `problems` query. An MCP server and a web API key get
+    /// no secret until the person enters it again in Tools. The app has no
+    /// place for the cluster, thus its text says only what happened: the
+    /// cluster is off for the start.
     ///
     /// - Parameters:
     ///   - name: The name of the entry.
@@ -185,7 +188,7 @@ public struct SecretAddressEntry: Codable, Hashable, Sendable {
         "The address of the web API key \u{201C}\(name)\u{201D} changed to \(address). "
           + "Enter its key again in Tools."
       case .cluster:
-        "The hosts of the cluster changed to \(address). Check the hosts in Settings and save them."
+        "The hosts of the cluster changed to \(address). The cluster is off."
       }
     }
   }
