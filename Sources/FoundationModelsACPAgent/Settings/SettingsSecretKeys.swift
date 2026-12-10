@@ -276,6 +276,23 @@ enum SettingsSecretKeys {
     return Set(counts.filter { $0.value > 1 }.keys)
   }
 
+  /// Gives the dotted key path of another secret key of a tree that names a
+  /// shared item (``sharedReferenceNames(in:)``), for the error that names
+  /// the two keys.
+  ///
+  /// - Parameters:
+  ///   - name: The name of the shared item.
+  ///   - slot: The secret key of the change that names the item.
+  ///   - root: The tree from the root.
+  /// - Returns: The key path of the first other key that names the item.
+  ///   When each key that names it has the key path of `slot` (two MCP
+  ///   servers with the same name), it is the key path of `slot`.
+  static func otherKeyPath(naming name: String, besides slot: Slot, in root: YAMLValue) -> String {
+    let namingKeyPaths = slots(in: root, at: []).filter(\.checksOwnItem)
+      .filter { $0.referenceName == name }.map(\.keyPath)
+    return namingKeyPaths.first { $0 != slot.keyPath } ?? slot.keyPath
+  }
+
   /// Gives the reference name of a value.
   ///
   /// - Parameter value: The value of a secret key.
