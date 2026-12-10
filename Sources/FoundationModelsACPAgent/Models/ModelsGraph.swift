@@ -47,8 +47,8 @@ import Graphiti
 /// running agent keeps the models of that launch.
 ///
 /// The endpoint writes no setting. A client selects a profile through the
-/// `settings` endpoint: `updateSetting(keyPath: ["profile"],
-/// value: "<name>", level: USER)`.
+/// `settings` endpoint: `updateSetting(input: {id: "profile",
+/// value: "<name>", level: USER})`.
 ///
 /// No read of the endpoint downloads a model or loads a model. The agent
 /// makes one endpoint over its settings store (``RoutedACPAgent/modelsEndpoint``).
@@ -446,7 +446,6 @@ struct ModelsGraphAPI: API {
         addProfileInput()
         updateProfileInput()
         removeProfileInput()
-        removeProfilePayloadType()
       }
       .addQuery {
         Field("profiles", at: ModelsGraphResolver.profiles) {
@@ -461,7 +460,7 @@ struct ModelsGraphAPI: API {
           "One row for each profile file that reads: the PROJECT layer of cwd, the USER layer, then the "
             + "MARKETPLACE layer; the first layer of a name wins. A file that needs a higher agent version is "
             + "not a row: diagnostics gives a finding for it. To select one, give its name to the settings "
-            + "endpoint: updateSetting(keyPath: [\"profile\"], value: \"<name>\", level: USER). "
+            + "endpoint: updateSetting(input: {id: \"profile\", value: \"<name>\", level: USER}). "
             + "No read downloads or loads a model.")
         Field("profile", at: ModelsGraphResolver.profile) {
           Argument("id", at: \.id).description("The id of the profile: the name of its file.")

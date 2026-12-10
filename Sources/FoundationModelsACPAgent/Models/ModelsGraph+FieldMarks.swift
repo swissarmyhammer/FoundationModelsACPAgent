@@ -1,4 +1,5 @@
 import FoundationModelsExtras
+import Operations
 
 extension ModelsGraph {
   /// The marks of the mutations of the endpoint (card ^014r33j): each change of a profile file
@@ -28,7 +29,18 @@ extension ModelsGraph {
       ],
       reads: [
         "Query.diagnostics", "Query.profiles", "Query.profile", "Query.profileNotes",
-        "Query.models", "Query.cursor", "Subscription.changes",
-      ])
+        "Query.cursor", "Subscription.changes",
+      ],
+      operationReads: ["Query.models": Self.listModelsOperation])
   }
+
+  /// The operation `list models` of the `models` tool, which the query `models` runs: the
+  /// group check of Extras asks each operation that both a model and GraphQL reach to have the
+  /// field that runs it.
+  static let listModelsOperation = GraphQLFieldOperation(
+    tool: endpointName,
+    descriptor: OperationDescriptor.descriptors(
+      of: [AnyOperation<ModelsToolContext>(ListModels.self)],
+      resolver: OperationResolver(nouns: ModelsNouns.all)
+    )[0])
 }

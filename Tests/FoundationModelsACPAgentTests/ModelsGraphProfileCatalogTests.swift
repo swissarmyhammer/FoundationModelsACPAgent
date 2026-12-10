@@ -446,47 +446,42 @@ import Testing
   // MARK: - removeProfile
 
   /// A remove with no layer removes the file of the highest writable layer
-  /// that has the profile, and the user file applies again.
+  /// that has the profile, gives that profile, and the user file stays.
   @Test func aRemoveWithNoLayerRemovesFromTheHighestLayerThatHasTheProfile() async throws {
     let catalog = try Catalog("remove-held", userFile: Self.fileText)
     let cwd = try await catalog.addProjectProfile()
 
     let reply = try await catalog.run(
-      #"mutation { removeProfile(input: {id: "custom", cwd: "\#(cwd)"}) { layer profile { layer { name } } } }"#
-    )
+      #"mutation { removeProfile(input: {id: "custom", cwd: "\#(cwd)"}) { layer { name } } }"#)
 
-    let payload = try reply.object("removeProfile")
-    #expect(payload["layer"] as? String == "PROJECT")
-    #expect(Self.layerName(try #require(payload["profile"] as? [String: Any])) == "USER")
+    #expect(Self.layerName(try reply.object("removeProfile")) == "PROJECT")
     #expect(try catalog.userText() == Self.fileText)
   }
 
-  /// A remove gives the id, the layer, and null when no layer has the id.
-  @Test func aRemoveGivesNullWhenNoProfileApplies() async throws {
+  /// A remove gives the profile that it removed (the standard result of
+  /// `remove`), and deletes its file.
+  @Test func aRemoveGivesTheRemovedProfile() async throws {
     let catalog = try Catalog("remove", userFile: Self.fileText)
 
     let reply = try await catalog.run(
-      #"mutation { removeProfile(input: {id: "custom"}) { id layer profile { name } } }"#)
+      #"mutation { removeProfile(input: {id: "custom"}) { id layer { name } } }"#)
 
-    let payload = try reply.object("removeProfile")
-    #expect(payload["id"] as? String == "custom")
-    #expect(payload["layer"] as? String == "USER")
-    #expect(payload["profile"] is NSNull)
+    let removed = try reply.object("removeProfile")
+    #expect(removed["id"] as? String == "custom")
+    #expect(Self.layerName(removed) == "USER")
     #expect(try !FileManager.default.fileExists(atPath: catalog.userFile().path))
   }
 
-  /// A remove of an override gives the marketplace profile that applies
-  /// again.
-  @Test func aRemoveGivesTheProfileThatAppliesAfterIt() async throws {
+  /// A remove of an override gives the override that it removed, not the
+  /// marketplace profile that applies again.
+  @Test func aRemoveOfAnOverrideGivesTheRemovedOverride() async throws {
     let catalog = try Catalog("remove-override")
     try writeProfileFile(named: "large", contents: Self.fileText, in: catalog.fixture.userRoot)
 
     let reply = try await catalog.run(
-      #"mutation { removeProfile(input: {id: "large", layer: USER}) { profile { layer { name } } } }"#
-    )
+      #"mutation { removeProfile(input: {id: "large", layer: USER}) { layer { name } } }"#)
 
-    let profile = try #require(reply.object("removeProfile")["profile"] as? [String: Any])
-    #expect(Self.layerName(profile) == "MARKETPLACE")
+    #expect(Self.layerName(try reply.object("removeProfile")) == "USER")
   }
 
   // MARK: - The old fields

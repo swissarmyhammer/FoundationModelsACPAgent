@@ -47,11 +47,19 @@ enum EndpointChangeMarks {
   /// - Parameters:
   ///   - tool: The name of the tool of the operations, the name of the endpoint.
   ///   - fields: The mutation fields.
-  ///   - reads: The coordinates of the query and subscription fields, for example
-  ///     `Query.setting`.
+  ///   - reads: The coordinates of the query and subscription fields with no operation, for
+  ///     example `Query.setting`.
+  ///   - operationReads: The query fields that do the work of one operation of a tool, by their
+  ///     coordinates, for example `Query.models` and `list models`. The group check asks each
+  ///     operation that a model and GraphQL both reach to have the field that runs it.
   /// - Returns: The marks, by the coordinate of each root field.
-  static func marks(tool: String, fields: [Field], reads: [String]) -> GraphQLFieldMarks {
-    let readMarks = reads.map { ($0, GraphQLFieldMark(operation: nil)) }
+  static func marks(
+    tool: String, fields: [Field], reads: [String],
+    operationReads: [String: GraphQLFieldOperation]
+  ) -> GraphQLFieldMarks {
+    let readMarks =
+      reads.map { ($0, GraphQLFieldMark(operation: nil)) }
+      + operationReads.map { ($0.key, GraphQLFieldMark.query(operations: [$0.value])) }
     return GraphQLFieldMarks(
       Dictionary(
         uniqueKeysWithValues: readMarks + fields.map { field in

@@ -126,13 +126,19 @@ struct ModelsGraphRemoveProfileInput: Codable, Sendable {
   let cwd: String?
 }
 
-/// The `RemoveProfilePayload` object: what `removeProfile` removed.
+/// What a remove of a profile did: the answer of the `remove profile`
+/// operation of the `models` tool, and the removed profile that
+/// `removeProfile` gives.
 struct ModelsGraphRemoveProfilePayload: Sendable {
   /// The id of the removed profile.
   let id: ToolkitID
 
   /// The layer that lost the file.
   let layer: ModelsGraphProfileLayerName
+
+  /// The profile of the removed file, as it was before the remove, or `nil`
+  /// when the file did not decode.
+  let removed: ModelsGraphProfile?
 
   /// The profile of the id that applies after the remove, or `nil` when no
   /// layer has one.
@@ -179,9 +185,11 @@ extension ModelsEngine {
   {
     let cwd = try ModelsGraphResolver.workingDirectory(input.cwd)
     let layer = input.layer ?? heldLayer(of: input.id.text, cwd: cwd)
+    let removed = try await profile(named: input.id.text, layer: layer, cwd: cwd)
     try await deleteProfile(name: input.id.text, layer: layer, cwd: cwd)
     return ModelsGraphRemoveProfilePayload(
-      id: input.id, layer: layer, profile: try await profile(named: input.id.text, cwd: cwd))
+      id: input.id, layer: layer, removed: removed,
+      profile: try await profile(named: input.id.text, cwd: cwd))
   }
 }
 
@@ -206,13 +214,14 @@ extension ModelsGraphResolver {
     return try await context.engine.updateProfile(arguments.input.fields)
   }
 
-  /// `Mutation.removeProfile`.
+  /// `Mutation.removeProfile`: the standard `remove` of the catalog contract,
+  /// which gives the removed item.
   func removeProfile(
     context: ModelsGraphContext,
     arguments: ModelsGraphInputArguments<ModelsGraphRemoveProfileInput>
-  ) async throws -> ModelsGraphRemoveProfilePayload {
+  ) async throws -> ModelsGraphProfile? {
     try Self.refuseExternal(context)
-    return try await context.engine.removeProfile(arguments.input)
+    return try await context.engine.removeProfile(arguments.input).removed
   }
 }
 
@@ -310,18 +319,6 @@ extension ModelsGraphAPI {
     .description("The profile to remove, and its layer.")
   }
 
-  /// The `RemoveProfilePayload` type.
-  static func removeProfilePayloadType() -> SchemaType {
-    Type(ModelsGraphRemoveProfilePayload.self, as: "RemoveProfilePayload") {
-      Field("id", at: \.id).description("The id of the removed profile.")
-      Field("layer", at: \.layer).description("The layer that lost the file of the profile.")
-      Field("profile", at: \.profile)
-        .description(
-          "The profile of the id that applies after the remove, or null when no layer has one.")
-    }
-    .description("What removeProfile removed.")
-  }
-
   /// The `Mutation.addProfile` field.
   static func addProfileField() -> RootField {
     Field("addProfile", at: ModelsGraphResolver.addProfile) {
@@ -350,7 +347,8 @@ extension ModelsGraphAPI {
       Argument("input", at: \.input).description("The profile to remove.")
     }
     .description(
-      "Removes the file of a profile from a layer; a lower layer with the id applies again. "
-        + missingFileText + appliesText)
+      "Removes the file of a profile from a layer, and gives the profile of that file as it was, or null "
+        + "when the file did not decode. A lower layer with the id applies again. " + missingFileText
+        + appliesText)
   }
 }

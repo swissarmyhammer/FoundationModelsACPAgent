@@ -557,20 +557,6 @@ input RemoveProfileInput {
   cwd: String
 }
 
-"""What removeProfile removed."""
-type RemoveProfilePayload {
-  """The id of the removed profile."""
-  id: ID!
-
-  """The layer that lost the file of the profile."""
-  layer: ProfileLayerName!
-
-  """
-  The profile of the id that applies after the remove, or null when no layer has one.
-  """
-  profile: ModelProfile
-}
-
 type Query {
   """
   One finding for each profile file that does not load, in each layer. FAILED_READ: the file cannot be read. UNKNOWN_KEY: the file has a key that a profile does not have. MISMATCHED_NAME: the name key is not the name of the file. DECODE_FAILURE: the text does not decode for an other cause. REQUIRES_NEWER_VERSION: the requires key names an agent version that is higher than this agent.
@@ -661,12 +647,12 @@ type Mutation {
   ): ModelProfile!
 
   """
-  Removes the file of a profile from a layer; a lower layer with the id applies again. NOT_FOUND when the layer has no file of the id, or PROFILE_READ_ONLY when only MARKETPLACE has one. A profile change applies at the next launch of the agent: the agent resolves its profile when it starts, and each session of the running agent keeps the models of that launch.
+  Removes the file of a profile from a layer, and gives the profile of that file as it was, or null when the file did not decode. A lower layer with the id applies again. NOT_FOUND when the layer has no file of the id, or PROFILE_READ_ONLY when only MARKETPLACE has one. A profile change applies at the next launch of the agent: the agent resolves its profile when it starts, and each session of the running agent keeps the models of that launch.
   """
   removeProfile(
     """The profile to remove."""
     input: RemoveProfileInput!
-  ): RemoveProfilePayload!
+  ): ModelProfile
 
   """
   An older field: use addProfile for a new profile, or updateProfile for a change. Writes the whole file of a profile, new or in place of the old file, after a check that it decodes, and gives its row. A profile change applies at the next launch of the agent: the agent resolves its profile when it starts, and each session of the running agent keeps the models of that launch.
