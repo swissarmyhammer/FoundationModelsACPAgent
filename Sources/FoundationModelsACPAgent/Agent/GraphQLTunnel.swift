@@ -148,7 +148,8 @@ extension RoutedACPAgent {
   func passGate(_ call: TunnelCall, on endpoint: any GraphQLEndpoint, viewer: GraphQLViewer)
     async throws
   {
-    let check = RuleGateFieldCheck(gate: tunnelRuleGate(of: call.sessionId))
+    let check = SecretArgumentRedaction.FieldCheck(
+      wrapping: RuleGateFieldCheck(gate: tunnelRuleGate(of: call.sessionId)))
     if let denial = await GraphQLGate.check(
       query: call.query, variables: call.variables, operationName: call.operationName,
       endpoint: endpoint, schema: GraphQLGateSchema(endpoint: endpoint), viewer: viewer,

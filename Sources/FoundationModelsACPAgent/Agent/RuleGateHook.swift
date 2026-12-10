@@ -9,8 +9,9 @@ import FoundationModelsRules
 /// The agent registers one visitor on its dispatcher. For each
 /// `PreToolUse`, the visitor finds the gate and the tools of the session of
 /// the event (``RoutedACPAgent/ruleGateScope(of:)``), makes the work of the
-/// call (``RuleGateWork/work(ofToolCall:argumentsJSON:among:)``) and checks
-/// it. A denial blocks the call: Router gives the message of the denial,
+/// call (``RuleGateWork/work(ofToolCall:argumentsJSON:among:lookup:)``) from
+/// its arguments with each secret value removed (``SecretArgumentRedaction``,
+/// card ^ydpf5mm) and checks it. A denial blocks the call: Router gives the message of the denial,
 /// which names each rule and its reason, to the model as the output of the
 /// call.
 ///
@@ -44,7 +45,8 @@ final class RuleGateHook: HookVisitor, @unchecked Sendable {
     }
     let scope = await agent.ruleGateScope(of: context.session)
     let work = RuleGateWork.work(
-      ofToolCall: context.event.toolName, argumentsJSON: context.event.argumentsJSON,
+      ofToolCall: context.event.toolName,
+      argumentsJSON: SecretArgumentRedaction.redacted(context.event.argumentsJSON),
       among: scope.tools, lookup: scope.lookup)
     guard let denial = await RuleGateWork.check(work, with: scope.gate, lookup: scope.lookup).denial
     else {
