@@ -35,10 +35,6 @@ public enum TestRunFolder {
   /// Use it in place of `FileManager.default.temporaryDirectory` in a test.
   public static let temporary: URL = makeFolder(in: temporaryParent)
 
-  /// Whether the support registers an exit handler: never. A test reads it, so an exit handler
-  /// that a later change adds must change this value and its test (card ^30w4z4s).
-  public static let registersExitHandler = false
-
   /// Makes the folder of this process in `parent`, and removes the folders of the processes that
   /// do not run now.
   ///
