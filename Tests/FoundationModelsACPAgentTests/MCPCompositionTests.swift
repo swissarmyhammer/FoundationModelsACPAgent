@@ -5,6 +5,7 @@ import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
 import FoundationModelsRouter
 import Logging
+import MCP
 import MCPTestServer
 import Synchronization
 import TelemetryTestSupport
@@ -24,7 +25,11 @@ import Testing
 /// and the reconnect case each script an in-process `ScriptedServer` from the
 /// `MCPTestServer` library behind a transport factory, so each one moves the
 /// catalog of its own server at the moment it chooses and no wall clock
-/// decides the result.
+/// decides the result. The http cases serve a `ScriptedServer` over the
+/// in-process `LoopbackHTTPServer` and connect an `HTTPClientTransport` to
+/// it, the transport of a composed http server. The loopback holds the event
+/// stream of the client, so each of these cases proves a message of a call
+/// that comes with no event stream.
 @Suite(.closesHarnesses) struct MCPCompositionTests {
   /// The name of the first config-derived server.
   private static let alphaName = "alpha"
@@ -713,6 +718,200 @@ import Testing
     await surface.builder.serverPool.shutdownAll()
     #expect(await surface.builder.serverPool.isEmpty)
     withExtendedLifetime(served) {}
+  }
+
+  // MARK: - The http transport before the event stream is open
+
+  /// The name of the server of the http cases.
+  private static let httpName = "remote-loopback"
+
+  /// The name of the tool that asks two questions in one call.
+  private static let twiceElicitingToolName = "askTwice"
+
+  /// The two questions of ``twiceElicitingToolName``.
+  private static let questions = (
+    first: "Asked before the event stream is open", second: "Asked after the event stream is open"
+  )
+
+  /// The text of the field of each answer of the client.
+  private static let answerText = "the answer of the client"
+
+  /// The answer of the client to each question.
+  private static let httpAccept = ElicitationResponse.accept(
+    content: [ScriptedServer.elicitEchoAnswerField: .string(answerText)])
+
+  /// The name of the tool that adds ``extraToolName`` to the catalog and
+  /// sends `notifications/tools/list_changed` during its call.
+  private static let catalogChangingToolName = "changeCatalog"
+
+  /// The rendered path of the tool that ``catalogChangingToolName`` adds.
+  private static let httpExtraPath = "\(httpName).\(extraToolName)"
+
+  /// A loopback of `scripted` whose standalone event stream (the `GET` of
+  /// the client) waits until `release` is `true`. A cancel of the `GET`
+  /// also ends the wait, so a disconnect does not leave it open.
+  ///
+  /// - Parameters:
+  ///   - scripted: The server to serve.
+  ///   - release: The gate of the event stream.
+  /// - Returns: The loopback, not yet started.
+  private static func loopbackHoldingTheEventStream(
+    of scripted: ScriptedServer, until release: WatchedValue<Bool>
+  ) -> LoopbackHTTPServer {
+    LoopbackHTTPServer(
+      serving: scripted,
+      beforeEventStream: {
+        _ = try? await release.wait(for: "the release of the event stream") { $0 }
+      })
+  }
+
+  /// Connects `server` to a started loopback over the transport that the
+  /// composition gives an http server: an `HTTPClientTransport`. The session
+  /// configuration is the one of the loopback, which routes each request to
+  /// it in the process, with no socket.
+  ///
+  /// - Parameters:
+  ///   - server: The server to connect.
+  ///   - endpoint: The endpoint that `LoopbackHTTPServer.start()` gave.
+  ///   - configuration: The session configuration that the start gave.
+  /// - Throws: What the connect or the ready wait throws.
+  private static func connect(
+    _ server: FoundationModelsMultitool.MCPServer, overHTTPTo endpoint: URL,
+    configuration: URLSessionConfiguration
+  ) async throws {
+    try await server.connect(
+      via: HTTPClientTransport(endpoint: endpoint, configuration: configuration))
+    try await server.waitUntilReady()
+  }
+
+  /// The first call after a connect over http asks the user a question
+  /// while the event stream of the client is not open, and the call ends
+  /// with the answer (card ^v2cjdg4). An old swift-sdk kept such a question
+  /// for the event stream and never sent it, so the call waited with no
+  /// end.
+  ///
+  /// The order is fixed by gates, not by time. The loopback holds the `GET`
+  /// of the client. The tool asks its first question. The client gets it
+  /// with no event stream, and the handler records that. Only then does the
+  /// tool open the event stream, wait until it is served, and ask its
+  /// second question in the same call.
+  ///
+  /// On a regression of swift-sdk this test HANGS until the run is
+  /// cancelled; it does not fail. The lost first question gives no event
+  /// that this test can see: a failure at once needs the event "the server
+  /// sent the question" and the order of the receive stream of the client,
+  /// and only the recording transports of Multitool's own test target give
+  /// them (`SendReportingTransport`, `ReceiveRecordingTransport`; they are
+  /// not in the `MCPTestServer` product). Each wait ends on a cancel.
+  @Test func aQuestionOfTheFirstHTTPCallBeforeTheEventStreamIsOpenGetsItsAnswer() async throws {
+    let scripted = ScriptedServer(name: Self.httpName)
+    let eventStreamRelease = WatchedValue(false)
+    let firstQuestionArrived = WatchedValue(false)
+    let loopback = Self.loopbackHoldingTheEventStream(of: scripted, until: eventStreamRelease)
+    await scripted.addTwiceElicitingTool(
+      named: Self.twiceElicitingToolName, messages: Self.questions,
+      requestedSchema: ScriptedServer.elicitEchoRequestedSchema,
+      beforeSecond: { [weak loopback] in
+        _ = try await firstQuestionArrived.wait(for: "the first question reached the client") {
+          $0
+        }
+        eventStreamRelease.update { $0 = true }
+        await loopback?.waitUntilServingEventStream()
+      })
+    let askedQuestions = WatchedValue<[String]>([])
+    let eventStreamAtFirstQuestion = WatchedValue<Bool?>(nil)
+    let server = FoundationModelsMultitool.MCPServer(
+      name: Self.httpName,
+      elicitationHandler: { [weak loopback] request in
+        if request.message == Self.questions.first {
+          let isServing = await loopback?.isServingEventStream
+          eventStreamAtFirstQuestion.update { $0 = isServing }
+          firstQuestionArrived.update { $0 = true }
+        }
+        askedQuestions.update { $0.append(request.message) }
+        return Self.httpAccept
+      },
+      userPresence: .interactive)
+
+    let (endpoint, configuration) = try await loopback.start()
+    let outcome: Result<CallTool.Result, any Error>
+    do {
+      try await Self.connect(server, overHTTPTo: endpoint, configuration: configuration)
+      outcome = .success(try await server.call(name: Self.twiceElicitingToolName, arguments: [:]))
+    } catch {
+      outcome = .failure(error)
+    }
+    eventStreamRelease.update { $0 = true }
+    await server.disconnect()
+    await loopback.stop()
+    withExtendedLifetime(scripted) {}
+
+    let result = try outcome.get()
+    #expect(eventStreamAtFirstQuestion.value == false)
+    #expect(Set(askedQuestions.value) == [Self.questions.first, Self.questions.second])
+    #expect(
+      result.structuredContent
+        == .object([ScriptedServer.elicitEchoAnswerField: .string(Self.answerText)]))
+  }
+
+  /// A `notifications/tools/list_changed` that a tool sends during its call
+  /// over http reaches the surface refresher, which stages the new catalog
+  /// (card ^v2cjdg4). swift-sdk 0286fc2 sends each notification of a call
+  /// on the answer stream of that call. The loopback holds the event stream
+  /// of the client for the whole case, so the answer stream is the only way
+  /// for the notification to come.
+  ///
+  /// On a regression of swift-sdk this test HANGS until the run is
+  /// cancelled; it does not fail. The notification then waits for the held
+  /// event stream, and no event of this test tells that it is lost: the end
+  /// of the call does not, because the refresher reads the notification in a
+  /// task of its own. Each wait ends on a cancel.
+  @Test func aToolListChangeDuringAnHTTPCallReachesTheSurfaceRefresher() async throws {
+    let scripted = ScriptedServer(name: Self.httpName)
+    await scripted.addEchoTool()
+    await scripted.addTool(
+      ScriptedTool(
+        definition: MCP.Tool(
+          name: Self.catalogChangingToolName,
+          description: "Adds a tool and sends the change during its call.",
+          inputSchema: JSONSchemaBuilder.emptySchema)
+      ) { [weak scripted] _ in
+        await scripted?.addEchoTool(named: Self.extraToolName)
+        try await scripted?.emitToolListChanged()
+        return CallTool.Result(content: [])
+      })
+    let eventStreamRelease = WatchedValue(false)
+    let loopback = Self.loopbackHoldingTheEventStream(of: scripted, until: eventStreamRelease)
+    let server = FoundationModelsMultitool.MCPServer(
+      name: Self.httpName, userPresence: .interactive)
+
+    let (endpoint, configuration) = try await loopback.start()
+    var thrown: (any Error)?
+    var builder: MultiTool.Builder?
+    do {
+      try await Self.connect(server, overHTTPTo: endpoint, configuration: configuration)
+      let surface = try await Self.mountSurface(of: server)
+      builder = surface.builder
+      try await surface.recording.wait(for: "the connect snapshot staged") { $0.count >= 1 }
+
+      _ = try await server.call(name: Self.catalogChangingToolName, arguments: [:])
+      try await surface.recording.wait(for: "the tool-list change of the call staged") {
+        $0.newestPaths.contains(Self.httpExtraPath)
+      }
+      #expect(await !loopback.isServingEventStream)
+    } catch {
+      thrown = error
+    }
+    // The pool stops the attached refresher before it closes the server,
+    // so releasing everything trips no deinit assertion.
+    await builder?.serverPool.shutdownAll()
+    await server.disconnect()
+    eventStreamRelease.update { $0 = true }
+    await loopback.stop()
+    withExtendedLifetime(scripted) {}
+    if let thrown {
+      throw thrown
+    }
   }
 
   // MARK: - The outcome of each server
