@@ -55,7 +55,7 @@ enum LiveAgent {
       recordingsDir: makeResolvedDirectory(label: "\(label)-recordings"),
       loader: LiveModelLoader(),
       samplingMode: .greedy,
-      hooks: hooks.dispatcher,
+      hooks: hooks.routerSetup,
       folderWatcher: HostFolderWatcher.shared)
     // The shipped agent makes this choice before the load
     // (`ComposedAgent`): the largest default profile that fits the

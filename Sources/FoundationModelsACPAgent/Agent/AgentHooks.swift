@@ -3,6 +3,7 @@ import FoundationModelsACP
 import FoundationModelsExtras
 import FoundationModelsHooks
 import FoundationModelsMultitool
+import FoundationModelsRouter
 import Synchronization
 
 /// The hook objects of one agent: one `HookDispatcher` and one
@@ -11,8 +12,9 @@ import Synchronization
 /// Router owns the hook events and the lineage of each session. This package
 /// makes the shared objects and gives them to their clients:
 ///
-/// - The composition gives ``dispatcher`` to `Router.init(hooks:)`, so each
-///   session of the router sends its hook events to it. The router does not
+/// - The composition gives ``routerSetup`` to `Router.init(hooks:)`, so each
+///   session of the router sends its hook events to ``dispatcher``, with the
+///   tool arguments of each event redacted. The router does not
 ///   publish its dispatcher, thus the agent gets the same value
 ///   (`RoutedACPAgent.init(...hooks:)`): `RoutedACPAgent.registerHookVisitors(_:)`
 ///   adds visitors to it, and the close of the connection drains it.
@@ -25,6 +27,15 @@ public struct AgentHooks: Sendable {
 
   /// The dispatcher that each Router session sends its hook events to.
   public let dispatcher: HookDispatcher
+
+  /// The hooks that each router of the agent gets: ``dispatcher``, and the
+  /// view of the arguments that each tool event (`PreToolUse`, `PreToolResult`
+  /// and `PostToolUse`) carries. The view is ``SecretArgumentRedaction``, so no
+  /// secret value that a model types is in a hook payload (D100 (d), card
+  /// ^ydpf5mm). The tool itself gets the arguments that the model gave.
+  public var routerSetup: RouterHookSetup {
+    RouterHookSetup(dispatcher: dispatcher) { SecretArgumentRedaction.redacted($0) }
+  }
 
   /// The store of the workspace snapshots, which `SnapshotHook` and the
   /// Multitool `snapshots` capability share. It is the one store of the

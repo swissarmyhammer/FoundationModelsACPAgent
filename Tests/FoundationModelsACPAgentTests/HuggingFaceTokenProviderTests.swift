@@ -63,7 +63,7 @@ struct HuggingFaceTokenProviderTests {
       for: .live,
       gatedBy: nil,
       recordingInto: makeResolvedDirectory(label: "\(label)-recordings"),
-      hooks: AgentHooks(dataDirectory: home.hooksDirectory).dispatcher,
+      hooks: AgentHooks(dataDirectory: home.hooksDirectory).routerSetup,
       home: home,
       huggingFaceTokenProvider: provider)
   }

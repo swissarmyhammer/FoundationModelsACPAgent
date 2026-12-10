@@ -279,7 +279,7 @@ public struct ComposedAgent: Sendable {
         gatedBy: stubChunkGate,
         scriptedBy: stubScript,
         recordingInto: try makeRecordingsDirectory(),
-        hooks: hooks.dispatcher,
+        hooks: hooks.routerSetup,
         home: home,
         huggingFaceTokenProvider: huggingFaceTokenProvider,
         userLevelOf: ConfigurationLoader(
@@ -496,7 +496,7 @@ public struct ComposedAgent: Sendable {
     gatedBy chunkGate: String? = nil,
     scriptedBy stubScript: String? = nil,
     recordingInto recordingsDirectory: URL? = nil,
-    hooks: HookDispatcher? = nil,
+    hooks: RouterHookSetup? = nil,
     home: AgentHome,
     huggingFaceTokenProvider: TokenProvider,
     cluster: ClusterConfiguration = ClusterConfiguration(),
@@ -549,7 +549,7 @@ public struct ComposedAgent: Sendable {
     gatedBy chunkGate: String? = nil,
     scriptedBy stubScript: String? = nil,
     recordingInto recordingsDirectory: URL? = nil,
-    hooks: HookDispatcher? = nil,
+    hooks: RouterHookSetup? = nil,
     home: AgentHome,
     huggingFaceTokenProvider: TokenProvider,
     userLevelOf loader: ConfigurationLoader,
@@ -585,7 +585,7 @@ public struct ComposedAgent: Sendable {
   /// - Throws: ``ConfigurationError/unresolvedSecret(keyPath:reference:)``
   ///   for a login secret of `cluster` with no value.
   static func makeLiveRouter(
-    recordingInto recordingsDirectory: URL? = nil, hooks: HookDispatcher? = nil,
+    recordingInto recordingsDirectory: URL? = nil, hooks: RouterHookSetup? = nil,
     home: AgentHome, huggingFaceTokenProvider: TokenProvider, cluster: ClusterConfiguration,
     modelLoader: (any ModelLoader)? = nil
   ) throws -> Router {
