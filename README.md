@@ -351,8 +351,12 @@ pass. The output is the output of plain decoding, and it comes faster.
 The first run downloads the weights of each slot, which is many gigabytes.
 The weights stay in the Hugging Face cache, so a later run starts from
 disk. `acp-agent doctor` is the command that checks a configuration before
-the first run. Its checks are not written yet: today it runs no check and
-exits 0.
+the first run. It checks the configuration, the addresses of the secrets, the
+home, the marketplaces, the profile (its download against the memory and the
+free disk), the transcripts, the runtime, the cluster, the rule watches, the
+GraphQL groups, the kanban board of the working folder and the machine id of
+this Mac. It exits 0 when each check passed, 1 when a check failed, and 5 when
+checks warned and none failed.
 
 ## Command line
 
