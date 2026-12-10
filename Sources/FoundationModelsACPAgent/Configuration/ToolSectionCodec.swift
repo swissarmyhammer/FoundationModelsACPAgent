@@ -759,7 +759,10 @@ public struct MCPServerConfiguration: Codable, Equatable, Sendable, KeyCheckedSe
     case .stdio(let command, let args, let env):
       SecretAddress(
         text: SecretAddress.text(
-          ([command] + args).joined(separator: " "),
+          ([command] + SecretAddress.shownArguments(args)).joined(separator: " "),
+          details: SecretAddress.names(env.keys.sorted(), label: CodingKeys.env.stringValue)),
+        logText: SecretAddress.text(
+          "\(command) with \(args.count) \(args.count == 1 ? "argument" : "arguments")",
           details: SecretAddress.names(env.keys.sorted(), label: CodingKeys.env.stringValue)),
         facts: SecretAddress.facts(of: env, prefix: CodingKeys.env.stringValue).merging([
           CodingKeys.command.stringValue: command,

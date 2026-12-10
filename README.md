@@ -1455,7 +1455,14 @@ code gives the local detail.
   shows the scheme, the host and the port of a url, the number of its path
   segments, the names of its query keys and of its headers, or the command,
   the arguments and the names of the `env` values of a stdio server; it
-  shows no value of a header, an `env` value, a query or a path. A person
+  shows no value of a header, an `env` value, a query or a path. An argument
+  that looks like a secret shows as `<hidden>`: the value after a flag such
+  as `--api-key` or `-t`, the value of `name=value` when the name holds
+  `token`, `key`, `secret`, `password`, `passwd`, `auth`, `bearer` or
+  `credential`, a url with a user or a query (its shape shows), and an
+  opaque value of 20 or more characters that is not a path or a package. The
+  log shows the command, the number of the arguments and the `env` names
+  only. A person
   writes an entry through the app (a call of the GraphQL tunnel with a viewer
   of a device of the user): a write of the `settings` endpoint, a change of
   the `mcpServers` endpoint, or a token that the person enters again. Such a
