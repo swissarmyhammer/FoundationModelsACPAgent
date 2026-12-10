@@ -151,6 +151,39 @@ import Testing
     #expect(HarnessRegistry.watchedFolders(under: [root]).isEmpty)
   }
 
+  /// A sibling session of a folder closes while a second session of the folder follows the
+  /// folder, through the agent: the library watch of the folder stays, because the second session
+  /// counted its open before the close.
+  @Test func theCloseOfASiblingDuringAFollowKeepsTheLibraryWatchOfTheFolder() async throws {
+    let agent = try await makeStubAgent(
+      name: AgentClientHarness.dotfolderName,
+      cacheDirectory: makeResolvedDirectory(label: "\(Self.label)-sibling-cache"))
+    HarnessRegistry.endAfterTheCurrentTest(agent)
+    let folder = makeResolvedDirectory(label: "\(Self.label)-sibling")
+    let root = folder.appendingPathComponent(".agents", isDirectory: true)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let sibling = try await DeviceSessionFixture.open(on: agent, workingDirectory: folder)
+    agent.libraryWatches.startFileWatch(
+      of: LibraryDomain(kind: .agent, level: .folder(folder)), root: root
+    ) {}
+    await Self.waitUntilWatched(root)
+    let gateRan = WatchedValue(false)
+    await agent.useFollowGate { _ in
+      guard !gateRan.value else { return }
+      gateRan.update { $0 = true }
+      do {
+        _ = try await sibling.harness.connection.closeSession(
+          CloseSessionRequest(sessionId: sibling.sessionId))
+      } catch {
+        Issue.record("The close of the sibling session failed: \(error)")
+      }
+    }
+
+    _ = try await DeviceSessionFixture.open(on: agent, workingDirectory: folder)
+
+    #expect(!HarnessRegistry.watchedFolders(under: [root]).isEmpty)
+  }
+
   // MARK: - Ways that a session ends
 
   /// A child run that ended, and the close of its root, leave no route below the working folder.
@@ -245,6 +278,17 @@ import Testing
   private static func shutDown(_ agent: RoutedACPAgent) async {
     await agent.shutdown()
     await agent.waitForWatchStops()
+  }
+
+  /// Waits until the shared watcher watches `folder` or a folder below it. The watcher gives its
+  /// states at once and again after each change, so the wait needs no clock.
+  ///
+  /// - Parameter folder: The folder.
+  private static func waitUntilWatched(_ folder: URL) async {
+    for await _ in HostFolderWatcher.shared.stateChanges()
+    where !HarnessRegistry.watchedFolders(under: [folder]).isEmpty {
+      return
+    }
   }
 
   /// Expects that the shared watcher watches no folder of the test.

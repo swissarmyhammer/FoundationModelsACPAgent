@@ -28,7 +28,7 @@ import ULID
   @Test func theResumeClosesTheRefusedSession() async throws {
     let restored = try await Self.restoreUnderAnUnknownCaller()
 
-    #expect(restored.fixture.harness.agent.sessionDirectory.session(id: restored.runId) == nil)
+    RefusedNestedSessionChecks.expectNoLiveSession(restored.runId, in: restored.fixture.harness.agent)
     await restored.fixture.close()
   }
 
@@ -36,8 +36,7 @@ import ULID
   @Test func theRefusedRestoredSessionKeepsNoWatchedInbox() async throws {
     let restored = try await Self.restoreUnderAnUnknownCaller()
 
-    let kept = HarnessRegistry.watchedFolders(under: [restored.recordingDirectory])
-    #expect(kept.isEmpty, "\(HarnessRegistry.describe(kept))")
+    RefusedNestedSessionChecks.expectNoWatchedInbox(in: restored.recordingDirectory)
     await restored.fixture.close()
   }
 

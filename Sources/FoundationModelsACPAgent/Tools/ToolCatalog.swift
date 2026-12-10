@@ -243,6 +243,29 @@ public struct SessionSurface: Sendable {
       mountCloses: mountCloses)
   }
 
+  /// This surface as the entry of a closed session keeps it: no tool, no endpoint of a registry
+  /// mount, no close of a mount, no `codeContext` endpoint and no staging. Each of them holds the
+  /// graph of a group or the registry of the session, and the closed session needs none of them.
+  /// The `agents` mount, the shell stream, the pool and each other part stay, so a read of the
+  /// closed entry (its stopped runs, its MCP outcomes) still works.
+  ///
+  /// - Returns: The surface of the closed session.
+  func closedCopy() -> SessionSurface {
+    SessionSurface(
+      tools: [],
+      serverPool: serverPool,
+      filesReadVerb: filesReadVerb,
+      shellOutput: shellOutput,
+      codeContextLease: codeContextLease,
+      shellStoreLease: shellStoreLease,
+      mcpServerOutcomes: mcpServerOutcomes,
+      mcpServers: mcpServers,
+      inlineSettleGrace: inlineSettleGrace,
+      agents: agents,
+      runCallJoins: runCallJoins,
+      ruleGate: ruleGate)
+  }
+
   /// Makes a surface that mounts nothing: no tool, no MCP server, no
   /// shell and no code context. A replay-only session gets it, because
   /// its working directory does not exist and each mount can make it.

@@ -406,6 +406,18 @@ public actor RoutedACPAgent: Agent {
   /// the parent in that time, so the agent refuses the session of the run.
   var childRegistrationGate: (@Sendable (SessionId) async -> Void)?
 
+  /// A wait that runs at the start of the teardown of a session, before the first other
+  /// suspension of the teardown (``tearDownSession(_:entry:isShutdown:)``), or `nil` for none.
+  /// Production has none. A test gives one with ``useTeardownGate(_:)``: it registers a nested
+  /// session in that time, so the agent refuses a child of a parent that closes.
+  var teardownGate: (@Sendable (SessionId) async -> Void)?
+
+  /// A wait that runs in the follow of the folder of a session that opens, after the open of its
+  /// library watches and before the follow of its settings level
+  /// (``followSessionLevel(cwd:)``), or `nil` for none. Production has none. A test gives one
+  /// with ``useFollowGate(_:)``: it closes a sibling session of the folder in that time.
+  var followGate: (@Sendable (URL) async -> Void)?
+
   /// Records the number of open sessions in the `active_sessions` gauge
   /// (``AgentMetrics``).
   ///
@@ -522,6 +534,21 @@ public actor RoutedACPAgent: Agent {
   /// - Parameter gate: The wait. It gets the id of the session of the run.
   func useChildRegistrationGate(_ gate: @escaping @Sendable (SessionId) async -> Void) {
     childRegistrationGate = gate
+  }
+
+  /// Sets ``teardownGate`` for each teardown of a session after this call. Only a test calls it.
+  ///
+  /// - Parameter gate: The wait. It gets the id of the session that closes.
+  func useTeardownGate(_ gate: @escaping @Sendable (SessionId) async -> Void) {
+    teardownGate = gate
+  }
+
+  /// Sets ``followGate`` for each follow of the folder of a session after this call. Only a test
+  /// calls it.
+  ///
+  /// - Parameter gate: The wait. It gets the working folder of the session that opens.
+  func useFollowGate(_ gate: @escaping @Sendable (URL) async -> Void) {
+    followGate = gate
   }
 
   /// Binds one more wire connection to this agent (ACPA-5, D120 a), and

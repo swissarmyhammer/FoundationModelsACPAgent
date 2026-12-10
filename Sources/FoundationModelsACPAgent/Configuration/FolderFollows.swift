@@ -64,10 +64,26 @@ struct FolderFollows: Sendable {
   /// The spelling of a folder: its path with no `.`, `..` or slash at its end, with no read of the
   /// file system. Two URLs of one spelling give one entry of the table.
   ///
+  /// `URL.standardizedFileURL` is not used: it removes the `/private` start of a path only while
+  /// the shorter path is there (`/private/tmp/x` gives `/tmp/x`). Thus the spelling of a folder
+  /// would change when the folder is removed, and the release of a removed folder would not find
+  /// its follow.
+  ///
   /// - Parameter folder: The folder.
   /// - Returns: The spelling.
   private static func spelling(of folder: URL) -> String {
-    folder.standardizedFileURL.path
+    var parts: [Substring] = []
+    for part in folder.path.split(separator: "/") {
+      switch part {
+      case ".":
+        continue
+      case "..":
+        _ = parts.popLast()
+      default:
+        parts.append(part)
+      }
+    }
+    return "/" + parts.joined(separator: "/")
   }
 
   /// The count of the follows of a folder.

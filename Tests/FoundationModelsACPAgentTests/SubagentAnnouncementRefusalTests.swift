@@ -30,7 +30,7 @@ import ULID
   @Test func theDeliveryClosesTheRefusedSession() async throws {
     let refused = try await Self.deliverWhileTheParentCloses()
 
-    #expect(refused.fixture.harness.agent.sessionDirectory.session(id: refused.runId) == nil)
+    RefusedNestedSessionChecks.expectNoLiveSession(refused.runId, in: refused.fixture.harness.agent)
     await refused.fixture.close()
   }
 
@@ -38,8 +38,7 @@ import ULID
   @Test func theRefusedSessionKeepsNoWatchedInbox() async throws {
     let refused = try await Self.deliverWhileTheParentCloses()
 
-    let kept = HarnessRegistry.watchedFolders(under: [refused.recordingDirectory])
-    #expect(kept.isEmpty, "\(HarnessRegistry.describe(kept))")
+    RefusedNestedSessionChecks.expectNoWatchedInbox(in: refused.recordingDirectory)
     await refused.fixture.close()
   }
 

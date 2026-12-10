@@ -1,4 +1,3 @@
-import FolderWatch
 import Foundation
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
@@ -56,7 +55,7 @@ import Testing
     holder.watch = nil
     await Self.waitForTheEnd(of: &changes)
 
-    #expect(!Self.isWatched(root))
+    #expect(HarnessRegistry.watchedFolders(under: [root]).isEmpty)
   }
 
   /// A cancel of a started watch stops the watch of its root.
@@ -69,7 +68,7 @@ import Testing
     holder.watch?.cancel()
     await Self.waitForTheEnd(of: &changes)
 
-    #expect(!Self.isWatched(root))
+    #expect(HarnessRegistry.watchedFolders(under: [root]).isEmpty)
   }
 
   /// Starts a watch of `root` on the shared watcher, and gives it to `holder`.
@@ -97,14 +96,5 @@ import Testing
   /// - Parameter changes: The iterator of the changes.
   private static func waitForTheEnd(of changes: inout AsyncStream<Void>.Iterator) async {
     while await changes.next() != nil {}
-  }
-
-  /// Tells whether the shared watcher watches `folder` now.
-  ///
-  /// - Parameter folder: The folder.
-  /// - Returns: `true` when the states of the watcher hold the folder.
-  private static func isWatched(_ folder: URL) -> Bool {
-    let path = folder.standardizedFileURL.path
-    return HostFolderWatcher.shared.states.keys.contains { $0.standardizedFileURL.path == path }
   }
 }

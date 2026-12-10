@@ -425,7 +425,10 @@ extension RoutedACPAgent {
   ) async {
     // A close ends a switch that waits for a prompt, and it waits for a switch
     // that runs. It then closes the Router session that the switch left.
+    // The mark comes before the first suspension: from here no nested session links to this one.
+    sessions[sessionId]?.isClosing = true
     sessions[sessionId]?.pendingSlot = nil
+    await teardownGate?(sessionId)
     await awaitSlotSwitch(of: sessionId)
     let entry = sessions[sessionId] ?? entry
     guard !entry.isClosed else {
@@ -482,9 +485,10 @@ extension RoutedACPAgent {
       // server of this session (card ^fty10wn).
       await mcpConnections.detach(session: entry.session.id)
       await entry.surface.shutdown()
-      // The entry of the closed session stays in the table, so it lets the tools go: they hold
-      // the graph of each group. The agents mount stays, with its stopped runs and registries.
-      sessions[sessionId]?.surface = entry.surface.replacing(tools: [], agents: entry.surface.agents)
+      // The entry of the closed session stays in the table, so it lets the tools, the endpoints
+      // and the mount closes go: they hold the graph of each group. The agents mount stays, with
+      // its stopped runs and registries.
+      sessions[sessionId]?.surface = entry.surface.closedCopy()
     }
     // The retained history goes to its file last, with each update that
     // came after the last prompt, so a new process resumes it whole.
@@ -501,6 +505,7 @@ extension RoutedACPAgent {
   /// - Parameter cwd: The working directory of the session.
   func followSessionLevel(cwd: URL) async {
     libraryWatches.open(folder: cwd)
+    await followGate?(cwd)
     do {
       try await settingsStore.startWatching(cwd: cwd)
     } catch {

@@ -209,6 +209,12 @@ struct ActiveSession: Sendable {
   /// Whether `session/close` released this session.
   var isClosed = false
 
+  /// Whether a teardown of this session started (``RoutedACPAgent/tearDownSession(_:entry:isShutdown:)``).
+  /// The teardown sets it before its first suspension, and a nested session cannot link to a
+  /// parent that has it (``RoutedACPAgent/linkNested(_:under:)``): the teardown reads the children
+  /// of the session one time and retires only them, so a child that links later would stay open.
+  var isClosing = false
+
   /// The retained history of the session: each
   /// `session/update` that the agent sent for the session, merged, with
   /// its id. The `session/new` or `session/resume` response seeds it. A
