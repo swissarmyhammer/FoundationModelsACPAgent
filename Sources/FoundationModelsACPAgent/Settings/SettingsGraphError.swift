@@ -109,11 +109,13 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
   /// with its server. The value is the dotted key path of the change.
   case mcpTrashWrite(keyPath: String)
 
-  /// The code of ``secretSharedItem(keyPath:)``.
-  public static let secretSharedItemCode = "SECRET_SHARED_ITEM"
+  /// The code of ``secretSharedItem(keyPath:)``: the code of the store
+  /// error.
+  public static let secretSharedItemCode = SettingsStoreError.secretSharedItemCode
 
-  /// The code of ``secretNotOwnItem(keyPath:ownItem:)``.
-  public static let secretNotOwnItemCode = "SECRET_NOT_OWN_ITEM"
+  /// The code of ``secretNotOwnItem(keyPath:ownItem:)``: the code of the
+  /// store error.
+  public static let secretNotOwnItemCode = SettingsStoreError.secretNotOwnItemCode
 
   /// The code of the error, for example `UNKNOWN_SECTION`.
   public var code: String {
@@ -126,7 +128,7 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
     case .secretNeedsReference: "SECRET_NEEDS_REFERENCE"
     case .templateNotKept: "TEMPLATE_NOT_KEPT"
     case .invalidValue: "INVALID_VALUE"
-    case .noLevel: "NO_LEVEL"
+    case .noLevel: SettingsStoreError.noLevelCode
     case .unreadableSecret: "SECRET_UNREADABLE"
     case .nullValue: "NULL_VALUE"
     case .noSessionReasoningEffort: "NO_SESSION"

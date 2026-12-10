@@ -104,7 +104,7 @@ type SettingsChange {
 }
 
 """
-The load error of one level: its file changed and does not read, render or parse. The settings of the level stay the last good values until a good write.
+The load error of one level: its file changed and does not read, render or parse. The settings of the level stay the last good values until a good write. Or an entry of the level whose address is not the address that a person recorded: it gets no secret.
 """
 type SettingsProblem {
   """The level whose file has the error."""
@@ -119,8 +119,51 @@ type SettingsProblem {
   """The 1-based line of the error, or null when the error has no line."""
   line: Int
 
-  """The reason of the error. It holds no text of the file."""
+  """
+  The reason of the error, or the text of a changed address. It holds no text of the file.
+  """
   message: String!
+
+  """
+  The entry whose address is not the address that a person recorded, or null for a load error.
+  """
+  secretAddress: SecretAddressProblem
+}
+
+"""The kind of an entry whose secret is tied to its address."""
+enum SecretAddressKind {
+  """A server of tools.mcp."""
+  MCP_SERVER
+
+  """A key of tools.web.apiKeys."""
+  WEB_API_KEY
+
+  """The cluster section."""
+  CLUSTER
+}
+
+"""
+An entry whose address now is not the address that a person recorded. It gets no secret: an MCP server does not connect, a web API key is not set, and the cluster is off. It holds no secret value.
+"""
+type SecretAddressProblem {
+  """
+  The dotted key path of the entry, for example tools.mcp.github or cluster.
+  """
+  keyPath: String!
+
+  """The kind of the entry."""
+  kind: SecretAddressKind!
+
+  """The name of the entry that a person reads."""
+  name: String!
+
+  """The text of the address of the entry now, as a person reads it."""
+  address: String!
+
+  """
+  The hosts of the cluster section now, as the file has them, or null for another kind and for a section with no hosts key. A person who writes them again to cluster.hosts at the USER level confirms the address.
+  """
+  hosts: [String!]
 }
 
 """The key, the new value and the level of an updateSetting mutation."""
@@ -204,7 +247,7 @@ type Query {
   ): Setting
 
   """
-  The load error of each level whose file changed and does not read, render or parse: USER, and SESSION when a cwd applies. Empty when each file is good. A change with no keyPath comes when an error starts, changes or clears.
+  The load error of each level whose file changed and does not read, render or parse: USER, and SESSION when a cwd applies, then each entry whose address is not the address that a person recorded. Empty when each file is good and each address is recorded. A change with no keyPath comes when an error starts, changes or clears.
   """
   problems(
     """

@@ -193,33 +193,45 @@ public struct ClusterConfiguration: Codable, Equatable, Sendable, KeyCheckedSect
     sectionKey + LoadedConfiguration.keyPathSeparator + key.stringValue
   }
 
-  /// This section with each login secret resolved through `store`.
+  /// The login secrets of the section with their keys.
+  private var loginSecrets: [(key: CodingKeys, secret: ConfiguredSecret?)] {
+    [(.sshKeyPassphrase, sshKeyPassphrase), (.adminPassword, adminPassword), (.password, password)]
+  }
+
+  /// The warnings of the login secrets that a read of the section does not resolve (card
+  /// ^42v3rrv): a reference to the own Keychain item of another key (``SecretItemName``), and a
+  /// reference to an item that another key names too. A section with a warning is off for the
+  /// start (``ConfigurationLoader/loadUserCluster()``).
   ///
-  /// - Parameters:
-  ///   - store: The secret store of the loader.
-  ///   - sharedNames: The items that two or more keys of the configuration
-  ///     name (``SettingsSecretKeys/sharedReferenceNames(in:)``).
+  /// - Parameter sharedNames: The items that two or more keys of the configuration name
+  ///   (``SettingsSecretKeys/sharedReferenceNames(in:)``).
+  /// - Returns: One ``ConfigurationWarning/otherItemSecret(keyPath:reference:ownItem:)`` or
+  ///   ``ConfigurationWarning/sharedSecret(keyPath:reference:)`` for each such secret, or none.
+  func secretRefusals(sharedNames: Set<String>) -> [ConfigurationWarning] {
+    loginSecrets.compactMap { key, secret in
+      guard let secret, let name = secret.reference else {
+        return nil
+      }
+      let ownItem = SecretItemName.cluster(key)
+      if secret.namesOtherItem(than: ownItem) {
+        return .otherItemSecret(keyPath: Self.keyPath(of: key), reference: name, ownItem: ownItem)
+      }
+      return sharedNames.contains(name)
+        ? .sharedSecret(keyPath: Self.keyPath(of: key), reference: name) : nil
+    }
+  }
+
+  /// This section with each login secret resolved through `store`. The caller first checks
+  /// ``secretRefusals(sharedNames:)``.
+  ///
+  /// - Parameter store: The secret store of the loader.
   /// - Returns: The section, whose secrets have their values.
-  /// - Throws: ``ConfigurationError/otherItemSecret(keyPath:reference:ownItem:)`` for a reference
-  ///   to the own Keychain item of another key (``SecretItemName``, card ^42v3rrv), and
-  ///   ``ConfigurationError/sharedSecret(keyPath:reference:)`` for a reference to an item that
-  ///   another key names too, which the read does not resolve;
-  ///   ``ConfigurationError/unresolvedSecret(keyPath:reference:)`` for a
-  ///   reference with no value; the error of the store for a reference it cannot read.
-  func resolvingSecrets(through store: any SecretStore, sharedNames: Set<String>) throws
-    -> ClusterConfiguration
-  {
+  /// - Throws: ``ConfigurationError/unresolvedSecret(keyPath:reference:)`` for a reference with
+  ///   no value; the error of the store for a reference it cannot read.
+  func resolvingSecrets(through store: any SecretStore) throws -> ClusterConfiguration {
     func resolved(_ secret: ConfiguredSecret?, _ key: CodingKeys) throws -> ConfiguredSecret? {
       guard let secret, let name = secret.reference else {
         return secret
-      }
-      let ownItem = SecretItemName.cluster(key)
-      guard !secret.namesOtherItem(than: ownItem) else {
-        throw ConfigurationError.otherItemSecret(
-          keyPath: Self.keyPath(of: key), reference: name, ownItem: ownItem)
-      }
-      guard !sharedNames.contains(name) else {
-        throw ConfigurationError.sharedSecret(keyPath: Self.keyPath(of: key), reference: name)
       }
       guard let value = try store.value(forReference: name) else {
         throw ConfigurationError.unresolvedSecret(keyPath: Self.keyPath(of: key), reference: name)
@@ -238,10 +250,9 @@ public struct ClusterConfiguration: Codable, Equatable, Sendable, KeyCheckedSect
   /// hosts, the user and the key file, and each login secret. A person reads the host names.
   var secretAddress: SecretAddress? {
     let secrets = Dictionary(
-      uniqueKeysWithValues: [
-        (CodingKeys.password, password), (.adminPassword, adminPassword),
-        (.sshKeyPassphrase, sshKeyPassphrase),
-      ].compactMap { key, secret in secret.map { (key.stringValue, $0) } })
+      uniqueKeysWithValues: loginSecrets.compactMap { key, secret in
+        secret.map { (key.stringValue, $0) }
+      })
     guard secrets.values.contains(where: { $0.reference != nil }) else {
       return nil
     }
