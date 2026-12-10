@@ -153,6 +153,9 @@ struct PausedChildTree {
     for entry in await agent.sessions.values {
       entry.session.suspend()
     }
+    // The directory of the first agent lets the sessions go, as the directory of an ended
+    // process, so the second agent of the same recording root can restore them (card ^8q3chn7).
+    await RouterRelease.releaseLiveSessions(of: agent)
     let second = try await ScriptedPromptFixture.make(
       script: [.endPass], label: label, workingDirectory: fixture.cwd)
     _ = try await second.harness.connection.resumeSession(replayRequest)

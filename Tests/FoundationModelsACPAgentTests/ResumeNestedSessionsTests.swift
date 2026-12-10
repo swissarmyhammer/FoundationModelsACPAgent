@@ -136,7 +136,10 @@ import Testing
       }
       await suspendAll(of: agent)
       // A real kill ends the process; this agent stays in the test process with its sessions.
-      // It ends after the test, after the second agent read the recording.
+      // It ends after the test, after the second agent read the recording. Its directory lets
+      // the sessions go, as the directory of an ended process, so the second agent of the same
+      // recording root can restore them (card ^8q3chn7).
+      await RouterRelease.releaseLiveSessions(of: agent)
       HarnessRegistry.endAfterTheCurrentTest(agent)
     }
   }
