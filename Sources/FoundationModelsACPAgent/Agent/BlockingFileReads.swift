@@ -51,9 +51,11 @@ enum BlockingFileReads {
   static func read<Value: Sendable>(_ read: @escaping @Sendable () -> Value) async throws -> Value {
     try Task.checkCancellation()
     let answer = FirstResult<Value>()
-    queue.async { answer.give(.success(read())) }
     return try await withTaskCancellationHandler {
-      try await answer.value()
+      // The read starts inside the handler: a cancel of a read that started
+      // gives the caller its error before `cancel()` returns.
+      queue.async { answer.give(.success(read())) }
+      return try await answer.value()
     } onCancel: {
       answer.give(.failure(CancellationError()))
     }
@@ -66,8 +68,10 @@ enum BlockingFileReads {
   /// take the preference.
   ///
   /// The operation runs in a task of its own, so a cancel of the caller
-  /// answers the caller at once. The cancel also goes to the task of the
-  /// operation.
+  /// answers the caller at once. The cancel then goes to the task of the
+  /// operation. The caller gets its answer first: thus the operation that
+  /// the cancel ends cannot answer the caller, and its result is always a
+  /// late result.
   ///
   /// - Parameters:
   ///   - operation: The async work that reads.
@@ -83,22 +87,32 @@ enum BlockingFileReads {
   ) async throws -> Value {
     try Task.checkCancellation()
     let answer = FirstResult<Value>()
-    let work = Task(executorPreference: executor) {
-      let result: Result<Value, any Error>
-      do {
-        result = .success(try await operation())
-      } catch {
-        result = .failure(error)
-      }
-      if !answer.give(result) {
-        await afterLateResult()
-      }
+    let work = Mutex<Task<Void, Never>?>(nil)
+    @Sendable func abandon() {
+      answer.give(.failure(CancellationError()))
+      work.withLock { $0 }?.cancel()
     }
     return try await withTaskCancellationHandler {
-      try await answer.value()
+      // The work starts inside the handler, as the read of `read(_:)`.
+      let started = Task(executorPreference: executor) {
+        let result: Result<Value, any Error>
+        do {
+          result = .success(try await operation())
+        } catch {
+          result = .failure(error)
+        }
+        if !answer.give(result) {
+          await afterLateResult()
+        }
+      }
+      work.withLock { $0 = started }
+      // A cancel that came before the store found no task to cancel.
+      if Task.isCancelled {
+        abandon()
+      }
+      return try await answer.value()
     } onCancel: {
-      work.cancel()
-      answer.give(.failure(CancellationError()))
+      abandon()
     }
   }
 }

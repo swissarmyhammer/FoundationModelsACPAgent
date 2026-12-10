@@ -93,6 +93,12 @@ enum SessionAgentResolution {
   /// `agents/<name>/` form.
   private static let agentsFolderName = "agents"
 
+  /// The diagnostic codes of Agents for an `AGENT.md` that is there but
+  /// cannot be read: `FAILED_READ`, the coordinated read failed; and
+  /// `NOT_LOCAL`, the file is a placeholder of a sync engine, or it does not
+  /// read as text (no permission, or bytes that are not UTF-8).
+  private static let unreadableCodes: [AgentDiagnostic.Code] = [.failedRead, .notLocal]
+
   /// The characters of an id other than the separator.
   private static let idCharacters = Set("abcdefghijklmnopqrstuvwxyz0123456789")
 
@@ -213,10 +219,10 @@ enum SessionAgentResolution {
   /// (``BlockingFileReads/read(_:)``), and a cancel of the session open ends
   /// the wait at once (card ^bzk6xe7).
   ///
-  /// A file that the read cannot read (the `FAILED_READ` diagnostic of
-  /// Agents: the coordinated read failed) is an error, and not a folder
-  /// with no agent: the session would else get the default agent with no
-  /// word to the client.
+  /// A file that is there but cannot be read (``unreadableCodes``) is an
+  /// error, and not a folder with no agent: the session would else get the
+  /// default agent with no word to the client. The rule holds for a new
+  /// session and for a resumed one.
   ///
   /// - Parameters:
   ///   - workingDirectory: The working directory of the session.
@@ -230,9 +236,9 @@ enum SessionAgentResolution {
     in workingDirectory: URL, id: String, readRootAgent: @escaping RootAgentReader
   ) async throws -> ResolvedSessionAgent? {
     let load = try await BlockingFileReads.read { readRootAgent(workingDirectory, id) }
-    if let failedRead = load.diagnostics.first(where: { $0.code == .failedRead }) {
+    if let unreadable = load.diagnostics.first(where: { unreadableCodes.contains($0.code) }) {
       throw RequestError.unreadableSessionAgent(
-        file: failedRead.provenance.url, in: workingDirectory, reason: failedRead.message)
+        file: unreadable.provenance.url, in: workingDirectory, reason: unreadable.message)
     }
     for diagnostic in load.diagnostics {
       ACPAgentTelemetry.logger(.session).warning(

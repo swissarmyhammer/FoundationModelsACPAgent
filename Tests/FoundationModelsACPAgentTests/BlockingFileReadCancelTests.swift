@@ -19,7 +19,10 @@ import Testing
 /// ends on the cancel: the task gets a cancel error at once, and the late
 /// result of the read is dropped.
 ///
-/// Each wait of a test waits for an event of a gate, and uses no clock.
+/// Each wait of a test waits for an event of a gate, and uses no clock. A
+/// test of a cancel opens the gate after `cancel()` returned. The cancel
+/// error is then the answer of the caller already; a product that waits for
+/// the end of the read gives the late result, and the test fails.
 @Suite(.closesHarnesses) struct BlockingFileReadCancelTests {
   /// The prefix of the directory labels of this suite.
   private static let label = "BlockingFileReadCancelTests"
@@ -44,7 +47,7 @@ import Testing
   // MARK: - The read of the queue
 
   /// A read that blocks gives the cancel error to the waiting task at once:
-  /// the gate of the read is still closed when the error comes.
+  /// the caller has its error before the gate opens.
   @Test func aCancelledReadIsAnsweredAtOnce() async throws {
     let gate = ReadGate()
     defer { gate.open() }
@@ -57,24 +60,26 @@ import Testing
     _ = try await gate.enteredReads.wait(for: "the read in the gate") { $0 == 1 }
 
     read.cancel()
+    gate.open()
 
     await #expect(throws: CancellationError.self) { try await read.value }
   }
 
-  /// More reads than the queue has threads all finish: a read waits for a
-  /// thread, and it never starves.
+  /// More reads than the queue has threads all finish, and each caller gets
+  /// the value of its own read: a read waits for a thread, and it never
+  /// starves.
   @Test func moreReadsThanTheQueueHasThreadsAllFinish() async throws {
     let count = try Self.threadLimit() + 1
     let gate = ReadGate()
     defer { gate.open() }
     let callers = WatchedValue(0)
     let values = try await withThrowingTaskGroup(of: Int.self) { group in
-      for _ in 0..<count {
+      for index in 0..<count {
         group.addTask {
           callers.update { $0 += 1 }
           return try await BlockingFileReads.read { () -> Int in
             gate.pass()
-            return Self.lateValue
+            return index
           }
         }
       }
@@ -83,7 +88,7 @@ import Testing
       return try await group.reduce(into: [Int]()) { $0.append($1) }
     }
 
-    #expect(values.count == count)
+    #expect(values.sorted() == Array(0..<count))
   }
 
   /// Async work on the executor of the reads that blocks gives the cancel
@@ -100,6 +105,7 @@ import Testing
     _ = try await gate.enteredReads.wait(for: "the work in the gate") { $0 == 1 }
 
     work.cancel()
+    gate.open()
 
     await #expect(throws: CancellationError.self) { try await work.value }
   }
@@ -121,12 +127,44 @@ import Testing
     }
     _ = try await gate.enteredReads.wait(for: "the work in the gate") { $0 == 1 }
     work.cancel()
-    _ = await work.result
-
     gate.open()
     let count = try await endActions.wait(for: "the end action of the late result") { $0 > 0 }
 
     #expect(count == 1)
+  }
+
+  /// An agent registry whose load was cancelled stops to watch when its
+  /// late load ends: it follows no change stream, so it keeps no file
+  /// presenter.
+  ///
+  /// A released registry stops to watch too. So the ``ReloadHold`` keeps a
+  /// reload of the registry, and the reload keeps the registry: only the
+  /// stop of the late result ends its stream.
+  @Test func aCancelledRegistryLoadStopsTheLateRegistry() async throws {
+    let gate = ReadGate()
+    let hold = ReloadHold()
+    defer {
+      gate.open()
+      hold.release()
+    }
+    let source = ProbingConflictVersionSource(reloadHold: hold, readGate: gate)
+    let workingDirectory = makeResolvedDirectory(label: "\(Self.label)-load")
+    try AgentFolderFixture.writeProjectAgent(id: Self.projectAgentID, in: workingDirectory)
+    let context = try await CatalogRegistryFixture.makeContext(
+      workingDirectory: workingDirectory, configuration: StubProfileConfiguration.configuration,
+      agentConflictVersions: source)
+    let load = Task {
+      _ = try await AgentsComposition.loadedAgentRegistry(context: context, marketplaces: nil)
+    }
+    _ = try await gate.enteredReads.wait(for: "the read of the load") { $0 == 1 }
+    try #require(source.liveChangeStreams.value == 1)
+
+    load.cancel()
+    gate.open()
+    await #expect(throws: CancellationError.self) { try await load.value }
+    _ = try await source.endedChangeStreams.wait(for: "the stop of the late registry") { $0 == 1 }
+
+    #expect(source.liveChangeStreams.value == 0)
   }
 
   // MARK: - The session open
@@ -135,10 +173,12 @@ import Testing
   /// cancel error at once when its task is cancelled.
   @Test func aHeldSessionOpenEndsWithACancelErrorOnCancel() async throws {
     let gate = ReadGate()
-    let held = try await HeldSessionOpen.start(label: "\(Self.label)-cancel", gate: gate)
+    let held = try await HeldSessionOpen.start(
+      label: "\(Self.label)-cancel", gate: gate, claim: .holdThenFailSaves(gate))
     defer { held.end() }
 
     held.open.cancel()
+    gate.open()
 
     await #expect(throws: CancellationError.self) { try await held.open.value }
   }
@@ -147,12 +187,13 @@ import Testing
   /// folder succeeds.
   @Test func aSessionOpenAfterTheHoldEndsSucceeds() async throws {
     let gate = ReadGate()
-    let held = try await HeldSessionOpen.start(label: "\(Self.label)-again", gate: gate)
+    let held = try await HeldSessionOpen.start(
+      label: "\(Self.label)-again", gate: gate, claim: .holdReads(gate))
     defer { held.end() }
     held.open.cancel()
+    gate.open()
     _ = await held.open.result
 
-    gate.open()
     let response = try await held.agent.newSession(
       AgentClientHarness.makeNewSessionRequest(cwd: held.workingDirectory))
 
@@ -261,17 +302,21 @@ private struct HeldSessionOpen {
   /// - Parameters:
   ///   - label: The label of the folders.
   ///   - gate: The gate of the presenter.
+  ///   - claim: The claim of the presenter on the read, which holds the read
+  ///     at `gate`.
   /// - Returns: The open that waits.
   /// - Throws: The error of the write or of the agent start, or a cancelled
   ///   wait.
-  static func start(label: String, gate: ReadGate) async throws -> HeldSessionOpen {
+  static func start(
+    label: String, gate: ReadGate, claim: ItemHoldingPresenter.Claim
+  ) async throws -> HeldSessionOpen {
     let workingDirectory = makeResolvedDirectory(label: label)
     try AgentFolderFixture.writeAgent(
       named: BlockingFileReadCancelTests.folderAgentName, in: workingDirectory)
     let agent = try await AgentClientHarness.makeInitializedAgent(label: label)
     let presenter = ItemHoldingPresenter(
       of: workingDirectory.appendingPathComponent(AgentFolderFixture.documentName),
-      claim: .holdReads(gate))
+      claim: claim)
     let open = Task {
       try await agent.newSession(AgentClientHarness.makeNewSessionRequest(cwd: workingDirectory))
     }

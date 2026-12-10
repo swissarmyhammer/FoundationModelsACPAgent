@@ -20,6 +20,10 @@ final class ItemHoldingPresenter: NSObject, NSFilePresenter, Sendable {
 
     /// The save before each read fails, and with it the read.
     case failSaves
+
+    /// The save before each read waits for the gate, and then fails. So a
+    /// read that waits for its end gives a failed read, and not the file.
+    case holdThenFailSaves(ReadGate)
   }
 
   /// The file that the presenter holds.
@@ -46,7 +50,8 @@ final class ItemHoldingPresenter: NSObject, NSFilePresenter, Sendable {
     NSFileCoordinator.addFilePresenter(self)
   }
 
-  /// Fails the save for ``Claim/failSaves``, else saves nothing and gives no
+  /// Fails the save for ``Claim/failSaves``, and after the gate for
+  /// ``Claim/holdThenFailSaves(_:)``, else saves nothing and gives no
   /// error.
   ///
   /// - Parameter completionHandler: The block that gets the error of the
@@ -56,6 +61,9 @@ final class ItemHoldingPresenter: NSObject, NSFilePresenter, Sendable {
     case .holdReads:
       completionHandler(nil)
     case .failSaves:
+      completionHandler(CocoaError(.fileWriteUnknown))
+    case .holdThenFailSaves(let gate):
+      gate.pass()
       completionHandler(CocoaError(.fileWriteUnknown))
     }
   }
