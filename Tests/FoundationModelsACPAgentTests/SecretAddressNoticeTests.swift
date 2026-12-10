@@ -15,38 +15,25 @@ import Testing
   /// The `config.yaml` of the user level: one web API key with a reference.
   private static let userYAML = "tools:\n  web:\n    apiKeys:\n      tavily: keychain:\(item)\n"
 
-  /// The notices of a session in a list of updates.
-  ///
-  /// - Parameters:
-  ///   - updates: The updates on the wire.
-  ///   - session: The session.
-  /// - Returns: The notices of the session.
-  private static func notices(in updates: [UpdateSessionNotification], of session: SessionId)
-    -> [Notice]
-  {
-    updates.filter { $0.sessionId == session }.compactMap { notification in
-      guard case .notice(let notice) = notification.update else {
-        return nil
-      }
-      return notice
-    }
-  }
-
-  /// The first new session shows the notice with the line of the web key.
+  /// The first new session keeps the notice with the line of the web key in
+  /// its history. The agent keeps it before the response of `session/new`,
+  /// so the read after the response has no wait.
   @Test func theFirstSessionShowsTheRecordedAddresses() async throws {
     let fixture = try await ScriptedPromptFixture.make(
       script: [], label: "SecretAddressNoticeTests-first", userConfigYAML: Self.userYAML,
       secretStore: InMemorySecretStore([Self.item: "tvly-value-1d"]))
-    let session = fixture.sessionId
 
-    let updates = try await fixture.collector.wait(for: "the notice of the first record") {
-      updates in !Self.notices(in: updates, of: session).isEmpty
-    }
+    let updates = await fixture.harness.agent.sessions[fixture.sessionId]?.history
+      .replayedTranscriptUpdates ?? []
     await fixture.close()
 
     #expect(
-      Self.notices(in: updates, of: session).map(\.description)
-        == ["tavily \u{2192} tavily"])
+      updates.compactMap { update -> String? in
+        switch update {
+        case .notice(let notice): notice.description
+        default: nil
+        }
+      } == ["tavily \u{2192} tavily"])
   }
 
   /// A new session of an external client gets no notice: the list stays
