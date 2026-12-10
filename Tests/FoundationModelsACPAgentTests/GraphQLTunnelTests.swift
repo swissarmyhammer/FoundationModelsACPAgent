@@ -706,6 +706,9 @@ private final class ProbeLog: Sendable {
 /// A GraphQL endpoint that records the viewer of each call and answers with
 /// fixed JSON.
 private struct ProbeEndpoint: GraphQLEndpoint {
+  /// The probe endpoint states no name hints.
+  let nameHints: [String: String] = [:]
+
   /// The SDL of the probe schema.
   static let probeSchema = "type Query { probe: String }"
 

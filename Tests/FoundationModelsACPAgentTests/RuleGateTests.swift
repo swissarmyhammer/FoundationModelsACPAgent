@@ -568,6 +568,9 @@ private struct GitPushTool: GraphQLEndpointTool, OperationDescribing {
 private struct GitEndpoint: GraphQLEndpoint {
   let name = GitPushTool.toolName
 
+  /// The test endpoint states no name hints.
+  let nameHints: [String: String] = [:]
+
   let version = "1"
 
   let scope = GraphQLEndpointScope.sessionFolder

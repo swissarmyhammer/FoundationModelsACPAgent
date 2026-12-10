@@ -66,7 +66,8 @@ import Testing
       cacheDirectory: makeResolvedDirectory(label: "\(label)-cache"))
     let session = profile.standard.makeSession(
       workingDirectory: makeResolvedDirectory(label: "\(label)-repo"),
-      recordingRoot: makeResolvedDirectory(label: "\(label)-root"))
+      recordingRoot: makeResolvedDirectory(label: "\(label)-root"),
+      inlineSettleGrace: CatalogContext.defaultInlineSettleGrace, correctiveRetryCap: nil, personNoticeSink: DroppingPersonNoticeSink())
     let sink = RecordingSink()
     let projector = SessionProjector(
       sessionId: SessionId(rawValue: syntheticSessionIdValue), modelName: syntheticModelName,

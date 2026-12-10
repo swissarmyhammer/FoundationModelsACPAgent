@@ -38,7 +38,8 @@ import Testing
       workingDirectory: parentSession.workingDirectory,
       recordingRoot: parentSession.recordingDirectory.deletingLastPathComponent(),
       agentSpawn: SessionRecord.AgentSpawn(
-        parentSessionId: parentSession.id, parentToolCallId: "tool-call-1"))
+        parentSessionId: parentSession.id, parentToolCallId: "tool-call-1"),
+      inlineSettleGrace: CatalogContext.defaultInlineSettleGrace, correctiveRetryCap: nil, personNoticeSink: DroppingPersonNoticeSink())
   }
 
   /// Opens a nested session below `parentId` on the agent of `fixture`.
@@ -284,11 +285,12 @@ import Testing
     let fixture = try await ScriptedPromptFixture.make(script: [.endPass], label: Self.label)
     let agent = fixture.harness.agent
     let childId = try await Self.openNestedSession(in: fixture, below: fixture.sessionId)
+    let viewer = try #require(agent.connections.viewer(of: .direct))
 
     await #expect(throws: GraphQLTunnelError.sessionNotFound(childId)) {
       try await agent.tunnelEndpoint(
         named: Self.missingEndpointName, sessionId: childId,
-        viewer: agent.connections.viewer(of: .direct))
+        viewer: viewer)
     }
     await fixture.close()
   }

@@ -731,7 +731,8 @@ import Testing
       recordingRoot: root,
       tools: [RosterNameTool(name: ShellVerbSupport.executeVerbPath)],
       budget: nil,
-      compactionPrompt: .default)
+      compactionPrompt: .default,
+      inlineSettleGrace: CatalogContext.defaultInlineSettleGrace, correctiveRetryCap: nil, personNoticeSink: DroppingPersonNoticeSink())
     _ = try await recorded.respond(to: "one recorded prompt")
     await recorded.close()
     let recordedId = SessionId(rawValue: recorded.id.description)

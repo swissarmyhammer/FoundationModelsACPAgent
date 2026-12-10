@@ -146,7 +146,8 @@ import Testing
       workingDirectory: session.workingDirectory,
       recordingRoot: session.recordingDirectory.deletingLastPathComponent(),
       agentSpawn: SessionRecord.AgentSpawn(
-        parentSessionId: session.id, parentToolCallId: "tool-call-1"))
+        parentSessionId: session.id, parentToolCallId: "tool-call-1"),
+      inlineSettleGrace: CatalogContext.defaultInlineSettleGrace, correctiveRetryCap: nil, personNoticeSink: DroppingPersonNoticeSink())
     await fixture.harness.agent.adoptDescendant(child, of: fixture.sessionId)
     let childEvents = await child.streamSessionEvents()
     let drainedChild = Task {

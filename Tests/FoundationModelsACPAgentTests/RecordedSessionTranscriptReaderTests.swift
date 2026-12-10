@@ -232,7 +232,8 @@ import Testing
     let fixture = try await Self.makeFixture()
     defer { fixture.cleanUp() }
     let session = fixture.recorded.profile.standard.makeSession(
-      workingDirectory: fixture.recorded.workingDirectory, recordingRoot: fixture.recorded.root)
+      workingDirectory: fixture.recorded.workingDirectory, recordingRoot: fixture.recorded.root,
+      inlineSettleGrace: CatalogContext.defaultInlineSettleGrace, correctiveRetryCap: nil, personNoticeSink: DroppingPersonNoticeSink())
     _ = try await session.respond(to: Self.prompts[0])
 
     let entries = try await fixture.reader.transcript(of: session.id).entries

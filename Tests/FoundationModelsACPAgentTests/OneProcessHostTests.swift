@@ -48,8 +48,8 @@ private enum OneProcessHostMeasurement {
     let label = "OneProcessHostTests"
     let agent = try await makeStubAgent(
       name: AgentClientHarness.dotfolderName, cacheDirectory: makeResolvedDirectory(label: "\(label)-cache"))
-    var tools = ToolsConfiguration()
-    tools.kanban = .enabled(KanbanToolOptions(enabled: true))
+    // The kanban tool is always on: the roster has no switch for it.
+    let tools = ToolsConfiguration()
     let context = SessionToolContext(
       workingDirectory: makeResolvedDirectory(label: "\(label)-folder"),
       agentName: AgentClientHarness.dotfolderName, sessionTag: "onehost1", tools: tools)

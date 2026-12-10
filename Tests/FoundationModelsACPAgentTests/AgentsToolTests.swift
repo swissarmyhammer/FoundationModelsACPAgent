@@ -409,7 +409,7 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
   // MARK: - The settle period
 
   /// The agent environment and the root session take the settle period of
-  /// the catalog context. The default is the settle period of the Router.
+  /// the catalog context (the host states the number: CatalogContext is its one source).
   @Test func theAgentEnvironmentAndTheSurfaceShareTheSettlePeriodOfTheContext() async throws {
     let context = try await Self.makeContext(
       label: "settle", inlineSettleGrace: Self.shortSettlePeriod)
@@ -418,7 +418,6 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
 
     #expect(surface.inlineSettleGrace == Self.shortSettlePeriod)
     #expect(surface.agents?.environment.inlineSettleGrace == Self.shortSettlePeriod)
-    #expect(CatalogContext.defaultInlineSettleGrace == ToolMount.defaultInlineSettleGrace)
     await surface.shutdown()
   }
 

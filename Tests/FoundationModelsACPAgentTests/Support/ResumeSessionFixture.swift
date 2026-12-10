@@ -314,7 +314,10 @@ struct ResumeSessionFixture {
       recordingRoot: try recordingRoot,
       tools: [],
       budget: nil,
-      compactionPrompt: .default)
+      compactionPrompt: .default,
+      inlineSettleGrace: CatalogContext.defaultInlineSettleGrace,
+      correctiveRetryCap: nil,
+      personNoticeSink: DroppingPersonNoticeSink())
     for prompt in prompts {
       _ = try await recorded.respond(to: prompt)
     }

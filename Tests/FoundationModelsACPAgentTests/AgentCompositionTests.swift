@@ -250,7 +250,8 @@ import Testing
     let root = try Self.recordingRoot(of: workspace)
 
     let session = composed.agent.residentProfile.standard.makeSession(
-      workingDirectory: workspace, recordingRoot: root)
+      workingDirectory: workspace, recordingRoot: root,
+      inlineSettleGrace: CatalogContext.defaultInlineSettleGrace, correctiveRetryCap: nil, personNoticeSink: DroppingPersonNoticeSink())
     _ = try await session.respond(to: Self.promptText)
     await session.close()
 

@@ -242,7 +242,8 @@ import Testing
     defer { fixture.cleanUp() }
     let listed = try await fixture.recorded.makeRecordedSession()
     let idle = fixture.profile.standard.makeSession(
-      workingDirectory: fixture.workingDirectory, recordingRoot: fixture.root)
+      workingDirectory: fixture.workingDirectory, recordingRoot: fixture.root,
+      inlineSettleGrace: CatalogContext.defaultInlineSettleGrace, correctiveRetryCap: nil, personNoticeSink: DroppingPersonNoticeSink())
     await idle.close()
 
     let ids = try fixture.store.sessions(inProject: fixture.workingDirectory)
@@ -473,7 +474,8 @@ import Testing
     let profile = try await makeRecordingStubProfile(
       cacheDirectory: cacheDirectory, recordingsDirectory: fixture.root)
     let session = profile.standard.makeSession(
-      workingDirectory: fixture.workingDirectory, recordingRoot: fixture.root)
+      workingDirectory: fixture.workingDirectory, recordingRoot: fixture.root,
+      inlineSettleGrace: CatalogContext.defaultInlineSettleGrace, correctiveRetryCap: nil, personNoticeSink: DroppingPersonNoticeSink())
     _ = try await session.respond(to: prompt)
     await session.close()
     return session.id

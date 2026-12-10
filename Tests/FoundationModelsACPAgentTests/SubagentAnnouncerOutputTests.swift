@@ -45,7 +45,8 @@ extension SubagentAnnouncerTests {
         cacheDirectory: makeResolvedDirectory(label: "SubagentAnnouncerOutputTests-cache"))
       return profile.standard.makeSession(
         workingDirectory: makeResolvedDirectory(label: "SubagentAnnouncerOutputTests-repo"),
-        recordingRoot: makeResolvedDirectory(label: "SubagentAnnouncerOutputTests-root"))
+        recordingRoot: makeResolvedDirectory(label: "SubagentAnnouncerOutputTests-root"),
+      inlineSettleGrace: CatalogContext.defaultInlineSettleGrace, correctiveRetryCap: nil, personNoticeSink: DroppingPersonNoticeSink())
     }
 
     /// Makes an outlet that records the source of the first delivery of each run and the

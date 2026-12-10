@@ -303,6 +303,9 @@ struct RemotesEndpoint: GraphQLEndpoint {
 
   var fieldMarks: GraphQLFieldMarks { RemotesTestGroup.marks }
 
+  /// The test package states no name hints.
+  let nameHints: [String: String] = [:]
+
   /// The engine of the package.
   private var engine: RemotesAPI {
     get throws {
@@ -321,7 +324,7 @@ struct RemotesEndpoint: GraphQLEndpoint {
     query: String, variables: [String: Map], operationName: String?, viewer _: GraphQLViewer?
   ) async throws -> String {
     try await engine.respond(
-      to: query, variables: variables, operationName: operationName, context: RemotesContext())
+      to: query, variables: variables, operationName: operationName, nameHints: nameHints, context: RemotesContext())
   }
 
   /// The package has no subscription.
