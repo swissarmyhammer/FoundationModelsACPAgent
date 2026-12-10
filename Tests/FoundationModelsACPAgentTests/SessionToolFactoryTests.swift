@@ -276,13 +276,16 @@ struct KanbanFixture {
     return earlier + [latest]
   }
 
-  /// Runs a document on the endpoint of a session with no viewer: the way
-  /// of a tool call of the model.
+  /// Runs a document on the endpoint of a session with no viewer, inside the
+  /// `ToolContext` of a model run of that session (``ModelRun/run(in:_:)``):
+  /// the way of a tool call of the model. The door of the `kanban` endpoint
+  /// refuses a mutation that has no viewer and no `ToolContext` (Kanban ab243fab).
   func modelExecute(_ query: String, in session: SessionId) async throws -> String {
     let endpoints = await agent.sessions[session]?.surface.graphQLEndpoints ?? []
     let endpoint = try #require(endpoints.first { $0.name == "kanban" })
-    return try await endpoint.execute(
-      query: query, variables: [:], operationName: nil, viewer: nil)
+    return try await ModelRun.run(in: session) {
+      try await endpoint.execute(query: query, variables: [:], operationName: nil, viewer: nil)
+    }
   }
 
   /// Adds a task as the model.

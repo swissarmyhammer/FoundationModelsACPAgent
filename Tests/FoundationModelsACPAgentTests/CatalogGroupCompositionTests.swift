@@ -176,11 +176,9 @@ import Testing
   /// call comes to the rule check: no composition failure, no `UNKNOWN_CALLER` and no validation
   /// error.
   ///
-  /// Known issue: Rules matches the `commands` hint of a GraphQL mutation on the name of its
-  /// endpoint only (`RuleWork.mutation`, Rules c062496). The endpoint of the `code` group is
-  /// `codeContext`, not `code_index`, so the rule is no candidate and the mutation runs. The
-  /// field work has the declared operation (`GraphQLFieldWork.operations`); Rules must match the
-  /// hint on the tool of that operation too (card ^vs3cfmz).
+  /// The endpoint of the `code` group is `codeContext`, not `code_index`. Rules matches the rule
+  /// on the tool of the declared operation of the field (`RuleWork.mutation`'s `operations`,
+  /// Rules 1244aa5, card ^vs3cfmz), so the rule denies the mutation.
   @Test func aRuleDeniesAMutationOfTheCodeGroup() async throws {
     let response = try await Self.response(
       to: "mutation { code { stopLanguageServers { __typename } } }", name: "deny-code",
@@ -189,9 +187,7 @@ import Testing
     #expect(!response.contains("GRAPHQL_COMPOSITION_FAILED"), "\(response)")
     #expect(!response.contains(GraphQLFieldDenial.unknownCallerCode), "\(response)")
     #expect(!response.contains(GraphQLReply.validationFailedCode), "\(response)")
-    withKnownIssue("Rules matches a mutation on its endpoint name only (card ^vs3cfmz)") {
-      #expect(response.contains(RuleDeniedError.errorCode), "\(response)")
-    }
+    #expect(response.contains(RuleDeniedError.errorCode), "\(response)")
   }
 
   /// A rule denies a mutation of each catalog group of a package: the judged project rule of

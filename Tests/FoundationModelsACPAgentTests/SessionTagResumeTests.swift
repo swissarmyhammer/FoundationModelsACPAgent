@@ -13,7 +13,10 @@ import Testing
 /// changes that the same session made before the resume.
 @Suite(.closesHarnesses) struct SessionTagResumeTests {
   /// A write of the actor of a session, a resume of that session, and an
-  /// `undoChange(input: {})` in the resumed session reverses the write.
+  /// `undoChange(input: {})` in the resumed session reverses the write. Each
+  /// mutation runs as a model run of the session (``ModelRun/run(in:_:)``): the
+  /// door of the `kanban` endpoint refuses a mutation that has no viewer and no
+  /// `ToolContext` (Kanban ab243fab).
   @Test
   func anUndoAfterAResumeReversesTheWriteFromBeforeTheResume() async throws {
     let resume = try await ResumeSessionFixture.make(label: "SessionTagResumeTests-undo")
@@ -29,9 +32,11 @@ import Testing
       sessionTag: recordedTag)
     let before = try await HostKanban.shared.session(
       workingDirectory: context.workingDirectory, actor: context.actorName)
-    _ = try await before.execute(
-      query: "mutation { addTask(input: { title: \"before the resume\" }) { title } }",
-      variables: [:], operationName: nil, viewer: nil)
+    _ = try await ModelRun.run(in: sessionId) {
+      try await before.execute(
+        query: "mutation { addTask(input: { title: \"before the resume\" }) { title } }",
+        variables: [:], operationName: nil, viewer: nil)
+    }
     _ = try await harness.connection.closeSession(CloseSessionRequest(sessionId: sessionId))
     await harness.agent.registerSessionToolFactories([KanbanOperationTool.sessionToolFactory])
 
@@ -39,9 +44,11 @@ import Testing
 
     let endpoints = await harness.agent.sessions[sessionId]?.surface.graphQLEndpoints ?? []
     let endpoint = try #require(endpoints.first { $0.name == "kanban" })
-    let undone = try await endpoint.execute(
-      query: "mutation { undoChange(input: {}) { txn } }",
-      variables: [:], operationName: nil, viewer: nil)
+    let undone = try await ModelRun.run(in: sessionId) {
+      try await endpoint.execute(
+        query: "mutation { undoChange(input: {}) { txn } }",
+        variables: [:], operationName: nil, viewer: nil)
+    }
     #expect(!undone.contains("\"errors\""), "the undo found no change of its actor")
     let history = try await endpoint.execute(
       query: "{ board { history { items { ops undone } } } }",

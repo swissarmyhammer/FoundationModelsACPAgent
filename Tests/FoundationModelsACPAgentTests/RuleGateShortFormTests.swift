@@ -151,8 +151,10 @@ import Testing
       script: Self.script(prompt: "unused", call: .endPass), label: "\(Self.label)-unmarked")
     let tool = try await GraphQLToolCalls.tool(of: fixture.prompts)
 
-    let response = try await tool.call(
-      arguments: GraphQLArguments(query: #"mutation { remotes { forget(name: "origin") { name } } }"#))
+    let response = try await ModelRun.run(in: fixture.prompts.sessionId) {
+      try await tool.call(
+        arguments: GraphQLArguments(query: #"mutation { remotes { forget(name: "origin") { name } } }"#))
+    }
     await fixture.prompts.close()
 
     #expect(response.contains(RuleDeniedError.errorCode), "\(response)")
@@ -188,7 +190,9 @@ import Testing
     let run = try await ScriptedPromptFixture.runPrompt(on: fixture.prompts, text: prompt)
     let output = try ToolOutputText.of(run.updates, in: fixture.prompts.sessionId)
     let tool = try await GraphQLToolCalls.tool(of: fixture.prompts)
-    let response = try await tool.call(arguments: GraphQLArguments(query: Self.pushMutation))
+    let response = try await ModelRun.run(in: fixture.prompts.sessionId) {
+      try await tool.call(arguments: GraphQLArguments(query: Self.pushMutation))
+    }
     await fixture.prompts.close()
 
     #expect(output.contains(Self.filesRuleID), "\(output)")
@@ -243,9 +247,11 @@ import Testing
       script: Self.script(prompt: "unused", call: .endPass), label: "\(Self.label)-graphql")
     let tool = try await GraphQLToolCalls.tool(of: fixture.prompts)
 
-    let response = try await tool.call(
-      arguments: GraphQLArguments(
-        query: #"mutation { remotes { push(remote: "upstream", branch: "topic") } }"#))
+    let response = try await ModelRun.run(in: fixture.prompts.sessionId) {
+      try await tool.call(
+        arguments: GraphQLArguments(
+          query: #"mutation { remotes { push(remote: "upstream", branch: "topic") } }"#))
+    }
     await fixture.prompts.close()
 
     #expect(response.contains(Self.remotesRuleID), "\(response)")

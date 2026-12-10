@@ -19,6 +19,9 @@ enum ModelRun {
 
   /// The context of one tool call of a root model run in one interactive session.
   ///
+  /// The context has no working directory (`nil` on purpose): the endpoint that a test calls
+  /// holds the folder of its session, and no test of this run reads the folder of the call.
+  ///
   /// - Parameter session: The session of the run.
   /// - Returns: The context.
   static func context(of session: ULID) -> ToolContext {
@@ -27,7 +30,7 @@ enum ModelRun {
       sink: DroppingEventSink(), tool: "settings", op: "query settings",
       completionToken: RunPlane.makeCompletionToken(), isCancelled: { false },
       inlineSettleGrace: CatalogContext.defaultInlineSettleGrace, correctiveRetryCap: nil,
-      personNoticeSink: DroppingPersonNoticeSink())
+      personNoticeSink: DroppingPersonNoticeSink(), workingDirectory: nil)
   }
 
   /// Runs `body` as the tool call of a model run (``context``).
