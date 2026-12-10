@@ -20,25 +20,6 @@ public enum ConfigurationError: Error, Equatable, Sendable, CustomStringConverti
   /// in the secret store, such as a login secret of the `cluster` section.
   /// The error names the reference, and never a value.
   case unresolvedSecret(keyPath: String, reference: String)
-  /// A secret reference `keychain:<name>` that names the Keychain item of
-  /// another key (card ^42v3rrv), such as a login secret of the `cluster`
-  /// section that names the item of an MCP header. The loader does not
-  /// resolve it. `ownItem` is the one item that the key can name
-  /// (``SecretItemName``), or `nil` for a key that can name no item. The
-  /// error names the items, and never a value.
-  case otherItemSecret(keyPath: String, reference: String, ownItem: String?)
-  /// A secret reference `keychain:<name>` that names an item that another
-  /// key of the configuration names too (card ^42v3rrv), such as a login
-  /// secret of the `cluster` section and a web API key. The loader does not
-  /// resolve it. The error names the item, and never a value.
-  case sharedSecret(keyPath: String, reference: String)
-
-  /// The `cluster` section holds a `keychain:` reference, and its address
-  /// now (its hosts, its user and its key file) is not the address that a
-  /// person last wrote (``SecretAddressBook``, card ^m9df7c5). The loader
-  /// does not resolve its secrets. `keyPath` is `cluster`, and `address`
-  /// is the text of its address now that a person reads.
-  case secretAddressChanged(keyPath: String, address: String)
 
   /// A human-readable reason that names the section and the key.
   public var description: String {
@@ -56,19 +37,6 @@ public enum ConfigurationError: Error, Equatable, Sendable, CustomStringConverti
       return
         "\(ConfigurationLoader.configFileName): \(keyPath) names "
         + "\(ConfiguredSecret.referencePrefix)\(reference), which has no value in the Keychain"
-    case .otherItemSecret(let keyPath, let reference, let ownItem):
-      return
-        "\(ConfigurationLoader.configFileName): \(keyPath) names "
-        + "\(ConfiguredSecret.referencePrefix)\(reference), the own Keychain item of another key; "
-        + SecretItemName.ownItemHint(ownItem)
-    case .sharedSecret(let keyPath, let reference):
-      return
-        "\(ConfigurationLoader.configFileName): \(keyPath) names "
-        + "\(ConfiguredSecret.referencePrefix)\(reference), a Keychain item that another key names; "
-        + SecretItemName.sharedItemHint
-    case .secretAddressChanged(_, let address):
-      return SecretAddressEntry.Kind.cluster.changedText(
-        name: ClusterConfiguration.sectionKey, address: address)
     }
   }
 }
@@ -719,41 +687,74 @@ public struct ConfigurationLoader: Sendable {
   /// There is one Router for each process, and the host builds it before
   /// ``load()``, thus the section of the session level of a folder does not
   /// reach the Router. ``load()`` still checks and decodes the section of
-  /// each layer.
+  /// each layer, and gives the same warnings.
   ///
-  /// - Returns: The section; the default (the cluster off) when no layer
-  ///   sets it, or when it is null, as ``load()`` reads a null section.
+  /// A section that the rules of the secrets refuse never fails the read,
+  /// thus it never stops the launch (card ^m9df7c5): the read gives the
+  /// default section (the cluster off) for this start, and the warnings
+  /// (``userClusterRefusals(of:in:recorded:)``).
+  ///
+  /// - Returns: The section and the warnings of the read; the default
+  ///   section (the cluster off) when no layer sets it, when it is null, as
+  ///   ``load()`` reads a null section, or when the read refuses it.
   /// - Throws: ``ConfigurationError/unknownKey(section:key:)`` for a key
   ///   that the section does not have; `YAMLValueDecodingError` for a value
   ///   that does not decode, such as a `policy` that is not a policy, or a
   ///   login that the rules of the section refuse;
   ///   ``ConfigurationError/unresolvedSecret(keyPath:reference:)`` for a
-  ///   login secret whose reference has no value in ``secretStore``;
-  ///   ``ConfigurationError/secretAddressChanged(keyPath:address:)`` for a section
-  ///   with a reference whose address now is not in the record of the
-  ///   addresses of the secrets (``secretAddressBook``, card ^m9df7c5); the
+  ///   login secret whose reference has no value in ``secretStore``; the
   ///   error of the store for a reference it cannot read; what ``load()``
   ///   throws for a layer that cannot be read.
-  public func loadUserCluster() throws -> ClusterConfiguration {
+  public func loadUserCluster() throws -> LoadedCluster {
     let userStack = DotfolderStack(layers: stack.layers.filter { $0.source != .project })
     let settings = try mergedSettings(of: userStack)
     let sectionKey = ClusterConfiguration.sectionKey
     guard let body = try layeredRoot(over: settings.root).value(at: [sectionKey]), body != .null
     else {
-      return ClusterConfiguration()
+      return LoadedCluster(section: ClusterConfiguration())
     }
     try ConfigurationError.checkKeys(
       of: body, against: ClusterConfiguration.knownKeys, section: sectionKey)
-    let recorded = secretAddressBook.recordedEntries(
-      firstUse: SecretAddressEntries.entries(in: settings, project: nil))
-    for entry in SecretAddressEntries.clusterEntries(in: settings)
-    where recorded?.contains(entry) != true {
-      throw ConfigurationError.secretAddressChanged(
-        keyPath: entry.keyPath, address: entry.address.text)
+    let section = try body.decoded(as: ClusterConfiguration.self)
+    let warnings = Self.userClusterRefusals(
+      of: section, in: settings,
+      recorded: secretAddressBook.recordedEntries(
+        firstUse: SecretAddressEntries.entries(in: settings, project: nil)))
+    guard warnings.isEmpty else {
+      Self.log(warnings)
+      return LoadedCluster(section: ClusterConfiguration(), warnings: warnings)
     }
-    return try body.decoded(as: ClusterConfiguration.self).resolvingSecrets(
-      through: secretStore,
-      sharedNames: SettingsSecretKeys.sharedReferenceNames(in: settings.root))
+    return LoadedCluster(section: try section.resolvingSecrets(through: secretStore))
+  }
+
+  /// The warnings of the `cluster:` section of the user level that turn the
+  /// cluster off for a start: the one rule of ``loadUserCluster()`` and
+  /// ``load()``.
+  ///
+  /// - The section has a `keychain:` reference, and its address now (its
+  ///   hosts, its user and its key file) is not in the record of the
+  ///   addresses of the secrets (``SecretAddressBook``, card ^m9df7c5):
+  ///   ``ConfigurationWarning/secretAddressChanged(keyPath:kind:name:address:)``.
+  /// - A login secret names the own item of another key, or an item that
+  ///   another key of the user level names too (card ^42v3rrv)
+  ///   (``ClusterConfiguration/secretRefusals(sharedNames:)``).
+  ///
+  /// - Parameters:
+  ///   - section: The decoded section of the user level.
+  ///   - settings: The merged levels of the read.
+  ///   - recorded: The recorded entries, or `nil` when the record cannot be
+  ///     read: then each entry is refused.
+  /// - Returns: The warnings, or none for a section that the read resolves.
+  static func userClusterRefusals(
+    of section: ClusterConfiguration, in settings: MergedSettings,
+    recorded: Set<SecretAddressEntry>?
+  ) -> [ConfigurationWarning] {
+    SecretAddressEntries.clusterEntries(in: settings)
+      .filter { recorded?.contains($0) != true }
+      .map(\.changedWarning)
+      + section.secretRefusals(
+        sharedNames: SettingsSecretKeys.sharedReferenceNames(
+          in: SecretAddressEntries.userLevels(of: settings).root))
   }
 
   /// Checks, decodes and resolves a merged dotfolder tree: the steps of
@@ -780,6 +781,9 @@ public struct ConfigurationLoader: Sendable {
       secretGuard: SecretReferenceGuard(
         settings: settings, unrecorded: entries.filter { recorded?.contains($0) != true }),
       warnings: &warnings)
+    if let cluster = SecretAddressEntries.userCluster(in: settings) {
+      warnings += Self.userClusterRefusals(of: cluster, in: settings, recorded: recorded)
+    }
     Self.log(warnings)
     return LoadedConfiguration(
       configuration: resolvingDotfolderDefaults(of: decoded),

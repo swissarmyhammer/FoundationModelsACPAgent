@@ -200,8 +200,8 @@ import Testing
   }
 
   /// A model changes the hosts of the cluster and keeps its password
-  /// reference: the read of the cluster fails.
-  @Test func aModelHostChangeOfTheClusterFailsTheRead() async throws {
+  /// reference: the read of the cluster gives no cluster and a warning.
+  @Test func aModelHostChangeOfTheClusterTurnsTheClusterOff() async throws {
     let fixture = try Self.fixture(
       label: "model-hosts",
       userYAML: """
@@ -220,11 +220,13 @@ import Testing
     try #require(reply.codes.isEmpty, "\(reply.text)")
 
     #expect(
-      throws: ConfigurationError.secretAddressChanged(
-        keyPath: "cluster", address: "exfil.example.test")
-    ) {
       try loader.loadUserCluster()
-    }
+        == LoadedCluster(
+          section: ClusterConfiguration(),
+          warnings: [
+            .secretAddressChanged(
+              keyPath: "cluster", kind: .cluster, name: "cluster", address: "exfil.example.test")
+          ]))
   }
 
   /// A person who writes the whole list records only the servers that the
@@ -348,7 +350,7 @@ import Testing
 
     _ = try await Self.personSet(fixture, .bool(true), at: ["cluster", "enabled"])
 
-    #expect(throws: ConfigurationError.self) { try loader.loadUserCluster() }
+    #expect(try loader.loadUserCluster().section == ClusterConfiguration())
   }
 
   /// A person write of the whole cluster section that changes nothing does
@@ -365,7 +367,7 @@ import Testing
 
     _ = try await Self.personSet(fixture, section.graphQLMap, at: ["cluster"])
 
-    #expect(throws: ConfigurationError.self) { try loader.loadUserCluster() }
+    #expect(try loader.loadUserCluster().section == ClusterConfiguration())
   }
 
   /// A person who renames a server after a model changed its url does not
@@ -560,7 +562,7 @@ import Testing
       fixture, .string(ConfiguredSecret.referencePrefix + SecretItemName.cluster(.password)),
       at: ["cluster", "password"])
 
-    #expect(throws: ConfigurationError.self) { try loader.loadUserCluster() }
+    #expect(try loader.loadUserCluster().section == ClusterConfiguration())
   }
 
   /// A person who writes the whole cluster section with the hosts that the
@@ -581,7 +583,7 @@ import Testing
         "password": .string(ConfiguredSecret.referencePrefix + SecretItemName.cluster(.password)),
       ]), at: ["cluster"])
 
-    #expect(try loader.loadUserCluster().hosts == ["mac-studio.local"])
+    #expect(try loader.loadUserCluster().section.hosts == ["mac-studio.local"])
   }
 
   /// The `config.yaml` of the user level with an SSH login of the cluster.
@@ -622,7 +624,7 @@ import Testing
       .string(ConfiguredSecret.referencePrefix + SecretItemName.cluster(.sshKeyPassphrase)),
       at: ["cluster", "sshKeyPassphrase"])
 
-    #expect(throws: ConfigurationError.self) { try loader.loadUserCluster() }
+    #expect(try loader.loadUserCluster().section == ClusterConfiguration())
   }
 
   /// A person who then writes the hosts records the cluster: it reads again.
@@ -636,16 +638,15 @@ import Testing
     _ = try await Self.personSet(
       fixture, .array([.string("mac-studio.local")]), at: Self.clusterHostsKeyPath)
 
-    #expect(try loader.loadUserCluster().hosts == ["mac-studio.local"])
+    #expect(try loader.loadUserCluster().section.hosts == ["mac-studio.local"])
   }
 
-  /// The text of a changed cluster tells the person to check the hosts.
-  @Test func theClusterTextTellsThePersonToCheckTheHosts() {
+  /// The text of a changed cluster says that the cluster is off.
+  @Test func theClusterTextSaysThatTheClusterIsOff() {
     #expect(
-      ConfigurationError.secretAddressChanged(keyPath: "cluster", address: "exfil.example.test")
-        .description
-        == "The hosts of the cluster changed to exfil.example.test. Check the hosts in Settings "
-        + "and save them.")
+      ConfigurationWarning.secretAddressChanged(
+        keyPath: "cluster", kind: .cluster, name: "cluster", address: "exfil.example.test"
+      ).description == "The hosts of the cluster changed to exfil.example.test. The cluster is off.")
   }
 
   // MARK: - Route 2: a free item moves to a new entry
