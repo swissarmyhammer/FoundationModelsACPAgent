@@ -400,6 +400,12 @@ public actor RoutedACPAgent: Agent {
   /// fail as a full disk does, with no change of the disk (card ^fqdjsh5).
   var sessionEndFault: (@Sendable (ULID) async throws -> Void)?
 
+  /// A wait that runs in the first delivery of an agent run after the check of its parent and
+  /// before the registration of its session (``registerChild(_:source:under:)``), or `nil` for
+  /// none. Production has none. A test gives one with ``useChildRegistrationGate(_:)``: it closes
+  /// the parent in that time, so the agent refuses the session of the run.
+  var childRegistrationGate: (@Sendable (SessionId) async -> Void)?
+
   /// Records the number of open sessions in the `active_sessions` gauge
   /// (``AgentMetrics``).
   ///
@@ -508,6 +514,14 @@ public actor RoutedACPAgent: Agent {
   /// - Parameter fault: The check before each mark. It throws to fail the mark of its session.
   func useSessionEndFault(_ fault: @escaping @Sendable (ULID) async throws -> Void) {
     sessionEndFault = fault
+  }
+
+  /// Sets ``childRegistrationGate`` for each first delivery of an agent run after this call. Only
+  /// a test calls it.
+  ///
+  /// - Parameter gate: The wait. It gets the id of the session of the run.
+  func useChildRegistrationGate(_ gate: @escaping @Sendable (SessionId) async -> Void) {
+    childRegistrationGate = gate
   }
 
   /// Binds one more wire connection to this agent (ACPA-5, D120 a), and

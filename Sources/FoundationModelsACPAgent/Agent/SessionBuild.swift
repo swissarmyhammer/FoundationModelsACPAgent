@@ -348,13 +348,19 @@ extension RoutedACPAgent {
   ///   - sessionId: The session.
   ///   - parent: The session that it is nested in, or `nil`.
   /// - Throws: `RequestError.unknownSession` when `parent` is not in the
-  ///   table, and ``SessionTreeError`` when the tree refuses the link.
+  ///   table, `RequestError.closedSession` when `parent` is closed, and
+  ///   ``SessionTreeError`` when the tree refuses the link. A closed parent
+  ///   retired its children at its close, so a child linked after it would
+  ///   stay open with no close that ends it.
   private func linkNested(_ sessionId: SessionId, under parent: SessionId?) throws {
     guard let parent else {
       return
     }
-    guard sessions[parent] != nil else {
+    guard let parentEntry = sessions[parent] else {
       throw RequestError.unknownSession(id: parent)
+    }
+    guard !parentEntry.isClosed else {
+      throw RequestError.closedSession(id: parent)
     }
     try sessionTree.link(sessionId, toParent: parent)
   }

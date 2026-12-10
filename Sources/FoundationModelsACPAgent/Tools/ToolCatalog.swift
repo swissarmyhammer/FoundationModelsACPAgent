@@ -105,6 +105,11 @@ public struct SessionSurface: Sendable {
   /// it; a nested session reads the gate of the surface of its parent.
   let ruleGate: RuleGate?
 
+  /// The close of each mount of the session tool factories
+  /// (``SessionOperationMount/close``), in mount order. The surface owns
+  /// them, so ``shutdown()`` awaits each one.
+  let mountCloses: [@Sendable () async -> Void]
+
   /// Makes a session surface with no MCP server outcome and no `agents`
   /// tool.
   ///
@@ -162,6 +167,8 @@ public struct SessionSurface: Sendable {
   ///     `codeContextLease`, or `nil` for none. `nil` by default.
   ///   - ruleGate: The rule gate of the session, or `nil` for none. `nil`
   ///     by default.
+  ///   - mountCloses: The close of each mount of the session tool
+  ///     factories. Empty by default.
   init(
     tools: [any FoundationModels.Tool],
     serverPool: MCPServerPool,
@@ -177,8 +184,10 @@ public struct SessionSurface: Sendable {
     registryEndpoints: [any GraphQLEndpoint] = [],
     registryStaging: SessionRegistryStaging? = nil,
     codeContextEndpoint: CodeContextGraph? = nil,
-    ruleGate: RuleGate? = nil
+    ruleGate: RuleGate? = nil,
+    mountCloses: [@Sendable () async -> Void] = []
   ) {
+    self.mountCloses = mountCloses
     self.ruleGate = ruleGate
     self.codeContextEndpoint = codeContextEndpoint
     self.registryEndpoints = registryEndpoints
@@ -230,7 +239,8 @@ public struct SessionSurface: Sendable {
       registryEndpoints: registryEndpoints,
       registryStaging: registryStaging,
       codeContextEndpoint: codeContextEndpoint,
-      ruleGate: ruleGate)
+      ruleGate: ruleGate,
+      mountCloses: mountCloses)
   }
 
   /// Makes a surface that mounts nothing: no tool, no MCP server, no
@@ -269,8 +279,10 @@ public struct SessionSurface: Sendable {
   /// Releases what the surface holds outside the session: it stops the
   /// agent runs, the watch of the agent registry, the watch of the skills
   /// registry and the watch of the rule book of the session (the book stays
-  /// readable; the agent keeps the entry of a closed session), then gives back its leases on the code context and on the
-  /// shell store, then it shuts the server pool down. The agent registry and
+  /// readable; the agent keeps the entry of a closed session), then it
+  /// closes each mount of the session tool factories (``mountCloses``), then
+  /// gives back its leases on the code context and on the shell store, then
+  /// it shuts the server pool down. The agent registry and
   /// the skills registry keep their last catalogs. The code context stops,
   /// and the shell store registry drops the shell store, when this was its
   /// last lease; another session of the same working directory keeps each one.
@@ -283,7 +295,7 @@ public struct SessionSurface: Sendable {
       agentRegistry: agents?.registry, skillsRegistry: agents?.environment.skills,
       ruleBook: ruleGate?.book, marketplaces: agents?.marketplaces,
       codeContextLease: codeContextLease,
-      shellStoreLease: shellStoreLease, serverPool: serverPool
+      shellStoreLease: shellStoreLease, serverPool: serverPool, mountCloses: mountCloses
     ).stop()
   }
 }
@@ -641,7 +653,8 @@ public enum ToolCatalog {
       registryEndpoints: context.sessionOperationTools.flatMap { $0.tool.graphQLEndpoints },
       registryStaging: staging,
       codeContextEndpoint: built.codeContextEndpoint,
-      ruleGate: context.ruleGate)
+      ruleGate: context.ruleGate,
+      mountCloses: context.sessionOperationTools.compactMap(\.close))
   }
 
   /// The standalone tools that follow the Multitool session tools, in

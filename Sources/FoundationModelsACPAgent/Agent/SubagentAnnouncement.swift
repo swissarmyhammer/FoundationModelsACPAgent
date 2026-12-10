@@ -221,6 +221,7 @@ extension RoutedACPAgent {
       elicitationClaims.release(owner: parent)
       return
     }
+    await childRegistrationGate?(child)
     do {
       try await registerNestedSession(source.session, parent: parent, events: source.outputs)
     } catch {

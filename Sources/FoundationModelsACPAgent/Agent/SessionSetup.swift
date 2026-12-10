@@ -1283,8 +1283,9 @@ extension RoutedACPAgent {
   /// - Throws: Whatever the agent resolution, the instructions assembly or
   ///   the tool composition throws. Before the error goes to the caller, the
   ///   composition stops the parts that it started (``StartedSessionParts``):
-  ///   the marketplace layers, the agent registry and the skills registry.
-  ///   After the surface owns them, it shuts down the surface.
+  ///   the mounts of the session tool factories, the marketplace layers, the
+  ///   agent registry and the skills registry. After the surface owns them, it
+  ///   shuts down the surface.
   func composeSession(
     from context: LoadedSessionContext,
     workingDirectory: URL,
@@ -1301,10 +1302,7 @@ extension RoutedACPAgent {
     let factoryContext = SessionToolContext(
       workingDirectory: workingDirectory, agentName: name.rawValue, sessionTag: sessionTag,
       tools: context.loaded.configuration.tools)
-    var factoryMounts: [SessionOperationMount] = []
-    for factory in sessionToolFactories {
-      factoryMounts.append(contentsOf: try await factory(factoryContext))
-    }
+    let factoryMounts = try await makeFactoryMounts(context: factoryContext)
     let catalogContext = catalogContext(
       from: context, workingDirectory: workingDirectory, additionalRoots: additionalRoots,
       clientMCPServers: clientMCPServers, userPresence: userPresence,
@@ -1319,9 +1317,11 @@ extension RoutedACPAgent {
     let marketplaces = await ToolCatalog.startSkillsMarketplaces(context: catalogContext.groups)
 
     // Until the surface owns them, an error stops the parts that this
-    // function started: the marketplace layers, the agent registry and the
-    // skills registry. The error then goes to the caller unchanged.
-    var started = StartedSessionParts(marketplaces: marketplaces)
+    // function started: the mounts of the factories, the marketplace layers,
+    // the agent registry and the skills registry. The error then goes to the
+    // caller unchanged.
+    var started = StartedSessionParts(
+      marketplaces: marketplaces, mountCloses: factoryMounts.compactMap(\.close))
     let agentRegistry: AgentRegistry
     let catalog: AgentCatalog
     let resolvedAgent: ResolvedSessionAgent
@@ -1405,6 +1405,28 @@ extension RoutedACPAgent {
       sessionTag: sessionTag,
       agent: agent.agent,
       isReplayOnly: false)
+  }
+
+  /// Runs each registered session tool factory (``sessionToolFactories``) one time, in order.
+  /// When a factory throws, the mounts of the factories before it close (each
+  /// ``SessionOperationMount/close``), and the error goes to the caller unchanged.
+  ///
+  /// - Parameter context: What the factories know of the session.
+  /// - Returns: The mounts of all factories, in order.
+  /// - Throws: The error of the first factory that throws.
+  private func makeFactoryMounts(context: SessionToolContext) async throws
+    -> [SessionOperationMount]
+  {
+    var mounts: [SessionOperationMount] = []
+    do {
+      for factory in sessionToolFactories {
+        mounts.append(contentsOf: try await factory(context))
+      }
+    } catch {
+      await StartedSessionParts(mountCloses: mounts.compactMap(\.close)).stop()
+      throw error
+    }
+    return mounts
   }
 
   /// Records the tag of a new session with its recording, so a resume gets

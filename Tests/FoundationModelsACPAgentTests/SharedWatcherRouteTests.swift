@@ -44,6 +44,9 @@ import Testing
   /// The script of a session that answers each prompt with one text.
   private static let answerScript: [ScriptedPassStep] = [.textDelta(answerText), .endPass]
 
+  /// The text that the model gives before it holds the pass, and the text of its prompt.
+  private static let heldText = "ROUTE-HELD-PROMPT"
+
   // MARK: - Session close
 
   /// Sessions that open and close on the shared watcher leave no route of their folders: the
@@ -82,6 +85,29 @@ import Testing
     await session.harness.close()
 
     await Self.shutDown(agent)
+
+    Self.expectNoRouteOfTheTest()
+  }
+
+  /// A shutdown that is cancelled while it closes a session with a held prompt still stops each
+  /// watch of the agent: each stop of the shutdown completes, also when its caller is cancelled.
+  /// A second shutdown then finds nothing to stop (the reproduction of lane T, card ^b4zf9hh).
+  @Test func aCancelledShutdownLeavesNoRoute() async throws {
+    let hold = ScriptedHold()
+    let fixture = try await ScriptedPromptFixture.make(
+      script: [.textDelta(Self.heldText), .holdUntilReleased(hold), .endPass],
+      label: "\(Self.label)-cancelled-shutdown")
+    _ = try await fixture.harness.connection.prompt(
+      AgentClientHarness.makePromptRequest(sessionId: fixture.sessionId, text: Self.heldText))
+    _ = try await fixture.collector.wait(for: "the first text of the held prompt") { updates in
+      ScriptedPromptFixture.agentText(in: updates).contains(Self.heldText)
+    }
+
+    let shutdown = Task { await fixture.harness.agent.shutdown() }
+    shutdown.cancel()
+    await shutdown.value
+    hold.release()
+    await Self.shutDown(fixture.harness.agent)
 
     Self.expectNoRouteOfTheTest()
   }
