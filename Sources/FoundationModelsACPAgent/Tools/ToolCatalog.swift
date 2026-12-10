@@ -276,7 +276,8 @@ public struct SessionSurface: Sendable {
   }
 
   /// Cancels each agent run of the surface, waits for each run to close
-  /// its session, and starts no more runs.
+  /// its session, and starts no more runs. Then it stops the tasks of the
+  /// `agents` tool that follow the reloads of the agent registry.
   ///
   /// `RoutedSession.close()` does not know the runs that a `start agent`
   /// call started, thus the session lifecycle calls this before it closes
@@ -290,6 +291,10 @@ public struct SessionSurface: Sendable {
   /// run as ended and posts no result, so a restart restores the run. The shutdown never calls
   /// `cancelRuns`.
   ///
+  /// The follow tasks of the tool end here too (`AgentsTool.stopFollowing()`). A cancel alone
+  /// ends such a task later, and until then it can hold the runner, the environment of the runs
+  /// and the graph of each group.
+  ///
   /// - Parameter callers: The sessions whose runs a user ends. The default is none.
   public func stopAgentRuns(cancellingCallers callers: [ULID] = []) async {
     await agents?.announcer.stop()
@@ -297,6 +302,7 @@ public struct SessionSurface: Sendable {
       await agents?.runner.cancelRuns(caller: caller)
     }
     await agents?.runner.stop()
+    await agents?.tool.stopFollowing()
   }
 
   /// Releases what the surface holds outside the session: it stops the

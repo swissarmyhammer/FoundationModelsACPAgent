@@ -227,6 +227,12 @@ import Testing
   /// endpoint `sah` of the session holds the group of each graph only while
   /// the session is open (Multitool 838ee7b9, card ^jyf8f0x), so the closed
   /// session also lets the `agents` endpoint of its agent registry go.
+  ///
+  /// The agent keeps the entry of a closed session, and the `agents` mount of
+  /// that entry holds the graphs. So the case hands the agent back
+  /// (``HarnessRegistry/letGo(of:)``), and the agent goes at the end of its
+  /// scope. Then nothing else may hold the graph: no task of a package that
+  /// outlives the shutdown.
   @Test(arguments: [KanbanOperationTool.noun, AgentsGraph.endpointName])
   func aClosedSessionReleasesTheGraphOfAGroup(endpointName: String) async throws {
     let watch: WeakReferenceWatch<AnyObject>
@@ -242,10 +248,9 @@ import Testing
       // After the shutdown each task of the agent ended, so the check reads the reference one
       // time: a release that does not come fails the case and never makes it wait.
       await fixture.agent.shutdown()
+      HarnessRegistry.current?.letGo(of: fixture.agent)
     }
-    #expect(
-      !watch.isHeld,
-      "something still holds the graph of the closed session (the agent keeps the entry of the session)")
+    #expect(!watch.isHeld, "something still holds the graph of the closed session")
   }
 
   /// The entry of a closed session stays in the table, and its surface keeps no GraphQL endpoint:
