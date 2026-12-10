@@ -436,11 +436,23 @@ public struct ComposedAgent: Sendable {
   /// (``shutdown()``), and then waits until the connections are torn down
   /// (``waitForConnectionTeardown()``) (``RoutedACPAgent/shutdownAfterConnectionTeardown()``).
   ///
-  /// `acp-agent acp` and `acp-agent run` call it when the process ends. The order matters:
+  /// `acp-agent acp` and `acp-agent run` call it through ``shutdownProcess()`` when the process
+  /// ends. The order matters:
   /// a closed connection is torn down only after its open prompts end, so the shutdown must pause
   /// the open work first.
   public func shutdownAfterConnectionTeardown() async {
     await agent.shutdownAfterConnectionTeardown()
+  }
+
+  /// The end of the host process (``RoutedACPAgent/shutdownProcess()``): the end of the agent
+  /// (``shutdownAfterConnectionTeardown()``), and then the stop of each watch of the process, in
+  /// the order of the exit (card ^30w4z4s).
+  ///
+  /// `acp-agent acp` and `acp-agent run` call it as the last step before the exit, and an app
+  /// calls it at its quit. Call it only when the process has no other agent: after it, the one
+  /// folder watcher of the process gives no event and refuses each new watch.
+  public func shutdownProcess() async {
+    await agent.shutdownProcess()
   }
 
   /// Makes the router of one model path.

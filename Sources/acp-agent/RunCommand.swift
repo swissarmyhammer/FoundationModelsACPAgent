@@ -118,7 +118,8 @@ extension AcpAgentCommand {
         reporting: eventLineWriter,
         drawing: progressReporter,
         interruptedBy: InterruptHandler.onSIGINT,
-        terminatedBy: TerminationHandler.onSIGTERM)
+        terminatedBy: TerminationHandler.onSIGTERM,
+        ending: .process)
       for line in Self.standardErrorLines(for: result) {
         FileHandle.standardError.write(Data((line + "\n").utf8))
       }
@@ -169,6 +170,10 @@ extension AcpAgentCommand {
     ///     standard error. The out-of-process mode ignores it: the
     ///     child composes its own agent, and this process holds no
     ///     progress object to read.
+    ///   - end: What the end of the prompt stops (``RunEnd``). `run()`
+    ///     gives ``RunEnd/process``; the default stops the agent only, so
+    ///     no suite stops the folder watches of its process. The
+    ///     out-of-process mode ignores it: the child ends its own process.
     /// - Returns: The stop reason of the prompt.
     /// - Throws: `ValidationError` for the terminal row of the §5.5
     ///   table, ``TerminationHandler/signalEnd`` when a `SIGTERM`
@@ -180,7 +185,8 @@ extension AcpAgentCommand {
       reporting events: EventLineWriter = .silent,
       drawing progress: ProgressReporter = .silent,
       interruptedBy install: InterruptHandler.Installer = InterruptHandler.unwatched,
-      terminatedBy terminate: TerminationHandler.Installer = TerminationHandler.unwatched
+      terminatedBy terminate: TerminationHandler.Installer = TerminationHandler.unwatched,
+      ending end: RunEnd = .agent
     ) async throws -> RunPromptResult {
       guard outOfProcess else {
         // The progress object is made HERE, before the composition:
@@ -192,7 +198,7 @@ extension AcpAgentCommand {
         let resolution = await ResolutionProgress()
         return try await perform(
           environment: environment, into: writer, reporting: events,
-          interruptedBy: install, terminatedBy: terminate
+          interruptedBy: install, terminatedBy: terminate, ending: end
         ) {
           try await progress.report(on: resolution) {
             try await compose(environment: environment, reporting: resolution)
@@ -252,6 +258,8 @@ extension AcpAgentCommand {
     ///     `Ctrl-C` watch.
     ///   - terminate: How the composition window and the prompt get their
     ///     `SIGTERM` watch. The default watches nothing.
+    ///   - end: What the end of the prompt stops (``RunEnd``). The
+    ///     default stops the agent only.
     ///   - compose: The composition work to run under the first watch.
     /// - Returns: The stop reason of the prompt, or the `cancelled` stop
     ///   reason when the first `Ctrl-C` stopped the composition.
@@ -265,6 +273,7 @@ extension AcpAgentCommand {
       reporting events: EventLineWriter = .silent,
       interruptedBy install: InterruptHandler.Installer,
       terminatedBy terminate: TerminationHandler.Installer = TerminationHandler.unwatched,
+      ending end: RunEnd = .agent,
       composedBy compose: @escaping @Sendable () async throws -> AgentComposition.Composed
     ) async throws -> RunPromptResult {
       let text = try promptSource.text()
@@ -281,7 +290,7 @@ extension AcpAgentCommand {
       }
       return try await RunPrompt.answer(
         of: composed, in: session, prompt: text, into: writer,
-        reporting: events, interruptedBy: install, terminatedBy: terminate)
+        reporting: events, interruptedBy: install, terminatedBy: terminate, ending: end)
     }
 
     /// Composes the agent of this run — the first of the two loads of

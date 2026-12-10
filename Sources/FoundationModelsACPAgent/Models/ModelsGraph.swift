@@ -219,6 +219,14 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
       formattedWith: .sortedKeys, context: context(of: viewer))
   }
 
+  /// Stops the watch of the profile files at the end of the process (card ^30w4z4s): waits until
+  /// the change feed started the watch of its profile store, and then stops it
+  /// (`ProfileStore.stopWatching()`). Thus a watch that starts late does not stay after the stop.
+  func stopWatchingProfiles() async {
+    _ = await feed.profileWatch.value
+    await engine.profileStore.stopWatching()
+  }
+
   /// The context of one call.
   ///
   /// - Parameter viewer: The client that makes the call, or `nil` for the

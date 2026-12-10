@@ -90,7 +90,7 @@ extension AcpAgentCommand {
         untilInboundEnd: { await transport.waitForInboundEnd() },
         closing: {
           await connection.close()
-          await composed.shutdownAfterConnectionTeardown()
+          await composed.shutdownProcess()
         },
         watchedBy: TerminationHandler.onSIGTERM)
     }

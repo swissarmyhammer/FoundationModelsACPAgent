@@ -168,6 +168,19 @@ actor CodeContextLeases {
     return CodeContextLease(context: context) { await self.release(root: root, key: key) }
   }
 
+  /// Shuts down each manager at the end of the process (card ^30w4z4s): each manager closes each
+  /// open context (`CodeContextManager.shutdown()`). After the call returns, no callback of
+  /// CodeContext starts work (CodeContext f631d98), so the host can stop its folder watcher.
+  ///
+  /// The lease counts stay: a release of a held lease after the call is a no-op of its manager
+  /// (`CodeContextManager.release(root:)` of a closed root), and it drops the manager at its last
+  /// lease.
+  func shutdown() async {
+    for entry in entries.values {
+      await entry.manager.value.shutdown()
+    }
+  }
+
   /// Counts one more lease on the manager of `settings`, and makes the
   /// manager when it has no entry.
   ///

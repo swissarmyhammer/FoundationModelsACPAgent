@@ -30,6 +30,17 @@ struct RunPromptResult {
   var mailPause: HeldMailNotice? = nil
 }
 
+/// What the end of one `run` prompt stops (card ^30w4z4s).
+enum RunEnd: Sendable {
+  /// The agent only (`ComposedAgent.shutdownAfterConnectionTeardown()`). A test runs many
+  /// prompts in one process, and each later agent of the process watches folders again.
+  case agent
+
+  /// The agent and each watch of the process (`ComposedAgent.shutdownProcess()`): `run()` of
+  /// the command line, as the last step before the exit.
+  case process
+}
+
 /// A `_mail_delivery_paused` update that a headless run read (task
 /// ^t03jd5h).
 ///
@@ -156,6 +167,8 @@ enum RunPrompt {
   ///   - terminate: How the prompt gets its `SIGTERM` watch. The default
   ///     watches nothing, so a caller that says nothing about `SIGTERM`
   ///     arms no signal.
+  ///   - end: What the end of the prompt stops. The default stops the
+  ///     agent only; `run()` gives ``RunEnd/process``.
   /// - Returns: The stop reason of the prompt.
   /// - Throws: ``UnknownResumedSessionError`` when a resumed id is in no
   ///   listing, ``AnswerWriteError`` when a chunk cannot be written,
@@ -169,7 +182,8 @@ enum RunPrompt {
     into writer: AnswerWriter,
     reporting events: EventLineWriter = .silent,
     interruptedBy install: InterruptHandler.Installer = InterruptHandler.unwatched,
-    terminatedBy terminate: TerminationHandler.Installer = TerminationHandler.unwatched
+    terminatedBy terminate: TerminationHandler.Installer = TerminationHandler.unwatched,
+    ending end: RunEnd = .agent
   ) async throws -> RunPromptResult {
     let (clientEnd, agentEnd) = InMemoryTransport.pair()
     let agentConnection = await composed.serve(over: agentEnd)
@@ -195,8 +209,14 @@ enum RunPrompt {
     // The run sends no `session/close`. A closed connection only frees
     // its session (ACPA-5d), so the run closes the open sessions itself:
     // the process must not exit before that close wrote the history and
-    // stopped the MCP servers.
-    await composed.shutdownAfterConnectionTeardown()
+    // stopped the MCP servers. At the end of the process, each watch of
+    // the process stops after it too.
+    switch end {
+    case .agent:
+      await composed.shutdownAfterConnectionTeardown()
+    case .process:
+      await composed.shutdownProcess()
+    }
     return try outcome.get()
   }
 

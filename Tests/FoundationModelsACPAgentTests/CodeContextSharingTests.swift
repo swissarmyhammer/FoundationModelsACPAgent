@@ -181,6 +181,25 @@ import Testing
     await next.shutdown()
   }
 
+  /// The shutdown of the leases at the end of the process (card ^30w4z4s) closes each open
+  /// context of each manager: a later lease of the same root gets a new context.
+  @Test func theShutdownOfTheLeasesClosesEachOpenContext() async throws {
+    let agent = try await Self.makeAgent()
+    let leases = CodeContextLeases()
+    let root = Self.makeWorkingDirectory(named: "shutdown")
+    let settings = CodeContextLeases.ManagerSettings(
+      profile: agent.profile, embedder: nil, autoInstall: LspAutoInstall(isEnabled: false),
+      home: agent.settingsFolders.home)
+    let first = try await leases.acquire(root: root, settings: settings)
+
+    await leases.shutdown()
+    let second = try await leases.acquire(root: root, settings: settings)
+
+    #expect(first.context !== second.context)
+    await second.release()
+    await first.release()
+  }
+
   @Test func twoWorkingDirectoriesGetTwoContexts() async throws {
     let agent = try await Self.makeAgent()
     let left = Self.makeWorkingDirectory(named: "left")
