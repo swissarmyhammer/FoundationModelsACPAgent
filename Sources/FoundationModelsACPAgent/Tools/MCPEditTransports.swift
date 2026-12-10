@@ -8,7 +8,9 @@ import enum FoundationModelsExtras.ToolMode
 /// a server changes the server of each running session at once, and no connection keeps the old
 /// address or the old secret.
 ///
-/// The registry writes `tools.mcp` at the user level (``SettingsMCPServerStorage``). Each connect
+/// The registry writes `tools.mcp` at the user level (``SettingsMCPServerStorage``), so the maker
+/// reads the user level only: the maker gets an entry and no session, and the session level of a
+/// folder does not apply (a decision of the lead, card `^zwscner`). Each connect
 /// attempt loads the user level again (``SettingsStore/mergedUserLevel()``), so a secret gets
 /// through the same guards as a load: the rules of the references that span more than one key, and
 /// the record of the addresses of the secrets (card `^m9df7c5`). The attempt uses the resolved
