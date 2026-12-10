@@ -10,8 +10,8 @@ import FoundationModelsACP
 /// - The agent messages and the tool calls after a prompt are one response. Each agent message
 ///   and each tool call is one paragraph of the response.
 /// - A tool call is a short text: `Tool <title>: <status>`, then its content on the next lines:
-///   the diff of an edit as a unified diff (``ImportedDiff``), then its text output. The content
-///   is cut at ``outputLimit`` bytes. A cut content ends with a mark that tells the model the kept
+///   the git patch of an edit as the reader gives it, then its text output. The content is cut
+///   at ``outputLimit`` bytes. A cut content ends with a mark that tells the model the kept
 ///   and the full size.
 /// - A thought of the agent is not in the transcript.
 /// - An image is one line with its type: `[image: <type>]`.
@@ -54,8 +54,8 @@ enum ImportedTranscript {
   }
 
   /// The text of a content of a tool call in the transcript: the text of a content block, or the
-  /// unified diff of a diff. The `ACPImport` readers (FoundationModelsACP 6c676b1) give no
-  /// terminal, thus a terminal has no text.
+  /// patch of a diff. The `ACPImport` readers (FoundationModelsACP 463a98c) give no terminal,
+  /// thus a terminal has no text.
   ///
   /// - Parameter content: The content of the tool call.
   /// - Returns: The text, or `nil` for a content that the transcript does not hold.
@@ -64,10 +64,21 @@ enum ImportedTranscript {
     case .content(let block):
       text(of: block.content)
     case .diff(let diff):
-      ImportedDiff.text(of: diff)
+      text(of: diff)
     case .terminal, .unknown:
       nil
     }
+  }
+
+  /// The text of a diff in the transcript: its patch as it is, with no line break at its end. The
+  /// `ACPImport` readers (FoundationModelsACP 463a98c) give each diff with a git patch, thus a diff
+  /// with no patch has no text.
+  ///
+  /// - Parameter diff: The diff.
+  /// - Returns: The text of the patch, or `nil` when the diff has no patch.
+  static func text(of diff: Diff) -> String? {
+    guard let patch = diff.patch?.text else { return nil }
+    return patch.hasSuffix("\n") ? String(patch.dropLast()) : patch
   }
 
   /// The text of a content block in the transcript: the text of a text block, the line of an

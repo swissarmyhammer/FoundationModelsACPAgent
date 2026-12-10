@@ -295,7 +295,7 @@ Extras.
   file whole with the
   `ACPImport` reader, and makes the model transcript of its updates (`ImportedTranscript`: a
   prompt for each user message, one response for each turn, a tool call as a short text with
-  its diff as a unified diff (`ImportedDiff`) and its output, no thought). It gives the
+  the git patch of its diff and its output, no thought). It gives the
   transcript to `RouterSessionDirectory.importSession(_:transcript:)`, which writes the
   recording of a new root session with the origin `import` and the provenance
   (`importedFrom`), and applies the next free name. The importer then gives the updates to
