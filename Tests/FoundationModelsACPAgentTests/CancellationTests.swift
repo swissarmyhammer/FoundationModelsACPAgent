@@ -358,7 +358,7 @@ import Testing
   @Test
   func cancelOfAClosedSessionIsIgnoredAndSendsNoUpdate() async throws {
     let fixture = try await Self.makeFixture(script: [.endPass])
-    await fixture.harness.agent.markSessionClosed(fixture.sessionId)
+    try await fixture.harness.closeSession(fixture.sessionId)
     try await fixture.harness.connection.sessionCancel(
       CancelSessionNotification(sessionId: fixture.sessionId))
 

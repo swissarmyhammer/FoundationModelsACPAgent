@@ -331,11 +331,14 @@ struct SettingsEngine: Sendable {
   /// Gives the cursor of the newest change of the store, for the `cursor`
   /// query of rule 9.
   ///
-  /// The read watches the user level, thus an outside write of its file
-  /// after the read is in the changes after the cursor. It reads the session
+  /// An outside write of a level file after the read is in the changes
+  /// after the cursor. The read watches the user level. It reads the session
   /// level of `cwd` too, but it does not follow it (card `^dbhyex5`): a
-  /// query has no end to release a follower at. ``changes(after:cwd:)``
-  /// follows the level, and reads it again when it starts.
+  /// query has no end to release a follower at. The store keeps the tree
+  /// that it saw, and the read of ``changes(after:cwd:)``, which follows the
+  /// level, logs the difference (card `^e72v174`). The cursor comes before
+  /// the read of the levels, thus a difference that this read logs is after
+  /// the cursor too.
   ///
   /// - Parameter cwd: The absolute path of the working directory of the
   ///   session to read, or `nil` for the user level only.
@@ -344,10 +347,11 @@ struct SettingsEngine: Sendable {
   ///   absolute, or for a level that the store cannot read.
   func cursor(cwd: String?) async throws -> String {
     let directory = try cwd.map(Self.workingDirectory)
+    let cursor = try await store.changeCursor()
     try await SettingsGraphError.withCodedErrors {
       _ = try await store.loadErrors(cwd: directory)
     }
-    return try await store.changeCursor()
+    return cursor
   }
 
   /// Starts a stream of each change of the settings after a cursor, from

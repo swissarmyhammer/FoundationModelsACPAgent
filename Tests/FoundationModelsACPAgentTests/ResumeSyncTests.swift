@@ -132,7 +132,7 @@ import Testing
   {
     let resume = try await ResumeSessionFixture.make(label: label, tapsWire: true)
     try await resume.runPrompt("a question before the resume")
-    await resume.fixture.harness.agent.markSessionClosed(resume.fixture.sessionId)
+    try await resume.fixture.harness.closeSession(resume.fixture.sessionId)
     let kinds = try await wireKindsOfAResume(resume, replayFrom: replayFrom)
     await resume.fixture.close()
     return kinds
@@ -316,7 +316,7 @@ import Testing
   func aResumeSendsIdleWhenNoPromptIsOpen() async throws {
     let resume = try await ResumeSessionFixture.make(label: "ResumeSyncTests-idle")
     try await resume.runPrompt("a question before the idle resume")
-    await resume.fixture.harness.agent.markSessionClosed(resume.fixture.sessionId)
+    try await resume.fixture.harness.closeSession(resume.fixture.sessionId)
 
     let updates = try await Self.resumeAndCollect(resume, replayFrom: .start(ReplayFromStart()))
     await resume.fixture.close()
@@ -337,7 +337,7 @@ import Testing
     _ = try await resume.fixture.collector.wait(for: "the name of the new session") {
       $0.contains { $0.update.kind == .sessionInfoUpdate }
     }
-    await resume.fixture.harness.agent.markSessionClosed(resume.fixture.sessionId)
+    try await resume.fixture.harness.closeSession(resume.fixture.sessionId)
 
     let updates = try await Self.resumeAndCollect(resume)
     await resume.fixture.close()
@@ -365,7 +365,7 @@ import Testing
     try await resume.runPrompt("a question before the resume")
     await ScriptedPromptFixture.waitForPromptsFinished(
       resume.fixture.harness.agent, resume.fixture.sessionId)
-    await resume.fixture.harness.agent.markSessionClosed(resume.fixture.sessionId)
+    try await resume.fixture.harness.closeSession(resume.fixture.sessionId)
 
     _ = try await resume.fixture.harness.connection.resumeSession(resume.makeResumeRequest())
     let entry = try #require(await resume.fixture.harness.agent.sessions[resume.fixture.sessionId])

@@ -207,6 +207,13 @@ public enum SettingsStoreError: Error, Equatable, Sendable, CustomStringConverti
 /// sends a change. ``changes()`` gives each change of a `set`, a `clear` and
 /// an outside write.
 ///
+/// The store does not watch each level that it read: not a session level with
+/// no follower, and not a level whose watch ended. It keeps the tree that it
+/// saw last of such a level. The next read of the level compares the file with
+/// that tree, and sends and logs the change of an outside write that came
+/// between the two reads. Thus a reader that holds a cursor of the change log
+/// gets that change when it follows the level (card `^e72v174`).
+///
 /// When the text of an outside write does not read, render or parse, the
 /// level keeps its last good tree and text, and the store keeps a load error
 /// for the level (``SettingsLoadError``): the file path, the line when the
@@ -259,6 +266,13 @@ public actor SettingsStore {
   /// other session level (card `^dbhyex5`): a read of it reads the file
   /// again, and watches nothing.
   private var levels: [String: LevelState] = [:]
+
+  /// The rendered tree that the store saw last of each level that it read
+  /// and does not hold now, keyed by the path of its `config.yaml`. No watch
+  /// tells of an outside write of such a level, thus the next read compares
+  /// the file with this tree (``logUnwatchedChange(of:file:root:)``). The
+  /// store never gives a value from it.
+  private var unwatchedRoots: [String: YAMLValue] = [:]
 
   /// The followers of the session level of each folder, by the one key of
   /// the folder (``FolderFollows``). Each ``startWatching(cwd:)`` and
@@ -597,6 +611,7 @@ public actor SettingsStore {
       levelKeys.removeValue(forKey: path)
       levelRoots.withLock { _ = $0.removeValue(forKey: path) }
       if let state = levels.removeValue(forKey: path) {
+        unwatchedRoots[path] = state.root
         gone.append(state)
       }
     }
@@ -666,14 +681,12 @@ public actor SettingsStore {
       followers.follow(cwd)
     }
     for level in SettingsLevel.watched(cwd: cwd) {
-      let state = try levelState(of: level)
-      guard let forgotten = forgottenRoots.removeValue(forKey: state.file.path) else {
-        continue
+      let path = try levelFile(of: level).file.path
+      // The change of a forgotten level names the difference, thus its read logs none.
+      let state = try levelState(of: level, loggingUnwatchedChange: forgottenRoots[path] == nil)
+      if let forgotten = forgottenRoots.removeValue(forKey: path) {
+        await appendToLog(Self.outsideChange(of: level, from: forgotten, to: state.root))
       }
-      await appendToLog(
-        SettingsLoggedChange(
-          change: SettingsChange(level: level, keyPath: nil),
-          ids: SettingsTreeDifference.ids(from: forgotten, to: state.root)))
     }
   }
 
@@ -730,6 +743,7 @@ public actor SettingsStore {
     let watchers = levels.values.compactMap(\.watcher)
     for state in levels.values {
       forgottenRoots[state.file.path] = state.root
+      unwatchedRoots[state.file.path] = state.root
     }
     levels.removeAll()
     followers.removeAll()
@@ -1321,46 +1335,100 @@ public actor SettingsStore {
   /// that the store reads from the file. The store keeps the new object and
   /// starts to watch its folder only for a level that it holds (the user
   /// level, or a followed session level). For another session level it
-  /// gives an object that it does not keep, with no watch.
+  /// gives an object that it does not keep, with no watch. A read of the
+  /// file logs the change of an outside write that no watch saw
+  /// (``logUnwatchedChange(of:file:root:)``).
   ///
-  /// - Parameter level: The level.
+  /// - Parameters:
+  ///   - level: The level.
+  ///   - logsUnwatchedChange: `false` when the caller logs that change
+  ///     itself. The default is `true`.
   /// - Returns: The state of the level.
   /// - Throws: ``SettingsStoreError/noLayer(_:)`` when the settings folders
   ///   give no folder for the level; what a read of the file throws.
-  private func levelState(of level: SettingsLevel) throws -> LevelState {
+  private func levelState(
+    of level: SettingsLevel, loggingUnwatchedChange logsUnwatchedChange: Bool = true
+  ) throws -> LevelState {
     let levelFile = try levelFile(of: level)
     let file = levelFile.file
     if let state = levels[file.path] {
       return state
     }
     let (text, root) = try levelFile.read()
-    guard holds(level) else {
-      return LevelState(level: level, layer: levelFile.layer, root: root, text: text, watcher: nil)
+    if logsUnwatchedChange {
+      logUnwatchedChange(of: level, file: file, root: root)
     }
-    let watcher = watchService.map { service in
-      DotfolderRootWatch(
-        root: levelFile.layer.root, source: levelFile.layer.source, service: service,
-        owner: .settingsLevel,
-        concerns: { DotfolderRootWatch.names($0, file: file.lastPathComponent) }
-      ) { [weak self] in
-        self?.fileDidChange(at: file)
-      }
-    }
+    let watcher = holds(level) ? makeWatch(of: levelFile.layer, file: file) : nil
     let state = LevelState(
       level: level, layer: levelFile.layer, root: root, text: text, watcher: watcher)
     keep(state)
     return state
   }
 
+  /// Starts the watch of the folder of the `config.yaml` of a level.
+  ///
+  /// - Parameters:
+  ///   - layer: The dotfolder layer of the level.
+  ///   - file: The `config.yaml` of the level.
+  /// - Returns: The watch, or `nil` when the store has no watch service.
+  private func makeWatch(of layer: DotfolderStack.Layer, file: URL) -> DotfolderRootWatch? {
+    watchService.map { service in
+      DotfolderRootWatch(
+        root: layer.root, source: layer.source, service: service, owner: .settingsLevel,
+        concerns: { DotfolderRootWatch.names($0, file: file.lastPathComponent) }
+      ) { [weak self] in
+        self?.fileDidChange(at: file)
+      }
+    }
+  }
+
+  /// Sends and logs a change with no key path when the tree of a level
+  /// differs from the tree that the store saw last while it did not hold
+  /// the level (``unwatchedRoots``). The append to the log is queued before
+  /// this call returns, thus a ``loggedChanges(after:limitedTo:)`` after it
+  /// has the change.
+  ///
+  /// - Parameters:
+  ///   - level: The level.
+  ///   - file: The `config.yaml` of the level.
+  ///   - root: The tree of the file now.
+  private func logUnwatchedChange(of level: SettingsLevel, file: URL, root: YAMLValue) {
+    guard let seen = unwatchedRoots[file.path], seen != root else {
+      return
+    }
+    let logged = Self.outsideChange(of: level, from: seen, to: root)
+    send(logged.change)
+    queueAppend(logged)
+  }
+
+  /// The logged change of an outside write of a level: a change with no key
+  /// path, whose ids name each key that differs between the two trees.
+  ///
+  /// - Parameters:
+  ///   - level: The level.
+  ///   - before: The tree of the level before the write.
+  ///   - after: The tree of the level after the write.
+  /// - Returns: The change and its ids.
+  private static func outsideChange(
+    of level: SettingsLevel, from before: YAMLValue, to after: YAMLValue
+  ) -> SettingsLoggedChange {
+    SettingsLoggedChange(
+      change: SettingsChange(level: level, keyPath: nil),
+      ids: SettingsTreeDifference.ids(from: before, to: after))
+  }
+
   /// Keeps `state` as the state of its level in ``levels``, and its tree in
-  /// ``levelRoots``, when the store holds the level. A write of a session
-  /// level with no follower keeps nothing: the next read reads the file.
+  /// ``levelRoots``, when the store holds the level. For a level that the
+  /// store does not hold, it keeps only the tree in ``unwatchedRoots``: the
+  /// next read reads the file.
   ///
   /// - Parameter state: The new state of the level.
   private func keep(_ state: LevelState) {
     guard holds(state.level) else {
+      unwatchedRoots[state.file.path] = state.root
       return
     }
+    unwatchedRoots.removeValue(forKey: state.file.path)
     levels[state.file.path] = state
     levelRoots.withLock { $0[state.file.path] = state.root }
     if case .session(let cwd) = state.level, let key = followers.key(of: cwd) {
@@ -1473,10 +1541,7 @@ public actor SettingsStore {
       return
     }
     keep(after)
-    await record(
-      SettingsLoggedChange(
-        change: SettingsChange(level: after.level, keyPath: nil),
-        ids: SettingsTreeDifference.ids(from: before.root, to: after.root)))
+    await record(Self.outsideChange(of: after.level, from: before.root, to: after.root))
   }
 
   /// The state of a level after a new read of its file.
@@ -1518,6 +1583,16 @@ public actor SettingsStore {
   ///
   /// - Parameter logged: The change and its ids.
   private func appendToLog(_ logged: SettingsLoggedChange) async {
+    await queueAppend(logged).value
+  }
+
+  /// Queues the append of a change to the change log after each change
+  /// before it, and does not wait for it.
+  ///
+  /// - Parameter logged: The change and its ids.
+  /// - Returns: The task of the append.
+  @discardableResult
+  private func queueAppend(_ logged: SettingsLoggedChange) -> Task<Void, Never> {
     let previous = lastAppend
     let append = Task { [changeLog] in
       await previous?.value
@@ -1525,7 +1600,7 @@ public actor SettingsStore {
       await changeLog.append(logged, key: keys[0], relatedKeys: Array(keys.dropFirst()))
     }
     lastAppend = append
-    await append.value
+    return append
   }
 
   /// Sends `change` to each open ``changes()`` stream.

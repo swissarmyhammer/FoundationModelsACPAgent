@@ -93,6 +93,8 @@ import Testing
       dataDirectory = makeResolvedDirectory(label: "\(label)-data")
       settingsStore = SettingsStore(
         settingsFolders: settingsFolders, secretStore: InMemorySecretStore())
+      // No agent owns the store: the trait ends its watch of the user level after the test.
+      HarnessRegistry.current?.endAfterTheTest(settingsStore)
       project = makeResolvedDirectory(label: "\(label)-project")
       snapshotStore = SnapshotStore(directory: AgentHooks.snapshotDirectory(in: dataDirectory))
       try ProjectStore(directory: RegisteredRecordingRoots.projectsDirectory(of: settingsStore))

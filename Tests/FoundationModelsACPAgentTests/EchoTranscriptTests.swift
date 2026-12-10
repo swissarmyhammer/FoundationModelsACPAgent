@@ -197,7 +197,7 @@ final class RestoreKeepingEchoContainer: LoadedLLMContainer {
       on: fixture, text: Self.secondPrompt, count: Self.twoTurns)
     try await ResumeSessionFixture.waitForJournal(
       of: fixture.sessionId, in: fixture.harness.agent)
-    await fixture.harness.agent.markSessionClosed(fixture.sessionId)
+    try await fixture.harness.closeSession(fixture.sessionId)
 
     _ = try await fixture.harness.connection.resumeSession(
       ResumeSessionRequest(

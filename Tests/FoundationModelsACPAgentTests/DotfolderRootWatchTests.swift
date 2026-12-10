@@ -71,6 +71,21 @@ import Testing
     #expect(HarnessRegistry.watchedFolders(under: [root]).isEmpty)
   }
 
+  /// A watch names its owner from its init, thus the leak check names the owner of a folder
+  /// whose watch still starts (card ^h3netq2). The stop of the watch removes the owner.
+  @Test func aWatchNamesItsOwnerFromItsStartToItsStop() async throws {
+    let root = makeResolvedDirectory(label: "\(Self.label)-owner")
+    let holder = Holder()
+    _ = Self.startWatch(of: root, in: holder)
+    let watch = try #require(holder.watch)
+
+    let ownersAtStart = HostWatchOwners.owners(of: root)
+    await watch.stop()
+
+    #expect(ownersAtStart == [WatchOwner.settingsLevel.rawValue])
+    #expect(HostWatchOwners.owners(of: root).isEmpty)
+  }
+
   /// Starts a watch of `root` on the shared watcher, and gives it to `holder`.
   ///
   /// - Parameters:

@@ -355,6 +355,17 @@ public struct AgentClientHarness: Sendable {
     }
   }
 
+  /// Closes one session with `session/close` of the wire, as a client does. The agent ends the
+  /// surface of the session, its folder watches and its Router session, and keeps the entry, so
+  /// a resume restores the session. A test that needs a closed session calls it: a mark of the
+  /// table entry alone ends nothing, and no shutdown ends such a session (card ^h3netq2).
+  ///
+  /// - Parameter sessionId: The session.
+  /// - Throws: Whatever the wire throws.
+  public func closeSession(_ sessionId: SessionId) async throws {
+    _ = try await connection.closeSession(CloseSessionRequest(sessionId: sessionId))
+  }
+
   /// Closes both ends of the wire, ends the tap, and releases the
   /// transport pair. A pipe wire holds descriptors, so the release is
   /// what gives them back.

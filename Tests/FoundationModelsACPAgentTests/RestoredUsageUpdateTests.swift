@@ -96,7 +96,7 @@ import Testing
     let (fixture, turnUsed) = try await Self.sessionWithATurn("restore")
     let before = await fixture.collector.updates.count
 
-    await fixture.harness.agent.markSessionClosed(fixture.sessionId)
+    try await fixture.harness.closeSession(fixture.sessionId)
     _ = try await fixture.harness.connection.resumeSession(
       ResumeSessionRequest(
         cwd: AbsolutePath(rawValue: fixture.cwd.path), sessionId: fixture.sessionId))

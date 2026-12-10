@@ -162,8 +162,15 @@ import Testing
 
   /// Gives back every lease and stops every process of `built`.
   ///
+  /// The release of a code context ends its watch of the working directory late:
+  /// `CodeContext.stop()` only cancels the task of its file events, and that task stops the watch
+  /// (card ^tct4078). Thus the check of the watched folders waits for that end.
+  ///
   /// - Parameter built: The built registry of a case.
   private static func release(_ built: ToolCatalog.BuiltRegistry) async {
+    if built.codeContextLease != nil {
+      HarnessRegistry.current?.expectLateWatchEnds()
+    }
     await built.codeContextLease?.release()
     await built.shellStoreLease?.release()
     await built.pool.shutdownAll()

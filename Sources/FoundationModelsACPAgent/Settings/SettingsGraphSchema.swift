@@ -378,7 +378,7 @@ struct SettingsGraphChangesArguments: Codable, Sendable {
 /// The arguments of `Query.cursor`.
 struct SettingsGraphCursorArguments: Codable, Sendable {
   /// The absolute path of the working directory whose session level the
-  /// read starts to watch, or `nil` for the session folder of the call, or
+  /// read reads, or `nil` for the session folder of the call, or
   /// for the user level only when the call has no session folder
   /// (``SettingsGraphContext/workingDirectory(given:)``).
   let cwd: String?
@@ -926,8 +926,8 @@ struct SettingsGraphAPI: API {
         Field("cursor", at: SettingsGraphResolver.cursor) {
           Argument("cwd", at: \.cwd)
             .description(
-              "The working directory whose session level the read starts to watch, thus an outside "
-                + "write of its file after the read is in the changes after the cursor. "
+              "The working directory whose session level the read reads, thus an outside write of "
+                + "its file after the read is in the changes after the cursor. "
                 + Self.cwdDescription)
         }
         .description(
