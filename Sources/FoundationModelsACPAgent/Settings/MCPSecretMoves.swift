@@ -13,13 +13,15 @@ import FoundationModelsMultitool
 ///   the save removes that holder.
 /// - The holder has the same place as the entry: the same address and the
 ///   same literal environment (``MCPServerConfiguration/hasSamePlace(as:)``).
-/// - The item is the holder's own item (`mcp.<holder>.…`), or the record of
-///   the addresses of the secrets holds the holder with that address.
+/// - The item is the holder's own item (`mcp.<holder>.…`). A live server
+///   whose name holds a `.` owns no item
+///   (``SecretItemName/mcpItemOwner(_:)``).
 /// - No live server has the name that owns the item.
 ///
 /// Thus a server that a hand edit gave the item of another name never gets
-/// that item under its own name: the entry is not recorded, and the item is
-/// not its own.
+/// that item under its own name, also when a person recorded the server
+/// after the edit: a person who enters one token of a server confirms the
+/// address of the server, not the owner of each item that it names.
 struct MCPSecretMoves {
   /// One server that held items before the save: a live server, or a record
   /// of the Trash.
@@ -28,15 +30,12 @@ struct MCPSecretMoves {
     let entry: MCPServerEntry
 
     /// The owner part of the own items of the holder: the name of a live
-    /// server, or the trash owner of a record.
-    let owner: String
+    /// server, or the trash owner of a record. `nil` for a holder that owns
+    /// no item.
+    let owner: String?
 
     /// `true` when the save removes the holder.
     let leaves: Bool
-
-    /// The entry of the holder in the record of the addresses, or `nil` for
-    /// a record of the Trash with no reference.
-    let addressEntry: SecretAddressEntry?
   }
 
   /// The servers and the records before the save.
@@ -45,9 +44,6 @@ struct MCPSecretMoves {
   /// The names of the live servers after the save.
   private let keptNames: Set<String>
 
-  /// The recorded entries before the save.
-  private let recorded: Set<SecretAddressEntry>
-
   /// Reads the holders of the items before a save.
   ///
   /// - Parameters:
@@ -55,27 +51,22 @@ struct MCPSecretMoves {
   ///   - trash: The records of the Trash before the save.
   ///   - keptNames: The names of the live servers after the save.
   ///   - keptTrashIDs: The IDs of the records of the Trash after the save.
-  ///   - recorded: The recorded entries of the addresses of the secrets.
-  /// - Throws: The decode error of a server that is not valid.
   init(
     servers: [MCPServerEntry], trash: [TrashedItem<MCPServerEntry>], keptNames: Set<String>,
-    keptTrashIDs: Set<String>, recorded: Set<SecretAddressEntry>
-  ) throws {
-    let live = try servers.map { server in
+    keptTrashIDs: Set<String>
+  ) {
+    let live = servers.map { server in
       Holder(
-        entry: server, owner: server.name, leaves: !keptNames.contains(server.name),
-        addressEntry: SecretAddressEntries.entry(of: try server.configuration(), scope: .user))
+        entry: server, owner: SecretItemName.mcpItemOwner(server.name),
+        leaves: !keptNames.contains(server.name))
     }
-    let trashed = try trash.map { record in
+    let trashed = trash.map { record in
       Holder(
         entry: record.item, owner: SettingsMCPServerStorage.trashOwner(of: record.trashID),
-        leaves: !keptTrashIDs.contains(record.trashID),
-        addressEntry: SecretAddressWriteRecord.entry(
-          of: (record.trashID, try record.item.configuration())))
+        leaves: !keptTrashIDs.contains(record.trashID))
     }
     holders = live + trashed
     self.keptNames = keptNames
-    self.recorded = recorded
   }
 
   /// The items that move into an entry that gets a new owner.
@@ -94,9 +85,7 @@ struct MCPSecretMoves {
         else {
           return false
         }
-        let isRecorded = holder.addressEntry.map(recorded.contains) ?? false
-        return try (itemOwner == holder.owner || isRecorded)
-          && holder.entry.configuration().hasSamePlace(as: place)
+        return try itemOwner == holder.owner && holder.entry.configuration().hasSamePlace(as: place)
       }.map(\.item))
   }
 }

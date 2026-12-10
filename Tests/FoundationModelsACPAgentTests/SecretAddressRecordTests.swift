@@ -569,6 +569,86 @@ import Testing
     #expect(Self.server(named: Self.serverName, in: try Self.load(fixture, cwd: fixture.firstDirectory)) == nil)
   }
 
+  // MARK: - The item of another server in a confirmed entry
+
+  /// A hand edit gives the server of the user a second header that names the
+  /// item of another server, and removes that server. The person enters the
+  /// token of the first server again, which records the whole entry, then
+  /// moves it to the Trash and restores it. The token of the other server is
+  /// not copied into an item of the first server: the item does not move, so
+  /// the restore keeps the reference to it, and the store refuses the
+  /// restore.
+  @Test func aTrashAndRestoreOfAConfirmedServerDoesNotCopyTheTokenOfAnotherServer() async throws {
+    let otherHeader = "X-Notes"
+    let otherItem = SecretItemName.mcpServer(Self.secondName, .header(otherHeader))
+    let secrets = InMemoryWritableSecretStore(Self.secrets.merging([otherItem: "token-of-svc"]) { $1 })
+    let fixture = try SettingsGraphFixture(label: "secret-address-confirmed-other", secretStore: secrets)
+    let root = try fixture.userRoot
+    try ConfigFileFixture.write(Self.twoServersYAML, in: root)
+    _ = try Self.load(fixture, cwd: fixture.firstDirectory)
+    try ConfigFileFixture.write(
+      """
+      tools:
+        mcp:
+          - name: \(Self.serverName)
+            url: \(Self.userURL)
+            headers:
+              \(Self.headerName): keychain:\(Self.headerItem)
+              \(otherHeader): keychain:\(otherItem)
+      """, in: root)
+    await fixture.store.reload(root.appendingPathComponent(ConfigurationLoader.configFileName))
+    let port = AgentMCPServerSecrets(writer: secrets, settings: fixture.store)
+    _ = try await SettingsPersonWrite.run(as: Self.person) {
+      try await port.store(Self.token, server: Self.serverName, key: .header(Self.headerName))
+    }
+    let registry = MCPServerRegistry(
+      storage: SettingsMCPServerStorage(store: fixture.store, secrets: secrets),
+      reservedNames: [], secrets: port)
+
+    _ = try await SettingsPersonWrite.run(as: Self.person) {
+      try await registry.trash(named: Self.serverName, at: Date())
+    }
+    await #expect(throws: (any Error).self) {
+      try await SettingsPersonWrite.run(as: Self.person) {
+        try await registry.restore(named: Self.serverName)
+      }
+    }
+
+    #expect(
+      try secrets.value(forReference: SecretItemName.mcpServer(Self.serverName, .header(otherHeader)))
+        == nil)
+  }
+
+  /// A server whose name holds a `.` owns no item: a trash of it moves no
+  /// item to the Trash record, also an item whose name looks like its own.
+  @Test func aTrashOfAServerWithADotInItsNameMovesNoItem() async throws {
+    let dotted = "svc.header.notes"
+    let item = SecretItemName.mcpServer(dotted, .header(Self.headerName))
+    let secrets = InMemoryWritableSecretStore([item: Self.token])
+    let fixture = try SettingsGraphFixture(label: "secret-address-dotted", secretStore: secrets)
+    try ConfigFileFixture.write(
+      """
+      tools:
+        mcp:
+          - name: \(dotted)
+            url: \(Self.userURL)
+            headers:
+              \(Self.headerName): keychain:\(item)
+      """, in: try fixture.userRoot)
+    _ = try Self.load(fixture, cwd: fixture.firstDirectory)
+    let registry = MCPServerRegistry(
+      storage: SettingsMCPServerStorage(store: fixture.store, secrets: secrets),
+      reservedNames: [], secrets: AgentMCPServerSecrets(writer: secrets))
+
+    let trashed = try await SettingsPersonWrite.run(as: Self.person) {
+      try await registry.trash(named: dotted, at: Date())
+    }
+
+    let trashItem = SecretItemName.mcpServer(
+      SettingsMCPServerStorage.trashOwner(of: trashed.trashID), .header(Self.headerName))
+    #expect(try secrets.value(forReference: trashItem) == nil)
+  }
+
   // MARK: - The text of the cluster, which waits behind the bound kinds
 
   /// The text of a changed cluster says that the cluster is off.

@@ -984,18 +984,6 @@ public actor SettingsStore {
     }
   }
 
-  /// The recorded entries of the addresses of the secrets, for a save of
-  /// the MCP servers that moves a secret item (card ^m9df7c5). A home with
-  /// no record file first gets its first record, as a load does.
-  ///
-  /// - Returns: The recorded entries, or none when the record cannot be
-  ///   read (fail closed).
-  /// - Throws: What a read of the user level or of the defaults layer
-  ///   throws.
-  func recordedUserSecretEntries() throws -> Set<SecretAddressEntry> {
-    secretAddressBook.recordedEntries(firstUse: try userSecretEntries()) ?? []
-  }
-
   /// The entries of the user level with a `keychain:` reference, with their
   /// addresses now.
   ///

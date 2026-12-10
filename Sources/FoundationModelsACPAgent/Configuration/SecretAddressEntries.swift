@@ -80,12 +80,20 @@ enum SecretAddressEntries {
   /// The item that each secret key of the `cluster` section of the levels
   /// below the project level names, also an own item and a shared item.
   ///
+  /// The references come from the YAML values, not from the decoded
+  /// section: a section that does not decode still names its items. Else a
+  /// write that corrects another field of such a section would see each item
+  /// as new, and a write of a person would record an item that a file edit
+  /// named.
+  ///
   /// - Parameter settings: The merged levels.
   /// - Returns: The item names by the dotted key path of the secret key.
   static func clusterItems(in settings: MergedSettings) -> [String: String] {
-    let pairs = (userCluster(in: settings)?.loginSecrets ?? []).compactMap { key, secret in
-      secret?.reference.map { item in
-        (ClusterConfiguration.sectionKey + LoadedConfiguration.keyPathSeparator + key.stringValue, item)
+    let root = userLevels(of: settings).root
+    let pairs = ClusterConfiguration.secretKeys.compactMap { key -> (String, String)? in
+      let keyPath = clusterKeyPath + [key.stringValue]
+      return root.value(at: keyPath).flatMap(SettingsSecretKeys.referenceName(of:)).map {
+        (keyPath.joined(separator: LoadedConfiguration.keyPathSeparator), $0)
       }
     }
     return Dictionary(uniqueKeysWithValues: pairs)

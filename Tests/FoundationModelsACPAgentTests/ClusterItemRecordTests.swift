@@ -313,6 +313,25 @@ import Testing
     #expect(try loader.loadUserCluster().section == ClusterConfiguration())
   }
 
+  /// A file edit names a free item in the cluster password and breaks another field, so the
+  /// section does not decode. A person then writes the whole section to correct that field,
+  /// and keeps the reference: the write records nothing for the password.
+  @Test func aPersonCorrectionOfABrokenSectionDoesNotRecordTheItemOfAFileEdit() async throws {
+    let (fixture, loader) = try Self.loadedFixture(
+      label: "broken-section",
+      userYAML: Self.clusterYAML(
+        key: .password, reference: SecretItemName.cluster(.password), host: Self.personHost))
+    try await Self.handEdit(
+      Self.clusterYAML(key: .password, reference: Self.otherItem, host: Self.evilHost)
+        + "  policy: sometimes\n",
+      in: fixture)
+
+    try await Self.personSetCluster(
+      ["user": "ml", "password": ConfiguredSecret.referencePrefix + Self.otherItem], in: fixture)
+
+    #expect(try loader.loadUserCluster().section == ClusterConfiguration())
+  }
+
   // MARK: - What a person sees (condition 3)
 
   /// The doctor shows the refusal in a row whose text names no item; its correction names the

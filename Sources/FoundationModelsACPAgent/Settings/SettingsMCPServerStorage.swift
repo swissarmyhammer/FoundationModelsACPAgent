@@ -126,11 +126,10 @@ struct SettingsMCPServerStorage: MCPServerStorage, TrashStorage {
       of: Self.entries(servers: servers, trash: trash, oldTrash: oldTrash),
       before: oldServers + oldTrash.map(\.item),
       after: (servers ?? oldServers) + (trash ?? oldTrash).map(\.item))
-    let moves = try MCPSecretMoves(
+    let moves = MCPSecretMoves(
       servers: oldServers, trash: oldTrash,
       keptNames: Set((servers ?? oldServers).map(\.name)),
-      keptTrashIDs: Set((trash ?? oldTrash).map(\.trashID)),
-      recorded: try await store.recordedUserSecretEntries())
+      keptTrashIDs: Set((trash ?? oldTrash).map(\.trashID)))
     let oldNames = Set(oldServers.map(\.name))
     let oldTrashIDs = Set(oldTrash.map(\.trashID))
     var written: [String] = []
