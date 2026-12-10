@@ -609,13 +609,29 @@ public actor RoutedACPAgent: Agent {
   ///
   /// The close comes after the pause, because a close cancels each inbound handler of the
   /// connection. It ends the teardown of a connection that the host did not close, and it rejects
-  /// each request of the agent side that waits for a reply of the client (card ^b4zf9hh). A
-  /// connection that the host closed before is not changed. The wait that follows returns when
-  /// the teardown of each connection ended, or at once when the task is cancelled. A cancelled
-  /// shutdown still closes each open connection: a close does not wait.
+  /// each request of the agent side that waits for a reply of the client with
+  /// `ConnectionError.closed` (card ^b4zf9hh). A connection that the host closed before is not
+  /// changed. The wait that follows returns when the teardown of each connection ended, or at
+  /// once when the task is cancelled.
+  ///
+  /// A cancel of the call closes the open connections at once, also while ``shutdown()`` runs:
+  /// a step of the shutdown that waits for a reply of the client then ends. The rest of the
+  /// shutdown then ends, and the call returns. The close does not wait.
+  ///
+  /// After the call, the host cannot use a connection that the agent closed. Over
+  /// `InMemoryTransport`, the end of the host reads the end of its input: its `closed` gives
+  /// `endOfInput`, and each later request on it fails with `ConnectionError.closed`. A host that
+  /// keeps a window open after the shutdown binds a new connection to a new agent.
   public func shutdownAfterConnectionTeardown() async {
-    await shutdown()
-    await closeOpenConnections()
+    await withTaskGroup(of: Void.self) { group in
+      group.addTask { await self.shutdown() }
+      // This child ends only at the cancel: the cancel of the call, or the cancel below when
+      // the shutdown ended first.
+      group.addTask { await CancellableWait.untilCancelled() }
+      await group.next()
+      group.cancelAll()
+      await closeOpenConnections()
+    }
     await waitForConnectionTeardown()
   }
 

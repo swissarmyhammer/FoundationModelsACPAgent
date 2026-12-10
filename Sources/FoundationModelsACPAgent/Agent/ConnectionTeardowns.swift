@@ -2,48 +2,33 @@ import FoundationModelsACP
 import Synchronization
 
 /// The teardown of each connection that ``RoutedACPAgent/bind(connection:)`` bound: the
-/// connection while its teardown runs, and the end of that teardown (ACPA-5d).
+/// connection while its teardown runs, and the waits for the end of that teardown (ACPA-5d).
 ///
 /// Each wait here ends at the end of the teardowns that it waits for, or at once when the task
 /// that waits is cancelled (card ^b4zf9hh). The wait on the value of a teardown task did not end
 /// on a cancel. A host whose shutdown was cancelled then waited for ever, for example when the
 /// host did not close its connection, or when an inbound handler of the connection did not end.
 ///
-/// The state is under a lock and not in an actor: the cancel handler of a wait runs synchronously
-/// in `cancel()`, and it must resume the wait there, with no hop to an actor.
+/// The table keeps a connection only until its teardown ended. So a host that binds one
+/// connection for each window keeps no entry of a closed window.
 final class ConnectionTeardowns: Sendable {
-  /// One bound connection.
+  /// One bound connection whose teardown did not end.
   private struct Entry {
     /// The connection. The teardown task of the bind keeps it until the connection closed, so
     /// this reference does not keep it longer.
     weak var connection: AgentSideConnection?
-
-    /// `true` after the teardown of the connection ended.
-    var isEnded = false
   }
 
-  /// One task that waits for the end of the teardown of one connection.
-  private struct Waiter {
-    /// The connection whose teardown the task waits for.
-    let id: ConnectionId
-
-    /// The continuation of the task.
-    let continuation: CheckedContinuation<Void, Never>
-  }
-
-  /// The entries and the waits.
+  /// The open connections and the waits.
   private struct State {
-    /// Each bound connection, by its id.
-    var entries: [ConnectionId: Entry] = [:]
+    /// Each bound connection whose teardown did not end, by its id.
+    var open: [ConnectionId: Entry] = [:]
 
-    /// Each wait, by its ticket.
-    var waiters: [UInt64: Waiter] = [:]
-
-    /// The ticket of the next wait.
-    var nextTicket: UInt64 = 0
+    /// The tasks that wait for the end of a teardown, by the id of the connection.
+    var waiters = KeyedWaiters<ConnectionId>()
   }
 
-  /// The state, under one lock.
+  /// The state, under one lock (``KeyedWaiters``).
   private let state = Mutex(State())
 
   /// Records a bound connection whose teardown did not end.
@@ -52,23 +37,20 @@ final class ConnectionTeardowns: Sendable {
   ///   - connection: The connection.
   ///   - id: The id of the connection.
   func add(_ connection: AgentSideConnection, id: ConnectionId) {
-    state.withLock { $0.entries[id] = Entry(connection: connection) }
+    state.withLock { $0.open[id] = Entry(connection: connection) }
   }
 
-  /// Records the end of the teardown of one connection, and ends each wait for it.
+  /// Records the end of the teardown of one connection: the entry goes, and each wait for it
+  /// ends.
   ///
   /// - Parameter id: The id of the connection.
   func markEnded(_ id: ConnectionId) {
-    let waiters = state.withLock { state -> [Waiter] in
-      state.entries[id]?.isEnded = true
-      let ended = state.waiters.filter { $0.value.id == id }
-      for ticket in ended.keys {
-        state.waiters.removeValue(forKey: ticket)
-      }
-      return Array(ended.values)
+    let waiters = state.withLock { state in
+      state.open.removeValue(forKey: id)
+      return state.waiters.removeAll(for: id)
     }
     for waiter in waiters {
-      waiter.continuation.resume()
+      waiter.resume()
     }
   }
 
@@ -77,54 +59,36 @@ final class ConnectionTeardowns: Sendable {
   /// - Returns: The connections, in no fixed order.
   func openConnections() -> [AgentSideConnection] {
     state.withLock { state in
-      state.entries.values.filter { !$0.isEnded }.compactMap(\.connection)
+      state.open.values.compactMap(\.connection)
     }
   }
 
-  /// Waits until the teardown of each connection that was bound at the call ended, or until the
+  /// Waits until the teardown of each connection that was open at the call ended, or until the
   /// task is cancelled.
   func waitForAll() async {
-    let ids = state.withLock { Array($0.entries.keys) }
+    let ids = state.withLock { Array($0.open.keys) }
     for id in ids {
       await waitForEnd(of: id)
     }
   }
 
   /// Waits until the teardown of one connection ended, or until the task is cancelled. It
-  /// returns at once for a connection whose teardown ended, and for an id that no bind gave.
+  /// returns at once for an id that is not open: a connection whose teardown ended left the
+  /// table, and an id that no bind gave was never in it.
   ///
   /// - Parameter id: The id of the connection.
   func waitForEnd(of id: ConnectionId) async {
-    let ticket = state.withLock { state in
-      defer { state.nextTicket += 1 }
-      return state.nextTicket
-    }
-    await withTaskCancellationHandler {
-      await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-        if !admit(Waiter(id: id, continuation: continuation), ticket: ticket) {
-          continuation.resume()
+    let ticket = state.withLock { $0.waiters.makeTicket() }
+    await KeyedWaiters<ConnectionId>.wait(
+      admit: { continuation in
+        state.withLock { state in
+          guard state.open[id] != nil else {
+            return false
+          }
+          state.waiters.add(continuation, for: id, ticket: ticket)
+          return true
         }
-      }
-    } onCancel: {
-      state.withLock { $0.waiters.removeValue(forKey: ticket) }?.continuation.resume()
-    }
-  }
-
-  /// Keeps a wait, unless it is over already. The check and the record are one locked step, so
-  /// an end or a cancel between them is not lost.
-  ///
-  /// - Parameters:
-  ///   - waiter: The wait.
-  ///   - ticket: The ticket of the wait.
-  /// - Returns: `true` when the wait is kept. `false` when the task is cancelled, the teardown
-  ///   ended, or no bind gave the id.
-  private func admit(_ waiter: Waiter, ticket: UInt64) -> Bool {
-    state.withLock { state in
-      guard !Task.isCancelled, let entry = state.entries[waiter.id], !entry.isEnded else {
-        return false
-      }
-      state.waiters[ticket] = waiter
-      return true
-    }
+      },
+      withdraw: { state.withLock { $0.waiters.remove(ticket: ticket) } })
   }
 }

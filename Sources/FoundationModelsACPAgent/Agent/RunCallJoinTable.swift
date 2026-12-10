@@ -96,17 +96,6 @@ final class RunCallJoinTable: Sendable {
     case unjoined
   }
 
-  /// One caller that waits for the entry of a run
-  /// (``RunCallJoinTable/awaitToolCallId(for:)``).
-  private struct EntryWaiter {
-    /// The completion token of the run.
-    let token: RunToken
-
-    /// Resumes the caller when the entry is written, when the projection
-    /// stops, or when the caller is cancelled.
-    let continuation: CheckedContinuation<Void, Never>
-  }
-
   /// The entries and the waiting runs, under one lock.
   private struct State {
     /// The join of each run that has an entry, keyed by the completion
@@ -124,11 +113,9 @@ final class RunCallJoinTable: Sendable {
     /// its translator can write an entry.
     var isProjectionOpen = false
 
-    /// The callers that wait for the entry of a run, by their ticket.
-    var entryWaiters: [Int: EntryWaiter] = [:]
-
-    /// The ticket of the next caller that waits for an entry.
-    var nextTicket = 0
+    /// The callers that wait for the entry of a run, by the completion token of the run. The
+    /// write of the entry, the stop of the projection or a cancel of the caller resumes each one.
+    var entryWaiters = KeyedWaiters<RunToken>()
   }
 
   /// The state of the table.
@@ -357,7 +344,7 @@ final class RunCallJoinTable: Sendable {
   /// of ``awaitToolCallId(for:)`` waits for.
   private func sealWaitingRuns() {
     let tokens = state.withLock { state in
-      state.waitingRuns.union(state.entryWaiters.values.map(\.token))
+      state.waitingRuns.union(state.entryWaiters.keys)
     }
     for token in tokens {
       seal(token)
@@ -369,19 +356,10 @@ final class RunCallJoinTable: Sendable {
   ///
   /// - Parameter token: The completion token of the run.
   private func awaitEntry(for token: RunToken) async {
-    let ticket = state.withLock { state in
-      defer { state.nextTicket += 1 }
-      return state.nextTicket
-    }
-    await withTaskCancellationHandler {
-      await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-        if !admitWaiter(EntryWaiter(token: token, continuation: continuation), ticket: ticket) {
-          continuation.resume()
-        }
-      }
-    } onCancel: {
-      state.withLock { $0.entryWaiters.removeValue(forKey: ticket) }?.continuation.resume()
-    }
+    let ticket = state.withLock { $0.entryWaiters.makeTicket() }
+    await KeyedWaiters<RunToken>.wait(
+      admit: { admitWaiter($0, for: token, ticket: ticket) },
+      withdraw: { state.withLock { $0.entryWaiters.remove(ticket: ticket) } })
   }
 
   /// Records a caller that waits for an entry, unless the wait is over
@@ -389,21 +367,24 @@ final class RunCallJoinTable: Sendable {
   /// cancel between them cannot be lost.
   ///
   /// - Parameters:
-  ///   - waiter: The caller.
+  ///   - continuation: The continuation of the caller.
+  ///   - token: The completion token of the run.
   ///   - ticket: The ticket of the caller.
   /// - Returns: `true` when the caller waits. `false` when its wait is over. The wait is over
   ///   when the run has an entry. It is also over when no projection is open or the task is
   ///   cancelled.
-  private func admitWaiter(_ waiter: EntryWaiter, ticket: Int) -> Bool {
+  private func admitWaiter(
+    _ continuation: KeyedWaiters<RunToken>.Continuation, for token: RunToken, ticket: Int
+  ) -> Bool {
     state.withLock { state in
-      if state.joins[waiter.token] != nil || Task.isCancelled {
+      if state.joins[token] != nil || Task.isCancelled {
         return false
       }
       guard state.isProjectionOpen else {
-        state.joins[waiter.token] = .unjoined
+        state.joins[token] = .unjoined
         return false
       }
-      state.entryWaiters[ticket] = waiter
+      state.entryWaiters.add(continuation, for: token, ticket: ticket)
       return true
     }
   }
@@ -416,13 +397,13 @@ final class RunCallJoinTable: Sendable {
   ///   - join: The entry to write.
   ///   - token: The completion token of the run.
   private func store(_ join: Join, for token: RunToken) {
-    let (observer, waiters) = state.withLock { state -> (JoinObserver?, [EntryWaiter]) in
+    let (observer, waiters) = state.withLock {
+      state -> (JoinObserver?, [KeyedWaiters<RunToken>.Continuation]) in
       guard state.joins[token] == nil else {
         return (nil, [])
       }
       state.joins[token] = join
-      let tickets = state.entryWaiters.filter { $0.value.token == token }.map(\.key)
-      let waiters = tickets.compactMap { state.entryWaiters.removeValue(forKey: $0) }
+      let waiters = state.entryWaiters.removeAll(for: token)
       guard state.waitingRuns.remove(token) != nil else {
         return (nil, waiters)
       }
@@ -430,7 +411,7 @@ final class RunCallJoinTable: Sendable {
     }
     observer?(token)
     for waiter in waiters {
-      waiter.continuation.resume()
+      waiter.resume()
     }
   }
 }
