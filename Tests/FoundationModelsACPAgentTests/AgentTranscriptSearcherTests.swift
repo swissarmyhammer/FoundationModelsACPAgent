@@ -65,7 +65,7 @@ import Testing
   private static let fieldQuery = """
     query($query: String!, $after: String) {
       searchSessions(query: $query, first: FIRST, after: $after) {
-        results { session { shortId } hits { snippet } }
+        items { session { shortId } hits { snippet } }
         nextCursor
       }
     }
@@ -237,7 +237,7 @@ import Testing
       try JSONSerialization.jsonObject(with: Data(reply.utf8)) as? [String: Any])
     let data = try #require(object["data"] as? [String: Any], "\(reply)")
     let connection = try #require(data["searchSessions"] as? [String: Any], "\(reply)")
-    let results = try #require(connection["results"] as? [[String: Any]], "\(reply)")
+    let results = try #require(connection["items"] as? [[String: Any]], "\(reply)")
     return FieldPage(
       results: try results.map { try fieldResult(of: $0, reply: reply) },
       nextCursor: connection["nextCursor"] as? String)
@@ -290,22 +290,6 @@ import Testing
     await fixture.close()
 
     #expect(page.sessions.map(\.session) == [try fixture.sessionId.ulid()])
-  }
-
-  /// The method of the first port refuses: Multitool calls only the query port of a
-  /// `SessionQuerySearcher`.
-  @Test func theFirstPortRefuses() async throws {
-    let fixture = try await ScriptedPromptFixture.make(
-      script: [.endPass], label: "\(Self.label)-first-port")
-    let searcher = AgentTranscriptSearcher(agent: fixture.harness.agent)
-    let request = SessionSearchRequest(
-      query: try SessionSearchQuery(parsing: Self.word), sessions: nil, includeArchived: false,
-      preferredFolder: nil, session: nil, limit: Self.pageLimit, cursor: nil)
-
-    await #expect(throws: TranscriptSearchPortError.firstPortRefused) {
-      try await searcher.search(request)
-    }
-    await fixture.close()
   }
 
   // MARK: - The tool and the endpoint

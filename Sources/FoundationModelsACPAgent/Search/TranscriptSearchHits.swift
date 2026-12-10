@@ -13,6 +13,9 @@ extension SearchHit where Item == TranscriptSearchItem {
   /// matches, and the number of its message. A session item gives a hit of the kind `session`
   /// with no entry id. An external item is never the hit of a session result, because its id is
   /// the id of no session of the directory. Its hit is of the kind `session`.
+  ///
+  /// The hit gives the metadata keys that the match of the registry matched
+  /// (`SearchHit.matchedKeys`), so a client can tell why the session matched.
   var sessionSearchHit: SessionSearchHit {
     let snippet = snippet.map(TranscriptHitSnippet.init) ?? TranscriptHitSnippet.empty
     switch item.content {
@@ -22,15 +25,15 @@ extension SearchHit where Item == TranscriptSearchItem {
         entryID: Self.entry(of: chunk, at: snippet.anchor - titleLength)?.searchHitID,
         kind: Self.kind(of: chunk.kind), author: chunk.author, date: chunk.date,
         snippet: snippet.text, ranges: snippet.ranges, terms: snippet.terms,
-        messageNumber: chunk.number)
+        messageNumber: chunk.number, matchedKeys: matchedKeys)
     case .session:
       return SessionSearchHit(
         entryID: nil, kind: .session, author: nil, date: nil, snippet: snippet.text,
-        ranges: snippet.ranges, terms: snippet.terms)
+        ranges: snippet.ranges, terms: snippet.terms, matchedKeys: matchedKeys)
     case .external(let summary):
       return SessionSearchHit(
         entryID: nil, kind: .session, author: nil, date: summary.lastDate, snippet: snippet.text,
-        ranges: snippet.ranges, terms: snippet.terms)
+        ranges: snippet.ranges, terms: snippet.terms, matchedKeys: matchedKeys)
     }
   }
 

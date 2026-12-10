@@ -244,7 +244,7 @@ import Testing
 
     let page = try await setup.search(Self.titleWord)
     #expect(page.externalSessions.map(\.session.sourceID) == [id])
-    #expect(page.externalSessions.first?.field == ExternalSessionSearchResult.titleField)
+    #expect(page.externalSessions.first?.field == ExternalSessionQueryResult.titleField)
     #expect(page.sessions.isEmpty)
     await setup.close()
   }

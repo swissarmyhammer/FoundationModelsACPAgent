@@ -216,15 +216,18 @@ import Testing
   ///   - text: The text of the query.
   ///   - visible: The ULIDs of the sessions that the caller can see, or `nil` for each one.
   ///   - session: The ULID of the one session of the search, or `nil`.
+  ///   - filter: The text of the filter, or `nil` for no filter.
   /// - Returns: The request.
-  /// - Throws: The refusal of a query that does not parse.
+  /// - Throws: The refusal of a query or a filter that does not parse.
   private static func multitoolRequest(
-    _ text: String = burrowWord, visible: Set<ULID>? = nil, session: ULID? = nil
+    _ text: String = burrowWord, visible: Set<ULID>? = nil, session: ULID? = nil,
+    filter: String? = nil
   ) throws -> SessionQueryRequest {
     SessionQueryRequest(
       query: try SearchQuery(parsing: text, timeZone: timeZone), visible: visible,
       preferredFolder: nil, session: session, limit: pageLimit, cursor: nil,
-      includesExternalSessions: false)
+      includesExternalSessions: false,
+      filter: try filter.map { try SearchQuery(parsing: $0, timeZone: timeZone) })
   }
 
   /// A request by session id of the tests.
@@ -388,6 +391,21 @@ import Testing
       Self.multitoolRequest(visible: kept), shownSessions: Self.shownULIDSessions)
 
     #expect(Set(page.sessions.map(\.session)) == kept)
+  }
+
+  /// The filter of a Multitool request goes to the search: a session that matches the query and
+  /// does not pass the filter is not on the page.
+  @Test(arguments: TranscriptSearchTests.Embedder.allCases)
+  func theMultitoolFilterKeepsOnlyTheSessionsThatPassIt(embedder: TranscriptSearchTests.Embedder)
+    async throws
+  {
+    let index = await Self.makeULIDIndex(label: "multitool-filter", embedder: embedder)
+
+    let page = try await index.search(
+      Self.multitoolRequest(filter: "@\(Self.thirdULIDSession.rawValue)"),
+      shownSessions: Self.shownULIDSessions)
+
+    #expect(page.sessions.map(\.session) == [try Self.thirdULIDSession.ulid()])
   }
 
   /// The `session:` ULID of a Multitool request gives only that session, with each of its hits:
