@@ -315,14 +315,15 @@ public struct SecretAddressBook: Sendable {
   /// The metadata key of the entries of the first record in the log.
   private static let entriesMetadataKey = "entries"
 
-  /// Writes the log record of a first record: each entry and its address,
-  /// one line each. The address text holds no secret value.
+  /// Writes the log record of a first record: each entry and the log text
+  /// of its address (``SecretAddress/logText``), one line each. The text
+  /// holds no argument and no secret value.
   ///
   /// - Parameter entries: The entries of the first record.
   private static func logFirstRecord(_ entries: [SecretAddressEntry]) {
     ACPAgentTelemetry.logger(.configuration).notice(
       "The agent recorded the address of each secret of the configuration for the first time.",
-      metadata: [entriesMetadataKey: "\(entries.map(\.line).joined(separator: "\n"))"])
+      metadata: [entriesMetadataKey: "\(entries.map(\.logLine).joined(separator: "\n"))"])
   }
 }
 

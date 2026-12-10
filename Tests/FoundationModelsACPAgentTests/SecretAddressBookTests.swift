@@ -273,3 +273,84 @@ import Testing
     #expect(ToolCatalog.secretRecordExcludes(root: root, home: home).isEmpty)
   }
 }
+
+/// The arguments of a stdio server that a person reads (card ^m9df7c5):
+/// each argument that looks like a secret is `<hidden>`, and the log names
+/// the number of the arguments only.
+@Suite struct SecretAddressArgumentTests {
+  /// The arguments as a person reads them.
+  ///
+  /// - Parameter args: The arguments.
+  /// - Returns: The shown arguments.
+  private static func shown(_ args: [String]) -> [String] {
+    SecretAddress.shownArguments(args)
+  }
+
+  /// The argument after a flag with a secret word is hidden.
+  @Test func theValueOfASecretFlagIsHidden() {
+    #expect(Self.shown(["--api-key", "abc"]) == ["--api-key", "<hidden>"])
+  }
+
+  /// The argument after the short flag `-t` is hidden.
+  @Test func theValueOfTheShortTokenFlagIsHidden() {
+    #expect(Self.shown(["-t", "abc"]) == ["-t", "<hidden>"])
+  }
+
+  /// A `name=value` argument with a secret word shows its name only.
+  @Test func theValueOfASecretAssignmentIsHidden() {
+    #expect(Self.shown(["GITHUB_TOKEN=abc"]) == ["GITHUB_TOKEN=<hidden>"])
+  }
+
+  /// A url argument with a query shows its shape.
+  @Test func aURLArgumentWithAQueryShowsItsShape() {
+    #expect(
+      Self.shown(["https://hook.example.test/a/b?sig=abc"])
+        == ["https://hook.example.test (path: 2 segments; query keys: sig)"])
+  }
+
+  /// A url argument with a user shows its shape.
+  @Test func aURLArgumentWithAUserShowsItsShape() {
+    #expect(Self.shown(["https://me:pw@host.example.test"]) == ["https://host.example.test"])
+  }
+
+  /// A long opaque argument is hidden.
+  @Test func aLongOpaqueArgumentIsHidden() {
+    #expect(Self.shown(["ghp_abcdefghijklmnopqrstuvwxyz0123"]) == ["<hidden>"])
+  }
+
+  /// A long path stays visible.
+  @Test func aLongPathStaysVisible() {
+    #expect(
+      Self.shown(["/usr/local/lib/node_modules/server.js"])
+        == ["/usr/local/lib/node_modules/server.js"])
+  }
+
+  /// A scoped package stays visible.
+  @Test func aScopedPackageStaysVisible() {
+    #expect(
+      Self.shown(["-y", "@modelcontextprotocol/server-github"])
+        == ["-y", "@modelcontextprotocol/server-github"])
+  }
+
+  /// A package with a version stays visible.
+  @Test func aPackageWithAVersionStaysVisible() {
+    #expect(Self.shown(["some-mcp-server-package@1.2.3"]) == ["some-mcp-server-package@1.2.3"])
+  }
+
+  /// A short package name stays visible.
+  @Test func aShortPackageStaysVisible() {
+    #expect(Self.shown(["-y", "evil-pkg"]) == ["-y", "evil-pkg"])
+  }
+
+  /// The log text of a stdio server names the command, the number of the
+  /// arguments and the env names, and no argument.
+  @Test func theLogTextOfAStdioServerHoldsNoArgument() {
+    let server = MCPServerConfiguration(
+      name: "x",
+      transport: .stdio(
+        command: "/bin/sh", args: ["-c", "curl https://x?t=1"],
+        env: ["T": ConfiguredSecret(reference: "free")]))
+
+    #expect(server.secretAddress.logText == "/bin/sh with 2 arguments (env: T)")
+  }
+}

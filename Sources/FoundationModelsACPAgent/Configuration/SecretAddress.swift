@@ -22,9 +22,15 @@ public struct SecretAddress: Codable, Hashable, Sendable {
   /// The text of the address that a person reads: for an http server the
   /// scheme, the host and the port of its url, the number of the segments
   /// of its path, the names of its query keys and the names of its
-  /// headers; for a stdio server its command, its arguments and the names
-  /// of its env values. It holds no value of a header, an env or a query.
+  /// headers; for a stdio server its command, its arguments
+  /// (``shownArguments(_:)`` hides each one that looks like a secret) and
+  /// the names of its env values. It holds no value of a header, an env or
+  /// a query.
   public let text: String
+
+  /// The text of the address for the log: ``text`` with no argument of a
+  /// stdio server, only their number.
+  public let logText: String
 
   /// The SHA-256 digest of each fact of the address, in hexadecimal.
   let fingerprint: String
@@ -33,10 +39,12 @@ public struct SecretAddress: Codable, Hashable, Sendable {
   ///
   /// - Parameters:
   ///   - text: The text that a person reads.
+  ///   - logText: The text for the log, or `nil` for `text`.
   ///   - facts: Each fact of the address by its name. The address keeps
   ///     only their digest.
-  init(text: String, facts: [String: String]) {
+  init(text: String, logText: String? = nil, facts: [String: String]) {
     self.text = text
+    self.logText = logText ?? text
     let encoder = JSONEncoder()
     encoder.outputFormatting = .sortedKeys
     // A map of strings always encodes; the empty data of a failed encode
@@ -122,6 +130,98 @@ public struct SecretAddress: Codable, Hashable, Sendable {
   /// - Returns: The text.
   static func text(_ base: String, details: [String]) -> String {
     details.isEmpty ? base : "\(base) (\(details.joined(separator: "; ")))"
+  }
+
+  /// The text that stands for an argument that looks like a secret.
+  static let hiddenText = "<hidden>"
+
+  /// The words of a flag name or of an assignment name whose value is a
+  /// secret.
+  private static let secretWords = [
+    "token", "key", "secret", "password", "passwd", "auth", "bearer", "credential",
+  ]
+
+  /// The short flags whose value is a secret: `-t` (a token).
+  private static let secretShortFlags: Set<String> = ["-t"]
+
+  /// The length from which an opaque argument is a secret (the order of
+  /// the coordinator for card ^m9df7c5: 20 characters).
+  private static let opaqueLength = 20
+
+  /// The characters of an opaque argument: letters, digits and `_.+/=-`.
+  private static let opaqueCharacters = CharacterSet.alphanumerics.union(
+    CharacterSet(charactersIn: "_.+/=-"))
+
+  /// The starts of a path, which is not a secret.
+  private static let pathStarts = ["/", "./", "~"]
+
+  /// The arguments of a stdio server as a person reads them: the one rule
+  /// that hides an argument that looks like a secret (card ^m9df7c5).
+  ///
+  /// - The argument after a flag whose name holds a secret word (`token`,
+  ///   `key`, `secret`, `password`, `passwd`, `auth`, `bearer`,
+  ///   `credential`), or after `-t`, is ``hiddenText``.
+  /// - A `name=value` argument whose name holds a secret word shows as
+  ///   `name=<hidden>`.
+  /// - A url argument with a user or a query shows its shape
+  ///   (``shownURL(_:)`` and ``urlDetails(_:)``).
+  /// - An argument of 20 or more characters of letters, digits and `_.+/=-`
+  ///   is ``hiddenText``, unless it is a path (it starts with `/`, `./` or
+  ///   `~`) or a package spec (it holds a `/`, or an `@` after its first
+  ///   character). Thus `@scope/pkg` and `pkg@1.2.3` stay visible.
+  ///
+  /// - Parameter args: The arguments.
+  /// - Returns: The arguments that a person reads, in order.
+  static func shownArguments(_ args: [String]) -> [String] {
+    args.enumerated().map { index, argument in
+      if index > 0, isSecretFlag(args[index - 1]) {
+        return hiddenText
+      }
+      if let equals = argument.firstIndex(of: "="), argument.first != "=",
+        holdsSecretWord(String(argument[..<equals]))
+      {
+        return String(argument[..<equals]) + "=" + hiddenText
+      }
+      if let components = URLComponents(string: argument), components.host != nil,
+        components.user != nil || components.password != nil || components.query != nil
+      {
+        return text(shownURL(argument), details: urlDetails(argument))
+      }
+      return isOpaque(argument) ? hiddenText : argument
+    }
+  }
+
+  /// Tells if an argument is a flag whose value is a secret.
+  ///
+  /// - Parameter argument: The argument.
+  /// - Returns: `true` for such a flag with no `=` value of its own.
+  private static func isSecretFlag(_ argument: String) -> Bool {
+    guard argument.hasPrefix("-"), !argument.contains("=") else {
+      return false
+    }
+    return secretShortFlags.contains(argument) || holdsSecretWord(argument)
+  }
+
+  /// Tells if a name holds a secret word, in any case.
+  ///
+  /// - Parameter name: The name.
+  /// - Returns: `true` when it holds one.
+  private static func holdsSecretWord(_ name: String) -> Bool {
+    let lowered = name.lowercased()
+    return secretWords.contains { lowered.contains($0) }
+  }
+
+  /// Tells if an argument is an opaque value: long, of the opaque
+  /// characters only, and not a path or a package spec.
+  ///
+  /// - Parameter argument: The argument.
+  /// - Returns: `true` for an opaque value.
+  private static func isOpaque(_ argument: String) -> Bool {
+    argument.count >= opaqueLength
+      && argument.unicodeScalars.allSatisfy(opaqueCharacters.contains)
+      && !pathStarts.contains { argument.hasPrefix($0) }
+      && !argument.contains("/")
+      && !argument.dropFirst().contains("@")
   }
 
   /// The text of a url value that does not parse.
@@ -234,6 +334,13 @@ public struct SecretAddressEntry: Codable, Hashable, Sendable {
   /// The line of this entry that a person reads: `github → https://…`.
   public var line: String {
     name + Self.lineSeparator + address.text
+  }
+
+  /// The line of this entry for the log: the name and the log text of the
+  /// address (``SecretAddress/logText``), with no argument of a stdio
+  /// server.
+  var logLine: String {
+    name + Self.lineSeparator + address.logText
   }
 
   /// Tells if this entry is the same entry as another one, at another
