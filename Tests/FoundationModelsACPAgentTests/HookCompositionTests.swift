@@ -547,8 +547,9 @@ import Testing
   }
 
   /// After a model-slot switch, the suspended Router session has released
-  /// the key. `rollbackTimeline` of the ACP session acts as the restored
-  /// session, and its checkpoint names the ACP session as its owner.
+  /// the key. `rollbackTimeline` of the ACP session, which a person starts,
+  /// acts as the restored session, and its checkpoint names the ACP session
+  /// as its owner.
   @Test
   func aRollbackOfTheACPSessionAfterASwitchActsAsTheRestoredSession() async throws {
     let fixture = try await Self.makeSnapshotFixture(
@@ -559,8 +560,8 @@ import Testing
 
     let json = try await fixture.harness.agent.snapshotsEndpoint.execute(
       query: Self.rollbackMutation,
-      variables: ["sessionId": .string(fixture.sessionId.rawValue)], operationName: nil, viewer: nil
-    )
+      variables: ["sessionId": .string(fixture.sessionId.rawValue)], operationName: nil,
+      viewer: PersonViewer.device)
 
     let reply = try Self.decode(json, as: RollbackPayload.self)
     #expect(reply.errors == nil)
