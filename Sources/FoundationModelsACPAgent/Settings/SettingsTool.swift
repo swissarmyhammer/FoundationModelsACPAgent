@@ -157,8 +157,9 @@ public struct SettingsTool: GraphQLEndpointTool, OperationDescribing {
       query, variables, operationName in
       if let denial = await GraphQLGate.check(
         query: query, variables: variables, operationName: operationName,
-        endpoint: endpoint, viewer: nil, checks: fieldChecks, isChildRun: ChildAgentRun.isCurrent(),
-        refusesUnknownCaller: true, nameHints: [:])
+        endpoint: endpoint, schema: endpoint.gateSchema, viewer: nil, checks: fieldChecks,
+        isChildRun: ChildAgentRun.isCurrent(), refusesUnknownCaller: true,
+        nameHints: endpoint.nameHints)
       {
         return try denial.responseJSON()
       }

@@ -164,6 +164,17 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
     }
   }
 
+  /// The name hints of the correction of a wrong name: none. The endpoint is not a catalog group,
+  /// and its fields have one name each, which the GraphQL validation names.
+  public let nameHints: [String: String] = [:]
+
+  /// The schema of the endpoint for `GraphQLGate`: the one built schema of each `models` endpoint,
+  /// or, when that schema did not build, a gate schema of this endpoint, which refuses each call
+  /// with `GATE_CANNOT_CHECK`.
+  private var gateSchema: GraphQLGateSchema {
+    ModelsGraphAPI.gateSchema ?? GraphQLGateSchema(endpoint: self)
+  }
+
   /// Runs one GraphQL document.
   ///
   /// - Parameters:
@@ -181,8 +192,8 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
     query: String, variables: [String: Map], operationName: String?, viewer: GraphQLViewer?
   ) async throws -> String {
     if let denial = try await KnownCallerGate.denial(
-      of: query, variables: variables, operationName: operationName, on: self, viewer: viewer,
-      isChildRun: isChildRun())
+      of: query, variables: variables, operationName: operationName, on: self,
+      schema: gateSchema, viewer: viewer, isChildRun: isChildRun())
     {
       return denial
     }
@@ -346,6 +357,10 @@ struct ModelsGraphResolver: Sendable {
 struct ModelsGraphAPI: API {
   /// The schema, built one time.
   static let builtSchema = Result { try makeSchema() }
+
+  /// The schema of each `models` endpoint for `GraphQLGate`, built one time from ``builtSchema``,
+  /// or `nil` when the schema did not build.
+  static let gateSchema = (try? builtSchema.get()).map { GraphQLGateSchema(schema: $0.schema) }
 
   /// The root resolver.
   let resolver = ModelsGraphResolver()

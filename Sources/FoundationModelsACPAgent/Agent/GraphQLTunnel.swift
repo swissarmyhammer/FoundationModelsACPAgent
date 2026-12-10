@@ -131,6 +131,14 @@ extension RoutedACPAgent {
   /// refuses a mutation whose caller is not known (`refusesUnknownCaller`;
   /// card `^xh0zmsz`). The user removed the external client, so the earlier
   /// exception of an endpoint with no field marks (card `^bvb4ck3`) is gone.
+  /// The gate gets the name hints of the endpoint for the correction of a
+  /// wrong name.
+  ///
+  /// An endpoint behind the tunnel is an endpoint of a package, and
+  /// `GraphQLEndpoint` gives no gate schema that the endpoint built: so the
+  /// tunnel builds the gate schema of the endpoint for each call
+  /// (`GraphQLGateSchema(endpoint:)`), and keeps no copy (the user's rule: no
+  /// cache).
   ///
   /// - Parameters:
   ///   - call: The document, its variables, its operation and its session.
@@ -144,18 +152,13 @@ extension RoutedACPAgent {
     let check = RuleGateFieldCheck(gate: tunnelRuleGate(of: call.sessionId))
     if let denial = await GraphQLGate.check(
       query: call.query, variables: call.variables, operationName: call.operationName,
-      endpoint: endpoint, viewer: viewer, checks: [check], isChildRun: ChildAgentRun.isCurrent(),
-      refusesUnknownCaller: true, nameHints: Self.tunnelNameHints)
+      endpoint: endpoint, schema: GraphQLGateSchema(endpoint: endpoint), viewer: viewer,
+      checks: [check], isChildRun: ChildAgentRun.isCurrent(), refusesUnknownCaller: true,
+      nameHints: endpoint.nameHints)
     {
       throw denial
     }
   }
-
-  /// The name hints of the correction of a wrong name at the gate of the tunnel: none. An
-  /// endpoint behind the tunnel is one endpoint of one package, not the composed `sah` endpoint,
-  /// and `GraphQLEndpoint` gives no name hints of its own; each package endpoint corrects a wrong
-  /// name with its own hints at its own door (Extras d873204: a door with no hints states `[:]`).
-  static let tunnelNameHints: [String: String] = [:]
 
   /// The refusal of a call of a connection with no row in the connection
   /// table (it closed, or the table does not know it): its caller is not

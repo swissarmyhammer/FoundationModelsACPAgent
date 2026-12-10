@@ -95,12 +95,21 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
   /// - Throws: An error of the schema builder.
   public init(store: SettingsStore) throws {
     api = try SettingsGraphAPI(engine: SettingsEngine(store: store))
+    gateSchema = GraphQLGateSchema(schema: api.schema.schema)
   }
+
+  /// The schema of the endpoint for `GraphQLGate`, built one time from the built schema of the
+  /// endpoint. The gate of the endpoint and of each ``SettingsTool`` over it read it.
+  let gateSchema: GraphQLGateSchema
 
   /// The schema of the endpoint in SDL.
   public var schema: String {
     api.sdl
   }
+
+  /// The name hints of the correction of a wrong name: none. The endpoint is not a catalog group,
+  /// and its fields have one name each, which the GraphQL validation names.
+  public let nameHints: [String: String] = [:]
 
   /// Binds the reasoning effort control of the agent (D218), so that the
   /// ``SettingsTool`` of each session reads and sets the level of its
@@ -158,8 +167,8 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
     viewer: GraphQLViewer?
   ) async throws -> String {
     if let denial = try await KnownCallerGate.denial(
-      of: query, variables: variables, operationName: operationName, on: self, viewer: viewer,
-      isChildRun: ChildAgentRun.isCurrent())
+      of: query, variables: variables, operationName: operationName, on: self,
+      schema: gateSchema, viewer: viewer, isChildRun: ChildAgentRun.isCurrent())
     {
       return denial
     }
