@@ -962,31 +962,17 @@ import Testing
   @Test
   func aSessionWithAWorkingDirectoryMismatchEndsItsTurnWithNoSnapshots() async throws {
     try await TelemetryCapture.run(forbidding: [Self.secondNoteContent]) { context in
-      let fixture = try await Self.makeSnapshotFixture(
-        loader: makeHookLayeredModelLoader(script: try Self.makeSnapshotScript()),
-        label: "HookCompositionTests-mismatch")
-      let store = fixture.harness.agent.hooks.snapshotStore
-      let sessionKey = AgentHome.projectKey(of: fixture.cwd)
-      _ = try await fixture.harness.connection.closeSession(
-        CloseSessionRequest(sessionId: fixture.sessionId))
-      await fixture.harness.agent.hooks.dispatcher.drain()
-      try await store.remove(sessionKey: sessionKey)
-      let otherWorkTree = try Self.makeSnapshotWorkTree(
-        label: "HookCompositionTests-mismatch-other-repo")
-      try await Self.takeSecondOwnerCheckpoint(
-        in: store, sessionKey: sessionKey, workTree: otherWorkTree)
+      let mismatched = try await Self.makeMismatchedSession(
+        script: try Self.makeSnapshotScript(), label: "HookCompositionTests-mismatch")
 
-      _ = try await fixture.harness.connection.resumeSession(
-        ResumeSessionRequest(
-          cwd: AbsolutePath(rawValue: fixture.cwd.path), sessionId: fixture.sessionId))
-      let listed = try await Self.runTurn(Self.listPromptText, in: fixture)
+      let listed = try await Self.runTurn(Self.listPromptText, in: mismatched.fixture)
 
       Self.expectNoSnapshots(in: listed, cause: .workingDirectoryMismatch)
       try Self.expectOneFailureRecord(
-        in: context.logRecords, sessionKey: sessionKey, error: .workingDirectoryMismatch,
-        workTrees: [fixture.cwd, otherWorkTree])
-      await store.release(sessionKey: sessionKey, owner: Self.secondOwner)
-      await fixture.close()
+        in: context.logRecords, sessionKey: mismatched.sessionKey,
+        error: .workingDirectoryMismatch,
+        workTrees: [mismatched.fixture.cwd, mismatched.otherWorkTree])
+      await mismatched.release()
     }
   }
 
@@ -999,28 +985,226 @@ import Testing
   @Test
   func aSessionWithATimelineConflictEndsItsTurnWithNoSnapshots() async throws {
     try await TelemetryCapture.run(forbidding: [Self.secondNoteContent]) { context in
-      let fixture = try await Self.makeSnapshotFixture(
-        loader: makeHookLayeredModelLoader(script: try Self.makeSnapshotScript()),
-        label: "HookCompositionTests-conflict")
-      let sessionKey = AgentHome.projectKey(of: fixture.cwd)
-      await fixture.harness.agent.hooks.dispatcher.drain()
-      let secondStore = SnapshotStore(
-        directory: AgentHooks.snapshotDirectory(
-          in: fixture.harness.agent.hooks.dispatcher.dataDirectory))
-      try await Self.takeSecondOwnerCheckpoint(
-        in: secondStore, sessionKey: sessionKey, workTree: fixture.cwd)
+      let conflicted = try await Self.makeConflictedSession(
+        script: try Self.makeSnapshotScript(), label: "HookCompositionTests-conflict")
 
-      let written = try await Self.runTurn(Self.writePromptText, in: fixture)
-      let listed = try await Self.runTurn(Self.listPromptText, in: fixture)
+      let written = try await Self.runTurn(Self.writePromptText, in: conflicted.fixture)
+      let listed = try await Self.runTurn(Self.listPromptText, in: conflicted.fixture)
 
       #expect(written.stopReason == .endTurn)
       Self.expectNoSnapshots(in: listed, cause: .timelineConflict)
       try Self.expectOneFailureRecord(
-        in: context.logRecords, sessionKey: sessionKey, error: .timelineConflict,
-        workTrees: [fixture.cwd])
-      await secondStore.release(sessionKey: sessionKey, owner: Self.secondOwner)
+        in: context.logRecords, sessionKey: conflicted.sessionKey, error: .timelineConflict,
+        workTrees: [conflicted.fixture.cwd])
+      await conflicted.release()
+    }
+  }
+
+  // MARK: - The snapshots group of `graphql` in a session with no snapshots
+
+  /// The marker of the prompt that lists the snapshots through `graphql`.
+  private static let graphQLListPromptText = "list the snapshots through graphql now"
+
+  /// The marker of the prompt that shows one snapshot through `graphql`.
+  private static let graphQLShowPromptText = "show the snapshot through graphql now"
+
+  /// The code of the error of the `snapshots` group for a session with no
+  /// snapshots.
+  private static let notAvailableCode = "SNAPSHOTS_NOT_AVAILABLE"
+
+  /// The `graphql` document that lists the snapshots of the session of the call.
+  private static let graphQLListQuery = "{ snapshots { list { items { id files } } } }"
+
+  /// The index of the checkpoint of ``secondOwner`` on the timeline of the
+  /// key: the first checkpoint after the baseline.
+  private static let secondOwnerCheckpointIndex = 1
+
+  /// The name of the file of the arguments of the `show` call. The test
+  /// writes it when it knows the id of the session.
+  private static let showArgumentsFileName = "show-arguments.json"
+
+  /// The arguments of a call of `graphql` with `query`.
+  ///
+  /// - Parameter query: The GraphQL document.
+  /// - Returns: The JSON text.
+  /// - Throws: The encoding error.
+  private static func graphQLArguments(query: String) throws -> String {
+    String(decoding: try JSONEncoder().encode(["query": query]), as: UTF8.self)
+  }
+
+  /// The script of a snapshot proof with the two `graphql` prompts: the list
+  /// prompt calls `snapshots { list }`, and the show prompt calls
+  /// `snapshots { show }` with the arguments in `showArguments`.
+  ///
+  /// - Parameter showArguments: The file of the arguments of the `show` call.
+  /// - Returns: The script.
+  /// - Throws: The arguments-encoding error.
+  private static func makeGraphQLSnapshotScript(showArguments: URL) throws
+    -> [ScriptedPassStep]
+  {
+    let list = ScriptedPassStep.toolCall(
+      name: ToolCatalog.graphQLToolName,
+      argumentsJSON: try graphQLArguments(query: graphQLListQuery))
+    let show = ScriptedPassStep.toolCallFromFile(
+      name: ToolCatalog.graphQLToolName, path: showArguments.path)
+    return [
+      .onPrompt(containing: graphQLListPromptText, play: [list, .endPass]),
+      .onPrompt(containing: graphQLShowPromptText, play: [show, .endPass]),
+    ] + (try makeSnapshotScript())
+  }
+
+  /// Writes the arguments of the `show` call: the id of the checkpoint of
+  /// ``secondOwner`` as an id of a snapshot of `sessionId`.
+  ///
+  /// - Parameters:
+  ///   - sessionId: The session of the call.
+  ///   - file: The file of the arguments.
+  /// - Throws: The encoding or the write error.
+  private static func writeShowArguments(sessionId: SessionId, to file: URL) throws {
+    let id = "\(sessionId.rawValue):\(secondOwnerCheckpointIndex)"
+    try graphQLArguments(query: #"{ snapshots { show(id: "\#(id)") { id files } } }"#)
+      .write(to: file, atomically: true, encoding: .utf8)
+  }
+
+  /// Lists and shows the snapshots of the session of `fixture` through
+  /// `graphql`, and expects for each call that the turn ends normally, the
+  /// call gives ``notAvailableCode``, and no item of ``secondOwner`` comes.
+  ///
+  /// - Parameters:
+  ///   - fixture: The wired fixture, with a session with no snapshots.
+  ///   - showArguments: The file of the arguments of the `show` call.
+  ///   - sourceLocation: The source location that each issue names.
+  /// - Throws: Whatever the write or a turn throws.
+  private static func expectNoSnapshotThroughGraphQL(
+    in fixture: ScriptedPromptFixture, showArguments: URL,
+    sourceLocation: SourceLocation = #_sourceLocation
+  ) async throws {
+    try writeShowArguments(sessionId: fixture.sessionId, to: showArguments)
+    let listed = try await runTurn(graphQLListPromptText, in: fixture)
+    let shown = try await runTurn(graphQLShowPromptText, in: fixture)
+    for turn in [listed, shown] {
+      #expect(turn.stopReason == .endTurn, sourceLocation: sourceLocation)
+      #expect(turn.toolCallText.contains(notAvailableCode), sourceLocation: sourceLocation)
+      #expect(!turn.toolCallText.contains(secondNoteFileName), sourceLocation: sourceLocation)
+    }
+  }
+
+  /// The file of the arguments of the `show` call of one test.
+  ///
+  /// - Parameter label: The label of the test.
+  /// - Returns: The file, in a new folder.
+  private static func showArgumentsFile(label: String) -> URL {
+    makeResolvedDirectory(label: "\(label)-arguments")
+      .appendingPathComponent(showArgumentsFileName, isDirectory: false)
+  }
+
+  /// A session whose resume got `workingDirectoryMismatch` reads no
+  /// snapshot through the `snapshots` group of `graphql`: `list` and `show`
+  /// give `SNAPSHOTS_NOT_AVAILABLE`, never the checkpoint of the second
+  /// owner of the key (card ^bybmrt0).
+  @Test
+  func aSessionWithAWorkingDirectoryMismatchReadsNoSnapshotThroughGraphQL() async throws {
+    let label = "HookCompositionTests-graphql-mismatch"
+    let showArguments = Self.showArgumentsFile(label: label)
+    let mismatched = try await Self.makeMismatchedSession(
+      script: try Self.makeGraphQLSnapshotScript(showArguments: showArguments), label: label)
+
+    try await Self.expectNoSnapshotThroughGraphQL(
+      in: mismatched.fixture, showArguments: showArguments)
+    await mismatched.release()
+  }
+
+  /// A session whose snapshot got `timelineConflict` reads no snapshot
+  /// through the `snapshots` group of `graphql`: `list` and `show` give
+  /// `SNAPSHOTS_NOT_AVAILABLE`, never the checkpoint of the second store
+  /// (card ^bybmrt0).
+  @Test
+  func aSessionWithATimelineConflictReadsNoSnapshotThroughGraphQL() async throws {
+    let label = "HookCompositionTests-graphql-conflict"
+    let showArguments = Self.showArgumentsFile(label: label)
+    let conflicted = try await Self.makeConflictedSession(
+      script: try Self.makeGraphQLSnapshotScript(showArguments: showArguments), label: label)
+    _ = try await Self.runTurn(Self.writePromptText, in: conflicted.fixture)
+
+    try await Self.expectNoSnapshotThroughGraphQL(
+      in: conflicted.fixture, showArguments: showArguments)
+    await conflicted.release()
+  }
+
+  /// A session with no snapshots, and the owner of the checkpoint that the
+  /// session must not read.
+  private struct SessionWithNoSnapshots {
+    /// The wired fixture.
+    let fixture: ScriptedPromptFixture
+
+    /// The store that holds the checkpoint of ``HookCompositionTests/secondOwner``.
+    let store: SnapshotStore
+
+    /// The session key of the session.
+    let sessionKey: String
+
+    /// The git work tree of the checkpoint of the second owner.
+    let otherWorkTree: URL
+
+    /// Releases the key of the second owner and closes the fixture.
+    func release() async {
+      await store.release(sessionKey: sessionKey, owner: HookCompositionTests.secondOwner)
       await fixture.close()
     }
+  }
+
+  /// A session that a resume in another work tree left with no snapshots:
+  /// the session closes, its timeline goes, ``secondOwner`` takes a
+  /// checkpoint of the key in another work tree, and the session resumes.
+  ///
+  /// - Parameters:
+  ///   - script: The script of the model.
+  ///   - label: The directory label of the calling test.
+  /// - Returns: The session.
+  /// - Throws: Whatever the fixture, the store or the wire throws.
+  private static func makeMismatchedSession(script: [ScriptedPassStep], label: String)
+    async throws -> SessionWithNoSnapshots
+  {
+    let fixture = try await makeSnapshotFixture(
+      loader: makeHookLayeredModelLoader(script: script), label: label)
+    let store = fixture.harness.agent.hooks.snapshotStore
+    let sessionKey = AgentHome.projectKey(of: fixture.cwd)
+    _ = try await fixture.harness.connection.closeSession(
+      CloseSessionRequest(sessionId: fixture.sessionId))
+    await fixture.harness.agent.hooks.dispatcher.drain()
+    try await store.remove(sessionKey: sessionKey)
+    let otherWorkTree = try makeSnapshotWorkTree(label: "\(label)-other-repo")
+    try await takeSecondOwnerCheckpoint(
+      in: store, sessionKey: sessionKey, workTree: otherWorkTree)
+    _ = try await fixture.harness.connection.resumeSession(
+      ResumeSessionRequest(
+        cwd: AbsolutePath(rawValue: fixture.cwd.path), sessionId: fixture.sessionId))
+    return SessionWithNoSnapshots(
+      fixture: fixture, store: store, sessionKey: sessionKey, otherWorkTree: otherWorkTree)
+  }
+
+  /// A session whose timeline a second store moves after its
+  /// `SessionStart`: its next snapshot gets `timelineConflict`.
+  ///
+  /// - Parameters:
+  ///   - script: The script of the model.
+  ///   - label: The directory label of the calling test.
+  /// - Returns: The session, with the second store.
+  /// - Throws: Whatever the fixture or the store throws.
+  private static func makeConflictedSession(script: [ScriptedPassStep], label: String)
+    async throws -> SessionWithNoSnapshots
+  {
+    let fixture = try await makeSnapshotFixture(
+      loader: makeHookLayeredModelLoader(script: script), label: label)
+    let sessionKey = AgentHome.projectKey(of: fixture.cwd)
+    await fixture.harness.agent.hooks.dispatcher.drain()
+    let secondStore = SnapshotStore(
+      directory: AgentHooks.snapshotDirectory(
+        in: fixture.harness.agent.hooks.dispatcher.dataDirectory))
+    try await takeSecondOwnerCheckpoint(
+      in: secondStore, sessionKey: sessionKey, workTree: fixture.cwd)
+    return SessionWithNoSnapshots(
+      fixture: fixture, store: secondStore, sessionKey: sessionKey, otherWorkTree: fixture.cwd)
   }
 
   /// Opens `sessionKey` in `store` for ``secondOwner`` in `workTree`,

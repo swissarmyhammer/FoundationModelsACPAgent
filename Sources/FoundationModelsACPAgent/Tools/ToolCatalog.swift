@@ -875,7 +875,7 @@ public enum ToolCatalog {
   /// snapshot store of the agent. It has no config section.
   /// With a ``CatalogContext/ruleGate``, the registry checks each call
   /// inside a `runCode` snippet with that gate before the call runs
-  /// (``RuleGateWork/innerCallCheck(gate:)``).
+  /// (``RuleGateWork/innerCallCheck(gate:lookup:runShell:)``).
   /// With a ``CatalogContext/settingsEndpoint``, the session gets its own
   /// ``SettingsTool`` over that one endpoint and its working directory,
   /// under the noun `settings` (`tools.settings.query`, ACPA-17,
@@ -948,9 +948,6 @@ public enum ToolCatalog {
     // `graphql` and of `tools.graphql`, as the inner-call check holds it for
     // a tool (card ^z8700f2).
     if let gate = context.ruleGate {
-      builder.withInnerCallCheck(
-        RuleGateWork.innerCallCheck(
-          gate: gate, lookup: registryOperationLookup(of: context, catalog: catalog, ask: ask)))
       builder.withGraphQLFieldChecks([SecretArgumentRedaction.FieldCheck(gate: gate)])
     }
     if case .enabled(let options) = context.configuration.tools.files {
@@ -974,6 +971,17 @@ public enum ToolCatalog {
     var started = StartedSessionParts(
       shellStoreLease: shell?.storeLease, serverPool: builder.serverPool)
     do {
+      // The inner call check goes in after the shell, because it reads the
+      // declaration of `run shell` over the store of the shell (card
+      // ^1rs9t06), and before the build, as the field check does.
+      if let gate = context.ruleGate {
+        builder.withInnerCallCheck(
+          RuleGateWork.innerCallCheck(
+            gate: gate, lookup: registryOperationLookup(of: context, catalog: catalog, ask: ask),
+            runShell: try shell.flatMap {
+              RuleGateWork.runShellDeclaration(of: try ShellTool(store: $0.storeLease.store))
+            }))
+      }
       return try await composeRest(
         into: builder, context: context, catalog: catalog, shell: shell, ask: ask,
         codeContext: codeContext, started: &started)

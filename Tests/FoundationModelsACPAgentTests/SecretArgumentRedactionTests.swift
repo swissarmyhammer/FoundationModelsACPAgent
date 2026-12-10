@@ -20,16 +20,19 @@ import Testing
 /// the payload of each tool hook. Each of them reads the call through
 /// ``SecretArgumentRedaction``, which puts the mark of Multitool in the place of each secret value.
 ///
-/// The `graphql` tool refuses the value with `SECRET_VALUE_REFUSED`. A snippet that names the
-/// field is a text that the redaction cannot read, so the rule gate refuses it before that door
-/// with `SECRET_FIELD_UNREADABLE` (card ^s8gz3tc). The `mcpServers` tool has no input for a
-/// value: it ignores the key and asks the person to approve the add. The client of the test
-/// declines each such question, and the question too holds no secret value.
+/// A GraphQL document with the value, and a snippet that names the field, hold a text under a
+/// mark, so the rule gate refuses each one before that door with `SECRET_FIELD_UNREADABLE`
+/// (card ^s8gz3tc). The arguments of the `mcpServers` tool hold the value as the secret setting
+/// of a key of that name, which no rule needs: the call goes to the rules, and Multitool then
+/// refuses it with `SECRET_VALUE_REFUSED` and asks the person nothing.
 ///
 /// The transcript is the model's own text and keeps the value, so no test reads it.
 @Suite(.closesHarnesses) struct SecretArgumentRedactionTests {
   /// The secret value that each call types. No output of the agent may hold it.
   private static let marker = "marker-ydpf5mm-7c41"
+
+  /// The code of the refusal of a secret value of a model by Multitool.
+  private static let secretValueRefusedCode = "SECRET_VALUE_REFUSED"
 
   /// The prompt that makes the scripted model make its call.
   private static let prompt = "Add the remote MCP server."
@@ -60,23 +63,21 @@ import Testing
     /// The doors that run a GraphQL document, which refuse a secret value of a model.
     static let graphQLDoors: [Door] = [.graphQLTool, .runCodeGraphQL]
 
-    /// The code of the refusal that the model gets at this door, or `nil` for the door that
-    /// refuses nothing.
-    var refusalCode: String? {
+    /// The code of the refusal that the model gets at this door.
+    var refusalCode: String {
       switch self {
-      case .mcpServersTool: nil
-      case .graphQLTool: "SECRET_VALUE_REFUSED"
-      case .runCodeGraphQL: UnreadableSecretCallError.errorCode
+      case .mcpServersTool: SecretArgumentRedactionTests.secretValueRefusedCode
+      case .graphQLTool, .runCodeGraphQL: UnreadableSecretCallError.errorCode
       }
     }
 
     /// The tool hooks that give a payload for the call of this door. The rule gate blocks a
-    /// snippet that it cannot read at `PreToolUse`: then no later visitor gets that event, the
+    /// call that it cannot read at `PreToolUse`: then no later visitor gets that event, the
     /// tool gives no result, and only `PostToolUse` has a payload, with the refusal.
     fileprivate var hookEvents: Set<ToolHookPayload.Event> {
       switch self {
-      case .mcpServersTool, .graphQLTool: Set(ToolHookPayload.Event.allCases)
-      case .runCodeGraphQL: [.postToolUse]
+      case .mcpServersTool: Set(ToolHookPayload.Event.allCases)
+      case .graphQLTool, .runCodeGraphQL: [.postToolUse]
       }
     }
 
@@ -198,9 +199,8 @@ import Testing
   @Test(arguments: Door.graphQLDoors)
   func aModelsSecretValueIsRefusedAtAGraphQLDoor(door: Door) async throws {
     let output = try await Self.outcome(of: door).output
-    let refusalCode = try #require(door.refusalCode)
 
-    #expect(output.contains(refusalCode), "\(output)")
+    #expect(output.contains(door.refusalCode), "\(output)")
   }
 
   /// The judge of the rules, each notice, each question to the client, each tool call title, the
@@ -235,12 +235,13 @@ import Testing
     #expect(!payloads.contains { $0.text.contains(Self.marker) }, "\(payloads)")
   }
 
-  /// The `mcpServers` tool asks the person to approve the add, so the absence of the value in
-  /// the questions has a meaning.
-  @Test func theMCPServersToolAsksThePersonToApproveTheAdd() async throws {
+  /// The `mcpServers` tool refuses a secret value of a model, and asks the person nothing:
+  /// the call changes nothing that the person could approve.
+  @Test func theMCPServersToolRefusesTheSecretValueAndAsksNothing() async throws {
     let outcome = try await Self.outcome(of: .mcpServersTool)
 
-    #expect(!outcome.questions.isEmpty, "\(outcome.output)")
+    #expect(outcome.output.contains(Door.mcpServersTool.refusalCode), "\(outcome.output)")
+    #expect(outcome.questions.isEmpty, "\(outcome.questions)")
   }
 
   // MARK: - The redaction

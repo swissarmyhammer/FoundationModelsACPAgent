@@ -34,7 +34,7 @@ public struct AgentHooks: Sendable {
   /// secret value that a model types is in a hook payload (D100 (d), card
   /// ^ydpf5mm). The tool itself gets the arguments that the model gave.
   public var routerSetup: RouterHookSetup {
-    RouterHookSetup(dispatcher: dispatcher) { SecretArgumentRedaction.redacted($0) }
+    RouterHookSetup(dispatcher: dispatcher) { SecretArgumentRedaction.hookArguments(of: $0) }
   }
 
   /// The store of the workspace snapshots, which `SnapshotHook` and the

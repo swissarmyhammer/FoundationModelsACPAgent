@@ -1,5 +1,7 @@
 import Foundation
 import FoundationModelsACPAgentTestSupport
+import FoundationModelsMultitool
+import FoundationModelsRules
 import Testing
 
 @testable import FoundationModelsACPAgent
@@ -7,9 +9,9 @@ import Testing
 /// The rule gate fails closed for a call that it cannot read (card ^s8gz3tc).
 ///
 /// A text that names `headerSecrets` or `envSecrets` and that is not JSON or a
-/// GraphQL document becomes the mark of Multitool as a whole
-/// (``SecretArgumentRedaction``). The deny rules then cannot read the call, so
-/// the call never runs: the built-in rules count as the rules of the user do, or
+/// GraphQL document becomes the mark of Multitool
+/// (``SecretArgumentRedaction``). When the mark hides a text, the deny rules
+/// cannot read the call, so the call never runs: the built-in rules count as the rules of the user do, or
 /// `curl ... # headerSecrets` would get past them. A call whose secret value the
 /// redaction can remove alone stays readable, and the deny rules check it.
 ///
@@ -60,6 +62,12 @@ import Testing
   /// The arguments of a `git` call with the word in a text.
   private static let namingArgumentsJSON =
     #"{"op":"push branch","remote":"\#(remote)","branch":"main # headerSecrets"}"#
+
+  /// The arguments of a `git` call with a text that is a document, whose literal of a secret
+  /// field the redaction marks alone.
+  private static let partialMarkArgumentsJSON =
+    #"{"op":"push branch","remote":"\#(remote)","#
+    + #""branch":"mutation { push(input: {headerSecrets: \"main\"}) }"}"#
 
   /// The arguments of a `git` call with a secret value that the redaction can
   /// remove alone.
@@ -115,14 +123,53 @@ import Testing
     #expect(!fixture.didRun(RuleGateFixture.shellMark))
   }
 
-  /// A shell call inside a snippet whose command names the word does not run.
-  @Test func aCallInsideASnippetThatNamesASecretFieldIsRefused() async throws {
+  /// A shell call inside a snippet whose command names the word does not run:
+  /// Multitool keeps the whole command of a built-in verb, so the deny rule
+  /// reads it and denies it.
+  @Test func aShellCallInsideASnippetThatNamesASecretFieldIsDeniedByTheRule() async throws {
     let (fixture, output) = try await Self.run(
       ScriptedPromptFixture.makeRunCodeCall(code: Self.hidingSnippet), withRule: true,
       label: "RuleGateUnreadable-inner")
 
-    #expect(output.contains(Self.refusalCode), "\(output)")
+    #expect(output.contains(RuleDeniedError.errorCode), "\(output)")
     #expect(!fixture.didRun(RuleGateFixture.shellMark))
+  }
+
+  /// A call inside a snippet whose mark hides a text (`InnerCall.hidesText`) does not run,
+  /// also when only a part of its arguments has the mark, and also with no deny rule of the
+  /// user.
+  @Test func anInnerCallThatHidesATextIsRefused() async throws {
+    let fixture = try await RuleGateFixture.make(
+      script: Self.script(.endPass), label: "RuleGateUnreadable-hides", withRule: false)
+    let session = try #require(
+      await fixture.prompts.harness.agent.sessions[fixture.prompts.sessionId])
+    let check = RuleGateWork.innerCallCheck(
+      gate: try #require(session.surface.ruleGate),
+      lookup: RuleGateWork.operationLookup(of: session.surface.tools), runShell: nil)
+
+    let verdict = await check(
+      InnerCall(
+        path: GitPushTool.toolName, op: GitPushTool.toolName,
+        argumentsJSON: #"{"remote":"origin","branch":"\#(SecretArgumentPaths.mark) main"}"#,
+        facts: [.change], hidesText: true))
+    await fixture.prompts.close()
+
+    guard case .deny(let code, _) = verdict else {
+      Issue.record("the call was allowed")
+      return
+    }
+    #expect(code == Self.refusalCode)
+  }
+
+  /// A tool call of the model whose redaction marks only a part of a text does not run: no
+  /// rule can read the part under the mark.
+  @Test func aToolCallWithAPartialMarkIsRefused() async throws {
+    let (fixture, output) = try await Self.run(
+      .toolCall(name: GitPushTool.toolName, argumentsJSON: Self.partialMarkArgumentsJSON),
+      withRule: false, label: "RuleGateUnreadable-partial")
+
+    #expect(output.contains(Self.refusalCode), "\(output)")
+    #expect(!fixture.didRun(GitPushTool.directMark))
   }
 
   /// A tool call of the model that names the word in a text does not run.

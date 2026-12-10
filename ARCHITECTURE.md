@@ -490,27 +490,36 @@ tunnel) and in `Tools/` (the catalog context and the surface).
   surface of its parent. `processRuleGate` is the gate of a call with no session.
 - **Three ways in, one gate.** `RuleGateHook` is a hook visitor on the dispatcher of the agent: it
   checks each `PreToolUse` and blocks a denied call. The Multitool registry of the session gets
-  `RuleGateWork.innerCallCheck(gate:)`, so each call inside a `runCode` snippet is checked with the
-  arguments that it runs with. The GraphQL tunnel calls `GraphQLGate` of Extras with
+  `RuleGateWork.innerCallCheck(gate:lookup:runShell:)`, so each call inside a `runCode` snippet is
+  checked with the arguments that it runs with. The sandbox globals of a snippet that read or change
+  something (`status`, `cancel`, `notify`, `progress`, `fullText`) pass the same check. The GraphQL tunnel calls `GraphQLGate` of Extras with
   `RuleGateFieldCheck` before `execute` and `subscribe`.
 - **The work of a call.** `RuleGateWork` only tells Rules what a call is: its tool, its op (resolved
   with the aliases of an operation tool), its arguments, its facts and its app parameters. Rules
   decides the verdict.
+- **What a call can do, fail closed (cards ^jnmg5gs, ^1rs9t06).** A call whose operation does not
+  resolve, at the top level or inside a snippet (`InnerCall.isUnresolved`), has each fact
+  (`RuleWork.unknownFacts`). A shell command has each fact too. The judge reads the arguments of a
+  shell call as the call gave them, and each command and each working directory that the call gives,
+  under each alias and in an `arguments` wrapper, is a command and a path of the action. A GraphQL
+  subscription, and a document that does not parse, have each fact.
 - **No secret value in the work (D100 (d), card ^ydpf5mm).** The gate gets the raw call before the
-  door of Multitool, which refuses a secret value of a model (`SECRET_VALUE_REFUSED`). So each way
-  in reads the arguments through `SecretArgumentRedaction`, the one redaction of the agent: the
-  hook, the inner call check, and the field check (`SecretArgumentRedaction.FieldCheck` around
-  `RuleGateFieldCheck`, in the catalog, the `settings` tool and the tunnel). It calls
-  `SecretArgumentPaths.redact` of Multitool, so the list of the secret paths stays in Multitool. No
-  secret value goes to the judge, to the reason of a denial or to the audit. Each router of the
+  door of Multitool, which refuses a secret value of a model (`SECRET_VALUE_REFUSED`). So the
+  hook and the field check (`SecretArgumentRedaction.FieldCheck` around `RuleGateFieldCheck`, in
+  the catalog, the `settings` tool and the tunnel) read the arguments through
+  `SecretArgumentRedaction`, the one redaction of the agent. It calls `SecretArgumentPaths.redact`
+  of Multitool, so the list of the secret paths stays in Multitool. Multitool redacts the arguments
+  of an inner call itself before the check, and keeps each text of a built-in verb, so that a rule
+  reads the whole command. No secret value goes to the judge, to the reason of a denial or to the audit. Each router of the
   agent gets `AgentHooks.routerSetup`, so the arguments of each tool event (`PreToolUse`,
   `PreToolResult`, `PostToolUse`) are the same redacted view; the tool itself gets the arguments of
   the model. The transcript keeps the model's own text.
-- **A call that no rule can check (card ^s8gz3tc).** The redaction replaces the whole arguments with
-  its mark when a text names a field of a secret value and it cannot read the text, for example a
-  snippet or a shell command. The rule gate fails closed: each of the three ways in always
-  refuses such a call with `SECRET_FIELD_UNREADABLE`. The built-in rules count as the rules of
-  the user do: else a command such as `curl ... # headerSecrets` would get past them.
+- **A call that no rule can check (card ^s8gz3tc).** The redaction puts its mark in the place of a
+  text when the text names a field of a secret value and it cannot read the text, for example a
+  snippet or a shell command of the model. When a mark can hide a text that a rule needs
+  (`SecretRedaction.hidesText`, `InnerCall.hidesText`), the rule gate fails closed: each of the
+  three ways in always refuses the call with `SECRET_FIELD_UNREADABLE`. The built-in rules count as
+  the rules of the user do: else a hidden text would get past them.
 
 The dependency direction does not change: the agent depends on Rules, Extras, Multitool and Hooks,
 and none of them depends on the agent.

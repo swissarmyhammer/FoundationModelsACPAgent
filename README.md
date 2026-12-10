@@ -649,7 +649,8 @@ Each session has one rule gate. The gate checks:
   the call, with the id, the sentence and the reason of each rule;
 - the code of each `runCode` snippet with the hard check, and then each call
   inside it with its real values, also a shell command that the code makes at
-  run time. A denied call gives the snippet the error `RULE_DENIED`;
+  run time, and the globals `status`, `cancel`, `notify`, `progress` and
+  `fullText`. A denied call gives the snippet the error `RULE_DENIED`;
 - each GraphQL field of the `_sah/graphql/*` tunnel whose endpoint marks it as
   an operation of a tool. A denied call gives `RULE_DENIED`, with the rule ids
   in `extensions.rules`, and no field runs. A call with no session uses the
@@ -669,6 +670,10 @@ Know the cost of a rule with no hint. Such a rule goes to the judge for each new
 action that changes something: 30 new command texts are 30 judge calls. A
 person writes a hint (`commands: [git push]`, `apps:`, `folders:`)
 to make a check faster. The judge never writes one.
+
+A shell command, and a call whose operation the agent cannot know, can do
+each thing. Each `actions` hint of a rule keeps its rule for such a call, so
+the judge checks it.
 
 Know the `tools` hint. A command in a shell is the tool `shell`, so a rule with
 `tools: [git]` is dropped for each shell command, also `git push`. Use
@@ -1467,10 +1472,19 @@ code gives the local detail.
   that sets its `hosts`, `user` or `sshKey`, or by a write of the whole
   section that changes it; a write of its password only never records it,
   and its warning reads "The hosts of the cluster changed to <hosts>. Check
-  the hosts in Settings and save them." A person who moves a server to the Trash keys its
+  the hosts in Settings and save them." A secret key of the cluster that names
+  a free Keychain item (not `cluster-<key>`) has one more record, of the item
+  name. Only a write that names that key, or a write of the whole section
+  that changes its reference, records it. Thus a person who saves the hosts
+  does not confirm an item that a file edit or a model put in the key. A save
+  of `tools.mcp` that gives two servers one name is refused
+  (`INVALID_VALUE`), and no server of a name that two servers have gets a
+  secret. A person who moves a server to the Trash keys its
   record to the Trash record, and a restore records the server only when
   the Trash record still has that address. A save of the `mcpServers`
-  endpoint moves the Keychain items of the servers that it changes only. A write with no viewer (a model, the
+  endpoint moves a Keychain item only with its server, at a rename, a move to
+  the Trash or a restore, and only the own item of that server. A server whose
+  name holds a `.` owns no item. A write with no viewer (a model, the
   `settings` tool) never makes a record, and drops the record of each entry
   that it adds, changes or removes. The first load of a home with no record
   file records each entry of the user level one time (trust on first use),
