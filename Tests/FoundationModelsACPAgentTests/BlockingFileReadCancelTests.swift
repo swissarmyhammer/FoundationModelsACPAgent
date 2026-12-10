@@ -160,7 +160,8 @@ import Testing
   }
 
   /// A session open whose `AGENT.md` cannot be read answers with the coded
-  /// error of an agent file that cannot be read.
+  /// error of an agent file that cannot be read: the internal error kind,
+  /// and ``RequestError/unreadableSessionAgentCode`` in `data.code`.
   @Test func anUnreadableAgentFileGivesACodedErrorToTheSessionOpen() async throws {
     let label = "\(Self.label)-open"
     let unreadable = try UnreadableAgentFolder(label: label)
@@ -171,6 +172,7 @@ import Testing
       try await agent.newSession(AgentClientHarness.makeNewSessionRequest(cwd: unreadable.folder))
     }
 
+    #expect(error?.code == .internalError)
     #expect(jsonObject(of: error?.data)?["code"] == .string(RequestError.unreadableSessionAgentCode))
   }
 
@@ -178,19 +180,47 @@ import Testing
   /// not the default agent, when the `AGENT.md` of the working directory
   /// cannot be read.
   @Test func anUnreadableAgentFileGivesACodedErrorToTheResolution() async throws {
-    let unreadable = try UnreadableAgentFolder(label: "\(Self.label)-resolve")
-    defer { unreadable.presenter.remove() }
+    let error = try await Self.resolutionError(label: "\(Self.label)-resolve")
 
+    #expect(jsonObject(of: error.data)?["code"] == .string(RequestError.unreadableSessionAgentCode))
+  }
+
+  /// The error of an agent file that cannot be read is of the internal
+  /// error kind, as the other coded internal errors of the agent.
+  @Test func anUnreadableAgentFileGivesTheInternalErrorKind() async throws {
+    let error = try await Self.resolutionError(label: "\(Self.label)-kind")
+
+    #expect(error.code == .internalError)
+  }
+
+  /// The text for the person in `data.message` names the file relative to
+  /// the project, and holds no absolute path.
+  @Test func theMessageOfAnUnreadableAgentFileHoldsNoAbsolutePath() async throws {
+    let error = try await Self.resolutionError(label: "\(Self.label)-message")
+    let message = try #require(jsonString(of: jsonObject(of: error.data)?["message"]))
+
+    #expect(message.contains(AgentFolderFixture.documentName) && !message.contains("/"))
+  }
+
+  // MARK: - Helpers
+
+  /// Resolves the agent of a session in a folder whose `AGENT.md` cannot be
+  /// read, and gives the error of the resolution.
+  ///
+  /// - Parameter label: The label of the folder.
+  /// - Returns: The error.
+  /// - Throws: The error of the folder, or a failed `#require` when the
+  ///   resolution gives no `RequestError`.
+  private static func resolutionError(label: String) async throws -> RequestError {
+    let unreadable = try UnreadableAgentFolder(label: label)
+    defer { unreadable.presenter.remove() }
     let error = await #expect(throws: RequestError.self) {
       _ = try await SessionAgentResolution.resolve(
         requested: nil, catalog: AgentRegistry(layers: []).catalog(),
         workingDirectory: unreadable.folder, layerRoots: [])
     }
-
-    #expect(jsonObject(of: error?.data)?["code"] == .string(RequestError.unreadableSessionAgentCode))
+    return try #require(error)
   }
-
-  // MARK: - Helpers
 
   /// Reads the most worker threads of a queue that is not an overcommit
   /// queue (``threadLimitName``).

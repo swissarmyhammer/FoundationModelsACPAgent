@@ -47,7 +47,7 @@ extension RoutedACPAgent {
   ///   - transcriptRoot: The recording root of the session.
   /// - Returns: The resolved agent.
   /// - Throws: `RequestError.invalidConfigOptionValue(id:)` for an unknown
-  ///   agent. `RequestError.unreadableSessionAgent(file:reason:)` when the
+  ///   agent. `RequestError.unreadableSessionAgent(file:in:reason:)` when the
   ///   `AGENT.md` of the working directory cannot be read.
   ///   `CancellationError` at once when the task is cancelled during that
   ///   read (card ^bzk6xe7).
