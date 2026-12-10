@@ -7,8 +7,8 @@ import FoundationModelsRouter
 /// (``LoadedSessionContext/load(workingDirectory:from:)``), thus it is the
 /// root that `session/new` records the sessions of that project under. Two
 /// clients walk the project store with this one resolution:
-/// `session/delete` searches the roots for the folder of a session that is
-/// not in the table, and ``SnapshotInventory`` lists the session folders of
+/// Empty Trash searches the roots for the folders of the deleted sessions
+/// and for the sessions that are left, and ``SnapshotInventory`` lists the session folders of
 /// each root to find the recorded session keys.
 struct RegisteredRecordingRoots: Sendable {
   /// A recording root that the resolution cannot give.
