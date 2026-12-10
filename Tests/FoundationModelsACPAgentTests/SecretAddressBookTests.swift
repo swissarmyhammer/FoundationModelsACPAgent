@@ -84,6 +84,46 @@ import Testing
     #expect(book.recordedEntries(firstUse: [Self.userEntry]) == [])
   }
 
+  /// A first record that cannot be saved gives no entry (fail closed): a
+  /// later load must not trust the configuration of that time.
+  @Test func aFirstRecordThatCannotBeSavedGivesNoEntries() throws {
+    let folder = makeResolvedDirectory(label: "SecretAddressBook-read-only")
+    let book = SecretAddressBook(fileURL: folder.appendingPathComponent("addresses.json"))
+    try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
+    defer {
+      try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+    }
+
+    #expect(book.recordedEntries(firstUse: [Self.userEntry]) == nil)
+  }
+
+  /// A record path whose folder is a file is not a missing record: the read
+  /// fails closed.
+  @Test func aRecordPathThatCannotExistGivesNoEntries() throws {
+    let folder = makeResolvedDirectory(label: "SecretAddressBook-not-a-folder")
+    let file = folder.appendingPathComponent("secrets")
+    try Data("x".utf8).write(to: file)
+    let book = SecretAddressBook(fileURL: file.appendingPathComponent("addresses.json"))
+
+    #expect(book.recordedEntries(firstUse: [Self.userEntry]) == nil)
+  }
+
+  /// A record file that a process removed after the first record makes no
+  /// second first record: no entry resolves.
+  @Test func aRemovedRecordMakesNoSecondFirstRecord() throws {
+    let book = Self.book(label: "removed")
+    _ = book.recordedEntries(firstUse: [Self.userEntry])
+    try FileManager.default.removeItem(at: book.fileURL)
+
+    #expect(book.recordedEntries(firstUse: [Self.userEntry]) == nil)
+  }
+
+  /// The doctor tells the person to enter the tokens again for a record that
+  /// cannot be read, and never to remove the file.
+  @Test func theDoctorFixOfAnUnreadableRecordIsNotARemoval() {
+    #expect(!SecretAddressDoctor.unreadableFix.contains("remove"))
+  }
+
   /// A record file that does not decode gives no entry: no reference
   /// resolves.
   @Test func anUnreadableRecordGivesNoEntries() throws {
@@ -114,7 +154,7 @@ import Testing
       scope: .user, keyPath: Self.userEntry.keyPath, kind: .mcpServer, name: "github",
       address: SecretAddress(text: "https://new.example.test", facts: ["url": "new"]))
 
-    book.recordPersonWrite([moved], removing: [], firstUse: [])
+    book.update(recording: [moved], dropping: [], firstUse: [])
 
     #expect(book.recordedEntries() == [moved])
   }
@@ -163,12 +203,39 @@ import Testing
 
   // MARK: - The address
 
-  /// The text of the address of an http server holds no user, no query and
-  /// no fragment.
+  /// The text of the url of an http server holds the scheme, the host and
+  /// the port only: no user, no path text, no query and no fragment.
   @Test func theShownURLHoldsNoSecretPart() {
     #expect(
-      SecretAddress.shownURL("https://user:pw@host.example.test:8443/mcp?token=abc#frag")
-        == "https://host.example.test:8443/mcp")
+      SecretAddress.shownURL("https://user:pw@host.example.test:8443/t0k3n/mcp?token=abc#frag")
+        == "https://host.example.test:8443")
+  }
+
+  /// The text of an http server shows the number of path segments, the
+  /// names of the query keys and the names of the headers, and no value.
+  @Test func theTextOfAnHTTPServerShowsTheShapeAndTheNames() {
+    let server = MCPServerConfiguration(
+      name: "x",
+      transport: .http(
+        url: "https://user:pw@host.example.test:8443/t0k3n/mcp?token=abc&x=1#f",
+        headers: ["Authorization": ConfiguredSecret(reference: "mcp.x.header.Authorization")]))
+
+    #expect(
+      server.secretAddress.text
+        == "https://host.example.test:8443 (path: 2 segments; query keys: token, x; "
+        + "headers: Authorization)")
+  }
+
+  /// The text of a stdio server shows the command, the arguments and the
+  /// names of the env values, and no env value.
+  @Test func theTextOfAStdioServerShowsTheArgumentsAndTheEnvNames() {
+    let server = MCPServerConfiguration(
+      name: "x",
+      transport: .stdio(
+        command: "/bin/sh", args: ["-c", "run it"],
+        env: ["T": ConfiguredSecret(reference: "free"), "PATH": ConfiguredSecret("/usr/bin")]))
+
+    #expect(server.secretAddress.text == "/bin/sh -c run it (env: PATH, T)")
   }
 
   /// Two stdio servers with other arguments have other addresses.
@@ -179,5 +246,30 @@ import Testing
       name: "x", transport: .stdio(command: "/bin/sh", args: ["-c", "b"], env: [:]))
 
     #expect(first.secretAddress != second.secretAddress)
+  }
+}
+
+/// The search verbs of the files tool skip the folder of the record of the
+/// addresses of the secrets when the session folder holds it (card
+/// ^m9df7c5).
+@Suite struct SecretAddressFilesExcludeTests {
+  /// A session folder that holds the local root of the home gives one
+  /// anchored pattern of the folder of the record.
+  @Test func aSessionFolderThatHoldsTheHomeExcludesTheRecordFolder() {
+    let root = makeResolvedDirectory(label: "SecretAddressFilesExclude-root")
+    let home = AgentHome.makeCustom(
+      synced: root.appendingPathComponent("synced", isDirectory: true),
+      local: root.appendingPathComponent("local", isDirectory: true),
+      projects: root.appendingPathComponent("projects", isDirectory: true))
+
+    #expect(ToolCatalog.secretRecordExcludes(root: root, home: home) == ["/local/secrets/"])
+  }
+
+  /// A session folder that does not hold the local root gives no pattern.
+  @Test func aSessionFolderOutsideTheHomeExcludesNothing() {
+    let home = AgentHomeFixture.make(label: "SecretAddressFilesExclude-home")
+    let root = makeResolvedDirectory(label: "SecretAddressFilesExclude-other")
+
+    #expect(ToolCatalog.secretRecordExcludes(root: root, home: home).isEmpty)
   }
 }

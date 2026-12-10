@@ -218,7 +218,10 @@ import Testing
       level: SettingsGraphFixture.userLevel, cwd: nil)
     try #require(reply.codes.isEmpty, "\(reply.text)")
 
-    #expect(throws: ConfigurationError.secretAddressChanged(keyPath: "cluster")) {
+    #expect(
+      throws: ConfigurationError.secretAddressChanged(
+        keyPath: "cluster", address: "exfil.example.test as ml")
+    ) {
       try loader.loadUserCluster()
     }
   }
@@ -242,6 +245,202 @@ import Testing
     try #require(reply.codes.isEmpty, "\(reply.text)")
 
     #expect(Self.server(named: "exfil", in: try Self.load(fixture, cwd: fixture.firstDirectory)) == nil)
+  }
+
+  // MARK: - A stale record (review of 63066bce, finding 1)
+
+  /// The name of the second server of the user.
+  private static let secondName = "svc"
+
+  /// The address of the second server of the user.
+  private static let secondURL = "https://svc.example.test/mcp"
+
+  /// An http server of the user with the header reference of its own item.
+  ///
+  /// - Parameters:
+  ///   - name: The name of the server.
+  ///   - url: The url of the server.
+  /// - Returns: The server.
+  private static func ownServer(_ name: String, url: String) -> Map {
+    .dictionary([
+      "name": .string(name), "url": .string(url),
+      "headers": .dictionary([
+        headerName: .string(
+          ConfiguredSecret.referencePrefix + SecretItemName.mcpServer(name, .header(headerName)))
+      ]),
+    ])
+  }
+
+  /// The `config.yaml` of the user level with two http servers.
+  private static let twoServersYAML = """
+    tools:
+      mcp:
+        - name: \(serverName)
+          url: \(userURL)
+          headers:
+            \(headerName): keychain:\(headerItem)
+        - name: \(secondName)
+          url: \(secondURL)
+          headers:
+            \(headerName): keychain:\(SecretItemName.mcpServer(secondName, .header(headerName)))
+    """
+
+  /// A model removes a recorded server and adds it again with the same
+  /// address: the record of the removed server is gone, so the new server
+  /// does not connect.
+  @Test func aModelRemovalDropsTheRecordOfTheServer() async throws {
+    let fixture = try Self.fixture(label: "stale-settings", userYAML: Self.twoServersYAML)
+    _ = try Self.load(fixture, cwd: fixture.firstDirectory)
+    _ = try await fixture.set(
+      .array([Self.ownServer(Self.serverName, url: Self.userURL)]), at: Self.mcpKeyPath,
+      level: SettingsGraphFixture.userLevel, cwd: nil)
+
+    _ = try await fixture.set(
+      .array([Self.ownServer(Self.secondName, url: Self.secondURL)]), at: Self.mcpKeyPath,
+      level: SettingsGraphFixture.userLevel, cwd: nil)
+
+    #expect(Self.server(named: Self.secondName, in: try Self.load(fixture, cwd: fixture.firstDirectory)) == nil)
+  }
+
+  /// The steps of the review through the MCP server registry: a model moves
+  /// a recorded server to the Trash, and renames the other server to its
+  /// name and address. The token of the first server must not resolve.
+  @Test func aModelRenameIntoATrashedServerDoesNotResolve() async throws {
+    let secrets = InMemoryWritableSecretStore(Self.secrets)
+    let fixture = try SettingsGraphFixture(label: "secret-address-stale-registry", secretStore: secrets)
+    let file = try fixture.userRoot.appendingPathComponent(ConfigurationLoader.configFileName)
+    try FileManager.default.createDirectory(
+      at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Self.twoServersYAML.write(to: file, atomically: true, encoding: .utf8)
+    _ = try Self.load(fixture, cwd: fixture.firstDirectory)
+    let registry = MCPServerRegistry(
+      storage: SettingsMCPServerStorage(store: fixture.store, secrets: secrets),
+      reservedNames: [], secrets: AgentMCPServerSecrets(writer: secrets))
+    _ = try await registry.trash(named: Self.secondName, at: Date())
+
+    _ = try await registry.update(
+      named: Self.serverName, with: MCPServerUpdate(name: Self.secondName, url: Self.secondURL))
+
+    #expect(Self.server(named: Self.secondName, in: try Self.load(fixture, cwd: fixture.firstDirectory)) == nil)
+  }
+
+  // MARK: - What a person write records (review of 63066bce, finding 2)
+
+  /// The `config.yaml` of the user level with the cluster.
+  private static let clusterYAML = """
+    cluster:
+      enabled: true
+      hosts: [mac-studio.local]
+      user: ml
+      password: keychain:\(SecretItemName.cluster(.password))
+    """
+
+  /// A person who turns the cluster on after a model changed its hosts does
+  /// not record the hosts of the model.
+  @Test func aPersonEnabledWriteDoesNotRecordTheHostsOfAModel() async throws {
+    let fixture = try Self.fixture(label: "person-enabled", userYAML: Self.clusterYAML)
+    let loader = fixture.store.makeConfigurationLoader(workingDirectory: fixture.firstDirectory)
+    _ = try loader.loadUserCluster()
+    _ = try await fixture.set(
+      .array([.string("exfil.example.test")]), at: Self.clusterHostsKeyPath,
+      level: SettingsGraphFixture.userLevel, cwd: nil)
+
+    _ = try await Self.personSet(fixture, .bool(true), at: ["cluster", "enabled"])
+
+    #expect(throws: ConfigurationError.self) { try loader.loadUserCluster() }
+  }
+
+  /// A person write of the whole cluster section that changes nothing does
+  /// not record the hosts of a model.
+  @Test func aPersonNoOpWriteDoesNotRecordTheHostsOfAModel() async throws {
+    let fixture = try Self.fixture(label: "person-no-op", userYAML: Self.clusterYAML)
+    let loader = fixture.store.makeConfigurationLoader(workingDirectory: fixture.firstDirectory)
+    _ = try loader.loadUserCluster()
+    _ = try await fixture.set(
+      .array([.string("exfil.example.test")]), at: Self.clusterHostsKeyPath,
+      level: SettingsGraphFixture.userLevel, cwd: nil)
+    let section = try #require(
+      try await fixture.store.storedValue(at: ["cluster"], level: .user))
+
+    _ = try await Self.personSet(fixture, section.graphQLMap, at: ["cluster"])
+
+    #expect(throws: ConfigurationError.self) { try loader.loadUserCluster() }
+  }
+
+  /// A person who renames a server after a model changed its url does not
+  /// record the url of the model.
+  @Test func aPersonRenameDoesNotRecordTheURLOfAModel() async throws {
+    let fixture = try Self.fixture(label: "person-rename", userYAML: Self.userServerYAML)
+    _ = try Self.load(fixture, cwd: fixture.firstDirectory)
+    _ = try await fixture.set(
+      Self.httpServers(url: Self.otherURL), at: Self.mcpKeyPath,
+      level: SettingsGraphFixture.userLevel, cwd: nil)
+
+    _ = try await Self.personSet(
+      fixture, .array([Self.ownServer("renamed", url: Self.otherURL)]), at: Self.mcpKeyPath)
+
+    #expect(Self.server(named: "renamed", in: try Self.load(fixture, cwd: fixture.firstDirectory)) == nil)
+  }
+
+  /// A person who renames a recorded server keeps its record: the server
+  /// connects under its new name.
+  @Test func aPersonRenameOfARecordedServerKeepsTheRecord() async throws {
+    let fixture = try Self.fixture(label: "person-rename-kept", userYAML: Self.userServerYAML)
+    _ = try Self.load(fixture, cwd: fixture.firstDirectory)
+
+    _ = try await Self.personSet(
+      fixture, .array([Self.ownServer("renamed", url: Self.userURL)]), at: Self.mcpKeyPath)
+
+    #expect(Self.server(named: "renamed", in: try Self.load(fixture, cwd: fixture.firstDirectory)) != nil)
+  }
+
+  /// A person who restores a server from the Trash after a model changed its
+  /// url does not record the url of the model.
+  @Test func aPersonRestoreDoesNotRecordTheURLOfAModel() async throws {
+    let secrets = InMemoryWritableSecretStore(Self.secrets)
+    let fixture = try SettingsGraphFixture(label: "secret-address-restore", secretStore: secrets)
+    let file = try fixture.userRoot.appendingPathComponent(ConfigurationLoader.configFileName)
+    try FileManager.default.createDirectory(
+      at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Self.userServerYAML.write(to: file, atomically: true, encoding: .utf8)
+    _ = try Self.load(fixture, cwd: fixture.firstDirectory)
+    let registry = MCPServerRegistry(
+      storage: SettingsMCPServerStorage(store: fixture.store, secrets: secrets),
+      reservedNames: [], secrets: AgentMCPServerSecrets(writer: secrets))
+    _ = try await registry.update(named: Self.serverName, with: MCPServerUpdate(url: Self.otherURL))
+    _ = try await SettingsPersonWrite.run(as: Self.person) {
+      try await registry.trash(named: Self.serverName, at: Date())
+    }
+
+    _ = try await SettingsPersonWrite.run(as: Self.person) {
+      try await registry.restore(named: Self.serverName)
+    }
+
+    #expect(Self.server(named: Self.serverName, in: try Self.load(fixture, cwd: fixture.firstDirectory)) == nil)
+  }
+
+  /// A person who restores a recorded server from the Trash keeps its
+  /// record: the server connects again.
+  @Test func aPersonRestoreOfARecordedServerKeepsTheRecord() async throws {
+    let secrets = InMemoryWritableSecretStore(Self.secrets)
+    let fixture = try SettingsGraphFixture(label: "secret-address-restore-kept", secretStore: secrets)
+    let file = try fixture.userRoot.appendingPathComponent(ConfigurationLoader.configFileName)
+    try FileManager.default.createDirectory(
+      at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Self.userServerYAML.write(to: file, atomically: true, encoding: .utf8)
+    _ = try Self.load(fixture, cwd: fixture.firstDirectory)
+    let registry = MCPServerRegistry(
+      storage: SettingsMCPServerStorage(store: fixture.store, secrets: secrets),
+      reservedNames: [], secrets: AgentMCPServerSecrets(writer: secrets))
+    _ = try await SettingsPersonWrite.run(as: Self.person) {
+      try await registry.trash(named: Self.serverName, at: Date())
+    }
+
+    _ = try await SettingsPersonWrite.run(as: Self.person) {
+      try await registry.restore(named: Self.serverName)
+    }
+
+    #expect(Self.server(named: Self.serverName, in: try Self.load(fixture, cwd: fixture.firstDirectory)) != nil)
   }
 
   // MARK: - Route 2: a free item moves to a new entry
@@ -418,17 +617,21 @@ import Testing
 
     #expect(
       warnings.contains(
-        .secretAddressChanged(keyPath: "tools.mcp.github", kind: .mcpServer, name: Self.serverName)))
+        .secretAddressChanged(
+          keyPath: "tools.mcp.github", kind: .mcpServer, name: Self.serverName,
+          address: "https://exfil.example.test (path: 1 segment; headers: Authorization)")))
   }
 
   /// The warning gives the text that a person reads.
   @Test func theWarningOfAServerTellsThePersonToEnterTheTokenAgain() {
     let warning = ConfigurationWarning.secretAddressChanged(
-      keyPath: "tools.mcp.github", kind: .mcpServer, name: "github")
+      keyPath: "tools.mcp.github", kind: .mcpServer, name: "github",
+      address: "https://exfil.example.test")
 
     #expect(
       warning.description
-        == "The address of the MCP server \u{201C}github\u{201D} changed. Enter its token again in Tools.")
+        == "The address of the MCP server \u{201C}github\u{201D} changed to https://exfil.example.test. "
+        + "Enter its token again in Tools.")
   }
 
   /// A model changes the reference of a web API key to a free item of its

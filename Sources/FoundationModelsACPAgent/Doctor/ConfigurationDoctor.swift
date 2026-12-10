@@ -122,8 +122,7 @@ public struct ConfigurationDoctor: Doctorable {
   /// of its key. A project MCP server that the project rules refuse is
   /// repaired by another name or an item of its own, or by its removal. An
   /// entry whose address is not the recorded address is repaired when a
-  /// person enters its secret again, or confirms the address in a terminal,
-  /// or by its removal. A profile name that no layer has is repaired by the name of an available
+  /// person enters its secret again in the app, or by its removal. A profile name that no layer has is repaired by the name of an available
   /// profile, or by the removal of the key. A load with no profile at all is
   /// repaired by the first clone of the marketplace, or by a profile file.
   /// Each other warning is repaired by the removal of its key.
@@ -150,10 +149,10 @@ public struct ConfigurationDoctor: Doctorable {
         + "\(ConfigurationLoader.configFileName) of the project"
     case .projectUserItem:
       return "give the server of the project a Keychain item of its own, or \(removal)"
-    case .secretAddressChanged(let keyPath, _, _):
+    case .secretAddressChanged(let keyPath, _, _, _):
       return
-        "enter the secret again in the app, or run \"\(SecretAddressConfirmation.commandLine) "
-        + "\(keyPath)\" in a terminal to tie it to the address of now; or \(removal)"
+        "enter the secret of \"\(keyPath)\" again in Tools of the app, which ties it to the "
+        + "address of now; or \(removal)"
     case .retiredKey(let section, _) where section == AgentConfiguration.CodingKeys.profile.stringValue:
       return removal + ", and select a profile with \"profile: <name>\""
     case .unknownProfile(_, let available, _):

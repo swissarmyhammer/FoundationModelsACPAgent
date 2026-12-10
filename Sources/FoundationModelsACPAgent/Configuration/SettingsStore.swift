@@ -775,7 +775,7 @@ public actor SettingsStore {
     let (changed, ids) = try transform(tree)
     guard changed != source.tree else {
       if isPersonWrite {
-        recordPersonWrite(at: keyPath, level: level, from: oldRoot, to: oldRoot)
+        recordWrite(at: keyPath, level: level, from: oldRoot, to: oldRoot, byPerson: true)
       }
       return
     }
@@ -809,9 +809,7 @@ public actor SettingsStore {
     state.text = text
     state.loadError = nil
     keep(state)
-    if isPersonWrite {
-      recordPersonWrite(at: keyPath, level: level, from: oldRoot, to: root)
-    }
+    recordWrite(at: keyPath, level: level, from: oldRoot, to: root, byPerson: isPersonWrite)
     await record(
       SettingsLoggedChange(change: SettingsChange(level: level, keyPath: keyPath), ids: ids))
     if clearsLoadError {
@@ -828,73 +826,87 @@ public actor SettingsStore {
     SecretAddressBook(home: settingsFolders.home)
   }
 
-  /// Records the address of each secret entry of `level` that a write of a
-  /// person changed or named (card ^m9df7c5), and removes the record of
-  /// each such entry that the write removed.
-  ///
-  /// The write names an entry when its key path is the key path of the
-  /// entry or a key path inside it, such as `cluster.hosts` for the
-  /// `cluster` section, or `tools.web.apiKeys.tavily`. A write of a whole
-  /// list or map, such as `tools.mcp`, names no entry in it: it records only
-  /// the entries that it changes, so a server that a model added and the
-  /// person did not change keeps no record. A home with no record file
-  /// first gets the first record of the entries of the user level before
-  /// the write.
+  /// Changes the record of the addresses of the secrets for one write of
+  /// `level` (``SecretAddressWriteRecord``, card ^m9df7c5): a write of a
+  /// person records the entries whose address or secret it sets, changes or
+  /// confirms; each other write drops the record of each entry that it
+  /// adds, changes or removes. A home with no record file first gets the
+  /// first record of the entries of the user level before the write.
   ///
   /// The write of the level is saved before this call, so a read that
   /// fails here does not fail the write: the log gets an error, and the
-  /// entries keep their old records (fail closed).
+  /// entries keep their old records (a person write then fails closed).
   ///
   /// - Parameters:
   ///   - keyPath: The key path of the write.
   ///   - level: The level of the write.
   ///   - before: The rendered tree of the level before the write.
   ///   - after: The rendered tree of the level after the write.
-  private func recordPersonWrite(
-    at keyPath: [String], level: SettingsLevel, from before: YAMLValue, to after: YAMLValue
+  ///   - byPerson: `true` for a write of a person (``SettingsPersonWrite``).
+  private func recordWrite(
+    at keyPath: [String], level: SettingsLevel, from before: YAMLValue, to after: YAMLValue,
+    byPerson: Bool
   ) {
     do {
-      try recordPersonWriteNow(at: keyPath, level: level, from: before, to: after)
+      try recordWriteNow(at: keyPath, level: level, from: before, to: after, byPerson: byPerson)
     } catch {
       Self.logUnrecordedPersonWrite(error)
     }
   }
 
-  /// The work of ``recordPersonWrite(at:level:from:to:)``.
+  /// The work of ``recordWrite(at:level:from:to:byPerson:)``.
   ///
   /// - Parameters:
   ///   - keyPath: The key path of the write.
   ///   - level: The level of the write.
   ///   - before: The rendered tree of the level before the write.
   ///   - after: The rendered tree of the level after the write.
+  ///   - byPerson: `true` for a write of a person.
   /// - Throws: What a read of the user level or of the defaults layer
   ///   throws.
-  private func recordPersonWriteNow(
-    at keyPath: [String], level: SettingsLevel, from before: YAMLValue, to after: YAMLValue
+  private func recordWriteNow(
+    at keyPath: [String], level: SettingsLevel, from before: YAMLValue, to after: YAMLValue,
+    byPerson: Bool
   ) throws {
     let lower = level == .user ? [] : [try levelState(of: .user).tree]
     let project = level.workingDirectory
     let scope = project.map(SecretAddressScope.project(of:)) ?? .user
-    let entriesBefore = SecretAddressEntries.entries(
-      in: try mergedSettings(over: lower + [(source: level.source, root: before)]),
-      project: project
-    ).filter { $0.scope == scope }
-    let entriesAfter = SecretAddressEntries.entries(
-      in: try mergedSettings(over: lower + [(source: level.source, root: after)]),
-      project: project
-    ).filter { $0.scope == scope }
-    let dotted = keyPath.joined(separator: LoadedConfiguration.keyPathSeparator)
-    let written = entriesAfter.filter { entry in
-      !entriesBefore.contains(entry) || Self.keyPath(dotted, names: entry)
-    }
-    let removed = entriesBefore.filter { entry in
-      !entriesAfter.contains { $0.isSameEntry(as: entry) }
-    }
+    let mergedBefore = try mergedSettings(over: lower + [(source: level.source, root: before)])
+    let mergedAfter = try mergedSettings(over: lower + [(source: level.source, root: after)])
+    let change = SecretAddressWriteRecord.Change(
+      before: SecretAddressEntries.entries(in: mergedBefore, project: project)
+        .filter { $0.scope == scope },
+      after: SecretAddressEntries.entries(in: mergedAfter, project: project)
+        .filter { $0.scope == scope },
+      serversBefore: MCPToolSection.servers(in: mergedBefore.root),
+      serversAfter: MCPToolSection.servers(in: mergedAfter.root),
+      trashedBefore: Self.trashedServers(in: before))
+    let record =
+      byPerson
+      ? SecretAddressWriteRecord.ofPersonWrite(
+        change, at: keyPath, recorded: Set(secretAddressBook.recordedEntries() ?? []))
+      : SecretAddressWriteRecord.ofOtherWrite(change)
     let userEntries =
       level == .user
-      ? entriesBefore
+      ? change.before
       : SecretAddressEntries.entries(in: try mergedSettings(over: lower), project: nil)
-    secretAddressBook.recordPersonWrite(written, removing: removed, firstUse: userEntries)
+    secretAddressBook.update(
+      recording: record.written, dropping: record.dropped, firstUse: userEntries)
+  }
+
+  /// The servers of the records of the Trash of the MCP servers of a level
+  /// tree.
+  ///
+  /// - Parameter root: The tree of the level.
+  /// - Returns: The servers, or none when the level has no Trash or its
+  ///   Trash does not decode.
+  private static func trashedServers(in root: YAMLValue) -> [MCPServerConfiguration] {
+    guard let list = root.value(at: SettingsMCPServerStorage.trashKeyPath),
+      let records = try? list.decoded(as: [TrashedItem<MCPServerConfiguration>].self)
+    else {
+      return []
+    }
+    return records.map(\.item)
   }
 
   /// Records the address now of the user server `name`, after a person
@@ -915,8 +927,8 @@ public actor SettingsStore {
         in: try mergedSettings(over: [try levelState(of: .user).tree]), project: nil
       ).filter { $0.scope == .user }
       let keyPath = MCPServerConfiguration.keyPath(ofServer: name)
-      secretAddressBook.recordPersonWrite(
-        entries.filter { $0.keyPath == keyPath }, removing: [], firstUse: entries)
+      secretAddressBook.update(
+        recording: entries.filter { $0.keyPath == keyPath }, dropping: [], firstUse: entries)
     } catch {
       Self.logUnrecordedPersonWrite(error)
     }
@@ -931,18 +943,6 @@ public actor SettingsStore {
     ACPAgentTelemetry.logger(.configuration).error(
       "The address of a secret that a person wrote was not recorded. The entry gets no secret.",
       metadata: ACPAgentTelemetry.errorMetadata(error))
-  }
-
-  /// Tells if a write names an entry: its key path is the key path of the
-  /// entry, or a key path inside the entry.
-  ///
-  /// - Parameters:
-  ///   - keyPath: The dotted key path of the write.
-  ///   - entry: The entry.
-  /// - Returns: `true` when the write names the entry.
-  private static func keyPath(_ keyPath: String, names entry: SecretAddressEntry) -> Bool {
-    keyPath == entry.keyPath
-      || keyPath.hasPrefix(entry.keyPath + LoadedConfiguration.keyPathSeparator)
   }
 
   /// Refuses a change that writes a `keychain:<name>` reference to the

@@ -18,9 +18,17 @@ import Synchronization
 ///
 /// Only a write of a person makes or changes a record
 /// (``SettingsPersonWrite``): a write through the GraphQL tunnel with a
-/// viewer of a device of the user, such as the app. A write with no viewer
-/// (a model, the `settings` tool, a tool of a child run) never does, and an
-/// edit of `config.yaml` by hand never does. The first load of a home with
+/// viewer of a device of the user, such as the app, and only for the
+/// entries whose address or secret that write sets, changes or confirms
+/// (``SecretAddressWriteRecord``). A write with no viewer (a model, the
+/// `settings` tool, a tool of a child run) never makes a record, and drops
+/// the record of each entry that it adds, changes or removes. An
+/// edit of `config.yaml` by hand never does: a person who edits the file by
+/// hand enters the secret again in the app (Tools), or through the MCP
+/// server registry of the app, which counts as a write of a person. There
+/// is no path of the command line: such a path comes with the decision of
+/// the user on a bind in the Keychain, because a shell can edit the record
+/// file itself (limit 1). The first load of a home with
 /// no record file records the entries of that time once
 /// (``SecretAddressFirstUse``).
 ///
@@ -33,14 +41,22 @@ import Synchronization
 /// them:
 ///
 /// 1. A process of the user can edit the record file, for example a command
-///    of the shell tool of a model. It can also remove the file, and the next
-///    load then records each entry of that time as a first use.
+///    of the shell tool of a model. It can also remove the file and the mark
+///    of the first record beside it, and the next load then records each
+///    entry of that time as a first use. (With the mark and no file, no
+///    entry resolves.)
 /// 2. A stdio MCP server can keep its `command`, its `args` and its `env`
 ///    and change what it runs: a script file that the command runs, or
 ///    `npx <package>@latest`. The record cannot see that change.
 /// 3. The record is for one Mac: `config.yaml` syncs, the record does not.
 ///    So a second Mac records the entries of its own first load as a first
 ///    use too.
+/// 4. The working folder of a stdio server is not in its address.
+/// 5. Each ACP connection over stdio or in memory counts as a device of the
+///    user. So a shell of a model can start `acp-agent` and write as a
+///    person, or start it with `--home` of its own folder, whose first load
+///    trusts the configuration of that folder (the Keychain service does not
+///    depend on the home). The shell is the boundary.
 public struct SecretAddressBook: Sendable {
   /// The content of the record file.
   struct Content: Codable, Equatable, Sendable {
@@ -105,26 +121,31 @@ public struct SecretAddressBook: Sendable {
   ///   file, or `nil` when the file cannot be read or decoded.
   public func recordedEntries() -> [SecretAddressEntry]? {
     Self.lock.withLock { _ in
-      guard FileManager.default.fileExists(atPath: fileURL.path) else {
-        return []
+      switch (Self.state(of: fileURL), Self.state(of: markerURL)) {
+      case (.present, _):
+        read()?.entries
+      case (.absent, .absent):
+        []
+      case (.absent, .present), (.absent, .unknown), (.unknown, _):
+        nil
       }
-      return read()?.entries
     }
   }
 
   // MARK: - Writes
 
-  /// Records the address of each entry that a person wrote, and removes the
-  /// record of each entry that a person removed. A home with no record file
-  /// first gets its first record from `current`.
+  /// Records the address of each entry that a person wrote, and drops the
+  /// record of each entry that a write drops (``SecretAddressWriteRecord``).
+  /// A home with no record file first gets its first record from
+  /// `current`.
   ///
   /// - Parameters:
   ///   - written: The entries that a person wrote, with their addresses now.
-  ///   - removed: The entries that a person removed.
+  ///   - removed: The entries whose record goes.
   ///   - current: The entries of the user level before the write, for a
   ///     first record.
-  func recordPersonWrite(
-    _ written: [SecretAddressEntry], removing removed: [SecretAddressEntry],
+  func update(
+    recording written: [SecretAddressEntry], dropping removed: [SecretAddressEntry],
     firstUse current: [SecretAddressEntry]
   ) {
     guard !written.isEmpty || !removed.isEmpty else {
@@ -146,7 +167,7 @@ public struct SecretAddressBook: Sendable {
   /// - Returns: The entries, or none.
   func takePendingNotice() -> [SecretAddressEntry] {
     Self.lock.withLock { _ in
-      guard FileManager.default.fileExists(atPath: fileURL.path), var content = read(),
+      guard Self.state(of: fileURL) == .present, var content = read(),
         !content.pendingNotice.isEmpty
       else {
         return []
@@ -160,20 +181,92 @@ public struct SecretAddressBook: Sendable {
 
   // MARK: - The file
 
-  /// Reads the file, or makes the first record when there is no file.
+  /// Reads the file, or makes the first record when there is no file and
+  /// there never was one.
+  ///
+  /// Only a record file that `lstat` gives as absent (`ENOENT`) is a
+  /// missing record. Each other error, such as a folder that cannot be
+  /// searched or a part of the path that is a file, fails closed. The first
+  /// record also writes a mark beside the file (``markerURL``): with the
+  /// mark and no record file, a process removed the record, and no second
+  /// first record happens. A first record that cannot be saved fails closed
+  /// too, so a later load never trusts the configuration of that time.
   ///
   /// - Parameter current: The entries of the user level now.
   /// - Returns: The content, or `nil` when the file cannot be read or
-  ///   decoded.
+  ///   decoded, was removed after the first record, or the first record
+  ///   cannot be saved.
   private func readOrStart(firstUse current: [SecretAddressEntry]) -> Content? {
-    guard FileManager.default.fileExists(atPath: fileURL.path) else {
+    switch (Self.state(of: fileURL), Self.state(of: markerURL)) {
+    case (.present, _):
+      return read()
+    case (.absent, .absent):
       let first = firstUse.firstRecords(of: current)
       let content = Content(entries: first, pendingNotice: first)
-      write(content)
+      guard write(content), writeMarker() else {
+        return nil
+      }
       Self.logFirstRecord(first)
       return content
+    case (.absent, .present):
+      ACPAgentTelemetry.logger(.configuration).error(
+        "The record of the addresses of the secrets was removed after its first record. No keychain reference resolves until a person enters each secret again.")
+      return nil
+    case (.absent, .unknown), (.unknown, _):
+      ACPAgentTelemetry.logger(.configuration).error(
+        "The state of the record of the addresses of the secrets is not known. No keychain reference resolves.")
+      return nil
     }
-    return read()
+  }
+
+  /// What `lstat` tells of a path.
+  enum PathState: Equatable {
+    /// The path is there: a file, a folder or a link.
+    case present
+
+    /// The path is not there (`ENOENT`).
+    case absent
+
+    /// `lstat` failed with another error.
+    case unknown
+  }
+
+  /// What `lstat` tells of a path, with no link followed.
+  ///
+  /// - Parameter url: The file URL.
+  /// - Returns: The state.
+  static func state(of url: URL) -> PathState {
+    var info = stat()
+    guard lstat(url.path, &info) != 0 else {
+      return .present
+    }
+    return errno == ENOENT ? .absent : .unknown
+  }
+
+  /// The name of the mark of the first record, beside the record file.
+  static let markerName = "first-record-done"
+
+  /// The mark of the first record of this home: it is there from the
+  /// first record on, so a removed record file makes no second first
+  /// record.
+  var markerURL: URL {
+    fileURL.deletingLastPathComponent().appendingPathComponent(Self.markerName)
+  }
+
+  /// Writes the mark of the first record.
+  ///
+  /// - Returns: `true` when the mark is written; `false` after an error in
+  ///   the log.
+  private func writeMarker() -> Bool {
+    do {
+      try Data().write(to: markerURL, options: .atomic)
+      return true
+    } catch {
+      ACPAgentTelemetry.logger(.configuration).error(
+        "The mark of the first record of the addresses of the secrets cannot be written. No keychain reference resolves.",
+        metadata: ACPAgentTelemetry.errorMetadata(error))
+      return false
+    }
   }
 
   /// Reads and decodes the file.
@@ -199,7 +292,9 @@ public struct SecretAddressBook: Sendable {
   /// closed.
   ///
   /// - Parameter content: The content.
-  private func write(_ content: Content) {
+  /// - Returns: `true` when the file is written.
+  @discardableResult
+  private func write(_ content: Content) -> Bool {
     do {
       try FileManager.default.createDirectory(
         at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -208,10 +303,12 @@ public struct SecretAddressBook: Sendable {
       try encoder.encode(content).write(to: fileURL, options: .atomic)
       try FileManager.default.setAttributes(
         [.posixPermissions: Self.filePermissions], ofItemAtPath: fileURL.path)
+      return true
     } catch {
       ACPAgentTelemetry.logger(.configuration).error(
         "The record of the addresses of the secrets cannot be written. A changed entry gets no secret.",
         metadata: ACPAgentTelemetry.errorMetadata(error))
+      return false
     }
   }
 
@@ -238,8 +335,7 @@ public struct SecretAddressBook: Sendable {
 ///   and the log and a notice list them. An entry that a model changed
 ///   before that first load gets its secret.
 /// - ``failClosed``: the first load records nothing. No secret resolves
-///   until a person writes each entry again in the app, or confirms it with
-///   `acp-agent secrets confirm <key path>`.
+///   until a person writes each entry again in the app.
 ///
 /// A project entry never gets a first record: a first load in a cloned
 /// repository must not trust the entries of that repository.

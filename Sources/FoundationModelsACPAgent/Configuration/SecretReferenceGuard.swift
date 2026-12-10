@@ -19,7 +19,7 @@ import FoundationModelsExtras
 /// - An entry whose address now is not in the record of the addresses of
 ///   the secrets (``SecretAddressBook``, card ^m9df7c5) gets no secret: an
 ///   MCP server does not connect, and a web API key acts as not set
-///   (``ConfigurationWarning/secretAddressChanged(keyPath:kind:name:)``).
+///   (``ConfigurationWarning/secretAddressChanged(keyPath:kind:name:address:)``).
 ///
 /// The rule of the own item of another key is
 /// ``SecretItemName/namesOtherItem(_:ownItem:)``.
@@ -90,7 +90,8 @@ struct SecretReferenceGuard: Sendable {
   /// - Returns: The warning: the entry gets no secret.
   func addressRefusal(of keyPath: String) -> ConfigurationWarning? {
     unrecorded[keyPath].map { entry in
-      .secretAddressChanged(keyPath: entry.keyPath, kind: entry.kind, name: entry.name)
+      .secretAddressChanged(
+        keyPath: entry.keyPath, kind: entry.kind, name: entry.name, address: entry.address.text)
     }
   }
 }

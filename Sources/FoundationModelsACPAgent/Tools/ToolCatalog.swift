@@ -851,7 +851,9 @@ public enum ToolCatalog {
         readOnly: options.readOnly,
         allowSymlinks: options.allowSymlinks,
         recordsChanges: options.recordsChanges,
-        excludePatterns: options.exclude ?? [],
+        excludePatterns: (options.exclude ?? [])
+          + secretRecordExcludes(
+            root: context.workingDirectory, home: context.settingsFolders.home),
         folderWatcher: context.folderWatcher)
     }
     let shell = try await composeShell(into: builder, context: context)
@@ -866,6 +868,60 @@ public enum ToolCatalog {
       await started.stop()
       throw error
     }
+  }
+
+  /// The exclude pattern of the folder of the record of the addresses of
+  /// the secrets (``AgentHome/secretAddressesFile``, card ^m9df7c5) when
+  /// the session folder holds it, for example a session in the home folder
+  /// of the user: the search verbs of the files tool (`glob`, `grep` and
+  /// each verb that walks a tree) then skip it.
+  ///
+  /// This is no boundary. The path guard of Multitool keeps each path of
+  /// the files tool in the session folder and its additional folders
+  /// (`realpath`, `../` refused, a symlink target checked again), but a
+  /// verb with an explicit path inside such a folder still reaches the
+  /// file, and a pattern cannot name a folder of an additional folder.
+  /// A refusal of the path needs an API of Multitool
+  /// (`withFiles(deniedPaths:)`).
+  ///
+  /// - Parameters:
+  ///   - root: The session folder.
+  ///   - home: The home of the agent.
+  /// - Returns: The anchored pattern `/<path>/` of the folder, relative to
+  ///   `root`, or none when `root` does not hold the folder.
+  static func secretRecordExcludes(root: URL, home: AgentHome) -> [String] {
+    let rootPath = canonicalPath(of: root)
+    let folderPath = canonicalPath(of: home.secretAddressesFile.deletingLastPathComponent())
+    let separator = "/"
+    let prefix = rootPath.hasSuffix(separator) ? rootPath : rootPath + separator
+    guard folderPath.hasPrefix(prefix) else {
+      return []
+    }
+    return [separator + folderPath.dropFirst(prefix.count) + separator]
+  }
+
+  /// The path of a location as `realpath` gives it, the form that the path
+  /// guard of the files tool compares: the longest part that exists, with
+  /// each symbolic link resolved, and the parts that do not exist yet after
+  /// it. A record folder that the first load has not made yet then compares
+  /// in the same form as its session folder.
+  ///
+  /// - Parameter url: The file URL of the location.
+  /// - Returns: The path.
+  private static func canonicalPath(of url: URL) -> String {
+    var existing = url.standardizedFileURL
+    var missing: [String] = []
+    while !FileManager.default.fileExists(atPath: existing.path), existing.pathComponents.count > 1 {
+      missing.insert(existing.lastPathComponent, at: 0)
+      existing.deleteLastPathComponent()
+    }
+    guard let resolved = realpath(existing.path, nil) else {
+      return url.standardizedFileURL.path
+    }
+    defer { free(resolved) }
+    return missing.reduce(URL(fileURLWithPath: String(cString: resolved))) { path, part in
+      path.appendingPathComponent(part)
+    }.path
   }
 
   /// The options of `section` when its capability may start child
