@@ -185,7 +185,7 @@ public struct SecretAddressEntry: Codable, Hashable, Sendable {
         "The address of the web API key \u{201C}\(name)\u{201D} changed to \(address). "
           + "Enter its key again in Tools."
       case .cluster:
-        "The address of the Mac cluster changed to \(address). Enter its password again in Settings."
+        "The hosts of the cluster changed to \(address). Check the hosts in Settings and save them."
       }
     }
   }
