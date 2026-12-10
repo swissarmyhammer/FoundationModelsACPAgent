@@ -225,12 +225,15 @@ struct SettingsEngine: Sendable {
   /// - Throws: ``SettingsGraphError`` for a call that the engine or the
   ///   store refuses, for example
   ///   ``SettingsGraphError/missingWorkingDirectory`` for the session level
-  ///   with no `cwd`; what the store throws for a file error.
+  ///   with no `cwd`, or ``SettingsGraphError/mcpTrashWrite(keyPath:)`` for
+  ///   a change of the Trash of the MCP servers; what the store throws for a
+  ///   file error.
   func set(_ value: YAMLValue, at keyPath: [String], level: SettingsGraphLevel, cwd: String?)
     async throws
   {
     let storeLevel = try Self.checkedLevel(level, cwd: cwd, keyPath: keyPath)
     try refuseChildRunProfileChange(at: keyPath)
+    try Self.refuseMCPTrashChange(at: keyPath, writing: value)
     try SettingsSecretKeys.requireReferences(in: value, at: keyPath)
     try await SettingsGraphError.withCodedErrors {
       try await store.set(value, at: keyPath, level: storeLevel, byChildRun: isChildRun())
@@ -251,7 +254,42 @@ struct SettingsEngine: Sendable {
     let storeLevel = try Self.checkedLevel(level, cwd: cwd, keyPath: keyPath)
     try refuseChildRunProfileChange(at: keyPath)
     try await SettingsGraphError.withCodedErrors {
+      if try await store.storedValue(at: SettingsMCPServerStorage.trashKeyPath, level: storeLevel)
+        != nil
+      {
+        try Self.refuseMCPTrashChange(at: keyPath, writing: nil)
+      }
       try await store.clear(at: keyPath, level: storeLevel, byChildRun: isChildRun())
+    }
+  }
+
+  /// Refuses a change that writes the Trash of the MCP servers,
+  /// `tools.mcpTrash`, for each caller (card ^m9df7c5): a change at the key
+  /// path of the Trash or inside it, a set of a parent key whose value holds
+  /// the Trash, and a clear of a parent key. The MCP server registry writes
+  /// the Trash through the store, and moves each secret with its server; a
+  /// record that the settings plant could carry the item of another entry.
+  ///
+  /// - Parameters:
+  ///   - keyPath: The key path of the change.
+  ///   - value: The value of a set, or `nil` for a clear of a level that
+  ///     holds the Trash.
+  /// - Throws: ``SettingsGraphError/mcpTrashWrite(keyPath:)``.
+  private static func refuseMCPTrashChange(at keyPath: [String], writing value: YAMLValue?) throws
+  {
+    let trashKeyPath = SettingsMCPServerStorage.trashKeyPath
+    let writesTrash: Bool
+    if keyPath.starts(with: trashKeyPath) {
+      writesTrash = true
+    } else if trashKeyPath.starts(with: keyPath) {
+      writesTrash = value.map { $0.value(at: Array(trashKeyPath.dropFirst(keyPath.count))) != nil }
+        ?? true
+    } else {
+      writesTrash = false
+    }
+    if writesTrash {
+      throw SettingsGraphError.mcpTrashWrite(
+        keyPath: keyPath.joined(separator: LoadedConfiguration.keyPathSeparator))
     }
   }
 

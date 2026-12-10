@@ -86,13 +86,38 @@ extension RoutedACPAgent {
           query: request.query, variables: variables, operationName: request.operationName,
           sessionId: request.sessionId),
         on: endpoint, viewer: viewer)
-      let text = try await endpoint.execute(
-        query: request.query, variables: variables,
-        operationName: request.operationName, viewer: viewer)
+      let text = try await personMarked(on: endpoint, viewer: viewer) {
+        try await endpoint.execute(
+          query: request.query, variables: variables,
+          operationName: request.operationName, viewer: viewer)
+      }
       return try GraphQLTunnelJSON.result(fromResponse: text)
     } catch {
       return GraphQLTunnelJSON.result(failingWith: error)
     }
+  }
+
+  /// Runs one call of the `mcpServers` endpoint with the mark of a person
+  /// write of its viewer (``SettingsPersonWrite``, card ^m9df7c5), so that
+  /// a change of a server by the app records the address of its secrets.
+  /// The endpoint is in Multitool and does not read the viewer for the
+  /// store; the `settings` endpoint sets the mark itself. A call of each
+  /// other endpoint runs with no mark.
+  ///
+  /// - Parameters:
+  ///   - endpoint: The endpoint of the call.
+  ///   - viewer: The viewer of the call.
+  ///   - call: The call of the endpoint.
+  /// - Returns: The response of the call.
+  /// - Throws: What the call throws.
+  private func personMarked(
+    on endpoint: any GraphQLEndpoint, viewer: GraphQLViewer,
+    _ call: () async throws -> String
+  ) async throws -> String {
+    guard endpoint.name == mcpServersEndpoint.name else {
+      return try await call()
+    }
+    return try await SettingsPersonWrite.run(as: viewer, call)
   }
 
   /// Checks one call of the tunnel with `GraphQLGate` before the endpoint

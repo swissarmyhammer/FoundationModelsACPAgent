@@ -18,7 +18,14 @@ struct AgentMCPServerSecrets: MCPServerSecrets {
   /// configuration load reads, thus a new reference resolves.
   let writer: any SecretWriter
 
-  /// Writes a value, and gives its reference.
+  /// The settings store whose record of the addresses of the secrets a
+  /// value of a person updates (card ^m9df7c5), or `nil` for no record.
+  var settings: SettingsStore? = nil
+
+  /// Writes a value, and gives its reference. A value of a person
+  /// (``SettingsPersonWrite``) records the address that the server has now:
+  /// the person who enters the token again confirms that address. The
+  /// value of a model records nothing.
   ///
   /// - Parameters:
   ///   - value: The secret value.
@@ -28,6 +35,7 @@ struct AgentMCPServerSecrets: MCPServerSecrets {
   /// - Throws: The error of the store.
   func store(_ value: String, server: String, key: MCPSecretKey) async throws -> String {
     try writer.setValue(value, forReference: key.keychainItemName(server: server))
+    await settings?.recordPersonSecret(ofServer: server)
     return key.keychainReference(server: server)
   }
 

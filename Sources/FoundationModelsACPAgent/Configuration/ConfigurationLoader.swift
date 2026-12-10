@@ -33,6 +33,12 @@ public enum ConfigurationError: Error, Equatable, Sendable, CustomStringConverti
   /// resolve it. The error names the item, and never a value.
   case sharedSecret(keyPath: String, reference: String)
 
+  /// The `cluster` section holds a `keychain:` reference, and its address
+  /// now (its hosts, its user and its key file) is not the address that a
+  /// person last wrote (``SecretAddressBook``, card ^m9df7c5). The loader
+  /// does not resolve its secrets. `keyPath` is `cluster`.
+  case secretAddressChanged(keyPath: String)
+
   /// A human-readable reason that names the section and the key.
   public var description: String {
     switch self {
@@ -59,6 +65,8 @@ public enum ConfigurationError: Error, Equatable, Sendable, CustomStringConverti
         "\(ConfigurationLoader.configFileName): \(keyPath) names "
         + "\(ConfiguredSecret.referencePrefix)\(reference), a Keychain item that another key names; "
         + SecretItemName.sharedItemHint
+    case .secretAddressChanged:
+      return SecretAddressEntry.Kind.cluster.changedText(name: ClusterConfiguration.sectionKey)
     }
   }
 }
@@ -136,6 +144,16 @@ public enum ConfigurationWarning: Equatable, Sendable, CustomStringConvertible {
   /// connected. `keyPath` is the dotted key path of the secret, and
   /// `reference` is the name.
   case projectUserItem(keyPath: String, reference: String)
+
+  /// An entry with a `keychain:` reference whose address now is not the
+  /// address that a person last wrote (``SecretAddressBook``, card
+  /// ^m9df7c5): for example a model changed the url of an MCP server, or
+  /// gave the item of a cleared key to a new server. The entry gets no
+  /// secret: an MCP server is not connected, and a web API key acts as not
+  /// set. `keyPath` is the dotted key path of the entry, such as
+  /// `tools.mcp.github`, `kind` is its kind, and `name` is its name. The
+  /// description is the text that a person reads.
+  case secretAddressChanged(keyPath: String, kind: SecretAddressEntry.Kind, name: String)
 
   /// A key that the section had before and does not decode now, such as
   /// `profile.standard` or `profile.kvBits` of the old map form of
@@ -229,6 +247,8 @@ public enum ConfigurationWarning: Equatable, Sendable, CustomStringConvertible {
         "\(ConfigurationLoader.configFileName) of the project: \"\(keyPath)\" names "
         + "\"\(ConfiguredSecret.referencePrefix)\(reference)\", a Keychain item of your user configuration; "
         + "the server is not connected"
+    case .secretAddressChanged(_, let kind, let name):
+      return kind.changedText(name: name)
     case .retiredKey(let section, let key):
       return
         "\(ConfigurationLoader.configFileName): the key \"\(section).\(key)\" is no longer used and is ignored"
@@ -323,6 +343,8 @@ extension ConfigurationWarning {
       "A project MCP server has the name of a user server and another address. It is not connected."
     case .projectUserItem:
       "A project MCP server names a Keychain item of the user configuration. It is not connected."
+    case .secretAddressChanged:
+      "The address of an entry with a secret is not the address that a person recorded. The entry gets no secret."
     case .retiredKey, .retiredSection:
       "The configuration has a key that is no longer used. The loader ignored the key."
     case .replacedKey:
@@ -346,15 +368,15 @@ extension ConfigurationWarning {
       ToolsConfiguration.dottedSection(name)
     case .unresolvedSecret(let keyPath, _), .unreadableSecret(let keyPath, _),
       .otherItemSecret(let keyPath, _, _), .sharedSecret(let keyPath, _),
-      .projectUserItem(let keyPath, _), .replacedKey(let keyPath, _, _):
+      .projectUserItem(let keyPath, _), .replacedKey(let keyPath, _, _),
+      .secretAddressChanged(let keyPath, _, _):
       keyPath
     case .retiredKey(let section, let key):
       section + LoadedConfiguration.keyPathSeparator + key
     case .retiredSection(let name):
       name
     case .projectServerChanged(let name):
-      [ToolsConfiguration.dottedSection(ToolsConfiguration.CodingKeys.mcp.stringValue), name]
-        .joined(separator: LoadedConfiguration.keyPathSeparator)
+      MCPServerConfiguration.keyPath(ofServer: name)
     case .unknownProfile, .noProfile:
       AgentConfiguration.CodingKeys.profile.stringValue
     case .unknownEffort(let profile, _, _, _):
@@ -422,6 +444,15 @@ public struct ConfigurationLoader: Sendable {
   /// The working directory of the stack: the project layer of the
   /// configuration and of the profile files.
   public let workingDirectory: URL
+
+  /// The record of the addresses of the secrets of the home of
+  /// ``settingsFolders`` (card ^m9df7c5). Each load resolves a `keychain:`
+  /// reference only for an entry whose address now is in the record. The
+  /// first load of a home with no record file makes the first record
+  /// (``SecretAddressFirstUse``).
+  public var secretAddressBook: SecretAddressBook {
+    SecretAddressBook(home: settingsFolders.home)
+  }
 
   /// The profile files of the layers of ``settingsFolders``, with the
   /// merged marketplace list of the working directory of each read. A load
@@ -693,7 +724,10 @@ public struct ConfigurationLoader: Sendable {
   ///   that does not decode, such as a `policy` that is not a policy, or a
   ///   login that the rules of the section refuse;
   ///   ``ConfigurationError/unresolvedSecret(keyPath:reference:)`` for a
-  ///   login secret whose reference has no value in ``secretStore``; the
+  ///   login secret whose reference has no value in ``secretStore``;
+  ///   ``ConfigurationError/secretAddressChanged(keyPath:)`` for a section
+  ///   with a reference whose address now is not in the record of the
+  ///   addresses of the secrets (``secretAddressBook``, card ^m9df7c5); the
   ///   error of the store for a reference it cannot read; what ``load()``
   ///   throws for a layer that cannot be read.
   public func loadUserCluster() throws -> ClusterConfiguration {
@@ -706,9 +740,25 @@ public struct ConfigurationLoader: Sendable {
     }
     try ConfigurationError.checkKeys(
       of: body, against: ClusterConfiguration.knownKeys, section: sectionKey)
+    let recorded = secretAddressBook.recordedEntries(
+      firstUse: SecretAddressEntries.entries(in: settings, project: nil))
+    for entry in SecretAddressEntries.clusterEntries(in: settings)
+    where recorded?.contains(entry) != true {
+      throw ConfigurationError.secretAddressChanged(keyPath: entry.keyPath)
+    }
     return try body.decoded(as: ClusterConfiguration.self).resolvingSecrets(
       through: secretStore,
       sharedNames: SettingsSecretKeys.sharedReferenceNames(in: settings.root))
+  }
+
+  /// Each entry of the merged levels of this loader that holds a
+  /// `keychain:` reference, with its address now (card ^m9df7c5). The read
+  /// makes no record.
+  ///
+  /// - Returns: The entries.
+  /// - Throws: What ``load()`` throws for a layer that cannot be read.
+  func secretAddressEntries() throws -> [SecretAddressEntry] {
+    SecretAddressEntries.entries(in: try mergedSettings(of: stack), project: workingDirectory)
   }
 
   /// Checks, decodes and resolves a merged dotfolder tree: the steps of
@@ -728,8 +778,13 @@ public struct ConfigurationLoader: Sendable {
     var warnings = try settings.warnings + Self.schemaWarnings(in: root)
     let profiled = try resolvingProfile(
       of: Self.configuration(from: root), in: root, warnings: &warnings)
+    let entries = SecretAddressEntries.entries(in: settings, project: workingDirectory)
+    let recorded = secretAddressBook.recordedEntries(firstUse: entries)
     let decoded = resolvingSecrets(
-      of: profiled, secretGuard: SecretReferenceGuard(settings: settings), warnings: &warnings)
+      of: profiled,
+      secretGuard: SecretReferenceGuard(
+        settings: settings, unrecorded: entries.filter { recorded?.contains($0) != true }),
+      warnings: &warnings)
     Self.log(warnings)
     return LoadedConfiguration(
       configuration: resolvingDotfolderDefaults(of: decoded),
@@ -851,7 +906,7 @@ public struct ConfigurationLoader: Sendable {
     if case .enabled(let options) = configuration.tools.web {
       resolved.tools.web = .enabled(
         options.resolvingSecrets(
-          through: secretStore, sharedNames: secretGuard.sharedNames, warnings: &warnings))
+          through: secretStore, secretGuard: secretGuard, warnings: &warnings))
     }
     resolved.tools.mcp = configuration.tools.mcp.resolvingSecrets(
       through: secretStore, secretGuard: secretGuard, warnings: &warnings)
