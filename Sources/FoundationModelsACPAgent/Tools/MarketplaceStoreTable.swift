@@ -160,6 +160,15 @@ public actor MarketplaceStoreTable {
   /// The entry of each working directory, by its standardized path.
   private var entries: [String: Entry] = [:]
 
+  /// The count of the open leases of the store of a working directory, or `0` when the table
+  /// holds no store of it. Only a test reads it, to find the holder of a watch of the folder.
+  ///
+  /// - Parameter workingDirectory: The working directory.
+  /// - Returns: The count.
+  func leaseCount(of workingDirectory: URL) -> Int {
+    entries[workingDirectory.standardizedFileURL.path]?.leases ?? 0
+  }
+
   /// True after the first start of ``user``.
   private var isUserStarted = false
 

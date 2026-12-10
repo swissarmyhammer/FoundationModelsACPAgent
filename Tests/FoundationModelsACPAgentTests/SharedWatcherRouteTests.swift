@@ -159,7 +159,16 @@ import Testing
     let kept = HarnessRegistry.watchedFoldersOfTheCurrentTest().filter { folder in
       (folder.standardizedFileURL.path + "/").hasPrefix(cwd)
     }
-    #expect(kept.isEmpty, "\(kept.map(\.path))")
+    let agent = fixture.harness.agent
+    let followers = await agent.settingsStore.followerCount(of: fixture.cwd)
+    let leases = await agent.marketplaceStores.leaseCount(of: fixture.cwd)
+    let watchesLevel = await agent.settingsStore.watchesLevel(of: fixture.cwd)
+    #expect(
+      kept.isEmpty,
+      """
+      \(kept.map(\.path)); settings followers \(followers), settings level watched \(watchesLevel), \
+      marketplace leases \(leases)
+      """)
     await shutDown(fixture.harness.agent)
     expectNoRouteOfTheTest()
   }

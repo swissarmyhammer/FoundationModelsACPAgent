@@ -585,6 +585,27 @@ public actor SettingsStore {
     await state.watcher?.stop()
   }
 
+  /// The count of the followers of the session level of `cwd` (``startWatching(cwd:)``). Only a
+  /// test reads it, to find the holder of a watch of the folder.
+  ///
+  /// - Parameter cwd: The working directory of the session level.
+  /// - Returns: The count.
+  func followerCount(of cwd: URL) -> Int {
+    followers[Self.followerKey(of: cwd)] ?? 0
+  }
+
+  /// Tells whether the store keeps the state of the session level of `cwd`, with a watch of its
+  /// folder. Only a test reads it, to find the holder of a watch of the folder.
+  ///
+  /// - Parameter cwd: The working directory of the session level.
+  /// - Returns: `true` when the store keeps a watched state of the level.
+  func watchesLevel(of cwd: URL) -> Bool {
+    guard let file = try? levelFile(of: .session(cwd)).file else {
+      return false
+    }
+    return levels[file.path]?.watcher != nil
+  }
+
   /// The key of the followers of the session level of a folder.
   ///
   /// - Parameter cwd: The working directory of the session level.
