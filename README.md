@@ -374,7 +374,6 @@ subcommand, so `acp-agent "write a haiku"` runs a prompt.
 | `acp-agent profiles delete <name>` | Delete the profile file of a name from the user layer, or from the project layer with `--project`. |
 | `acp-agent snapshots list` | List each snapshot folder, with its checkpoint count, the time of its last checkpoint, and `recorded` or `unrecorded`. `--json` gives the same data as one JSON array. |
 | `acp-agent snapshots remove <key>...` | Remove the snapshot folders of the named session keys. A key with no snapshot folder goes to stderr, and the exit status is 1. `--unrecorded` removes each folder that no recorded session has. |
-| `acp-agent secrets confirm <key path>` | Tie the secret of one entry (for example `tools.mcp.github`, `tools.web.apiKeys.tavily` or `cluster`) to the address that it has now, after a hand edit of `config.yaml`. The command shows the key path and the address, and asks for `yes` in the terminal. It refuses, with the exit status 1, when its input or its output is not a terminal. See "A secret follows its address". |
 
 `acp-agent --help`, and `--help` on any command, gives the options. Each
 command that reads the settings takes `--home <dir>`, the folder of the home
@@ -1451,26 +1450,44 @@ code gives the local detail.
   `config.yaml`, and it does not sync. A reference resolves only when the
   entry and its address now are in the record. Else the MCP server does not
   connect, the web key is not set, and the read of the cluster fails, with
-  the warning "The address of the MCP server “github” changed. Enter its token
-  again in Tools." (`doctor` shows it). A person writes an entry through the
-  app (a call of the GraphQL tunnel with a viewer of a device of the user): a
-  write of the `settings` endpoint, a change of the `mcpServers` endpoint, or
-  a token that the person enters again. A write with no viewer (a model, the
-  `settings` tool) never makes or changes a record, and a write of a whole
-  list records only the entries that it changes. The first load of a home
-  with no record file records each entry of the user level one time (trust on
-  first use), writes the list to the log, and the first new session shows it
-  in one notice: "Tokens are now tied to these addresses:". A project entry
-  gets no first record. `doctor` lists each recorded entry and its address.
-  After a hand edit, `acp-agent secrets confirm <key path>` records the
-  address of now. The limits of the record: a process of the user, such as
-  a command of the shell tool of a model, can edit or remove the record
-  file; a stdio server can keep its command, its arguments and its `env` and
-  change what it runs (a script file, `npx <package>@latest`); the record is
-  for one Mac, so a second Mac trusts its first load too; and the terminal
-  check of `secrets confirm` does not stop a model with a shell, which can
-  start a pseudo terminal (`script`) and leave the process tree of the agent
-  (`setsid`). Only a bind that the Keychain holds closes these limits. A write
+  the warning "The address of the MCP server “github” changed to <address>.
+  Enter its token again in Tools." (`doctor` shows it). The text of an address
+  shows the scheme, the host and the port of a url, the number of its path
+  segments, the names of its query keys and of its headers, or the command,
+  the arguments and the names of the `env` values of a stdio server; it
+  shows no value of a header, an `env` value, a query or a path. A person
+  writes an entry through the app (a call of the GraphQL tunnel with a viewer
+  of a device of the user): a write of the `settings` endpoint, a change of
+  the `mcpServers` endpoint, or a token that the person enters again. Such a
+  write records an entry only when it sets, changes or confirms an address
+  key or a secret key of that entry: not a write of `enabled` or `policy`,
+  not a write that changes nothing, and not a rename or a restore of a
+  server whose address had no record. A write with no viewer (a model, the
+  `settings` tool) never makes a record, and drops the record of each entry
+  that it adds, changes or removes. The first load of a home with no record
+  file records each entry of the user level one time (trust on first use),
+  writes the list to the log, writes a mark beside the record, and the first
+  new session of a device of the user shows the list in one notice: "Tokens
+  are now tied to these addresses:". A first record that cannot be saved, a
+  record that cannot be read, and a record that is gone after its mark all
+  fail closed: no reference resolves. A project entry gets no first
+  record. `doctor` lists each recorded entry and its address.
+  After a hand edit of `config.yaml`, a person enters the secret again in
+  Tools of the app (or through the MCP server registry of the app), which
+  records the address of now. The command line has no such path: it comes
+  with the decision of the user on a bind in the Keychain, because a shell
+  can edit the record file itself. The limits of the record: a process of
+  the user, such as a command of the shell tool of a model, can edit or
+  remove the record file; a stdio server can keep its command, its
+  arguments and its `env` and change what it runs (a script file,
+  `npx <package>@latest`); the working folder of a stdio server is not in
+  its address; the record is for one Mac, so a second Mac trusts its first
+  load too; and each ACP connection over stdio or in memory counts as a
+  device of the user, so a shell of a model can start `acp-agent` and write
+  as a person, or start it with `--home` of its own folder, whose first load
+  trusts that configuration (the Keychain service does not depend on the
+  home). The shell is the boundary. Only a bind that the Keychain holds
+  closes these limits. A write
   of `tools.mcpTrash` through the `settings` endpoint or tool is refused for
   each caller (`MCP_TRASH_READ_ONLY`): the Trash changes through the
   `mcpServers` endpoint and tool only.

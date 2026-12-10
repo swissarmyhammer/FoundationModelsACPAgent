@@ -48,4 +48,26 @@ import Testing
       Self.notices(in: updates, of: session).map(\.description)
         == ["tavily \u{2192} tavily"])
   }
+
+  /// A new session of an external client gets no notice: the list stays
+  /// for the next session of a device of the user.
+  @Test func anExternalSessionGetsNoNotice() async throws {
+    let userDirectory = makeResolvedDirectory(label: "SecretAddressNoticeTests-external-user")
+    try ConfigFileFixture.write(Self.userYAML, in: userDirectory)
+    let agent = try await makeStubAgent(
+      name: AgentClientHarness.dotfolderName,
+      cacheDirectory: makeResolvedDirectory(label: "SecretAddressNoticeTests-external-cache"),
+      userDirectory: userDirectory,
+      secretStore: InMemorySecretStore([Self.item: "tvly-value-1d"]),
+      userDeviceTokens: Set([TestBearerToken.userDevice]))
+    let harness = await AgentClientHarness.makeRecording(
+      agent: agent, connectionInfo: .makeHTTP(bearerToken: TestBearerToken.other))
+    _ = try await harness.connection.initialize(AgentClientHarness.makeInitializeRequest())
+    let cwd = makeResolvedDirectory(label: "SecretAddressNoticeTests-external-repo")
+
+    _ = try await harness.connection.newSession(NewSessionRequest(cwd: AbsolutePath(rawValue: cwd.path)))
+    await harness.close()
+
+    #expect(!agent.settingsStore.secretAddressBook.takePendingNotice().isEmpty)
+  }
 }

@@ -7,9 +7,10 @@ import FoundationModelsExtras
 /// person sees the same list as the notice of the first record
 /// (``SecretAddressNotice``).
 ///
-/// A home with no record file gives one row that says so: the next load
-/// makes the first record. A record file that cannot be read gives one
-/// error row: then no `keychain:` reference resolves.
+/// A home with no record file and no first record gives one row that says
+/// so: the next load makes the first record. A record file that cannot be
+/// read, or that a process removed after the first record, gives one error
+/// row: then no `keychain:` reference resolves.
 ///
 /// The component reads the record only. It makes no first record, and it
 /// reads no process environment, so a test drives it over a custom home in
@@ -28,9 +29,11 @@ public struct SecretAddressDoctor: Doctorable {
   static let emptyMessage =
     "no secret is tied to an address yet; the next load records the entries of the user level"
 
-  /// The fix of a record file that cannot be read.
-  static let unreadableFix =
-    "remove the record file; the next load then records each entry of the user level again"
+  /// The fix of a record file that cannot be read or was removed. Each
+  /// token entered again in Tools of the app records its address again; the
+  /// file is never removed, so no second first record trusts the
+  /// configuration of now.
+  static let unreadableFix = "enter each token again in Tools of the app"
 
   /// The record that the rows show.
   private let book: SecretAddressBook
@@ -57,7 +60,9 @@ public struct SecretAddressDoctor: Doctorable {
       return [
         .error(
           name: Self.recordCheckName,
-          message: "the record file \(book.fileURL.path) cannot be read; no keychain reference resolves",
+          message:
+            "the record file \(book.fileURL.path) cannot be read or was removed after its first "
+            + "record; no keychain reference resolves",
           fix: Self.unreadableFix, category: Self.category)
       ]
     }

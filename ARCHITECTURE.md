@@ -344,9 +344,8 @@ The endpoint does not read the files. The store does.
   a person (`SettingsPersonWrite`, a task local): the `settings` endpoint sets it from the
   viewer of the call, and the GraphQL tunnel sets it for a call of the `mcpServers` endpoint.
   `SecretAddressFirstUse` holds the policy of the first record of a home. The first new root
-  session sends the notice of that first record (`SecretAddressNotice`), `doctor` lists the
-  record (`SecretAddressDoctor`), and `acp-agent secrets confirm` records an entry after a hand
-  edit (`SecretAddressConfirmation`).
+  session sends the notice of that first record (`SecretAddressNotice`), and `doctor` lists the
+  record (`SecretAddressDoctor`).
 
 - **The recap policy (D206).** `RoutedACPAgent` gives the Router session directory a recap policy
   (`RouterSessionDirectory.useRecapPolicy(_:)`): a synchronous closure that calls
