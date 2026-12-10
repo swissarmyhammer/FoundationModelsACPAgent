@@ -7,9 +7,9 @@
 /// the real name to the correction of that failure. It is for an old name that
 /// is too far by spelling for the nearest search of Extras.
 ///
-/// The builder is not tied to this package. The coordinator asked Extras for a
-/// shared builder next to `GraphQLNameCorrection` (2026-12-10); when it comes,
-/// this enum goes and each endpoint uses the shared one.
+/// The builder is not tied to this package. Extras gives a shared builder,
+/// `GraphQLNameHints`, next to `GraphQLNameCorrection` (card ^yb81107); when it
+/// comes, this enum goes and each endpoint uses the shared one.
 enum GraphQLNameHintTable {
   /// Gives the hints that send each old name to one real name, at each
   /// position.
