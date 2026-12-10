@@ -157,6 +157,7 @@ extension ToolCatalog {
         sessionKey: RuleFolderWatchDoctor.ruleBookKey, workingFolder: context.workingDirectory,
         agent: nil))
     started.ruleBook = book
-    return try RulesTool(book: book, checker: RuleChecker(judge: nil, embedder: nil))
+    return try RulesTool(
+      book: book, checker: RuleChecker(judge: nil, embedder: nil, audit: .lifetimeOfChecker))
   }
 }

@@ -119,11 +119,18 @@ extension RoutedACPAgent {
     let check = RuleGateFieldCheck(gate: tunnelRuleGate(of: call.sessionId))
     if let denial = await GraphQLGate.check(
       query: call.query, variables: call.variables, operationName: call.operationName,
-      endpoint: endpoint, viewer: viewer, checks: [check], refusesUnknownCaller: true)
+      endpoint: endpoint, viewer: viewer, checks: [check], refusesUnknownCaller: true,
+      nameHints: Self.tunnelNameHints)
     {
       throw denial
     }
   }
+
+  /// The name hints of the correction of a wrong name at the gate of the tunnel: none. An
+  /// endpoint behind the tunnel is one endpoint of one package, not the composed `sah` endpoint,
+  /// and `GraphQLEndpoint` gives no name hints of its own; each package endpoint corrects a wrong
+  /// name with its own hints at its own door (Extras d873204: a door with no hints states `[:]`).
+  static let tunnelNameHints: [String: String] = [:]
 
   /// The refusal of a call of a connection with no row in the connection
   /// table (it closed, or the table does not know it): its caller is not

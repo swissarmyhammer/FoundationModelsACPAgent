@@ -98,9 +98,11 @@ extension RoutedACPAgent {
   static func makeRuleChecker(
     profile: LanguageModelProfile, judgeModel: (any LanguageModel)? = nil
   ) -> RuleChecker {
+    // The audit records live as long as the checker, which is one for each agent: no count is
+    // named, because no source gives one (card ^eww6mv5).
     RuleChecker(
       judge: RuleJudge(model: judgeModel ?? RoutedSelectionModel(profile: profile)),
-      embedder: ProfileEmbedding(embedder: profile.embedding))
+      embedder: ProfileEmbedding(embedder: profile.embedding), audit: .lifetimeOfChecker)
   }
 
   /// Makes the gate of a call with no session (Q3): the built-in, user and
