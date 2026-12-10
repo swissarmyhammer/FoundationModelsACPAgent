@@ -176,6 +176,28 @@ import Testing
     #expect(Self.isReadOnly(RuleGateWork.work(of: call)) == true)
   }
 
+  /// A document with a subscription does not only read.
+  @Test
+  func aGraphQLSubscriptionOfTheModelDoesNotOnlyRead() throws {
+    #expect(Self.isReadOnly(try Self.graphQLWork("subscription { remotes { changed } }")) == false)
+  }
+
+  /// A `tools.graphql` query inside a snippet keeps the facts that Multitool gives for the
+  /// call.
+  @Test
+  func aGraphQLQueryInsideASnippetKeepsTheFactsOfTheCall() {
+    let arguments = #"{"query":"{ remotes { session } }"}"#
+    let call = InnerCall(
+      path: ToolCatalog.graphQLToolName, op: ToolCatalog.graphQLToolName,
+      argumentsJSON: arguments, facts: [.read, .network])
+
+    #expect(
+      RuleGateWork.work(of: call)
+        == .toolCall(
+          tool: ToolCatalog.graphQLToolName, op: nil, argumentsJSON: arguments, isReadOnly: true,
+          facts: [.read, .network]))
+  }
+
   /// A snippet that names a tool has no call: the inner call check sees
   /// each call with its real values.
   @Test

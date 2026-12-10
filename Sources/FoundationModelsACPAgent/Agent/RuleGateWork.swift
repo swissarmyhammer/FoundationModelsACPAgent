@@ -25,6 +25,10 @@ enum RuleGateWork {
   /// top-level `runCode` tool, as Multitool names them.
   static let runCodePath = "runCode"
 
+  /// The operation of the top-level `shell` tool of Multitool (`ShellTool`)
+  /// that runs a command, as the tool declares it.
+  private static let runShellOperation = "run shell"
+
   /// The key of the command in the arguments of a shell call.
   private static let commandKey = "command"
 
@@ -44,7 +48,8 @@ enum RuleGateWork {
   /// - A shell command is ``RuleWork/shell(command:)`` with the command
   ///   that the call runs. When the command is not text, the whole
   ///   arguments are the command: no step can read them, so no hint drops
-  ///   the rule.
+  ///   the rule. The check gives each shell command each fact
+  ///   (``check(_:with:lookup:)``).
   /// - The nested `runCode` is a snippet (``snippet(code:)``).
   /// - Each other call is a tool call with the declared name of the
   ///   operation that Multitool resolved (`InnerCall.operation`, for example
@@ -54,8 +59,9 @@ enum RuleGateWork {
   ///   with the lookup of the session (``check(_:with:lookup:)``), so a
   ///   short form or a synonym in it cannot miss the `commands` hint of a
   ///   rule (card ^z8700f2).
-  /// - A `tools.graphql` call reads only when its document reads only
-  ///   (``graphQLDocumentReadsOnly(argumentsJSON:)``).
+  /// - A `tools.graphql` call has the facts of its document
+  ///   (``graphQLCall(tool:argumentsJSON:declaredFacts:)``), with the facts
+  ///   that Multitool gives for a document that reads only.
   ///
   /// - Parameter call: The call, as the check of Multitool gives it.
   /// - Returns: The work.
@@ -66,7 +72,9 @@ enum RuleGateWork {
     case runCodePath:
       snippet(code: code(inArguments: call.argumentsJSON))
     case ToolCatalog.graphQLToolName:
-      graphQLCall(tool: tool(ofPath: call.path), argumentsJSON: call.argumentsJSON)
+      graphQLCall(
+        tool: tool(ofPath: call.path), argumentsJSON: call.argumentsJSON,
+        declaredFacts: facts(of: call.facts))
     default:
       .toolCall(
         tool: tool(ofPath: call.path), op: call.operation?.opString ?? call.op,
@@ -103,8 +111,11 @@ enum RuleGateWork {
   ///
   /// - `runCode` is a snippet (``snippet(code:)``).
   /// - `searchTools` only reads the catalog.
-  /// - `graphql` reads only when its document reads only
-  ///   (``graphQLDocumentReadsOnly(argumentsJSON:)``).
+  /// - `graphql` has the facts of its document
+  ///   (``graphQLCall(tool:argumentsJSON:declaredFacts:)``).
+  /// - A command of the `shell` tool (`run shell`) is a shell command, as a
+  ///   command inside a snippet is, so the `commands` hint and the hard
+  ///   check read its words.
   /// - Each other call has the raw `op` text of the call. The gate resolves
   ///   it with the lookup of the session (``check(_:with:lookup:)``). The
   ///   facts, the read-only mark and the app parameters come from the
@@ -127,7 +138,8 @@ enum RuleGateWork {
     ofToolCall name: String, argumentsJSON: String, among tools: [any FoundationModels.Tool],
     lookup: OperationLookup
   ) -> RuleWork {
-    switch tools.first(where: { $0.name == name }) {
+    let called = tools.first(where: { $0.name == name })
+    switch called {
     case is MultiTool:
       return snippet(code: code(inArguments: argumentsJSON))
     case is SearchToolsTool:
@@ -145,46 +157,98 @@ enum RuleGateWork {
           tool: name, op: op, argumentsJSON: argumentsJSON, isReadOnly: false,
           facts: RuleWork.unknownFacts)
       }
+      if called is ShellTool, descriptor.opString == runShellOperation {
+        return .shell(
+          command: command(of: descriptor, argumentsJSON: argumentsJSON) ?? argumentsJSON)
+      }
       return .toolCall(
         tool: name, op: op, argumentsJSON: argumentsJSON, isReadOnly: descriptor.isReadOnly,
         facts: facts(of: descriptor.facts), appParameters: descriptor.appParameters)
     }
   }
 
+  // MARK: - A command of the shell tool
+
+  /// The command of a call of the `shell` tool, read as the tool reads it:
+  /// under the name of the parameter, under an alias of it (`cmd`), or in
+  /// another letter case.
+  ///
+  /// - Parameters:
+  ///   - descriptor: The operation that the call runs.
+  ///   - argumentsJSON: The arguments of the call.
+  /// - Returns: The command, or `nil` when the arguments give no command
+  ///   text.
+  private static func command(of descriptor: OperationDescriptor, argumentsJSON: String)
+    -> String?
+  {
+    let spellings = descriptor.parameters.map {
+      ParameterSpellings(name: $0.name, aliases: $0.aliases)
+    }
+    guard let arguments = try? GeneratedContent(json: argumentsJSON),
+      case .structure(let fields, _) = arguments.kind,
+      let reading = try? ParameterReader.read(fields, for: spellings),
+      case .string(let command) = reading.parameters[commandKey]?.kind
+    else {
+      return nil
+    }
+    return command
+  }
+
   // MARK: - A GraphQL document
 
-  /// The work of a call of `graphql`: a tool call with no operation, which
-  /// reads only when its document reads only. The rule gate checks each
-  /// field of a mutation on its own, with the field checks of the registry.
+  /// The work of a call of `graphql`: a tool call with no operation. The
+  /// rule gate also checks each marked field on its own, with the facts of
+  /// its mark, through the field checks of the registry. The facts of the
+  /// call follow the kinds of the operations of its document:
+  ///
+  /// - Only queries: the call reads only. It has `read` and the declared
+  ///   facts.
+  /// - A mutation and no subscription: the call changes something. The field
+  ///   checks give each `actions` hint the facts of each field, so the call
+  ///   itself does not get each fact: else each rule with an `actions` hint
+  ///   would be a candidate of a change of a rule, and could deny its own
+  ///   removal.
+  /// - A subscription, or no document that parses: each fact
+  ///   (`RuleWork.unknownFacts`). A subscription is not a read, and no field
+  ///   check of this call gives its facts (fail closed).
   ///
   /// - Parameters:
   ///   - tool: The name of the tool.
   ///   - argumentsJSON: The arguments of the call.
+  ///   - declaredFacts: The facts that Multitool gives for a call inside a
+  ///     snippet. None for a call of the model.
   /// - Returns: The work.
-  private static func graphQLCall(tool: String, argumentsJSON: String) -> RuleWork {
-    .toolCall(
-      tool: tool, op: nil, argumentsJSON: argumentsJSON,
-      isReadOnly: graphQLDocumentReadsOnly(argumentsJSON: argumentsJSON))
+  private static func graphQLCall(
+    tool: String, argumentsJSON: String, declaredFacts: Set<ActionFact> = []
+  ) -> RuleWork {
+    let kinds = graphQLOperationKinds(argumentsJSON: argumentsJSON)
+    let readsOnly = !kinds.isEmpty && kinds.allSatisfy { $0 == .query }
+    let facts: Set<ActionFact> =
+      if readsOnly {
+        declaredFacts.union([.read])
+      } else if kinds.isEmpty || kinds.contains(.subscription) {
+        RuleWork.unknownFacts
+      } else {
+        // No declared fact: Rules gives the call `change`.
+        []
+      }
+    return .toolCall(
+      tool: tool, op: nil, argumentsJSON: argumentsJSON, isReadOnly: readsOnly, facts: facts)
   }
 
-  /// `true` when the GraphQL document of a call reads only: it parses, it has
-  /// at least one operation, and each operation is a query or a
-  /// subscription. A mutation, a document that does not parse, or arguments
-  /// with no document give `false`, so the gate reads the call as one that
-  /// changes something (fail closed). A document with a query and a mutation
-  /// gives `false`, because the operation name can choose the mutation.
+  /// The kind of each operation of the GraphQL document of a call.
   ///
   /// - Parameter argumentsJSON: The arguments of the call, with the document
   ///   at `query`.
-  /// - Returns: `true` for a document that reads only.
-  static func graphQLDocumentReadsOnly(argumentsJSON: String) -> Bool {
+  /// - Returns: The kinds, or none when the arguments have no document or
+  ///   the document does not parse.
+  private static func graphQLOperationKinds(argumentsJSON: String) -> [GraphQL.OperationType] {
     guard let query = text(at: queryKey, in: argumentsJSON),
       let document = try? parse(source: query)
     else {
-      return false
+      return []
     }
-    let operations = document.definitions.compactMap { $0 as? GraphQL.OperationDefinition }
-    return !operations.isEmpty && operations.allSatisfy { $0.operation != .mutation }
+    return document.definitions.compactMap { ($0 as? GraphQL.OperationDefinition)?.operation }
   }
 
   // MARK: - The resolution of an operation
@@ -245,6 +309,13 @@ enum RuleGateWork {
   /// with the lookup, so a short form, a verb synonym or an alias of an
   /// operation cannot miss the hint of a rule (card ^z8700f2).
   ///
+  /// A shell command gets each fact (`RuleWork.unknownFacts`): no step can
+  /// know what a command does, so each `actions` hint of a rule keeps the
+  /// rule (card ^1rs9t06). `RuleWork.shell` carries no facts and Rules gives
+  /// it only `change`, so the check sets the facts on the subject of the
+  /// work. The subject keeps the command for the `commands` hint and the
+  /// hard check.
+  ///
   /// - Parameters:
   ///   - work: The work.
   ///   - gate: The gate of the session.
@@ -253,7 +324,12 @@ enum RuleGateWork {
   static func check(_ work: RuleWork, with gate: RuleGate, lookup: OperationLookup) async
     -> RuleVerdict
   {
-    await gate.check(work, lookup: lookup)
+    guard case .shell = work else {
+      return await gate.check(work, lookup: lookup)
+    }
+    var subject = work.subject(home: gate.checker.home, lookup: lookup)
+    subject.facts = RuleWork.unknownFacts
+    return await gate.checker.check(subject, in: gate.book)
   }
 
   // MARK: - A snippet
