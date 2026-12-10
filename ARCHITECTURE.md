@@ -185,16 +185,16 @@ The transcript search (D207) finds the sessions and the turns that hold a text. 
 - **The search and its session ids.** A session id of the index can be any string (the ACP
   `SessionId`), because the client index of the Mac app holds the sessions of other ACP agents,
   whose ids are UUIDs or other strings. `TranscriptSearchIndex.search(_:)` with a
-  `TranscriptIndexSearchRequest` (a `SearchQuery` of the registry and the sessions that the
-  caller can see) gives a `TranscriptIndexSearchPage` of `TranscriptIndexSearchResult` values,
-  each with its `SessionId`. The access rule goes to the registry as `visible:` and
+  `TranscriptIndexSearchRequest` (a `SearchQuery` of the registry, an optional filter
+  `SearchQuery` that only tests, and the sessions that the caller can see) gives a
+  `TranscriptIndexSearchPage` of `TranscriptIndexSearchResult` values, each with its
+  `SessionId`. The filter and the access rule go to the registry as `filter:`, `visible:` and
   `canSeeTarget:`. With a preferred folder, each list is two searches, that folder first, with
-  one cursor (`TranscriptSearchCursor`). The query port of Multitool (`SessionQuerySearcher`,
-  `SessionQueryRequest`, `SessionQueryPage`) uses ULIDs: its overload
-  `search(_:shownSessions:)` searches only the shown sessions whose ids are ULIDs, and gives the
-  ULID of each session. The agent (`AgentTranscriptSearcher`) uses that overload; it refuses
-  the first port of Multitool (`SessionTranscriptSearcher`), which Multitool does not call for
-  a `SessionQuerySearcher`.
+  one cursor (`TranscriptSearchCursor`, tied to the preferred folder and to the filter). The
+  one search port of Multitool (`SessionQuerySearcher`, `SessionQueryRequest`,
+  `SessionQueryPage`) uses ULIDs: its overload `search(_:shownSessions:)` searches only the
+  shown sessions whose ids are ULIDs, and gives the ULID of each session. The agent
+  (`AgentTranscriptSearcher`) uses that overload.
 - **The changes for Spotlight (D207 (i)).** `TranscriptSearchIndex.changes()` gives each
   subscriber its own `AsyncStream` of `TranscriptSearchChange`, after the index applied the
   change: `.indexed` with each turn (`TranscriptSearchTurn`: the session, the turn index, the
