@@ -20,7 +20,7 @@ import Testing
 /// the CLI names the agent type outside the composition, which pins the
 /// one architecture rule: the CLI reaches the agent through an ACP
 /// connection, and only the transport changes.
-@Suite(.stubModel) struct RunCommandTests {
+@Suite(.stubModel, .closesHarnesses) struct RunCommandTests {
   // MARK: - Constants
 
   /// The text of the first prompt of every test here.
@@ -180,6 +180,35 @@ import Testing
     #expect(await composed.agent.sessions[sessionId]?.isClosed == true)
   }
 
+  /// The ending of the run gets the agent before its shutdown: after the
+  /// close of the wire the session of the prompt is still open. So `run()`
+  /// can shut the agent down inside the process end window, where a signal
+  /// does not end the process before the history is written (card
+  /// `^30w4z4s`).
+  @Test
+  func theEndingOfTheRunGetsTheAgentBeforeItsShutdown() async throws {
+    let workspace = makeResolvedDirectory(label: "RunCommandTests-ending-repo")
+    let composed = try await CLICompositionFixture.scripted(
+      script: [.textDelta(Self.scriptedAnswer), .endPass], label: "RunCommandTests-ending")
+    let capture = try AnswerCapture(label: "RunCommandTests-ending-answer")
+    let (openAtTheEnding, observe) = AsyncStream<Bool>.makeStream()
+
+    _ = try await RunPrompt.answer(
+      of: composed,
+      in: .new(workingDirectory: workspace),
+      prompt: Self.promptText,
+      into: capture.writer,
+      endingWith: { closeWire, ending in
+        await closeWire()
+        observe.yield(await ending.agent.sessions.values.contains { !$0.isClosed })
+        await ending.shutdownAfterConnectionTeardown()
+      })
+    observe.finish()
+
+    let observed = await openAtTheEnding.reduce(into: [Bool]()) { $0.append($1) }
+    #expect(observed == [true])
+  }
+
   /// `acp-agent run "<prompt>"` runs the whole prompt and writes the
   /// answer to the descriptor. The stub model answers with the prompt
   /// it received, so the bytes carry the prompt.
@@ -259,6 +288,9 @@ import Testing
       .compose(environment: first.makeStubEnvironment())
     let secondComposed = try await Self.parseRun(in: second)
       .compose(environment: second.makeStubEnvironment())
+    // No fixture made the two agents, so the test gives them to the trait, which ends them.
+    HarnessRegistry.endAfterTheCurrentTest(firstComposed.agent)
+    HarnessRegistry.endAfterTheCurrentTest(secondComposed.agent)
 
     #expect(firstComposed.configuration.compaction.trigger == Self.firstTrigger)
     #expect(secondComposed.configuration.compaction.trigger == Self.secondTrigger)

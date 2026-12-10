@@ -291,12 +291,13 @@ extension RoutedACPAgent {
   }
 
   /// Stops the watches that the agent holds for its whole life: the watch of the `profiles`
-  /// folder of the ``modelsEndpoint``, the watch of each library domain
-  /// (``libraryWatches``), the watch of the book of the ``processRuleGate``, and the watch of
-  /// the user rule folders of the ``ruleRegistry`` (card ^tct4078). The process has one folder
-  /// watcher, so the shutdown stops them and does not wait for the release of the agent (card
-  /// ^qytf60q). The models endpoint stops before the settings store: the endpoint starts the
-  /// watch of the user level of the store. The book stops before the registry that it follows.
+  /// folder of the ``modelsEndpoint``, the watch of each library domain (``libraryWatches``),
+  /// and the watches of the rules: of the book of the ``processRuleGate``, and of the user rule
+  /// folders of the ``ruleRegistry`` under it. The process has one folder watcher, so the
+  /// shutdown stops them and does not wait for the release of the agent (cards ^qytf60q,
+  /// ^tct4078, ^30w4z4s). The models endpoint stops before the settings store: the endpoint
+  /// starts the watch of the user level of the store. The book stops before its registry, which
+  /// it follows.
   private func stopAgentWatches() async {
     await modelsEndpoint.stopWatching()
     await libraryWatches.stopAll()

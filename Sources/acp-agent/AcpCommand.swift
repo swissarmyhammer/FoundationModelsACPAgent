@@ -57,17 +57,27 @@ extension AcpAgentCommand {
       // A `SIGTERM` here cancels the composition too, and the thrown
       // exit code takes the failure path of `main()`.
       let composed: AgentComposition.Composed
+      let abandoned = AbandonedAgents()
       do {
         composed = try await InterruptibleComposition.run(
           interruptedBy: InterruptHandler.onSIGINT,
-          terminatedBy: TerminationHandler.onSIGTERM
+          terminatedBy: TerminationHandler.onSIGTERM,
+          abandoning: { await abandoned.add($0) }
         ) {
           try await AgentComposition.compose(
             workingDirectory: AgentComposition.processWorkingDirectory,
             environment: environment)
         }
-      } catch is CompositionInterrupted {
-        throw AgentExitCode.cancelled.parserError
+      } catch {
+        // A signal that arrives as the composition succeeds leaves a
+        // live agent, which the process end shuts down. A part of a
+        // composition that failed can have started a watch, and the
+        // process end stops it before the exit (card ^30w4z4s).
+        await ProcessEndWindow.run(shuttingDown: await abandoned.agents)
+        if error is CompositionInterrupted {
+          throw AgentExitCode.cancelled.parserError
+        }
+        throw error
       }
       // The wrapper is what makes the stdin end observable; see
       // `InboundEndTransport`. Underneath it stands the same
@@ -85,12 +95,16 @@ extension AcpAgentCommand {
       // `session/close` before it closes stdin. A closed connection
       // only frees its sessions (ACPA-5d), so the process closes each
       // open session itself after the close, and waits for that, so
-      // the history is written before the exit.
+      // the history is written before the exit. That shutdown is the
+      // first step of the process end, which then closes the Kanban
+      // host and stops the folder watcher of the process, last. The
+      // process end runs inside the serve window, so a later `SIGTERM`
+      // does not end the process before the work stops (card ^30w4z4s).
       try await TerminationHandler.serve(
         untilInboundEnd: { await transport.waitForInboundEnd() },
         closing: {
           await connection.close()
-          await composed.shutdownAfterConnectionTeardown()
+          await ProcessEndWindow.run(shuttingDown: [composed])
         },
         watchedBy: TerminationHandler.onSIGTERM)
     }
