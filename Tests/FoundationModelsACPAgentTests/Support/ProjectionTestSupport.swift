@@ -883,6 +883,14 @@ extension SAH.GraphQL.ExecutionResult {
     }
   }
 
+  /// The `extensions.correction` of each error of the result, in order. An
+  /// error with no correction gives no entry.
+  var errorCorrections: [String] {
+    (errors ?? []).compactMap { error in
+      jsonString(of: jsonObject(of: jsonObject(of: error)?["extensions"])?["correction"])
+    }
+  }
+
   /// The `cursor` field of the data of the result, or `nil` when the data
   /// has no cursor text.
   var cursor: String? {

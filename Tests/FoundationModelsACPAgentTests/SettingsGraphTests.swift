@@ -940,9 +940,27 @@ import Testing
 /// One old name of the `settings` endpoint: a name that the endpoint rewrote
 /// before the strict documents of Extras.
 struct SettingsOldName: Sendable, CustomTestStringConvertible {
-  /// Each old name: of the two mutations, of the arguments `keyPath` and
-  /// `cwd`, of the `input` field `keyPath`, and of the subscription.
-  static let all =
+  /// Each old name: of the two mutations, of the subscription, and of the
+  /// key path and the working directory at each argument and each `input`
+  /// field that has them. Each name hint of ``SettingsGraph/nameHints`` has a
+  /// case here.
+  static let all: [SettingsOldName] = [
+    mutationNames, keyPathNames, workingDirectoryNames,
+    [
+      SettingsOldName(
+        from: "settingsChanges", to: "changes",
+        document: "subscription { settingsChanges { cursor } }", isSubscription: true)
+    ],
+  ].flatMap { $0 }
+
+  /// The old names of the old key path.
+  private static let oldKeyPaths = ["key", "keys"]
+
+  /// The old names of the working directory.
+  private static let oldWorkingDirectories = ["workingDirectory", "directory", "folder"]
+
+  /// The old names of `updateSetting` and of `clearSetting`.
+  private static let mutationNames: [SettingsOldName] =
     ["set", "setSetting", "update"].map { name in
       SettingsOldName(
         from: name, to: SettingsGraphFixture.updateField,
@@ -953,29 +971,60 @@ struct SettingsOldName: Sendable, CustomTestStringConvertible {
         from: name, to: SettingsGraphFixture.clearField,
         document: SettingsGraphFixture.clearDocument(named: name))
     }
-    + ["key", "keys"].map { name in
-      SettingsOldName(
-        from: name, to: "keyPath",
-        document: "query($keyPath: [String!]!) { setting(\(name): $keyPath) { level } }")
-    }
-    + ["workingDirectory", "directory", "folder"].map { name in
+
+  /// The old names of `keyPath`: the argument of `setting`, and the `input`
+  /// field of each mutation.
+  private static let keyPathNames: [SettingsOldName] = oldKeyPaths.flatMap { name in
+    [
+      "query($keyPath: [String!]!) { setting(\(name): $keyPath) { level } }",
+      """
+      mutation($keyPath: [String!]!, $value: JSON!, $level: SettingLevel!) {
+        updateSetting(input: {\(name): $keyPath, value: $value, level: $level}) { level }
+      }
+      """,
+      """
+      mutation($keyPath: [String!]!, $level: SettingLevel!) {
+        clearSetting(input: {\(name): $keyPath, level: $level}) { level }
+      }
+      """,
+    ].map { document in SettingsOldName(from: name, to: "keyPath", document: document) }
+  }
+
+  /// The old names of `cwd`: the argument of `setting`, `problems`, `cursor`
+  /// and `changes`, and the `input` field of each mutation.
+  private static let workingDirectoryNames: [SettingsOldName] = oldWorkingDirectories.flatMap {
+    name in
+    [
       SettingsOldName(
         from: name, to: "cwd",
         document:
           "query($keyPath: [String!]!, $cwd: String) { setting(keyPath: $keyPath, \(name): $cwd) { level } }"
-      )
-    } + [
+      ),
       SettingsOldName(
-        from: "key", to: "keyPath",
+        from: name, to: "cwd",
+        document: "query($cwd: String) { problems(\(name): $cwd) { __typename } }"),
+      SettingsOldName(
+        from: name, to: "cwd", document: "query($cwd: String) { cursor(\(name): $cwd) }"),
+      SettingsOldName(
+        from: name, to: "cwd",
+        document: "subscription($cwd: String) { changes(\(name): $cwd) { cursor } }",
+        isSubscription: true),
+      SettingsOldName(
+        from: name, to: "cwd",
         document: """
-          mutation($keyPath: [String!]!, $value: JSON!, $level: SettingLevel!) {
-            updateSetting(input: {key: $keyPath, value: $value, level: $level}) { level }
+          mutation($keyPath: [String!]!, $value: JSON!, $level: SettingLevel!, $cwd: String) {
+            updateSetting(input: {keyPath: $keyPath, value: $value, level: $level, \(name): $cwd}) { level }
           }
           """),
       SettingsOldName(
-        from: "settingsChanges", to: "changes",
-        document: "subscription { settingsChanges { cursor } }", isSubscription: true),
+        from: name, to: "cwd",
+        document: """
+          mutation($keyPath: [String!]!, $level: SettingLevel!, $cwd: String) {
+            clearSetting(input: {keyPath: $keyPath, level: $level, \(name): $cwd}) { level }
+          }
+          """),
     ]
+  }
 
   /// The old name.
   let from: String

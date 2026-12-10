@@ -113,18 +113,13 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
   /// the argument or the `input` field to use.
   public let nameHints = SettingsGraph.oldNameHints
 
-  /// The hints of ``nameHints``: the old names of the two mutations, of the subscription, of the
-  /// key path and of the working directory, at each position that has the real name.
+  /// The hints of ``nameHints``: only the old names that the nearest-name search of Extras does
+  /// not correct (`SettingsGraphTests.anOldNameGetsTheCorrection` is red with no hint for each
+  /// one): `set`, `unset` and `remove`, and the old names of the working directory at each
+  /// position of `cwd`.
   static let oldNameHints = GraphQLNameHintTable.joined([
-    GraphQLNameHintTable.hints(
-      from: ["set", "setSetting", "update"], to: "updateSetting", at: ["Mutation"]),
-    GraphQLNameHintTable.hints(
-      from: ["clear", "unset", "remove", "removeSetting"], to: "clearSetting", at: ["Mutation"]),
-    GraphQLNameHintTable.hints(
-      from: ["settingsChanges"], to: "changes", at: ["Subscription"]),
-    GraphQLNameHintTable.hints(
-      from: ["key", "keys"], to: "keyPath",
-      at: ["Query.setting", "UpdateSettingInput", "ClearSettingInput"]),
+    GraphQLNameHintTable.hints(from: ["set"], to: "updateSetting", at: ["Mutation"]),
+    GraphQLNameHintTable.hints(from: ["unset", "remove"], to: "clearSetting", at: ["Mutation"]),
     GraphQLNameHintTable.hints(
       from: ["workingDirectory", "directory", "folder"], to: "cwd",
       at: [

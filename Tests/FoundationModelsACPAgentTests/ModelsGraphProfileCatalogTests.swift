@@ -583,8 +583,47 @@ import Testing
     }
   }
 
-  /// Each old name of a query and of a mutation.
-  static let aliases = [
+  /// Each old name of a query and of a mutation. Each name hint of
+  /// ``ModelsGraph/nameHints`` has a case here or in ``subscriptionAliases``.
+  static let aliases = rootAliases + inputAliases
+
+  /// The document of a mutation of each profile `input` type, with `FIELD` in
+  /// the place of one input field: `addProfile`, `updateProfile` and
+  /// `removeProfile`.
+  private static let profileInputDocuments = [
+    #"mutation { addProfile(input: {FIELD, standard: ["a/b"]}) { id } }"#,
+    #"mutation { updateProfile(input: {FIELD, description: "x"}) { id } }"#,
+    #"mutation { removeProfile(input: {FIELD}) { id } }"#,
+  ]
+
+  /// The old names of an input field at each profile `input` type: the id,
+  /// the text and the layer. For the text and the layer, the document also
+  /// gives the real id.
+  private static let inputAliases: [Alias] =
+    ["name", "profileName", "profileId", "profileID"].flatMap { name in
+      profileInputDocuments.map { document in
+        Alias(
+          from: name, to: "id",
+          document: document.replacingOccurrences(of: "FIELD", with: #"\#(name): "custom""#))
+      }
+    }
+    + profileInputDocuments.prefix(2).map { document in
+      Alias(
+        from: "text", to: "content",
+        document: document.replacingOccurrences(
+          of: "FIELD", with: #"id: "custom", text: "standard: [a/b]""#))
+    }
+    + ["source", "target"].flatMap { name in
+      profileInputDocuments.map { document in
+        Alias(
+          from: name, to: "layer",
+          document: document.replacingOccurrences(
+            of: "FIELD", with: #"id: "custom", \#(name): USER"#))
+      }
+    }
+
+  /// Each old name of a root field and of the argument of `profile`.
+  private static let rootAliases = [
     Alias(from: "slots", to: "models", document: "{ slots { slot } }"),
     Alias(from: "modelProfiles", to: "profiles", document: "{ modelProfiles { items { name } } }"),
     Alias(from: "presets", to: "profiles", document: "{ presets { items { name } } }"),
@@ -601,23 +640,11 @@ import Testing
       from: "createProfile", to: "addProfile",
       document: #"mutation { createProfile(input: {id: "new", standard: ["a/b"]}) { id } }"#),
     Alias(
-      from: "name", to: "id",
-      document: #"mutation { addProfile(input: {name: "new", standard: ["a/b"]}) { id } }"#),
-    Alias(
-      from: "text", to: "content",
-      document: #"mutation { addProfile(input: {id: "new", text: "standard: [a/b]"}) { id } }"#),
-    Alias(
       from: "editProfile", to: "updateProfile",
       document: #"mutation { editProfile(input: {id: "custom", description: "x"}) { id } }"#),
     Alias(
       from: "deleteProfile", to: "removeProfile",
       document: #"mutation { deleteProfile(input: {id: "custom"}) { id } }"#),
-    Alias(
-      from: "source", to: "layer",
-      document: #"mutation { updateProfile(input: {id: "custom", source: USER}) { id } }"#),
-    Alias(
-      from: "target", to: "layer",
-      document: #"mutation { removeProfile(input: {id: "custom", target: USER}) { id } }"#),
   ]
 
   /// The `filter` of `profiles` keeps each row that passes the query.

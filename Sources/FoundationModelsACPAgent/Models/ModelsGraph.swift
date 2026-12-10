@@ -173,25 +173,16 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
   /// The `input` types of the profile mutations.
   private static let profileInputs = ["AddProfileInput", "UpdateProfileInput", "RemoveProfileInput"]
 
-  /// The hints of ``nameHints``: the old names of the root fields, of the subscription, of the
-  /// id of a profile, of its text and of its layer, at each position that has the real name.
+  /// The hints of ``nameHints``: only the old names that the nearest-name search of Extras does
+  /// not correct (`ModelsGraphProfileCatalogTests.anOldNameGetsTheCorrection` and
+  /// `anOldSubscriptionNameGetsTheCorrection` are red with no hint for each one).
   static let oldNameHints = GraphQLNameHintTable.joined([
     GraphQLNameHintTable.hints(from: ["slots"], to: "models", at: ["Query"]),
-    GraphQLNameHintTable.hints(
-      from: ["modelProfiles", "presets", "listProfiles", "allProfiles"], to: "profiles",
-      at: ["Query"]),
-    GraphQLNameHintTable.hints(from: ["listDiagnostics"], to: "diagnostics", at: ["Query"]),
-    GraphQLNameHintTable.hints(from: ["getProfile", "showProfile"], to: "profile", at: ["Query"]),
+    GraphQLNameHintTable.hints(from: ["presets"], to: "profiles", at: ["Query"]),
     GraphQLNameHintTable.hints(from: ["createProfile"], to: "addProfile", at: ["Mutation"]),
-    GraphQLNameHintTable.hints(from: ["editProfile"], to: "updateProfile", at: ["Mutation"]),
-    GraphQLNameHintTable.hints(from: ["deleteProfile"], to: "removeProfile", at: ["Mutation"]),
-    GraphQLNameHintTable.hints(
-      from: ["modelChanges", "profileChanges", "profilesChanges"], to: "changes",
-      at: ["Subscription"]),
     GraphQLNameHintTable.hints(from: ["since"], to: "after", at: ["Subscription.changes"]),
     GraphQLNameHintTable.hints(
-      from: ["name", "profileName", "profileId", "profileID"], to: "id",
-      at: ["Query.profile"] + profileInputs),
+      from: ["name", "profileName"], to: "id", at: ["Query.profile"] + profileInputs),
     GraphQLNameHintTable.hints(
       from: ["text"], to: "content", at: ["AddProfileInput", "UpdateProfileInput"]),
     GraphQLNameHintTable.hints(from: ["source", "target"], to: "layer", at: profileInputs),
