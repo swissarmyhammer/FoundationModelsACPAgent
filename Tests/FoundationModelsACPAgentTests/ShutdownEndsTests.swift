@@ -1,10 +1,12 @@
 import Foundation
 import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
+import FoundationModelsExtras
 import FoundationModelsHooks
 import Testing
 
 @testable import FoundationModelsACPAgent
+@testable import FoundationModelsRouter
 
 /// The shutdown of the host always ends (card ^b4zf9hh).
 ///
@@ -14,16 +16,11 @@ import Testing
 /// the app or a close of its window then waited for ever.
 ///
 /// Each test here has no clock and no time limit. A test of a wait runs the wait on one serial
-/// queue (``returnsAtTheCancel(of:)``). A test of a shutdown waits for the first of two events
+/// queue (``returnsAtTheCancel(of:)``), so a wait that does not end on a cancel fails the test. A
+/// test of a closed connection waits for the first of two events
 /// (``closesTheConnection(after:of:)``): the end of the teardown of the connection, or the end of
-/// the shutdown. So a test also ends when one step of the shutdown does not read the cancel, as
-/// long as the shutdown closed the connection. Only a shutdown that neither closes the connection
-/// nor ends keeps such a test open: no event comes from it.
-///
-/// A cancelled shutdown can leave one folder watch, and a second shutdown does not remove it. The
-/// trait of the suite records that leak. The fix is a stop of a watch that completes when its caller
-/// is cancelled (lane W, card ^y022hpv). Until that fix, the tests that cancel the shutdown while it
-/// closes a session record the leak.
+/// the shutdown. A test that holds one step of the shutdown (``UncancellableHold``) waits for the
+/// end of the shutdown: no other event tells that a shutdown does not end.
 @Suite(.closesHarnesses) struct ShutdownEndsTests {
   /// The prefix of the folders of each fixture of this suite.
   private static let label = "ShutdownEndsTests"
@@ -121,6 +118,110 @@ import Testing
     #expect(end.isClosed)
   }
 
+  // MARK: - The table of the connections
+
+  /// The table keeps no entry of a connection after its teardown ended.
+  @Test
+  func theEntryOfAConnectionLeavesTheTableAfterItsTeardown() async throws {
+    let harness = try await Self.makeHarnessThatEndsAfterTheTest()
+    await harness.connection.close()
+
+    await harness.agent.waitForTeardown(of: harness.routedConnection.id)
+
+    #expect(harness.agent.connectionTeardowns.count == 0)
+  }
+
+  // MARK: - A stop that does not end
+
+  /// The wait for a stop ends at the cancel, while the stop does not end.
+  @Test
+  func theWaitForAStopEndsAtTheCancelWhileTheStopDoesNotEnd() async {
+    let hold = UncancellableHold()
+    defer { hold.release() }
+
+    let returned = await Self.returnsAtTheCancel {
+      await CancellableWait.stop { await hold.wait() }
+    }
+
+    #expect(returned)
+  }
+
+  /// A cancelled shutdown ends while a stop of a package does not end: the delivery of the
+  /// `SessionEnd` to a hook visitor holds until the test releases it.
+  @Test
+  func aPackageStopThatDoesNotEndDoesNotHoldACancelledShutdown() async throws {
+    let hold = UncancellableHold()
+    defer { hold.release() }
+    let fixture = try await ScriptedPromptFixture.make(
+      script: [.endPass], label: "\(Self.label)-hook",
+      hookVisitors: [HeldSessionEndVisitor(hold: hold)])
+    let agent = fixture.harness.agent
+    let shutdown = Task { await agent.shutdownAfterConnectionTeardown() }
+    try await hold.waitForArrival()
+
+    shutdown.cancel()
+    await shutdown.value
+
+    #expect(await Self.isAgentSideClosed(fixture.harness))
+  }
+
+  /// A cancelled shutdown ends while the search index does not apply its changes: the read of
+  /// the summary of a session holds until the test releases it.
+  @Test
+  func theWaitForTheSearchIndexDoesNotHoldACancelledShutdown() async throws {
+    let hold = UncancellableHold()
+    defer { hold.release() }
+    let fixture = try await ScriptedPromptFixture.make(
+      script: [.textDelta(Self.startedText), .endPass], label: "\(Self.label)-index")
+    let agent = fixture.harness.agent
+    await agent.transcriptSearchUpdates.useSummaryReader { _ in
+      await hold.wait()
+      return nil
+    }
+    try await ScriptedPromptFixture.runPrompt(on: fixture, text: Self.promptText)
+    let shutdown = Task { await agent.shutdownAfterConnectionTeardown() }
+    try await hold.waitForArrival()
+
+    shutdown.cancel()
+    await shutdown.value
+
+    #expect(await Self.isAgentSideClosed(fixture.harness))
+  }
+
+  // MARK: - A question of a session that the shutdown did not pause yet
+
+  /// A cancelled shutdown closes the connection while a child, which the shutdown pauses after
+  /// its root, waits for the answer of a permission request. The call of the child is paused,
+  /// and not ended with a `cancel`.
+  @Test
+  func aCancelledShutdownPausesTheCallOfAChildThatWaitsForTheClient() async throws {
+    let run = try await ChildPermissionTests.startAskingRun(runClock: ManualRunClock())
+    let agent = run.fixture.harness.agent
+    let childDirectory = try #require(await agent.sessions[run.childId]).transcriptDirectory
+
+    await Self.shutDownAndCancel(agent)
+
+    let history = try #require(try SessionHistoryFile.read(from: childDirectory))
+    #expect(history.toolCalls.map(\.status) == [.value(.paused)])
+  }
+
+  /// The run of that child stays restorable: it is orphaned in the journal of the root, and it
+  /// has no ended mark.
+  @Test
+  func aCancelledShutdownLeavesTheRunOfAWaitingChildRestorable() async throws {
+    let run = try await ChildPermissionTests.startAskingRun(runClock: ManualRunClock())
+    let agent = run.fixture.harness.agent
+    let rootID = try #require(await agent.sessions[run.rootId]).session.id
+    let directory = agent.sessionDirectory
+
+    await Self.shutDownAndCancel(agent)
+
+    let statuses = try await directory.runStatuses(of: rootID)
+    let children = try await directory.recordedChildren(of: rootID)
+    #expect(Array(statuses.values) == [.orphaned], "\(statuses)")
+    #expect(children.map(\.ended?.reason) == [nil])
+  }
+
   // MARK: - A request that waits for the client
 
   /// A cancel of a shutdown whose step waits for a reply of the client ends that request with
@@ -138,6 +239,7 @@ import Testing
 
     shutdown.cancel()
     let outcome = try await visitor.outcome.wait(for: "the request ended") { $0 != .waiting }
+    await shutdown.value
 
     #expect(outcome == .closed)
   }
@@ -226,6 +328,15 @@ import Testing
     return await closesTheConnection(after: shutdown, of: harness)
   }
 
+  /// Runs the shutdown of the host, cancels it at once, and waits for its end.
+  ///
+  /// - Parameter agent: The agent to shut down.
+  private static func shutDownAndCancel(_ agent: RoutedACPAgent) async {
+    let shutdown = Task { await agent.shutdownAfterConnectionTeardown() }
+    shutdown.cancel()
+    await shutdown.value
+  }
+
   /// Tells whether the agent side of the connection of `harness` is closed: a closed side refuses
   /// to send a notification.
   ///
@@ -272,8 +383,7 @@ import Testing
       script: [.textDelta(startedText), .holdUntilReleased(hold), .endPass],
       label: "\(label)-\(name)")
     // The shutdown of the test is cancelled while it runs, so the trait shuts the agent down
-    // again after the test, with no cancel. That second shutdown does not stop a watch whose stop
-    // the cancel cut (card ^y022hpv).
+    // again after the test, with no cancel.
     HarnessRegistry.endAfterTheCurrentTest(fixture.harness.agent)
     _ = try await fixture.harness.connection.prompt(
       AgentClientHarness.makePromptRequest(sessionId: fixture.sessionId, text: promptText))
@@ -305,6 +415,47 @@ import Testing
     let isClosed = await closesTheConnection(after: shutdown, of: harness)
     return HeldPromptEnd(
       stopReason: ScriptedPromptFixture.idleStopReason(in: updates), isClosed: isClosed)
+  }
+}
+
+/// A hold that a cancel does not end, as a stop of a package that does not read the cancel. The
+/// holder waits until the test releases it. One task at a time waits.
+struct UncancellableHold: Sendable {
+  /// Whether a task arrived at the hold.
+  private let arrived = WatchedValue(false)
+
+  /// The release of the hold.
+  private let released = OneShot()
+
+  /// Records the arrival, and waits until ``release()``. A cancel does not end the wait.
+  func wait() async {
+    arrived.update { $0 = true }
+    _ = await withCheckedContinuation { released.arm($0) }
+  }
+
+  /// Waits until a task arrived at the hold.
+  ///
+  /// - Throws: When the test is cancelled first.
+  func waitForArrival() async throws {
+    _ = try await arrived.wait(for: "a task arrives at the hold") { $0 }
+  }
+
+  /// Ends the wait, and each later wait.
+  func release() {
+    released.fire(true)
+  }
+}
+
+/// A visitor whose work on a `SessionEnd` waits at a hold that a cancel does not end.
+struct HeldSessionEndVisitor: HookVisitor {
+  /// The hold.
+  let hold: UncancellableHold
+
+  /// Waits at the hold.
+  ///
+  /// - Parameter context: The session and the event.
+  func post(_ context: HookContext<SessionEnd>) async {
+    await hold.wait()
   }
 }
 

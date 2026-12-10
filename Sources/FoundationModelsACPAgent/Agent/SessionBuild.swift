@@ -414,12 +414,15 @@ extension RoutedACPAgent {
   /// is. A session that the table does not hold is left as it is too. A root
   /// session stays in the table, closed and resumable.
   ///
-  /// - Parameter sessionId: The nested session.
-  func retireSession(_ sessionId: SessionId) async {
+  /// - Parameters:
+  ///   - sessionId: The nested session.
+  ///   - stopsEndAtCancel: `true` in the shutdown of the process: a cancel then ends the wait
+  ///     for each stop of the teardown.
+  func retireSession(_ sessionId: SessionId, stopsEndAtCancel: Bool = false) async {
     guard let entry = sessions[sessionId], let parent = entry.parentSessionId else {
       return
     }
-    await tearDownSession(sessionId, entry: entry)
+    await tearDownSession(sessionId, entry: entry, stopsEndAtCancel: stopsEndAtCancel)
     // The child sent its last updates, so the list of the parent can drop it.
     await sessions[parent]?.stateLedger.subagentRetired(sessionId)
     // The snapshot timeline belongs to the folder, and the child leaves it as it was. Only the

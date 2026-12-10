@@ -54,6 +54,11 @@ final class ConnectionTeardowns: Sendable {
     }
   }
 
+  /// The number of connections that the table keeps: each one whose teardown did not end.
+  var count: Int {
+    state.withLock { $0.open.count }
+  }
+
   /// The connections whose teardown did not end, and that still exist.
   ///
   /// - Returns: The connections, in no fixed order.

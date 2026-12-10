@@ -162,8 +162,9 @@ actor SessionProjector {
 
   /// The pause of the tool calls at the orderly shutdown (task ^d6vzdkg). After
   /// ``InterruptedToolCalls/begin()``, the sends of this session carry no final status of a
-  /// tool call.
-  nonisolated let interruption = InterruptedToolCalls()
+  /// tool call, and the ``relay`` keeps a question whose client request fails. It is the value
+  /// of the relay, when the projector has one.
+  nonisolated let interruption: InterruptedToolCalls
 
   /// The input end of the inbox.
   private nonisolated let inbox: AsyncStream<Input>.Continuation
@@ -228,6 +229,8 @@ actor SessionProjector {
     contextBreakdown: @escaping @Sendable () async -> ContextBreakdown? = { nil }
   ) {
     self.relay = relay
+    let interruption = relay?.interruption ?? InterruptedToolCalls()
+    self.interruption = interruption
     self.runCallJoins = runCallJoins
     self.sessionId = sessionId
     // The final status of an `agents` call waits for the end of its child

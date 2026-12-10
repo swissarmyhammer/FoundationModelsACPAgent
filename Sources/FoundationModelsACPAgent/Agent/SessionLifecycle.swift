@@ -268,26 +268,31 @@ extension RoutedACPAgent {
   /// Then the index of the external sessions stops its watches and its reads, and writes its
   /// last index file (D212).
   ///
-  /// A cancel of the shutdown ends the wait for the index and for its saves at once, and the
-  /// work goes on with no waiter.
+  /// A cancel of the shutdown ends each wait for a stop at once: the scheduler, a model slot
+  /// switch, the agent runs, the close of each Router session, the MCP servers and watches of
+  /// each surface, the delivery of the hook events, the stores, and the search indexes
+  /// (``CancellableWait/stop(endsAtCancel:_:)``). Each such stop goes on with no waiter. The
+  /// shutdown then still pauses each session and writes its history. The waits that a cancel
+  /// does not end are for the work of the agent itself: the updates of the pause, and the end of
+  /// each projector. Their sends fail at once when the connection is closed.
   ///
   /// The call is for `acp-agent acp` and `acp-agent run` when the process ends: on the end of
   /// the input, on `SIGTERM`, and after a prompt of the command line. With no live session it
   /// closes nothing and returns.
   public func shutdown() async {
     // No firing starts a session after this point.
-    await processSchedules?.stop()
+    let schedules = processSchedules
+    await CancellableWait.stop { await schedules?.stop() }
     sessionDirectory.suspendLiveSessions()
     await closeSessions(where: { _ in true }, isShutdown: true)
-    await stopStores()
-    // The two waits for the index end at the cancel of the shutdown: their work does not read
-    // the cancel (card ^b4zf9hh).
+    await CancellableWait.stop { await self.stopStores() }
     let updates = transcriptSearchUpdates
-    await CancellableWait.untilEnd { await updates.waitUntilApplied() }
-    await transcriptSearchUpdates.stopFollowingExternalSessions()
+    await CancellableWait.stop { await updates.waitUntilApplied() }
+    await CancellableWait.stop { await updates.stopFollowingExternalSessions() }
     let index = transcriptSearchIndex
-    await CancellableWait.untilEnd { await index.waitForSaves() }
-    await sessionImporter.index.stop()
+    await CancellableWait.stop { await index.waitForSaves() }
+    let externalIndex = sessionImporter.index
+    await CancellableWait.stop { await externalIndex.stop() }
   }
 
   /// Closes each open session that has no owner now, as `session/close`
@@ -321,10 +326,12 @@ extension RoutedACPAgent {
       // The teardown of a parent retires the sessions nested in it, so a nested one is closed
       // when its turn comes.
       if let entry = open[sessionId], !entry.isClosed {
-        await tearDownSession(sessionId, entry: entry, isShutdown: isShutdown)
+        await tearDownSession(
+          sessionId, entry: entry, isShutdown: isShutdown, stopsEndAtCancel: isShutdown)
       }
     }
-    await hooks.dispatcher.drain()
+    let dispatcher = hooks.dispatcher
+    await CancellableWait.stop(endsAtCancel: isShutdown) { await dispatcher.drain() }
   }
 
   /// The name of a close reason, for the log record of a connection close.
@@ -409,13 +416,19 @@ extension RoutedACPAgent {
   ///   - isShutdown: `true` for the shutdown of the process (``shutdown()``): the open prompts
   ///     and tool calls are interrupted and paused (``interruptOpenWork(of:entry:)``), and the
   ///     agent runs are stopped and not cancelled, so they stay restorable.
+  ///   - stopsEndAtCancel: `true` in the shutdown of the process, also for a nested session
+  ///     that it retires: a cancel then ends the wait for each stop
+  ///     (``CancellableWait/stop(endsAtCancel:_:)``).
   func tearDownSession(
-    _ sessionId: SessionId, entry: ActiveSession, isShutdown: Bool = false
+    _ sessionId: SessionId, entry: ActiveSession, isShutdown: Bool = false,
+    stopsEndAtCancel: Bool = false
   ) async {
     // A close ends a switch that waits for a prompt, and it waits for a switch
     // that runs. It then closes the Router session that the switch left.
     sessions[sessionId]?.pendingSlot = nil
-    await awaitSlotSwitch(of: sessionId)
+    await CancellableWait.stop(endsAtCancel: stopsEndAtCancel) {
+      await self.awaitSlotSwitch(of: sessionId)
+    }
     let entry = sessions[sessionId] ?? entry
     guard !entry.isClosed else {
       return
@@ -438,35 +451,45 @@ extension RoutedACPAgent {
       // A user close ends the runs of the session: each is marked as ended (cancelled). A
       // shutdown of the process ends nothing for good: the runs stay restorable.
       let callers = isShutdown ? [] : [entry.session.id]
-      await entry.surface.stopAgentRuns(cancellingCallers: callers)
+      let surface = entry.surface
+      await CancellableWait.stop(endsAtCancel: stopsEndAtCancel) {
+        await surface.stopAgentRuns(cancellingCallers: callers)
+      }
     }
     // The run of each nested session closed its Router session when the
     // runs stopped, so each nested session retires with its own nested
     // sessions, before the session that they are nested in closes.
     for childId in entry.children {
-      await retireSession(childId)
+      await retireSession(childId, stopsEndAtCancel: stopsEndAtCancel)
     }
     // The session sweep: it cancels every background run, rejects every
     // pending elicitation, journals the terminal events, and finishes
     // every `streamSessionEvents()` subscription. `deinit` does not run
     // it, so the host must call `close()`.
-    await entry.session.close()
-    for descendant in entry.descendants {
-      await descendant.close()
+    let session = entry.session
+    let descendants = entry.descendants
+    let didClose = await CancellableWait.stop(endsAtCancel: stopsEndAtCancel) {
+      await session.close()
+      for descendant in descendants {
+        await descendant.close()
+      }
     }
     if !isShutdown {
       await waitForPromptEnds(of: entry)
     }
     // The subscription of the session ended with the close, so the
-    // projector sends each event of it, and then it stops.
-    await entry.projector.stop(after: [entry.session.id])
+    // projector sends each event of it, and then it stops. A close that
+    // did not end leaves the subscription open, so the projector then
+    // cancels its reader.
+    await entry.projector.stop(after: didClose ? [session.id] : [])
     // Mark closed and finish the host-owned shell stream, then shut the
     // MCP servers down — after the sweep, never before, so the settling
     // runs still have their transports. The pool
     // stops the attached `SurfaceRefresher` first.
     markSessionClosed(sessionId)
     if entry.ownsSurface {
-      await entry.surface.shutdown()
+      let surface = entry.surface
+      await CancellableWait.stop(endsAtCancel: stopsEndAtCancel) { await surface.shutdown() }
     }
     // The retained history goes to its file last, with each update that
     // came after the last prompt, so a new process resumes it whole.

@@ -560,7 +560,7 @@ public actor RoutedACPAgent: Agent {
 
   /// The teardown of each connection that ``bind(connection:)`` bound. See
   /// ``bind(connection:)``.
-  private nonisolated let connectionTeardowns = ConnectionTeardowns()
+  nonisolated let connectionTeardowns = ConnectionTeardowns()
 
   /// Waits until the teardown of each bound connection ended: each one
   /// closed, its row is gone, and its sessions are free (ACPA-5d). Returns
@@ -602,14 +602,17 @@ public actor RoutedACPAgent: Agent {
   /// once when the task is cancelled.
   ///
   /// A cancel of the call closes the open connections at once, also while ``shutdown()`` runs:
-  /// a step of the shutdown that waits for a reply of the client then ends. The rest of the
-  /// shutdown then ends, and the call returns. The close does not wait.
+  /// a step of the shutdown that waits for a reply of the client then ends. So each open session
+  /// is marked as interrupted first (``interruptOpenSessions()``): a question that the close
+  /// ends gives the model no `cancel`, and its work stays restorable. The rest of the shutdown
+  /// does not wait for a stop that has not ended (``shutdown()``), and the call returns.
   ///
   /// After the call, the host cannot use a connection that the agent closed. Over
   /// `InMemoryTransport`, the end of the host reads the end of its input: its `closed` gives
   /// `endOfInput`, and each later request on it fails with `ConnectionError.closed`. A host that
   /// keeps a window open after the shutdown binds a new connection to a new agent.
   public func shutdownAfterConnectionTeardown() async {
+    await interruptOpenSessions()
     await withTaskGroup(of: Void.self) { group in
       group.addTask { await self.shutdown() }
       // This child ends only at the cancel: the cancel of the call, or the cancel below when

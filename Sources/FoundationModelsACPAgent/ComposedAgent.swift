@@ -441,7 +441,7 @@ public struct ComposedAgent: Sendable {
   /// `acp-agent acp` and `acp-agent run` call it when the process ends. The order matters:
   /// a closed connection is torn down only after its open prompts end, so the shutdown must pause
   /// the open work first. A cancel of the call closes the open connections at once, and the call
-  /// then returns.
+  /// then does not wait for a stop that has not ended. The open work stays restorable.
   ///
   /// After the call, the host cannot use a connection that the agent closed. Over
   /// `InMemoryTransport`, the end of the host reads the end of its input: its `closed` gives
