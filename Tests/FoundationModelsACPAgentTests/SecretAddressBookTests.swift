@@ -124,6 +124,29 @@ import Testing
     #expect(!SecretAddressDoctor.unreadableFix.contains("remove"))
   }
 
+  /// A record file with no mark of the first record gives no entry (fail
+  /// closed).
+  @Test func aRecordWithNoMarkGivesNoEntries() throws {
+    let book = Self.book(label: "no-mark")
+    _ = book.recordedEntries(firstUse: [Self.userEntry])
+    try FileManager.default.removeItem(at: book.markerURL)
+
+    #expect(book.recordedEntries(firstUse: [Self.userEntry]) == nil)
+  }
+
+  /// A person write over a record that cannot be used writes the mark too,
+  /// so its record reads back.
+  @Test func aPersonWriteOverAnUnusableRecordWritesTheMark() throws {
+    let book = Self.book(label: "fallback-mark")
+    try FileManager.default.createDirectory(
+      at: book.fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data("not json".utf8).write(to: book.fileURL)
+
+    book.update(recording: [Self.userEntry], dropping: [], firstUse: [])
+
+    #expect(book.recordedEntries(firstUse: []) == [Self.userEntry])
+  }
+
   /// A record file that does not decode gives no entry: no reference
   /// resolves.
   @Test func anUnreadableRecordGivesNoEntries() throws {
@@ -211,31 +234,56 @@ import Testing
         == "https://host.example.test:8443")
   }
 
-  /// The text of an http server shows the number of path segments, the
-  /// names of the query keys and the names of the headers, and no value.
-  @Test func theTextOfAnHTTPServerShowsTheShapeAndTheNames() {
+  /// The text of an http server is the scheme, the host and the port of
+  /// its url only.
+  @Test func theTextOfAnHTTPServerIsItsSchemeHostAndPort() {
     let server = MCPServerConfiguration(
       name: "x",
       transport: .http(
         url: "https://user:pw@host.example.test:8443/t0k3n/mcp?token=abc&x=1#f",
         headers: ["Authorization": ConfiguredSecret(reference: "mcp.x.header.Authorization")]))
 
-    #expect(
-      server.secretAddress.text
-        == "https://host.example.test:8443 (path: 2 segments; query keys: token, x; "
-        + "headers: Authorization)")
+    #expect(server.secretAddress.text == "https://host.example.test:8443")
   }
 
-  /// The text of a stdio server shows the command, the arguments and the
-  /// names of the env values, and no env value.
-  @Test func theTextOfAStdioServerShowsTheArgumentsAndTheEnvNames() {
+  /// The text of a stdio server is the name of its program and the numbers
+  /// of its arguments and of its environment names.
+  @Test func theTextOfAStdioServerIsItsProgramAndCounts() {
     let server = MCPServerConfiguration(
       name: "x",
       transport: .stdio(
-        command: "/bin/sh", args: ["-c", "run it"],
-        env: ["T": ConfiguredSecret(reference: "free"), "PATH": ConfiguredSecret("/usr/bin")]))
+        command: "/opt/homebrew/bin/npx", args: ["-y", "@scope/pkg", "--token=abc"],
+        env: ["T": ConfiguredSecret(reference: "free")]))
 
-    #expect(server.secretAddress.text == "/bin/sh -c run it (env: PATH, T)")
+    #expect(server.secretAddress.text == "npx, 3 arguments, 1 environment name")
+  }
+
+  /// The text of the cluster is its host names.
+  @Test func theTextOfTheClusterIsItsHostNames() throws {
+    let cluster = try YAMLValue.dictionary([
+      "enabled": .bool(true), "hosts": .array([.string("a.local"), .string("b.local")]),
+      "user": .string("ml"), "password": .string("keychain:cluster-password"),
+    ]).decoded(as: ClusterConfiguration.self)
+
+    #expect(cluster.secretAddress?.text == "a.local, b.local")
+  }
+
+  /// Two addresses with the same facts are equal whatever their texts: a
+  /// record keeps matching after a change of the display.
+  @Test func theTextIsNotPartOfTheEquality() {
+    #expect(
+      SecretAddress(text: "old text", facts: ["url": "u"])
+        == SecretAddress(text: "new text", facts: ["url": "u"]))
+  }
+
+  /// Two entries with the same scope, key path, kind and facts are equal
+  /// whatever their names and texts.
+  @Test func anEntryComparesOnItsKeyAndItsFacts() {
+    let other = SecretAddressEntry(
+      scope: .user, keyPath: Self.userEntry.keyPath, kind: .mcpServer, name: "renamed text",
+      address: SecretAddress(text: "other", facts: ["url": "https://api.github.example.test/mcp"]))
+
+    #expect(other == Self.userEntry)
   }
 
   /// Two stdio servers with other arguments have other addresses.
@@ -274,83 +322,3 @@ import Testing
   }
 }
 
-/// The arguments of a stdio server that a person reads (card ^m9df7c5):
-/// each argument that looks like a secret is `<hidden>`, and the log names
-/// the number of the arguments only.
-@Suite struct SecretAddressArgumentTests {
-  /// The arguments as a person reads them.
-  ///
-  /// - Parameter args: The arguments.
-  /// - Returns: The shown arguments.
-  private static func shown(_ args: [String]) -> [String] {
-    SecretAddress.shownArguments(args)
-  }
-
-  /// The argument after a flag with a secret word is hidden.
-  @Test func theValueOfASecretFlagIsHidden() {
-    #expect(Self.shown(["--api-key", "abc"]) == ["--api-key", "<hidden>"])
-  }
-
-  /// The argument after the short flag `-t` is hidden.
-  @Test func theValueOfTheShortTokenFlagIsHidden() {
-    #expect(Self.shown(["-t", "abc"]) == ["-t", "<hidden>"])
-  }
-
-  /// A `name=value` argument with a secret word shows its name only.
-  @Test func theValueOfASecretAssignmentIsHidden() {
-    #expect(Self.shown(["GITHUB_TOKEN=abc"]) == ["GITHUB_TOKEN=<hidden>"])
-  }
-
-  /// A url argument with a query shows its shape.
-  @Test func aURLArgumentWithAQueryShowsItsShape() {
-    #expect(
-      Self.shown(["https://hook.example.test/a/b?sig=abc"])
-        == ["https://hook.example.test (path: 2 segments; query keys: sig)"])
-  }
-
-  /// A url argument with a user shows its shape.
-  @Test func aURLArgumentWithAUserShowsItsShape() {
-    #expect(Self.shown(["https://me:pw@host.example.test"]) == ["https://host.example.test"])
-  }
-
-  /// A long opaque argument is hidden.
-  @Test func aLongOpaqueArgumentIsHidden() {
-    #expect(Self.shown(["ghp_abcdefghijklmnopqrstuvwxyz0123"]) == ["<hidden>"])
-  }
-
-  /// A long path stays visible.
-  @Test func aLongPathStaysVisible() {
-    #expect(
-      Self.shown(["/usr/local/lib/node_modules/server.js"])
-        == ["/usr/local/lib/node_modules/server.js"])
-  }
-
-  /// A scoped package stays visible.
-  @Test func aScopedPackageStaysVisible() {
-    #expect(
-      Self.shown(["-y", "@modelcontextprotocol/server-github"])
-        == ["-y", "@modelcontextprotocol/server-github"])
-  }
-
-  /// A package with a version stays visible.
-  @Test func aPackageWithAVersionStaysVisible() {
-    #expect(Self.shown(["some-mcp-server-package@1.2.3"]) == ["some-mcp-server-package@1.2.3"])
-  }
-
-  /// A short package name stays visible.
-  @Test func aShortPackageStaysVisible() {
-    #expect(Self.shown(["-y", "evil-pkg"]) == ["-y", "evil-pkg"])
-  }
-
-  /// The log text of a stdio server names the command, the number of the
-  /// arguments and the env names, and no argument.
-  @Test func theLogTextOfAStdioServerHoldsNoArgument() {
-    let server = MCPServerConfiguration(
-      name: "x",
-      transport: .stdio(
-        command: "/bin/sh", args: ["-c", "curl https://x?t=1"],
-        env: ["T": ConfiguredSecret(reference: "free")]))
-
-    #expect(server.secretAddress.logText == "/bin/sh with 2 arguments (env: T)")
-  }
-}

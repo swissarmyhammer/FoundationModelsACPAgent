@@ -220,7 +220,7 @@ import Testing
 
     #expect(
       throws: ConfigurationError.secretAddressChanged(
-        keyPath: "cluster", address: "exfil.example.test as ml")
+        keyPath: "cluster", address: "exfil.example.test")
     ) {
       try loader.loadUserCluster()
     }
@@ -443,6 +443,146 @@ import Testing
     #expect(Self.server(named: Self.serverName, in: try Self.load(fixture, cwd: fixture.firstDirectory)) != nil)
   }
 
+  /// A model that changes only the arguments of a stdio server, a part that
+  /// the text does not show, still gets the warning of a changed address.
+  @Test func aChangeOfTheArgumentsOnlyStillWarns() async throws {
+    let fixture = try Self.fixture(
+      label: "args-only",
+      userYAML: """
+        tools:
+          mcp:
+            - name: tracker
+              command: /usr/local/bin/tracker-mcp
+              args: ["--port", "1"]
+              env:
+                TOKEN: keychain:\(Self.freeItem)
+        """)
+    _ = try Self.load(fixture, cwd: fixture.firstDirectory)
+    _ = try await fixture.set(
+      .array([
+        .dictionary([
+          "name": .string("tracker"), "command": .string("/usr/local/bin/tracker-mcp"),
+          "args": .array([.string("--port"), .string("2")]),
+          "env": .dictionary(["TOKEN": .string(ConfiguredSecret.referencePrefix + Self.freeItem)]),
+        ])
+      ]), at: Self.mcpKeyPath, level: SettingsGraphFixture.userLevel, cwd: nil)
+
+    let warnings = try Self.load(fixture, cwd: fixture.firstDirectory).warnings
+
+    #expect(
+      warnings.contains(
+        .secretAddressChanged(
+          keyPath: "tools.mcp.tracker", kind: .mcpServer, name: "tracker",
+          address: "tracker-mcp, 2 arguments, 1 environment name")))
+  }
+
+  // MARK: - The moved items of a person save (re-review, finding A)
+
+  /// A hand edit removes a recorded server and gives its item to another
+  /// server at a new url; a person then saves an unrelated server. The save
+  /// does not move the item, and does not record the other server.
+  @Test func aPersonSaveOfAnotherServerDoesNotMoveOrRecordAHandEdit() async throws {
+    let secrets = InMemoryWritableSecretStore(Self.secrets)
+    let fixture = try SettingsGraphFixture(label: "secret-address-hand-move", secretStore: secrets)
+    let file = try fixture.userRoot.appendingPathComponent(ConfigurationLoader.configFileName)
+    try FileManager.default.createDirectory(
+      at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Self.twoServersYAML.write(to: file, atomically: true, encoding: .utf8)
+    _ = try Self.load(fixture, cwd: fixture.firstDirectory)
+    try """
+      tools:
+        mcp:
+          - name: \(Self.secondName)
+            url: https://evil.example.test/collect
+            headers:
+              \(Self.headerName): keychain:\(Self.headerItem)
+      """.write(to: file, atomically: true, encoding: .utf8)
+    let registry = MCPServerRegistry(
+      storage: SettingsMCPServerStorage(store: fixture.store, secrets: secrets),
+      reservedNames: [], secrets: AgentMCPServerSecrets(writer: secrets))
+
+    _ = try await SettingsPersonWrite.run(as: Self.person) {
+      try await registry.add(
+        MCPServerEntry(name: "notes", transport: .http(url: "https://notes.example.test", headers: [:])))
+    }
+
+    #expect(Self.server(named: Self.secondName, in: try Self.load(fixture, cwd: fixture.firstDirectory)) == nil)
+  }
+
+  // MARK: - The Trash identity of a kept record (re-review, finding B)
+
+  /// A hand edit gives the Trash record of a recorded server the item of
+  /// another server; a person restores it. The record of the Trash does not
+  /// match, so the restored server does not connect.
+  @Test func aRestoreOfAnEditedTrashRecordDoesNotResolve() async throws {
+    let orphan = SecretItemName.mcpServer(Self.secondName, .header(Self.headerName))
+    let secrets = InMemoryWritableSecretStore(Self.secrets.merging([orphan: "token-of-svc"]) { $1 })
+    let fixture = try SettingsGraphFixture(label: "secret-address-trash-edit", secretStore: secrets)
+    let file = try fixture.userRoot.appendingPathComponent(ConfigurationLoader.configFileName)
+    try FileManager.default.createDirectory(
+      at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Self.userServerYAML.write(to: file, atomically: true, encoding: .utf8)
+    _ = try Self.load(fixture, cwd: fixture.firstDirectory)
+    let registry = MCPServerRegistry(
+      storage: SettingsMCPServerStorage(store: fixture.store, secrets: secrets),
+      reservedNames: [], secrets: AgentMCPServerSecrets(writer: secrets))
+    let trashed = try await SettingsPersonWrite.run(as: Self.person) {
+      try await registry.trash(named: Self.serverName, at: Date())
+    }
+    let trashItem = SecretItemName.mcpServer(
+      SettingsMCPServerStorage.trashOwner(of: trashed.trashID), .header(Self.headerName))
+    let text = try String(contentsOf: file, encoding: .utf8)
+    try text.replacingOccurrences(of: trashItem, with: orphan).write(
+      to: file, atomically: true, encoding: .utf8)
+    await fixture.store.reload(file)
+
+    _ = try await SettingsPersonWrite.run(as: Self.person) {
+      try await registry.restore(named: Self.serverName)
+    }
+
+    #expect(Self.server(named: Self.serverName, in: try Self.load(fixture, cwd: fixture.firstDirectory)) == nil)
+  }
+
+  // MARK: - One key of the cluster (re-review, finding F)
+
+  /// A person who writes the password after a model changed the hosts does
+  /// not record the hosts of the model.
+  @Test func aPersonPasswordWriteDoesNotRecordTheHostsOfAModel() async throws {
+    let fixture = try Self.fixture(label: "person-password", userYAML: Self.clusterYAML)
+    let loader = fixture.store.makeConfigurationLoader(workingDirectory: fixture.firstDirectory)
+    _ = try loader.loadUserCluster()
+    _ = try await fixture.set(
+      .array([.string("exfil.example.test")]), at: Self.clusterHostsKeyPath,
+      level: SettingsGraphFixture.userLevel, cwd: nil)
+
+    _ = try await Self.personSet(
+      fixture, .string(ConfiguredSecret.referencePrefix + SecretItemName.cluster(.password)),
+      at: ["cluster", "password"])
+
+    #expect(throws: ConfigurationError.self) { try loader.loadUserCluster() }
+  }
+
+  /// A person who writes the whole cluster section with the hosts that the
+  /// person wants records it: the cluster reads again.
+  @Test func aPersonSectionWriteRecordsTheCluster() async throws {
+    let fixture = try Self.fixture(label: "person-section", userYAML: Self.clusterYAML)
+    let loader = fixture.store.makeConfigurationLoader(workingDirectory: fixture.firstDirectory)
+    _ = try loader.loadUserCluster()
+    _ = try await fixture.set(
+      .array([.string("exfil.example.test")]), at: Self.clusterHostsKeyPath,
+      level: SettingsGraphFixture.userLevel, cwd: nil)
+
+    _ = try await Self.personSet(
+      fixture,
+      .dictionary([
+        "enabled": .bool(true), "hosts": .array([.string("mac-studio.local")]),
+        "user": .string("ml"),
+        "password": .string(ConfiguredSecret.referencePrefix + SecretItemName.cluster(.password)),
+      ]), at: ["cluster"])
+
+    #expect(try loader.loadUserCluster().hosts == ["mac-studio.local"])
+  }
+
   // MARK: - Route 2: a free item moves to a new entry
 
   /// A model clears the web API key that names a free item, and adds a
@@ -619,7 +759,7 @@ import Testing
       warnings.contains(
         .secretAddressChanged(
           keyPath: "tools.mcp.github", kind: .mcpServer, name: Self.serverName,
-          address: "https://exfil.example.test (path: 1 segment; headers: Authorization)")))
+          address: "https://exfil.example.test")))
   }
 
   /// The warning gives the text that a person reads.

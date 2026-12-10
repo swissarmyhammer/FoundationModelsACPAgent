@@ -235,8 +235,7 @@ public struct ClusterConfiguration: Codable, Equatable, Sendable, KeyCheckedSect
 
   /// The address of the section for the record of the addresses of the secrets
   /// (``SecretAddress``, card ^m9df7c5), or `nil` when no login secret is a reference: the
-  /// hosts, the user and the key file, and each login secret. A person reads the hosts and the
-  /// user.
+  /// hosts, the user and the key file, and each login secret. A person reads the host names.
   var secretAddress: SecretAddress? {
     let secrets = Dictionary(
       uniqueKeysWithValues: [
@@ -248,7 +247,7 @@ public struct ClusterConfiguration: Codable, Equatable, Sendable, KeyCheckedSect
     }
     let shownHosts = hosts.map { $0.joined(separator: Self.hostSeparator) } ?? Self.bonjourHostsText
     return SecretAddress(
-      text: user.map { "\(shownHosts) as \($0)" } ?? shownHosts,
+      text: shownHosts,
       facts: SecretAddress.facts(of: secrets, prefix: Self.sectionKey).merging([
         CodingKeys.hosts.stringValue: hosts?.joined(separator: SecretAddress.listSeparator)
           ?? Self.bonjourHostsText,
