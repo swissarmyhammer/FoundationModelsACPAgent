@@ -397,7 +397,7 @@ final class LibraryWatches: Sendable {
   ///
   /// - Parameter folder: The working folder of the session.
   func open(folder: URL) {
-    state.withLock { $0.openFolders.follow(folder) }
+    state.withLock { _ = $0.openFolders.follow(folder) }
   }
 
   /// Releases one open of a folder (``open(folder:)``). The last release ends each watch of the

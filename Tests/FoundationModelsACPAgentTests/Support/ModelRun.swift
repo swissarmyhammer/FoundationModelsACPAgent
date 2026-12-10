@@ -41,7 +41,7 @@ enum ModelRun {
   static func run<Result: Sendable>(
     _ body: @Sendable () async throws -> Result
   ) async rethrows -> Result {
-    try await ToolContext.$current.withValue(context, operation: body)
+    try await ToolContext.$current.withValue(context) { try await body() }
   }
 
   /// Runs `body` as the tool call of a model run of one session of the agent, so a tool of
@@ -57,7 +57,7 @@ enum ModelRun {
     in session: SessionId, _ body: @Sendable () async throws -> Result
   ) async throws -> Result {
     let id = try #require(ULID(ulidString: session.rawValue))
-    return try await ToolContext.$current.withValue(context(of: id), operation: body)
+    return try await ToolContext.$current.withValue(context(of: id)) { try await body() }
   }
 
   /// A sink that drops each event of the tool call: the tests read the response only.

@@ -127,14 +127,22 @@ import Testing
   }
 
   /// An endpoint over the store of a settings fixture.
+  ///
+  /// Its profile store watches no folder (card ^8fyrybd). The file watch of a
+  /// profile store gives a PROFILE change for each file event, and an event of
+  /// the files that the fixture wrote can come late. Such a change came before
+  /// the DISK change that a test reads, and cleared the fit estimates between
+  /// two reads. A watch also stayed after the test, because no test stops the
+  /// endpoint. A change of `profile` still comes from the settings store.
   static func graph(
     _ fixture: SettingsGraphFixture, storage: FakeStorage = builtinStorage(),
     launched: ProfileConfiguration? = nil, active: [ModelSlot: ModelRef] = [:],
     fit: StubFit? = nil, poll: Duration = .seconds(30)
   ) -> ModelsGraph {
     ModelsGraph(
-      store: fixture.store, storage: storage, launched: launched, active: active,
-      fitEstimator: fit, diskPollInterval: poll)
+      store: fixture.store, storage: storage,
+      profiles: ProfileStore(settingsFolders: fixture.settingsFolders, watchService: nil),
+      launched: launched, active: active, fitEstimator: fit, diskPollInterval: poll)
   }
 
   /// Runs a document and parses the reply.
