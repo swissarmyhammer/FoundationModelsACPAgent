@@ -61,13 +61,29 @@ public enum SecretItemName {
   }
 
   /// The item of one header or env value of an MCP server: the item of
-  /// Multitool.
+  /// Multitool, `mcp.<server>.header.<name>` or `mcp.<server>.env.<name>`.
+  ///
+  /// The app writes the secret of a server itself (D100 d: no secret value
+  /// goes through the endpoint or the tool). It writes the value as the
+  /// account of this name, in the Keychain service of the secret store that
+  /// the agent reads: ``KeychainSecretStore/service``. The default store,
+  /// ``KeychainSecretStore/loginKeychain(for:)``, uses the dotfolder name of
+  /// the host as the service. Then the app sends only the reference,
+  /// ``ConfiguredSecret/referencePrefix`` and this name, through the
+  /// `mcpServers` or the `settings` endpoint, with the viewer of a device of
+  /// the user. Only such a write of a person records the address of the
+  /// server, so that the agent resolves the item. A write with no viewer
+  /// (a model) records nothing, and the item does not resolve.
+  ///
+  /// A server whose name holds a `.` owns no item: the settings store
+  /// refuses this name for it. The `mcpServers` endpoint refuses such a
+  /// server name.
   ///
   /// - Parameters:
   ///   - server: The name of the server.
   ///   - key: The header or the env variable.
   /// - Returns: The item name.
-  static func mcpServer(_ server: String, _ key: MCPSecretKey) -> String {
+  public static func mcpServer(_ server: String, _ key: MCPSecretKey) -> String {
     key.keychainItemName(server: server)
   }
 
