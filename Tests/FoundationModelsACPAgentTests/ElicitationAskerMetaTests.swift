@@ -195,7 +195,7 @@ import Testing
   private static let askMarker = "Ask who you are"
 
   /// The snippet that asks one question.
-  private static let askingSnippet = #"return await elicit("Which colour do you want?");"#
+  private static let askingSnippet = #"return await tools.ask.text({ message: "Which colour do you want?" });"#
 
   /// The `elicitation/create` that a `runCode` snippet of the root session
   /// sends carries the source `runCode` and no path. The fixed point is the

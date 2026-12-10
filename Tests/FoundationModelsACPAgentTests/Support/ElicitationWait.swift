@@ -43,7 +43,7 @@ struct WaitEndedOnFailure: Error, CustomStringConvertible {
 /// session, and for the wait for a new elicitation, the settle of the run.
 /// Then the wait throws ``WaitEndedOnFailure``.
 enum ElicitationWait {
-  /// The content of the accept of a question that `elicit("question")`
+  /// The content of the accept of a question that `tools.ask.text({ message })`
   /// asks: the one string field, `answer`.
   static let acceptedContent: FoundationModelsACP.JSONValue = .object([
     "answer": .string("blue")
@@ -120,6 +120,37 @@ enum ElicitationWait {
     }
     let event = await session.isClosed ? "the session closed" : "the run settled"
     throw WaitEndedOnFailure(condition: condition, event: event)
+  }
+
+  /// Waits until the first child of `root` holds a pending elicitation, and
+  /// gives that child.
+  ///
+  /// The wait also ends on the failure events of
+  /// ``firstPendingElicitation(in:sourceLocation:)`` (test rule T1): the
+  /// root session closes, the child session closes, or the run of the child
+  /// settles with no question. Thus a question that does not come fails the
+  /// test at once, and the test does not hang.
+  ///
+  /// - Parameter root: The session model of the root session.
+  /// - Returns: The model of the child that holds the question.
+  /// - Throws: ``WaitEndedOnFailure`` when a session closed or the child run
+  ///   settled first, and ``ConditionWaitCancelled`` when the test is
+  ///   cancelled first.
+  static func firstChildHoldingAQuestion(of root: SessionModel) async throws -> SessionModel {
+    let condition = "a child of \(root.sessionId.rawValue) holds a question"
+    let settle = await RunSettleWatch()
+    try await ObservedValue.wait(for: condition) {
+      guard let child = root.children.first else {
+        return root.isClosed
+      }
+      return !child.pendingElicitations.isEmpty || child.isClosed || root.isClosed
+        || settle.settled(child.agentState)
+    }
+    if let child = await root.children.first, await !child.pendingElicitations.isEmpty {
+      return child
+    }
+    throw WaitEndedOnFailure(
+      condition: condition, event: "a session closed or the child run settled")
   }
 }
 

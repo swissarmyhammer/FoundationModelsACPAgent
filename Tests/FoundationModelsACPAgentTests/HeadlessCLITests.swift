@@ -24,7 +24,7 @@ import Testing
   private static let noUserPresentText = "no user is present"
 
   /// The snippet that asks one question.
-  private static let askingSnippet = #"return await elicit("Which colour do you want?");"#
+  private static let askingSnippet = #"return await tools.ask.text({ message: "Which colour do you want?" });"#
 
   /// The fixed point of task 6: after the handshake of the CLI, the agent
   /// reads no elicitation capability, so each session that it opens is

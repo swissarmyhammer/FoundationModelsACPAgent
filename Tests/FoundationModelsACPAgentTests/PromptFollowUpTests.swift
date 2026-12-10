@@ -243,7 +243,7 @@ import Tracing
 
   /// The snippet that asks the person one question. The run goes to the
   /// background when the settle period of the call ends.
-  private static let askingSnippet = #"return await elicit("Which colour do you want?");"#
+  private static let askingSnippet = #"return await tools.ask.text({ message: "Which colour do you want?" });"#
 
   /// Whether a prompt that the model got holds a run result that got the
   /// `accept` action.
