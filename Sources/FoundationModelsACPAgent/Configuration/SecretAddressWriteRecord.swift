@@ -21,6 +21,11 @@ import Foundation
 ///   the person enters the secret again. A write of `cluster.enabled` or
 ///   `cluster.policy`, or of a whole section that changes no address,
 ///   records nothing.
+/// - A free item of a secret key of the cluster is recorded only by a write
+///   that names that key, or by a write of the `cluster` section that
+///   changes the reference of the key. A write of another key never records
+///   it, also when the write ends the sharing of the item and so gives the
+///   key an entry for the first time.
 /// - A new entry that no entry before had the address of (a server that the
 ///   person adds).
 ///
@@ -31,6 +36,10 @@ import Foundation
 /// records the server only when its Trash record still has that address
 /// (the same url, command, args, env and references). A person who removes
 /// an entry drops its record.
+///
+/// A write never records a key path that two entries have, before or after
+/// the write: two MCP servers with one name, or two records of the Trash
+/// with one ID.
 struct SecretAddressWriteRecord: Equatable {
   /// The entries that the write records, with their addresses now.
   let written: [SecretAddressEntry]
@@ -56,6 +65,14 @@ struct SecretAddressWriteRecord: Equatable {
 
     /// The servers of the merged `tools.mcp` list after the write.
     let serversAfter: [MCPServerConfiguration]
+
+    /// The item of each secret key of the `cluster` section before the
+    /// write, by the dotted key path of the key.
+    let clusterItemsBefore: [String: String]
+
+    /// The item of each secret key of the `cluster` section after the
+    /// write, by the dotted key path of the key.
+    let clusterItemsAfter: [String: String]
 
     /// The records of the Trash of the level before the write.
     let trashBefore: [TrashRecord]
@@ -142,27 +159,83 @@ struct SecretAddressWriteRecord: Equatable {
   static func ofPersonWrite(
     _ change: Change, at keyPath: [String], recorded: Set<SecretAddressEntry>
   ) -> Self {
+    let repeated = change.before.repeatedKeyPaths.union(change.after.repeatedKeyPaths)
+    // The record of a name that two servers have tells nothing of either one.
+    let trusted = recorded.filter { !repeated.contains($0.keyPath) }
     let live = change.after.filter { entry in
-      let old = change.before.first { $0.isSameEntry(as: entry) }
-      guard entry.kind != .cluster else {
-        return recordsCluster(entry, old: old, at: keyPath)
-      }
-      guard let old else {
-        return recordsNewEntry(entry, change: change, recorded: recorded)
-      }
-      return old != entry || addressKeyPaths(of: entry).contains { keyPath.starts(with: $0) }
+      !repeated.contains(entry.keyPath)
+        && records(entry, change: change, at: keyPath, recorded: trusted)
     }
     let trashed = removed(from: change.trashEntriesAfter, in: change.trashEntriesBefore)
       .filter { trashEntry in
         change.before.contains { old in
-          recorded.contains(old) && old.name == trashEntry.name
+          trusted.contains(old) && old.name == trashEntry.name
             && !change.after.contains { $0.isSameEntry(as: old) }
         }
       }
+      .withUniqueKeyPaths
     return Self(
       written: live + trashed,
       dropped: removed(from: change.before, in: change.after)
         + removed(from: change.trashEntriesBefore, in: change.trashEntriesAfter))
+  }
+
+  /// Tells if a person write records one entry of the merged settings
+  /// after the write, by the rule of its kind.
+  ///
+  /// - Parameters:
+  ///   - entry: The entry after the write.
+  ///   - change: The entries before and after the write.
+  ///   - keyPath: The key path of the write.
+  ///   - recorded: The recorded entries before the write.
+  /// - Returns: `true` when the write records the entry.
+  private static func records(
+    _ entry: SecretAddressEntry, change: Change, at keyPath: [String],
+    recorded: Set<SecretAddressEntry>
+  ) -> Bool {
+    let old = change.before.first { $0.isSameEntry(as: entry) }
+    switch entry.kind {
+    case .cluster:
+      return recordsCluster(entry, old: old, at: keyPath)
+    case .clusterItem:
+      return recordsClusterItem(entry, change: change, at: keyPath)
+    case .mcpServer, .webAPIKey:
+      guard let old else {
+        return recordsNewEntry(entry, change: change, recorded: recorded)
+      }
+      return old != entry || names(keyPath, aKeyOf: entry)
+    }
+  }
+
+  /// Tells if a person write records the free item of a secret key of the
+  /// cluster: only a write that names the key, or a write of the `cluster`
+  /// section that changes the reference of the key. An entry that is new
+  /// because another key let go of the item is not recorded.
+  ///
+  /// - Parameters:
+  ///   - entry: The entry of the item after the write.
+  ///   - change: The entries before and after the write.
+  ///   - keyPath: The key path of the write.
+  /// - Returns: `true` when the write records the item.
+  private static func recordsClusterItem(
+    _ entry: SecretAddressEntry, change: Change, at keyPath: [String]
+  ) -> Bool {
+    if names(keyPath, aKeyOf: entry) {
+      return true
+    }
+    return keyPath == [ClusterConfiguration.sectionKey]
+      && change.clusterItemsBefore[entry.keyPath] != change.clusterItemsAfter[entry.keyPath]
+  }
+
+  /// Tells if the key path of a write is an address key or a secret key of
+  /// an entry, or inside one.
+  ///
+  /// - Parameters:
+  ///   - keyPath: The key path of the write.
+  ///   - entry: The entry.
+  /// - Returns: `true` when the write names such a key.
+  private static func names(_ keyPath: [String], aKeyOf entry: SecretAddressEntry) -> Bool {
+    addressKeyPaths(of: entry).contains { keyPath.starts(with: $0) }
   }
 
   /// Tells if a person write records the `cluster` section: only a write
@@ -180,13 +253,14 @@ struct SecretAddressWriteRecord: Equatable {
   private static func recordsCluster(
     _ entry: SecretAddressEntry, old: SecretAddressEntry?, at keyPath: [String]
   ) -> Bool {
-    if addressKeyPaths(of: entry).contains(where: { keyPath.starts(with: $0) }) {
+    if names(keyPath, aKeyOf: entry) {
       return true
     }
     return [ClusterConfiguration.sectionKey].starts(with: keyPath) && old != entry
   }
 
-  /// Tells if a person write records a new entry: an entry with no former
+  /// Tells if a person write records a new entry of an MCP server or a web
+  /// API key: an entry with no former
   /// address, the new name of a server whose former entry had a record, or
   /// a server restored from a Trash record that kept its recorded address.
   ///
@@ -229,7 +303,7 @@ struct SecretAddressWriteRecord: Equatable {
     switch entry.kind {
     case .mcpServer:
       []
-    case .webAPIKey:
+    case .webAPIKey, .clusterItem:
       [entry.keyPath.components(separatedBy: LoadedConfiguration.keyPathSeparator)]
     case .cluster:
       ClusterConfiguration.addressKeys.map { [ClusterConfiguration.sectionKey, $0.stringValue] }

@@ -102,6 +102,11 @@ public enum ConfigurationWarning: Equatable, Sendable, CustomStringConvertible {
   /// dotted key path of the secret, and `reference` is the name.
   case sharedSecret(keyPath: String, reference: String)
 
+  /// A server with a `keychain:` reference whose name another server of the
+  /// `tools.mcp` list has too: it gets no secret, and it is not connected.
+  /// `name` is the name.
+  case duplicateServerName(name: String)
+
   /// A server of a project `tools.mcp` list that has the name of a server
   /// of the user configuration and another address (card ^42v3rrv): it does
   /// not get the secrets of the user server, and it is not connected. `name`
@@ -210,6 +215,10 @@ public enum ConfigurationWarning: Equatable, Sendable, CustomStringConvertible {
         "\(ConfigurationLoader.configFileName): \"\(keyPath)\" names \"\(ConfiguredSecret.referencePrefix)\(reference)\", "
         + "a Keychain item that another key names; the agent does not read it for either key, the key is "
         + "not set, and an MCP server with the key is not connected; " + SecretItemName.sharedItemHint
+    case .duplicateServerName(let name):
+      return
+        "The configuration has two MCP servers with the name \u{201C}\(name)\u{201D}. "
+        + "No server of that name gets a secret or connects with one."
     case .projectServerChanged(let name):
       return
         "A project configuration names the MCP server \u{201C}\(name)\u{201D} with another address. "
@@ -311,6 +320,8 @@ extension ConfigurationWarning {
       "A secret reference of the configuration names the Keychain item of another key. The key is not set."
     case .sharedSecret:
       "Two keys of the configuration name one Keychain item. Neither key is set."
+    case .duplicateServerName:
+      "Two MCP servers of the configuration have one name. A server of that name with a secret is not connected."
     case .projectServerChanged:
       "A project MCP server has the name of a user server and another address. It is not connected."
     case .projectUserItem:
@@ -347,7 +358,7 @@ extension ConfigurationWarning {
       section + LoadedConfiguration.keyPathSeparator + key
     case .retiredSection(let name):
       name
-    case .projectServerChanged(let name):
+    case .projectServerChanged(let name), .duplicateServerName(let name):
       MCPServerConfiguration.keyPath(ofServer: name)
     case .unknownProfile, .noProfile:
       AgentConfiguration.CodingKeys.profile.stringValue
@@ -735,6 +746,9 @@ public struct ConfigurationLoader: Sendable {
   ///   hosts, its user and its key file) is not in the record of the
   ///   addresses of the secrets (``SecretAddressBook``, card ^m9df7c5):
   ///   ``ConfigurationWarning/secretAddressChanged(keyPath:kind:name:address:)``.
+  /// - A login secret names a free item that is not in the record for its
+  ///   key (``SecretAddressEntry/Kind/clusterItem``): a file edit or a model
+  ///   put another item in the key. The warning has the key path of the key.
   /// - A login secret names the own item of another key, or an item that
   ///   another key of the user level names too (card ^42v3rrv)
   ///   (``ClusterConfiguration/secretRefusals(sharedNames:)``).

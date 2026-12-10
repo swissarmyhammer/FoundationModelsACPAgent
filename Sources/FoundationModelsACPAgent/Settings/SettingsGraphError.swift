@@ -124,7 +124,7 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
     case .otherSessionWorkingDirectory: "NOT_SESSION_CWD"
     case .secretNeedsReference: "SECRET_NEEDS_REFERENCE"
     case .templateNotKept: "TEMPLATE_NOT_KEPT"
-    case .invalidValue: "INVALID_VALUE"
+    case .invalidValue: SettingsStoreError.invalidValueCode
     case .noLevel: SettingsStoreError.noLevelCode
     case .unreadableSecret: "SECRET_UNREADABLE"
     case .nullValue: "NULL_VALUE"
@@ -244,6 +244,8 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
       SettingsGraphError.secretNotOwnItem(keyPath: keyPath, ownItem: ownItem)
     case SettingsStoreError.secretSharedItem(let keyPath, let otherKeyPath, _):
       SettingsGraphError.secretSharedItem(keyPath: keyPath, otherKeyPath: otherKeyPath)
+    case let error as SettingsStoreError where error.code == SettingsStoreError.invalidValueCode:
+      SettingsGraphError.invalidValue(detail: error.description)
     case let error as SettingsStoreError:
       SettingsGraphError.noLevel(detail: error.description)
     default:

@@ -119,7 +119,8 @@ public struct ConfigurationDoctor: Doctorable {
   /// item, or by the removal of its key. A secret reference that names the
   /// own item of another key, or an item that another key names too, is
   /// repaired by an item of its own (``SecretItemName``), or by the removal
-  /// of its key. A project MCP server that the project rules refuse is
+  /// of its key. Two MCP servers with one name are repaired by a name for
+  /// each one. A project MCP server that the project rules refuse is
   /// repaired by another name or an item of its own, or by its removal. An
   /// entry whose address is not the recorded address is repaired when a
   /// person enters its secret again in the app, or by its removal; the app
@@ -145,6 +146,10 @@ public struct ConfigurationDoctor: Doctorable {
       return "\(SecretItemName.ownItemHint(nil)); or \(removal)"
     case .sharedSecret:
       return "\(SecretItemName.sharedItemHint); or \(removal)"
+    case .duplicateServerName(let name):
+      return
+        "give each MCP server a name of its own: keep one server \"\(name)\" in "
+        + "\(ConfigurationLoader.configFileName), and enter its secret again in Tools of the app"
     case .projectServerChanged(let name):
       return
         "give the server of the project another name than \"\(name)\", or remove it from the "
@@ -153,6 +158,10 @@ public struct ConfigurationDoctor: Doctorable {
       return "give the server of the project a Keychain item of its own, or \(removal)"
     case .secretAddressChanged(_, .cluster, _, _):
       return removal
+    case .secretAddressChanged(let keyPath, .clusterItem, _, let item):
+      return
+        "if you chose \"\(ConfiguredSecret.referencePrefix)\(item)\" yourself, write it to \"\(keyPath)\" "
+        + "again in the app, which records it; or give \"\(keyPath)\" its own Keychain item; or \(removal)"
     case .secretAddressChanged(let keyPath, _, _, _):
       return
         "enter the secret of \"\(keyPath)\" again in Tools of the app, which ties it to the "

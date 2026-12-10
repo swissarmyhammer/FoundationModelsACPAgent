@@ -189,7 +189,8 @@ enum SettingsGraphSecretAddressKind: String, Codable, CaseIterable, Sendable {
   /// A key of `tools.web.apiKeys`.
   case webAPIKey = "WEB_API_KEY"
 
-  /// The `cluster` section.
+  /// The `cluster` section: its hosts, or a secret key of it whose item name
+  /// is not in the record (``SecretAddressEntry/Kind/clusterItem``).
   case cluster = "CLUSTER"
 
   /// Gives the kind of an entry of the record.
@@ -201,7 +202,7 @@ enum SettingsGraphSecretAddressKind: String, Codable, CaseIterable, Sendable {
       self = .mcpServer
     case .webAPIKey:
       self = .webAPIKey
-    case .cluster:
+    case .cluster, .clusterItem:
       self = .cluster
     }
   }

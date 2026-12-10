@@ -9,6 +9,8 @@ import FoundationModelsExtras
 /// - A stdio MCP server: its `command`, its `args` and its `env`.
 /// - A web API key: its provider (the provider has fixed endpoints).
 /// - The `cluster` section: its `hosts`, its `user` and its `sshKey`.
+/// - A secret key of the `cluster` section with a free item name (D101): the
+///   item name (``SecretAddressEntry/Kind/clusterItem``).
 ///
 /// Each address also holds the `keychain:` references of its entry, so a
 /// changed reference is a changed address too.
@@ -168,12 +170,26 @@ public struct SecretAddressEntry: Codable, Hashable, Sendable {
     /// The `cluster` section.
     case cluster
 
+    /// One secret key of the `cluster` section that names a free item (D101):
+    /// the address is the item name. The own item `cluster-<key>` needs no
+    /// record, and an item that another key owns or names is refused by the
+    /// rules of the items (card ^42v3rrv).
+    ///
+    /// The address of the ``cluster`` entry holds the references too, but a
+    /// write of an address key (`hosts`, `user`, `sshKey`) records that whole
+    /// address, also a reference that the write does not name. This entry is
+    /// recorded only by a write that names its own key, so a person who saves
+    /// the hosts does not confirm an item that a file edit or a model put in
+    /// the key.
+    case clusterItem
+
     /// The text that a person reads when the address of an entry of this
     /// kind is not the recorded address: the one text of the warning, the
     /// doctor and the `problems` query. An MCP server and a web API key get
     /// no secret until the person enters it again in Tools. The app has no
     /// place for the cluster, thus its text says only what happened: the
-    /// cluster is off for the start.
+    /// cluster is off for the start. The text of ``clusterItem`` names the key
+    /// and no item: only the correction of the doctor names the item.
     ///
     /// - Parameters:
     ///   - name: The name of the entry.
@@ -189,6 +205,9 @@ public struct SecretAddressEntry: Codable, Hashable, Sendable {
           + "Enter its key again in Tools."
       case .cluster:
         "The hosts of the cluster changed to \(address). The cluster is off."
+      case .clusterItem:
+        "The cluster setting \u{201C}\(name)\u{201D} names a Keychain item that you didn\u{2019}t set. "
+          + "The cluster is off."
       }
     }
   }

@@ -35,15 +35,9 @@ public enum SecretItemName {
   /// The first part of each item of an MCP server, with its separator.
   private static let mcpPrefix = "mcp."
 
-  /// The keys of the `cluster` section whose value is a
-  /// ``ConfiguredSecret``.
-  static let clusterSecretKeys: [ClusterConfiguration.CodingKeys] = [
-    .password, .adminPassword, .sshKeyPassphrase,
-  ]
-
   /// The own item names of the web API keys and of the cluster secrets.
   private static let ownNamesOfFixedKeys = Set(
-    WebAPIKeyName.allCases.map(webAPIKey) + clusterSecretKeys.map(cluster))
+    WebAPIKeyName.allCases.map(webAPIKey) + ClusterConfiguration.secretKeys.map(cluster))
 
   /// The separator of the parts of the item of an MCP server. A server name
   /// that holds it owns no item.
@@ -81,7 +75,17 @@ public enum SecretItemName {
   ///   - key: The header or the env variable.
   /// - Returns: The item name, or `nil` when the server owns no item.
   static func mcpServerOwnItem(_ server: String, _ key: MCPSecretKey) -> String? {
-    server.contains(mcpSeparator) ? nil : mcpServer(server, key)
+    mcpItemOwner(server).map { mcpServer($0, key) }
+  }
+
+  /// The owner part of the own items of a live MCP server, or `nil` when
+  /// the server owns no item: its name holds a `.`
+  /// (``mcpServerOwnItem(_:_:)``).
+  ///
+  /// - Parameter server: The name of the server.
+  /// - Returns: The name of the server, or `nil`.
+  static func mcpItemOwner(_ server: String) -> String? {
+    server.contains(mcpSeparator) ? nil : server
   }
 
   /// Tells if a reference names the own item of another key: the one rule
