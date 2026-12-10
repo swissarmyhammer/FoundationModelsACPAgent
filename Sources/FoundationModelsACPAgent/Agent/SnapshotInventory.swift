@@ -167,9 +167,10 @@ public enum SnapshotRemovalOutcome: Equatable, Sendable {
 /// The agent keeps the shadow folder of each session key after the session
 /// ends, and it removes no orphan folder with a sweep: many sessions can work
 /// in one folder at the same time, and a sweep at start can remove the
-/// snapshots of a session that another process runs. Only `session/delete`
+/// snapshots of a session that another process runs. Only Empty Trash
 /// removes a timeline: the one of the working directory of its last session.
-/// The user lists the folders with ``list()`` and removes the ones that they
+/// A session in the Trash is still recorded, so its key stays `recorded`
+/// until Empty Trash (card ^618h1fj). The user lists the folders with ``list()`` and removes the ones that they
 /// select with ``remove(sessionKeys:)``.
 ///
 /// The sessions of one working directory share one key, the key of that
@@ -178,7 +179,7 @@ public enum SnapshotRemovalOutcome: Equatable, Sendable {
 /// folder whose working directory has the key
 /// (``TranscriptStore/listableRecords(in:)``), and its entry names each such
 /// session. The recording root of each project comes from the same
-/// resolution as the one of `session/delete`.
+/// resolution as the one of Empty Trash.
 ///
 /// The inventory reads the one store of the snapshot folder in the process
 /// (`SnapshotStore.shared(directory:)`), so a remove of a key that an agent
