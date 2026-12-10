@@ -55,6 +55,7 @@ import Testing
       ProcessSchedules.make(
         settingsFolders: settingsFolders, directory: directory,
         lastReply: ScheduleTestFiles.lastReply(in: directory),
+        conflictVersions: InertConflictVersionSource(),
         seams: ScheduleSeams(
           hardwareID: FixedHardwareID(text: ScheduleTestFiles.hardwareID), clock: clock)))
     await schedules.start()
@@ -184,6 +185,7 @@ import Testing
     let schedules = ProcessSchedules.make(
       settingsFolders: settingsFolders, directory: directory,
       lastReply: ScheduleTestFiles.lastReply(in: directory),
+      conflictVersions: InertConflictVersionSource(),
       seams: ScheduleSeams(
         hardwareID: FixedHardwareID(text: nil),
         clock: ManualScheduleClock(start: ScheduleTestFiles.start)))

@@ -100,12 +100,18 @@ struct ProcessSchedules: Sendable {
   ///     firing and sends each `notify` mail.
   ///   - lastReply: Reads the full last reply of a session: the result of
   ///     each run.
+  ///   - conflictVersions: The conflict source of the agents registry of the
+  ///     scheduler: the source of the host
+  ///     (``RoutedACPAgent/agentConflictVersions``), so a host that gives a
+  ///     source with no file presenter gets no presenter from the scheduler
+  ///     either (card ^bzk6xe7).
   ///   - seams: The source of the hardware id and the clock.
   /// - Returns: The scheduler, or `nil` when this Mac has no id. Then no
   ///   schedule fires on this Mac, and the log tells why.
   static func make(
     settingsFolders: SettingsFolders, directory: any SessionDirectory,
-    lastReply: @escaping DirectoryScheduleSessionHost.LastReplyReader, seams: ScheduleSeams
+    lastReply: @escaping DirectoryScheduleSessionHost.LastReplyReader,
+    conflictVersions: any AgentConflictVersionSource, seams: ScheduleSeams
   ) -> ProcessSchedules? {
     let machine: String
     switch MachineID.read(from: seams.hardwareID) {
@@ -116,7 +122,8 @@ struct ProcessSchedules: Sendable {
       return nil
     }
     let home = settingsFolders.home
-    let registry = AgentRegistry(layers: userLayers(of: settingsFolders), watch: true)
+    let registry = AgentRegistry(
+      layers: userLayers(of: settingsFolders), watch: true, conflictVersions: conflictVersions)
     let machineName = computerName()
     let runner = ScheduleRunner(
       registry: registry, machine: machine, machineName: machineName,
