@@ -96,7 +96,7 @@ struct ModelCacheDirectoryTests {
     let components = AcpAgentCommand.Doctor.components(
       workingDirectory: fixture.workspace,
       environment: fixture.environment.merging(environment) { _, new in new },
-      memoryBytes: DoctorMachineFigures.generousMemoryBytes,
+      fitSource: DoctorMachineFigures.fittingSource,
       freeDiskBytes: DoctorMachineFigures.generousDiskBytes)
     return components.lazy.compactMap { $0 as? ProfileDoctor }.first
   }

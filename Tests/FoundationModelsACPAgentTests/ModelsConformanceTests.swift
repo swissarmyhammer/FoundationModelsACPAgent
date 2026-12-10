@@ -28,13 +28,13 @@ import Testing
   /// The fields of a profile that each answer of the tool with a profile has.
   private static let profileFields = """
     id layer { name } marketplaceId description selected active restartRequired downloadBytes \
-    presentBytes state fit contextTokens targetMemory
+    presentBytes state fit contextTokens defaultOrder
     """
 
   /// The fields of a profile that `show profile` gives.
   private static let shownFields = """
     \(profileFields) path content models { \(ModelsToolTests.modelFields) \(effortFields) } \
-    requiredBytes budgetBytes fitError \(effortFields) diagnostics { \(diagnosticFields) }
+    requiredBytes unknownNeedReason budgetBytes fitError \(effortFields) diagnostics { \(diagnosticFields) }
     """
 
   // MARK: - The answers

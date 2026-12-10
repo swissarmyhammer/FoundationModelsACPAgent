@@ -212,14 +212,13 @@ public enum ConfigurationYAML {
   private static let profileSection = AgentConfiguration.CodingKeys.profile.stringValue
 
   /// The comments that stand in place of the `profile` key in the
-  /// ``ProfileForm/byFit`` form. They name the default profiles from the
-  /// largest to the smallest, so the text is the same on every Mac.
+  /// ``ProfileForm/byFit`` form. They name no profile, so the text is the
+  /// same on every Mac and for every marketplace.
   private static let byFitProfileComments = [
-    "# No profile is set, so the agent uses the largest default profile of the marketplace that "
-      + "fits this Mac: " + DefaultProfiles.names.joined(separator: ", ")
-      + ". It uses \(DefaultProfiles.smallestName) when it cannot read the fit.",
-    "# To select a profile, add a line such as: "
-      + "\(profileSection): \"\(DefaultProfiles.smallestName)\"",
+    "# No profile is set, so the agent uses the first default profile of the marketplace, in its "
+      + "order, that fits this Mac. It uses the last default profile when it cannot read the fit.",
+    "# To select a profile, add a line such as: \(profileSection): \"<name>\". "
+      + "`acp-agent profiles list` gives the names.",
   ]
 
   /// The comment printed at the top of the document.

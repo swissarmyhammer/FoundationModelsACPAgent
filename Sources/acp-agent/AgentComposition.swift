@@ -33,10 +33,21 @@ enum AgentComposition {
   /// the executable that started the CLI chose the stub.
   ///
   /// The executable binds it with `withValue` around the whole run
-  /// (``AcpAgentCommand/launch(modelChoice:)``), and a task that the run
+  /// (``AcpAgentCommand/launch(modelChoice:defaultProfileListing:)``), and a task that the run
   /// starts inherits it. A unit test binds it with a test trait. The
   /// environment never selects the model.
   @TaskLocal static var modelChoice: AgentModelChoice = .live
+
+  /// The read of the default profiles of the current task
+  /// (``SettingsFolders/defaultProfileListing``): `nil` for the listing of
+  /// the production host, unless the executable that started the CLI chose
+  /// an other one.
+  ///
+  /// The executable binds it with `withValue` around the whole run
+  /// (``AcpAgentCommand/launch(modelChoice:defaultProfileListing:)``), and a
+  /// task that the run starts inherits it. A unit test binds it with a test
+  /// trait. The environment never selects it.
+  @TaskLocal static var defaultProfileListing: (any DefaultProfileListing)? = nil
 
   /// The environment variable that names the folder of the home of the
   /// CLI (task ^98a44n7). `--home` sets it too (``HomeOptions``). With no
@@ -279,6 +290,7 @@ enum AgentComposition {
       sessionToolFactories: [KanbanOperationTool.sessionToolFactory],
       reporting: progress,
       marketplaceLaunch: MarketplaceLaunchSync(reporting: reportMarketplaceProgress),
+      defaultProfileListing: defaultProfileListing,
       importRoots: compositionImportRoots(environment: environment, homeDirectory: homeDirectory))
     // The boards of the content catalog (D214) read the folders through the one host of the
     // process (`HostKanban.shared`), the host of the `kanban` tool of each session.
@@ -308,14 +320,14 @@ enum AgentComposition {
   ///   - fallbackProfileName: The profile of a load where no layer sets
   ///     `profile`, or where the name is unknown. A command that loads
   ///     gives ``fallbackProfileName(workingDirectory:environment:secretStore:fitSource:)``. The default
-  ///     is ``DefaultProfiles/smallestName``, for a command that only reads
-  ///     the stack.
+  ///     is `nil`, no fallback profile, for a command that only reads the
+  ///     stack.
   /// - Returns: The loader. Construction touches no file.
   /// - Throws: `DotfolderNameError` when ``dotfolderName`` is refused.
   static func makeConfigurationLoader(
     workingDirectory: URL, environment: [String: String],
     secretStore: (any SecretStore)? = nil,
-    fallbackProfileName: String = DefaultProfiles.smallestName
+    fallbackProfileName: String? = nil
   ) throws -> ConfigurationLoader {
     ConfigurationLoader(
       settingsFolders: try settingsFolders(environment: environment),
@@ -335,7 +347,7 @@ enum AgentComposition {
   static func settingsFolders(environment: [String: String]) throws -> SettingsFolders {
     SettingsFolders(
       name: try DotfolderName(dotfolderName), home: try home(environment: environment),
-      environment: environment)
+      environment: environment, defaultProfileListing: defaultProfileListing)
   }
 
   /// The profile of a load of the CLI where no layer sets `profile`: the
@@ -345,8 +357,8 @@ enum AgentComposition {
   /// as the router of the agent: the mode of the `cluster:` section of the
   /// user level. A command that only reads the settings makes no clone and
   /// no network request: before the first clone of the marketplace of the
-  /// default profiles (D226), the choice is `small`, and the load reports
-  /// that no layer has a profile.
+  /// default profiles (D226), there is no choice, and the load reports that
+  /// the marketplaces state no default profile.
   ///
   /// - Parameters:
   ///   - workingDirectory: The directory the loader of the section roots
@@ -358,25 +370,35 @@ enum AgentComposition {
   ///     of the section, or `nil` (the default) for the login Keychain of
   ///     the CLI. The first fit reads it, not this call's setup.
   ///   - fitSource: The fit source, or `nil` (the default) for the router
-  ///     of ``modelChoice`` (`ComposedAgent.makeProfileFitSource`). A test
-  ///     gives a stub.
-  /// - Returns: The name of a default profile. `small` when no fit source
-  ///   can be made, or when the section does not load.
+  ///     of ``modelChoice`` (``profileFitSource(of:)``). A test gives a stub.
+  /// - Returns: The name of a default profile, or `nil` when the
+  ///   marketplaces state no default profile. The last default profile when
+  ///   no fit can be read, for example when the section does not load.
   /// - Throws: `DotfolderNameError` when ``dotfolderName`` is refused. The
   ///   loader of the section cannot be made then, and the caller reports
   ///   that reason.
   static func fallbackProfileName(
     workingDirectory: URL, environment: [String: String],
     secretStore: (any SecretStore)? = nil, fitSource: (any ProfileFitEstimating)? = nil
-  ) async throws -> String {
+  ) async throws -> String? {
     let loader = try makeConfigurationLoader(
       workingDirectory: workingDirectory, environment: environment, secretStore: secretStore)
-    let source =
-      fitSource
-      ?? ComposedAgent.makeProfileFitSource(
-        for: modelSource(), home: loader.settingsFolders.home, userLevelOf: loader)
     return await SettingsProfileMarketplaces(settingsFolders: loader.settingsFolders).fallbackName(
-      cwd: workingDirectory, using: source)
+      cwd: workingDirectory, using: fitSource ?? profileFitSource(of: loader))
+  }
+
+  /// The fit source of the CLI: the router of ``modelChoice``
+  /// (`ComposedAgent.makeProfileFitSource`), with the same cluster mode as
+  /// the router of the agent: the mode of the `cluster:` section of the user
+  /// level of `loader`. The profile choice and the memory row of `doctor`
+  /// read it.
+  ///
+  /// - Parameter loader: The configuration loader of the CLI.
+  /// - Returns: The fit source. Making it reads no file: the first fit reads
+  ///   the section.
+  static func profileFitSource(of loader: ConfigurationLoader) -> any ProfileFitEstimating {
+    ComposedAgent.makeProfileFitSource(
+      for: modelSource(), home: loader.settingsFolders.home, userLevelOf: loader)
   }
 
   /// Writes one step of the sync of the marketplaces at launch to stderr, as one line. The

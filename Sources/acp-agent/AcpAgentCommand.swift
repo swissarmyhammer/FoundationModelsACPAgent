@@ -23,7 +23,7 @@ import FoundationModelsACPAgent
 /// contract states.
 ///
 /// The type stands in a library target, and the executable targets start it:
-/// `acp-agent` through ``launch(modelChoice:)`` over the live loader, and the
+/// `acp-agent` through ``launch(modelChoice:defaultProfileListing:)`` over the live loader, and the
 /// test-only `acp-agent-stub` through the same call over the stub model. So the shipped binary has no switch to a
 /// stub model.
 public struct AcpAgentCommand: AsyncParsableCommand {
@@ -116,9 +116,25 @@ public struct AcpAgentCommand: AsyncParsableCommand {
   /// only call site of the CLI, for the same reason: a test process must not
   /// change its own limit.
   ///
-  /// - Parameter modelChoice: The model path the whole run builds its agent
-  ///   over, bound as ``AgentComposition/modelChoice``.
-  public static func launch(modelChoice: AgentModelChoice) async {
+  /// - Parameters:
+  ///   - modelChoice: The model path the whole run builds its agent over,
+  ///     bound as ``AgentComposition/modelChoice``.
+  ///   - defaultProfileListing: The read of the default profiles of the whole
+  ///     run, bound as ``AgentComposition/defaultProfileListing``, or `nil`
+  ///     (the default) for the listing of the production host.
+  public static func launch(
+    modelChoice: AgentModelChoice, defaultProfileListing: (any DefaultProfileListing)? = nil
+  ) async {
+    await AgentComposition.$defaultProfileListing.withValue(defaultProfileListing) {
+      await launch(over: modelChoice)
+    }
+  }
+
+  /// The run of ``launch(modelChoice:defaultProfileListing:)`` with its
+  /// listing bound.
+  ///
+  /// - Parameter modelChoice: The model path of the run.
+  private static func launch(over modelChoice: AgentModelChoice) async {
     await AgentComposition.$modelChoice.withValue(modelChoice) {
       do {
         var command = try parseAsRoot()

@@ -622,9 +622,9 @@ public actor RoutedACPAgent: Agent {
   /// configured profile to a resident one (`config →
   /// ProfileDefinition → Router.resolve → resident profile`).
   ///
-  /// The default `configuration` is the in-code layer-1 default: the
-  /// profile ``DefaultProfiles/defaultName`` with the defaults of Router's
-  /// `ProfileDefinition`.
+  /// The default `configuration` is the in-code layer-1 default: no selected
+  /// profile and no profile file read. Such a profile is not available
+  /// (``ProfileConfiguration/isUnavailable``), and the resolution throws.
   ///
   /// - Parameters:
   ///   - name: The dotfolder name the frontend chose. It
@@ -682,14 +682,19 @@ public actor RoutedACPAgent: Agent {
   ///     `unreadableSources` of `list external sessions`. The index of the external sessions
   ///     only reads these folders, and keeps its index files in
   ///     ``AgentHome/externalSessionIndexDirectory`` (``sessionImporter``).
-  ///   - fallbackProfileName: The profile of each session load where no
+  ///   - fallbackProfile: The fallback profile of each session load where no
   ///     layer sets `profile`, or where the name is unknown
-  ///     (``SettingsStore/fallbackProfileName``), or `nil` (the default)
-  ///     for the choice of ``SettingsProfileMarketplaces/firstModelChoice(cwd:using:launch:)``
+  ///     (``SettingsStore/fallbackProfileName``). The default,
+  ///     ``FallbackProfile/chooseAtLaunch``, makes the choice of
+  ///     ``SettingsProfileMarketplaces/firstModelChoice(cwd:using:launch:)``
   ///     with `router` as the fit source: the start of the marketplace of
-  ///     the default profiles at launch, then the fit. A host that
-  ///     loaded its start-up configuration with a choice gives that choice
-  ///     here, so the agent makes no second choice.
+  ///     the default profiles at launch, then the fit. A host that loaded its
+  ///     start-up configuration with a choice gives ``FallbackProfile/chosen(_:)``,
+  ///     so the agent makes no second choice.
+  ///   - defaultProfileListing: The read of the default profiles that the
+  ///     default marketplace states (``SettingsFolders/defaultProfileListing``),
+  ///     or `nil` (the default) for ``MarketplacesDefaultProfileListing``. A
+  ///     test gives a fake listing.
   ///   - marketplaceLaunch: The sync of the marketplaces at launch (``marketplaceLaunch``). The
   ///     agent runs it when it makes the choice of the fallback profile. The default is a
   ///     sync that shows no step.
@@ -738,7 +743,8 @@ public actor RoutedACPAgent: Agent {
     modelStorage: (any ModelStorageSource)? = nil,
     sessionShareHost: SessionShareHost? = nil,
     importRoots: [ImportSourceAgent: URL] = [:],
-    fallbackProfileName: String? = nil,
+    fallbackProfile: FallbackProfile = .chooseAtLaunch,
+    defaultProfileListing: (any DefaultProfileListing)? = nil,
     marketplaceLaunch: MarketplaceLaunchSync = MarketplaceLaunchSync(),
     agentConflictVersions: any AgentConflictVersionSource = FileVersionConflictSource(),
     readableFolder: @escaping @Sendable (URL) -> Bool = RoutedACPAgent.everyFolderIsReadable,
@@ -747,11 +753,14 @@ public actor RoutedACPAgent: Agent {
     ruleJudgeModel: (any LanguageModel)? = nil
   ) async throws {
     try mode.validate(probe: sandboxProbe)
-    let settingsFolders = SettingsFolders(name: name, home: home, environment: environment)
-    let chosenProfileName: String
-    if let fallbackProfileName {
-      chosenProfileName = fallbackProfileName
-    } else {
+    let settingsFolders = SettingsFolders(
+      name: name, home: home, environment: environment,
+      defaultProfileListing: defaultProfileListing)
+    let chosenProfileName: String?
+    switch fallbackProfile {
+    case .chosen(let name):
+      chosenProfileName = name
+    case .chooseAtLaunch:
       chosenProfileName = await SettingsProfileMarketplaces(settingsFolders: settingsFolders)
         .firstModelChoice(cwd: nil, using: router, launch: marketplaceLaunch)
     }

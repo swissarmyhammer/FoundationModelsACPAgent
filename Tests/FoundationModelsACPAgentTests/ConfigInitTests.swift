@@ -19,6 +19,7 @@ import Testing
 /// Each test parses the real arguments and builds the report in process,
 /// over a throwaway two-layer tree. No test touches the real home
 /// directory, and no test writes to the process streams.
+@Suite(.fixtureDefaultProfiles)
 struct ConfigInitTests {
   // MARK: - Constants
 
@@ -81,7 +82,7 @@ struct ConfigInitTests {
   private static func loader(in fixture: ConfigCommandFixture) throws -> ConfigurationLoader {
     try AgentComposition.makeConfigurationLoader(
       workingDirectory: fixture.workspace, environment: fixture.environment,
-      fallbackProfileName: DefaultProfiles.defaultName)
+      fallbackProfileName: "large")
   }
 
   /// Loads `fixture`'s stack, over the same loader the CLI composes.
@@ -287,7 +288,7 @@ struct ConfigInitTests {
 
   /// A fit source where `medium` is the largest profile that fits.
   private static let mediumFits = ProfileFitStub(
-    fitting: [DefaultProfiles.mediumName, DefaultProfiles.smallestName])
+    fitting: ["medium", "small"])
 
   /// The lines of `text` that set the `profile` key.
   ///
@@ -335,7 +336,7 @@ struct ConfigInitTests {
 
     let loaded = try await Self.loader(in: fixture, fitSource: Self.mediumFits).load()
 
-    #expect(loaded.configuration.profile.name == DefaultProfiles.mediumName)
+    #expect(loaded.configuration.profile.name == "medium")
   }
 
   /// The written file is the same text with two different fit sources, so

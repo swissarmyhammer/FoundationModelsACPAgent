@@ -123,22 +123,24 @@ extension AcpAgentCommand {
     ///     model cache. The default asks the real Hub and reads the
     ///     real cache; a test injects a stub, so no unit test asks the
     ///     network.
-    ///   - memoryBytes: The memory of this machine. A test injects a
-    ///     figure, so no finding depends on the host.
+    ///   - fitSource: The fit source of the memory row of the profile, or
+    ///     `nil` (the default) for the router of the model choice of the CLI
+    ///     (``AgentComposition/profileFitSource(of:)``). A test injects a
+    ///     stub, so no finding depends on the host.
     ///   - freeDiskBytes: The free disk of the model cache. A test
     ///     injects a figure, for the same reason.
     ///   - fallbackProfileName: The profile of the load where no layer
-    ///     sets `profile`. ``agentComponents(workingDirectory:environment:)`` gives
+    ///     sets `profile`. ``agentComponents(workingDirectory:environment:fitSource:)`` gives
     ///     ``AgentComposition/fallbackProfileName(workingDirectory:environment:secretStore:fitSource:)``,
-    ///     the choice of the agent. The default is
-    ///     ``DefaultProfiles/smallestName``, so a test reads no fit.
+    ///     the choice of the agent. The default is `nil`, no fallback
+    ///     profile, so a test reads no fit for the choice.
     /// - Returns: The components, in the order the report lists them.
     static func components(
       workingDirectory: URL, environment: [String: String],
       resolver: (any ModelResolver)? = nil,
-      memoryBytes: Int64 = MachineFigures.physicalMemoryBytes,
+      fitSource: (any ProfileFitEstimating)? = nil,
       freeDiskBytes: Int64? = nil,
-      fallbackProfileName: String = DefaultProfiles.smallestName
+      fallbackProfileName: String? = nil
     ) -> [any Doctorable] {
       let loader: ConfigurationLoader
       do {
@@ -160,9 +162,10 @@ extension AcpAgentCommand {
           resolver: resolver
             ?? SystemModelResolver(
               environment: environment, modelCacheDirectory: home.modelCacheDirectory),
-          memoryBytes: memoryBytes,
+          fitSource: fitSource ?? AgentComposition.profileFitSource(of: loader),
           freeDiskBytes: freeDiskBytes ?? MachineFigures.freeDiskBytes(at: home.modelCacheDirectory),
-          fileErrors: loader.profileLayers.list(cwd: workingDirectory).compactMap(\.error)
+          fileErrors: loader.profileLayers.list(cwd: workingDirectory).compactMap(\.error),
+          fallbackProfileName: fallbackProfileName
         ),
         TranscriptsDoctor(name: loader.name, workingDirectory: workingDirectory),
         RuntimeDoctor(workingDirectory: workingDirectory, settingsFolders: loader.settingsFolders),
@@ -177,32 +180,37 @@ extension AcpAgentCommand {
       ]
     }
 
-    /// The components of ``components(workingDirectory:environment:resolver:memoryBytes:freeDiskBytes:fallbackProfileName:)``
+    /// The components of ``components(workingDirectory:environment:resolver:fitSource:freeDiskBytes:fallbackProfileName:)``
     /// over the profile choice of the agent:
     /// ``AgentComposition/fallbackProfileName(workingDirectory:environment:secretStore:fitSource:)``.
     ///
     /// When that choice throws, the loader of the stack cannot be made.
     /// The function then gives ``LoaderFailureDoctor`` with the error, the
-    /// same component that ``components(workingDirectory:environment:resolver:memoryBytes:freeDiskBytes:fallbackProfileName:)``
+    /// same component that ``components(workingDirectory:environment:resolver:fitSource:freeDiskBytes:fallbackProfileName:)``
     /// gives for a loader that cannot be made. Thus the report names the
     /// reason, and `doctor` exits 1.
     ///
     /// - Parameters:
     ///   - workingDirectory: The directory `--cwd` names.
     ///   - environment: The environment the checks read.
-    ///   - fitSource: The fit source of the profile choice, or `nil` (the
-    ///     default) for the router of the model choice of the CLI. A test
-    ///     gives a stub.
+    ///   - fitSource: The fit source of the profile choice and of the memory
+    ///     row, or `nil` (the default) for the router of the model choice of
+    ///     the CLI. A test gives a stub.
     /// - Returns: The components, in the order the report lists them.
     static func agentComponents(
       workingDirectory: URL, environment: [String: String],
       fitSource: (any ProfileFitEstimating)? = nil
     ) async -> [any Doctorable] {
       do {
+        let source =
+          try fitSource
+          ?? AgentComposition.profileFitSource(
+            of: AgentComposition.makeConfigurationLoader(
+              workingDirectory: workingDirectory, environment: environment))
         return components(
-          workingDirectory: workingDirectory, environment: environment,
+          workingDirectory: workingDirectory, environment: environment, fitSource: source,
           fallbackProfileName: try await AgentComposition.fallbackProfileName(
-            workingDirectory: workingDirectory, environment: environment, fitSource: fitSource))
+            workingDirectory: workingDirectory, environment: environment, fitSource: source))
       } catch {
         return [LoaderFailureDoctor(error: error)]
       }

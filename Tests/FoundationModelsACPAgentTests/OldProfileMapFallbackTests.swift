@@ -86,8 +86,8 @@ import Testing
 
     let composed = try await composeStubAgent(
       name: Self.agentName, label: "OldProfileMapFallback-compose", workspace: workspace,
-      profileFitSource: ProfileFitStub(fitting: [DefaultProfiles.smallestName]))
+      profileFitSource: ProfileFitStub(fitting: ["small"]))
 
-    #expect(composed.configuration.profile.name == DefaultProfiles.smallestName)
+    #expect(composed.configuration.profile.name == "small")
   }
 }

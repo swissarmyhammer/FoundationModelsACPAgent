@@ -80,7 +80,7 @@ import Testing
     ///     marketplace is the fixture marketplace.
     func makeLoader(
       secretStore: any SecretStore = InMemorySecretStore(),
-      fallbackProfileName: String = DefaultProfiles.smallestName,
+      fallbackProfileName: String? = "small",
       environment: [String: String] = [:]
     ) throws -> ConfigurationLoader {
       try ConfigurationLoader(
@@ -166,7 +166,7 @@ import Testing
     expected.tools.files = .enabled(FilesToolOptions(exclude: [".\(Self.agentName)/"]))
 
     #expect(
-      try Fixture().makeLoader(fallbackProfileName: DefaultProfiles.defaultName)
+      try Fixture().makeLoader(fallbackProfileName: "large")
         .builtinConfiguration == expected)
   }
 
@@ -178,7 +178,7 @@ import Testing
 
     #expect(configuration.theme == .system)
     #expect(configuration.keymap == .cua)
-    #expect(configuration.profile.name == DefaultProfiles.defaultName)
+    #expect(configuration.profile.name == "large")
     #expect(configuration.profile.definition == nil)
   }
 
@@ -213,7 +213,7 @@ import Testing
   @Test func theEmptyStackGivesTheThreeDefaultModels() throws {
     let fixture = Fixture()
 
-    let configured = try fixture.makeLoader(fallbackProfileName: DefaultProfiles.defaultName)
+    let configured = try fixture.makeLoader(fallbackProfileName: "large")
       .load().configuration.profile
     let profile = try #require(configured.definition)
 
@@ -232,7 +232,7 @@ import Testing
     let fixture = Fixture()
 
     let profile = try #require(
-      fixture.makeLoader(fallbackProfileName: DefaultProfiles.defaultName)
+      fixture.makeLoader(fallbackProfileName: "large")
         .load().configuration.profile.definition)
 
     #expect(profile.standard.map { $0.drafter?.stringValue } == [Self.defaultStandardDrafter])
@@ -1125,8 +1125,8 @@ import Testing
     #expect(
       loaded.warnings == [
         .unknownProfile(
-          name: Self.unknownProfileName, available: DefaultProfiles.names,
-          fallback: DefaultProfiles.smallestName)
+          name: Self.unknownProfileName, available: ProfileMarketplaceFixture.profileNames,
+          fallback: "small")
       ])
   }
 
@@ -1135,14 +1135,14 @@ import Testing
     let loaded = try Self.loadUnknownUserProfile(in: Fixture())
 
     let message = try #require(loaded.warnings.first).description
-    #expect(([Self.unknownProfileName] + DefaultProfiles.names).allSatisfy(message.contains))
+    #expect(([Self.unknownProfileName] + ProfileMarketplaceFixture.profileNames).allSatisfy(message.contains))
   }
 
   /// A user-level name that no layer has loads the fallback profile.
   @Test func anUnknownUserNameUsesTheFallbackProfile() throws {
     let loaded = try Self.loadUnknownUserProfile(in: Fixture())
 
-    #expect(loaded.configuration.profile.definition?.name == DefaultProfiles.smallestName)
+    #expect(loaded.configuration.profile.definition?.name == "small")
   }
 
   /// Loads the stack with an empty marketplace list at the project level:
@@ -1162,7 +1162,7 @@ import Testing
 
     #expect(
       loaded.warnings == [
-        .noProfile(name: DefaultProfiles.smallestName, fallback: DefaultProfiles.smallestName)
+        .noProfile(name: "small", fallback: "small")
       ])
   }
 
@@ -1191,7 +1191,7 @@ import Testing
       environment: ProfileMarketplaceFixture.makeDefaultsEnvironment(name: Self.agentName))
 
     #expect(try loader.load().configuration.profile.definition?.standard
-      == ProfileMarketplaceFixture.profile(named: DefaultProfiles.smallestName).standard)
+      == ProfileMarketplaceFixture.profile(named: "small").standard)
   }
 
   /// The check of a write refuses a name that no layer has, and the error
@@ -1201,7 +1201,7 @@ import Testing
 
     #expect(
       throws: ProfileStoreError.unknownProfile(
-        name: Self.unknownProfileName, available: DefaultProfiles.names)
+        name: Self.unknownProfileName, available: ProfileMarketplaceFixture.profileNames)
     ) {
       try loader.check(
         dotfolderRoot: .dictionary(["profile": .string(Self.unknownProfileName)]),
@@ -1253,7 +1253,7 @@ import Testing
         .retiredKey(section: "profile", key: "name"),
         .retiredKey(section: "profile", key: "standard"),
       ])
-    #expect(loaded.configuration.profile.name == DefaultProfiles.smallestName)
+    #expect(loaded.configuration.profile.name == "small")
   }
 
   /// An unknown key of the old map form is an error.

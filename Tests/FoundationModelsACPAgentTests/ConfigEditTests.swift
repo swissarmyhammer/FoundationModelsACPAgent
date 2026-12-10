@@ -151,7 +151,7 @@ struct ConfigEditTests {
     #expect(plan.report.standardOutput.isEmpty)
     let loader = try AgentComposition.makeConfigurationLoader(
       workingDirectory: fixture.workspace, environment: fixture.environment,
-      fallbackProfileName: DefaultProfiles.defaultName)
+      fallbackProfileName: "large")
     #expect(try ConfigurationLoaderTests.withUnreadProfile(loader.load().configuration) == loader.builtinConfiguration)
   }
 

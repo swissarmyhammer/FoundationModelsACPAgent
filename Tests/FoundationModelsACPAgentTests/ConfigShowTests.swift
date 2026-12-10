@@ -11,6 +11,7 @@ import Testing
 /// as YAML on stdout, the per-key layer under `--source`, the same tree
 /// as JSON under `--json`, `--cwd`, and the warnings on stderr. Each test
 /// parses the real arguments and builds the report in process.
+@Suite(.fixtureDefaultProfiles)
 struct ConfigShowTests {
   // MARK: - Constants
 
@@ -227,7 +228,7 @@ struct ConfigShowTests {
 
     let report = try await Self.report([], in: fixture)
 
-    #expect(report.standardOutput.contains("\nprofile: \"\(DefaultProfiles.defaultName)\"\n"))
+    #expect(report.standardOutput.contains("\nprofile: \"\("large")\"\n"))
     #expect(!report.standardOutput.contains("  standard:"))
   }
 
@@ -238,9 +239,9 @@ struct ConfigShowTests {
     let fixture = ConfigCommandFixture(label: "ConfigShowTests-choice-small")
 
     let report = try await Self.report(
-      [], in: fixture, fitSource: ProfileFitStub(fitting: [DefaultProfiles.smallestName]))
+      [], in: fixture, fitSource: ProfileFitStub(fitting: ["small"]))
 
-    #expect(report.standardOutput.contains("\nprofile: \"\(DefaultProfiles.smallestName)\"\n"))
+    #expect(report.standardOutput.contains("\nprofile: \"\("small")\"\n"))
   }
 
   /// With no file in any layer and a fit source where `medium` and `small`
@@ -250,7 +251,7 @@ struct ConfigShowTests {
 
     let report = try await Self.report(
       [], in: fixture,
-      fitSource: ProfileFitStub(fitting: ["medium", DefaultProfiles.smallestName]))
+      fitSource: ProfileFitStub(fitting: ["medium", "small"]))
 
     #expect(report.standardOutput.contains("\nprofile: \"medium\"\n"))
   }

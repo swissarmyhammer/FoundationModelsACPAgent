@@ -15,7 +15,8 @@ public enum ProfileLayer: String, Codable, CaseIterable, Sendable {
 
   /// The marketplace layer: the `profiles` folder of each marketplace of
   /// the `tools.marketplaces` list (``SettingsProfileMarketplaces``). It
-  /// holds the default profiles (``DefaultProfiles``), and it is
+  /// holds the default profiles that each marketplace states in its
+  /// `MARKETPLACE.md` (``ProfileLayers/defaultNames(cwd:)``), and it is
   /// read-only.
   case marketplace
 
@@ -201,8 +202,8 @@ public struct ProfileLayers: Sendable {
 
   /// Every available profile, one entry for each name: the file of the
   /// first layer that has it, with a `requires` that this agent meets. The
-  /// default names come first, in their order, then the other names in
-  /// name order.
+  /// default profiles of the marketplace (``defaultNames(cwd:)``) come
+  /// first, in their order, then the other names in name order.
   ///
   /// - Parameter cwd: The working directory of the project layer and of
   ///   the marketplace list, or `nil` for the user level only.
@@ -210,7 +211,7 @@ public struct ProfileLayers: Sendable {
   public func list(cwd: URL?) -> [ProfileEntry] {
     var seen = Set<String>()
     let entries = allEntries(cwd: cwd).filter(isSupported).filter { seen.insert($0.name).inserted }
-    let defaults = DefaultProfiles.names
+    let defaults = defaultNames(cwd: cwd)
     return entries.sorted { lhs, rhs in
       let left = defaults.firstIndex(of: lhs.name) ?? defaults.count
       let right = defaults.firstIndex(of: rhs.name) ?? defaults.count
@@ -346,6 +347,34 @@ public struct ProfileLayers: Sendable {
   private func fileEntries(cwd: URL?) -> [ProfileEntry] {
     SettingsLevel.watched(cwd: cwd).reversed().flatMap { level in
       folder(of: level).map { entries(in: $0, layer: ProfileLayer(level)) } ?? []
+    }
+  }
+
+  /// The default profiles that the default marketplace of the host states,
+  /// from the largest to the smallest
+  /// (``SettingsProfileMarketplaces/defaultProfileNames(of:projectRoot:)``).
+  /// The fallback profile is one of them (D203), and the list of the
+  /// profiles shows them first.
+  ///
+  /// A name of the list is the name of a profile of any layer: a file of the
+  /// user or of the project with the name wins the load and the fit.
+  ///
+  /// - Parameter cwd: The working directory of the marketplace list, or
+  ///   `nil` for the list of the user level.
+  /// - Returns: The names. None when the default marketplace states no list,
+  ///   is not in the merged list or is off, and when its list names a profile
+  ///   that has no file. A log record tells of such a list.
+  public func defaultNames(cwd: URL?) -> [String] {
+    let marketplaces = SettingsProfileMarketplaces(settingsFolders: settingsFolders)
+    let list = marketplaces.list(cwd: cwd)
+    do {
+      return try marketplaces.defaultProfileNames(
+        of: marketplaceSources ?? list.sources, projectRoot: list.projectRoot)
+    } catch {
+      ACPAgentTelemetry.logger(.configuration).warning(
+        "A marketplace states a default profile that it has no file of. The agent has no default profile.",
+        metadata: ACPAgentTelemetry.errorMetadata(error))
+      return []
     }
   }
 

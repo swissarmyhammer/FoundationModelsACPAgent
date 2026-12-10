@@ -1,6 +1,7 @@
 ---
 name: profile-marketplace-fixture
 description: The fixture marketplace of the default model profiles of the tests.
+defaultProfiles: [large, medium, small]
 ---
 
 # Profile marketplace fixture

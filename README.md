@@ -69,47 +69,53 @@ the composition the `acp-agent` CLI builds every mode on.
 
 ## The machine, and the models
 
-The agent needs a Mac with 16 GB of memory or more. A profile fills four
-model slots at one time, and Router's `JointFit` prices the four models
-together against the memory of the machine. The agent also needs a context
-window of 32K tokens or more: the minimum window. Thus each default profile has
-a target memory, the memory of a Mac where its four models and the minimum
-window fit.
+A profile fills four model slots at one time, and Router's `JointFit` prices
+the four models together against the memory of the machine. The agent also
+needs a context window of 32K tokens or more: the minimum window. The agent
+computes the fit of each profile for this Mac: `acp-agent profiles` and the
+`models` endpoint show it (`fit`, `requiredBytes`, `budgetBytes`, `fitError`),
+and `acp-agent doctor` shows the fit of the selected profile. No document
+states a memory figure for a profile.
 
-| Slot | Model of `large` | MTP drafter |
+| Slot | Model | MTP drafter |
 |---|---|---|
-| `standard` | `mlx-community/Qwen3.8-27B-8bit` | `mlx-community/Qwen3.8-27B-MTP-8bit` |
-| `flash` | `mlx-community/Qwen3.8-27B-8bit` (the `standard` model, shared) | `mlx-community/Qwen3.8-27B-MTP-8bit` |
+| `standard` | the `standard` list of the profile file: a profile file must name it | the `drafter` of the item |
+| `flash` | the `flash` list of the profile file, or else its `standard` list | the `drafter` of the item |
 | `embedding` | `erjigit17/embeddinggemma-300m-ane-coreml` | none |
 | `decision` | `h2oai/h2o-lightning-4b-gguf/h2o-lightning-4b-Q4_K_M.gguf@61f8d8b7a8c2d84426d0d143ca187f65d235934b` | none |
 
+The `embedding` and `decision` rows are the defaults of a profile file that
+leaves out those keys.
+
 The model configuration is by profile. A profile is a file,
 `profiles/<name>.yaml`, and `profile: <name>` in `config.yaml` selects one.
-The agent has no compiled profile. The three default profiles are files in the
+The agent has no compiled profile. The default profiles are files in the
 `profiles` folder of the skills marketplace (the
 [swissarmyhammer/skills](https://github.com/swissarmyhammer/skills) repository,
-the default of `tools.marketplaces`), from the largest to the smallest:
+the default of `tools.marketplaces`). The `MARKETPLACE.md` of the marketplace
+states them in its `defaultProfiles` list, from the largest to the smallest,
+for example `defaultProfiles: [large, medium, small]`. The agent reads this
+list from the default marketplace only, the first marketplace of the list
+that the host ships, and not from an other marketplace of the list. The
+profile files of the marketplace name the models of each one.
 
-| `profile` | `standard` and `flash` | Download | Target memory |
-|---|---|---|---|
-| `large` | `mlx-community/Qwen3.8-27B-8bit` with its MTP drafter `mlx-community/Qwen3.8-27B-MTP-8bit`, and an 8-bit KV cache (`kvBits: 8`) | 33.0 GB | 48 GB or more |
-| `medium` | `mlx-community/Qwen3.8-27B-4bit` with its MTP drafter `mlx-community/Qwen3.8-27B-MTP-4bit`, and an 8-bit KV cache (`kvBits: 8`) | 19.3 GB | 32 GB |
-| `small` | `mlx-community/Qwen3.5-9B-4bit` with its MTP drafter `mlx-community/Qwen3.5-9B-MTP-4bit`, and an 8-bit KV cache (`kvBits: 8`) | 9.1 GB | 16 GB or 24 GB |
-
-The three profiles have the same `embedding` and `decision` models, and the
-download size includes them.
-
-When no layer sets `profile`, the agent uses the largest profile that fits the
-Mac. At the start, the agent asks Router for the fit of `large`, then
-`medium`, then `small`, and uses the first profile that fits with the minimum
-window. When the agent cannot read a fit (there is no Metal device, no default
-profile, or the estimate fails or is cancelled), it uses `small`. Each session
-and the `acp-agent` commands `run`, `acp`, `config show` and `doctor` use the
-same choice. To select a profile yourself, set `profile`:
+When no layer sets `profile`, the agent uses the first default profile, in the
+order of the marketplace (`defaultOrder` of the `models` endpoint), that fits
+the Mac with the minimum window. When the agent cannot read a fit (there is no
+Metal device, or the estimate fails or is cancelled), it uses the last default
+profile of the list. When the marketplace states no default profile (before
+the first clone of the marketplace, when that clone failed, with an empty
+`tools.marketplaces`, when the default marketplace is off or not in the list,
+or with a `MARKETPLACE.md` with no `defaultProfiles` list), the agent has no profile: the load gives a warning, and the agent does
+not start until the clone is there or you select a profile. Each session and
+the `acp-agent` commands `run`, `acp`, `config show` and `doctor` use the same
+choice. To select a profile yourself, set `profile`:
 
 ```yaml
-profile: small
+profile: <name>
 ```
+
+`acp-agent profiles list` gives the names.
 
 ### Profile files
 
@@ -206,7 +212,7 @@ not decode, is an error that names the file and the key.
 `profile` names a profile of any layer. A name that no layer has does not
 stop the agent. The load gives a warning that names the value and every
 available name, and the agent uses the profile that it uses when no layer
-sets `profile`: the largest profile that fits. The agent
+sets `profile`: the first default profile that fits. The agent
 writes the warning to its log, `acp-agent config show` writes it to stderr,
 and `acp-agent doctor` shows it. A write of a name that no layer has through
 the `settings` tool or the `settings` GraphQL endpoint is refused, and the
@@ -218,10 +224,14 @@ error lists every available name. An old `config.yaml` with the map form of
 A change of a profile, or of the selected profile, applies at the next launch
 of the agent. `acp-agent profiles` lists, shows, saves and deletes the
 profile files. The `models` tool and the `models` GraphQL endpoint list each
-profile with its layer, its fit, its context window (`contextTokens`, null
-when the profile does not fit) and the memory of the Mac that a default
-profile is for (`targetMemory`, null for a profile file of the user or the
-project), give the id of the marketplace of the profile (`marketplaceId`, null
+profile with its layer, its fit, the memory that it needs (`requiredBytes`,
+also when it does not fit: then the smallest budget from which it fits; null
+when the estimate cannot compute it, and `unknownNeedReason` then says why:
+`MODEL_NOT_SIZED`, `NO_CANDIDATE`, `CANCELLED` or `ROUTER_UNAVAILABLE`), the
+context window of that need (`contextTokens`) and its place in the default list
+of the marketplace
+(`defaultOrder`, 0 for the first, null when the profile is not a default
+profile), give the id of the marketplace of the profile (`marketplaceId`, null
 for a profile file of the user or the project), give a finding for each profile
 file that does not load (`diagnostics`), and change a profile file; the
 `settings` tool selects one with the key path `["profile"]`. A child agent run

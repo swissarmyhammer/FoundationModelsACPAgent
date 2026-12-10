@@ -132,7 +132,7 @@ public enum SettingsStoreError: Error, Equatable, Sendable, CustomStringConverti
     case .retiredKey(let keyPath)
     where keyPath.hasPrefix(AgentConfiguration.CodingKeys.profile.stringValue):
       return "the key \"\(keyPath)\" is no longer used; select a profile with the key \"profile\" "
-        + "and the name of a profile, such as \(DefaultProfiles.defaultName)"
+        + "and a name that `acp-agent profiles list` gives"
     case .retiredKey(let keyPath):
       return "the key \"\(keyPath)\" is no longer used; each session records its full transcript "
         + "in its project"
@@ -234,9 +234,10 @@ public actor SettingsStore {
 
   /// The name of the profile that a merge uses when no level sets
   /// `profile`, and when the `profile` name names no profile of a layer:
-  /// the choice of ``DefaultProfiles/fallbackName(using:from:)``. Each loader of
+  /// the choice of ``SettingsProfileMarketplaces/fallbackName(among:using:from:)``,
+  /// or `nil` when the marketplaces state no default profile. Each loader of
   /// the store (``makeConfigurationLoader(workingDirectory:)``) gets it.
-  public nonisolated let fallbackProfileName: String
+  public nonisolated let fallbackProfileName: String?
 
   /// The dotfolder watch service through which the store watches the folder of each level that
   /// it read, or `nil` for no watch. A store of the profiles over the same folders
@@ -365,8 +366,8 @@ public actor SettingsStore {
   ///     service of the dotfolder name.
   ///   - fallbackProfileName: The profile of a merge where no level sets
   ///     `profile`, or where the name is unknown (``fallbackProfileName``).
-  ///     The default is ``DefaultProfiles/smallestName``, the choice when
-  ///     no fit can be read. An agent gives the choice of its router.
+  ///     The default is `nil`, no fallback profile. An agent gives the
+  ///     choice of its router.
   ///   - watchService: The dotfolder watch service through which the store
   ///     watches the folder of each level that it reads, or `nil` for no
   ///     watch. The default is the one service of the process,
@@ -374,7 +375,7 @@ public actor SettingsStore {
   public init(
     settingsFolders: SettingsFolders,
     secretStore: (any SecretStore)? = nil,
-    fallbackProfileName: String = DefaultProfiles.smallestName,
+    fallbackProfileName: String? = nil,
     watchService: DotfolderWatchService? = HostDotfolderWatch.shared
   ) {
     self.settingsFolders = settingsFolders

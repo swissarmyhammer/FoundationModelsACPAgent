@@ -59,7 +59,7 @@ public enum SettingsFoldersFixture {
     let settingsFolders = SettingsFolders(
       name: try DotfolderName(dotfolderName),
       home: AgentHomeFixture.make(label: "\(label)-settings"),
-      environment: environment)
+      environment: environment, defaultProfileListing: FakeDefaultProfileListing.fixture)
     if profiles == .userLayer,
       let folder = ProfileLayers(settingsFolders: settingsFolders).folder(of: .user)
     {

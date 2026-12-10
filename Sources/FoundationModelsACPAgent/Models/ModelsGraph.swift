@@ -656,18 +656,27 @@ struct ModelsGraphAPI: API {
         .description("COMPLETE when each model is complete, MISSING when no byte is on disk, else PARTIAL.")
       Field("fit", at: \.fit).description("The fit of the profile against the memory budget of this machine.")
       Field("requiredBytes", at: \.requiredBytes)
-        .description("The memory that the profile needs in bytes, or null when the profile does not fit.")
+        .description(
+          "The memory that the profile needs in bytes, also when it does not fit: then the smallest budget from "
+            + "which it fits, more than budgetBytes. Null when the estimate cannot compute it; unknownNeedReason "
+            + "then says why.")
+      Field("unknownNeedReason", at: \.unknownNeedReason)
+        .description(
+          "Why the estimate cannot compute requiredBytes: MODEL_NOT_SIZED (a model of the profile cannot be "
+            + "sized), NO_CANDIDATE (a slot names no model), CANCELLED (the estimate was cancelled) or "
+            + "ROUTER_UNAVAILABLE (the Router cannot be built). Null when requiredBytes is known or no estimate ran.")
       Field("budgetBytes", at: \.budgetBytes)
         .description("The memory budget of this machine in bytes, or null when no estimate ran.")
       Field("fitError", at: \.fitError)
         .description("Why the profile does not fit: the budget is too small, or a model could not be sized. Null when it fits.")
       Field("contextTokens", at: \.contextTokens)
         .description(
-          "The context window of the fit in tokens, or null when the profile does not fit or no estimate ran.")
-      Field("targetMemory", at: \.targetMemory)
+          "The context window of requiredBytes in tokens: the window of the fit, or for a profile that does not "
+            + "fit the smallest window that the fit search tries. Null when requiredBytes is null.")
+      Field("defaultOrder", at: \.defaultOrder)
         .description(
-          "The memory of the Mac that a default profile of the marketplace is for, such as \"32 GB\". Null for "
-            + "a profile file of the user or the project.")
+          "The place of the profile in the default list of the marketplace, 0 for the first; the list goes from "
+            + "the largest profile to the smallest. Null when the profile is not a default profile.")
       Field("reasoningEffort", at: \.reasoningEffort)
         .description(
           "The reasoning effort levels of the standard model of the profile: the values of the setting "

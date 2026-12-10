@@ -61,7 +61,8 @@ actor DeferredRouterFitSource: ProfileFitEstimating {
   // MARK: - ProfileFitEstimating
 
   /// The fit of a profile from the Router, or a report that does not fit, with the error of
-  /// the build as its failure, when the Router cannot be built.
+  /// the build as its failure and ``ProfileFitReport/UnknownNeedReason/routerUnavailable`` as
+  /// the reason of its unknown need, when the Router cannot be built.
   ///
   /// - Parameter profile: The profile.
   /// - Returns: The report.
@@ -71,7 +72,7 @@ actor DeferredRouterFitSource: ProfileFitEstimating {
     } catch {
       return ProfileFitReport(
         fits: false, requiredBytes: nil, budgetBytes: Self.unreadBudgetBytes,
-        failure: String(describing: error))
+        failure: String(describing: error), unknownNeedReason: .routerUnavailable)
     }
   }
 }

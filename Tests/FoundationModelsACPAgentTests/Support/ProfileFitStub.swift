@@ -1,3 +1,4 @@
+import FoundationModelsACPAgentTestSupport
 import FoundationModelsRouter
 
 @testable import FoundationModelsACPAgent
@@ -21,8 +22,8 @@ struct ProfileFitStub: ProfileFitEstimating {
   /// The names of the profiles that fit. Each other profile does not fit.
   let fitting: Set<String>
 
-  /// A fit source where each default profile fits.
-  static let allFit = ProfileFitStub(fitting: Set(DefaultProfiles.names))
+  /// A fit source where each profile of the fixture marketplace fits.
+  static let allFit = ProfileFitStub(fitting: Set(ProfileMarketplaceFixture.profileNames))
 
   /// A fit source where no profile fits, as when the estimate fails.
   static let noneFit = ProfileFitStub(fitting: [])
