@@ -43,7 +43,11 @@ final class MarketplaceLease: SessionMarketplaceStore, Sendable {
 
   /// Gives the lease back, or `nil` after ``stop()``. Thus a second stop does not
   /// take the lease of a different session.
-  private let release: Mutex<(@Sendable () async -> Void)?>
+  ///
+  /// The closure is in a ``LockedAsyncAction`` box, never bare: a bare closure in a
+  /// `Mutex` gets a new pair of thunks at each read, and the chain can overflow the
+  /// stack when it is freed (note 76, card ^r6h19t5).
+  private let release: Mutex<LockedAsyncAction<Void, Void>?>
 
   /// Makes a lease.
   ///
@@ -60,7 +64,7 @@ final class MarketplaceLease: SessionMarketplaceStore, Sendable {
     self.store = store
     self.endpoint = endpoint
     self.startStores = startStores
-    self.release = Mutex(release)
+    self.release = Mutex(LockedAsyncAction { (_: Void) in await release() })
   }
 
   /// Makes the lease of a catalog that has no agent, over a fixed list.
@@ -114,7 +118,7 @@ final class MarketplaceLease: SessionMarketplaceStore, Sendable {
       defer { release = nil }
       return release
     }
-    await release?()
+    await release?(())
   }
 }
 
