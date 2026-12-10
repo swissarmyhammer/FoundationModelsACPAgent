@@ -9,9 +9,10 @@ import FoundationModelsACP
 /// - Each user message is one prompt. The text chunks of one message join with no separator.
 /// - The agent messages and the tool calls after a prompt are one response. Each agent message
 ///   and each tool call is one paragraph of the response.
-/// - A tool call is a short text: `Tool <title>: <status>`, then its text output on the next
-///   lines, cut at ``outputLimit`` bytes. A cut output ends with a mark that tells the model the
-///   kept and the full size.
+/// - A tool call is a short text: `Tool <title>: <status>`, then its content on the next lines:
+///   the diff of an edit as a unified diff (``ImportedDiff``), then its text output. The content
+///   is cut at ``outputLimit`` bytes. A cut content ends with a mark that tells the model the kept
+///   and the full size.
 /// - A thought of the agent is not in the transcript.
 /// - An image is one line with its type: `[image: <type>]`.
 /// - The other updates (plans, compactions, the state of the session) are not in the
@@ -20,9 +21,9 @@ import FoundationModelsACP
 /// The transcript has no instructions entry. The restore of the new session gives the
 /// instructions of its agent, and Router then puts them first in the model transcript.
 enum ImportedTranscript {
-  /// The most bytes of the text output of a tool call that the transcript keeps: 4 KB. The source
-  /// of the number is the decision D209, the part about the model history (Q83). The retained
-  /// history of the new session keeps the full output.
+  /// The most bytes of the content of a tool call (its diff and its text output) that the
+  /// transcript keeps: 4 KB. The source of the number is the decision D209, the part about the
+  /// model history (Q83). The retained history of the new session keeps the full content.
   ///
   /// The limit is not a token budget: a copy has no model. The new session gets its model when it
   /// opens, and the `ToolContext` of a call that copies is the context of the calling session.
@@ -50,6 +51,23 @@ enum ImportedTranscript {
   /// - Returns: The line, for example `[image: image/png]`.
   static func line(of image: ImageContent) -> String {
     "[image: \(image.mimeType.rawValue)]"
+  }
+
+  /// The text of a content of a tool call in the transcript: the text of a content block, or the
+  /// unified diff of a diff. The `ACPImport` readers (FoundationModelsACP 6c676b1) give no
+  /// terminal, thus a terminal has no text.
+  ///
+  /// - Parameter content: The content of the tool call.
+  /// - Returns: The text, or `nil` for a content that the transcript does not hold.
+  static func text(of content: ToolCallContent) -> String? {
+    switch content {
+    case .content(let block):
+      text(of: block.content)
+    case .diff(let diff):
+      ImportedDiff.text(of: diff)
+    case .terminal, .unknown:
+      nil
+    }
   }
 
   /// The text of a content block in the transcript: the text of a text block, the line of an
@@ -109,13 +127,14 @@ private struct ImportedTranscriptBuilder {
     /// The status of the call, as it crosses the wire.
     var status = ToolCallStatus.pending.wireValue
 
-    /// The text of the output of the call, one part for each content block.
-    var output: [String] = []
+    /// The text of the content of the call, one part for each content: the content of its last
+    /// change, then the content chunks after that change.
+    var content: [String] = []
 
     /// The short text of the call in the response.
     var text: String {
       let header = "Tool \(title): \(status)"
-      let body = ImportedTranscript.cut(output.joined(separator: "\n"))
+      let body = ImportedTranscript.cut(content.joined(separator: "\n"))
       return body.isEmpty ? header : header + "\n" + body
     }
   }
@@ -197,7 +216,8 @@ private struct ImportedTranscriptBuilder {
   }
 
   /// Reads a change of a tool call: a new call is a paragraph of the response, and a known
-  /// call takes its new title and its new status.
+  /// call takes its new title, its new status and its new content. A new content replaces the
+  /// content of the call, as in ACP.
   ///
   /// - Parameter update: The change.
   private mutating func addToolCall(_ update: ToolCallUpdate) {
@@ -206,20 +226,21 @@ private struct ImportedTranscriptBuilder {
     var call = openCall(id)
     if case .value(let title) = update.title { call.title = title }
     if case .value(let status) = update.status { call.status = status.wireValue }
+    if case .value(let content) = update.content {
+      call.content = content.compactMap(ImportedTranscript.text(of:))
+    }
     toolCalls[id] = call
   }
 
-  /// Reads output of a tool call: the text of a content block adds to the output of the call.
+  /// Reads a content chunk of a tool call: its text adds to the content of the call.
   ///
-  /// - Parameter chunk: The output.
+  /// - Parameter chunk: The content chunk.
   private mutating func addToolOutput(_ chunk: ToolCallContentChunk) {
-    guard case .content(let content) = chunk.content,
-      let text = ImportedTranscript.text(of: content.content)
-    else { return }
+    guard let text = ImportedTranscript.text(of: chunk.content) else { return }
     closePrompt()
     let id = chunk.toolCallId.rawValue
     var call = openCall(id)
-    call.output.append(text)
+    call.content.append(text)
     toolCalls[id] = call
   }
 
