@@ -122,11 +122,12 @@ public struct SecretAddressBook: Sendable {
   public func recordedEntries() -> [SecretAddressEntry]? {
     Self.lock.withLock { _ in
       switch (Self.state(of: fileURL), Self.state(of: markerURL)) {
-      case (.present, _):
+      case (.present, .present):
         read()?.entries
       case (.absent, .absent):
         []
-      case (.absent, .present), (.absent, .unknown), (.unknown, _):
+      case (.present, .absent), (.present, .unknown), (.absent, .present), (.absent, .unknown),
+        (.unknown, _):
         nil
       }
     }
@@ -137,7 +138,9 @@ public struct SecretAddressBook: Sendable {
   /// Records the address of each entry that a person wrote, and drops the
   /// record of each entry that a write drops (``SecretAddressWriteRecord``).
   /// A home with no record file first gets its first record from
-  /// `current`.
+  /// `current`. A record that cannot be used (it does not decode, it was
+  /// removed after the first record, or it has no mark) is replaced by a
+  /// new record of the written entries only, and the mark is written first.
   ///
   /// - Parameters:
   ///   - written: The entries that a person wrote, with their addresses now.
@@ -153,6 +156,9 @@ public struct SecretAddressBook: Sendable {
     }
     Self.lock.withLock { _ in
       var content = readOrStart(firstUse: current) ?? Content()
+      guard Self.state(of: markerURL) == .present || writeMarker() else {
+        return
+      }
       content.entries.removeAll { entry in
         (written + removed).contains { $0.isSameEntry(as: entry) }
       }
@@ -167,7 +173,8 @@ public struct SecretAddressBook: Sendable {
   /// - Returns: The entries, or none.
   func takePendingNotice() -> [SecretAddressEntry] {
     Self.lock.withLock { _ in
-      guard Self.state(of: fileURL) == .present, var content = read(),
+      guard Self.state(of: fileURL) == .present, Self.state(of: markerURL) == .present,
+        var content = read(),
         !content.pendingNotice.isEmpty
       else {
         return []
@@ -187,9 +194,11 @@ public struct SecretAddressBook: Sendable {
   /// Only a record file that `lstat` gives as absent (`ENOENT`) is a
   /// missing record. Each other error, such as a folder that cannot be
   /// searched or a part of the path that is a file, fails closed. The first
-  /// record also writes a mark beside the file (``markerURL``): with the
-  /// mark and no record file, a process removed the record, and no second
-  /// first record happens. A first record that cannot be saved fails closed
+  /// record writes a mark beside the file (``markerURL``) before the record:
+  /// with the mark and no record file, a process removed the record, and no
+  /// second first record happens; with a record file and no mark, the
+  /// record did not come from a first record of this home, and it fails
+  /// closed too. A first record that cannot be saved fails closed
   /// too, so a later load never trusts the configuration of that time.
   ///
   /// - Parameter current: The entries of the user level now.
@@ -198,12 +207,16 @@ public struct SecretAddressBook: Sendable {
   ///   cannot be saved.
   private func readOrStart(firstUse current: [SecretAddressEntry]) -> Content? {
     switch (Self.state(of: fileURL), Self.state(of: markerURL)) {
-    case (.present, _):
+    case (.present, .present):
       return read()
+    case (.present, .absent), (.present, .unknown):
+      ACPAgentTelemetry.logger(.configuration).error(
+        "The record of the addresses of the secrets has no mark of its first record. No keychain reference resolves until a person enters each secret again.")
+      return nil
     case (.absent, .absent):
       let first = firstUse.firstRecords(of: current)
       let content = Content(entries: first, pendingNotice: first)
-      guard write(content), writeMarker() else {
+      guard writeMarker(), write(content) else {
         return nil
       }
       Self.logFirstRecord(first)
@@ -259,6 +272,8 @@ public struct SecretAddressBook: Sendable {
   ///   the log.
   private func writeMarker() -> Bool {
     do {
+      try FileManager.default.createDirectory(
+        at: markerURL.deletingLastPathComponent(), withIntermediateDirectories: true)
       try Data().write(to: markerURL, options: .atomic)
       return true
     } catch {
@@ -315,15 +330,15 @@ public struct SecretAddressBook: Sendable {
   /// The metadata key of the entries of the first record in the log.
   private static let entriesMetadataKey = "entries"
 
-  /// Writes the log record of a first record: each entry and the log text
-  /// of its address (``SecretAddress/logText``), one line each. The text
-  /// holds no argument and no secret value.
+  /// Writes the log record of a first record: each entry and the text of
+  /// its address, one line each. The text holds no part that can hold a
+  /// secret.
   ///
   /// - Parameter entries: The entries of the first record.
   private static func logFirstRecord(_ entries: [SecretAddressEntry]) {
     ACPAgentTelemetry.logger(.configuration).notice(
       "The agent recorded the address of each secret of the configuration for the first time.",
-      metadata: [entriesMetadataKey: "\(entries.map(\.logLine).joined(separator: "\n"))"])
+      metadata: [entriesMetadataKey: "\(entries.map(\.line).joined(separator: "\n"))"])
   }
 }
 

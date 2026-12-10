@@ -880,7 +880,8 @@ public actor SettingsStore {
         .filter { $0.scope == scope },
       serversBefore: MCPToolSection.servers(in: mergedBefore.root),
       serversAfter: MCPToolSection.servers(in: mergedAfter.root),
-      trashedBefore: Self.trashedServers(in: before))
+      trashBefore: Self.trashRecords(in: before),
+      trashAfter: Self.trashRecords(in: after))
     let record =
       byPerson
       ? SecretAddressWriteRecord.ofPersonWrite(
@@ -894,19 +895,19 @@ public actor SettingsStore {
       recording: record.written, dropping: record.dropped, firstUse: userEntries)
   }
 
-  /// The servers of the records of the Trash of the MCP servers of a level
-  /// tree.
+  /// The records of the Trash of the MCP servers of a level tree: the
+  /// Trash ID and the server of each one.
   ///
   /// - Parameter root: The tree of the level.
-  /// - Returns: The servers, or none when the level has no Trash or its
+  /// - Returns: The records, or none when the level has no Trash or its
   ///   Trash does not decode.
-  private static func trashedServers(in root: YAMLValue) -> [MCPServerConfiguration] {
+  private static func trashRecords(in root: YAMLValue) -> [SecretAddressWriteRecord.TrashRecord] {
     guard let list = root.value(at: SettingsMCPServerStorage.trashKeyPath),
       let records = try? list.decoded(as: [TrashedItem<MCPServerConfiguration>].self)
     else {
       return []
     }
-    return records.map(\.item)
+    return records.map { ($0.trashID, $0.item) }
   }
 
   /// Records the address now of the user server `name`, after a person

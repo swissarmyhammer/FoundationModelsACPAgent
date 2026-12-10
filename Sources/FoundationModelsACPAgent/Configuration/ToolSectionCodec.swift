@@ -751,29 +751,21 @@ public struct MCPServerConfiguration: Codable, Equatable, Sendable, KeyCheckedSe
   /// secrets (``SecretAddress``, card ^m9df7c5): the `url` and the headers
   /// of an http server, or the `command`, the `args` and the `env` of a
   /// stdio server. A person reads the scheme, the host and the port of the
-  /// url, the shape of its path and query, and the names of the headers; or
-  /// the command, the arguments and the names of the env values. No value
-  /// of a header, of an env, of a query or of the path shows.
+  /// url, or the name of the program and the numbers of its arguments and
+  /// environment names (``programText(command:arguments:environment:)``);
+  /// each other fact stays in the digest only.
   var secretAddress: SecretAddress {
     switch transport {
     case .stdio(let command, let args, let env):
       SecretAddress(
-        text: SecretAddress.text(
-          ([command] + SecretAddress.shownArguments(args)).joined(separator: " "),
-          details: SecretAddress.names(env.keys.sorted(), label: CodingKeys.env.stringValue)),
-        logText: SecretAddress.text(
-          "\(command) with \(args.count) \(args.count == 1 ? "argument" : "arguments")",
-          details: SecretAddress.names(env.keys.sorted(), label: CodingKeys.env.stringValue)),
+        text: Self.programText(command: command, arguments: args.count, environment: env.count),
         facts: SecretAddress.facts(of: env, prefix: CodingKeys.env.stringValue).merging([
           CodingKeys.command.stringValue: command,
           CodingKeys.args.stringValue: args.joined(separator: SecretAddress.listSeparator),
         ]) { _, fact in fact })
     case .http(let url, let headers):
       SecretAddress(
-        text: SecretAddress.text(
-          SecretAddress.shownURL(url),
-          details: SecretAddress.urlDetails(url)
-            + SecretAddress.names(headers.keys.sorted(), label: CodingKeys.headers.stringValue)),
+        text: SecretAddress.shownURL(url),
         facts: SecretAddress.facts(of: headers, prefix: CodingKeys.headers.stringValue).merging([
           CodingKeys.url.stringValue: url
         ]) { _, fact in fact })
@@ -798,6 +790,22 @@ public struct MCPServerConfiguration: Codable, Equatable, Sendable, KeyCheckedSe
       return [:]
     }
     return env.compactMapValues { $0.reference == nil ? $0.value : nil }
+  }
+
+  /// The text of the address of a stdio server: the name of its program
+  /// and the numbers of its arguments and of its environment names, such
+  /// as `npx, 3 arguments, 1 environment name`. No argument and no value
+  /// shows: an argument can hold a token.
+  ///
+  /// - Parameters:
+  ///   - command: The command of the server.
+  ///   - arguments: The number of the arguments.
+  ///   - environment: The number of the environment names.
+  /// - Returns: The text.
+  static func programText(command: String, arguments: Int, environment: Int) -> String {
+    let program = (command as NSString).lastPathComponent
+    return "\(program), \(arguments) \(arguments == 1 ? "argument" : "arguments"), "
+      + "\(environment) \(environment == 1 ? "environment name" : "environment names")"
   }
 
   /// The dotted key path of one server of the `tools.mcp` list, such as

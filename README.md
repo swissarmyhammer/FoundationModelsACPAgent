@@ -1452,24 +1452,25 @@ code gives the local detail.
   connect, the web key is not set, and the read of the cluster fails, with
   the warning "The address of the MCP server “github” changed to <address>.
   Enter its token again in Tools." (`doctor` shows it). The text of an address
-  shows the scheme, the host and the port of a url, the number of its path
-  segments, the names of its query keys and of its headers, or the command,
-  the arguments and the names of the `env` values of a stdio server; it
-  shows no value of a header, an `env` value, a query or a path. An argument
-  that looks like a secret shows as `<hidden>`: the value after a flag such
-  as `--api-key` or `-t`, the value of `name=value` when the name holds
-  `token`, `key`, `secret`, `password`, `passwd`, `auth`, `bearer` or
-  `credential`, a url with a user or a query (its shape shows), and an
-  opaque value of 20 or more characters that is not a path or a package. The
-  log shows the command, the number of the arguments and the `env` names
-  only. A person
+  (in the warning, the notice, the history, `doctor` and the log) shows only
+  what cannot hold a secret by its shape: the scheme, the host and the port
+  of a url; the name of the program of a stdio server and the numbers of its
+  arguments and of its environment names (`npx, 3 arguments, 1 environment
+  name`); the host names of the cluster; the provider of a web key. The
+  record compares a digest of the full address, so a change of a part that
+  the text does not show still gives the warning. A person
   writes an entry through the app (a call of the GraphQL tunnel with a viewer
   of a device of the user): a write of the `settings` endpoint, a change of
   the `mcpServers` endpoint, or a token that the person enters again. Such a
   write records an entry only when it sets, changes or confirms an address
   key or a secret key of that entry: not a write of `enabled` or `policy`,
   not a write that changes nothing, and not a rename or a restore of a
-  server whose address had no record. A write with no viewer (a model, the
+  server whose address had no record. A write of one key of the cluster
+  records the cluster only when it had a record before; a write of the whole
+  section records it. A person who moves a server to the Trash keys its
+  record to the Trash record, and a restore records the server only when
+  the Trash record still has that address. A save of the `mcpServers`
+  endpoint moves the Keychain items of the servers that it changes only. A write with no viewer (a model, the
   `settings` tool) never makes a record, and drops the record of each entry
   that it adds, changes or removes. The first load of a home with no record
   file records each entry of the user level one time (trust on first use),
@@ -1493,8 +1494,10 @@ code gives the local detail.
   device of the user, so a shell of a model can start `acp-agent` and write
   as a person, or start it with `--home` of its own folder, whose first load
   trusts that configuration (the Keychain service does not depend on the
-  home). The shell is the boundary. Only a bind that the Keychain holds
-  closes these limits. A write
+  home). The shell is the boundary. The files tool of a session whose folder
+  holds the local root of the home (for example a session in `~`) can read
+  and write the record file by its path; its search verbs skip the folder.
+  Only a bind that the Keychain holds closes these limits. A write
   of `tools.mcpTrash` through the `settings` endpoint or tool is refused for
   each caller (`MCP_TRASH_READ_ONLY`): the Trash changes through the
   `mcpServers` endpoint and tool only.
