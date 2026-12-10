@@ -164,7 +164,7 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
       return denial
     }
     return try await api.respond(
-      to: query, variables: variables, operationName: operationName,
+      to: query, variables: variables, operationName: operationName, nameHints: [:],
       formattedWith: .sortedKeys,
       context: SettingsGraphContext(
         viewer: viewer, sessionDirectory: sessionDirectory,
@@ -184,7 +184,7 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
     query: String, variables: [String: Map], operationName: String?, viewer: GraphQLViewer?
   ) async throws -> AsyncThrowingStream<String, Error> {
     try await api.subscribe(
-      to: query, variables: variables, operationName: operationName,
+      to: query, variables: variables, operationName: operationName, nameHints: [:],
       formattedWith: .sortedKeys,
       context: SettingsGraphContext(viewer: viewer, sessionDirectory: nil, reasoningEffort: nil))
   }

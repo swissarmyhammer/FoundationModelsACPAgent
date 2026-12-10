@@ -84,9 +84,10 @@ enum RemotesTestGroup {
   /// marks, as the gate needs.
   static let marks = GraphQLFieldMarks([
     "Mutation.\(pushField)": GraphQLFieldMark(
-      operation: GraphQLFieldOperation(tool: name, descriptor: pushDescriptor), parentOnly: false),
+      operation: GraphQLFieldOperation(tool: name, descriptor: pushDescriptor), parentOnly: false,
+      personOnly: false),
     "Mutation.\(pinField)": GraphQLFieldMark(parentOnly: false, personOnly: true),
-    "Mutation.\(addField)": GraphQLFieldMark(parentOnly: true),
+    "Mutation.\(addField)": GraphQLFieldMark(parentOnly: true, personOnly: false),
   ])
 
   /// The session factory that mounts the `remotes` package in the registry

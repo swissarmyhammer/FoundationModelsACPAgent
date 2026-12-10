@@ -27,11 +27,22 @@ enum EndpointChangeMarks {
 
     /// What the operation does.
     let facts: [OperationFact]
+
+    /// `true` when only a person can make the change: a model's call is refused with
+    /// `PERSON_ONLY` (Extras `safety-required`: each mutation states it). It states the behaviour
+    /// of main before 2026-12-09 (/tmp/sah-shared/model-change-rule.md): no narrowing, no
+    /// widening.
+    let personOnly: Bool
+
+    /// `true` when a child agent run cannot make the change: the gate refuses it with
+    /// `CHILD_RUN`. It states the behaviour of main before 2026-12-09, as ``personOnly`` does.
+    let parentOnly: Bool
   }
 
   /// The marks of the root fields of one endpoint: each mutation field gets one operation of
   /// the endpoint, with its facts, and each query and subscription field gets a mark with no
-  /// operation. Each mark allows each viewer.
+  /// operation. Each mark allows each viewer, and each mutation mark states its ``Field/personOnly``
+  /// and ``Field/parentOnly``.
   ///
   /// - Parameters:
   ///   - tool: The name of the tool of the operations, the name of the endpoint.
@@ -47,12 +58,15 @@ enum EndpointChangeMarks {
           (
             "Mutation.\(field.name)",
             GraphQLFieldMark(
-              operation: GraphQLFieldOperation(
-                tool: tool,
-                descriptor: OperationDescriptor(
-                  verb: field.verb, noun: field.noun, opString: "\(field.verb) \(field.noun)",
-                  description: "The mutation \(field.name) of the endpoint \(tool).",
-                  parameters: [], isReadOnly: false, facts: field.facts)))
+              operations: [
+                GraphQLFieldOperation(
+                  tool: tool,
+                  descriptor: OperationDescriptor(
+                    verb: field.verb, noun: field.noun, opString: "\(field.verb) \(field.noun)",
+                    description: "The mutation \(field.name) of the endpoint \(tool).",
+                    parameters: [], isReadOnly: false, facts: field.facts))
+              ],
+              parentOnly: field.parentOnly, personOnly: field.personOnly)
           )
         }))
   }

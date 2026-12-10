@@ -187,7 +187,7 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
       return denial
     }
     return try await ModelsGraphAPI(schema: try ModelsGraphAPI.builtSchema.get()).respond(
-      to: query, variables: variables, operationName: operationName,
+      to: query, variables: variables, operationName: operationName, nameHints: [:],
       formattedWith: .sortedKeys, context: context(of: viewer))
   }
 
@@ -204,7 +204,7 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
     query: String, variables: [String: Map], operationName: String?, viewer: GraphQLViewer?
   ) async throws -> AsyncThrowingStream<String, Error> {
     try await ModelsGraphAPI(schema: try ModelsGraphAPI.builtSchema.get()).subscribe(
-      to: query, variables: variables, operationName: operationName,
+      to: query, variables: variables, operationName: operationName, nameHints: [:],
       formattedWith: .sortedKeys, context: context(of: viewer))
   }
 
