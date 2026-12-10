@@ -218,7 +218,7 @@ struct ModelsGraphModelFields: Encodable, Sendable {
   }
 }
 
-/// The `ReasoningEffort` object: the reasoning effort levels of one model
+/// The `ModelReasoningEffort` object: the reasoning effort levels of one model
 /// (D218), which the probe of its chat template found at its first load on
 /// this machine (``ReasoningEffortLevelsRecord``).
 struct ModelsGraphReasoningEffort: Encodable, Sendable {

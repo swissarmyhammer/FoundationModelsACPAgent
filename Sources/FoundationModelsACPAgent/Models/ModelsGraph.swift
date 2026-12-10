@@ -555,9 +555,11 @@ struct ModelsGraphAPI: API {
     "The reasoning effort levels of the model, or null when no load on this machine probed the model. "
     + "A model gives its levels after its first load."
 
-  /// The `ReasoningEffort` type.
+  /// The `ModelReasoningEffort` type. Its name is not `ReasoningEffort`,
+  /// because the `settings` group has a `ReasoningEffort` type with the level
+  /// names of a session, and the two groups compose into one schema.
   private static func reasoningEffortType() -> SchemaType {
-    Type(ModelsGraphReasoningEffort.self, as: "ReasoningEffort") {
+    Type(ModelsGraphReasoningEffort.self, as: "ModelReasoningEffort") {
       Field("levels", at: \.levels)
         .description(
           "The levels of the model in the order of the probe, with the names of the model. Empty when the "
