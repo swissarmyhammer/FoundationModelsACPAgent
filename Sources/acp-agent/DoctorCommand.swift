@@ -2,6 +2,7 @@ import ArgumentParser
 import Darwin
 import Foundation
 import FoundationModelsACPAgent
+import FoundationModelsACPAgentKanban
 import FoundationModelsExtras
 
 extension AcpAgentCommand {
@@ -93,10 +94,13 @@ extension AcpAgentCommand {
     /// The folder watch component of the rules comes next (card ^ae15rp3):
     /// it opens the rule book of `--cwd` one time, with the folder watcher
     /// of the host, and shows each watch that could not start. The
-    /// component of the GraphQL groups comes last (card ^ae15rp3): it builds
+    /// component of the GraphQL groups comes next (card ^ae15rp3): it builds
     /// the groups of `--cwd` with no model, no network and no MCP connect,
     /// and shows each group, a composition that fails, and each group that
-    /// it left out.
+    /// it left out. The component of the kanban files that Empty Trash
+    /// removed comes last (card ^wa32pg8): it asks the Kanban host of the
+    /// process for the log files of the board of `--cwd` that are on disk
+    /// again.
     ///
     /// The home is the home of the loader
     /// (``AgentComposition/home(environment:)``), the same home as the
@@ -174,6 +178,7 @@ extension AcpAgentCommand {
           context: CatalogGroupContext(
             workingDirectory: workingDirectory, configuration: outcome.configuration,
             settingsFolders: loader.settingsFolders, mode: .open, environment: environment)),
+        KanbanPurgedFilesDoctor(workingDirectory: workingDirectory),
       ]
     }
 
