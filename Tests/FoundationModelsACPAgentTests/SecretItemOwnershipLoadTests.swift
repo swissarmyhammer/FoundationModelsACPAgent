@@ -83,7 +83,7 @@ import Testing
   /// The load gives a warning that names the key, the reference and the own
   /// item.
   @Test func theLoadWarnsOfTheItemOfAnOtherServer() throws {
-    let loaded = try ConfigurationLoaderTests.Fixture().loadProjectConfig(
+    let loaded = try ConfigurationLoaderTests.Fixture().loadUserConfig(
       Self.serverYAML, secretStore: Self.store)
 
     #expect(
@@ -140,7 +140,7 @@ import Testing
   /// The example of D101: a web API key with a free item name loads, and
   /// gets the value of the item.
   @Test func aWebKeyWithAFreeItemNameResolves() throws {
-    let loaded = try ConfigurationLoaderTests.Fixture().loadProjectConfig(
+    let loaded = try ConfigurationLoaderTests.Fixture().loadUserConfig(
       "tools:\n  web:\n    apiKeys:\n      tavily: keychain:tavily-api-key\n",
       secretStore: InMemorySecretStore(["tavily-api-key": "tvly-value"]))
 
@@ -150,7 +150,7 @@ import Testing
   /// An MCP server with a free item name loads, and gets the value of the
   /// item.
   @Test func anMCPServerWithAFreeItemNameResolves() throws {
-    let loaded = try ConfigurationLoaderTests.Fixture().loadProjectConfig(
+    let loaded = try ConfigurationLoaderTests.Fixture().loadUserConfig(
       """
       tools:
         mcp:
@@ -197,7 +197,7 @@ import Testing
 
   /// An item that two keys name gives a warning for each key.
   @Test func aSharedItemWarnsForEachKey() throws {
-    let loaded = try ConfigurationLoaderTests.Fixture().loadProjectConfig(
+    let loaded = try ConfigurationLoaderTests.Fixture().loadUserConfig(
       Self.sharedYAML, secretStore: InMemorySecretStore(["shared-token": "s"]))
 
     #expect(

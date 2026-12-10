@@ -374,6 +374,7 @@ subcommand, so `acp-agent "write a haiku"` runs a prompt.
 | `acp-agent profiles delete <name>` | Delete the profile file of a name from the user layer, or from the project layer with `--project`. |
 | `acp-agent snapshots list` | List each snapshot folder, with its checkpoint count, the time of its last checkpoint, and `recorded` or `unrecorded`. `--json` gives the same data as one JSON array. |
 | `acp-agent snapshots remove <key>...` | Remove the snapshot folders of the named session keys. A key with no snapshot folder goes to stderr, and the exit status is 1. `--unrecorded` removes each folder that no recorded session has. |
+| `acp-agent secrets confirm <key path>` | Tie the secret of one entry (for example `tools.mcp.github`, `tools.web.apiKeys.tavily` or `cluster`) to the address that it has now, after a hand edit of `config.yaml`. The command shows the key path and the address, and asks for `yes` in the terminal. It refuses, with the exit status 1, when its input or its output is not a terminal. See "A secret follows its address". |
 
 `acp-agent --help`, and `--help` on any command, gives the options. Each
 command that reads the settings takes `--home <dir>`, the folder of the home
@@ -1439,6 +1440,40 @@ code gives the local detail.
   value shows as it is. `/config export` writes the references and no literal
   header value. A value of a client server of `session/new` is always a
   literal.
+- **A secret follows its address.** For each entry with a `keychain:`
+  reference (an MCP server, a web API key, the `cluster` section), the agent
+  records the address that the entry had when a person last wrote it: the
+  `url` of an http server; the `command`, the `args` and the `env` of a stdio
+  server; the provider of a web key; the `hosts`, the `user` and the `sshKey`
+  of the cluster; and the references of the entry. The record is the file
+  `secrets/addresses.json` in the local root of the home (`<local>/secrets/`,
+  `$XDG_DATA_HOME/acp-agent/secrets/` for the CLI). It is not in
+  `config.yaml`, and it does not sync. A reference resolves only when the
+  entry and its address now are in the record. Else the MCP server does not
+  connect, the web key is not set, and the read of the cluster fails, with
+  the warning "The address of the MCP server “github” changed. Enter its token
+  again in Tools." (`doctor` shows it). A person writes an entry through the
+  app (a call of the GraphQL tunnel with a viewer of a device of the user): a
+  write of the `settings` endpoint, a change of the `mcpServers` endpoint, or
+  a token that the person enters again. A write with no viewer (a model, the
+  `settings` tool) never makes or changes a record, and a write of a whole
+  list records only the entries that it changes. The first load of a home
+  with no record file records each entry of the user level one time (trust on
+  first use), writes the list to the log, and the first new session shows it
+  in one notice: "Tokens are now tied to these addresses:". A project entry
+  gets no first record. `doctor` lists each recorded entry and its address.
+  After a hand edit, `acp-agent secrets confirm <key path>` records the
+  address of now. The limits of the record: a process of the user, such as
+  a command of the shell tool of a model, can edit or remove the record
+  file; a stdio server can keep its command, its arguments and its `env` and
+  change what it runs (a script file, `npx <package>@latest`); the record is
+  for one Mac, so a second Mac trusts its first load too; and the terminal
+  check of `secrets confirm` does not stop a model with a shell, which can
+  start a pseudo terminal (`script`) and leave the process tree of the agent
+  (`setsid`). Only a bind that the Keychain holds closes these limits. A write
+  of `tools.mcpTrash` through the `settings` endpoint or tool is refused for
+  each caller (`MCP_TRASH_READ_ONLY`): the Trash changes through the
+  `mcpServers` endpoint and tool only.
 - **An external client reads and changes no setting.** A client with the
   trust `external` gets `UNTRUSTED_CLIENT` for each read of the `settings`
   endpoint (`setting`, `sections`, `problems`, `cursor`, `reasoningEffort` and
