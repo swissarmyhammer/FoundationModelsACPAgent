@@ -107,8 +107,8 @@ public struct TranscriptSessionMetadata: Codable, Hashable, Sendable {
 
   /// The metadata of the session item (D207 (b) (1)), and of the session as the parent of its
   /// chunk items: `name` (the title), `aliases` (the slug), `tags`, `folder` (the standard path),
-  /// `agent` (the agent id), `trashed`, `description` (the recap), `created` and `updated`. A
-  /// fact that the session does not have gives no key.
+  /// the keys of the agent (``agentKeys``), `trashed`, `description` (the recap), `created` and
+  /// `updated`. A fact that the session does not have gives no key.
   var searchMetadata: SearchMetadata {
     var values: [String: MetadataValue] = [
       SearchMetadata.Key.aliases: .text(slug),
@@ -118,10 +118,21 @@ public struct TranscriptSessionMetadata: Codable, Hashable, Sendable {
     ]
     values[SearchMetadata.Key.name] = name.isEmpty ? nil : .text(name)
     values[SearchMetadata.Key.description] = recap.map(MetadataValue.text)
-    values[TranscriptSearchKey.agent] = agentID.map(MetadataValue.text)
+    values.merge(agentKeys) { own, _ in own }
     values[SearchMetadata.Key.created] = created.map(MetadataValue.date)
     values[SearchMetadata.Key.updated] = updated.map(MetadataValue.date)
     return SearchMetadata(values)
+  }
+
+  /// The keys of the agent of the session (the decision of the user, 2026-12-08): `agent.id`
+  /// with the id, `agent.name` with the display name, and `agent` with both, so `agent:<text>`
+  /// matches the name or the id. The registry gives this one form of a reference to another
+  /// noun (`SearchMetadata.noun(_:id:name:)`), the same keys as its `SearchableSession`.
+  ///
+  /// A session whose agent has no id gives no key: the host does not know the agent.
+  var agentKeys: [String: MetadataValue] {
+    agentID.map { SearchMetadata.noun(SearchableSession.agentNoun, id: $0, name: agentName) }
+      ?? [:]
   }
 }
 
@@ -132,8 +143,16 @@ enum TranscriptSearchKey {
   /// The working folder of a session, as its standard path.
   static let folder = "folder"
 
-  /// The id of the agent of a session.
-  static let agent = "agent"
+  /// The keys of the agent of a session: `agent`, `agent.id` and `agent.name`. The registry
+  /// does not name them alone, so this list takes them from the one form of the registry
+  /// (`SearchMetadata.noun(_:id:name:)`) for an agent with an id and a name.
+  static let agentKeys = Set(
+    SearchMetadata.noun(SearchableSession.agentNoun, id: agentKeySample, name: agentKeySample)
+      .keys)
+
+  /// A non-blank text for the id and the name in ``agentKeys``: the noun gives `agent.name` only
+  /// for a name that is not blank. Only the keys are kept, not this text.
+  private static let agentKeySample = "agent"
 
   /// The kind of a chunk: `user`, `agent`, `message`, `tool`, `plan` or `thought`.
   static let from = "from"

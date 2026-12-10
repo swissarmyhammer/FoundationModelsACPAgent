@@ -96,6 +96,12 @@ import Testing
   /// The most sessions of a page of the tests.
   private static let pageLimit = 10
 
+  /// The display name of the agent of ``zooSession``.
+  private static let curatorName = "Curator"
+
+  /// The id of the agent of ``zooSession``.
+  private static let curatorID = "zoo-curator"
+
   /// The wire id of the agent message of ``zooSession``.
   private static let zooAgentEntry = "agent:zoo-agent"
 
@@ -129,14 +135,17 @@ import Testing
   ///   - name: The name of the session.
   ///   - folder: The folder of the session.
   ///   - isArchived: True when the session is archived.
+  ///   - agentID: The id of the agent of the session, or `nil`.
+  ///   - agentName: The display name of the agent of the session, or `nil`.
   /// - Returns: The facts.
-  private static func metadata(name: String, folder: URL, isArchived: Bool = false)
-    -> TranscriptSessionMetadata
-  {
+  private static func metadata(
+    name: String, folder: URL, isArchived: Bool = false, agentID: String? = nil,
+    agentName: String? = nil
+  ) -> TranscriptSessionMetadata {
     TranscriptSessionMetadata(
       name: name, slug: name.lowercased().replacingOccurrences(of: " ", with: "-"), tags: [],
-      folder: folder, agentName: nil, recap: "Notes of \(name).", lastSummary: nil,
-      isArchived: isArchived)
+      folder: folder, agentName: agentName, recap: "Notes of \(name).", lastSummary: nil,
+      agentID: agentID, isArchived: isArchived)
   }
 
   /// An index with the three sessions of the tests.
@@ -169,7 +178,9 @@ import Testing
           2, .thought, entry: .agentThought(MessageId(rawValue: "zoo-thought")), date: zooDate,
           text: "I recall the \(wombatWord) diet."),
       ],
-      metadata: metadata(name: "\(zebraWord) research", folder: zooFolder))
+      metadata: metadata(
+        name: "\(zebraWord) research", folder: zooFolder, agentID: curatorID,
+        agentName: curatorName))
     await index.index(
       session: houseSession,
       chunks: [
@@ -392,6 +403,19 @@ import Testing
     let page = try await Self.search(index, Self.request("the @\(Self.houseSession.rawValue)"))
 
     #expect(page.sessions.map(\.session) == (try Self.ulids([Self.houseSession])))
+  }
+
+  /// An `agent.name:` term keeps the chunks whose session has an agent with that display name:
+  /// a chunk takes the agent keys from its session.
+  @Test(arguments: Embedder.allCases) func anAgentNameTermKeepsTheChunksOfItsAgent(
+    embedder: Embedder
+  ) async throws {
+    let index = await Self.makeIndex(label: "agent-name", embedder: embedder)
+
+    let page = try await Self.search(
+      index, Self.request("agent.name:\(Self.curatorName) from:agent"))
+
+    #expect(page.sessions.map(\.session) == (try Self.ulids([Self.zooSession])))
   }
 
   /// A session that the directory does not show gives no result.

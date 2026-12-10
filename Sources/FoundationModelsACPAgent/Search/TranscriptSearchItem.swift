@@ -80,13 +80,13 @@ public struct TranscriptSearchItem: SearchableMetadata, Codable, Hashable {
   private static let sessionKeyEscapes = [("%", "%25"), ("/", "%2F")]
 
   /// The metadata keys that a chunk item takes from its session when it does not have them
-  /// itself (decision B5 of the Multitool card ^3szpszn): the tags, the folder, the agent and the
-  /// Trash state. A chunk has its own `created` and `updated`: `after:` and `before:` test the
-  /// date of the message, and a message with no date has none.
-  public static let keysFromParent: Set<String> = [
-    SearchMetadata.Key.tags, TranscriptSearchKey.folder, TranscriptSearchKey.agent,
-    SearchMetadata.Key.trashed,
-  ]
+  /// itself (decision B5 of the Multitool card ^3szpszn): the tags, the folder, the keys of the
+  /// agent (`agent`, `agent.id` and `agent.name`) and the Trash state. A chunk has its own
+  /// `created` and `updated`: `after:` and `before:` test the date of the message, and a message
+  /// with no date has none.
+  public static let keysFromParent: Set<String> = TranscriptSearchKey.agentKeys.union([
+    SearchMetadata.Key.tags, TranscriptSearchKey.folder, SearchMetadata.Key.trashed,
+  ])
 
   /// The text between two lines of a block.
   private static let lineSeparator = "\n"
