@@ -328,14 +328,14 @@ final class LibraryWatches: Sendable {
   /// The feed of the changes.
   let feed = SubscriberFeed<ContentCatalogChange<LibraryDomain, LibraryContentRecord>>()
 
-  /// The file watches and the settings watch tasks, by domain, and the standardized path of
-  /// each folder that has an open session.
+  /// The file watches and the settings watch tasks, by domain, the standardized path of each
+  /// folder that has an open session, and `true` after ``stopAll()``.
   private let state = Mutex<
     (
       files: [LibraryDomain: DotfolderRootWatch], settings: [LibraryDomain: Task<Void, Never>],
-      openFolders: Set<String>
+      openFolders: Set<String>, isStopped: Bool
     )
-  >(([:], [:], []))
+  >(([:], [:], [], false))
 
   /// The dotfolder watch service through which each file watch watches its layer root, or `nil`
   /// for no file watch.
@@ -357,15 +357,21 @@ final class LibraryWatches: Sendable {
     folder.standardizedFileURL.path
   }
 
-  /// Tells whether a domain can have a watch now: a user-level domain always, a folder domain
-  /// while its folder has an open session.
+  /// Tells whether a domain can have a watch now: none after ``stopAll()``; before it, a
+  /// user-level domain always, and a folder domain while its folder has an open session.
   ///
   /// - Parameters:
   ///   - domain: The domain.
   ///   - openFolders: The open folders.
+  ///   - isStopped: `true` after ``stopAll()``.
   /// - Returns: `true` when the domain can have a watch.
-  private static func canWatch(_ domain: LibraryDomain, in openFolders: Set<String>) -> Bool {
-    switch domain.level {
+  private static func canWatch(
+    _ domain: LibraryDomain, in openFolders: Set<String>, isStopped: Bool
+  ) -> Bool {
+    guard !isStopped else {
+      return false
+    }
+    return switch domain.level {
     case .user: true
     case .folder(let folder): openFolders.contains(key(of: folder))
     }
@@ -406,6 +412,27 @@ final class LibraryWatches: Sendable {
     }
   }
 
+  /// Ends each watch of each domain, the user-level domains too, and returns after each file
+  /// watch stopped. No watch starts after it. The shutdown of the agent calls it, so the watch of
+  /// a user-level domain ends at the shutdown and not at the release of the agent.
+  func stopAll() async {
+    let (files, tasks) = state.withLock { state in
+      defer {
+        state.files.removeAll()
+        state.settings.removeAll()
+        state.openFolders.removeAll()
+        state.isStopped = true
+      }
+      return (Array(state.files.values), Array(state.settings.values))
+    }
+    for task in tasks {
+      task.cancel()
+    }
+    for watch in files {
+      await watch.stop()
+    }
+  }
+
   /// Starts the file watch of one domain, one time.
   ///
   /// - Parameters:
@@ -420,7 +447,9 @@ final class LibraryWatches: Sendable {
     case .folder: source = .project
     }
     state.withLock { state in
-      guard state.files[domain] == nil, Self.canWatch(domain, in: state.openFolders) else { return }
+      guard state.files[domain] == nil,
+        Self.canWatch(domain, in: state.openFolders, isStopped: state.isStopped)
+      else { return }
       state.files[domain] = DotfolderRootWatch(
         root: root, source: source, service: watchService, onChange: onChange)
     }
@@ -437,7 +466,9 @@ final class LibraryWatches: Sendable {
     of domain: LibraryDomain, store: SettingsStore, onChange: @escaping @Sendable () -> Void
   ) {
     state.withLock { state in
-      guard state.settings[domain] == nil, Self.canWatch(domain, in: state.openFolders) else {
+      guard state.settings[domain] == nil,
+        Self.canWatch(domain, in: state.openFolders, isStopped: state.isStopped)
+      else {
         return
       }
       let changes = store.changes()

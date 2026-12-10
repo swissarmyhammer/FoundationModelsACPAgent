@@ -685,9 +685,13 @@ public actor SettingsStore {
   /// watcher kept the forgotten levels up to date. The store keeps the tree
   /// of each forgotten level for ``resumeWatching(cwd:)``. The stop forgets
   /// each follower too. The change log stays.
-  public func stopWatching() {
+  ///
+  /// The call returns after the watch of each level stopped: the process
+  /// has one folder watcher, and the shutdown of the agent must leave no
+  /// watch of the store on it (card ^qytf60q).
+  public func stopWatching() async {
+    let watchers = levels.values.compactMap(\.watcher)
     for state in levels.values {
-      state.watcher?.cancel()
       forgottenRoots[state.file.path] = state.root
     }
     levels.removeAll()
@@ -700,6 +704,9 @@ public actor SettingsStore {
     }
     for continuation in continuations {
       continuation.finish()
+    }
+    for watcher in watchers {
+      await watcher.stop()
     }
   }
 

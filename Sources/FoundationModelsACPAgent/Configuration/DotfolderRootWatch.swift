@@ -9,8 +9,11 @@ import FoundationModelsExtras
 /// folder watcher of the process, as Skills, Rules, Marketplaces and Agents do. A folder that does
 /// not exist yet is watched too: its creation gives a change that reads the whole layer.
 ///
-/// The watch starts in its init and runs until ``stop()`` or ``cancel()``. It holds the stack
-/// watch in one task only, thus the end of that task stops the stack watch.
+/// The watch starts in its init and runs until ``stop()``, ``cancel()``, or the release of its last
+/// reference. It holds the stack watch in one task only, and the task stops the stack watch at
+/// its end. The task holds no reference to this object, thus the release of this object cancels
+/// the task: the process has one folder watcher, and a watch whose owner went without a stop would
+/// stay on it for the life of the process.
 final class DotfolderRootWatch: Sendable {
   /// The task that starts the stack watch, calls the action for each change that concerns the
   /// caller, and stops the stack watch at its end.
@@ -37,6 +40,11 @@ final class DotfolderRootWatch: Sendable {
       }
       await watch.stop()
     }
+  }
+
+  /// Cancels the reader task: the stack watch stops at the end of the task.
+  deinit {
+    reader.cancel()
   }
 
   /// Tells whether a change of a layer names one file in the root of the layer, or asks to read

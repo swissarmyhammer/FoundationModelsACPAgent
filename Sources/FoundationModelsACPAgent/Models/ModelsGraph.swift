@@ -89,6 +89,14 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
   /// Tells if a call runs in a child agent run, for the gate of each call (``KnownCallerGate``).
   private let isChildRun: @Sendable () -> Bool
 
+  /// Stops the watches of the endpoint: the watch of the `profiles` folder of the user level, and
+  /// the tasks of the change feed. The call returns after each watch of a folder stopped. The
+  /// shutdown of the agent calls it, because the process has one folder watcher, and a watch
+  /// that stays is on it for the life of the process.
+  func stopWatching() async {
+    await feed.stop(profiles: engine.profileStore)
+  }
+
   /// Makes the endpoint.
   ///
   /// - Parameters:

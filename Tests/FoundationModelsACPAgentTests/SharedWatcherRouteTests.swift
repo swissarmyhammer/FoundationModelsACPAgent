@@ -1,0 +1,181 @@
+import FolderWatch
+import Foundation
+import FoundationModelsACP
+import FoundationModelsACPAgentTestSupport
+import Testing
+
+@_spi(Testing) @testable import FoundationModelsACPAgent
+
+/// The routes that sessions and agents leave on the one folder watcher of the process
+/// (``HostFolderWatcher/shared``, card ^qytf60q).
+///
+/// The process has one watcher, thus each watch that a session or an agent does not stop stays on
+/// it for the life of the process, and each event batch goes over it. Each test here uses the
+/// shared watcher, as the product does, and reads the folders of its own directories that the
+/// watcher still watches (``HarnessRegistry/watchedFoldersOfTheCurrentTest()``). The directories
+/// of each test are new, so the watches of tests that run at the same time are not in the read.
+///
+/// A session that closes, in each way that a session ends (a close, a child run, a fork, a
+/// resume, a move to the Trash), leaves no watched folder below its working folder. An agent that
+/// shuts down leaves no watched folder of the test.
+@Suite(.closesHarnesses) struct SharedWatcherRouteTests {
+  /// The prefix of the folders of each fixture of this suite.
+  private static let label = "SharedWatcherRouteTests"
+
+  /// The number of sessions that ``sessionsThatCloseLeaveNoRouteOfTheirFolders()`` opens and
+  /// closes. More than one, so that a leak of each session adds up.
+  private static let sessionCount = 3
+
+  /// The name of the agent of the child run.
+  private static let childAgent = "route-child"
+
+  /// The prompt of the root that starts the child run.
+  private static let rootPrompt = "ROUTE-ROOT-STARTS-A-CHILD"
+
+  /// The prompt of the child run.
+  private static let childPrompt = "ROUTE-CHILD-RUNS"
+
+  /// The text of each answer of the scripted model.
+  private static let answerText = "done"
+
+  /// The script of a session that answers each prompt with one text.
+  private static let answerScript: [ScriptedPassStep] = [.textDelta(answerText), .endPass]
+
+  // MARK: - Session close
+
+  /// Sessions that open and close on the shared watcher leave no route of their folders: the
+  /// watched folders of the test after the closes are the folders that the agent watched before
+  /// the first session.
+  @Test func sessionsThatCloseLeaveNoRouteOfTheirFolders() async throws {
+    let agent = try await makeStubAgent(
+      name: AgentClientHarness.dotfolderName,
+      cacheDirectory: makeResolvedDirectory(label: "\(Self.label)-close-cache"))
+    HarnessRegistry.endAfterTheCurrentTest(agent)
+    let base = Set(HarnessRegistry.watchedFoldersOfTheCurrentTest())
+
+    for index in 0..<Self.sessionCount {
+      let session = try await DeviceSessionFixture.open(
+        on: agent, workingDirectory: makeResolvedDirectory(label: "\(Self.label)-close-\(index)"))
+      _ = try await session.harness.connection.closeSession(
+        CloseSessionRequest(sessionId: session.sessionId))
+      await session.harness.close()
+    }
+    await agent.waitForWatchStops()
+
+    let kept = Set(HarnessRegistry.watchedFoldersOfTheCurrentTest()).subtracting(base)
+    #expect(kept.isEmpty, "\(kept.map(\.path).sorted())")
+  }
+
+  // MARK: - Agent shutdown
+
+  /// An agent that shuts down leaves no route of the test: each watch of the agent and of its
+  /// sessions stops.
+  @Test func anAgentShutdownLeavesNoRoute() async throws {
+    let agent = try await makeStubAgent(
+      name: AgentClientHarness.dotfolderName,
+      cacheDirectory: makeResolvedDirectory(label: "\(Self.label)-shutdown-cache"))
+    let session = try await DeviceSessionFixture.open(
+      on: agent, workingDirectory: makeResolvedDirectory(label: "\(Self.label)-shutdown-cwd"))
+    await session.harness.close()
+
+    await Self.shutDown(agent)
+
+    Self.expectNoRouteOfTheTest()
+  }
+
+  // MARK: - Ways that a session ends
+
+  /// A child run that ended, and the close of its root, leave no route below the working folder.
+  @Test func aChildRunLeavesNoRouteAfterItsRootCloses() async throws {
+    let cwd = makeResolvedDirectory(label: "\(Self.label)-child-repo")
+    try AgentsToolTests.writeAgent(named: Self.childAgent, in: cwd)
+    let script: [ScriptedPassStep] = [
+      .onPrompt(containing: Self.childPrompt, play: Self.answerScript),
+      .onPrompt(
+        containing: Self.rootPrompt,
+        play: [
+          AgentsToolTests.startAgentCall(agent: Self.childAgent, prompt: Self.childPrompt), .endPass,
+        ]),
+      .endPass,
+    ]
+    let fixture = try await ScriptedPromptFixture.make(
+      script: script, label: "\(Self.label)-child", workingDirectory: cwd)
+    let root = fixture.sessionId
+    _ = try await fixture.harness.connection.prompt(
+      AgentClientHarness.makePromptRequest(sessionId: root, text: Self.rootPrompt))
+    _ = try await fixture.collector.wait(for: "the answer of the child") { updates in
+      ScriptedPromptFixture.agentText(in: updates.filter { $0.sessionId != root })
+        .contains(Self.answerText)
+    }
+
+    await Self.expectNoRouteAfterTheClose(of: fixture)
+  }
+
+  /// A fork and its source, after their close, leave no route below the working folder.
+  @Test func aForkLeavesNoRouteAfterItsClose() async throws {
+    let fixture = try await ScriptedPromptFixture.make(
+      script: Self.answerScript, label: "\(Self.label)-fork")
+    try await ScriptedPromptFixture.runPrompt(on: fixture, text: "first")
+    _ = try await fixture.harness.connection.forkSession(
+      ForkSessionRequest(cwd: AbsolutePath(rawValue: fixture.cwd.path), sessionId: fixture.sessionId))
+
+    await Self.expectNoRouteAfterTheClose(of: fixture)
+  }
+
+  /// A session that closes, resumes and closes again leaves no route below the working folder.
+  @Test func aResumedSessionLeavesNoRouteAfterItsClose() async throws {
+    let fixture = try await ScriptedPromptFixture.make(
+      script: Self.answerScript, label: "\(Self.label)-resume")
+    try await ScriptedPromptFixture.runPrompt(on: fixture, text: "first")
+    _ = try await fixture.harness.connection.closeSession(
+      CloseSessionRequest(sessionId: fixture.sessionId))
+    _ = try await fixture.harness.connection.resumeSession(
+      ResumeSessionRequest(cwd: AbsolutePath(rawValue: fixture.cwd.path), sessionId: fixture.sessionId))
+
+    await Self.expectNoRouteAfterTheClose(of: fixture)
+  }
+
+  /// A session in the Trash leaves no route below the working folder.
+  @Test func aTrashedSessionLeavesNoRoute() async throws {
+    let fixture = try await ScriptedPromptFixture.make(
+      script: Self.answerScript, label: "\(Self.label)-trash")
+    try await ScriptedPromptFixture.runPrompt(on: fixture, text: "first")
+    _ = try await fixture.harness.connection.deleteSession(
+      DeleteSessionRequest(sessionId: fixture.sessionId))
+
+    await Self.expectNoRouteAfterTheClose(of: fixture)
+  }
+
+  // MARK: - Helpers
+
+  /// Closes each session of `fixture` and its harness, and expects no watched folder below the
+  /// working folder. Then it shuts the agent down, and expects no watched folder of the test.
+  ///
+  /// - Parameter fixture: The fixture.
+  private static func expectNoRouteAfterTheClose(of fixture: ScriptedPromptFixture) async {
+    await fixture.close()
+    await fixture.harness.agent.waitForWatchStops()
+    let cwd = fixture.cwd.standardizedFileURL.path + "/"
+    let kept = HarnessRegistry.watchedFoldersOfTheCurrentTest().filter { folder in
+      (folder.standardizedFileURL.path + "/").hasPrefix(cwd)
+    }
+    #expect(kept.isEmpty, "\(kept.map(\.path))")
+    await shutDown(fixture.harness.agent)
+    expectNoRouteOfTheTest()
+  }
+
+  /// Shuts `agent` down, and waits until each watch of its skills registries that was in its
+  /// start stopped.
+  ///
+  /// - Parameter agent: The agent.
+  private static func shutDown(_ agent: RoutedACPAgent) async {
+    await agent.shutdown()
+    await agent.waitForWatchStops()
+  }
+
+  /// Expects that the shared watcher watches no folder of the test.
+  private static func expectNoRouteOfTheTest() {
+    let kept = HarnessRegistry.watchedFoldersOfTheCurrentTest()
+    #expect(kept.isEmpty, "\(kept.map(\.path))")
+  }
+}
