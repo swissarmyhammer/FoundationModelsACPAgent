@@ -64,7 +64,8 @@ import Testing
         label: "ScheduledAgentEndToEndTests-\(label)-recordings"),
       userDirectory: userDirectory,
       scheduleSeams: ScheduleSeams(
-        hardwareID: FixedHardwareID(text: ScheduleTestFiles.hardwareID), clock: clock))
+        hardwareID: FixedHardwareID(text: ScheduleTestFiles.hardwareID), clock: clock,
+        machineName: ScheduleTestFiles.machineName))
     let schedules = try #require(agent.processSchedules)
     return Fixture(agent: agent, clock: clock, schedules: schedules)
   }

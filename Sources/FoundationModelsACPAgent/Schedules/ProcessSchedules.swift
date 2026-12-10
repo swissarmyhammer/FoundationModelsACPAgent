@@ -3,9 +3,9 @@ import FoundationModelsAgents
 import FoundationModelsExtras
 import SystemConfiguration
 
-/// The seams of the schedules of the process: the source of the hardware id
-/// and the clock of the scheduler. A test gives a fixed hardware id and a
-/// clock that the test moves.
+/// The seams of the schedules of the process: the source of the hardware id,
+/// the clock of the scheduler and the display name of this Mac. A test gives a
+/// fixed hardware id, a clock that the test moves and a fixed name.
 public struct ScheduleSeams: Sendable {
   /// The source of the hardware id of this Mac.
   public var hardwareID: any HardwareIDSource
@@ -13,19 +13,31 @@ public struct ScheduleSeams: Sendable {
   /// The clock of the scheduler.
   public var clock: any AgentScheduleClock
 
-  /// The seams of the product: the `IOPlatformUUID` of this Mac and the clock
-  /// of the system.
-  public static let live = ScheduleSeams(
-    hardwareID: IOPlatformUUIDSource(), clock: SystemScheduleClock())
+  /// The display name of this Mac: the name that the scheduler writes into
+  /// the machines file of the user layer, and that the `schedules` endpoint
+  /// shows. It is never the id of the Mac.
+  public var machineName: String
+
+  /// The seams of the product: the `IOPlatformUUID` of this Mac, the clock
+  /// of the system and the computer name. Each access reads the computer
+  /// name again (``ProcessSchedules/computerName()``), thus a rename of the
+  /// computer goes into the next seams.
+  public static var live: ScheduleSeams {
+    ScheduleSeams(
+      hardwareID: IOPlatformUUIDSource(), clock: SystemScheduleClock(),
+      machineName: ProcessSchedules.computerName())
+  }
 
   /// Makes the seams.
   ///
   /// - Parameters:
   ///   - hardwareID: The source of the hardware id of this Mac.
   ///   - clock: The clock of the scheduler.
-  public init(hardwareID: any HardwareIDSource, clock: any AgentScheduleClock) {
+  ///   - machineName: The display name of this Mac.
+  public init(hardwareID: any HardwareIDSource, clock: any AgentScheduleClock, machineName: String) {
     self.hardwareID = hardwareID
     self.clock = clock
+    self.machineName = machineName
   }
 }
 
@@ -103,7 +115,8 @@ struct ProcessSchedules: Sendable {
   ///   - watchService: The dotfolder watch service of the host, through
   ///     which the agents registry follows the changes of the schedule
   ///     files, or `nil` for no watch.
-  ///   - seams: The source of the hardware id and the clock.
+  ///   - seams: The source of the hardware id, the clock and the display
+  ///     name of this Mac.
   /// - Returns: The scheduler, or `nil` when this Mac has no id. Then no
   ///   schedule fires on this Mac, and the log tells why.
   static func make(
@@ -121,7 +134,7 @@ struct ProcessSchedules: Sendable {
     }
     let home = settingsFolders.home
     let registry = AgentRegistry(layers: userLayers(of: settingsFolders), watchService: watchService)
-    let machineName = computerName()
+    let machineName = seams.machineName
     let runner = ScheduleRunner(
       registry: registry, machine: machine, machineName: machineName,
       store: ScheduleRecordFileStore(folder: recordsFolder(in: home)),

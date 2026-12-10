@@ -27,7 +27,7 @@ struct DoctorRegistryTests {
   private static let toolsCategory = "tools"
 
   /// The number of components the registry states.
-  private static let registeredComponentCount = 11
+  private static let registeredComponentCount = 12
 
   // MARK: - Helpers
 
@@ -45,7 +45,11 @@ struct DoctorRegistryTests {
       workingDirectory: fixture.workspace, environment: environment ?? fixture.environment,
       resolver: StubModelResolver(),
       memoryBytes: DoctorMachineFigures.generousMemoryBytes,
-      freeDiskBytes: DoctorMachineFigures.generousDiskBytes)
+      freeDiskBytes: DoctorMachineFigures.generousDiskBytes,
+      scheduleSeams: ScheduleSeams(
+        hardwareID: FixedHardwareID(text: ScheduleTestFiles.hardwareID),
+        clock: ManualScheduleClock(start: ScheduleTestFiles.start),
+        machineName: ScheduleTestFiles.machineName))
   }
 
   // MARK: - The registry
@@ -53,8 +57,8 @@ struct DoctorRegistryTests {
   /// The registry states the configuration component, the component of the addresses of the
   /// secrets, the home component, the marketplaces component, the profile component, the
   /// transcripts component, the runtime component, the cluster component, the folder watch
-  /// component of the rules, the component of the GraphQL groups and the component of the kanban
-  /// files that Empty Trash removed, in that order.
+  /// component of the rules, the component of the GraphQL groups, the component of the kanban
+  /// files that Empty Trash removed and the component of the machine id, in that order.
   @Test func theRegistryStatesTheComponentsInPlanOrder() {
     let fixture = ConfigCommandFixture(label: "DoctorRegistryTests-registry")
 
@@ -67,6 +71,7 @@ struct DoctorRegistryTests {
         MarketplacesDoctor.category,
         ProfileDoctor.category, TranscriptsDoctor.category, RuntimeDoctor.category, ClusterRouterDoctor.category,
         FolderWatchDoctor.category, ComposedGraphQLDoctor.category, KanbanPurgedFilesDoctor.category,
+        MachineIDDoctor.category,
       ])
   }
 

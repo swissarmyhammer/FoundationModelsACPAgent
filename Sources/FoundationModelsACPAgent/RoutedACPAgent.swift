@@ -705,10 +705,11 @@ public actor RoutedACPAgent: Agent {
   ///   - folderWatcher: The one folder watcher of the host (``hostFolderWatcher``), or `nil` for
   ///     no watch. The default is ``HostFolderWatcher/shared``. A test gives a watcher over fake
   ///     folder events.
-  ///   - scheduleSeams: The source of the hardware id of this Mac and the clock of the
-  ///     scheduler of the process (``processSchedules``). The default,
-  ///     ``ScheduleSeams/live``, reads the `IOPlatformUUID` and the clock of the system. A
-  ///     test gives a fixed hardware id and a clock that it moves.
+  ///   - scheduleSeams: The source of the hardware id of this Mac, the clock of the
+  ///     scheduler of the process (``processSchedules``) and the display name of this Mac.
+  ///     The default, ``ScheduleSeams/live``, reads the `IOPlatformUUID`, the clock of the
+  ///     system and the computer name. A test gives a fixed hardware id, a clock that it
+  ///     moves and a fixed name.
   ///   - ruleJudgeModel: The model of the judge of the rules (``ruleChecker``), or `nil` (the
   ///     default) for the flash slot of the resident profile. A test that is not about the
   ///     rules gives a judge with a fixed answer, so that no test depends on a real model

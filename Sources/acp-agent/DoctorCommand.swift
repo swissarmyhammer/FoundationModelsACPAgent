@@ -98,9 +98,10 @@ extension AcpAgentCommand {
     /// the groups of `--cwd` with no model, no network and no MCP connect,
     /// and shows each group, a composition that fails, and each group that
     /// it left out. The component of the kanban files that Empty Trash
-    /// removed comes last (card ^wa32pg8): it asks the Kanban host of the
+    /// removed comes next (card ^wa32pg8): it asks the Kanban host of the
     /// process for the log files of the board of `--cwd` that are on disk
-    /// again.
+    /// again. The component of the machine id comes last (card ^pqkrxrw): it
+    /// reads the machine id of this Mac with the seams of the scheduler.
     ///
     /// The home is the home of the loader
     /// (``AgentComposition/home(environment:)``), the same home as the
@@ -136,13 +137,18 @@ extension AcpAgentCommand {
     ///     ``AgentComposition/fallbackProfileName(workingDirectory:environment:secretStore:fitSource:)``,
     ///     the choice of the agent. The default is
     ///     ``DefaultProfiles/smallestName``, so a test reads no fit.
+    ///   - scheduleSeams: The seams of the scheduler that ``MachineIDDoctor``
+    ///     reads. The default is ``ScheduleSeams/live``; a test gives a fixed
+    ///     hardware id and a fixed name, so no test reads the hardware id of
+    ///     the computer that runs it.
     /// - Returns: The components, in the order the report lists them.
     static func components(
       workingDirectory: URL, environment: [String: String],
       resolver: (any ModelResolver)? = nil,
       memoryBytes: Int64 = MachineFigures.physicalMemoryBytes,
       freeDiskBytes: Int64? = nil,
-      fallbackProfileName: String = DefaultProfiles.smallestName
+      fallbackProfileName: String = DefaultProfiles.smallestName,
+      scheduleSeams: ScheduleSeams = .live
     ) -> [any Doctorable] {
       let loader: ConfigurationLoader
       do {
@@ -179,6 +185,7 @@ extension AcpAgentCommand {
             workingDirectory: workingDirectory, configuration: outcome.configuration,
             settingsFolders: loader.settingsFolders, mode: .open, environment: environment)),
         KanbanPurgedFilesDoctor(workingDirectory: workingDirectory),
+        MachineIDDoctor(seams: scheduleSeams),
       ]
     }
 
