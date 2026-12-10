@@ -1525,6 +1525,30 @@ code gives the local detail.
   checks the folder of the call (`requireVisibleFolder`), and Kanban gives each
   other board `unreachableBoard`. This is a decision of the user (2026-12-07,
   "Keep it as today"), so no `kanban` mutation refuses such a client.
+- **Each connection that knows a session id can call each method on that
+  session.** This is a decision of the user (2026-12-07, "Keep it as today").
+  The owner of a session is a rule for the traffic that goes OUT to the
+  client, and not for the requests that come IN (D11, D120 c):
+  - Who can call: each connection that sends the session id. The agent does
+    not compare the connection of an inbound request with the owner. This is
+    true for `session/prompt`, `session/cancel`, `session/close`,
+    `session/delete`, `session/set_config_option` and `session/fork`, for a
+    connection with the trust `external` too, and for a nested session too.
+    The only check of an inbound request on a session is the set of permitted
+    methods of that session (see
+    [What a client can do with a session](#what-a-client-can-do-with-a-session)).
+  - Who gets the traffic: the owner only. The owner is the connection that
+    made the session, or the connection that took it last with
+    `session/resume`. A nested session has the owner of its nearest ancestor
+    that has one. Each update and each request for the user (a question, a
+    permission request) goes to the owner, and to no other connection.
+  - The effects: after a take, the old owner can still prompt, cancel,
+    close, delete and fork the session. The old owner then gets no update of
+    the session, also not the updates of its own prompt; only the response of
+    each of its requests comes back to it. A fork copies the
+    history of its source, so a fork that the old owner makes copies the
+    turns that the new owner added after the take. The connection that asks
+    for a fork owns that fork.
 - **A settings write keeps each template of the user in its place.** A
   `config.yaml` can hold template expressions (`{{ ... }}`). A write of the
   `settings` endpoint or tool keeps each expression of the file as it is: the

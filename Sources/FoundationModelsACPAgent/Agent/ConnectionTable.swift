@@ -306,11 +306,18 @@ final class ConnectionTable: SessionAccessSource {
   }
 
   /// Takes a session for a connection (D120 c): the connection becomes
-  /// the owner, and the old owner loses the session. A session with no
+  /// the owner, and the old owner gets no more outbound traffic of the
+  /// session (its updates and its requests for the user). A session with no
   /// owner, or one that the connection owns already, can be taken by any
   /// connection. An `external` connection cannot take a session that
   /// another connection owns; a `userDevice` connection can. The check and
   /// the change are one locked step, so two takes cannot both win.
+  ///
+  /// The owner is a rule for outbound traffic only. No inbound request is
+  /// compared with the owner: the old owner, and each other connection that
+  /// knows the session id, can still call each method on the session (a
+  /// decision of the user, 2026-12-07, "Keep it as today"; the README
+  /// section "Design decisions").
   ///
   /// A take can hold the live updates of the session and of the sessions
   /// nested in it (``SessionResumeHold``). The take ends the hold of an

@@ -62,6 +62,18 @@ The dependency direction is one way. The agent depends on the Agents package for
 Router for the sessions, and on the ACP wire package for the types, the trace validator and the
 Markdown renderer (`ACPMarkdown`). None of these packages depends on the agent.
 
+- **The owner of a session.** `ConnectionTable` holds one row for each connection, the owner and
+  the starter of each session, and the hold of each hot resume. `recordStart(of:by:)` makes the
+  connection of `session/new` or `session/fork` the owner. `take(_:by:holding:)` moves the owner
+  on `session/resume` (D120 c). `owner(of:)`, `path(forSession:)` and `route(forSession:)` read
+  the owner along the lineage, so a nested session has the owner of its nearest ancestor that has
+  one. The owner is a rule for OUTBOUND traffic only: each update and each request for the user
+  goes to the owner. No handler compares the connection of an inbound request with the owner
+  (D11). Each connection that knows a session id can call each method on it, also a connection
+  with the trust `external` and also on a nested session; `requirePermitted(_:on:)` reads the
+  methods of the session, not the caller. This is a decision of the user (2026-12-07, "Keep it as
+  today"). The README section "Design decisions" says its effects for the old owner after a take.
+
 Tests prove this in process. The suites (for example `SubagentCancelTests`,
 `SubagentSessionsReplayTests`, `ChildSessionProjectionTests`, `RedriveInterruptedRunsTests` and
 `HotResumeTests`) use the scripted model, and they run the agent in the test process. A test spawns
