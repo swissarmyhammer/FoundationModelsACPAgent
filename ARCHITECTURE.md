@@ -499,6 +499,12 @@ tunnel) and in `Tools/` (the catalog context and the surface).
   agent gets `AgentHooks.routerSetup`, so the arguments of each tool event (`PreToolUse`,
   `PreToolResult`, `PostToolUse`) are the same redacted view; the tool itself gets the arguments of
   the model. The transcript keeps the model's own text.
+- **A call that no rule can check (card ^s8gz3tc).** The redaction replaces the whole arguments with
+  its mark when a text names a field of a secret value and it cannot read the text, for example a
+  snippet or a shell command. The rule gate fails closed: each of the three ways in refuses such a
+  call with `SECRET_FIELD_UNREADABLE` when the session has a deny rule (`RuleGate.hasDenyRule`: an
+  active rule of the user, agent or project layer, or a layer that cannot be read). With only the
+  locked built-in rules, the call runs.
 
 The dependency direction does not change: the agent depends on Rules, Extras, Multitool and Hooks,
 and none of them depends on the agent.

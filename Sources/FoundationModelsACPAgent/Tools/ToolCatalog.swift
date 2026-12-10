@@ -837,7 +837,7 @@ public enum ToolCatalog {
       SettingsTool(
         endpoint: endpoint, sessionDirectory: context.workingDirectory,
         fieldChecks: context.ruleGate.map { gate in
-          [SecretArgumentRedaction.FieldCheck(wrapping: RuleGateFieldCheck(gate: gate))]
+          [SecretArgumentRedaction.FieldCheck(gate: gate)]
         } ?? [])
     }
   }
@@ -945,9 +945,7 @@ public enum ToolCatalog {
       builder.withInnerCallCheck(
         RuleGateWork.innerCallCheck(
           gate: gate, lookup: registryOperationLookup(of: context, catalog: catalog, ask: ask)))
-      builder.withGraphQLFieldChecks([
-        SecretArgumentRedaction.FieldCheck(wrapping: RuleGateFieldCheck(gate: gate))
-      ])
+      builder.withGraphQLFieldChecks([SecretArgumentRedaction.FieldCheck(gate: gate)])
     }
     if case .enabled(let options) = context.configuration.tools.files {
       // The change feed of `files` watches the session folder with the one

@@ -258,7 +258,7 @@ import Testing
   /// The field check of the rule gate gets the arguments of a field with no secret value.
   @Test func theFieldCheckGetsNoSecretValue() async {
     let recorder = RecordingFieldCheck()
-    let check = SecretArgumentRedaction.FieldCheck(wrapping: recorder)
+    let check = SecretArgumentRedaction.FieldCheck(wrapping: recorder, hasDenyRule: { true })
     let operation = GraphQLFieldOperation(
       tool: ToolCatalog.mcpServersToolName,
       descriptor: OperationDescriptor(

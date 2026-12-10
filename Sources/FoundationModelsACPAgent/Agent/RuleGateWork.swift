@@ -91,9 +91,16 @@ enum RuleGateWork {
   ///   - gate: The rule gate of the session.
   ///   - lookup: The lookup of the operations of the session.
   /// - Returns: The check. A denial has the code `RULE_DENIED` and the
-  ///   message of the denial, which names each rule.
+  ///   message of the denial, which names each rule. A call that no deny
+  ///   rule can check is denied with ``UnreadableSecretCallError``
+  ///   (card ^s8gz3tc).
   static func innerCallCheck(gate: RuleGate, lookup: OperationLookup) -> InnerCallCheck {
     { call in
+      if let refusal = SecretArgumentRedaction.refusal(
+        ofCallWith: call.argumentsJSON, hasDenyRule: gate.hasDenyRule)
+      {
+        return .deny(code: refusal.code, message: refusal.fullText)
+      }
       guard let denial = await check(work(of: call), with: gate, lookup: lookup).denial else {
         return .allow
       }
