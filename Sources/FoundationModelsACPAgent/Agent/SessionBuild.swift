@@ -279,11 +279,18 @@ extension RoutedACPAgent {
     } else {
       outputs = await session.streamSessionEvents()
     }
+    // The session follows the settings of its folder until its close
+    // (``releaseSessionLevel(cwd:)``), and its folder may have library watches. The follow
+    // comes before the entry: a close that finds the entry then always finds the follow to
+    // release. A follow after the entry waited while a close could run, and that close
+    // released nothing, so the folder stayed watched (card ^qytf60q).
+    await followSessionLevel(cwd: build.workingDirectory)
     // No `await` stands between the link and the entry, so the parent
     // cannot leave the table between them.
     do {
       try linkNested(sessionId, under: parent)
     } catch {
+      await releaseSessionLevel(cwd: build.workingDirectory)
       await projector.stop()
       throw error
     }
@@ -322,9 +329,6 @@ extension RoutedACPAgent {
     }
     registrationFeed.publish([sessionId])
     recordActiveSessions()
-    // The session follows the settings of its folder until its close
-    // (``releaseSessionLevel(cwd:)``), and its folder may have library watches.
-    await followSessionLevel(cwd: build.workingDirectory)
     // A disable of an MCP server reaches the servers of the surface that the session owns
     // (card ^fty10wn); a nested session borrows the surface of its parent.
     if parent == nil {
@@ -344,13 +348,19 @@ extension RoutedACPAgent {
   ///   - sessionId: The session.
   ///   - parent: The session that it is nested in, or `nil`.
   /// - Throws: `RequestError.unknownSession` when `parent` is not in the
-  ///   table, and ``SessionTreeError`` when the tree refuses the link.
+  ///   table, `RequestError.closedSession` when `parent` is closed or its teardown started
+  ///   (``ActiveSession/isClosing``), and ``SessionTreeError`` when the tree refuses the link.
+  ///   The teardown of a parent reads its children one time and retires only them, so a child
+  ///   linked after the start of the teardown would stay open with no close that ends it.
   private func linkNested(_ sessionId: SessionId, under parent: SessionId?) throws {
     guard let parent else {
       return
     }
-    guard sessions[parent] != nil else {
+    guard let parentEntry = sessions[parent] else {
       throw RequestError.unknownSession(id: parent)
+    }
+    guard !parentEntry.isClosed, !parentEntry.isClosing else {
+      throw RequestError.closedSession(id: parent)
     }
     try sessionTree.link(sessionId, toParent: parent)
   }
@@ -375,7 +385,9 @@ extension RoutedACPAgent {
   ///     starts from. It is empty for a new run.
   /// - Returns: The ACP session id of the nested session.
   /// - Throws: Whatever ``registerSession(_:sessionId:parent:build:events:)``
-  ///   throws.
+  ///   throws. When the call throws, the agent does not own `session`: the
+  ///   caller closes it (`RoutedSession.close()`), or its inbox watch and its
+  ///   other work stay on the one folder watcher of the process.
   @discardableResult
   func registerNestedSession(
     _ session: any RoutedSession, parent: SessionId, events: AsyncStream<SessionOutput>? = nil,

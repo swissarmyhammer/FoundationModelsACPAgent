@@ -261,7 +261,11 @@ extension RoutedACPAgent {
   /// A connection that closes while the process lives is not a shutdown: the sessions stay
   /// active (``tearDownConnection(_:after:)``), and nothing is suspended.
   ///
-  /// After the close, the shutdown waits until the transcript search index applied each change
+  /// After the close, the shutdown stops each folder watch of the agent: the watches of the
+  /// agent itself (``stopAgentWatches()``), and the watches of the stores. The process rule
+  /// book watches until the release of the agent: `RuleRegistry` of Rules gives no stop.
+  ///
+  /// Then the shutdown waits until the transcript search index applied each change
   /// that it got (the history of each closed session too), and until the index wrote its
   /// catalog to its folder. Thus the next start of the agent finds the last turn (D207). The
   /// follow of the external sessions stops before that wait, so the saves hold its last change.
@@ -276,11 +280,25 @@ extension RoutedACPAgent {
     await processSchedules?.stop()
     sessionDirectory.suspendLiveSessions()
     await closeSessions(where: { _ in true }, isShutdown: true)
+    await stopAgentWatches()
     await stopStores()
+    // The end of the watch of the settings comes after the stop of each of their readers that
+    // the agent stops, and no read after it watches a level again.
+    await settingsStore.endWatching()
     await transcriptSearchUpdates.waitUntilApplied()
     await transcriptSearchUpdates.stopFollowingExternalSessions()
     await transcriptSearchIndex.waitForSaves()
     await sessionImporter.index.stop()
+  }
+
+  /// Stops the watches that the agent holds for its whole life: the watch of the `profiles`
+  /// folder of the ``modelsEndpoint``, and the watch of each library domain
+  /// (``libraryWatches``). The process has one folder watcher, so the shutdown stops them and
+  /// does not wait for the release of the agent (card ^qytf60q). The models endpoint stops
+  /// before the settings store: the endpoint starts the watch of the user level of the store.
+  private func stopAgentWatches() async {
+    await modelsEndpoint.stopWatching()
+    await libraryWatches.stopAll()
   }
 
   /// Closes each open session that has no owner now, as `session/close`
@@ -407,7 +425,10 @@ extension RoutedACPAgent {
   ) async {
     // A close ends a switch that waits for a prompt, and it waits for a switch
     // that runs. It then closes the Router session that the switch left.
+    // The mark comes before the first suspension: from here no nested session links to this one.
+    sessions[sessionId]?.isClosing = true
     sessions[sessionId]?.pendingSlot = nil
+    await teardownGate?(sessionId)
     await awaitSlotSwitch(of: sessionId)
     let entry = sessions[sessionId] ?? entry
     guard !entry.isClosed else {
@@ -464,6 +485,10 @@ extension RoutedACPAgent {
       // server of this session (card ^fty10wn).
       await mcpConnections.detach(session: entry.session.id)
       await entry.surface.shutdown()
+      // The entry of the closed session stays in the table, so it lets the tools, the endpoints
+      // and the mount closes go: they hold the graph of each group. The agents mount stays, with
+      // its stopped runs and registries.
+      sessions[sessionId]?.surface = entry.surface.closedCopy()
     }
     // The retained history goes to its file last, with each update that
     // came after the last prompt, so a new process resumes it whole.
@@ -480,6 +505,7 @@ extension RoutedACPAgent {
   /// - Parameter cwd: The working directory of the session.
   func followSessionLevel(cwd: URL) async {
     libraryWatches.open(folder: cwd)
+    await followGate?(cwd)
     do {
       try await settingsStore.startWatching(cwd: cwd)
     } catch {
@@ -490,19 +516,13 @@ extension RoutedACPAgent {
   }
 
   /// Ends the follow of the session level of the folder of a closed session: the one release of
-  /// ``followSessionLevel(cwd:)``. At the last close of the folder, it also ends the library
-  /// watches of the folder. Thus N opens and closes of sessions leave no watch of their folders.
+  /// ``followSessionLevel(cwd:)``, in the settings store and in the library watches. Each counts
+  /// the follows of the folder, so the last close of the folder ends its watches. Thus N opens and
+  /// closes of sessions leave no watch of their folders.
   ///
-  /// - Parameter cwd: The working directory of the closed session.
+  /// - Parameter cwd: The working directory of the closed session, in the spelling of its follow.
   func releaseSessionLevel(cwd: URL) async {
     await settingsStore.release(cwd: cwd)
-    let key = cwd.standardizedFileURL.path
-    let isStillOpen = sessions.values.contains { entry in
-      !entry.isClosed && entry.workingDirectory.standardizedFileURL.path == key
-    }
-    guard !isStillOpen else {
-      return
-    }
     await libraryWatches.release(folder: cwd)
   }
 

@@ -72,6 +72,59 @@ import Testing
     #expect(mounts.map(\.noun) == [KanbanOperationTool.noun])
   }
 
+  /// The mount of the `kanban` tool has a close: the close of its board view. A view that is
+  /// never closed keeps its board watched (Kanban `KanbanGraph.close()`).
+  @Test func theKanbanMountHasTheCloseOfItsView() async throws {
+    let context = SessionToolContext(
+      workingDirectory: makeResolvedDirectory(label: "kanban-close"),
+      agentName: AgentClientHarness.dotfolderName, sessionTag: "closes01",
+      tools: ToolsConfiguration())
+
+    let mounts = try await KanbanOperationTool.sessionToolFactory(context)
+
+    #expect(mounts.allSatisfy { $0.close != nil })
+  }
+
+  /// The close of a session awaits the close of each mount of its factories one time.
+  @Test func theCloseOfASessionClosesEachMountOfItsFactories() async throws {
+    let agent = try await Self.makeAgent(label: "mount-close")
+    let closes = WatchedValue(0)
+    await agent.registerSessionToolFactories([
+      { context in
+        try await KanbanOperationTool.sessionToolFactory(context).map { mount in
+          SessionOperationMount(noun: mount.noun, tool: mount.tool) {
+            await mount.close?()
+            closes.update { $0 += 1 }
+          }
+        }
+      }
+    ])
+    let harness = await AgentClientHarness.makeRecording(agent: agent)
+    _ = try await harness.connection.initialize(AgentClientHarness.makeInitializeRequest())
+    let sessionId = try await harness.connection.newSession(
+      AgentClientHarness.makeNewSessionRequest(cwd: makeResolvedDirectory(label: "mount-close"))
+    ).sessionId
+
+    _ = try await harness.connection.closeSession(CloseSessionRequest(sessionId: sessionId))
+
+    #expect(closes.value == 1)
+  }
+
+  /// The close of a session with a board closes its board view, so the folders of the board are
+  /// not watched after the close (Kanban `KanbanGraph.close()`; a board that no view holds stops
+  /// its watches).
+  @Test func theCloseOfASessionEndsTheWatchesOfItsBoard() async throws {
+    let fixture = try await KanbanFixture.make(label: "board-close", sessions: 1)
+    _ = try await fixture.modelWrite("a task", in: fixture.sessions[0])
+
+    _ = try await fixture.device.connection.closeSession(
+      CloseSessionRequest(sessionId: fixture.sessions[0]))
+
+    let board = fixture.folder.appendingPathComponent(".kanban", isDirectory: true)
+    let kept = HarnessRegistry.watchedFolders(under: [board])
+    #expect(kept.isEmpty, "\(HarnessRegistry.describe(kept))")
+  }
+
   /// The title of the task that a `runCode` snippet adds.
   private static let runCodeTaskTitle = "added in runCode"
 
@@ -99,6 +152,7 @@ import Testing
     let answer = try await graph.execute(
       query: "{ tasks { items { title } } }", variables: [:], operationName: nil,
       viewer: nil)
+    await graph.close()
     #expect(answer.contains(Self.runCodeTaskTitle), "\(answer)")
   }
 
@@ -173,8 +227,25 @@ import Testing
       _ = try await fixture.device.connection.closeSession(
         CloseSessionRequest(sessionId: fixture.sessions[0]))
       await fixture.device.close()
+      // After the shutdown each task of the agent ended, so the check reads the reference one
+      // time: a release that does not come fails the case and never makes it wait.
+      await fixture.agent.shutdown()
     }
-    #expect(try await watch.waitForRelease(), "something still holds the graph of the session")
+    #expect(
+      !watch.isHeld,
+      "something still holds the graph of the closed session (the agent keeps the entry of the session)")
+  }
+
+  /// The entry of a closed session stays in the table, and its surface keeps no GraphQL endpoint:
+  /// the endpoints of the registry mounts and the close of each mount hold the graph of a group.
+  @Test
+  func theSurfaceOfAClosedSessionKeepsNoEndpoint() async throws {
+    let fixture = try await KanbanFixture.make(label: "closed-endpoints", sessions: 1)
+    _ = try await fixture.device.connection.closeSession(
+      CloseSessionRequest(sessionId: fixture.sessions[0]))
+
+    let endpoints = await fixture.agent.sessions[fixture.sessions[0]]?.surface.graphQLEndpoints
+    #expect(endpoints?.map(\.name) == [])
   }
 
   /// The tag of a session is recorded with it, and read back: the recorded

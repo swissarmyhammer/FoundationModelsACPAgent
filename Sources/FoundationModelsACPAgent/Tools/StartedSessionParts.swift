@@ -43,6 +43,10 @@ struct StartedSessionParts: Sendable {
   /// The MCP server pool: the servers, their subprocesses and the refresher.
   var serverPool: MCPServerPool? = nil
 
+  /// The close of each mount of the session tool factories (``SessionOperationMount/close``),
+  /// in mount order.
+  var mountCloses: [@Sendable () async -> Void] = []
+
   /// Adds the parts that the build of the registry took: the leases and the
   /// server pool.
   ///
@@ -62,9 +66,10 @@ struct StartedSessionParts: Sendable {
   }
 
   /// Stops each part: first the agent runs, then the watches of the
-  /// registries and the marketplace layers, then the leases and the server
-  /// pool. A stop of a registry or of the marketplace layers that already
-  /// stopped does nothing. A lease is released one time for each call, thus
+  /// registries and the marketplace layers, then the mounts of the session
+  /// tool factories, then the leases and the server pool. A stop of a
+  /// registry or of the marketplace layers that already stopped does nothing.
+  /// A lease is released and a mount is closed one time for each call, thus
   /// a composition calls ``stop()`` one time.
   func stop() async {
     await agentRuns?.announcer.stop()
@@ -73,6 +78,9 @@ struct StartedSessionParts: Sendable {
     await skillsRegistry?.stopWatching()
     await ruleBook?.stopWatching()
     await marketplaces?.stop()
+    for close in mountCloses {
+      await close()
+    }
     await codeContextLease?.release()
     await shellStoreLease?.release()
     await serverPool?.shutdownAll()

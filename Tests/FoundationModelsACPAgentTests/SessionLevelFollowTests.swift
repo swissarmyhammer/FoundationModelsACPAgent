@@ -168,6 +168,20 @@ import Testing
     #expect(!fixture.watcher.watchedPaths.contains(root.standardizedFileURL.path))
   }
 
+  /// A folder that is removed before its release still ends its watch: the release finds the
+  /// folder by the key of its follow and reads no file system (``FolderFollows``).
+  @Test func theReleaseOfARemovedFolderEndsItsWatch() async throws {
+    let fixture = try await StoreFixture(label: "removed")
+    let (cwd, root) = try fixture.folder("removed-cwd")
+    try await fixture.store.startWatching(cwd: cwd)
+    await fixture.watcher.waitUntilWatched(root)
+
+    try FileManager.default.removeItem(at: cwd)
+    await fixture.store.release(cwd: cwd)
+
+    #expect(!fixture.watcher.watchedPaths.contains(root.standardizedFileURL.path))
+  }
+
   /// The end of a `changes(after:cwd:)` stream of the `settings` endpoint releases the session
   /// level that it followed.
   @Test func theEndOfAChangesStreamReleasesTheFolder() async throws {

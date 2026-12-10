@@ -164,6 +164,15 @@ public actor MarketplaceStoreTable {
   /// The entry of each working directory, by its standardized path.
   private var entries: [String: Entry] = [:]
 
+  /// The count of the open leases of the store of a working directory, or `0` when the table
+  /// holds no store of it. Only a test reads it, to find the holder of a watch of the folder.
+  ///
+  /// - Parameter workingDirectory: The working directory.
+  /// - Returns: The count.
+  func leaseCount(of workingDirectory: URL) -> Int {
+    entries[workingDirectory.standardizedFileURL.path]?.leases ?? 0
+  }
+
   /// True after the first start of ``user``.
   private var isUserStarted = false
 
@@ -270,11 +279,24 @@ public actor MarketplaceStoreTable {
     let open = entries.values
     entries = [:]
     for entry in open {
-      entry.follow.cancel()
-      await entry.follow.value
-      await entry.store.stop()
+      await Self.end(entry)
     }
     await user.stop()
+  }
+
+  /// Ends the work of one entry: the follow of the settings, the store, and the watch of the
+  /// facts file of the endpoint. The endpoint can live longer than the entry (the catalog of a
+  /// closed session keeps it), and the process has one folder watcher, so the end stops that
+  /// watch and does not wait for the release of the endpoint (card ^qytf60q).
+  ///
+  /// - Parameter entry: The entry.
+  private static func end(_ entry: Entry) async {
+    entry.follow.cancel()
+    await entry.follow.value
+    await entry.store.stop()
+    if case .success(let endpoint) = entry.endpoint {
+      await endpoint.stopWatching()
+    }
   }
 
   /// The storage of the project list of a working directory.
@@ -370,8 +392,6 @@ public actor MarketplaceStoreTable {
       return
     }
     entries[key] = nil
-    entry.follow.cancel()
-    await entry.follow.value
-    await entry.store.stop()
+    await Self.end(entry)
   }
 }

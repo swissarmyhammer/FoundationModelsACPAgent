@@ -221,9 +221,12 @@ extension RoutedACPAgent {
       elicitationClaims.release(owner: parent)
       return
     }
+    await childRegistrationGate?(child)
     do {
       try await registerNestedSession(source.session, parent: parent, events: source.outputs)
     } catch {
+      // The agent refused the session, so this caller closes it (`registerNestedSession`).
+      await source.session.close()
       elicitationClaims.release(owner: parent)
       Self.logSubagentFailure(
         "The session of an agent run did not register. The run has an announcement and no session.",

@@ -337,7 +337,7 @@ enum SessionAgentStore {
 extension URL {
   /// The path of the URL with the symbolic links resolved and the path
   /// standardized, so two spellings of one file compare equal.
-  var canonicalPath: String {
+  public var canonicalPath: String {
     resolvingSymlinksInPath().standardizedFileURL.path
   }
 }
