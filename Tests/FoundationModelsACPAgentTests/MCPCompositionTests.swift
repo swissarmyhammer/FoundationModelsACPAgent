@@ -829,6 +829,7 @@ import Testing
       (.pipeCreationFailed(errno: EFAULT), .spawnFailed),
       (.pipeCreationFailed(errno: EMFILE), .tooManyOpenFiles),
       (.pipeCreationFailed(errno: ENFILE), .tooManyOpenFiles),
+      (.shutDown(command: absentCommand), .shutDown),
     ]
 
   /// An error of a stdio process gives its own reason.

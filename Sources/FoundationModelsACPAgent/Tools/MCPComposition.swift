@@ -198,6 +198,11 @@ enum MCPComposition {
       case transportClosed =
         "The connection to the server closed and cannot open again. Start a new session to connect it."
 
+      /// The process of the stdio server was shut down, and a shutdown is final
+      /// (`StdioServerProcessError.shutDown(command:)`).
+      case shutDown =
+        "The server was shut down. It starts again in a new session or after an enable."
+
       /// The caller cancelled the connect, or its connection closed.
       case connectCancelled = "The connect to the server was cancelled."
 
@@ -252,6 +257,8 @@ enum MCPComposition {
           self = .stdioInSandboxedMode
         case .spawnFailed(_, let code), .pipeCreationFailed(let code):
           self = Self.tooManyOpenFilesCodes.contains(code) ? .tooManyOpenFiles : .spawnFailed
+        case .shutDown:
+          self = .shutDown
         }
       }
     }
@@ -360,8 +367,10 @@ enum MCPComposition {
     /// The connected servers, each `.ready`, in mount order.
     let servers: [FoundationModelsMultitool.MCPServer]
 
-    /// The subprocesses the stdio entries spawned, for the server pool.
-    let processes: [StdioServerProcess]
+    /// The shutdown handles of the subprocesses that the stdio entries spawned, for the server
+    /// pool. A handle holds no command, no arguments and no env, so no resolved secret stays in
+    /// the pool (card `^zwscner`).
+    let processes: [StdioServerProcess.ShutdownHandle]
 
     /// The refused client-supplied servers, already logged.
     let refusals: [Refusal]
@@ -677,7 +686,7 @@ enum MCPComposition {
         refusal.logMessage, metadata: refusal.logMetadata)
     }
     var servers: [FoundationModelsMultitool.MCPServer] = []
-    var processes: [StdioServerProcess] = []
+    var processes: [StdioServerProcess.ShutdownHandle] = []
     var outcomes: [ServerOutcome] = []
     for entry in roster.entries where !Task.isCancelled {
       let result = await connect(
@@ -725,8 +734,8 @@ enum MCPComposition {
   ///   - timeLimit: The time that the connect can take, or `nil`.
   ///   - servers: The servers connected so far; a connected server is
   ///     appended.
-  ///   - processes: The subprocesses spawned so far; the subprocess of a
-  ///     connected stdio server is appended.
+  ///   - processes: The shutdown handles of the subprocesses spawned so far; the handle of the
+  ///     subprocess of a connected stdio server is appended.
   /// - Returns: `.connected`, or `.failed` with the reason of the failure.
   private static func connect(
     entry: Roster.Entry,
@@ -734,11 +743,11 @@ enum MCPComposition {
     userPresence: UserPresence,
     timeLimit: Duration?,
     servers: inout [FoundationModelsMultitool.MCPServer],
-    processes: inout [StdioServerProcess]
+    processes: inout [StdioServerProcess.ShutdownHandle]
   ) async -> ServerOutcome.Result {
     let server = FoundationModelsMultitool.MCPServer(
       name: entry.configuration.name, userPresence: userPresence)
-    var spawned: [StdioServerProcess] = []
+    var spawned: [StdioServerProcess.ShutdownHandle] = []
     do {
       try await connect(
         entry: entry.configuration, mode: mode, timeLimit: timeLimit, server: server,
@@ -791,9 +800,9 @@ enum MCPComposition {
   ///   - timeLimit: The time that the connect can take, or `nil`.
   ///   - server: The server to connect, named for the entry. The caller
   ///     disconnects it when the connect throws.
-  ///   - spawnedProcesses: Where a spawned stdio subprocess is recorded —
-  ///     appended before the connect, so the caller's failure path can
-  ///     shut it down.
+  ///   - spawnedProcesses: Where the shutdown handle of a spawned stdio
+  ///     subprocess is recorded — appended before the connect, so the
+  ///     caller's failure path can shut it down.
   /// - Throws: What the process construction, the connect, or the ready
   ///   wait throws.
   private static func connect(
@@ -801,7 +810,7 @@ enum MCPComposition {
     mode: ToolMode,
     timeLimit: Duration?,
     server: FoundationModelsMultitool.MCPServer,
-    spawnedProcesses: inout [StdioServerProcess]
+    spawnedProcesses: inout [StdioServerProcess.ShutdownHandle]
   ) async throws {
     let transportName = transport(of: entry.transport).wireName
     do {
@@ -851,7 +860,7 @@ enum MCPComposition {
   ///     (`StdioServerProcessError.notAvailable(mode:)`).
   ///   - timeLimit: The time that the connect can take, or `nil`.
   ///   - server: The server to connect.
-  ///   - spawnedProcesses: Where a spawned stdio subprocess is recorded.
+  ///   - spawnedProcesses: Where the shutdown handle of a spawned stdio subprocess is recorded.
   /// - Throws: What the process construction, the connect, or the ready
   ///   wait throws.
   private static func connectToReady(
@@ -859,13 +868,13 @@ enum MCPComposition {
     mode: ToolMode,
     timeLimit: Duration?,
     server: FoundationModelsMultitool.MCPServer,
-    spawnedProcesses: inout [StdioServerProcess]
+    spawnedProcesses: inout [StdioServerProcess.ShutdownHandle]
   ) async throws {
     switch entry.transport {
     case .stdio(let command, let args, let env):
       let process = try StdioServerProcess(
         command: command, args: args, env: envVariables(env), name: entry.name, mode: mode)
-      spawnedProcesses.append(process)
+      spawnedProcesses.append(process.shutdownHandle)
       try await connect(server, via: process.respawn, timeLimit: timeLimit)
     case .http(let url, let headers):
       guard let endpoint = URL(string: url), endpoint.scheme != nil else {
@@ -1026,9 +1035,9 @@ enum MCPComposition {
   ///
   /// - Parameters:
   ///   - servers: The servers already connected.
-  ///   - processes: The subprocesses already spawned.
+  ///   - processes: The shutdown handles of the subprocesses already spawned.
   static func shutDown(
-    servers: [FoundationModelsMultitool.MCPServer], processes: [StdioServerProcess]
+    servers: [FoundationModelsMultitool.MCPServer], processes: [StdioServerProcess.ShutdownHandle]
   ) async {
     for server in servers {
       await server.disconnect()
