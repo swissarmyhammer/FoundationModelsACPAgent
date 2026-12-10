@@ -410,7 +410,8 @@ public struct ComposedAgent: Sendable {
   ///
   /// A closed connection does not close its sessions: they go on with no
   /// owner (ACPA-5d, D68). A host that ends its process calls this, and
-  /// then ``closeOpenSessions()``.
+  /// then ``closeOpenSessions()``. The wait returns at once when its task is
+  /// cancelled.
   public func waitForConnectionTeardown() async {
     await agent.waitForConnectionTeardown()
   }
@@ -433,12 +434,13 @@ public struct ComposedAgent: Sendable {
   }
 
   /// The end of the host process, in the one correct order: runs the orderly shutdown
-  /// (``shutdown()``), and then waits until the connections are torn down
-  /// (``waitForConnectionTeardown()``) (``RoutedACPAgent/shutdownAfterConnectionTeardown()``).
+  /// (``shutdown()``), closes the agent side of each connection that is still open, and then
+  /// waits until the connections are torn down (``waitForConnectionTeardown()``)
+  /// (``RoutedACPAgent/shutdownAfterConnectionTeardown()``).
   ///
   /// `acp-agent acp` and `acp-agent run` call it when the process ends. The order matters:
   /// a closed connection is torn down only after its open prompts end, so the shutdown must pause
-  /// the open work first.
+  /// the open work first. The call returns at once when its task is cancelled during the wait.
   public func shutdownAfterConnectionTeardown() async {
     await agent.shutdownAfterConnectionTeardown()
   }
