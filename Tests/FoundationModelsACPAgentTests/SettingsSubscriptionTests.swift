@@ -256,8 +256,10 @@ import Testing
     }
   }
 
-  /// A setting query after a bad outside write gives the last good value.
-  @Test func aSettingQueryAfterABadWriteGivesTheLastGoodValue()
+  /// A setting query after a bad outside write gives the coded load problem of the level, not
+  /// a last good value: the store keeps no copy of a level that no subscription follows (the
+  /// user's rule: no cache), and the `problems` query lists the load error.
+  @Test func aSettingQueryAfterABadWriteGivesTheCodedLoadProblem()
     async throws
   {
     let fixture = try SettingsGraphFixture(label: "subscription-bad-value")
@@ -266,7 +268,7 @@ import Testing
     let reply = try await fixture.setting(
       SettingsGraphFixture.triggerKeyPath, cwd: fixture.firstDirectory)
 
-    #expect(try reply.object("setting")["value"] as? Double == Self.sessionTrigger)
+    #expect(reply.codes == [SettingsGraphError.levelNotLoadedCode], "\(reply.text)")
   }
 
   /// The problems query after a bad outside write gives the load error of

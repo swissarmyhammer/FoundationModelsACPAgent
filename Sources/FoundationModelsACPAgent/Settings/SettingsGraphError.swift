@@ -109,6 +109,16 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
   /// with its server. The value is the dotted key path of the change.
   case mcpTrashWrite(keyPath: String)
 
+  /// `LEVEL_NOT_LOADED`: the `config.yaml` of a level of the call does not read, render or
+  /// parse (step 5, card ^4gj3a0j). The store keeps no last good value of a level that no
+  /// subscription follows (the user's rule: no cache), so the read has no value to give. The
+  /// value is the load error of the file: its path, its line and its reason, with no text of
+  /// the file. The `problems` query lists the same error.
+  case levelNotLoaded(SettingsLoadError)
+
+  /// The code of ``levelNotLoaded(_:)``.
+  public static let levelNotLoadedCode = "LEVEL_NOT_LOADED"
+
   /// The code of ``secretSharedItem(keyPath:)``: the code of the store
   /// error.
   public static let secretSharedItemCode = SettingsStoreError.secretSharedItemCode
@@ -137,6 +147,7 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
     case .secretNotOwnItem: Self.secretNotOwnItemCode
     case .secretSharedItem: Self.secretSharedItemCode
     case .mcpTrashWrite: "MCP_TRASH_READ_ONLY"
+    case .levelNotLoaded: Self.levelNotLoadedCode
     case .childRunProfile, .childRunMarketplaces, .childRunTemplate: ChildAgentRun.refusalCode
     }
   }
@@ -196,6 +207,10 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
     case .mcpTrashWrite(let keyPath):
       "The change of \(keyPath) writes the Trash of the MCP servers, which the settings cannot change. "
         + "Move an MCP server to the Trash and restore it with the mcpServers endpoint or tool."
+    case .levelNotLoaded(let error):
+      "The settings file \(error.path) does not load"
+        + (error.line.map { " (line \($0))" } ?? "") + ": \(error.message) "
+        + "Correct the file, then read the setting again. The problems query lists this error."
     }
   }
 
@@ -219,6 +234,8 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
       SettingsGraphError.invalidValue(detail: error.description)
     case let error as ProfileFileError:
       SettingsGraphError.invalidValue(detail: error.description)
+    case let error as SettingsLoadError:
+      SettingsGraphError.levelNotLoaded(error)
     case SettingsStoreError.marketplacesChange:
       SettingsGraphError.childRunMarketplaces
     case SettingsStoreError.templateChange:

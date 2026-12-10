@@ -569,6 +569,24 @@ struct SettingsGraphResolver: Sendable {
       cwd: context.workingDirectory(given: arguments.cwd))
   }
 
+  /// The entries whose address is not the recorded address, for the `problems` query.
+  ///
+  /// A level whose file does not load has no tree to read the entries from: the store keeps no
+  /// last good tree of a level that no subscription follows. Then the list has the load error of
+  /// that level (``SettingsEngine/problems(cwd:)``), and no entry of the levels.
+  ///
+  /// - Parameter cwd: The working directory of the session, or `nil` for the user level only.
+  /// - Returns: The problems of the changed entries, or none when a level does not load.
+  /// - Throws: What ``SettingsEngine/secretAddressProblems(cwd:)`` throws, but
+  ///   ``SettingsGraphError/levelNotLoaded(_:)``.
+  private func secretAddressProblems(cwd: String?) async throws -> [SettingsGraphProblem] {
+    do {
+      return try await engine.secretAddressProblems(cwd: cwd).map(SettingsGraphProblem.init)
+    } catch SettingsGraphError.levelNotLoaded {
+      return []
+    }
+  }
+
   /// Resolves `Query.problems`.
   ///
   /// - Parameters:
@@ -588,9 +606,7 @@ struct SettingsGraphResolver: Sendable {
     try context.requireReadAccess()
     let cwd = try context.workingDirectory(given: arguments.cwd)
     let loadErrors = try await engine.problems(cwd: cwd).map(SettingsGraphProblem.init)
-    let problems =
-      try await loadErrors
-      + engine.secretAddressProblems(cwd: cwd).map(SettingsGraphProblem.init)
+    let problems = try await loadErrors + secretAddressProblems(cwd: cwd)
     // The working directory is a part of the identity of the list: a cursor of another session
     // level gives INVALID_CURSOR.
     return try ListPaging.page(

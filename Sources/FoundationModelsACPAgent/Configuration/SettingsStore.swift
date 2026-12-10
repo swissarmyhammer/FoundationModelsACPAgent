@@ -442,7 +442,8 @@ public actor SettingsStore {
   ///   builtin file throws.
   public func value(at keyPath: [String], cwd: URL?) throws -> SettingsValue? {
     let keyPath = MarketplacesSettingKey.canonical(keyPath)
-    let (merged, loader) = try mergedSettings(for: cwd)
+    let merged = try settingsToRead(for: cwd)
+    let loader = makeConfigurationLoader(workingDirectory: cwd ?? Self.placeholderDirectory)
     return try loader.layeredRoot(over: merged.root).value(at: keyPath).map {
       SettingsValue(value: $0, level: ConfigurationLayerName(merged.source(of: keyPath)))
     }
@@ -479,11 +480,19 @@ public actor SettingsStore {
   ///
   /// - Parameter cwd: The working directory of the session level, or `nil`
   ///   for the user level only.
-  /// - Returns: The load errors, the user level first.
+  /// - Returns: The load errors, the user level first: the error of the last
+  ///   read of a held level, and the error of the read now of a level that
+  ///   the store does not hold.
   /// - Throws: ``SettingsStoreError/noLayer(_:)`` when the settings folders
-  ///   give no folder for a level; what a read of a level file throws.
+  ///   give no folder for a level.
   public func loadErrors(cwd: URL?) throws -> [SettingsLoadError] {
-    try SettingsLevel.watched(cwd: cwd).compactMap { try levelState(of: $0).loadError }
+    try SettingsLevel.watched(cwd: cwd).compactMap { level in
+      do {
+        return try readState(of: level).loadError
+      } catch let error as SettingsLoadError {
+        return error
+      }
+    }
   }
 
   /// Each entry of the merged levels of a working directory whose address
@@ -496,9 +505,10 @@ public actor SettingsStore {
   ///   for the user level only.
   /// - Returns: The changed entries, in the order of the load: the MCP
   ///   servers, the web API keys, then the cluster.
-  /// - Throws: What ``startWatching(cwd:)`` throws.
+  /// - Throws: What ``startWatching(cwd:)`` throws, with a level file that does
+  ///   not load given as its ``SettingsLoadError``.
   public func secretAddressProblems(cwd: URL?) throws -> [SecretAddressProblem] {
-    let settings = try mergedSettings(for: cwd).settings
+    let settings = try settingsToRead(for: cwd)
     let entries = SecretAddressEntries.entries(in: settings, project: cwd)
     let recorded = secretAddressBook.recordedEntries(firstUse: entries)
     let hosts = SecretAddressEntries.userCluster(in: settings)?.hosts
@@ -1258,6 +1268,36 @@ public actor SettingsStore {
       level: level, layer: levelFile.layer, root: root, text: text, watcher: watcher)
     keep(state)
     return state
+  }
+
+  /// The state of `level` for a read of the settings: ``levelState(of:)``, with a file that
+  /// does not read, render or parse given as its ``SettingsLoadError``.
+  ///
+  /// The store keeps no last good value of a level that it does not hold (a session level with
+  /// no follower), so such a read has no value to give: the caller gets the load error, which
+  /// the endpoint gives with a code.
+  ///
+  /// - Parameter level: The level.
+  /// - Returns: The state of the level.
+  /// - Throws: ``SettingsStoreError/noLayer(_:)`` when the settings folders give no folder for
+  ///   the level; else the ``SettingsLoadError`` of the file.
+  private func readState(of level: SettingsLevel) throws -> LevelState {
+    do {
+      return try levelState(of: level)
+    } catch let error as SettingsStoreError {
+      throw error
+    } catch {
+      throw SettingsLoadError(level: level, path: try levelFile(of: level).file.path, error: error)
+    }
+  }
+
+  /// The merged settings of `cwd` for a read of the settings (``readState(of:)``).
+  ///
+  /// - Parameter cwd: The working directory of the session, or `nil` for the user level only.
+  /// - Returns: The merged tree and its sources.
+  /// - Throws: What ``readState(of:)`` and a read of the defaults file throw.
+  private func settingsToRead(for cwd: URL?) throws -> MergedSettings {
+    try mergedSettings(for: cwd) { try readState(of: $0).tree }
   }
 
   /// Keeps `state` as the state of its level in ``levels``, and its tree in
