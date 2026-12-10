@@ -12,6 +12,11 @@ import FoundationModelsExtras
 /// read, or that a process removed after the first record, gives one error
 /// row: then no `keychain:` reference resolves.
 ///
+/// While the cluster is not a bound kind (``SecretAddressEntry/Kind/bound``),
+/// one more row tells it. That row is `ok`, not an error: the cluster works
+/// as before the record. (The `HealthCheck` of FoundationModelsExtras has no
+/// level for a note; `ok` is the level that is not a problem.)
+///
 /// The component reads the record only. It makes no first record, and it
 /// reads no process environment, so a test drives it over a custom home in
 /// a temporary folder.
@@ -24,6 +29,12 @@ public struct SecretAddressDoctor: Doctorable {
 
   /// The check of the record file itself.
   static let recordCheckName = "the record of the addresses of the secrets"
+
+  /// The check of the cluster, which is not bound now.
+  static let clusterCheckName = "the address of the cluster"
+
+  /// What the check of the cluster says while the cluster is not bound.
+  static let clusterNotBoundMessage = "The address of the cluster is not bound to its secret yet."
 
   /// What the record check says when no entry is recorded.
   static let emptyMessage =
@@ -52,10 +63,31 @@ public struct SecretAddressDoctor: Doctorable {
   }
 
   /// One row for each recorded entry, or one row for an empty or an
-  /// unreadable record.
+  /// unreadable record; then the row of the cluster while it is not bound.
   ///
   /// - Returns: The findings.
   public func runHealthChecks() async -> [HealthCheck] {
+    recordChecks() + clusterChecks()
+  }
+
+  /// The row of the cluster: one `ok` row while the cluster is not a bound
+  /// kind (``SecretAddressEntry/Kind/bound``), else none.
+  ///
+  /// - Returns: The findings.
+  private func clusterChecks() -> [HealthCheck] {
+    guard !SecretAddressEntry.Kind.cluster.isBound else {
+      return []
+    }
+    return [
+      .ok(name: Self.clusterCheckName, message: Self.clusterNotBoundMessage, category: Self.category)
+    ]
+  }
+
+  /// One row for each recorded entry, or one row for an empty or an
+  /// unreadable record.
+  ///
+  /// - Returns: The findings.
+  private func recordChecks() -> [HealthCheck] {
     guard let entries = book.recordedEntries() else {
       return [
         .error(

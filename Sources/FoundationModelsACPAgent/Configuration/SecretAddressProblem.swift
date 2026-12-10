@@ -18,7 +18,9 @@ public struct SecretAddressProblem: Equatable, Sendable {
   /// The hosts of the `cluster` section now, as the file has them, or `nil`
   /// for an entry of another kind and for a section with no `hosts` key. A
   /// person write of these hosts at `cluster.hosts` records the address
-  /// (``SecretAddressWriteRecord``).
+  /// (``SecretAddressWriteRecord``). While the cluster is not a bound kind
+  /// (``SecretAddressEntry/Kind/bound``), no problem is of the cluster, thus
+  /// this is always `nil`.
   public let hosts: [String]?
 
   /// The warning of the entry, which the load gives too.

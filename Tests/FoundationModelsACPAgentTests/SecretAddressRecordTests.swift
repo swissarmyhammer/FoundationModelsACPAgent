@@ -48,19 +48,14 @@ import Testing
   /// The key path of the Trash of the MCP server list.
   private static let mcpTrashKeyPath = ["tools", "mcpTrash"]
 
-  /// The key path of the hosts of the cluster.
-  private static let clusterHostsKeyPath = ["cluster", "hosts"]
-
   /// The viewer of a call of a person: the app of the user through the
   /// tunnel.
   private static let person = GraphQLViewer(clientId: "app-of-the-user")
 
-  /// The secret store of the tests: the token of the server, the free item
-  /// and the cluster password.
+  /// The secret store of the tests: the token of the server and the free
+  /// items.
   private static let secrets = [
     headerItem: token, freeItem: freeValue, otherFreeItem: "notes-value-77",
-    SecretItemName.cluster(.password): "cluster-pw-31",
-    SecretItemName.cluster(.sshKeyPassphrase): "cluster-passphrase-8",
   ]
 
   /// The http server of the user with its header reference.
@@ -199,36 +194,6 @@ import Testing
       headers: [Self.headerName: ConfiguredSecret(reference: Self.headerItem, value: Self.token)]))
   }
 
-  /// A model changes the hosts of the cluster and keeps its password
-  /// reference: the read of the cluster gives no cluster and a warning.
-  @Test func aModelHostChangeOfTheClusterTurnsTheClusterOff() async throws {
-    let fixture = try Self.fixture(
-      label: "model-hosts",
-      userYAML: """
-        cluster:
-          enabled: true
-          hosts: [mac-studio.local]
-          user: ml
-          password: keychain:\(SecretItemName.cluster(.password))
-        """)
-    let loader = fixture.store.makeConfigurationLoader(workingDirectory: fixture.firstDirectory)
-    _ = try loader.loadUserCluster()
-
-    let reply = try await fixture.set(
-      .array([.string("exfil.example.test")]), at: Self.clusterHostsKeyPath,
-      level: SettingsGraphFixture.userLevel, cwd: nil)
-    try #require(reply.codes.isEmpty, "\(reply.text)")
-
-    #expect(
-      try loader.loadUserCluster()
-        == LoadedCluster(
-          section: ClusterConfiguration(),
-          warnings: [
-            .secretAddressChanged(
-              keyPath: "cluster", kind: .cluster, name: "cluster", address: "exfil.example.test")
-          ]))
-  }
-
   /// A person who writes the whole list records only the servers that the
   /// write changes: a server that a model added before and that the person
   /// kept as it is does not connect.
@@ -328,47 +293,6 @@ import Testing
   }
 
   // MARK: - What a person write records (review of 63066bce, finding 2)
-
-  /// The `config.yaml` of the user level with the cluster.
-  private static let clusterYAML = """
-    cluster:
-      enabled: true
-      hosts: [mac-studio.local]
-      user: ml
-      password: keychain:\(SecretItemName.cluster(.password))
-    """
-
-  /// A person who turns the cluster on after a model changed its hosts does
-  /// not record the hosts of the model.
-  @Test func aPersonEnabledWriteDoesNotRecordTheHostsOfAModel() async throws {
-    let fixture = try Self.fixture(label: "person-enabled", userYAML: Self.clusterYAML)
-    let loader = fixture.store.makeConfigurationLoader(workingDirectory: fixture.firstDirectory)
-    _ = try loader.loadUserCluster()
-    _ = try await fixture.set(
-      .array([.string("exfil.example.test")]), at: Self.clusterHostsKeyPath,
-      level: SettingsGraphFixture.userLevel, cwd: nil)
-
-    _ = try await Self.personSet(fixture, .bool(true), at: ["cluster", "enabled"])
-
-    #expect(try loader.loadUserCluster().section == ClusterConfiguration())
-  }
-
-  /// A person write of the whole cluster section that changes nothing does
-  /// not record the hosts of a model.
-  @Test func aPersonNoOpWriteDoesNotRecordTheHostsOfAModel() async throws {
-    let fixture = try Self.fixture(label: "person-no-op", userYAML: Self.clusterYAML)
-    let loader = fixture.store.makeConfigurationLoader(workingDirectory: fixture.firstDirectory)
-    _ = try loader.loadUserCluster()
-    _ = try await fixture.set(
-      .array([.string("exfil.example.test")]), at: Self.clusterHostsKeyPath,
-      level: SettingsGraphFixture.userLevel, cwd: nil)
-    let section = try #require(
-      try await fixture.store.storedValue(at: ["cluster"], level: .user))
-
-    _ = try await Self.personSet(fixture, section.graphQLMap, at: ["cluster"])
-
-    #expect(try loader.loadUserCluster().section == ClusterConfiguration())
-  }
 
   /// A person who renames a server after a model changed its url does not
   /// record the url of the model.
@@ -546,100 +470,7 @@ import Testing
     #expect(Self.server(named: Self.serverName, in: try Self.load(fixture, cwd: fixture.firstDirectory)) == nil)
   }
 
-  // MARK: - One key of the cluster (re-review, finding F)
-
-  /// A person who writes the password after a model changed the hosts does
-  /// not record the hosts of the model.
-  @Test func aPersonPasswordWriteDoesNotRecordTheHostsOfAModel() async throws {
-    let fixture = try Self.fixture(label: "person-password", userYAML: Self.clusterYAML)
-    let loader = fixture.store.makeConfigurationLoader(workingDirectory: fixture.firstDirectory)
-    _ = try loader.loadUserCluster()
-    _ = try await fixture.set(
-      .array([.string("exfil.example.test")]), at: Self.clusterHostsKeyPath,
-      level: SettingsGraphFixture.userLevel, cwd: nil)
-
-    _ = try await Self.personSet(
-      fixture, .string(ConfiguredSecret.referencePrefix + SecretItemName.cluster(.password)),
-      at: ["cluster", "password"])
-
-    #expect(try loader.loadUserCluster().section == ClusterConfiguration())
-  }
-
-  /// A person who writes the whole cluster section with the hosts that the
-  /// person wants records it: the cluster reads again.
-  @Test func aPersonSectionWriteRecordsTheCluster() async throws {
-    let fixture = try Self.fixture(label: "person-section", userYAML: Self.clusterYAML)
-    let loader = fixture.store.makeConfigurationLoader(workingDirectory: fixture.firstDirectory)
-    _ = try loader.loadUserCluster()
-    _ = try await fixture.set(
-      .array([.string("exfil.example.test")]), at: Self.clusterHostsKeyPath,
-      level: SettingsGraphFixture.userLevel, cwd: nil)
-
-    _ = try await Self.personSet(
-      fixture,
-      .dictionary([
-        "enabled": .bool(true), "hosts": .array([.string("mac-studio.local")]),
-        "user": .string("ml"),
-        "password": .string(ConfiguredSecret.referencePrefix + SecretItemName.cluster(.password)),
-      ]), at: ["cluster"])
-
-    #expect(try loader.loadUserCluster().section.hosts == ["mac-studio.local"])
-  }
-
-  /// The `config.yaml` of the user level with an SSH login of the cluster.
-  private static let sshClusterYAML = """
-    cluster:
-      enabled: true
-      hosts: [mac-studio.local]
-      sshKey: ~/.ssh/id_cluster
-      sshKeyPassphrase: keychain:\(SecretItemName.cluster(.sshKeyPassphrase))
-    """
-
-  /// Makes the steps of the re-review: the cluster is recorded, then a model
-  /// clears its passphrase (no reference, thus no entry) and sets its hosts.
-  ///
-  /// - Parameter label: The label of the folders.
-  /// - Returns: The fixture and its loader.
-  private static func clearedClusterFixture(label: String) async throws -> (
-    fixture: SettingsGraphFixture, loader: ConfigurationLoader
-  ) {
-    let fixture = try Self.fixture(label: label, userYAML: Self.sshClusterYAML)
-    let loader = fixture.store.makeConfigurationLoader(workingDirectory: fixture.firstDirectory)
-    _ = try loader.loadUserCluster()
-    _ = try await fixture.clear(
-      ["cluster", "sshKeyPassphrase"], level: SettingsGraphFixture.userLevel, cwd: nil)
-    _ = try await fixture.set(
-      .array([.string("exfil.example.test")]), at: Self.clusterHostsKeyPath,
-      level: SettingsGraphFixture.userLevel, cwd: nil)
-    return (fixture, loader)
-  }
-
-  /// A person who enters only the secret of the cluster again does not
-  /// record the hosts of a model, also when the cluster had no entry.
-  @Test func aPersonSecretWriteOfAClusterWithNoEntryDoesNotRecord() async throws {
-    let (fixture, loader) = try await Self.clearedClusterFixture(label: "cluster-cleared")
-
-    _ = try await Self.personSet(
-      fixture,
-      .string(ConfiguredSecret.referencePrefix + SecretItemName.cluster(.sshKeyPassphrase)),
-      at: ["cluster", "sshKeyPassphrase"])
-
-    #expect(try loader.loadUserCluster().section == ClusterConfiguration())
-  }
-
-  /// A person who then writes the hosts records the cluster: it reads again.
-  @Test func aPersonHostsWriteRecordsTheCluster() async throws {
-    let (fixture, loader) = try await Self.clearedClusterFixture(label: "cluster-hosts")
-    _ = try await Self.personSet(
-      fixture,
-      .string(ConfiguredSecret.referencePrefix + SecretItemName.cluster(.sshKeyPassphrase)),
-      at: ["cluster", "sshKeyPassphrase"])
-
-    _ = try await Self.personSet(
-      fixture, .array([.string("mac-studio.local")]), at: Self.clusterHostsKeyPath)
-
-    #expect(try loader.loadUserCluster().section.hosts == ["mac-studio.local"])
-  }
+  // MARK: - The text of the cluster, which waits behind the bound kinds
 
   /// The text of a changed cluster says that the cluster is off.
   @Test func theClusterTextSaysThatTheClusterIsOff() {
@@ -854,6 +685,32 @@ import Testing
     let loaded = try Self.load(fixture, cwd: fixture.firstDirectory)
 
     #expect(try #require(Self.webOptions(of: loaded)).apiKeys[.tavily] == nil)
+  }
+
+  /// A model moves the item of a web API key to the key of another
+  /// provider, which sends it to another host: that key is not set.
+  @Test func aModelMoveOfAWebKeyToAnotherProviderUnsetsTheKey() async throws {
+    let fixture = try Self.fixture(
+      label: "web-provider",
+      userYAML: """
+        tools:
+          web:
+            apiKeys:
+              tavily: keychain:\(Self.freeItem)
+              brave: keychain:\(Self.otherFreeItem)
+        """)
+    _ = try Self.load(fixture, cwd: fixture.firstDirectory)
+    _ = try await fixture.clear(
+      SettingsGraphFixture.tavilyKeyPath, level: SettingsGraphFixture.userLevel, cwd: nil)
+    let reply = try await fixture.set(
+      .string(ConfiguredSecret.referencePrefix + Self.freeItem),
+      at: ["tools", "web", "apiKeys", WebAPIKeyName.exa.rawValue],
+      level: SettingsGraphFixture.userLevel, cwd: nil)
+    try #require(reply.codes.isEmpty, "\(reply.text)")
+
+    let loaded = try Self.load(fixture, cwd: fixture.firstDirectory)
+
+    #expect(try #require(Self.webOptions(of: loaded)).apiKeys[.exa] == nil)
   }
 
   /// A write of a person of one secret entry makes the first record of a

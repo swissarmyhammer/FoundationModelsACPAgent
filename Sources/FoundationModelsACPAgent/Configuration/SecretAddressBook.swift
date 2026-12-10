@@ -4,13 +4,15 @@ import Synchronization
 
 /// The record of the addresses of the secrets (card ^m9df7c5): for each
 /// entry of the configuration that holds a `keychain:` reference (an MCP
-/// server, a web API key, the `cluster` section), the address that was in
-/// force when a person last wrote that entry or its secret.
+/// server, a web API key), the address that was in force when a person last
+/// wrote that entry or its secret. The `cluster` section is not bound now
+/// (``SecretAddressEntry/Kind/bound``): the record makes no cluster entry,
+/// and a read ignores a cluster entry that a record file of hotfix 3 holds.
 ///
 /// A `keychain:` reference resolves only when its entry and the address of
 /// the entry now are in the record (``ConfigurationLoader``). Else the
-/// secret is not read: the MCP server does not connect, the web API key is
-/// not set, and the read of the cluster fails. A person then enters the
+/// secret is not read: the MCP server does not connect, and the web API key
+/// is not set. A person then enters the
 /// secret again, which records the address of now. Thus a secret follows
 /// its address, not only the name of its entry: a model that changes the
 /// url of a server, or that gives the item of a cleared key to a new server,
@@ -67,6 +69,13 @@ public struct SecretAddressBook: Sendable {
     /// first new root session shows them in one notice
     /// (``SecretAddressNotice``), and the doctor lists each recorded entry.
     var pendingNotice: [SecretAddressEntry] = []
+
+    /// The recorded entries of a bound kind (``SecretAddressEntry/Kind/bound``).
+    /// A read gives only these: a cluster entry of a record file of hotfix 3
+    /// is ignored, and it stays in the file.
+    var boundEntries: [SecretAddressEntry] {
+      entries.filter(\.kind.isBound)
+    }
   }
 
   /// One lock for each record file of the process, so that two writes of
@@ -111,7 +120,7 @@ public struct SecretAddressBook: Sendable {
   ///   error.
   func recordedEntries(firstUse current: [SecretAddressEntry]) -> Set<SecretAddressEntry>? {
     Self.lock.withLock { _ in
-      readOrStart(firstUse: current).map { Set($0.entries) }
+      readOrStart(firstUse: current).map { Set($0.boundEntries) }
     }
   }
 
@@ -123,7 +132,7 @@ public struct SecretAddressBook: Sendable {
     Self.lock.withLock { _ in
       switch (Self.state(of: fileURL), Self.state(of: markerURL)) {
       case (.present, .present):
-        read()?.entries
+        read()?.boundEntries
       case (.absent, .absent):
         []
       case (.present, .absent), (.present, .unknown), (.absent, .present), (.absent, .unknown),
@@ -168,7 +177,8 @@ public struct SecretAddressBook: Sendable {
   }
 
   /// Takes the entries of the first record that a person has not seen yet,
-  /// one time: a second call gives none.
+  /// one time: a second call gives none. An entry of a kind that is not
+  /// bound (``SecretAddressEntry/Kind/bound``) is not given.
   ///
   /// - Returns: The entries, or none.
   func takePendingNotice() -> [SecretAddressEntry] {
@@ -182,7 +192,7 @@ public struct SecretAddressBook: Sendable {
       let pending = content.pendingNotice
       content.pendingNotice = []
       write(content)
-      return pending
+      return pending.filter(\.kind.isBound)
     }
   }
 

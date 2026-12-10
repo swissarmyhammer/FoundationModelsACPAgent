@@ -248,6 +248,7 @@ public struct ClusterConfiguration: Codable, Equatable, Sendable, KeyCheckedSect
   /// The address of the section for the record of the addresses of the secrets
   /// (``SecretAddress``, card ^m9df7c5), or `nil` when no login secret is a reference: the
   /// hosts, the user and the key file, and each login secret. A person reads the host names.
+  /// The record uses it only while the cluster is a bound kind (``SecretAddressEntry/Kind/bound``).
   var secretAddress: SecretAddress? {
     let secrets = Dictionary(
       uniqueKeysWithValues: loginSecrets.compactMap { key, secret in

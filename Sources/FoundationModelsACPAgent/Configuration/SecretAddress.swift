@@ -8,7 +8,8 @@ import FoundationModelsExtras
 /// - An http MCP server: its `url`.
 /// - A stdio MCP server: its `command`, its `args` and its `env`.
 /// - A web API key: its provider (the provider has fixed endpoints).
-/// - The `cluster` section: its `hosts`, its `user` and its `sshKey`.
+/// - The `cluster` section: its `hosts`, its `user` and its `sshKey`. The
+///   cluster is not bound now (``SecretAddressEntry/Kind/bound``).
 ///
 /// Each address also holds the `keychain:` references of its entry, so a
 /// changed reference is a changed address too.
@@ -165,15 +166,35 @@ public struct SecretAddressEntry: Codable, Hashable, Sendable {
     /// A key of `tools.web.apiKeys`.
     case webAPIKey
 
-    /// The `cluster` section.
+    /// The `cluster` section. It is not in ``bound`` now.
     case cluster
+
+    /// The kinds whose secret is bound to its address: the one place of
+    /// the exemption of the cluster.
+    ///
+    /// The `cluster` section is not bound until the app has a repair path
+    /// for it (the interim decision of 2026-12-10). With the bind, a
+    /// changed host list turned the cluster off, and the app had no way to
+    /// turn it on again. Thus the cluster entry now gets no record, no
+    /// refusal, no warning and no doctor error, as before card ^m9df7c5. A
+    /// cluster entry in a record file is ignored. The code of the bind of
+    /// the cluster stays: add ``cluster`` to this list to bind it again.
+    /// The rules of the items (card ^42v3rrv) still apply to the cluster.
+    static let bound: Set<Kind> = [.mcpServer, .webAPIKey]
+
+    /// Tells if the secret of an entry of this kind is bound to its address
+    /// (``bound``).
+    var isBound: Bool {
+      Self.bound.contains(self)
+    }
 
     /// The text that a person reads when the address of an entry of this
     /// kind is not the recorded address: the one text of the warning, the
     /// doctor and the `problems` query. An MCP server and a web API key get
     /// no secret until the person enters it again in Tools. The app has no
     /// place for the cluster, thus its text says only what happened: the
-    /// cluster is off for the start.
+    /// cluster is off for the start. The cluster gives no such text while
+    /// it is not in ``bound``.
     ///
     /// - Parameters:
     ///   - name: The name of the entry.

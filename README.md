@@ -1440,23 +1440,26 @@ code gives the local detail.
   header value. A value of a client server of `session/new` is always a
   literal.
 - **A secret follows its address.** For each entry with a `keychain:`
-  reference (an MCP server, a web API key, the `cluster` section), the agent
-  records the address that the entry had when a person last wrote it: the
-  `url` of an http server; the `command`, the `args` and the `env` of a stdio
-  server; the provider of a web key; the `hosts`, the `user` and the `sshKey`
-  of the cluster; and the references of the entry. The record is the file
+  reference (an MCP server, a web API key), the agent records the address
+  that the entry had when a person last wrote it: the `url` of an http
+  server; the `command`, the `args` and the `env` of a stdio server; the
+  provider of a web key; and the references of the entry. The `cluster`
+  section is not bound to its address yet, because the app has no repair
+  path for it: its secret resolves for each host list, as before the record,
+  and `doctor` says "The address of the cluster is not bound to its secret
+  yet." A cluster secret still cannot name the own Keychain item of another
+  key, or an item that another key names. The record is the file
   `secrets/addresses.json` in the local root of the home (`<local>/secrets/`,
   `$XDG_DATA_HOME/acp-agent/secrets/` for the CLI). It is not in
   `config.yaml`, and it does not sync. A reference resolves only when the
   entry and its address now are in the record. Else the MCP server does not
-  connect, the web key is not set, and the read of the cluster fails, with
-  the warning "The address of the MCP server “github” changed to <address>.
+  connect, and the web key is not set, with the warning "The address of the MCP server “github” changed to <address>.
   Enter its token again in Tools." (`doctor` shows it). The text of an address
   (in the warning, the notice, the history, `doctor` and the log) shows only
   what cannot hold a secret by its shape: the scheme, the host and the port
   of a url; the name of the program of a stdio server and the numbers of its
   arguments and of its environment names (`npx, 3 arguments, 1 environment
-  name`); the host names of the cluster; the provider of a web key. The
+  name`); the provider of a web key. The
   record compares a digest of the full address, so a change of a part that
   the text does not show still gives the warning. A person
   writes an entry through the app (a call of the GraphQL tunnel with a viewer
@@ -1465,11 +1468,7 @@ code gives the local detail.
   write records an entry only when it sets, changes or confirms an address
   key or a secret key of that entry: not a write of `enabled` or `policy`,
   not a write that changes nothing, and not a rename or a restore of a
-  server whose address had no record. The cluster is recorded only by a write
-  that sets its `hosts`, `user` or `sshKey`, or by a write of the whole
-  section that changes it; a write of its password only never records it,
-  and its warning reads "The hosts of the cluster changed to <hosts>. Check
-  the hosts in Settings and save them." A person who moves a server to the Trash keys its
+  server whose address had no record. A person who moves a server to the Trash keys its
   record to the Trash record, and a restore records the server only when
   the Trash record still has that address. A save of the `mcpServers`
   endpoint moves the Keychain items of the servers that it changes only. A write with no viewer (a model, the

@@ -15,6 +15,9 @@ import FoundationModelsExtras
 /// - The `cluster` section of the levels below the project level, when one
 ///   of its secrets is a reference. The agent reads the section at the user
 ///   level only, so its scope is always the user level.
+///
+/// Only the entries of a bound kind are given
+/// (``SecretAddressEntry/Kind/bound``): the cluster is not bound now.
 enum SecretAddressEntries {
   /// The key path of the MCP server list.
   static let mcpKeyPath = [
@@ -30,7 +33,8 @@ enum SecretAddressEntries {
   /// The key path of the `cluster` section.
   private static let clusterKeyPath = [ClusterConfiguration.sectionKey]
 
-  /// Each entry of the merged settings that holds a reference.
+  /// Each entry of the merged settings that holds a reference and whose
+  /// kind is bound (``SecretAddressEntry/Kind/bound``).
   ///
   /// - Parameters:
   ///   - settings: The merged levels.
@@ -39,16 +43,17 @@ enum SecretAddressEntries {
   /// - Returns: The entries, the MCP servers first, then the web API keys,
   ///   then the cluster.
   static func entries(in settings: MergedSettings, project: URL?) -> [SecretAddressEntry] {
-    mcpEntries(in: settings, project: project) + webEntries(in: settings, project: project)
-      + clusterEntries(in: settings)
+    (mcpEntries(in: settings, project: project) + webEntries(in: settings, project: project)
+      + clusterEntries(in: settings)).filter(\.kind.isBound)
   }
 
   /// The entry of the `cluster` section of the levels below the project
-  /// level, or none when the section holds no reference.
+  /// level, or none when the section holds no reference. ``entries(in:project:)``
+  /// drops it while the cluster is not bound.
   ///
   /// - Parameter settings: The merged levels.
   /// - Returns: The entry, or none.
-  static func clusterEntries(in settings: MergedSettings) -> [SecretAddressEntry] {
+  private static func clusterEntries(in settings: MergedSettings) -> [SecretAddressEntry] {
     guard let address = userCluster(in: settings)?.secretAddress else {
       return []
     }
