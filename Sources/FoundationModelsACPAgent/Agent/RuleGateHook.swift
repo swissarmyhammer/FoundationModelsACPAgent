@@ -44,12 +44,10 @@ final class RuleGateHook: HookVisitor, @unchecked Sendable {
     guard let agent else {
       return .block(reason: Self.agentGoneReason)
     }
-    let scope = await agent.ruleGateScope(of: context.session)
-    if let refusal = SecretArgumentRedaction.refusal(
-      ofCallWith: context.event.argumentsJSON, hasDenyRule: scope.gate.hasDenyRule)
-    {
+    if let refusal = SecretArgumentRedaction.refusal(ofCallWith: context.event.argumentsJSON) {
       return .block(reason: refusal.toolAnswer)
     }
+    let scope = await agent.ruleGateScope(of: context.session)
     let work = RuleGateWork.work(
       ofToolCall: context.event.toolName,
       argumentsJSON: SecretArgumentRedaction.redacted(context.event.argumentsJSON),

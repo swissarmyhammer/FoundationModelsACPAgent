@@ -96,9 +96,7 @@ enum RuleGateWork {
   ///   (card ^s8gz3tc).
   static func innerCallCheck(gate: RuleGate, lookup: OperationLookup) -> InnerCallCheck {
     { call in
-      if let refusal = SecretArgumentRedaction.refusal(
-        ofCallWith: call.argumentsJSON, hasDenyRule: gate.hasDenyRule)
-      {
+      if let refusal = SecretArgumentRedaction.refusal(ofCallWith: call.argumentsJSON) {
         return .deny(code: refusal.code, message: refusal.fullText)
       }
       guard let denial = await check(work(of: call), with: gate, lookup: lookup).denial else {

@@ -20,8 +20,9 @@ import GraphQL
 ///
 /// When the redaction cannot read a text, it replaces the whole arguments with the mark.
 /// No deny rule can check such a call, so the rule gate fails closed: each of the three
-/// ways in refuses the call when the session has a deny rule
-/// (``refusal(ofCallWith:hasDenyRule:)``, card ^s8gz3tc).
+/// ways in always refuses the call (``refusal(ofCallWith:)``, card ^s8gz3tc). The built-in
+/// rules count as the rules of the user do: else a command such as
+/// `curl ... # headerSecrets` would get past them.
 enum SecretArgumentRedaction {
   /// The arguments of a call with the mark of Multitool (`SecretArgumentPaths.mark`) in the
   /// place of each secret value. Arguments with no secret value stay as they are. A text that
@@ -38,50 +39,35 @@ enum SecretArgumentRedaction {
   }
 
   /// The refusal of a call that no deny rule can check: the redaction replaced its whole
-  /// arguments with the mark, and the session has a deny rule. With no deny rule, the call
-  /// runs. The refusal holds no part of the arguments.
+  /// arguments with the mark. The refusal holds no part of the arguments.
   ///
-  /// - Parameters:
-  ///   - argumentsJSON: The arguments of the call, as JSON text, redacted or not.
-  ///   - hasDenyRule: Whether the session has a deny rule
-  ///     (`RuleGate.hasDenyRule`). The call reads it only for arguments that became the mark.
+  /// - Parameter argumentsJSON: The arguments of the call, as JSON text, redacted or not.
   /// - Returns: The refusal, or `nil` when the rule gate can check the call.
-  static func refusal(
-    ofCallWith argumentsJSON: String, hasDenyRule: @autoclosure () -> Bool
-  ) -> UnreadableSecretCallError? {
-    guard redacted(argumentsJSON) == SecretArgumentPaths.mark, hasDenyRule() else {
-      return nil
-    }
-    return UnreadableSecretCallError()
+  static func refusal(ofCallWith argumentsJSON: String) -> UnreadableSecretCallError? {
+    redacted(argumentsJSON) == SecretArgumentPaths.mark ? UnreadableSecretCallError() : nil
   }
 
   /// A field check that gives another check each field of a GraphQL call with its arguments
   /// redacted (``SecretArgumentRedaction/redacted(_:)``), and refuses a field that no deny
-  /// rule can check (``SecretArgumentRedaction/refusal(ofCallWith:hasDenyRule:)``). The
+  /// rule can check (``SecretArgumentRedaction/refusal(ofCallWith:)``). The
   /// agent puts it around `RuleGateFieldCheck` in the Multitool registry of a session, in
   /// the `settings` tool and in the tunnel.
   struct FieldCheck: GraphQLFieldCheck {
     /// The check that gets the redacted fields.
     let inner: any GraphQLFieldCheck
 
-    /// Whether the session of the check has a deny rule now.
-    let hasDenyRule: @Sendable () -> Bool
-
     /// Makes the check around `inner`.
     ///
-    /// - Parameters:
-    ///   - inner: The check that gets the redacted fields.
-    ///   - hasDenyRule: Whether the session of the check has a deny rule now.
-    init(wrapping inner: any GraphQLFieldCheck, hasDenyRule: @escaping @Sendable () -> Bool) {
+    /// - Parameter inner: The check that gets the redacted fields.
+    init(wrapping inner: any GraphQLFieldCheck) {
       self.inner = inner
-      self.hasDenyRule = hasDenyRule
     }
 
     /// Makes the check around the rule gate of a session.
     ///
     /// - Parameter gate: The rule gate.
     init(gate: RuleGate) {
-      self.init(wrapping: RuleGateFieldCheck(gate: gate), hasDenyRule: { gate.hasDenyRule })
+      self.init(wrapping: RuleGateFieldCheck(gate: gate))
     }
 
     /// Checks one field with an operation, with its arguments redacted.
@@ -121,8 +107,7 @@ enum SecretArgumentRedaction {
     /// - Parameter argumentsJSON: The arguments of the field.
     /// - Returns: The denial, or `nil` when the rules can check the field.
     private func unreadableDenial(of argumentsJSON: String) -> GraphQLFieldDenial? {
-      SecretArgumentRedaction.refusal(ofCallWith: argumentsJSON, hasDenyRule: hasDenyRule())?
-        .fieldDenial
+      SecretArgumentRedaction.refusal(ofCallWith: argumentsJSON)?.fieldDenial
     }
   }
 }
@@ -156,14 +141,5 @@ struct UnreadableSecretCallError: CodedError, Equatable {
   var fieldDenial: GraphQLFieldDenial {
     GraphQLFieldDenial(
       code: code, message: message, extensionFields: ["correction": .string(correctionText)])
-  }
-}
-
-extension RuleGate {
-  /// Whether the session of the gate has a deny rule: an active rule of the user, agent or
-  /// project layer, or a layer with a rule that cannot be read, which can hold a deny rule
-  /// (fail closed). The locked built-in rules do not count: each session has them.
-  var hasDenyRule: Bool {
-    !book.isComplete || book.activeRules().contains { $0.id.layer != .builtIn }
   }
 }

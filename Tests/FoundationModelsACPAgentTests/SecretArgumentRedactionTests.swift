@@ -20,17 +20,16 @@ import Testing
 /// the payload of each tool hook. Each of them reads the call through
 /// ``SecretArgumentRedaction``, which puts the mark of Multitool in the place of each secret value.
 ///
-/// The GraphQL doors refuse the value with `SECRET_VALUE_REFUSED`. The `mcpServers` tool has no
-/// input for a value: it ignores the key and asks the person to approve the add. The client of the
-/// test declines each such question, and the question too holds no secret value.
+/// The `graphql` tool refuses the value with `SECRET_VALUE_REFUSED`. A snippet that names the
+/// field is a text that the redaction cannot read, so the rule gate refuses it before that door
+/// with `SECRET_FIELD_UNREADABLE` (card ^s8gz3tc). The `mcpServers` tool has no input for a
+/// value: it ignores the key and asks the person to approve the add. The client of the test
+/// declines each such question, and the question too holds no secret value.
 ///
 /// The transcript is the model's own text and keeps the value, so no test reads it.
 @Suite(.closesHarnesses) struct SecretArgumentRedactionTests {
   /// The secret value that each call types. No output of the agent may hold it.
   private static let marker = "marker-ydpf5mm-7c41"
-
-  /// The code of the refusal of Multitool.
-  private static let refusalCode = "SECRET_VALUE_REFUSED"
 
   /// The prompt that makes the scripted model make its call.
   private static let prompt = "Add the remote MCP server."
@@ -60,6 +59,26 @@ import Testing
 
     /// The doors that run a GraphQL document, which refuse a secret value of a model.
     static let graphQLDoors: [Door] = [.graphQLTool, .runCodeGraphQL]
+
+    /// The code of the refusal that the model gets at this door, or `nil` for the door that
+    /// refuses nothing.
+    var refusalCode: String? {
+      switch self {
+      case .mcpServersTool: nil
+      case .graphQLTool: "SECRET_VALUE_REFUSED"
+      case .runCodeGraphQL: UnreadableSecretCallError.errorCode
+      }
+    }
+
+    /// The tool hooks that give a payload for the call of this door. The rule gate blocks a
+    /// snippet that it cannot read at `PreToolUse`: then no later visitor gets that event, the
+    /// tool gives no result, and only `PostToolUse` has a payload, with the refusal.
+    fileprivate var hookEvents: Set<ToolHookPayload.Event> {
+      switch self {
+      case .mcpServersTool, .graphQLTool: Set(ToolHookPayload.Event.allCases)
+      case .runCodeGraphQL: [.postToolUse]
+      }
+    }
 
     /// The name of the case in the test report.
     var testDescription: String {
@@ -174,13 +193,14 @@ import Testing
 
   // MARK: - A model's call
 
-  /// The call of a model with a secret value in a GraphQL document is refused at the door of
-  /// Multitool.
+  /// The call of a model with a secret value in a GraphQL document is refused: by Multitool for
+  /// the `graphql` tool, and by the rule gate for a snippet.
   @Test(arguments: Door.graphQLDoors)
   func aModelsSecretValueIsRefusedAtAGraphQLDoor(door: Door) async throws {
     let output = try await Self.outcome(of: door).output
+    let refusalCode = try #require(door.refusalCode)
 
-    #expect(output.contains(Self.refusalCode), "\(output)")
+    #expect(output.contains(refusalCode), "\(output)")
   }
 
   /// The judge of the rules, each notice, each question to the client, each tool call title, the
@@ -206,12 +226,12 @@ import Testing
     #expect(!outcome.judgePrompts.isEmpty, "\(outcome.output)")
   }
 
-  /// Each of the three tool hooks of a model's call gets a payload with no secret value.
+  /// Each tool hook that gets a payload for a model's call gets one with no secret value.
   @Test(arguments: Door.allCases)
   func aModelsSecretValueIsInNoToolHookPayload(door: Door) async throws {
     let payloads = try await Self.outcome(of: door).hookPayloads
 
-    #expect(Set(payloads.map(\.event)) == Set(ToolHookPayload.Event.allCases), "\(payloads)")
+    #expect(Set(payloads.map(\.event)) == door.hookEvents, "\(payloads)")
     #expect(!payloads.contains { $0.text.contains(Self.marker) }, "\(payloads)")
   }
 
@@ -258,7 +278,7 @@ import Testing
   /// The field check of the rule gate gets the arguments of a field with no secret value.
   @Test func theFieldCheckGetsNoSecretValue() async {
     let recorder = RecordingFieldCheck()
-    let check = SecretArgumentRedaction.FieldCheck(wrapping: recorder, hasDenyRule: { true })
+    let check = SecretArgumentRedaction.FieldCheck(wrapping: recorder)
     let operation = GraphQLFieldOperation(
       tool: ToolCatalog.mcpServersToolName,
       descriptor: OperationDescriptor(

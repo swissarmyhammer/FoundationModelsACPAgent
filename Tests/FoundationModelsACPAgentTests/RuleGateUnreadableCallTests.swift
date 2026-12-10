@@ -9,9 +9,9 @@ import Testing
 /// A text that names `headerSecrets` or `envSecrets` and that is not JSON or a
 /// GraphQL document becomes the mark of Multitool as a whole
 /// (``SecretArgumentRedaction``). The deny rules then cannot read the call, so
-/// the call does not run when the session has a deny rule. With no deny rule,
-/// it runs. A call whose secret value the redaction can remove alone stays
-/// readable, and the deny rules check it.
+/// the call never runs: the built-in rules count as the rules of the user do, or
+/// `curl ... # headerSecrets` would get past them. A call whose secret value the
+/// redaction can remove alone stays readable, and the deny rules check it.
 ///
 /// The judge says that the rule applies when the action holds the remote name,
 /// so it cannot see a push in a call that became the mark.
@@ -88,7 +88,7 @@ import Testing
   ///
   /// - Parameters:
   ///   - call: The tool call of the model.
-  ///   - withRule: `false` for a session with no deny rule.
+  ///   - withRule: `false` for a session with only the built-in deny rules.
   ///   - label: The prefix of the folders.
   /// - Returns: The fixture, and the output of the tool call.
   /// - Throws: Whatever the fixture or the prompt throws.
@@ -103,8 +103,8 @@ import Testing
     return (fixture, output)
   }
 
-  /// A snippet that names the word does not run when the session has a deny
-  /// rule: the model gets the coded refusal and its correction.
+  /// A snippet that names the word does not run: the model gets the coded
+  /// refusal and its correction.
   @Test func aSnippetThatNamesASecretFieldIsRefused() async throws {
     let (fixture, output) = try await Self.run(
       ScriptedPromptFixture.makeRunCodeCall(code: Self.namingSnippet), withRule: true,
@@ -115,8 +115,7 @@ import Testing
     #expect(!fixture.didRun(RuleGateFixture.shellMark))
   }
 
-  /// A shell call inside a snippet whose command names the word does not run
-  /// when the session has a deny rule.
+  /// A shell call inside a snippet whose command names the word does not run.
   @Test func aCallInsideASnippetThatNamesASecretFieldIsRefused() async throws {
     let (fixture, output) = try await Self.run(
       ScriptedPromptFixture.makeRunCodeCall(code: Self.hidingSnippet), withRule: true,
@@ -126,8 +125,7 @@ import Testing
     #expect(!fixture.didRun(RuleGateFixture.shellMark))
   }
 
-  /// A tool call of the model that names the word in a text does not run when
-  /// the session has a deny rule.
+  /// A tool call of the model that names the word in a text does not run.
   @Test func aToolCallThatNamesASecretFieldIsRefused() async throws {
     let (fixture, output) = try await Self.run(
       .toolCall(name: GitPushTool.toolName, argumentsJSON: Self.namingArgumentsJSON),
@@ -138,7 +136,7 @@ import Testing
   }
 
   /// A GraphQL mutation of the tunnel with the word in an argument does not
-  /// run when the session has a deny rule.
+  /// run.
   @Test func aTunnelMutationThatNamesASecretFieldIsRefused() async throws {
     let fixture = try await RuleGateFixture.make(
       script: Self.script(.endPass), label: "RuleGateUnreadable-tunnel")
@@ -152,14 +150,15 @@ import Testing
     #expect(!fixture.didRun(GitPushTool.tunnelMark))
   }
 
-  /// The same snippet runs when the session has no deny rule.
-  @Test func aSnippetThatNamesASecretFieldRunsWithNoDenyRule() async throws {
+  /// The same snippet does not run when the user has no deny rule: the
+  /// built-in rules cannot check it either.
+  @Test func aSnippetThatNamesASecretFieldIsRefusedWithNoDenyRuleOfTheUser() async throws {
     let (fixture, output) = try await Self.run(
       ScriptedPromptFixture.makeRunCodeCall(code: Self.namingSnippet), withRule: false,
       label: "RuleGateUnreadable-no-rule")
 
-    #expect(!output.contains(Self.refusalCode), "\(output)")
-    #expect(fixture.didRun(RuleGateFixture.shellMark), "\(output)")
+    #expect(output.contains(Self.refusalCode), "\(output)")
+    #expect(!fixture.didRun(RuleGateFixture.shellMark), "\(output)")
   }
 
   /// A call with a secret value that the redaction can remove alone is
@@ -174,7 +173,7 @@ import Testing
     #expect(!fixture.didRun(GitPushTool.directMark))
   }
 
-  /// A snippet without the word runs, also when the session has a deny rule.
+  /// A snippet without the word runs, also when the user has a deny rule.
   @Test func aSnippetWithNoSecretFieldRuns() async throws {
     let (fixture, output) = try await Self.run(
       ScriptedPromptFixture.makeRunCodeCall(code: Self.plainSnippet), withRule: true,
