@@ -361,8 +361,15 @@ struct ModelsGraphProfile: Sendable {
   /// The fit of the profile against the memory budget of the machine.
   let fit: ModelsGraphProfileFit
 
-  /// The bytes that the profile needs, or `nil`.
+  /// The bytes that the profile needs, also when it does not fit (then more
+  /// than ``budgetBytes``), or `nil` when the estimate cannot compute them
+  /// or no estimate ran; ``unknownNeedReason`` then tells why.
   let requiredBytes: Double?
+
+  /// The code of the reason why the estimate cannot compute
+  /// ``requiredBytes`` (``ProfileFitReport/UnknownNeedReason/code``), or
+  /// `nil` when the bytes are known or no estimate ran.
+  let unknownNeedReason: String?
 
   /// The memory budget of the machine, or `nil` when no estimate ran.
   let budgetBytes: Double?
@@ -370,14 +377,14 @@ struct ModelsGraphProfile: Sendable {
   /// The readable reason of a fit that failed, or `nil`.
   let fitError: String?
 
-  /// The context window of the fit, in tokens, or `nil` when the profile
-  /// does not fit or no estimate ran.
+  /// The context window of ``requiredBytes``, in tokens, or `nil` when the
+  /// bytes are not known or no estimate ran.
   let contextTokens: Int?
 
-  /// The memory of the Mac that a default profile of the marketplace is
-  /// for, such as "32 GB", or `nil` for a profile file of the user or the
-  /// project.
-  let targetMemory: String?
+  /// The place of the profile in the default list of the marketplace, 0 for
+  /// the first, or `nil` when the profile is not a default profile. The list
+  /// goes from the largest profile to the smallest.
+  let defaultOrder: Int?
 
   /// The reasoning effort levels of the `standard` model of the profile,
   /// which the `profiles.<name>.effort` setting takes, or `nil` when no

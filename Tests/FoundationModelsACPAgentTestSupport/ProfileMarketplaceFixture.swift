@@ -11,9 +11,10 @@ import FoundationModelsSkills
 /// The agent has no compiled profile. The default profiles are in the
 /// `profiles` folder of the skills marketplace, and a test must not use the
 /// network. Thus a test that needs the default profiles names this folder
-/// in its `tools.marketplaces` list. The files are the same as the
-/// files of the skills repository (commit f172499), with their `requires`
-/// key.
+/// in its `tools.marketplaces` list. The models are those of the files of
+/// the skills repository (commit f172499), with their `requires` key. The
+/// `MARKETPLACE.md` states the default profiles in its `defaultProfiles`
+/// list, as the skills repository does.
 ///
 /// The folder name has no `.git` suffix, thus the marketplace store reads
 /// the folder directly: there is no fetch, no clone and no cache.
@@ -36,7 +37,7 @@ public enum ProfileMarketplaceFixture {
   static let fileScheme = "file://"
 
   /// The names of the profiles of the fixture, from the largest to the
-  /// smallest.
+  /// smallest: the `defaultProfiles` list of its `MARKETPLACE.md`.
   public static let profileNames = ["large", "medium", "small"]
 
   /// The folder of the fixture marketplace.

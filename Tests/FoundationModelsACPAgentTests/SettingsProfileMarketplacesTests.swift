@@ -432,27 +432,4 @@ import Marketplace
 
   /// The size of the buffer of a read of a search path.
   static let searchPathBufferSize = 4096
-
-  /// The first model choice of a host with no default profile in its
-  /// marketplace layer is `small` (D203 (d)).
-  @Test func theFallbackWithNoMarketplaceProfileIsSmall() async throws {
-    let folders = try Self.makeSettingsFolders(
-      configYAML: "tools:\n  marketplaces: []\n")
-
-    let name = await SettingsProfileMarketplaces(settingsFolders: folders).fallbackName(
-      cwd: nil, using: ProfileFitStub.allFit)
-
-    #expect(name == DefaultProfiles.smallestName)
-  }
-
-  /// The first model choice reads the default profiles of the marketplace
-  /// layer: where each one fits, the choice is `large`.
-  @Test func theFallbackReadsTheMarketplaceProfiles() async throws {
-    let folders = try Self.makeSettingsFolders(configYAML: ProfileMarketplaceFixture.toolsYAML())
-
-    let name = await SettingsProfileMarketplaces(settingsFolders: folders).fallbackName(
-      cwd: nil, using: ProfileFitStub.allFit)
-
-    #expect(name == DefaultProfiles.largestName)
-  }
 }

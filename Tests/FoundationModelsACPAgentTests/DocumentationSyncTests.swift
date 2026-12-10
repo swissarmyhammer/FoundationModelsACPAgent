@@ -12,11 +12,14 @@ import Testing
 /// text. The README does not repeat the text — a second copy is a copy that
 /// goes stale — so what this suite protects is the link, not the prose.
 ///
-/// The suite carries the same obligation for the three things a person
-/// needs before the first run (cli-plan.md §5.3 and §7): the command tree,
-/// the default models of the profile, and the memory floor. Each of those
-/// is read from the code, never repeated here, so a change to the code
-/// with no change to the README fails a test.
+/// The suite carries the same obligation for the two things a person needs
+/// before the first run (cli-plan.md §5.3 and §7): the command tree, and the
+/// default models of a key that a profile file leaves out. Each of those is
+/// read from the code, never repeated here, so a change to the code with no
+/// change to the README fails a test. The README names no model of a
+/// default profile and no memory figure: the profile files of the
+/// marketplace hold the models, and the agent computes the fit of each
+/// profile on the Mac.
 @Suite struct DocumentationSyncTests {
   /// The repository root, found relative to this source file.
   static var repositoryRootURL: URL {
@@ -152,26 +155,6 @@ import Testing
 
   // MARK: - The profile
 
-  /// The memory floor of the agent (decision D203): the memory of the
-  /// smallest Mac that the default profile `small` fits, as the README
-  /// spells it. This string is the one assertion that keeps the README
-  /// saying it.
-  static let memoryFloorText = "16 GB of memory or more"
-
-  /// Every model of each default profile, over the four slots, in slot
-  /// order, and the MTP drafter of each reference that names one. The
-  /// list is the profile files of the fixture marketplace
-  /// (``ProfileMarketplaceFixture``), the same files as the skills
-  /// marketplace, so a changed profile fails the README test until the
-  /// README changes too.
-  static var defaultProfileModels: [String] {
-    get throws {
-      try ProfileMarketplaceFixture.profiles().flatMap { profile in
-        modelIds(of: profile.standard + profile.flash + profile.embedding + profile.decision)
-      }
-    }
-  }
-
   /// The model id of each reference, and the id of its MTP drafter when it
   /// names one, in order.
   ///
@@ -180,16 +163,6 @@ import Testing
   static func modelIds(of references: [ModelRef]) -> [String] {
     references.flatMap { reference in
       [reference.stringValue] + (reference.drafter.map { [$0.stringValue] } ?? [])
-    }
-  }
-
-  /// The README names every model id of the default profiles, exactly as
-  /// their files give them.
-  @Test func readmeNamesEveryDefaultProfileModel() throws {
-    let readme = try Self.readmeText()
-
-    for model in try Self.defaultProfileModels {
-      #expect(readme.contains(model), "README names no model \(model)")
     }
   }
 
@@ -212,22 +185,6 @@ import Testing
     for model in Self.profileDefaultModels {
       #expect(readme.contains(model), "README names no default model \(model)")
     }
-  }
-
-  /// The README states the memory floor of the agent. A person who reads
-  /// the README before the first run learns which machine the agent needs.
-  @Test func readmeStatesTheMemoryFloor() throws {
-    let readme = try Self.readmeText()
-
-    #expect(readme.contains(Self.memoryFloorText))
-  }
-
-  /// The memory floor of the README and the memory floor of the doctor
-  /// (``ProfileDoctor/memoryFloorBytes``) are the same figure.
-  @Test func readmeMemoryFloorAgreesWithTheDoctorFloor() {
-    let doctorFloor = "\(ProfileDoctor.memoryFloorBytes / ProfileDoctor.bytesPerGigabyte) GB of memory or more"
-
-    #expect(doctorFloor == Self.memoryFloorText)
   }
 
   // MARK: - The command tree

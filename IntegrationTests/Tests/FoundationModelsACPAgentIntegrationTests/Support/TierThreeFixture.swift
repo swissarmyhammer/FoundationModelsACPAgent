@@ -187,8 +187,9 @@ enum TierThreeFixture {
   /// (ACPA-21).
   ///
   /// The file sets no profile, thus the spawned agent loads the profile
-  /// that the shipped agent chooses on the Mac that runs it: the largest
-  /// default profile that fits (``DefaultProfiles/fallbackName(using:from:)``).
+  /// that the shipped agent chooses on the Mac that runs it: the first
+  /// default profile of the marketplace that fits
+  /// (``SettingsProfileMarketplaces/fallbackName(among:using:from:)``).
   /// The tests drive the models the agent ships, so a pass says the
   /// shipped agent works, and a change of that choice reaches the tests
   /// with no edit here. The value is a mapping and not an empty file,

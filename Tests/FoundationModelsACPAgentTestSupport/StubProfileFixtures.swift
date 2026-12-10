@@ -154,6 +154,7 @@ public func makeStubAgent(
     modelStorage: offlineModelStorage(of: home),
     sessionShareHost: sessionShareHost,
     importRoots: importRoots,
+    defaultProfileListing: FakeDefaultProfileListing.fixture,
     agentConflictVersions: agentConflictVersions,
     folderWatcher: folderWatcher,
     scheduleSeams: scheduleSeams,

@@ -126,7 +126,7 @@ public struct SettingsProfileMarketplaces: Sendable {
   ///
   /// - Parameter fetchTimeout: The time limit of a fetch
   ///   (`tools.marketplaceFetchTimeoutSeconds`). The library names no number.
-  private static func policy(fetchTimeout: Duration) -> MarketplacePolicy {
+  static func policy(fetchTimeout: Duration) -> MarketplacePolicy {
     MarketplacePolicy(fetchTimeout: fetchTimeout)
   }
 
@@ -229,10 +229,11 @@ public struct SettingsProfileMarketplaces: Sendable {
   ///     can be read.
   ///   - launch: The launch sync of the host. It gets each step of the sync, and a person
   ///     can skip the wait through it.
-  /// - Returns: The name of a default profile.
+  /// - Returns: The name of a default profile, or `nil` when the marketplaces
+  ///   state no default profile, for example when the first clone failed.
   public func firstModelChoice(
     cwd: URL?, using source: (any ProfileFitEstimating)?, launch: MarketplaceLaunchSync
-  ) async -> String {
+  ) async -> String? {
     await firstModelChoice(cwd: cwd, using: source, launch: launch, transport: Self.makeTransport())
   }
 
@@ -244,18 +245,19 @@ public struct SettingsProfileMarketplaces: Sendable {
   ///   - source: The source of the fit of a profile, or `nil`.
   ///   - launch: The launch sync of the host.
   ///   - transport: The git transport of the store of the launch.
-  /// - Returns: The name of a default profile.
+  /// - Returns: The name of a default profile, or `nil`.
   func firstModelChoice(
     cwd: URL?, using source: (any ProfileFitEstimating)?, launch: MarketplaceLaunchSync,
     transport: any GitTransport
-  ) async -> String {
+  ) async -> String? {
     await syncAtLaunch(cwd: cwd, launch: launch, transport: transport)
     return await fallbackName(cwd: cwd, using: source)
   }
 
-  /// The choice of ``DefaultProfiles/fallbackName(using:from:)`` over the
-  /// profiles of the layers (``ProfileLayers/list(cwd:)``), with no start of
-  /// the marketplaces.
+  /// The choice of ``fallbackName(among:using:from:)`` over the default
+  /// profiles that the default marketplace states (``ProfileLayers/defaultNames(cwd:)``)
+  /// and the profiles of the layers (``ProfileLayers/list(cwd:)``), with no
+  /// start of the marketplaces.
   /// Each default name is the file of the first layer that has it, thus
   /// the fit reads the profile that the load then reads: the marketplace
   /// file, unless a file of the user or of the project has the same name.
@@ -268,11 +270,110 @@ public struct SettingsProfileMarketplaces: Sendable {
   ///     the user level.
   ///   - source: The source of the fit of a profile, or `nil` when no fit
   ///     can be read.
-  /// - Returns: The name of a default profile.
-  public func fallbackName(cwd: URL?, using source: (any ProfileFitEstimating)?) async -> String {
-    await DefaultProfiles.fallbackName(
-      using: source,
-      from: ProfileLayers(settingsFolders: settingsFolders).list(cwd: cwd).compactMap(\.profile))
+  /// - Returns: The name of a default profile, or `nil` when the
+  ///   default marketplace states no default profile.
+  public func fallbackName(cwd: URL?, using source: (any ProfileFitEstimating)?) async -> String? {
+    let layers = ProfileLayers(settingsFolders: settingsFolders)
+    return await Self.fallbackName(
+      among: layers.defaultNames(cwd: cwd), using: source,
+      from: layers.list(cwd: cwd).compactMap(\.profile))
+  }
+
+  /// The name of the fallback profile: the profile that a load uses when
+  /// no layer sets `profile`, and when the `profile` name of the settings
+  /// names no profile of a layer (decision D203).
+  ///
+  /// The choice is the first default profile of `names` whose fit says that
+  /// it fits. The fit includes the minimum context window of Router. When no
+  /// fit can be read (there is no source, no default profile is in
+  /// `profiles`, each estimate fails, or the task is cancelled), the choice is
+  /// the last name of `names`: the smallest default profile (D203 (d)).
+  /// With no name, there is no choice: the agent has no compiled profile
+  /// (D226).
+  ///
+  /// This is the one choice of the fallback. The read of a fit is async and
+  /// a load is not, thus a caller makes the choice before the load and gives
+  /// the name to the loader (``ConfigurationLoader/fallbackProfileName``) or
+  /// to the settings store (``SettingsStore/fallbackProfileName``).
+  ///
+  /// - Parameters:
+  ///   - names: The default profiles, from the largest to the smallest
+  ///     (``ProfileLayers/defaultNames(cwd:)``).
+  ///   - source: The source of the fit of a profile, or `nil` when no fit
+  ///     can be read.
+  ///   - profiles: The available profiles (``ProfileLayers/list(cwd:)``).
+  ///     A profile whose name is not in `names` is not a choice.
+  /// - Returns: The name of a default profile, or `nil` when `names` is
+  ///   empty.
+  static func fallbackName(
+    among names: [String], using source: (any ProfileFitEstimating)?,
+    from profiles: [ProfileDefinition]
+  ) async -> String? {
+    guard let smallest = names.last else {
+      return nil
+    }
+    guard let source else {
+      return smallest
+    }
+    for name in names {
+      guard let profile = profiles.first(where: { $0.name == name }) else {
+        continue
+      }
+      let report = await source.fitReport(of: profile)
+      if Task.isCancelled {
+        return smallest
+      }
+      if report.fits {
+        return name
+      }
+    }
+    return smallest
+  }
+
+  /// The default profiles of the host, from the largest to the smallest: the
+  /// `defaultProfiles` list of the default marketplace, the first marketplace
+  /// of the list that the host ships (``ConfigurationLoader/shippedMarketplaceSources()``).
+  /// The list of an other marketplace is not read. The call gives the
+  /// listing of ``SettingsFolders/defaultProfileListing`` that one source
+  /// only, as the merged list holds it.
+  ///
+  /// - Parameters:
+  ///   - sources: The merged marketplace list.
+  ///   - projectRoot: The folder of the project when `sources` is a project
+  ///     list, or `nil` for the list of the user.
+  /// - Returns: The names. None when the host ships no marketplace, when the
+  ///   merged list does not hold the default marketplace (for example
+  ///   `marketplaces: []`), when the default marketplace is off, or when it
+  ///   states no list (for example before the first clone).
+  /// - Throws: The error of the listing when the list names a profile that
+  ///   has no file. The agent then has no default profile.
+  func defaultProfileNames(of sources: [MarketplaceSource], projectRoot: URL?) throws -> [String] {
+    guard let shipped = shippedDefaultMarketplace(),
+      let source = sources.first(where: { $0.url == shipped.url }), source.enabled
+    else {
+      return []
+    }
+    return try settingsFolders.defaultProfileListing.defaultProfiles(
+      of: [source], projectRoot: projectRoot
+    ).map(\.id)
+  }
+
+  /// The default marketplace of the host: the first marketplace of the list
+  /// that the host ships.
+  ///
+  /// - Returns: The marketplace, or `nil` when the host ships no marketplace
+  ///   or the list does not load. A log record tells of such a failure.
+  private func shippedDefaultMarketplace() -> MarketplaceSource? {
+    let loader = ConfigurationLoader(
+      settingsFolders: settingsFolders, workingDirectory: SettingsStore.placeholderDirectory)
+    do {
+      return try loader.shippedMarketplaceSources().first
+    } catch {
+      ACPAgentTelemetry.logger(.configuration).warning(
+        "The shipped marketplace list does not load. The agent has no default profile.",
+        metadata: ACPAgentTelemetry.errorMetadata(error))
+      return nil
+    }
   }
 
   /// Makes the marketplace store that follows the list of a registry, with the skills

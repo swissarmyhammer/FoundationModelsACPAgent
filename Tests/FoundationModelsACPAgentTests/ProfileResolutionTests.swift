@@ -143,7 +143,7 @@ struct FailingModelLoader: ModelLoader {
       _ = try await loaded.configuration.profile.resolveResident(router: router, reporting: progress)
       Issue.record("expected a ProfileResolutionError")
     } catch {
-      #expect(error.profileName == DefaultProfiles.smallestName)
+      #expect(error.profileName == "small")
       #expect(error.description.contains("marketplace"))
     }
   }
@@ -156,7 +156,7 @@ struct FailingModelLoader: ModelLoader {
   @Test func constructionResolvesThroughTheScriptedLoader() async throws {
     let agent = try await Self.makeAgent()
 
-    #expect(agent.residentProfile.definitionName == DefaultProfiles.defaultName)
+    #expect(agent.residentProfile.definitionName == "large")
   }
 
   /// A scripted resolution failure surfaces as a `ProfileResolutionError`
@@ -166,7 +166,7 @@ struct FailingModelLoader: ModelLoader {
       _ = try await Self.makeAgent(loader: FailingModelLoader())
       Issue.record("expected a ProfileResolutionError")
     } catch let error as ProfileResolutionError {
-      #expect(error.description.contains(DefaultProfiles.defaultName))
+      #expect(error.description.contains("large"))
       #expect(error.description.contains(ScriptedLoadFailure.message))
     } catch {
       Issue.record("expected a ProfileResolutionError, got \(error)")

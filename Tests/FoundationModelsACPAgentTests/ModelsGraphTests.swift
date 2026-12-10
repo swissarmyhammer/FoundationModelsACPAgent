@@ -63,11 +63,11 @@ import Testing
   static let fixtureModels = ModelsEngine.models(of: fixtureProfiles)
 
   /// The profile `large` of the fixture marketplace.
-  static let large = try! ProfileMarketplaceFixture.profile(named: DefaultProfiles.largestName)
+  static let large = try! ProfileMarketplaceFixture.profile(named: "large")
 
   /// The profile `large` as the launch profile of a running agent.
   static var launchedLarge: ProfileConfiguration {
-    var profile = ProfileConfiguration(name: DefaultProfiles.largestName)
+    var profile = ProfileConfiguration(name: "large")
     profile.resolved = large
     return profile
   }
@@ -80,7 +80,7 @@ import Testing
   static let flash = large.flash[0]
 
   /// The model of the profile `small`, with its drafter.
-  static let smallModel = try! ProfileMarketplaceFixture.profile(named: DefaultProfiles.smallestName)
+  static let smallModel = try! ProfileMarketplaceFixture.profile(named: "small")
     .standard[0]
 
   /// The drafter of the model of `small`.
@@ -175,7 +175,7 @@ import Testing
   /// reads when the test names no fields.
   static let profileFields =
     "name description selected active restartRequired downloadBytes presentBytes state "
-    + "fit requiredBytes budgetBytes fitError models { slot repo drafter sizeBytes state }"
+    + "fit requiredBytes unknownNeedReason budgetBytes fitError models { slot repo drafter sizeBytes state }"
 
   /// The rows of `profiles`.
   ///
@@ -416,13 +416,13 @@ import Testing
     #expect(fit.calls.withLock { $0 } == Self.fixtureProfiles.map(\.name))
   }
 
-  /// The fields of `contextTokens` and `targetMemory` of each row, by the
+  /// The fields of `contextTokens` and `defaultOrder` of each row, by the
   /// name of the profile.
   ///
   /// - Parameter graph: The endpoint.
   /// - Returns: The rows, by name.
   static func windowRows(_ graph: ModelsGraph) async throws -> [String: [String: Any]] {
-    let rows = try await profiles(graph, selecting: "name contextTokens targetMemory")
+    let rows = try await profiles(graph, selecting: "name contextTokens defaultOrder")
     return Dictionary(
       uniqueKeysWithValues: rows.compactMap { row in (row["name"] as? String).map { ($0, row) } })
   }
@@ -437,30 +437,75 @@ import Testing
     #expect(rows["small"]?["contextTokens"] as? Int == Self.stubContextTokens)
   }
 
-  /// A profile that does not fit has no window.
-  @Test func aProfileThatDoesNotFitHasNoWindow() async throws {
+  /// A profile whose need is not known has no window.
+  @Test func aProfileWithAnUnknownNeedHasNoWindow() async throws {
     let fixture = try SettingsGraphFixture(label: "models-no-window")
-    let fit = StubFit([
-      "large": ProfileFitReport(
-        fits: false, requiredBytes: nil, budgetBytes: 32, failure: "needs 40, has 32")
-    ])
+    let fit = StubFit(["large": Self.unsizedModelReport])
 
     let rows = try await Self.windowRows(Self.graph(fixture, fit: fit))
 
     #expect(rows["large"]?["contextTokens"] is NSNull)
   }
 
-  /// Each default profile of the marketplace has the memory of the Mac
-  /// that it is for.
-  @Test func eachMarketplaceProfileHasItsTargetMemory() async throws {
+  /// Each default profile of the marketplace has its place in the
+  /// default list of the marketplace, 0 for the first.
+  @Test func eachDefaultProfileHasItsPlaceInTheDefaultList() async throws {
     let fixture = try SettingsGraphFixture(
-      label: "models-target-memory", secretStore: InMemorySecretStore(), profiles: .marketplace)
+      label: "models-default-order", secretStore: InMemorySecretStore(), profiles: .marketplace)
 
     let rows = try await Self.windowRows(Self.graph(fixture))
 
-    #expect(
-      rows.mapValues { $0["targetMemory"] as? String }
-        == ["large": "48 GB or more", "medium": "32 GB", "small": "16 GB or 24 GB"])
+    #expect(rows.mapValues { $0["defaultOrder"] as? Int } == ["large": 0, "medium": 1, "small": 2])
+  }
+
+  /// A profile that does not fit has the bytes that it needs, more than the
+  /// budget of the machine, when the estimate can compute them.
+  @Test func aProfileThatDoesNotFitNeedsMoreThanTheBudget() async throws {
+    let fixture = try SettingsGraphFixture(label: "models-required-no-fit")
+    let fit = StubFit([
+      "large": ProfileFitReport(
+        fits: false, requiredBytes: 40, contextTokens: Self.stubContextTokens, budgetBytes: 32,
+        failure: "needs 40, has 32")
+    ])
+
+    let large = try Self.profile("large", in: try await Self.profiles(Self.graph(fixture, fit: fit)))
+
+    #expect(try #require(large["requiredBytes"] as? Double) > #require(large["budgetBytes"] as? Double))
+  }
+
+  /// The report of a profile whose model cannot be sized.
+  static let unsizedModelReport = ProfileFitReport(
+    fits: false, requiredBytes: nil, budgetBytes: 32, failure: "a model could not be sized",
+    unknownNeedReason: .modelNotSized(standard))
+
+  /// A profile whose model cannot be sized has no bytes.
+  @Test func aProfileWithAnUnsizedModelHasNoBytes() async throws {
+    let fixture = try SettingsGraphFixture(label: "models-unsized-bytes")
+    let fit = StubFit(["large": Self.unsizedModelReport])
+
+    let large = try Self.profile("large", in: try await Self.profiles(Self.graph(fixture, fit: fit)))
+
+    #expect(large["requiredBytes"] is NSNull)
+  }
+
+  /// A profile whose model cannot be sized gives the reason why its need is
+  /// not known.
+  @Test func aProfileWithAnUnsizedModelGivesTheReason() async throws {
+    let fixture = try SettingsGraphFixture(label: "models-unsized-reason")
+    let fit = StubFit(["large": Self.unsizedModelReport])
+
+    let large = try Self.profile("large", in: try await Self.profiles(Self.graph(fixture, fit: fit)))
+
+    #expect(large["unknownNeedReason"] as? String == "MODEL_NOT_SIZED")
+  }
+
+  /// A profile whose bytes are known gives no reason.
+  @Test func aProfileWithKnownBytesGivesNoReason() async throws {
+    let fixture = try SettingsGraphFixture(label: "models-known-reason")
+
+    let rows = try await Self.profiles(Self.graph(fixture, fit: StubFit()))
+
+    #expect(try Self.profile("large", in: rows)["unknownNeedReason"] is NSNull)
   }
 
   /// With no `profile` at the user level, the selected profile is the
@@ -468,13 +513,13 @@ import Testing
   @Test func noProfileKeySelectsTheChoiceOfTheStore() async throws {
     let fixture = try SettingsGraphFixture(
       label: "models-no-profile-key", secretStore: InMemorySecretStore(),
-      fallbackProfileName: DefaultProfiles.smallestName)
+      fallbackProfileName: "small")
 
     let rows = try await Self.profiles(Self.graph(fixture))
 
     #expect(
       rows.compactMap { $0["selected"] as? Bool == true ? $0["name"] as? String : nil }
-        == [DefaultProfiles.smallestName])
+        == ["small"])
   }
 
   /// A user `profile` that no layer has selects the fallback profile, as
@@ -492,8 +537,8 @@ import Testing
     let rows = try await Self.profiles(Self.graph(fixture))
 
     #expect(
-      rows.compactMap { $0["selected"] as? Bool == true ? $0["name"] as? String : nil }
-        == [fixture.store.fallbackProfileName])
+      rows.map { $0["selected"] as? Bool == true ? $0["name"] as? String : nil }.filter { $0 != nil }
+        == [try #require(fixture.store.fallbackProfileName)])
   }
 
   /// A user `profile` in the old map form with no `preset` gives no name,
@@ -501,7 +546,7 @@ import Testing
   @Test func theOldMapFormWithNoPresetSelectsTheFallback() async throws {
     let fixture = try SettingsGraphFixture(
       label: "models-old-map-no-preset", secretStore: InMemorySecretStore(),
-      fallbackProfileName: DefaultProfiles.smallestName)
+      fallbackProfileName: "small")
     try Self.writeUserFile(
       "profile:\n  standard: [\"mlx-community/Qwen3-4B-4bit\"]\n",
       at: ConfigurationLoader.configFileName, in: fixture)
@@ -509,8 +554,8 @@ import Testing
     let rows = try await Self.profiles(Self.graph(fixture))
 
     #expect(
-      rows.compactMap { $0["selected"] as? Bool == true ? $0["name"] as? String : nil }
-        == [fixture.store.fallbackProfileName])
+      rows.map { $0["selected"] as? Bool == true ? $0["name"] as? String : nil }.filter { $0 != nil }
+        == [try #require(fixture.store.fallbackProfileName)])
   }
 
   /// The text of a profile file that does not decode.
@@ -569,7 +614,7 @@ import Testing
     let fixture = try SettingsGraphFixture(label: "models-bad-fallback-file")
     try Self.writeUserFile(
       Self.badProfileFileText,
-      at: "\(ProfileFile.folderName)/\(fixture.store.fallbackProfileName).yaml", in: fixture)
+      at: "\(ProfileFile.folderName)/\(try #require(fixture.store.fallbackProfileName)).yaml", in: fixture)
 
     #expect(try await !Self.profileErrors(fixture).isEmpty)
   }

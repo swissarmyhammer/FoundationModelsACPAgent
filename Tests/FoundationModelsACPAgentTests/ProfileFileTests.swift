@@ -70,29 +70,18 @@ import Testing
 
   // MARK: - The default profiles of the fixture marketplace
 
-  /// The default names are `large`, `medium` and `small`, from the largest
-  /// to the smallest.
-  @Test func theDefaultNamesAreLargeMediumAndSmall() {
-    #expect(DefaultProfiles.names == ["large", "medium", "small"])
-  }
-
   /// Each file of the fixture marketplace decodes, under its name.
   @Test func eachFixtureProfileDecodes() throws {
-    #expect(try ProfileMarketplaceFixture.profiles().map(\.name) == DefaultProfiles.names)
-  }
-
-  /// The default profile is `large`.
-  @Test func theDefaultProfileIsLarge() {
-    #expect(DefaultProfiles.defaultName == "large")
+    #expect(try ProfileMarketplaceFixture.profiles().map(\.name) == ProfileMarketplaceFixture.profileNames)
   }
 
   /// `large` is Qwen3.8 27B at 8 bits with its 8-bit MTP drafter and an
-  /// 8-bit KV cache. The 8-bit KV cache gives a window of more than the
-  /// minimum of Router on a Mac with 48 GB (task ^wx4ewrs).
+  /// 8-bit KV cache. The 8-bit KV cache gives a larger window than a
+  /// 16-bit cache in the same memory (task ^wx4ewrs).
   @Test func largeIsTheEightBitModelWithItsDrafterAndAnEightBitKVCache() throws {
     let expected = Self.profile(
       name: "large",
-      description: "Qwen3.8 27B 8-bit with its MTP drafter, for a Mac with 48 GB or more.",
+      description: "Qwen3.8 27B 8-bit with its MTP drafter.",
       model: ModelRef(
         repo: "mlx-community/Qwen3.8-27B-8bit", drafter: "mlx-community/Qwen3.8-27B-MTP-8bit"),
       kvCache: .bits8)
@@ -103,12 +92,12 @@ import Testing
   }
 
   /// `medium` is Qwen3.8 27B at 4 bits with its 4-bit MTP drafter and an
-  /// 8-bit KV cache. The 8-bit KV cache gives a window of more than the
-  /// minimum of Router on a Mac with 32 GB (task ^wx4ewrs).
+  /// 8-bit KV cache. The 8-bit KV cache gives a larger window than a
+  /// 16-bit cache in the same memory (task ^wx4ewrs).
   @Test func mediumIsTheFourBitModelWithItsDrafterAndAnEightBitKVCache() throws {
     let expected = Self.profile(
       name: "medium",
-      description: "Qwen3.8 27B 4-bit with its MTP drafter, for a Mac with 32 GB.",
+      description: "Qwen3.8 27B 4-bit with its MTP drafter.",
       model: ModelRef(
         repo: "mlx-community/Qwen3.8-27B-4bit", drafter: "mlx-community/Qwen3.8-27B-MTP-4bit"),
       kvCache: .bits8)
@@ -123,9 +112,7 @@ import Testing
   @Test func smallIsTheNineBModelWithItsDrafterAndAnEightBitKVCache() throws {
     let expected = Self.profile(
       name: "small",
-      description:
-        "Qwen3.5 9B 4-bit with its MTP drafter and an 8-bit KV cache, "
-        + "for a Mac with 16 GB or 24 GB.",
+      description: "Qwen3.5 9B 4-bit with its MTP drafter and an 8-bit KV cache.",
       model: ModelRef(
         repo: "mlx-community/Qwen3.5-9B-4bit", drafter: "mlx-community/Qwen3.5-9B-MTP-4bit"),
       kvCache: .bits8)
@@ -329,7 +316,7 @@ import Testing
   /// Each default profile of the fixture marketplace has a `requires` that
   /// this agent meets.
   @Test func eachFixtureProfileRequiresAVersionThatThisAgentMeets() throws {
-    for name in DefaultProfiles.names {
+    for name in ProfileMarketplaceFixture.profileNames {
       let file = ProfileMarketplaceFixture.folder
         .appendingPathComponent(ProfileFile.folderName, isDirectory: true)
         .appendingPathComponent("\(name).\(ProfileFile.fileExtension)", isDirectory: false)

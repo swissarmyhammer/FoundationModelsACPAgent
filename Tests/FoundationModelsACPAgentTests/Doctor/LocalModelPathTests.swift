@@ -46,7 +46,7 @@ struct LocalModelPathTests {
       lookup: .notFound)
     return await ProfileDoctor(
       configuration: configuration, resolver: resolver,
-      memoryBytes: DoctorMachineFigures.generousMemoryBytes,
+      fitSource: DoctorMachineFigures.fittingSource,
       freeDiskBytes: DoctorMachineFigures.generousDiskBytes
     ).runHealthChecks()
   }

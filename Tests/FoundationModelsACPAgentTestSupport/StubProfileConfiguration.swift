@@ -18,7 +18,7 @@ public enum StubProfileConfiguration {
   /// The profile: ``standardModel`` under the name of the default profile,
   /// and the defaults of Router for each other slot.
   public static var definition: ProfileDefinition {
-    ProfileDefinition(name: DefaultProfiles.defaultName, standard: [standardModel])
+    ProfileDefinition(name: "large", standard: [standardModel])
   }
 
   /// The in-code defaults of the configuration with ``definition`` as its

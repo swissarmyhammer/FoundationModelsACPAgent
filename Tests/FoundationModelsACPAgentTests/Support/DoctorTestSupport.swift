@@ -7,8 +7,9 @@ import Testing
 /// The machine figures that the doctor suites give to the components, so no
 /// finding depends on the machine the suite runs on.
 enum DoctorMachineFigures {
-  /// A memory figure far above the profile floor, so the memory row passes.
-  static let generousMemoryBytes: Int64 = 68_719_476_736
+  /// A fit source where each profile of the fixture marketplace fits, so the
+  /// memory row passes.
+  static let fittingSource = ProfileFitStub.allFit
 
   /// A free-disk figure far above any download, so the disk row passes.
   static let generousDiskBytes: Int64 = 1_099_511_627_776

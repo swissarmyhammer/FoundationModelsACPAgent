@@ -111,7 +111,7 @@ import Testing
     let graph = try Self.makeGraph(label: "profile")
 
     let rows = try await ModelsGraphTests.profiles(graph, selecting: "name \(Self.effortFields)")
-    let profile = try ModelsGraphTests.profile(DefaultProfiles.defaultName, in: rows)
+    let profile = try ModelsGraphTests.profile("large", in: rows)
     let effort = try Self.effort(of: profile)
 
     #expect(effort["levels"] as? [String] == Self.threeLevels.levels)

@@ -24,9 +24,9 @@ import protocol FoundationModelsDecision.DecisionModel
 /// contract states.
 ///
 /// The type stands in a library target, and the executable targets start it:
-/// `acp-agent` through ``launch(modelChoice:stubRuleJudge:)`` over the live
-/// loader, and the test-only `acp-agent-stub` through the same call over the
-/// stub model. So the shipped binary has no switch to a stub model.
+/// `acp-agent` through ``launch(modelChoice:stubRuleJudge:defaultProfileListing:)`` over the live
+/// loader, and the test-only `acp-agent-stub` through the same call over the stub model. So the shipped
+/// binary has no switch to a stub model.
 public struct AcpAgentCommand: AsyncParsableCommand {
   /// Makes the root command, which the parser fills.
   public init() {}
@@ -124,8 +124,26 @@ public struct AcpAgentCommand: AsyncParsableCommand {
   ///     ``AgentComposition/stubRuleJudge``, or `nil` (the default) for the
   ///     decision slot. Only the test-only `acp-agent-stub` gives one. A live
   ///     run ignores it.
+  ///   - defaultProfileListing: The read of the default profiles of the whole
+  ///     run, bound as ``AgentComposition/defaultProfileListing``, or `nil`
+  ///     (the default) for the listing of the production host.
   public static func launch(
-    modelChoice: AgentModelChoice, stubRuleJudge: (any DecisionModel)? = nil
+    modelChoice: AgentModelChoice, stubRuleJudge: (any DecisionModel)? = nil,
+    defaultProfileListing: (any DefaultProfileListing)? = nil
+  ) async {
+    await AgentComposition.$defaultProfileListing.withValue(defaultProfileListing) {
+      await launch(over: modelChoice, stubRuleJudge: stubRuleJudge)
+    }
+  }
+
+  /// The run of ``launch(modelChoice:stubRuleJudge:defaultProfileListing:)`` with its
+  /// listing bound.
+  ///
+  /// - Parameters:
+  ///   - modelChoice: The model path of the run.
+  ///   - stubRuleJudge: The judge of the rules of a stub run, or `nil`.
+  private static func launch(
+    over modelChoice: AgentModelChoice, stubRuleJudge: (any DecisionModel)?
   ) async {
     await AgentComposition.$modelChoice.withValue(modelChoice) {
       await AgentComposition.$stubRuleJudge.withValue(stubRuleJudge) {
@@ -134,7 +152,7 @@ public struct AcpAgentCommand: AsyncParsableCommand {
     }
   }
 
-  /// The steps of ``launch(modelChoice:stubRuleJudge:)`` under its bound
+  /// The steps of ``launch(modelChoice:stubRuleJudge:defaultProfileListing:)`` under its bound
   /// values.
   private static func runCommandLine() async {
     do {

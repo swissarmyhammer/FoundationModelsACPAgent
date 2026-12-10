@@ -147,7 +147,7 @@ struct ConfigurationDoctorTests {
     let checks = try await Self.checks(in: fixture)
 
     let fix = try #require(try checks.singleFinding(.warning).fix)
-    #expect(DefaultProfiles.names.allSatisfy(fix.contains))
+    #expect(ProfileMarketplaceFixture.profileNames.allSatisfy(fix.contains))
   }
 
   /// A stack where no layer has a profile, before the first clone of the

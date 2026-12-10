@@ -7,15 +7,19 @@ import FoundationModelsRouter
 /// `any Error` and carries the underlying message here, next to the name
 /// of the profile that did not resolve.
 public struct ProfileResolutionError: Error, Equatable, Sendable, CustomStringConvertible {
-  /// The name of the profile that did not resolve.
-  public let profileName: String
+  /// The name of the profile that did not resolve, or `nil` when no profile
+  /// is selected and there is no default profile.
+  public let profileName: String?
 
   /// The message of the underlying failure.
   public let underlyingMessage: String
 
   /// A human-readable reason that names the profile and the cause.
   public var description: String {
-    "profile \"\(profileName)\" did not resolve: \(underlyingMessage)"
+    guard let profileName else {
+      return "no profile is selected, and the marketplaces state no default profile: \(underlyingMessage)"
+    }
+    return "profile \"\(profileName)\" did not resolve: \(underlyingMessage)"
   }
 
   /// The message of a profile that no layer has a file of (D226).

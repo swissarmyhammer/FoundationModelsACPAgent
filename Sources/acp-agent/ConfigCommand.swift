@@ -67,10 +67,9 @@ extension AcpAgentCommand {
     ///   - options: The `--cwd` option group of the subcommand.
     ///   - environment: The environment the home of the stack is read
     ///     from (``AgentComposition/home(environment:)``).
-    /// The fallback profile of the loader is
-    /// ``DefaultProfiles/defaultName``, so the composition reads no fit.
+    /// The loader has no fallback profile, so the composition reads no fit.
     /// The file that `init` writes has no `profile` key, so it does not
-    /// depend on this name.
+    /// depend on a fallback profile.
     ///
     /// - Returns: The loader. Construction touches no file.
     /// - Throws: `DotfolderNameError` when the dotfolder name is
@@ -80,7 +79,7 @@ extension AcpAgentCommand {
     ) throws -> ConfigurationLoader {
       try AgentComposition.makeConfigurationLoader(
         workingDirectory: options.directoryURL, environment: environment,
-        fallbackProfileName: DefaultProfiles.defaultName)
+        fallbackProfileName: nil)
     }
 
     /// `config show`: print the merged configuration, and where each

@@ -44,7 +44,7 @@ struct DoctorRegistryTests {
     AcpAgentCommand.Doctor.components(
       workingDirectory: fixture.workspace, environment: environment ?? fixture.environment,
       resolver: StubModelResolver(),
-      memoryBytes: DoctorMachineFigures.generousMemoryBytes,
+      fitSource: DoctorMachineFigures.fittingSource,
       freeDiskBytes: DoctorMachineFigures.generousDiskBytes,
       scheduleSeams: ScheduleSeams(
         hardwareID: FixedHardwareID(text: ScheduleTestFiles.hardwareID),

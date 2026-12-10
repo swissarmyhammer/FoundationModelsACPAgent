@@ -196,6 +196,10 @@ public struct ComposedAgent: Sendable {
   ///     observes the same object while this call runs: the whole
   ///     resolution stands inside the agent's construction, so nothing
   ///     can be observed after this returns.
+  ///   - defaultProfileListing: The read of the default profiles that the
+  ///     default marketplace states (``SettingsFolders/defaultProfileListing``),
+  ///     or `nil` (the default) for ``MarketplacesDefaultProfileListing``. A
+  ///     test gives a fake listing.
   ///   - marketplaceLaunch: The sync of the marketplaces at launch, which the choice of the
   ///     fallback profile waits for (D226). It gets each step, and the host shows them while
   ///     the launch waits. A person can skip the wait with ``MarketplaceLaunchSync/skip()``
@@ -262,6 +266,7 @@ public struct ComposedAgent: Sendable {
     modelStorage: (any ModelStorageSource)? = nil,
     sessionToolFactories: [SessionToolFactory] = [],
     reporting progress: ResolutionProgress? = nil,
+    defaultProfileListing: (any DefaultProfileListing)? = nil,
     marketplaceLaunch: MarketplaceLaunchSync = MarketplaceLaunchSync(),
     profileFitSource: (any ProfileFitEstimating)? = nil,
     readableFolder: @escaping @Sendable (URL) -> Bool = RoutedACPAgent.everyFolderIsReadable,
@@ -274,7 +279,9 @@ public struct ComposedAgent: Sendable {
     // builds and before any tool registers.
     try mode.validate(probe: sandboxProbe)
     let hooks = AgentHooks(dataDirectory: home.hooksDirectory)
-    let settingsFolders = SettingsFolders(name: name, home: home, environment: environment)
+    let settingsFolders = SettingsFolders(
+      name: name, home: home, environment: environment,
+      defaultProfileListing: defaultProfileListing)
     let router = try await AgentTracing.withStartStage(.router) {
       try makeRouter(
         for: modelSource,
@@ -320,7 +327,8 @@ public struct ComposedAgent: Sendable {
           cacheDirectory: home.modelCacheDirectory, tokenProvider: huggingFaceTokenProvider),
       sessionShareHost: sessionShareHost,
       importRoots: importRoots,
-      fallbackProfileName: fallbackProfileName,
+      fallbackProfile: .chosen(fallbackProfileName),
+      defaultProfileListing: defaultProfileListing,
       marketplaceLaunch: marketplaceLaunch,
       readableFolder: readableFolder,
       ruleJudgeModel: ruleJudgeModel)

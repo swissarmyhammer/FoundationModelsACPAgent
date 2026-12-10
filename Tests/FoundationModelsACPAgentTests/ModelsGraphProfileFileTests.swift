@@ -153,13 +153,14 @@ import Testing
     #expect(try await Self.rowLayers(graph)["custom"] == "USER")
   }
 
-  /// A profile file of the user has no target memory.
-  @Test func aUserProfileHasNoTargetMemory() async throws {
-    let fixture = try await Self.savedProfileFixture(label: "models-files-target-memory")
+  /// A profile file of the user whose name is not in the default list of
+  /// the marketplace has no place in that list.
+  @Test func aUserProfileThatIsNotADefaultHasNoDefaultOrder() async throws {
+    let fixture = try await Self.savedProfileFixture(label: "models-files-default-order")
 
     let rows = try await ModelsGraphTests.windowRows(Self.graph(fixture))
 
-    #expect(rows["custom"]?["targetMemory"] is NSNull)
+    #expect(rows["custom"]?["defaultOrder"] is NSNull)
   }
 
   /// A save of a profile with an unknown key is refused, and writes no

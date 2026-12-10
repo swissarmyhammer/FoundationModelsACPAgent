@@ -8,11 +8,11 @@ import Testing
 
 /// `ProfileDoctor` (cli-plan.md §5.12, the Profile row): each model
 /// reference is well formed, each one resolves, the cache state says
-/// whether the next run downloads, the trio fits the memory of the
-/// machine, the free disk covers the download, and an MTP slot warns.
+/// whether the next run downloads, the fit report of the profile says that
+/// it fits this machine, the free disk covers the download, and an MTP slot warns.
 ///
 /// Every test drives the component over a scripted ``StubModelResolver``
-/// and over injected memory and disk figures, so no test asks Hugging
+/// and over an injected fit source and disk figure, so no test asks Hugging
 /// Face, no test reads the real model cache, and no finding depends on the
 /// machine the suite runs on.
 struct ProfileDoctorTests {
@@ -21,19 +21,49 @@ struct ProfileDoctorTests {
   /// The number of findings a test that expects exactly one gets.
   private static let oneFinding = 1
 
-  /// A memory figure below the floor: 8 GB, a Mac that is smaller than
-  /// the smallest Mac of decision D203.
-  private static let smallMemoryBytes: Int64 = 8_589_934_592
+  /// The bytes that the scripted profile needs in a fit report: 40 GB.
+  private static let requiredBytes: Int64 = 42_949_672_960
 
-  /// How ``smallMemoryBytes`` is stated in a message.
-  private static let smallMemoryText = "8.0 GB"
+  /// How ``requiredBytes`` is stated in a message.
+  private static let requiredText = "40.0 GB"
 
-  /// A memory figure at the floor: 16 GB, the smallest Mac that decision
-  /// D203 supports.
-  private static let floorMemoryBytes: Int64 = 17_179_869_184
+  /// The memory budget of a fit report: 32 GB.
+  private static let budgetBytes: Int64 = 34_359_738_368
 
-  /// How ``ProfileDoctor/memoryFloorBytes`` is stated in a message.
-  private static let memoryFloorText = "16.0 GB"
+  /// How ``budgetBytes`` is stated in a message.
+  private static let budgetText = "32.0 GB"
+
+  /// The reason of a fit report that does not fit.
+  private static let fitFailure = "the largest window that fits is 8,192 tokens; a profile needs 32,768"
+
+  /// The fallback profile of the loader, which the fix of a profile that
+  /// does not fit names.
+  private static let fallbackName = "small"
+
+  /// The name of the scripted profile.
+  private static let profileName = StubProfileConfiguration.definition.name
+
+  /// A fit source where the scripted profile does not fit.
+  private static let notFittingSource = ModelsGraphTests.StubFit([
+    profileName: ProfileFitReport(
+      fits: false, requiredBytes: requiredBytes, budgetBytes: budgetBytes, failure: fitFailure)
+  ])
+
+  /// The model of the scripted profile that a fit source cannot size.
+  private static let unsizedModel = StubProfileConfiguration.definition.standard[0]
+
+  /// A fit source where the scripted profile does not fit, and the need of
+  /// the profile is not known: a model cannot be sized.
+  private static let unsizedSource = ModelsGraphTests.StubFit([
+    profileName: ProfileFitReport(
+      fits: false, requiredBytes: nil, budgetBytes: budgetBytes, failure: fitFailure,
+      unknownNeedReason: .modelNotSized(unsizedModel))
+  ])
+
+  /// A fit source where the scripted profile fits.
+  private static let fittingSource = ModelsGraphTests.StubFit([
+    profileName: ProfileFitReport(fits: true, requiredBytes: requiredBytes, budgetBytes: budgetBytes)
+  ])
 
   /// A free-disk figure below the download of the scripted trio.
   private static let smallDiskBytes: Int64 = 1_073_741_824
@@ -102,20 +132,23 @@ struct ProfileDoctorTests {
   /// - Parameters:
   ///   - configuration: The resolved configuration the checks read.
   ///   - resolver: The scripted resolver.
-  ///   - memoryBytes: The memory of the machine, in bytes.
+  ///   - fitSource: The fit source of the memory row.
   ///   - freeDiskBytes: The free disk of the model cache, in bytes.
   ///   - timeoutSeconds: How long one lookup may take.
+  ///   - fallbackProfileName: The fallback profile of the loader, or `nil`.
   /// - Returns: The component.
   private static func doctor(
     configuration: AgentConfiguration = StubProfileConfiguration.configuration,
     resolver: StubModelResolver = StubModelResolver(),
-    memoryBytes: Int64 = DoctorMachineFigures.generousMemoryBytes,
+    fitSource: any ProfileFitEstimating = DoctorMachineFigures.fittingSource,
     freeDiskBytes: Int64 = DoctorMachineFigures.generousDiskBytes,
-    timeoutSeconds: Double = ProfileDoctor.resolveTimeoutSeconds
+    timeoutSeconds: Double = ProfileDoctor.resolveTimeoutSeconds,
+    fallbackProfileName: String? = fallbackName
   ) -> ProfileDoctor {
     ProfileDoctor(
-      configuration: configuration, resolver: resolver, memoryBytes: memoryBytes,
-      freeDiskBytes: freeDiskBytes, timeoutSeconds: timeoutSeconds)
+      configuration: configuration, resolver: resolver, fitSource: fitSource,
+      freeDiskBytes: freeDiskBytes, timeoutSeconds: timeoutSeconds,
+      fallbackProfileName: fallbackProfileName)
   }
 
   /// A configuration whose `standard` slot names one reference.
@@ -151,7 +184,7 @@ struct ProfileDoctorTests {
     #expect(
       failure.message
         == ProfileResolutionError(
-          profileName: DefaultProfiles.defaultName,
+          profileName: nil,
           underlyingMessage: ProfileResolutionError.unavailableMessage
         ).description)
   }
@@ -280,7 +313,7 @@ struct ProfileDoctorTests {
   @Test func theDefaultTimeoutIsTheNamedResolveTimeout() {
     let component = ProfileDoctor(
       configuration: StubProfileConfiguration.configuration, resolver: StubModelResolver(),
-      memoryBytes: DoctorMachineFigures.generousMemoryBytes,
+      fitSource: DoctorMachineFigures.fittingSource,
       freeDiskBytes: DoctorMachineFigures.generousDiskBytes)
 
     #expect(component.timeoutSeconds == ProfileDoctor.resolveTimeoutSeconds)
@@ -316,7 +349,7 @@ struct ProfileDoctorTests {
     let error = ProfileFileError.unknownKey(path: "/tmp/profiles/custom.yaml", key: "slots")
     let doctor = ProfileDoctor(
       configuration: StubProfileConfiguration.configuration, resolver: StubModelResolver(),
-      memoryBytes: DoctorMachineFigures.generousMemoryBytes,
+      fitSource: DoctorMachineFigures.fittingSource,
       freeDiskBytes: DoctorMachineFigures.generousDiskBytes, fileErrors: [error])
 
     let warning = try await doctor.runHealthChecks().singleFinding(.warning)
@@ -327,26 +360,43 @@ struct ProfileDoctorTests {
 
   // MARK: - The memory fit
 
-  /// A memory figure below the floor is one `.error` that states both
-  /// figures, and whose fix names a smaller model.
-  @Test func aMemoryFigureBelowTheFloorGivesOneErrorWithBothFigures() async throws {
-    let checks = await Self.doctor(memoryBytes: Self.smallMemoryBytes).runHealthChecks()
+  /// A profile that does not fit is one `.error` that states the reason of
+  /// the fit and the two figures.
+  @Test func aProfileThatDoesNotFitGivesOneErrorWithTheReasonAndBothFigures() async throws {
+    let checks = await Self.doctor(fitSource: Self.notFittingSource).runHealthChecks()
 
     let failure = try checks.singleFinding(.error)
-    let fix = try #require(failure.fix)
-    #expect(failure.message.contains(Self.smallMemoryText))
-    #expect(failure.message.contains(Self.memoryFloorText))
-    #expect(fix.contains(Self.presetKey))
-    #expect(fix.contains(ProfileDoctor.smallerProfileName))
-    #expect(!fix.contains(StubProfileConfiguration.definition.standard[0].repo))
+    #expect(failure.message.contains(Self.fitFailure))
+    #expect(failure.message.contains(Self.requiredText))
+    #expect(failure.message.contains(Self.budgetText))
   }
 
-  /// A memory figure of 16 GB, the smallest Mac of decision D203, gives
-  /// no error.
-  @Test func aMemoryFigureAtTheFloorGivesNoError() async {
-    let checks = await Self.doctor(memoryBytes: Self.floorMemoryBytes).runHealthChecks()
+  /// The fix of a profile that does not fit names the fallback profile of
+  /// the loader.
+  @Test func theFixOfAProfileThatDoesNotFitNamesTheFallbackProfile() async throws {
+    let checks = await Self.doctor(fitSource: Self.notFittingSource).runHealthChecks()
 
-    #expect(checks.findings(.error).isEmpty)
+    let fix = try #require(try checks.singleFinding(.error).fix)
+    #expect(fix.contains(Self.presetKey + Self.fallbackName))
+  }
+
+  /// A profile whose need is not known is one `.error` that names the model
+  /// that cannot be sized, so a person sees why.
+  @Test func anUnknownNeedNamesTheModelThatCannotBeSized() async throws {
+    let checks = await Self.doctor(fitSource: Self.unsizedSource).runHealthChecks()
+
+    let failure = try checks.singleFinding(.error)
+    #expect(failure.message.contains(Self.unsizedModel.stringValue))
+  }
+
+  /// A profile that fits gives an `ok` row that states what the profile
+  /// needs of the budget of this machine.
+  @Test func aProfileThatFitsStatesWhatItNeedsOfTheBudget() async throws {
+    let checks = await Self.doctor(fitSource: Self.fittingSource).runHealthChecks()
+
+    let row = try #require(checks.first { $0.message.contains(Self.requiredText) })
+    #expect(row.status == .ok)
+    #expect(row.message.contains(Self.budgetText))
   }
 
   // MARK: - The free disk
@@ -436,7 +486,7 @@ struct ProfileDoctorTests {
 
     let checks = await Self.doctor(
       configuration: configuration, resolver: resolver,
-      memoryBytes: Self.smallMemoryBytes, freeDiskBytes: Self.smallDiskBytes
+      fitSource: Self.notFittingSource, freeDiskBytes: Self.smallDiskBytes
     ).runHealthChecks()
 
     #expect(checks.contains { $0.status != .ok })

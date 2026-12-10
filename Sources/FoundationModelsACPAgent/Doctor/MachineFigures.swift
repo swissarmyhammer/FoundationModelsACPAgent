@@ -1,17 +1,14 @@
 import Foundation
 
-/// The two figures of the machine the profile check compares against
-/// (cli-plan.md §5.12, the Profile row): the memory, and the free disk.
+/// The figure of the machine the profile check compares against
+/// (cli-plan.md §5.12, the Profile row): the free disk. The memory row reads
+/// the fit report of the profile (``ProfileFitEstimating``) in place of a
+/// memory figure.
 ///
-/// The figures are read here and injected into ``ProfileDoctor``, so no
-/// unit test reads the machine it runs on and no finding changes from one
-/// host to the next.
+/// The figure is read here and injected into ``ProfileDoctor``, so no unit
+/// test reads the machine it runs on and no finding changes from one host
+/// to the next.
 public enum MachineFigures {
-  /// The memory of this machine, in bytes.
-  public static var physicalMemoryBytes: Int64 {
-    Int64(ProcessInfo.processInfo.physicalMemory)
-  }
-
   /// The free space of the volume `directory` stands on, in bytes.
   ///
   /// A directory that is not on disk yet has no volume of its own, so

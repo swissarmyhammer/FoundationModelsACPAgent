@@ -4,12 +4,12 @@ import FoundationModelsRouter
 
 /// The `doctor` component of the profile (cli-plan.md §5.12, row 2): each
 /// model reference is well formed, each one resolves at Hugging Face, the
-/// cache state says whether the next run downloads, the profile fits the
-/// memory of the machine, the free disk covers the download, and a slot
-/// that names an MTP build warns.
+/// cache state says whether the next run downloads, the fit report of the
+/// profile says that it fits the machine, the free disk covers the
+/// download, and a slot that names an MTP build warns.
 ///
 /// Every fact from outside is injected: a ``ModelResolver`` for the Hub
-/// and the cache, the memory of the machine, and the free disk. So no unit
+/// and the cache, the fit source of the profile, and the free disk. So no unit
 /// test asks the network, no unit test reads the model cache, and no
 /// finding changes from one host to the next. Every resolver call runs
 /// under ``resolveTimeoutSeconds``, so one repository that stopped
@@ -32,21 +32,9 @@ public struct ProfileDoctor: Doctorable {
   /// This is the bound both statements meet.
   public static let resolveTimeoutSeconds = 5.0
 
-  /// The memory a machine must have for the agent, in bytes: 16 GB, the
-  /// smallest Mac that the default profile `small` fits (decision D203).
-  /// The README states the same floor.
-  ///
-  /// **The figure is the one of decision D203, and this component does no
-  /// arithmetic of its own.** Router's `JointFit` prices the four slots
-  /// together against one shared budget, and it needs the repository
-  /// metadata of each candidate to do it. This check reads no such
-  /// metadata, so it compares the machine with the floor of D203, and it
-  /// applies that same floor to a profile that names other models.
-  public static let memoryFloorBytes: Int64 = 17_179_869_184
-
   /// The bytes of one gigabyte, as every figure of this component is
-  /// stated. A test uses it to state the floor in gigabytes.
-  static let bytesPerGigabyte: Int64 = 1_073_741_824
+  /// stated.
+  private static let bytesPerGigabyte: Int64 = 1_073_741_824
 
   /// How a figure in gigabytes is written.
   private static let gigabyteFormat = "%.1f GB"
@@ -62,8 +50,8 @@ public struct ProfileDoctor: Doctorable {
   /// edit` subcommand of the CLI, which this module cannot name.
   private static let editCommand = "acp-agent config edit"
 
-  /// The check that states the memory of the machine.
-  private static let memoryCheckName = "the profile memory floor"
+  /// The check that states the fit of the profile on the machine.
+  private static let memoryCheckName = "the profile memory fit"
 
   /// The check that states the free disk.
   private static let diskCheckName = "the free disk"
@@ -97,8 +85,12 @@ public struct ProfileDoctor: Doctorable {
   /// The error of each profile file of the layers that does not decode.
   private let fileErrors: [ProfileFileError]
 
-  /// The memory of the machine, in bytes.
-  private let memoryBytes: Int64
+  /// The source of the fit of the profile on the machine.
+  private let fitSource: any ProfileFitEstimating
+
+  /// The fallback profile of the loader (``ConfigurationLoader/fallbackProfileName``),
+  /// which the fix of a profile that does not fit names, or `nil`.
+  private let fallbackProfileName: String?
 
   /// The free disk of the model cache, in bytes.
   private let freeDiskBytes: Int64
@@ -114,78 +106,89 @@ public struct ProfileDoctor: Doctorable {
   /// The group its findings belong to.
   public let doctorCategory = ProfileDoctor.category
 
-  /// Makes the component over one configuration, one resolver and the
-  /// two machine figures.
+  /// Makes the component over one configuration, one resolver, the fit
+  /// source and the free disk.
   ///
   /// - Parameters:
   ///   - configuration: The resolved configuration.
   ///   - resolver: How the checks reach the Hub and the cache.
-  ///   - memoryBytes: The memory of the machine, in bytes.
+  ///   - fitSource: The source of the fit of the profile on the machine.
   ///   - freeDiskBytes: The free disk of the model cache, in bytes.
   ///   - timeoutSeconds: How long one resolver call may take. The
   ///     default is ``resolveTimeoutSeconds``.
   ///   - fileErrors: The error of each profile file of the layers that does
   ///     not decode (``ProfileLayers/list(cwd:)``). Each one is a finding.
   ///     The default is none.
+  ///   - fallbackProfileName: The fallback profile of the loader
+  ///     (``ConfigurationLoader/fallbackProfileName``), which the fix of a
+  ///     profile that does not fit names. The default is `nil`: the fix then
+  ///     names no profile.
   public init(
-    configuration: AgentConfiguration, resolver: any ModelResolver, memoryBytes: Int64,
-    freeDiskBytes: Int64, timeoutSeconds: Double = ProfileDoctor.resolveTimeoutSeconds,
-    fileErrors: [ProfileFileError] = []
+    configuration: AgentConfiguration, resolver: any ModelResolver,
+    fitSource: any ProfileFitEstimating, freeDiskBytes: Int64,
+    timeoutSeconds: Double = ProfileDoctor.resolveTimeoutSeconds,
+    fileErrors: [ProfileFileError] = [], fallbackProfileName: String? = nil
   ) {
     self.init(
-      selected: configuration.profile, resolver: resolver, memoryBytes: memoryBytes,
-      freeDiskBytes: freeDiskBytes, timeoutSeconds: timeoutSeconds, fileErrors: fileErrors)
+      selected: configuration.profile, resolver: resolver, fitSource: fitSource,
+      freeDiskBytes: freeDiskBytes, timeoutSeconds: timeoutSeconds, fileErrors: fileErrors,
+      fallbackProfileName: fallbackProfileName)
   }
 
-  /// Makes the component over one profile, one resolver and the two
-  /// machine figures.
+  /// Makes the component over one profile, one resolver, the fit source
+  /// and the free disk.
   ///
   /// - Parameters:
   ///   - profile: The profile whose models the checks read.
   ///   - resolver: How the checks reach the Hub and the cache.
-  ///   - memoryBytes: The memory of the machine, in bytes.
+  ///   - fitSource: The source of the fit of the profile on the machine.
   ///   - freeDiskBytes: The free disk of the model cache, in bytes.
   ///   - timeoutSeconds: How long one resolver call may take. The
   ///     default is ``resolveTimeoutSeconds``.
   ///   - fileErrors: The error of each profile file that does not decode.
   ///     The default is none.
   public init(
-    profile: ProfileDefinition, resolver: any ModelResolver, memoryBytes: Int64,
-    freeDiskBytes: Int64, timeoutSeconds: Double = ProfileDoctor.resolveTimeoutSeconds,
+    profile: ProfileDefinition, resolver: any ModelResolver,
+    fitSource: any ProfileFitEstimating, freeDiskBytes: Int64,
+    timeoutSeconds: Double = ProfileDoctor.resolveTimeoutSeconds,
     fileErrors: [ProfileFileError] = []
   ) {
     self.init(
       selected: ProfileConfiguration(definition: profile), resolver: resolver,
-      memoryBytes: memoryBytes, freeDiskBytes: freeDiskBytes, timeoutSeconds: timeoutSeconds,
-      fileErrors: fileErrors)
+      fitSource: fitSource, freeDiskBytes: freeDiskBytes, timeoutSeconds: timeoutSeconds,
+      fileErrors: fileErrors, fallbackProfileName: nil)
   }
 
-  /// Makes the component over one profile section, one resolver and the
-  /// two machine figures.
+  /// Makes the component over one profile section, one resolver, the fit
+  /// source and the free disk.
   ///
   /// - Parameters:
   ///   - selected: The profile section, which has no definition when no
   ///     file of the profile was read.
   ///   - resolver: How the checks reach the Hub and the cache.
-  ///   - memoryBytes: The memory of the machine, in bytes.
+  ///   - fitSource: The source of the fit of the profile.
   ///   - freeDiskBytes: The free disk of the model cache, in bytes.
   ///   - timeoutSeconds: How long one resolver call may take.
   ///   - fileErrors: The error of each profile file that does not decode.
+  ///   - fallbackProfileName: The fallback profile of the loader, or `nil`.
   private init(
-    selected: ProfileConfiguration, resolver: any ModelResolver, memoryBytes: Int64,
-    freeDiskBytes: Int64, timeoutSeconds: Double, fileErrors: [ProfileFileError]
+    selected: ProfileConfiguration, resolver: any ModelResolver,
+    fitSource: any ProfileFitEstimating, freeDiskBytes: Int64, timeoutSeconds: Double,
+    fileErrors: [ProfileFileError], fallbackProfileName: String?
   ) {
     self.profile = selected
     self.resolver = resolver
     self.fileErrors = fileErrors
-    self.memoryBytes = memoryBytes
+    self.fitSource = fitSource
+    self.fallbackProfileName = fallbackProfileName
     self.freeDiskBytes = freeDiskBytes
     self.timeoutSeconds = timeoutSeconds
   }
 
   /// Reports the row of a profile with no file, or the rows of each slot
-  /// reference in slot order, then the memory row and the disk row, then
-  /// one row for each profile file that does not decode.
+  /// reference in slot order, then the memory row of a profile with a file
+  /// and the disk row, then one row for each profile file that does not
+  /// decode.
   ///
   /// - Returns: The findings, in that order.
   public func runHealthChecks() async -> [HealthCheck] {
@@ -194,7 +197,7 @@ public struct ProfileDoctor: Doctorable {
     let rows = references.enumerated().flatMap { position, entry in
       Self.checks(of: entry, lookup: lookups[position])
     }
-    return availabilityChecks + rows + [memoryCheck, diskCheck(lookups: lookups)]
+    return availabilityChecks + rows + (await memoryChecks) + [diskCheck(lookups: lookups)]
       + fileErrors.map(Self.check(of:))
   }
 
@@ -556,28 +559,54 @@ public struct ProfileDoctor: Doctorable {
 
   // MARK: - The memory fit
 
-  /// The row of the memory of the machine against
-  /// ``memoryFloorBytes``.
-  private var memoryCheck: HealthCheck {
-    let message =
-      "this machine has \(Self.gigabytes(memoryBytes)), and the profile needs "
-      + Self.gigabytes(Self.memoryFloorBytes)
-    guard memoryBytes < Self.memoryFloorBytes else {
-      return .ok(name: Self.memoryCheckName, message: message, category: Self.category)
+  /// The memory row of a profile with a file: the fit report of the
+  /// profile on the machine (``ProfileFitEstimating/fitReport(of:)``). A
+  /// profile that fits is one `ok` row that states the bytes that it needs
+  /// of the budget. A profile that does not fit is one error with the reason
+  /// of the report, the bytes that it needs, or why its need is not known
+  /// (``ProfileFitReport/unknownNeedReason``). A profile with no file has no memory row: its
+  /// availability row is the error.
+  private var memoryChecks: [HealthCheck] {
+    get async {
+      guard let definition = profile.definition else {
+        return []
+      }
+      return [memoryCheck(of: await fitSource.fitReport(of: definition))]
     }
-    return .error(
-      name: Self.memoryCheckName, message: message, fix: Self.smallerProfileFix,
+  }
+
+  /// The memory row of one fit report.
+  ///
+  /// - Parameter report: The fit report of the selected profile.
+  /// - Returns: The row.
+  private func memoryCheck(of report: ProfileFitReport) -> HealthCheck {
+    let needs = report.requiredBytes.map {
+      "the profile needs \(Self.gigabytes($0)) of the budget of \(Self.gigabytes(report.budgetBytes))"
+    }
+    guard report.fits else {
+      let reason = report.failure ?? "the profile does not fit the budget of this machine"
+      let unknownNeed = report.unknownNeedReason.map { "the need of the profile is not known: \($0.text)" }
+      return .error(
+        name: Self.memoryCheckName,
+        message: [reason, needs, unknownNeed].compactMap { $0 }.joined(separator: "; "),
+        fix: smallerProfileFix, category: Self.category)
+    }
+    return .ok(
+      name: Self.memoryCheckName,
+      message: needs ?? "the profile fits the budget of \(Self.gigabytes(report.budgetBytes))",
       category: Self.category)
   }
 
-  /// The smaller default profile, which the fix of a machine below the
-  /// floor names.
-  static let smallerProfileName = DefaultProfiles.smallestName
-
-  /// The fix of a machine below the floor: select the smaller profile.
-  private static var smallerProfileFix: String {
-    "set \"profile: \(smallerProfileName)\" in \(ConfigurationLoader.configFileName), "
-      + "with \(editCommand)"
+  /// The fix of a profile that does not fit: select the fallback profile of
+  /// the loader, which is the first default profile that fits. With no
+  /// fallback profile, or when the fallback profile is the selected profile,
+  /// the fix is ``selectFix``.
+  private var smallerProfileFix: String {
+    guard let fallbackProfileName, fallbackProfileName != profile.name else {
+      return Self.selectFix
+    }
+    return "set \"profile: \(fallbackProfileName)\" in \(ConfigurationLoader.configFileName), "
+      + "with \(Self.editCommand)"
   }
 
   // MARK: - The free disk
@@ -602,7 +631,7 @@ public struct ProfileDoctor: Doctorable {
       return .ok(name: Self.diskCheckName, message: message, category: Self.category)
     }
     return .error(
-      name: Self.diskCheckName, message: message, fix: Self.diskFix,
+      name: Self.diskCheckName, message: message, fix: diskFix,
       category: Self.category)
   }
 
@@ -621,7 +650,7 @@ public struct ProfileDoctor: Doctorable {
 
   /// The fix of a volume that is too small: make space, or select the
   /// smaller profile with the same step as ``smallerProfileFix``.
-  private static var diskFix: String {
+  private var diskFix: String {
     "make space on the volume of the model cache, or " + smallerProfileFix
   }
 

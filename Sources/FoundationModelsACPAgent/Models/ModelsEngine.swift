@@ -139,18 +139,18 @@ struct ModelsEngine: Sendable {
       Self.logFailedRead(of: nil, error: error)
       throw error
     }
-    guard ProfileConfiguration.name(of: setting.value) != nil else {
+    guard ProfileConfiguration.name(of: setting.value) != nil, let name = selection.name else {
       return try fallbackProfile()
     }
     do {
-      return try profileLayers.read(selection.name, cwd: nil)
+      return try profileLayers.read(name, cwd: nil)
     } catch ProfileStoreError.unknownProfile(let name, _) {
       ACPAgentTelemetry.logger(.configuration).warning(
         "No layer has the selected profile. The models endpoint uses the fallback profile.",
         metadata: [ACPAgentTelemetry.LogMetadataKey.profileName: "\(name)"])
       return try fallbackProfile()
     } catch {
-      Self.logFailedRead(of: selection.name, error: error)
+      Self.logFailedRead(of: name, error: error)
       throw error
     }
   }
@@ -159,12 +159,18 @@ struct ModelsEngine: Sendable {
   ///
   /// - Returns: The profile.
   /// - Throws: The error of a profile file of that name that does not
-  ///   read, and ``ProfileStoreError/unknownProfile(name:available:)``
-  ///   when no layer has the fallback name, for example before the first
-  ///   clone of the marketplace of the default profiles (D226). A log
-  ///   record tells of the error.
+  ///   read, ``ProfileStoreError/unknownProfile(name:available:)`` when no
+  ///   layer has the fallback name, and ``ProfileResolutionError`` when the
+  ///   store has no fallback name because the marketplaces state no default
+  ///   profile, for example before the first clone of the marketplace of the
+  ///   default profiles (D226). A log record tells of the error.
   private func fallbackProfile() throws -> ProfileDefinition {
-    let name = store.fallbackProfileName
+    guard let name = store.fallbackProfileName else {
+      let error = ProfileResolutionError(
+        profileName: nil, underlyingMessage: ProfileResolutionError.unavailableMessage)
+      Self.logFailedRead(of: nil, error: error)
+      throw error
+    }
     do {
       return try profileLayers.read(name, cwd: nil)
     } catch {
@@ -269,11 +275,14 @@ struct ModelsEngine: Sendable {
   func profiles(cwd: URL?) async throws -> [ModelsGraphProfile] {
     let selected = try await selectedName()
     let effort = recordedEffortLevels()
+    let defaults = profileLayers.defaultNames(cwd: cwd)
     var rows: [ModelsGraphProfile] = []
     for entry in profileLayers.list(cwd: cwd) {
       guard let profile = entry.profile else { continue }
       rows.append(
-        await row(of: profile, in: entry, cwd: cwd, selected: selected, effortLevels: effort))
+        await row(
+          of: profile, in: entry, cwd: cwd, selected: selected, defaults: defaults,
+          effortLevels: effort))
     }
     return rows
   }
@@ -499,7 +508,7 @@ struct ModelsEngine: Sendable {
   {
     await row(
       of: profile, in: entry, cwd: cwd, selected: try await selectedName(),
-      effortLevels: recordedEffortLevels())
+      defaults: profileLayers.defaultNames(cwd: cwd), effortLevels: recordedEffortLevels())
   }
 
   /// The row of one profile.
@@ -509,12 +518,14 @@ struct ModelsEngine: Sendable {
   ///   - entry: The entry of its file.
   ///   - cwd: The working directory of the project layer, or `nil`.
   ///   - selected: The name of the selected profile.
+  ///   - defaults: The default profiles that the marketplace states, from the
+  ///     largest to the smallest (``ProfileLayers/defaultNames(cwd:)``).
   ///   - effortLevels: The reasoning effort levels of each recorded model,
   ///     by the text form of its reference.
   /// - Returns: The row.
   private func row(
     of profile: ProfileDefinition, in entry: ProfileEntry, cwd: URL?, selected: String,
-    effortLevels: [String: ReasoningEffortLevels]
+    defaults: [String], effortLevels: [String: ReasoningEffortLevels]
   ) async -> ModelsGraphProfile {
     var models: [ModelsGraphProfileModel] = []
     var reports: [String: ModelsReport] = [:]
@@ -547,10 +558,11 @@ struct ModelsEngine: Sendable {
       state: Self.state(of: parts, present: present),
       fit: ModelsGraphProfileFit(estimate),
       requiredBytes: estimate?.requiredBytes.map(Double.init),
+      unknownNeedReason: estimate?.unknownNeedReason?.code,
       budgetBytes: estimate.map { Double($0.budgetBytes) },
       fitError: estimate?.failure,
       contextTokens: estimate?.contextTokens,
-      targetMemory: entry.layer == .marketplace ? DefaultProfiles.targetMemory(of: profile.name) : nil,
+      defaultOrder: defaults.firstIndex(of: profile.name),
       reasoningEffort: profile.standard.first.flatMap {
         ModelsGraphReasoningEffort.of($0, in: effortLevels)
       },

@@ -331,10 +331,11 @@ public struct FontRoleConfiguration: Codable, Equatable, Sendable, KeyCheckedSec
 /// unknown name, the load gives a warning that lists every available name,
 /// and it uses the fallback profile (``ConfigurationLoader/fallbackProfileName``).
 /// When no layer sets the key, the loader uses the fallback profile too: the
-/// largest default profile of the marketplace that fits the machine
-/// (``DefaultProfiles/fallbackName(using:from:)``). When no layer has the
-/// fallback profile either, for example before the first clone of the
-/// marketplace, the profile is not available (``isUnavailable``).
+/// first default profile of the marketplace, in its order, that fits the
+/// machine (``SettingsProfileMarketplaces/fallbackName(among:using:from:)``).
+/// When no layer has the fallback profile either, or there is no fallback
+/// profile, for example before the first clone of the marketplace, the
+/// profile is not available (``isUnavailable``).
 ///
 /// The old map form of the section loads: its `preset` key gives the name,
 /// and each other key (``retiredKeys``) gives a warning and is ignored. The
@@ -354,8 +355,10 @@ public struct ProfileConfiguration: Codable, Equatable, Sendable {
     "kvBits",
   ]
 
-  /// The name of the selected profile.
-  public var name = DefaultProfiles.defaultName
+  /// The name of the selected profile, or `nil` when no profile is
+  /// selected: the loader then uses the fallback profile
+  /// (``ConfigurationLoader/fallbackProfileName``).
+  public var name: String?
 
   /// The profile that the loader read for ``name``, or a profile that a
   /// test sets in code. It is not a key of the settings. `nil` when no
@@ -374,13 +377,15 @@ public struct ProfileConfiguration: Codable, Equatable, Sendable {
     resolved == nil
   }
 
-  /// The default profile, with no file read: it is not available.
+  /// No selected profile, with no file read: it is not available. A load
+  /// gives it the fallback profile.
   public init() {}
 
   /// The profile of a name, with no file read: it is not available.
   ///
-  /// - Parameter name: The name of the profile.
-  public init(name: String) {
+  /// - Parameter name: The name of the profile, or `nil` for no selected
+  ///   profile.
+  public init(name: String?) {
     self.name = name
   }
 
@@ -412,11 +417,10 @@ public struct ProfileConfiguration: Codable, Equatable, Sendable {
   /// or the `preset` string of the old map form.
   ///
   /// The decode of a value with no name, such as the old map form with no
-  /// `preset`, keeps the in-code default `large`. A load must not use that
-  /// default: it uses the fallback profile, which is the largest default
-  /// profile that fits the machine (D203). Each reader of the settings
-  /// that selects a profile calls this function to know if the value gives
-  /// a name.
+  /// `preset`, gives no name. A load then uses the fallback profile, which is
+  /// the first default profile of the marketplace that fits the machine
+  /// (D203). Each reader of the settings that selects a profile calls this
+  /// function to know if the value gives a name.
   ///
   /// - Parameter value: The value of the `profile` key.
   /// - Returns: The name, or `nil` when the value gives no name.
@@ -434,7 +438,8 @@ public struct ProfileConfiguration: Codable, Equatable, Sendable {
     }
   }
 
-  /// Encodes the name as one string.
+  /// Encodes the name as one string, or as `null` when no profile is
+  /// selected.
   public func encode(to encoder: any Encoder) throws {
     var container = encoder.singleValueContainer()
     try container.encode(name)

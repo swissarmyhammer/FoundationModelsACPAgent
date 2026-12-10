@@ -20,7 +20,7 @@ struct ModelsToolProfile: Encodable, Sendable {
   let state: ModelsGraphDiskState
   let fit: ModelsGraphProfileFit
   let contextTokens: Int?
-  let targetMemory: String?
+  let defaultOrder: Int?
 
   /// The answer of a row of the endpoint.
   ///
@@ -38,7 +38,7 @@ struct ModelsToolProfile: Encodable, Sendable {
     state = profile.state
     fit = profile.fit
     contextTokens = profile.contextTokens
-    targetMemory = profile.targetMemory
+    defaultOrder = profile.defaultOrder
   }
 }
 
@@ -57,6 +57,7 @@ struct ModelsToolProfileDetails: Encodable, Sendable {
     let content: String
     let models: [ModelsGraphProfileModel]
     let requiredBytes: Double?
+    let unknownNeedReason: String?
     let budgetBytes: Double?
     let fitError: String?
     let reasoningEffort: ModelsGraphReasoningEffort?
@@ -73,7 +74,8 @@ struct ModelsToolProfileDetails: Encodable, Sendable {
     self.profile = ModelsToolProfile(profile)
     details = Details(
       path: profile.path, content: content, models: profile.models,
-      requiredBytes: profile.requiredBytes, budgetBytes: profile.budgetBytes,
+      requiredBytes: profile.requiredBytes, unknownNeedReason: profile.unknownNeedReason,
+      budgetBytes: profile.budgetBytes,
       fitError: profile.fitError, reasoningEffort: profile.reasoningEffort,
       diagnostics: diagnostics.map(ModelsToolDiagnostic.init))
   }

@@ -178,7 +178,7 @@ struct SettingsGraphFixture {
   ///   the error of the schema build.
   init(
     label: String, secretStore: any SecretStore,
-    fallbackProfileName: String = DefaultProfiles.defaultName,
+    fallbackProfileName: String? = "large",
     profiles: SettingsFoldersFixture.DefaultProfileSource = .userLayer
   ) throws {
     settingsFolders = try SettingsFoldersFixture.make(

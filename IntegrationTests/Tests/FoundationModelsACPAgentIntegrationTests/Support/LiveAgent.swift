@@ -58,8 +58,8 @@ enum LiveAgent {
       hooks: hooks.routerSetup,
       folderWatcher: HostFolderWatcher.shared)
     // The shipped agent makes this choice before the load
-    // (`ComposedAgent`): the largest default profile that fits the
-    // memory of this Mac. A configuration that sets no profile thus
+    // (`ComposedAgent`): the first default profile of the marketplace that
+    // fits this Mac. A configuration that sets no profile thus
     // loads the same profile here as in the shipped agent. The launch sync
     // `MarketplaceLaunchSync()` is the default of `ComposedAgent`.
     let fallbackProfileName = await SettingsProfileMarketplaces(settingsFolders: settingsFolders)
@@ -76,7 +76,7 @@ enum LiveAgent {
       configuration: configuration,
       home: home, mode: .open,
       environment: environment,
-      fallbackProfileName: fallbackProfileName)
+      fallbackProfile: .chosen(fallbackProfileName))
     return await AgentClientHarness.makeRecording(agent: agent)
   }
 }

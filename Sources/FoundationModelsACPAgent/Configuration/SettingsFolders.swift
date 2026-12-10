@@ -85,6 +85,10 @@ public struct SettingsFolders: Sendable {
   /// The environment that each stack reads its defaults layer from.
   public let environment: [String: String]
 
+  /// The read of the default profiles that the marketplace of the host
+  /// states (``DefaultProfileListing``). A test gives a fake listing.
+  public let defaultProfileListing: any DefaultProfileListing
+
   /// Makes the settings folders of a host.
   ///
   /// - Parameters:
@@ -93,10 +97,21 @@ public struct SettingsFolders: Sendable {
   ///     stack.
   ///   - environment: The environment that each stack reads its defaults
   ///     layer from.
-  public init(name: DotfolderName, home: AgentHome, environment: [String: String]) {
+  ///   - defaultProfileListing: The read of the default profiles, or `nil`
+  ///     (the default) for ``MarketplacesDefaultProfileListing`` over the
+  ///     skills marketplace cache of `home`: the listing of the production
+  ///     host.
+  public init(
+    name: DotfolderName, home: AgentHome, environment: [String: String],
+    defaultProfileListing: (any DefaultProfileListing)? = nil
+  ) {
     self.name = name
     self.home = home
     self.environment = environment
+    self.defaultProfileListing =
+      defaultProfileListing
+      ?? MarketplacesDefaultProfileListing(
+        cacheDirectory: home.skillsMarketplaceCacheDirectory, environment: environment)
   }
 
   /// The stack of `kind` for one working directory, lowest precedence

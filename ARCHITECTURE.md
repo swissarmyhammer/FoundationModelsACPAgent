@@ -427,17 +427,30 @@ fixture) is read directly.
 - **The selection.** `profile: <name>` in `config.yaml` selects a profile. `ConfigurationLoader`
   reads the file of the name for the working directory of the load, thus the resolved profile
   rides in the loaded configuration, and the agent resolves it with Router at its launch.
-- **The default (D203).** When no layer sets `profile`, or the name is unknown, the load uses the
-  largest default profile that fits: `DefaultProfiles.fallbackName(using:from:)` reads the fit of
-  each default profile from a `ProfileFitEstimating` source (the router), and gives `small` when no
-  fit can be read or no default profile is there. The read is async and a load is not, so the host
+- **The default (D203).** The marketplace states its default profiles in the `defaultProfiles`
+  list of the front matter of its `MARKETPLACE.md`, from the largest to the smallest; the agent has
+  no compiled list. `SettingsProfileMarketplaces.defaultProfileNames(of:projectRoot:)` reads the
+  list of ONE marketplace, the default marketplace: the first marketplace of the list that the host
+  ships (the builtin file and the defaults layer, `ConfigurationLoader.shippedMarketplaceSources()`),
+  when the merged list still holds it and it is on. It reads through the seam
+  `DefaultProfileListing`, which `SettingsFolders.defaultProfileListing` holds: the production
+  value `MarketplacesDefaultProfileListing` is the one adapter point to
+  `ProfileMarketplaces.defaultProfiles(of:projectRoot:)` of FoundationModelsMarketplaces, and a test
+  gives a fake listing. `ProfileLayers.defaultNames(cwd:)` gives the list to the list order and to
+  the `defaultOrder` of the `models` endpoint. When no layer sets `profile`, or the name is
+  unknown, the load uses the first default profile that fits:
+  `SettingsProfileMarketplaces.fallbackName(among:using:from:)` reads the fit of each default
+  profile from a `ProfileFitEstimating` source (the router), and gives the last default profile
+  when no fit can be read. With no list (before the first clone, a failed clone, an empty
+  marketplace list, a default marketplace that is off or not in the list, no `defaultProfiles` key,
+  or a list that names a profile with no file) there is no fallback profile (`nil`). The read is async and a load is not, so the host
   makes the choice one time before the load and gives the name to the loader and to the
   `SettingsStore`. `ComposedAgent.compose` and `RoutedACPAgent` make the first model choice with
-  `ProfileMarketplaces.firstModelChoice(cwd:using:reporting:)`: it first clones each git
-  marketplace that has no snapshot yet (the first launch), and gives each step to the progress of
-  the host. The `config show` and `doctor` commands of the CLI call
-  `ProfileMarketplaces.fallbackName(cwd:using:)`, which makes no clone. When no layer has the
-  selected or the fallback profile, the load gives the warning `noProfile`, the profile has no
+  `SettingsProfileMarketplaces.firstModelChoice(cwd:using:launch:)`: it first syncs each git
+  marketplace at launch, and gives each step to the launch sync of the host. The `config show`
+  and `doctor` commands of the CLI call `SettingsProfileMarketplaces.fallbackName(cwd:using:)`,
+  which makes no clone. When no layer has the selected or the fallback profile, the load gives the
+  warning `noProfile`, or `noDefaultProfile` when there is no fallback profile; the profile has no
   definition (`ProfileConfiguration.definition` is `nil`, thus `isUnavailable`), and the agent does
   not start: `resolveResident` throws `ProfileResolutionError`, and the doctor gives the same error.
   No caller uses a default profile in its place.

@@ -174,7 +174,7 @@ import Testing
     let components = AcpAgentCommand.Doctor.components(
       workingDirectory: fixture.workspace, environment: fixture.environment,
       resolver: StubModelResolver(),
-      memoryBytes: DoctorMachineFigures.generousMemoryBytes,
+      fitSource: DoctorMachineFigures.fittingSource,
       freeDiskBytes: DoctorMachineFigures.generousDiskBytes)
 
     let doctor = try #require(components.lazy.compactMap { $0 as? ClusterRouterDoctor }.first)

@@ -170,7 +170,7 @@ public struct ConfigurationDoctor: Doctorable {
       return removal + ", and select a profile with \"profile: <name>\""
     case .unknownProfile(_, let available, _):
       return "set \"profile\" to one of \(available.joined(separator: ", ")), or \(removal)"
-    case .noProfile:
+    case .noProfile, .noDefaultProfile:
       return
         "start the agent with the network on, so that it clones the marketplace of the default "
         + "profiles; or list a marketplace with a profiles folder in \"tools.marketplaces\"; "
