@@ -66,11 +66,11 @@ import Testing
     let tool = Self.tool(over: fixture)
 
     let user = try GraphQLReply(
-      await tool.call(
+      await tool.callAsModel(
         arguments: Self.setArguments(
           Self.userTrigger, level: SettingsGraphFixture.userLevel, cwd: fixture.firstDirectory)))
     let sessionSet = try GraphQLReply(
-      await tool.call(
+      await tool.callAsModel(
         arguments: Self.setArguments(
           Self.sessionTrigger, level: SettingsGraphFixture.sessionLevel, cwd: fixture.firstDirectory
         )))
@@ -80,7 +80,7 @@ import Testing
       keyPath: SettingsGraphFixture.triggerKeyPath, cwd: fixture.firstDirectory)
     clearVariables["level"] = .string(SettingsGraphFixture.sessionLevel)
     let clear = try GraphQLReply(
-      await tool.call(
+      await tool.callAsModel(
         arguments: GraphQLArguments(
           query: SettingsGraphFixture.clearMutation, variables: clearVariables)))
 
@@ -120,7 +120,7 @@ import Testing
       fieldChecks: [DenyEachChange()])
 
     let reply = try GraphQLReply(
-      await tool.call(
+      await tool.callAsModel(
         arguments: Self.setArguments(
           Self.sessionTrigger, level: SettingsGraphFixture.sessionLevel,
           cwd: fixture.firstDirectory)))
@@ -142,7 +142,7 @@ import Testing
       fieldChecks: [DenyEachChange()])
 
     let reply = try GraphQLReply(
-      await tool.call(
+      await tool.callAsModel(
         arguments: GraphQLArguments(
           query: SettingsGraphFixture.sessionSettingQuery,
           variables: ["keyPath": .array(SettingsGraphFixture.triggerKeyPath.map(Map.string))])))
@@ -156,7 +156,7 @@ import Testing
     let fixture = try SettingsGraphFixture(label: "tool-subscription")
 
     let reply = try GraphQLReply(
-      await Self.tool(over: fixture).call(
+      await Self.tool(over: fixture).callAsModel(
         arguments: GraphQLArguments(
           query: SettingsGraphFixture.changesSubscription,
           variables: ["cwd": .string(fixture.firstDirectory.path)])))
@@ -246,7 +246,7 @@ import Testing
       level: .session(fixture.firstDirectory), byChildRun: false)
 
     let reply = try GraphQLReply(
-      await Self.sessionTool(over: fixture).call(
+      await Self.sessionTool(over: fixture).callAsModel(
         arguments: GraphQLArguments(
           query: SettingsGraphFixture.sessionSettingQuery,
           variables: ["keyPath": .array(SettingsGraphFixture.triggerKeyPath.map(Map.string))])))
@@ -281,7 +281,7 @@ import Testing
 
     for section in ["tools", "cluster"] {
       let reply = try GraphQLReply(
-        await Self.sessionTool(over: fixture).call(
+        await Self.sessionTool(over: fixture).callAsModel(
           arguments: GraphQLArguments(
             query: SettingsGraphFixture.sessionSettingQuery,
             variables: ["keyPath": .array([.string(section)])])))
@@ -298,7 +298,7 @@ import Testing
     let fixture = try SettingsGraphFixture(label: "tool-session-write")
 
     let reply = try GraphQLReply(
-      await Self.sessionTool(over: fixture).call(
+      await Self.sessionTool(over: fixture).callAsModel(
         arguments: Self.sessionSetArguments(Self.sessionTrigger)))
 
     #expect(reply.codes.isEmpty)
@@ -316,7 +316,7 @@ import Testing
     let fixture = try SettingsGraphFixture(label: "tool-session-other")
 
     let reply = try GraphQLReply(
-      await Self.sessionTool(over: fixture).call(
+      await Self.sessionTool(over: fixture).callAsModel(
         arguments: Self.setArguments(
           Self.sessionTrigger, level: SettingsGraphFixture.sessionLevel,
           cwd: fixture.secondDirectory)))
@@ -332,7 +332,7 @@ import Testing
     let fixture = try SettingsGraphFixture(label: "tool-session-own")
 
     let reply = try GraphQLReply(
-      await Self.sessionTool(over: fixture).call(
+      await Self.sessionTool(over: fixture).callAsModel(
         arguments: Self.setArguments(
           Self.sessionTrigger, level: SettingsGraphFixture.sessionLevel, cwd: fixture.firstDirectory
         )))
@@ -353,17 +353,17 @@ import Testing
     let second = Self.tool(over: fixture)
     let cursorQuery = GraphQLArguments(query: SettingsGraphFixture.cursorQuery)
     let before = try #require(
-      try GraphQLReply(await first.call(arguments: cursorQuery)).data?[
+      try GraphQLReply(await first.callAsModel(arguments: cursorQuery)).data?[
         SettingsGraphFixture.cursorField]
         as? String)
 
-    _ = try await second.call(
+    _ = try await second.callAsModel(
       arguments: Self.setArguments(
         Self.userTrigger, level: SettingsGraphFixture.userLevel, cwd: fixture.firstDirectory))
 
-    let firstAfter = try GraphQLReply(await first.call(arguments: cursorQuery)).data?[
+    let firstAfter = try GraphQLReply(await first.callAsModel(arguments: cursorQuery)).data?[
       SettingsGraphFixture.cursorField]
-    let secondAfter = try GraphQLReply(await second.call(arguments: cursorQuery)).data?[
+    let secondAfter = try GraphQLReply(await second.callAsModel(arguments: cursorQuery)).data?[
       SettingsGraphFixture.cursorField]
     let after = try #require(firstAfter as? String)
     #expect(after != before)

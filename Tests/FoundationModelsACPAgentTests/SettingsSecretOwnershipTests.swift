@@ -177,10 +177,10 @@ import Testing
     let own = SecretItemName.mcpServer(Self.serverName, .header(Self.headerName))
 
     let ownReply = try GraphQLReply(
-      await tool.call(
+      await tool.callAsModel(
         arguments: Self.userSetArguments(Self.httpServers(header: Self.reference(own)))))
     let otherReply = try GraphQLReply(
-      await tool.call(
+      await tool.callAsModel(
         arguments: Self.userSetArguments(
           Self.httpServers(header: Self.reference(Self.otherServerItem)))))
 

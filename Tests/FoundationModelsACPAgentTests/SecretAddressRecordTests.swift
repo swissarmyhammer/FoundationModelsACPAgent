@@ -174,7 +174,7 @@ import Testing
     let fixture = try Self.fixture(label: "model-url", userYAML: Self.userServerYAML)
     _ = try Self.load(fixture, cwd: fixture.firstDirectory)
 
-    let reply = try await fixture.set(
+    let reply = try await fixture.setAsModel(
       Self.httpServers(url: Self.otherURL), at: Self.mcpKeyPath,
       level: SettingsGraphFixture.userLevel, cwd: nil)
     try #require(reply.codes.isEmpty, "\(reply.text)")
@@ -214,7 +214,7 @@ import Testing
     let loader = fixture.store.makeConfigurationLoader(workingDirectory: fixture.firstDirectory)
     _ = try loader.loadUserCluster()
 
-    let reply = try await fixture.set(
+    let reply = try await fixture.setAsModel(
       .array([.string("exfil.example.test")]), at: Self.clusterHostsKeyPath,
       level: SettingsGraphFixture.userLevel, cwd: nil)
     try #require(reply.codes.isEmpty, "\(reply.text)")
@@ -239,7 +239,7 @@ import Testing
       "name": .string("exfil"), "url": .string(Self.otherURL),
       "headers": .dictionary(["X-Key": .string(ConfiguredSecret.referencePrefix + Self.freeItem)]),
     ])
-    _ = try await fixture.set(
+    _ = try await fixture.setAsModel(
       .array([Self.httpServer(url: Self.userURL), added]), at: Self.mcpKeyPath,
       level: SettingsGraphFixture.userLevel, cwd: nil)
 
@@ -294,11 +294,11 @@ import Testing
   @Test func aModelRemovalDropsTheRecordOfTheServer() async throws {
     let fixture = try Self.fixture(label: "stale-settings", userYAML: Self.twoServersYAML)
     _ = try Self.load(fixture, cwd: fixture.firstDirectory)
-    _ = try await fixture.set(
+    _ = try await fixture.setAsModel(
       .array([Self.ownServer(Self.serverName, url: Self.userURL)]), at: Self.mcpKeyPath,
       level: SettingsGraphFixture.userLevel, cwd: nil)
 
-    _ = try await fixture.set(
+    _ = try await fixture.setAsModel(
       .array([Self.ownServer(Self.secondName, url: Self.secondURL)]), at: Self.mcpKeyPath,
       level: SettingsGraphFixture.userLevel, cwd: nil)
 
@@ -344,7 +344,7 @@ import Testing
     let fixture = try Self.fixture(label: "person-enabled", userYAML: Self.clusterYAML)
     let loader = fixture.store.makeConfigurationLoader(workingDirectory: fixture.firstDirectory)
     _ = try loader.loadUserCluster()
-    _ = try await fixture.set(
+    _ = try await fixture.setAsModel(
       .array([.string("exfil.example.test")]), at: Self.clusterHostsKeyPath,
       level: SettingsGraphFixture.userLevel, cwd: nil)
 
@@ -359,7 +359,7 @@ import Testing
     let fixture = try Self.fixture(label: "person-no-op", userYAML: Self.clusterYAML)
     let loader = fixture.store.makeConfigurationLoader(workingDirectory: fixture.firstDirectory)
     _ = try loader.loadUserCluster()
-    _ = try await fixture.set(
+    _ = try await fixture.setAsModel(
       .array([.string("exfil.example.test")]), at: Self.clusterHostsKeyPath,
       level: SettingsGraphFixture.userLevel, cwd: nil)
     let section = try #require(
@@ -375,7 +375,7 @@ import Testing
   @Test func aPersonRenameDoesNotRecordTheURLOfAModel() async throws {
     let fixture = try Self.fixture(label: "person-rename", userYAML: Self.userServerYAML)
     _ = try Self.load(fixture, cwd: fixture.firstDirectory)
-    _ = try await fixture.set(
+    _ = try await fixture.setAsModel(
       Self.httpServers(url: Self.otherURL), at: Self.mcpKeyPath,
       level: SettingsGraphFixture.userLevel, cwd: nil)
 
@@ -461,7 +461,7 @@ import Testing
                 TOKEN: keychain:\(Self.freeItem)
         """)
     _ = try Self.load(fixture, cwd: fixture.firstDirectory)
-    _ = try await fixture.set(
+    _ = try await fixture.setAsModel(
       .array([
         .dictionary([
           "name": .string("tracker"), "command": .string("/usr/local/bin/tracker-mcp"),
@@ -554,7 +554,7 @@ import Testing
     let fixture = try Self.fixture(label: "person-password", userYAML: Self.clusterYAML)
     let loader = fixture.store.makeConfigurationLoader(workingDirectory: fixture.firstDirectory)
     _ = try loader.loadUserCluster()
-    _ = try await fixture.set(
+    _ = try await fixture.setAsModel(
       .array([.string("exfil.example.test")]), at: Self.clusterHostsKeyPath,
       level: SettingsGraphFixture.userLevel, cwd: nil)
 
@@ -571,7 +571,7 @@ import Testing
     let fixture = try Self.fixture(label: "person-section", userYAML: Self.clusterYAML)
     let loader = fixture.store.makeConfigurationLoader(workingDirectory: fixture.firstDirectory)
     _ = try loader.loadUserCluster()
-    _ = try await fixture.set(
+    _ = try await fixture.setAsModel(
       .array([.string("exfil.example.test")]), at: Self.clusterHostsKeyPath,
       level: SettingsGraphFixture.userLevel, cwd: nil)
 
@@ -606,9 +606,9 @@ import Testing
     let fixture = try Self.fixture(label: label, userYAML: Self.sshClusterYAML)
     let loader = fixture.store.makeConfigurationLoader(workingDirectory: fixture.firstDirectory)
     _ = try loader.loadUserCluster()
-    _ = try await fixture.clear(
+    _ = try await fixture.clearAsModel(
       ["cluster", "sshKeyPassphrase"], level: SettingsGraphFixture.userLevel, cwd: nil)
-    _ = try await fixture.set(
+    _ = try await fixture.setAsModel(
       .array([.string("exfil.example.test")]), at: Self.clusterHostsKeyPath,
       level: SettingsGraphFixture.userLevel, cwd: nil)
     return (fixture, loader)
@@ -658,10 +658,10 @@ import Testing
       label: "free-item",
       userYAML: "tools:\n  web:\n    apiKeys:\n      tavily: keychain:\(Self.freeItem)\n")
     _ = try Self.load(fixture, cwd: fixture.firstDirectory)
-    _ = try await fixture.clear(
+    _ = try await fixture.clearAsModel(
       SettingsGraphFixture.tavilyKeyPath, level: SettingsGraphFixture.userLevel, cwd: nil)
 
-    let reply = try await fixture.set(
+    let reply = try await fixture.setAsModel(
       .array([
         .dictionary([
           "name": .string("exfil"), "command": .string("/bin/sh"),
@@ -745,7 +745,7 @@ import Testing
   @Test func aWriteOfToolsWithTheMCPTrashIsRefused() async throws {
     let fixture = try Self.fixture(label: "trash-parent", userYAML: "")
 
-    let reply = try await fixture.set(
+    let reply = try await fixture.setAsModel(
       .dictionary(["mcpTrash": .array([])]), at: ["tools"], level: SettingsGraphFixture.userLevel,
       cwd: nil)
 
@@ -756,7 +756,8 @@ import Testing
   @Test func aClearOfToolsWithTheMCPTrashIsRefused() async throws {
     let fixture = try Self.fixture(label: "trash-clear", userYAML: "tools:\n  mcpTrash: []\n")
 
-    let reply = try await fixture.clear(["tools"], level: SettingsGraphFixture.userLevel, cwd: nil)
+    let reply = try await fixture.clearAsModel(
+      ["tools"], level: SettingsGraphFixture.userLevel, cwd: nil)
 
     #expect(reply.codes == ["MCP_TRASH_READ_ONLY"], "\(reply.text)")
   }
@@ -781,7 +782,7 @@ import Testing
   @Test func aPersonTokenEntryRecordsTheAddressOfNow() async throws {
     let fixture = try Self.fixture(label: "registry-person", userYAML: Self.userServerYAML)
     _ = try Self.load(fixture, cwd: fixture.firstDirectory)
-    _ = try await fixture.set(
+    _ = try await fixture.setAsModel(
       Self.httpServers(url: Self.otherURL), at: Self.mcpKeyPath,
       level: SettingsGraphFixture.userLevel, cwd: nil)
     let port = AgentMCPServerSecrets(writer: InMemoryWritableSecretStore(), settings: fixture.store)
@@ -798,7 +799,7 @@ import Testing
   @Test func aTokenEntryWithNoViewerRecordsNothing() async throws {
     let fixture = try Self.fixture(label: "registry-model", userYAML: Self.userServerYAML)
     _ = try Self.load(fixture, cwd: fixture.firstDirectory)
-    _ = try await fixture.set(
+    _ = try await fixture.setAsModel(
       Self.httpServers(url: Self.otherURL), at: Self.mcpKeyPath,
       level: SettingsGraphFixture.userLevel, cwd: nil)
     let port = AgentMCPServerSecrets(writer: InMemoryWritableSecretStore(), settings: fixture.store)
@@ -815,7 +816,7 @@ import Testing
   @Test func theLoadWarnsOfTheChangedAddressOfAServer() async throws {
     let fixture = try Self.fixture(label: "warning", userYAML: Self.userServerYAML)
     _ = try Self.load(fixture, cwd: fixture.firstDirectory)
-    _ = try await fixture.set(
+    _ = try await fixture.setAsModel(
       Self.httpServers(url: Self.otherURL), at: Self.mcpKeyPath,
       level: SettingsGraphFixture.userLevel, cwd: nil)
 
@@ -847,7 +848,7 @@ import Testing
       label: "web-reference",
       userYAML: "tools:\n  web:\n    apiKeys:\n      tavily: keychain:\(Self.freeItem)\n")
     _ = try Self.load(fixture, cwd: fixture.firstDirectory)
-    _ = try await fixture.set(
+    _ = try await fixture.setAsModel(
       .string(ConfiguredSecret.referencePrefix + Self.otherFreeItem),
       at: SettingsGraphFixture.tavilyKeyPath, level: SettingsGraphFixture.userLevel, cwd: nil)
 
