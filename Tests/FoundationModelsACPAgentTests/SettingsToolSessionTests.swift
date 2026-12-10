@@ -36,10 +36,10 @@ import Testing
     """
     const json = (answer) => typeof answer === "string" ? JSON.parse(answer) : answer;
     const set = json(await tools.settings.query({
-        query: "mutation { updateSetting(input: {keyPath: [\\"compaction\\", \\"trigger\\"], value: \(sessionTrigger), level: \(sessionLevel)}) { level } }"
+        query: "mutation { updateSetting(input: {id: \\"compaction.trigger\\", value: \(sessionTrigger), level: \(sessionLevel)}) { level } }"
     }));
     const read = json(await tools.settings.query({
-        query: "{ setting(keyPath: [\\"compaction\\", \\"trigger\\"]) { value level } }"
+        query: "{ setting(id: \\"compaction.trigger\\") { value level } }"
     }));
     const setLine = set.data && set.data.updateSetting ? set.data.updateSetting.level : JSON.stringify(set);
     const readLine = read.data && read.data.setting

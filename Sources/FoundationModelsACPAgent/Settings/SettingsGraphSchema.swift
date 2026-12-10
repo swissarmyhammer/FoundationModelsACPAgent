@@ -264,6 +264,13 @@ struct SettingsGraphProblem: Codable, Sendable {
   /// load error.
   let secretAddress: SettingsGraphSecretAddress?
 
+  /// The id of the problem in the page of `diagnostics`: the path of the
+  /// file of the level, which has one load error, then the key path of the
+  /// entry of a changed address, which is one entry of that file.
+  var id: String {
+    secretAddress.map { "\(path)#\($0.keyPath)" } ?? path
+  }
+
   /// Makes the object of a load error of the store.
   ///
   /// - Parameter error: The load error.
@@ -305,10 +312,11 @@ extension KeyedChangeLogEntry where Event == SettingsLoggedChange, Key == Settin
 
 // MARK: - Arguments
 
-/// The arguments of `Query.setting`.
+/// The arguments of `Query.setting`, the standard `show` of the group
+/// `settings`.
 struct SettingsGraphSettingArguments: Codable, Sendable {
-  /// The key path.
-  let keyPath: [String]
+  /// The id of the setting: its dotted key path (``SettingsKeyPathID``).
+  let id: ToolkitID
 
   /// The absolute path of the working directory of the session, or `nil`
   /// for the session folder of the call, or for the user level only when
@@ -317,18 +325,20 @@ struct SettingsGraphSettingArguments: Codable, Sendable {
   let cwd: String?
 }
 
-/// The `UpdateSettingInput` input object of `Mutation.updateSetting`.
+/// The `UpdateSettingInput` input object of `Mutation.updateSetting`, the
+/// standard `update` of the group `settings`.
 struct SettingsGraphUpdateInput: Codable, Sendable {
-  /// The key path.
-  let keyPath: [String]
+  /// The id of the setting: its dotted key path (``SettingsKeyPathID``).
+  let id: ToolkitID
 
   /// The new value, or `nil` when the call gives `null`. The resolver
   /// refuses `nil` with ``SettingsGraphError/nullValue(keyPath:)``, thus
   /// the error tells the call to use `clearSetting`.
   let value: Map?
 
-  /// The level that gets the value.
-  let level: SettingsGraphLevel
+  /// The level that gets the value, or `nil` for the narrowest level that
+  /// the call reaches (``SettingsGraphResolver/defaultLevel(cwd:)``).
+  let level: SettingsGraphLevel?
 
   /// The absolute path of the working directory of the session, or `nil`
   /// for the session folder of the call, or for no working directory when
@@ -345,8 +355,8 @@ struct SettingsGraphUpdateArguments: Codable, Sendable {
 
 /// The `ClearSettingInput` input object of `Mutation.clearSetting`.
 struct SettingsGraphClearInput: Codable, Sendable {
-  /// The key path.
-  let keyPath: [String]
+  /// The id of the setting: its dotted key path (``SettingsKeyPathID``).
+  let id: ToolkitID
 
   /// The level that loses the key.
   let level: SettingsGraphLevel
@@ -383,13 +393,29 @@ struct SettingsGraphCursorArguments: Codable, Sendable {
   let cwd: String?
 }
 
-/// The arguments of `Query.problems`.
+/// The arguments of `Query.problems`, the standard `diagnostics` of the
+/// group `settings`.
 struct SettingsGraphProblemsArguments: Codable, Sendable {
   /// The absolute path of the working directory whose session level the
   /// read gives with the user level, or `nil` for the session folder of the
   /// call, or for the user level only when the call has no session folder
   /// (``SettingsGraphContext/workingDirectory(given:)``).
   let cwd: String?
+
+  /// The size of the page, or `nil` for the default size
+  /// (`ListPaging.defaultSize`).
+  var first: Int?
+
+  /// The cursor of the page, or `nil` for the first page.
+  var after: String?
+
+  /// The page request of `first` and `after`.
+  ///
+  /// - Returns: The request.
+  /// - Throws: `PageError` for a size or a cursor that does not read.
+  func pageRequest() throws -> PageRequest {
+    try PageArguments(first: first, after: after).request()
+  }
 }
 
 // MARK: - Resolver and context
@@ -498,6 +524,17 @@ struct SettingsGraphResolver: Sendable {
   /// mutation is saved, but its read after the change did not complete.
   static let readBackWarningCode = "READ_AFTER_CHANGE_INCOMPLETE"
 
+  /// The level of an update that names no level: the narrowest level that
+  /// the call reaches. A wider write must name its level.
+  ///
+  /// - Parameter cwd: The working directory of the call
+  ///   (``SettingsGraphContext/workingDirectory(given:)``), or `nil`.
+  /// - Returns: The session level when a working directory applies, else the
+  ///   user level.
+  static func defaultLevel(cwd: String?) -> SettingsGraphLevel {
+    cwd == nil ? .user : .session
+  }
+
   /// The engine of the settings.
   let engine: SettingsEngine
 
@@ -528,7 +565,8 @@ struct SettingsGraphResolver: Sendable {
   ) async throws -> SettingsGraphSetting? {
     try context.requireReadAccess()
     return try await mergedSetting(
-      at: arguments.keyPath, cwd: context.workingDirectory(given: arguments.cwd))
+      at: SettingsKeyPathID.keyPath(of: arguments.id),
+      cwd: context.workingDirectory(given: arguments.cwd))
   }
 
   /// Resolves `Query.problems`.
@@ -546,12 +584,18 @@ struct SettingsGraphResolver: Sendable {
   ///   ``SettingsEngine/secretAddressProblems(cwd:)`` throw.
   func problems(
     context: SettingsGraphContext, arguments: SettingsGraphProblemsArguments
-  ) async throws -> [SettingsGraphProblem] {
+  ) async throws -> Page<SettingsGraphProblem> {
     try context.requireReadAccess()
     let cwd = try context.workingDirectory(given: arguments.cwd)
     let loadErrors = try await engine.problems(cwd: cwd).map(SettingsGraphProblem.init)
-    return try await loadErrors
+    let problems =
+      try await loadErrors
       + engine.secretAddressProblems(cwd: cwd).map(SettingsGraphProblem.init)
+    // The working directory is a part of the identity of the list: a cursor of another session
+    // level gives INVALID_CURSOR.
+    return try ListPaging.page(
+      of: problems, id: \.id, order: nil, request: arguments.pageRequest(),
+      list: PageList("problems", parts: cwd.map { [$0] } ?? []))
   }
 
   /// Resolves `Mutation.updateSetting`.
@@ -582,15 +626,16 @@ struct SettingsGraphResolver: Sendable {
   ) async throws -> SettingsGraphSetting? {
     try context.requireMutationAccess()
     let input = arguments.input
+    let keyPath = try SettingsKeyPathID.keyPath(of: input.id)
     guard let value = input.value, value != .null else {
-      throw SettingsGraphError.nullValue(keyPath: input.keyPath.joined(separator: "."))
+      throw SettingsGraphError.nullValue(keyPath: input.id.text)
     }
     let cwd = try context.workingDirectory(given: input.cwd)
+    let level = input.level ?? Self.defaultLevel(cwd: cwd)
     try await SettingsPersonWrite.run(as: context.viewer) {
-      try await engine.set(
-        YAMLValue(graphQLMap: value), at: input.keyPath, level: input.level, cwd: cwd)
+      try await engine.set(YAMLValue(graphQLMap: value), at: keyPath, level: level, cwd: cwd)
     }
-    return await settingAfterChange(at: input.keyPath, cwd: cwd, context: context)
+    return await settingAfterChange(at: keyPath, cwd: cwd, context: context)
   }
 
   /// Resolves `Mutation.clearSetting`.
@@ -621,11 +666,12 @@ struct SettingsGraphResolver: Sendable {
   ) async throws -> SettingsGraphSetting? {
     try context.requireMutationAccess()
     let input = arguments.input
+    let keyPath = try SettingsKeyPathID.keyPath(of: input.id)
     let cwd = try context.workingDirectory(given: input.cwd)
     try await SettingsPersonWrite.run(as: context.viewer) {
-      try await engine.clear(at: input.keyPath, level: input.level, cwd: cwd)
+      try await engine.clear(at: keyPath, level: input.level, cwd: cwd)
     }
-    return await settingAfterChange(at: input.keyPath, cwd: cwd, context: context)
+    return await settingAfterChange(at: keyPath, cwd: cwd, context: context)
   }
 
   /// Reads the merged setting of one key for the query.
@@ -777,8 +823,9 @@ struct SettingsGraphResolver: Sendable {
 /// The Graphiti engine of the `settings` endpoint.
 struct SettingsGraphAPI: API {
   /// The text of the description of a `keyPath` argument.
-  private static let keyPathDescription =
-    "The keys from the root, for example [\"compaction\", \"trigger\"]. The first key is a section."
+  private static let idDescription =
+    "The id of the setting: its dotted key path from the root, for example compaction.trigger. The first "
+    + "key is a section."
 
   /// The text of the description of a `cwd` argument.
   private static let cwdDescription =
@@ -789,6 +836,11 @@ struct SettingsGraphAPI: API {
 
   /// The text of the description of a `level` argument.
   private static let levelDescription = "The level that the mutation changes."
+
+  /// The text of the description of the `level` of an update.
+  private static let updateLevelDescription =
+    "The level that the mutation changes. Omit it for the narrowest level that the call reaches: SESSION "
+    + "when a working directory applies, else USER. A wider level must be named."
 
   /// The text of the description of the setting that a mutation gives.
   private static let resultDescription =
@@ -872,6 +924,10 @@ struct SettingsGraphAPI: API {
         }
         .description("One change of the settings.")
         Type(SettingsGraphProblem.self, as: "SettingsProblem") {
+          Field("id", at: \.id)
+            .description(
+              "The id of the problem: the path of the file of the level, then the key path of the "
+                + "entry of a changed address.")
           Field("level", at: \.level).description("The level whose file has the error.")
           Field("cwd", at: \.cwd)
             .description("The working directory of a session level, or null for the user level.")
@@ -891,6 +947,7 @@ struct SettingsGraphAPI: API {
           "The load error of one level: its file changed and does not read, render or parse. The "
             + "settings of the level stay the last good values until a good write. Or an entry of the "
             + "level whose address is not the address that a person recorded: it gets no secret.")
+        GraphQLPage.objectType(of: SettingsGraphProblem.self, itemType: "SettingsProblem")
         Enum(SettingsGraphSecretAddressKind.self, as: "SecretAddressKind") {
           Value(.mcpServer).description("A server of tools.mcp.")
           Value(.webAPIKey).description("A key of tools.web.apiKeys.")
@@ -915,17 +972,17 @@ struct SettingsGraphAPI: API {
             + "an MCP server does not connect, a web API key is not set, and the cluster is off. It "
             + "holds no secret value.")
         Input(SettingsGraphUpdateInput.self, as: "UpdateSettingInput") {
-          InputField("keyPath", at: \.keyPath).description(Self.keyPathDescription)
+          InputField("id", at: \.id).description(Self.idDescription)
           InputField("value", at: \.value)
             .description(
               "The new value. A secret key takes only a keychain:<name> reference. A whole number is an "
                 + "integer. Null is refused with NULL_VALUE: to remove the key, call clearSetting.")
-          InputField("level", at: \.level).description(Self.levelDescription)
+          InputField("level", at: \.level).description(Self.updateLevelDescription)
           InputField("cwd", at: \.cwd).description(Self.cwdDescription)
         }
         .description("The key, the new value and the level of an updateSetting mutation.")
         Input(SettingsGraphClearInput.self, as: "ClearSettingInput") {
-          InputField("keyPath", at: \.keyPath).description(Self.keyPathDescription)
+          InputField("id", at: \.id).description(Self.idDescription)
           InputField("level", at: \.level).description(Self.levelDescription)
           InputField("cwd", at: \.cwd).description(Self.cwdDescription)
         }
@@ -953,7 +1010,7 @@ struct SettingsGraphAPI: API {
         Field("sections", at: SettingsGraphResolver.sections)
           .description("The sections of the settings: the first key of each key path.")
         Field("setting", at: SettingsGraphResolver.setting) {
-          Argument("keyPath", at: \.keyPath).description(Self.keyPathDescription)
+          Argument("id", at: \.id).description(Self.idDescription)
           Argument("cwd", at: \.cwd).description(Self.cwdDescription)
         }
         .description(
@@ -961,6 +1018,9 @@ struct SettingsGraphAPI: API {
             + "when no layer has the key.")
         Field("problems", at: SettingsGraphResolver.problems) {
           Argument("cwd", at: \.cwd).description(Self.cwdDescription)
+          Argument(GraphQLPage.firstArgument, at: \.first).defaultValue(ListPaging.defaultSize)
+            .description(ListPaging.firstText)
+          Argument(GraphQLPage.afterArgument, at: \.after).description(ListPaging.afterText)
         }
         .description(
           "The load error of each level whose file changed and does not read, render or parse: USER, "

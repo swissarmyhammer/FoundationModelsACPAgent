@@ -177,7 +177,7 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
       ChildAgentRun.templateRefusal
     case .nullValue(let keyPath):
       "The value of \(keyPath) is null, and updateSetting does not take null. To remove the key from the "
-        + "level, call clearSetting with the same keyPath and level."
+        + "level, call clearSetting with the same id and level."
     case .noSessionReasoningEffort:
       "The reasoning effort is a fact of a live session. Only the settings tool of that session reads and "
         + "sets it. A client sets it with session/set_config_option."

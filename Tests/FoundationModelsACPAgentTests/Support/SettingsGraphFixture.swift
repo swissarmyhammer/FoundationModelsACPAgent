@@ -22,8 +22,8 @@ struct SettingsGraphFixture {
 
   /// A query of one setting. A `null` or absent `$cwd` gives no `cwd`.
   static let settingQuery = """
-    query($keyPath: [String!]!, $cwd: String) {
-      setting(keyPath: $keyPath, cwd: $cwd) \(settingFields)
+    query($id: ID!, $cwd: String) {
+      setting(id: $id, cwd: $cwd) \(settingFields)
     }
     """
 
@@ -45,12 +45,12 @@ struct SettingsGraphFixture {
   /// one of its aliases.
   ///
   /// - Parameter name: The name of the mutation in the document.
-  /// - Returns: The document, whose variables are `$keyPath`, `$value`,
+  /// - Returns: The document, whose variables are `$id`, `$value`,
   ///   `$level` and `$cwd`.
   static func updateDocument(named name: String) -> String {
     """
-    mutation($keyPath: [String!]!, $value: JSON!, $level: SettingLevel!, $cwd: String) {
-      \(name)(input: {keyPath: $keyPath, value: $value, level: $level, cwd: $cwd}) \(settingFields)
+    mutation($id: ID!, $value: JSON!, $level: SettingLevel!, $cwd: String) {
+      \(name)(input: {id: $id, value: $value, level: $level, cwd: $cwd}) \(settingFields)
     }
     """
   }
@@ -59,12 +59,12 @@ struct SettingsGraphFixture {
   /// of its aliases.
   ///
   /// - Parameter name: The name of the mutation in the document.
-  /// - Returns: The document, whose variables are `$keyPath`, `$level` and
+  /// - Returns: The document, whose variables are `$id`, `$level` and
   ///   `$cwd`.
   static func clearDocument(named name: String) -> String {
     """
-    mutation($keyPath: [String!]!, $level: SettingLevel!, $cwd: String) {
-      \(name)(input: {keyPath: $keyPath, level: $level, cwd: $cwd}) \(settingFields)
+    mutation($id: ID!, $level: SettingLevel!, $cwd: String) {
+      \(name)(input: {id: $id, level: $level, cwd: $cwd}) \(settingFields)
     }
     """
   }
@@ -72,16 +72,16 @@ struct SettingsGraphFixture {
   /// A query of one setting with no `cwd`. A session tool reads the
   /// setting for its session folder, and the endpoint reads the user level.
   static let sessionSettingQuery = """
-    query($keyPath: [String!]!) {
-      setting(keyPath: $keyPath) \(settingFields)
+    query($id: ID!) {
+      setting(id: $id) \(settingFields)
     }
     """
 
   /// An `updateSetting` mutation with no `cwd`. A session tool writes the
   /// level for its session folder.
   static let sessionSetMutation = """
-    mutation($keyPath: [String!]!, $value: JSON!, $level: SettingLevel!) {
-      updateSetting(input: {keyPath: $keyPath, value: $value, level: $level}) \(settingFields)
+    mutation($id: ID!, $value: JSON!, $level: SettingLevel!) {
+      updateSetting(input: {id: $id, value: $value, level: $level}) \(settingFields)
     }
     """
 
@@ -103,7 +103,7 @@ struct SettingsGraphFixture {
   /// The query of the load error of each level. A `null` or absent `$cwd`
   /// gives no `cwd`.
   static let problemsQuery =
-    "query($cwd: String) { problems(cwd: $cwd) { level cwd path line message } }"
+    "query($cwd: String) { problems(cwd: $cwd) { items { level cwd path line message } } }"
 
   /// The response key of the query of the load errors.
   static let problemsField = "problems"
@@ -317,8 +317,8 @@ struct SettingsGraphFixture {
   ///   when the response has no list of problems.
   func problems(cwd workingDirectory: URL?) async throws -> [[String: Any]] {
     let reply = try await run(Self.problemsQuery, variables: Self.cwdVariable(workingDirectory))
-    return try #require(
-      reply.data?[Self.problemsField] as? [[String: Any]], "no problems in \(reply.text)")
+    let page = reply.data?[Self.problemsField] as? [String: Any]
+    return try #require(page?["items"] as? [[String: Any]], "no problems in \(reply.text)")
   }
 
   /// The variables of a key path and a working directory.
@@ -327,11 +327,11 @@ struct SettingsGraphFixture {
   ///   - keyPath: The key path.
   ///   - workingDirectory: The working directory of the session, or `nil`
   ///     for no `cwd`.
-  /// - Returns: The variable `keyPath`, and the variable `cwd` when
-  ///   `workingDirectory` is given.
+  /// - Returns: The variable `id`, the dotted key path, and the variable
+  ///   `cwd` when `workingDirectory` is given.
   static func variables(keyPath: [String], cwd workingDirectory: URL?) -> [String: Map] {
     var variables = cwdVariable(workingDirectory)
-    variables["keyPath"] = .array(keyPath.map(Map.string))
+    variables["id"] = .string(keyPath.joined(separator: "."))
     return variables
   }
 

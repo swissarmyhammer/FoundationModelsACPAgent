@@ -52,8 +52,8 @@ import Testing
   /// directory in the `cwd` variable: the key path in the `keyPath`
   /// variable gets the value in the `value` variable.
   private static let sessionSetMutation = """
-    mutation($keyPath: [String!]!, $value: JSON!, $cwd: String) {
-      updateSetting(input: {keyPath: $keyPath, value: $value, level: SESSION, cwd: $cwd}) { level }
+    mutation($id: ID!, $value: JSON!, $cwd: String) {
+      updateSetting(input: {id: $id, value: $value, level: SESSION, cwd: $cwd}) { level }
     }
     """
 
@@ -478,7 +478,7 @@ import Testing
       endpoint: SettingsGraph.endpointName, sessionId: fixture.deviceSession,
       query: Self.sessionSetMutation,
       variables: .object([
-        "keyPath": Self.triggerKeyPathValue, "value": .number(Self.sessionTrigger),
+        "id": .string(Self.triggerKeyPath.joined(separator: ".")), "value": .number(Self.sessionTrigger),
         "cwd": .string(fixture.deviceFolder.path),
       ]))
     let notifications = try await recorder.wait(for: "the change of the device connection") {

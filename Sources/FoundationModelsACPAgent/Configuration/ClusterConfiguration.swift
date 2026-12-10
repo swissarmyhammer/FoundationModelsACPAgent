@@ -28,7 +28,7 @@ public struct ClusterConfiguration: Codable, Equatable, Sendable, KeyCheckedSect
 
   /// The help of the section, for the `settings` tool.
   public static let help =
-    "The key paths [\"cluster\", <key>] set the Mac cluster of the Router, at the user level only "
+    "The ids cluster.<key> set the Mac cluster of the Router, at the user level only "
     + "(the agent ignores a session level), and apply at the next launch: enabled (true or false), "
     + "hosts (a list of host names; absent browses with Bonjour), sshKey (the path of a key file; "
     + "absent uses the SSH agent and ~/.ssh), sshKeyPassphrase (the passphrase of sshKey), "

@@ -28,6 +28,7 @@ extension SettingsGraph {
       reads: [
         "Query.sections", "Query.setting", "Query.problems", "Query.cursor",
         "Query.reasoningEffort", "Subscription.changes",
-      ])
+      ],
+      operationReads: [:])
   }
 }

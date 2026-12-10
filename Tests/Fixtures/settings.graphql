@@ -107,6 +107,11 @@ type SettingsChange {
 The load error of one level: its file changed and does not read, render or parse. The settings of the level stay the last good values until a good write. Or an entry of the level whose address is not the address that a person recorded: it gets no secret.
 """
 type SettingsProblem {
+  """
+  The id of the problem: the path of the file of the level, then the key path of the entry of a changed address.
+  """
+  id: String!
+
   """The level whose file has the error."""
   level: SettingLevel!
 
@@ -128,6 +133,27 @@ type SettingsProblem {
   The entry whose address is not the address that a person recorded, or null for a load error.
   """
   secretAddress: SecretAddressProblem
+}
+
+"""One page of a list of SettingsProblem items."""
+type SettingsProblemPage {
+  """The items of the page, in the order of the list."""
+  items: [SettingsProblem!]!
+
+  """
+  The cursor of the next page, for the argument after. Null on the last page.
+  """
+  nextCursor: String
+
+  """
+  The filter keys that no item of the list has, sorted. Empty unless a filtered first page is empty.
+  """
+  unknownKeys: [String!]!
+
+  """
+  The count of the items that match the request, when the list can count them with no extra read. Null when it cannot.
+  """
+  total: Int
 }
 
 """The kind of an entry whose secret is tied to its address."""
@@ -169,17 +195,19 @@ type SecretAddressProblem {
 """The key, the new value and the level of an updateSetting mutation."""
 input UpdateSettingInput {
   """
-  The keys from the root, for example ["compaction", "trigger"]. The first key is a section.
+  The id of the setting: its dotted key path from the root, for example compaction.trigger. The first key is a section.
   """
-  keyPath: [String!]!
+  id: ID!
 
   """
   The new value. A secret key takes only a keychain:<name> reference. A whole number is an integer. Null is refused with NULL_VALUE: to remove the key, call clearSetting.
   """
   value: JSON
 
-  """The level that the mutation changes."""
-  level: SettingLevel!
+  """
+  The level that the mutation changes. Omit it for the narrowest level that the call reaches: SESSION when a working directory applies, else USER. A wider level must be named.
+  """
+  level: SettingLevel
 
   """
   The absolute path of the working directory of the session. It names the session level. A call of the settings endpoint can omit it: then a read gives the USER level over the builtin layers, a USER change needs no cwd, and a SESSION change is refused. The settings tool of a session can omit it: the folder of that session applies, and a different folder is refused.
@@ -190,9 +218,9 @@ input UpdateSettingInput {
 """The key and the level of a clearSetting mutation."""
 input ClearSettingInput {
   """
-  The keys from the root, for example ["compaction", "trigger"]. The first key is a section.
+  The id of the setting: its dotted key path from the root, for example compaction.trigger. The first key is a section.
   """
-  keyPath: [String!]!
+  id: ID!
 
   """The level that the mutation changes."""
   level: SettingLevel!
@@ -236,9 +264,9 @@ type Query {
   """
   setting(
     """
-    The keys from the root, for example ["compaction", "trigger"]. The first key is a section.
+    The id of the setting: its dotted key path from the root, for example compaction.trigger. The first key is a section.
     """
-    keyPath: [String!]!
+    id: ID!
 
     """
     The absolute path of the working directory of the session. It names the session level. A call of the settings endpoint can omit it: then a read gives the USER level over the builtin layers, a USER change needs no cwd, and a SESSION change is refused. The settings tool of a session can omit it: the folder of that session applies, and a different folder is refused.
@@ -254,7 +282,13 @@ type Query {
     The absolute path of the working directory of the session. It names the session level. A call of the settings endpoint can omit it: then a read gives the USER level over the builtin layers, a USER change needs no cwd, and a SESSION change is refused. The settings tool of a session can omit it: the folder of that session applies, and a different folder is refused.
     """
     cwd: String
-  ): [SettingsProblem!]!
+
+    """The most items of the page. The default is 10."""
+    first: Int = 10
+
+    """The nextCursor of the page before. Leave it out for the first page."""
+    after: String
+  ): SettingsProblemPage!
 
   """
   The cursor of the newest change of the settings. Read the state, read this cursor, then subscribe to changes(after:) with it for each change after the read.

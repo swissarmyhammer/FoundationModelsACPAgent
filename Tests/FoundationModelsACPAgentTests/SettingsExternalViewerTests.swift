@@ -30,16 +30,16 @@ import Testing
   /// An `updateSetting` mutation on the user level: the key path in the
   /// `keyPath` variable gets the value in the `value` variable.
   private static let userUpdateMutation = """
-    mutation($keyPath: [String!]!, $value: JSON!) {
-      updateSetting(input: {keyPath: $keyPath, value: $value, level: USER}) { level }
+    mutation($id: ID!, $value: JSON!) {
+      updateSetting(input: {id: $id, value: $value, level: USER}) { level }
     }
     """
 
   /// A `clearSetting` mutation on the user level of the key path in the
   /// `keyPath` variable.
   private static let userClearMutation = """
-    mutation($keyPath: [String!]!) {
-      clearSetting(input: {keyPath: $keyPath, level: USER}) { level }
+    mutation($id: ID!) {
+      clearSetting(input: {id: $id, level: USER}) { level }
     }
     """
 
@@ -51,29 +51,29 @@ import Testing
   /// A `setting` query of the key path in the `keyPath` variable, with no
   /// working directory: the user level over the builtin layers.
   private static let settingQuery = """
-    query($keyPath: [String!]!) { setting(keyPath: $keyPath) { level } }
+    query($id: ID!) { setting(id: $id) { level } }
     """
 
   /// A `setting` query of the key path in the `keyPath` variable for the
   /// working directory in the `cwd` variable, with the value.
   private static let folderSettingQuery = """
-    query($keyPath: [String!]!, $cwd: String!) { setting(keyPath: $keyPath, cwd: $cwd) { value level } }
+    query($id: ID!, $cwd: String!) { setting(id: $id, cwd: $cwd) { value level } }
     """
 
   /// An `updateSetting` mutation on the session level of the working
   /// directory in the `cwd` variable.
   private static let sessionUpdateMutation = """
-    mutation($keyPath: [String!]!, $value: JSON!, $cwd: String!) {
-      updateSetting(input: {keyPath: $keyPath, value: $value, level: SESSION, cwd: $cwd}) { level }
+    mutation($id: ID!, $value: JSON!, $cwd: String!) {
+      updateSetting(input: {id: $id, value: $value, level: SESSION, cwd: $cwd}) { level }
     }
     """
 
   /// A document of each root field of the endpoint that reads the settings,
   /// with no variable and no working directory.
   static let readDocuments = [
-    #"query { setting(keyPath: ["tools", "mcp"]) { value level } }"#,
+    #"query { setting(id: "tools.mcp") { value level } }"#,
     "query { sections }",
-    "query { problems { level path } }",
+    "query { problems { items { level path } } }",
     "query { cursor }",
     "query { reasoningEffort { level } }",
   ]
@@ -137,7 +137,7 @@ import Testing
     let result = try await fixture.external.execute(
       endpoint: SettingsGraph.endpointName, sessionId: nil, query: Self.userUpdateMutation,
       variables: .object([
-        "keyPath": Self.keyPathValue(Self.mcpKeyPath), "value": Self.mcpServers,
+        "id": Self.idValue(Self.mcpKeyPath), "value": Self.mcpServers,
       ]))
 
     #expect(result.errorCodes == [Self.readOnlyCode])
@@ -153,7 +153,7 @@ import Testing
 
     let result = try await fixture.external.execute(
       endpoint: SettingsGraph.endpointName, sessionId: nil, query: Self.userClearMutation,
-      variables: .object(["keyPath": Self.keyPathValue(Self.triggerKeyPath)]))
+      variables: .object(["id": Self.idValue(Self.triggerKeyPath)]))
 
     #expect(set.errors == nil)
     #expect(result.errorCodes == [Self.readOnlyCode])
@@ -180,15 +180,15 @@ import Testing
     let set = try await fixture.device.execute(
       endpoint: SettingsGraph.endpointName, sessionId: nil, query: Self.userUpdateMutation,
       variables: .object([
-        "keyPath": Self.keyPathValue(Self.mcpKeyPath), "value": Self.mcpServersWithEnv,
+        "id": Self.idValue(Self.mcpKeyPath), "value": Self.mcpServersWithEnv,
       ]))
 
     let result = try await fixture.external.execute(
       endpoint: SettingsGraph.endpointName, sessionId: nil, query: Self.settingQuery,
-      variables: .object(["keyPath": Self.keyPathValue(Self.mcpKeyPath)]))
+      variables: .object(["id": Self.idValue(Self.mcpKeyPath)]))
     let withValue = try await fixture.external.execute(
       endpoint: SettingsGraph.endpointName, sessionId: nil,
-      query: #"query { setting(keyPath: ["tools", "mcp"]) { value } }"#)
+      query: #"query { setting(id: "tools.mcp") { value } }"#)
 
     #expect(set.errors == nil)
     #expect(result.errorCodes == [Self.untrustedCode])
@@ -206,11 +206,11 @@ import Testing
     let set = try await fixture.device.execute(
       endpoint: SettingsGraph.endpointName, sessionId: nil, query: Self.sessionUpdateMutation,
       variables: .object([
-        "keyPath": Self.keyPathValue(Self.triggerKeyPath), "value": .number(Self.folderTrigger),
+        "id": Self.idValue(Self.triggerKeyPath), "value": .number(Self.folderTrigger),
         "cwd": .string(folder.path),
       ]))
     let variables: JSONValue = .object([
-      "keyPath": Self.keyPathValue(Self.triggerKeyPath), "cwd": .string(folder.path),
+      "id": Self.idValue(Self.triggerKeyPath), "cwd": .string(folder.path),
     ])
 
     let result = try await fixture.external.execute(
@@ -252,7 +252,7 @@ import Testing
     let result = try await fixture.device.execute(
       endpoint: SettingsGraph.endpointName, sessionId: nil, query: Self.userUpdateMutation,
       variables: .object([
-        "keyPath": Self.keyPathValue(Self.mcpKeyPath), "value": Self.mcpServers,
+        "id": Self.idValue(Self.mcpKeyPath), "value": Self.mcpServers,
       ]))
 
     #expect(result.errors == nil)
@@ -278,7 +278,7 @@ import Testing
 
     let result = try await fixture.device.execute(
       endpoint: SettingsGraph.endpointName, sessionId: nil, query: Self.userClearMutation,
-      variables: .object(["keyPath": Self.keyPathValue(Self.triggerKeyPath)]))
+      variables: .object(["id": Self.idValue(Self.triggerKeyPath)]))
 
     #expect(result.errors == nil)
     #expect(try await Self.level(of: Self.triggerKeyPath, on: fixture.device) != Self.userLevel)
@@ -291,7 +291,7 @@ import Testing
     let fixture = try await ViewerFixture.make()
     let variables = try GraphQLTunnelJSON.variables(
       from: .object([
-        "keyPath": Self.keyPathValue(Self.mcpKeyPath), "value": Self.mcpServers,
+        "id": Self.idValue(Self.mcpKeyPath), "value": Self.mcpServers,
       ]))
 
     let text = try await fixture.agent.settingsEndpoint.execute(
@@ -311,12 +311,12 @@ import Testing
     String(decoding: try JSONEncoder().encode(result), as: UTF8.self)
   }
 
-  /// A key path as the JSON value of a variable.
+  /// The id of a setting, its dotted key path, as the JSON value of a variable.
   ///
   /// - Parameter keyPath: The keys of the path.
-  /// - Returns: The JSON array of the keys.
-  private static func keyPathValue(_ keyPath: [String]) -> JSONValue {
-    .array(keyPath.map(JSONValue.string))
+  /// - Returns: The JSON text of the id.
+  private static func idValue(_ keyPath: [String]) -> JSONValue {
+    .string(keyPath.joined(separator: "."))
   }
 
   /// Sets ``triggerKeyPath`` to ``trigger`` on the user level over the
@@ -331,7 +331,7 @@ import Testing
     try await harness.execute(
       endpoint: SettingsGraph.endpointName, sessionId: nil, query: userUpdateMutation,
       variables: .object([
-        "keyPath": keyPathValue(triggerKeyPath), "value": .number(trigger),
+        "id": idValue(triggerKeyPath), "value": .number(trigger),
       ]))
   }
 
@@ -348,7 +348,7 @@ import Testing
   {
     let result = try await harness.execute(
       endpoint: SettingsGraph.endpointName, sessionId: nil, query: settingQuery,
-      variables: .object(["keyPath": keyPathValue(keyPath)]))
+      variables: .object(["id": idValue(keyPath)]))
     #expect(result.errors == nil)
     return jsonString(of: jsonObject(of: jsonObject(of: result.data)?["setting"])?["level"])
   }

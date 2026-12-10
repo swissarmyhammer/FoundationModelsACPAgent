@@ -102,7 +102,7 @@ import Testing
   /// - Returns: The variables.
   private static func setVariables(_ keyPath: [String], _ value: JSONValue) -> JSONValue {
     .object([
-      "keyPath": .array(keyPath.map { .string($0) }), "value": value, "level": .string("USER"),
+      "id": .string(keyPath.joined(separator: ".")), "value": value, "level": .string("USER"),
     ])
   }
 
@@ -186,7 +186,7 @@ import Testing
       + fixture.run(
         SettingsGraph.endpointName, SettingsGraphFixture.clearMutation,
         .object([
-          "keyPath": .array(SettingsGraphFixture.triggerKeyPath.map { .string($0) }),
+          "id": .string(SettingsGraphFixture.triggerKeyPath.joined(separator: ".")),
           "level": .string("USER"),
         ]))
     await fixture.session.harness.close()

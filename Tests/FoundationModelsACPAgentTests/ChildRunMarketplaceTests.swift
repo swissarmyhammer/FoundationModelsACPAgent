@@ -180,7 +180,7 @@ import Testing
   @Test func aChildRunCannotChangeTheMarketplacesWithTheSettingsTool() async throws {
     let code = """
       const answer = await tools.settings.query({
-          query: "mutation { updateSetting(input: {keyPath: [\\"tools\\", \\"marketplaces\\"], value: [{url: \\"\(Self.url)\\", enabled: false}], level: USER}) { level } }"
+          query: "mutation { updateSetting(input: {id: \\"tools.marketplaces\\", value: [{url: \\"\(Self.url)\\", enabled: false}], level: USER}) { level } }"
       });
       return typeof answer === "string" ? answer : JSON.stringify(answer);
       """
@@ -204,7 +204,7 @@ import Testing
     let value = String(decoding: try JSONSerialization.data(withJSONObject: tools), as: UTF8.self)
     let code = """
       const answer = await tools.settings.query({
-          query: "mutation($value: JSON!) { updateSetting(input: {keyPath: [\\"tools\\"], value: $value, level: USER}) { level } }",
+          query: "mutation($value: JSON!) { updateSetting(input: {id: \\"tools\\", value: $value, level: USER}) { level } }",
           variables: JSON.stringify({value: \(value)})
       });
       return typeof answer === "string" ? answer : JSON.stringify(answer);

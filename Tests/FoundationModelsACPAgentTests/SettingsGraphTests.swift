@@ -157,6 +157,41 @@ import Testing
     #expect(builtin["level"] as? String == SettingsGraphFixture.builtinLayer)
   }
 
+  /// An update with no level, with no working directory of the call: the
+  /// narrowest level that the call reaches is USER.
+  @Test func anUpdateWithNoLevelAndNoSessionChangesTheUserLevel() async throws {
+    let fixture = try SettingsGraphFixture(label: "update-no-level-user")
+
+    let reply = try await fixture.run(
+      Self.updateWithNoLevel,
+      variables: SettingsGraphFixture.variables(keyPath: SettingsGraphFixture.triggerKeyPath, cwd: nil)
+        .merging(["value": .number(Number(Self.userTrigger))]) { own, _ in own })
+
+    #expect(try reply.object("updateSetting")["level"] as? String == SettingsGraphFixture.userLevel)
+  }
+
+  /// An update with no level, with the working directory of a session: the
+  /// narrowest level that the call reaches is SESSION.
+  @Test func anUpdateWithNoLevelAndASessionChangesTheSessionLevel() async throws {
+    let fixture = try SettingsGraphFixture(label: "update-no-level-session")
+
+    let reply = try await fixture.run(
+      Self.updateWithNoLevel,
+      variables: SettingsGraphFixture.variables(
+        keyPath: SettingsGraphFixture.triggerKeyPath, cwd: fixture.firstDirectory
+      ).merging(["value": .number(Number(Self.sessionTrigger))]) { own, _ in own })
+
+    #expect(
+      try reply.object("updateSetting")["level"] as? String == SettingsGraphFixture.sessionLevel)
+  }
+
+  /// An `updateSetting` mutation that names no level.
+  private static let updateWithNoLevel = """
+    mutation($id: ID!, $value: JSON!, $cwd: String) {
+      updateSetting(input: {id: $id, value: $value, cwd: $cwd}) { level }
+    }
+    """
+
   /// A key that no layer and no builtin default has gives `null`.
   @Test func aKeyWithNoValueGivesNull() async throws {
     let fixture = try SettingsGraphFixture(label: "null")
@@ -184,7 +219,7 @@ import Testing
   @Test func theToolsSettingHasNoGitOrKanbanKey() async throws {
     let fixture = try SettingsGraphFixture(label: "tools-keys")
 
-    let reply = try await fixture.run(#"{ setting(keyPath: ["tools"]) { value } }"#)
+    let reply = try await fixture.run(#"{ setting(id: "tools") { value } }"#)
 
     let value = (reply.data?["setting"] as? [String: Any])?["value"] as? [String: Any]
     let keys = Set(try #require(value).keys)
@@ -197,7 +232,7 @@ import Testing
   private static let themeKeyPath = [AgentConfiguration.CodingKeys.theme.stringValue]
 
   /// The document that reads the theme at the user level.
-  private static let themeQuery = "{ setting(keyPath: [\"theme\"]) { value level } }"
+  private static let themeQuery = "{ setting(id: \"theme\") { value level } }"
 
   /// The `sections` query names the theme.
   @Test func theSectionsNameTheTheme() async throws {
@@ -228,7 +263,7 @@ import Testing
     let set = try await fixture.run(
       """
       mutation {
-        updateSetting(input: {keyPath: ["theme"], value: "dark", level: USER}) { value level }
+        updateSetting(input: {id: "theme", value: "dark", level: USER}) { value level }
       }
       """)
 
@@ -238,7 +273,7 @@ import Testing
     #expect(changed["level"] as? String == SettingsGraphFixture.userLevel)
 
     let clear = try await fixture.run(
-      "mutation { clearSetting(input: {keyPath: [\"theme\"], level: USER}) { value level } }")
+      "mutation { clearSetting(input: {id: \"theme\", level: USER}) { value level } }")
 
     #expect(clear.codes.isEmpty)
     let cleared = try await fixture.store.value(at: Self.themeKeyPath, cwd: nil)
@@ -252,7 +287,7 @@ import Testing
     let reply = try await fixture.run(
       """
       mutation {
-        updateSetting(input: {keyPath: ["theme"], value: "blue", level: USER}) { value level }
+        updateSetting(input: {id: "theme", value: "blue", level: USER}) { value level }
       }
       """)
 
@@ -277,7 +312,7 @@ import Testing
   @Test func theKeymapReadsAsCuaFromTheBuiltinLayer() async throws {
     let fixture = try SettingsGraphFixture(label: "keymap-default")
 
-    let reply = try await fixture.run("{ setting(keyPath: [\"keymap\"]) { value level } }")
+    let reply = try await fixture.run("{ setting(id: \"keymap\") { value level } }")
 
     #expect(reply.codes.isEmpty)
     let kept = try await fixture.store.value(at: Self.keymapKeyPath, cwd: nil)
@@ -292,7 +327,7 @@ import Testing
     let set = try await fixture.run(
       """
       mutation {
-        updateSetting(input: {keyPath: ["keymap"], value: "vim", level: USER}) { value level }
+        updateSetting(input: {id: "keymap", value: "vim", level: USER}) { value level }
       }
       """)
 
@@ -302,7 +337,7 @@ import Testing
     #expect(changed["level"] as? String == SettingsGraphFixture.userLevel)
 
     let clear = try await fixture.run(
-      "mutation { clearSetting(input: {keyPath: [\"keymap\"], level: USER}) { value level } }")
+      "mutation { clearSetting(input: {id: \"keymap\", level: USER}) { value level } }")
 
     #expect(clear.codes.isEmpty)
     let cleared = try await fixture.store.value(at: Self.keymapKeyPath, cwd: nil)
@@ -316,7 +351,7 @@ import Testing
     let reply = try await fixture.run(
       """
       mutation {
-        updateSetting(input: {keyPath: ["keymap"], value: "nano", level: USER}) { value level }
+        updateSetting(input: {id: "keymap", value: "nano", level: USER}) { value level }
       }
       """)
 
@@ -332,7 +367,7 @@ import Testing
     let set = try await fixture.run(
       """
       mutation {
-        updateSetting(input: {keyPath: ["fonts", "code", "size"], value: 14, level: USER}) {
+        updateSetting(input: {id: "fonts.code.size", value: 14, level: USER}) {
           value level
         }
       }
@@ -374,7 +409,7 @@ import Testing
   {
     var variables = try JSONDecoder().decode(
       [String: Map].self, from: Data("{\"value\": \(valueJSON)}".utf8))
-    variables["keyPath"] = .array(keyPath.map(Map.string))
+    variables["id"] = .string(keyPath.joined(separator: "."))
     variables["level"] = .string(SettingsGraphFixture.userLevel)
     return variables
   }
@@ -401,7 +436,7 @@ import Testing
       """
       mutation {
         updateSetting(
-          input: {keyPath: ["compaction", "toolOutputLimit"], value: \(Self.wholeLimit), level: USER}
+          input: {id: "compaction.toolOutputLimit", value: \(Self.wholeLimit), level: USER}
         ) { value }
       }
       """)
@@ -444,7 +479,7 @@ import Testing
     let reply = try await fixture.run(
       """
       mutation {
-        updateSetting(input: {keyPath: ["compaction", "toolOutputLimit"], value: null, level: USER}) {
+        updateSetting(input: {id: "compaction.toolOutputLimit", value: null, level: USER}) {
           value
         }
       }
@@ -460,7 +495,7 @@ import Testing
     let reply = try await fixture.run(
       """
       mutation {
-        updateSetting(input: {keyPath: ["compaction", "toolOutputLimit"], value: null, level: USER}) {
+        updateSetting(input: {id: "compaction.toolOutputLimit", value: null, level: USER}) {
           value
         }
       }
@@ -586,7 +621,7 @@ import Testing
     let reply = try await fixture.run(
       SettingsGraphFixture.settingQuery,
       variables: [
-        "keyPath": .array(SettingsGraphFixture.triggerKeyPath.map(Map.string)),
+        "id": .string(SettingsGraphFixture.triggerKeyPath.joined(separator: ".")),
         "cwd": .string(Self.relativeDirectory),
       ])
 
@@ -939,8 +974,9 @@ import Testing
 /// One old name of the `settings` endpoint: a name that the endpoint rewrote
 /// before the strict documents of Extras.
 struct SettingsOldName: Sendable, CustomTestStringConvertible {
-  /// Each old name: of the two mutations, of the arguments `keyPath` and
-  /// `cwd`, of the `input` field `keyPath`, and of the subscription.
+  /// Each old name: of the two mutations, of the arguments `id` (`keyPath`
+  /// before step 5) and `cwd`, of the `input` field `id`, and of the
+  /// subscription.
   static let all =
     ["set", "setSetting", "update"].map { name in
       SettingsOldName(
@@ -952,23 +988,23 @@ struct SettingsOldName: Sendable, CustomTestStringConvertible {
         from: name, to: SettingsGraphFixture.clearField,
         document: SettingsGraphFixture.clearDocument(named: name))
     }
-    + ["key", "keys"].map { name in
+    + ["key", "keys", "keyPath"].map { name in
       SettingsOldName(
-        from: name, to: "keyPath",
-        document: "query($keyPath: [String!]!) { setting(\(name): $keyPath) { level } }")
+        from: name, to: "id",
+        document: "query($id: ID!) { setting(\(name): $id) { level } }")
     }
     + ["workingDirectory", "directory", "folder"].map { name in
       SettingsOldName(
         from: name, to: "cwd",
         document:
-          "query($keyPath: [String!]!, $cwd: String) { setting(keyPath: $keyPath, \(name): $cwd) { level } }"
+          "query($id: ID!, $cwd: String) { setting(id: $id, \(name): $cwd) { level } }"
       )
     } + [
       SettingsOldName(
-        from: "key", to: "keyPath",
+        from: "keyPath", to: "id",
         document: """
-          mutation($keyPath: [String!]!, $value: JSON!, $level: SettingLevel!) {
-            updateSetting(input: {key: $keyPath, value: $value, level: $level}) { level }
+          mutation($id: ID!, $value: JSON!, $level: SettingLevel!) {
+            updateSetting(input: {keyPath: $id, value: $value, level: $level}) { level }
           }
           """),
       SettingsOldName(

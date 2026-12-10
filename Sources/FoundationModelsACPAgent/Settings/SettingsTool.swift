@@ -64,14 +64,15 @@ public struct SettingsTool: GraphQLEndpointTool, OperationDescribing {
   /// The description of the tool for the model.
   static let toolDescription = """
     Reads and changes the agent settings with GraphQL. Query `sections` for the first key of each key \
-    path. Query `setting(keyPath:)` for the merged value of a key in the session folder and the level \
-    that set it. Change a key with the mutation \
-    `updateSetting(input: {keyPath:, value:, level:})` or `clearSetting(input: {keyPath:, level:})`, \
-    where level is USER or SESSION. SESSION changes the settings of the session folder only. In a \
-    session, do not give `cwd`: the session folder applies. A secret key takes only a keychain:<name> \
-    reference. Select a model profile with the key path ["profile"] and the name of a profile, \
-    such as "large" or "small"; the operation list profiles of the models tool gives the profiles, and \
-    a change applies at the next launch. The key path ["sessions", "recap"] takes true or false: \(SessionsConfiguration.recapDescription) \
+    path. The id of a setting is its dotted key path, such as compaction.trigger. Query `setting(id:)` \
+    for the merged value of a key in the session folder and the level that set it. Change a key with \
+    the mutation `updateSetting(input: {id:, value:, level:})` or `clearSetting(input: {id:, level:})`, \
+    where level is USER or SESSION. SESSION changes the settings of the session folder only, and an \
+    update with no level changes SESSION. In a session, do not give `cwd`: the session folder applies. \
+    A secret key takes only a keychain:<name> reference. Select a model profile with the id profile and \
+    the name of a profile, such as "large" or "small"; the operation list profiles of the models tool \
+    gives the profiles, and a change applies at the next launch. The id sessions.recap takes true or \
+    false: \(SessionsConfiguration.recapDescription) \
     \(SpotlightConfiguration.help) \
     \(ClusterConfiguration.help) \
     \(StatusLineConfiguration.help) \

@@ -63,7 +63,7 @@ import Testing
   private static let controlCases = [
     Case(
       group: SettingsGraph.endpointName,
-      mutation: #"mutation { updateSetting(input: {keyPath: ["theme"], value: "dark", level: USER}) { level } }"#),
+      mutation: #"mutation { updateSetting(input: {id: "theme", value: "dark", level: USER}) { level } }"#),
     Case(
       group: ModelsGraph.endpointName,
       mutation: #"mutation { removeProfile(input: {id: "no-such-profile"}) { __typename } }"#),

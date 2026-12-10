@@ -33,13 +33,13 @@ import Testing
     let set = try await fixture.run(
       """
       mutation {
-        updateSetting(input: {keyPath: ["statusline", "preset"], value: "minimal", level: USER}) {
+        updateSetting(input: {id: "statusline.preset", value: "minimal", level: USER}) {
           value level
         }
       }
       """)
     let read = try await fixture.run(
-      "{ setting(keyPath: [\"statusline\"]) { value level } }")
+      "{ setting(id: \"statusline\") { value level } }")
 
     #expect(set.codes.isEmpty)
     #expect(read.codes.isEmpty)
@@ -79,7 +79,7 @@ import Testing
       """
       mutation {
         updateSetting(
-          input: {keyPath: ["statusline", "git_branch", "colour"], value: "red", level: USER}
+          input: {id: "statusline.git_branch.colour", value: "red", level: USER}
         ) { value }
       }
       """)
