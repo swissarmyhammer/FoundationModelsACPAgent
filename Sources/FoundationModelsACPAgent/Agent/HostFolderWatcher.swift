@@ -64,13 +64,13 @@ public enum HostWatchOwners {
     return Set(owners).sorted()
   }
 
-  /// The key of a folder in the table.
+  /// The key of a folder in the table: its canonical path (`URL.canonicalPath`), the one key of a
+  /// folder in this package, so `/tmp/x` and `/private/tmp/x` give one key.
   ///
   /// - Parameter folder: The folder.
-  /// - Returns: The standardized path, with no slash at its end.
+  /// - Returns: The key.
   private static func key(of folder: URL) -> String {
-    let path = folder.standardizedFileURL.path
-    return path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
+    folder.canonicalPath
   }
 }
 

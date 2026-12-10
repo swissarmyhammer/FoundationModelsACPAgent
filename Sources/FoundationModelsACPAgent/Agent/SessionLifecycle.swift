@@ -508,19 +508,13 @@ extension RoutedACPAgent {
   }
 
   /// Ends the follow of the session level of the folder of a closed session: the one release of
-  /// ``followSessionLevel(cwd:)``. At the last close of the folder, it also ends the library
-  /// watches of the folder. Thus N opens and closes of sessions leave no watch of their folders.
+  /// ``followSessionLevel(cwd:)``, in the settings store and in the library watches. Each counts
+  /// the follows of the folder, so the last close of the folder ends its watches. Thus N opens and
+  /// closes of sessions leave no watch of their folders.
   ///
-  /// - Parameter cwd: The working directory of the closed session.
+  /// - Parameter cwd: The working directory of the closed session, in the spelling of its follow.
   func releaseSessionLevel(cwd: URL) async {
     await settingsStore.release(cwd: cwd)
-    let key = cwd.standardizedFileURL.path
-    let isStillOpen = sessions.values.contains { entry in
-      !entry.isClosed && entry.workingDirectory.standardizedFileURL.path == key
-    }
-    guard !isStillOpen else {
-      return
-    }
     await libraryWatches.release(folder: cwd)
   }
 

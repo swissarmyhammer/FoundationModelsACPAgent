@@ -226,10 +226,16 @@ public final class HarnessRegistry: Sendable {
   ///
   /// - Returns: The agents.
   private func distinctAgentsOfTheTest() -> [RoutedACPAgent] {
+    Self.distinct(agentsOfTheTest.withLock { $0 })
+  }
+
+  /// The agents of a list, each one time, in the order of their first place in the list.
+  ///
+  /// - Parameter agents: The agents.
+  /// - Returns: The agents with no repeat.
+  private static func distinct(_ agents: [RoutedACPAgent]) -> [RoutedACPAgent] {
     var seen = Set<ObjectIdentifier>()
-    return agentsOfTheTest.withLock { $0 }.filter { agent in
-      seen.insert(ObjectIdentifier(agent)).inserted
-    }
+    return agents.filter { seen.insert(ObjectIdentifier($0)).inserted }
   }
 
   /// Keeps `directory` as a directory of the test (``makeResolvedDirectory(label:)``).
@@ -249,9 +255,18 @@ public final class HarnessRegistry: Sendable {
   ///
   /// - Returns: The folders, in the order of their paths.
   func leakedWatches() -> [URL] {
-    let roots = directories.withLock { $0 }.map { $0.path + "/" }
+    Self.watchedFolders(under: directories.withLock { $0 })
+  }
+
+  /// The folders that the folder watcher of the host watches below some directories, the
+  /// directories included. This is the one prefix match of the watched folders.
+  ///
+  /// - Parameter directories: The directories.
+  /// - Returns: The folders, in the order of their paths.
+  public static func watchedFolders(under directories: [URL]) -> [URL] {
+    let roots = directories.map { $0.canonicalPath + "/" }
     return HostFolderWatcher.shared.states.keys.filter { folder in
-      let path = folder.standardizedFileURL.path + "/"
+      let path = folder.canonicalPath + "/"
       return roots.contains { path.hasPrefix($0) }
     }.sorted { $0.path < $1.path }
   }
@@ -335,11 +350,7 @@ public final class HarnessRegistry: Sendable {
       defer { agents.removeAll() }
       return agents
     }
-    var ended = Set<ObjectIdentifier>()
-    for agent in agents.reversed() where ended.insert(ObjectIdentifier(agent)).inserted {
-      await agent.shutdown()
-    }
-    for agent in distinctAgentsOfTheTest() where !ended.contains(ObjectIdentifier(agent)) {
+    for agent in Self.distinct(agents.reversed() + agentsOfTheTest.withLock { $0 }) {
       await agent.shutdown()
     }
   }

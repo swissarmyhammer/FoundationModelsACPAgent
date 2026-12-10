@@ -252,12 +252,17 @@ public actor SettingsStore {
   /// again, and watches nothing.
   private var levels: [String: LevelState] = [:]
 
-  /// The number of the followers of the session level of each folder,
-  /// keyed by the standardized path of the folder. Each
-  /// ``startWatching(cwd:)`` and ``resumeWatching(cwd:)`` with a folder adds
-  /// one, and each ``release(cwd:)`` removes one. The last release lets the
-  /// level go, and stops its watch.
-  private var followers: [String: Int] = [:]
+  /// The followers of the session level of each folder, by the one key of
+  /// the folder (``FolderFollows``). Each ``startWatching(cwd:)`` and
+  /// ``resumeWatching(cwd:)`` with a folder adds one, and each
+  /// ``release(cwd:)`` removes one. The last release lets the level go, and
+  /// stops its watch.
+  private var followers = FolderFollows()
+
+  /// The key of the folder of each kept session level, by the path of its
+  /// `config.yaml`. The last release of a folder lets each level of that
+  /// key go, whatever spelling of the folder read it.
+  private var levelKeys: [String: String] = [:]
 
   /// `true` after ``endWatching()``: the store holds no level, thus a read
   /// starts no watch.
@@ -556,7 +561,7 @@ public actor SettingsStore {
   ///   give no folder for a level; what a read of a level file throws.
   public func startWatching(cwd: URL?) throws {
     if let cwd {
-      followers[Self.followerKey(of: cwd), default: 0] += 1
+      followers.follow(cwd)
     }
     for level in SettingsLevel.watched(cwd: cwd) {
       _ = try levelState(of: level)
@@ -571,30 +576,23 @@ public actor SettingsStore {
   ///
   /// - Parameter cwd: The working directory of the session level.
   public func release(cwd: URL) async {
-    let key = Self.followerKey(of: cwd)
-    guard let count = followers[key] else {
+    guard let (key, isLast) = followers.release(cwd), isLast else {
       return
     }
-    guard count == 1 else {
-      followers[key] = count - 1
-      return
-    }
-    followers.removeValue(forKey: key)
-    // Each kept state of the level goes, also a state whose file has another spelling of the same
-    // folder (`/tmp` and `/private/tmp`): a session of a fork or a resume can give the folder in
-    // the other spelling, and a state that stayed in the table kept its folder watched (card
+    // Each kept state of the folder goes, also a state that another spelling of the folder read
+    // (`/tmp` and `/private/tmp`): a session of a fork or a resume can give the folder in the
+    // other spelling, and a state that stayed in the table kept its folder watched (card
     // ^qytf60q).
-    let gone = levels.filter { _, state in
-      guard case .session(let other) = state.level else { return false }
-      return Self.followerKey(of: other) == key
-    }
-    for path in gone.keys {
-      levels.removeValue(forKey: path)
+    let paths = levelKeys.filter { $0.value == key }.map(\.key)
+    var gone: [LevelState] = []
+    for path in paths {
+      levelKeys.removeValue(forKey: path)
       levelRoots.withLock { _ = $0.removeValue(forKey: path) }
+      if let state = levels.removeValue(forKey: path) {
+        gone.append(state)
+      }
     }
-    for state in gone.values {
-      await state.watcher?.stop()
-    }
+    await DotfolderRootWatch.stopEach(gone.compactMap(\.watcher))
   }
 
   /// The count of the followers of the session level of `cwd` (``startWatching(cwd:)``). Only a
@@ -603,15 +601,7 @@ public actor SettingsStore {
   /// - Parameter cwd: The working directory of the session level.
   /// - Returns: The count.
   func followerCount(of cwd: URL) -> Int {
-    followers[Self.followerKey(of: cwd)] ?? 0
-  }
-
-  /// The key of each followed session level, and the file of each level that the store keeps,
-  /// sorted. Only a test reads it, to find the holder of a watch of a folder.
-  ///
-  /// - Returns: The keys of the followers and the paths of the kept levels.
-  func heldLevels() -> (followers: [String], levels: [String]) {
-    (followers.keys.sorted(), levels.keys.sorted())
+    followers.count(of: cwd)
   }
 
   /// Tells whether the store keeps the state of the session level of `cwd`, with a watch of its
@@ -624,15 +614,6 @@ public actor SettingsStore {
       return false
     }
     return levels[file.path]?.watcher != nil
-  }
-
-  /// The key of the followers of the session level of a folder.
-  ///
-  /// - Parameter cwd: The working directory of the session level.
-  /// - Returns: The standardized path of the folder, with each symbolic link resolved, so that
-  ///   `/tmp/x` and `/private/tmp/x` give one key.
-  private static func followerKey(of cwd: URL) -> String {
-    cwd.canonicalPath
   }
 
   /// Tells whether the store holds `level`: none after ``endWatching()``;
@@ -649,7 +630,7 @@ public actor SettingsStore {
     case .user:
       true
     case .session(let cwd):
-      followers[Self.followerKey(of: cwd)] != nil
+      followers.key(of: cwd) != nil
     }
   }
 
@@ -674,7 +655,7 @@ public actor SettingsStore {
   /// - Throws: What ``startWatching(cwd:)`` throws.
   public func resumeWatching(cwd: URL?) async throws {
     if let cwd {
-      followers[Self.followerKey(of: cwd), default: 0] += 1
+      followers.follow(cwd)
     }
     for level in SettingsLevel.watched(cwd: cwd) {
       let state = try levelState(of: level)
@@ -744,6 +725,7 @@ public actor SettingsStore {
     }
     levels.removeAll()
     followers.removeAll()
+    levelKeys.removeAll()
     levelRoots.withLock { $0.removeAll() }
     let continuations = subscribers.withLock { subscribers in
       let continuations = Array(subscribers.values)
@@ -753,9 +735,7 @@ public actor SettingsStore {
     for continuation in continuations {
       continuation.finish()
     }
-    for watcher in watchers {
-      await watcher.stop()
-    }
+    await DotfolderRootWatch.stopEach(watchers)
   }
 
   /// Stops each watch as ``stopWatching()`` does, and starts no watch after
@@ -1341,6 +1321,9 @@ public actor SettingsStore {
     }
     levels[state.file.path] = state
     levelRoots.withLock { $0[state.file.path] = state.root }
+    if case .session(let cwd) = state.level, let key = followers.key(of: cwd) {
+      levelKeys[state.file.path] = key
+    }
   }
 
   /// The `config.yaml` of `level`, before the store reads it.

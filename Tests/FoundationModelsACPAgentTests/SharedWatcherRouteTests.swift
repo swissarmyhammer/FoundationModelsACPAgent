@@ -99,6 +99,32 @@ import Testing
     Self.expectNoRouteOfTheTest()
   }
 
+  // MARK: - The library watches of a folder
+
+  /// Two sessions of one folder open; the close of one of them leaves the library watch of the
+  /// folder of the other. The open of a session counts before its first suspension, so a close of
+  /// a sibling session in that time does not end the watches of the folder.
+  @Test func theCloseOfASiblingSessionKeepsTheLibraryWatchOfTheFolder() async throws {
+    let folder = makeResolvedDirectory(label: "\(Self.label)-library")
+    let root = folder.appendingPathComponent(".agents", isDirectory: true)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let watches = LibraryWatches(watchService: HostDotfolderWatch.shared)
+    watches.open(folder: folder)
+    watches.open(folder: folder)
+    let (changes, continuation) = AsyncStream<Void>.makeStream()
+    watches.startFileWatch(
+      of: LibraryDomain(kind: .agent, level: .folder(folder)), root: root
+    ) { continuation.yield() }
+    var iterator = changes.makeAsyncIterator()
+    _ = await iterator.next()
+
+    await watches.release(folder: folder)
+
+    #expect(!HarnessRegistry.watchedFolders(under: [root]).isEmpty)
+    await watches.release(folder: folder)
+    #expect(HarnessRegistry.watchedFolders(under: [root]).isEmpty)
+  }
+
   // MARK: - Ways that a session ends
 
   /// A child run that ended, and the close of its root, leave no route below the working folder.
@@ -171,20 +197,16 @@ import Testing
   private static func expectNoRouteAfterTheClose(of fixture: ScriptedPromptFixture) async {
     await fixture.close()
     await fixture.harness.agent.waitForWatchStops()
-    let cwd = fixture.cwd.standardizedFileURL.path + "/"
-    let kept = HarnessRegistry.watchedFoldersOfTheCurrentTest().filter { folder in
-      (folder.standardizedFileURL.path + "/").hasPrefix(cwd)
-    }
+    let kept = HarnessRegistry.watchedFolders(under: [fixture.cwd])
     let agent = fixture.harness.agent
     let followers = await agent.settingsStore.followerCount(of: fixture.cwd)
     let leases = await agent.marketplaceStores.leaseCount(of: fixture.cwd)
     let watchesLevel = await agent.settingsStore.watchesLevel(of: fixture.cwd)
-    let held = await agent.settingsStore.heldLevels()
     #expect(
       kept.isEmpty,
       """
       \(HarnessRegistry.describe(kept)); settings followers \(followers), settings level watched \(watchesLevel), \
-      marketplace leases \(leases), held levels \(held)
+      marketplace leases \(leases)
       """)
     await shutDown(fixture.harness.agent)
     expectNoRouteOfTheTest()

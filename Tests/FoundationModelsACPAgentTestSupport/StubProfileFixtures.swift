@@ -7,6 +7,7 @@ import FoundationModelsACPAgentTestJudge
 import FoundationModelsAgents
 import FoundationModelsExtras
 import FoundationModelsRouter
+import Testing
 import Tracing
 
 // MARK: - A resolved profile over stub models
@@ -158,8 +159,12 @@ public func makeStubAgent(
     ruleJudgeModel: ruleJudgeModel)
   // The trait of the test shuts the agent down after the test, so each watch of the agent stops
   // on the close path of the product and not on its release (card ^qytf60q). A test that waits
-  // for the release of the agent hands it back (`HarnessRegistry.letGo(of:)`).
-  HarnessRegistry.current?.endAfterTheTest(agent)
+  // for the release of the agent hands it back (`HarnessRegistry.letGo(of:)`). A suite with no
+  // trait gets an issue. The child process of an exit test runs no trait, and its own end ends
+  // the agent, so it registers nothing.
+  if ExitTest.current == nil {
+    HarnessRegistry.endAfterTheCurrentTest(agent)
+  }
   return agent
 }
 

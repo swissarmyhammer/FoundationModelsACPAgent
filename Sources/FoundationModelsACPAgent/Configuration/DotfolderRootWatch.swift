@@ -61,6 +61,16 @@ final class DotfolderRootWatch: Sendable {
     change.readsAll || change.relativePaths.contains(name)
   }
 
+  /// Stops each watch of `watches`, one after the other, and returns after each one stopped.
+  /// Each store that ends its watches calls it.
+  ///
+  /// - Parameter watches: The watches.
+  static func stopEach(_ watches: some Sequence<DotfolderRootWatch>) async {
+    for watch in watches {
+      await watch.stop()
+    }
+  }
+
   /// Ends the watch and does not wait: the stack watch stops when the reader task ends.
   func cancel() {
     reader.cancel()

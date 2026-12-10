@@ -173,6 +173,9 @@ import Testing
       _ = try await fixture.device.connection.closeSession(
         CloseSessionRequest(sessionId: fixture.sessions[0]))
       await fixture.device.close()
+      // The registry of the trait holds the agent until the end of the test, and the agent holds
+      // its closed sessions; the case waits for a release, so it hands the agent back.
+      HarnessRegistry.current?.letGo(of: fixture.agent)
     }
     #expect(try await watch.waitForRelease(), "something still holds the graph of the session")
   }

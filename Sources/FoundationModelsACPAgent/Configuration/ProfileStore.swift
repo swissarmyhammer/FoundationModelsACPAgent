@@ -736,9 +736,7 @@ public actor ProfileStore {
     for continuation in continuations {
       continuation.finish()
     }
-    for watcher in stopped {
-      await watcher.stop()
-    }
+    await DotfolderRootWatch.stopEach(stopped)
   }
 
   /// Forgets the continuation of a ``changes()`` stream that ended.

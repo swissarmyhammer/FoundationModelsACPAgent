@@ -79,6 +79,8 @@ extension RoutedACPAgent {
         recordModelChangeNotice(change, in: sessionId)
       }
     } catch {
+      // The agent refused the session, so this caller closes it (`registerNestedSession`).
+      await session.close()
       ACPAgentTelemetry.logger(.sessionResume).error(
         "The session of a restored run did not register. The run has no session of its own.",
         metadata: ACPAgentTelemetry.sessionMetadata(sessionId, parent: parent))
