@@ -1,6 +1,7 @@
 import Foundation
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
+import FoundationModelsMultitool
 import Testing
 
 @testable import FoundationModelsACPAgent
@@ -297,28 +298,42 @@ import Testing
   }
 }
 
-/// The search verbs of the files tool skip the folder of the record of the
-/// addresses of the secrets when the session folder holds it (card
-/// ^m9df7c5).
-@Suite struct SecretAddressFilesExcludeTests {
-  /// A session folder that holds the local root of the home gives one
-  /// anchored pattern of the folder of the record.
-  @Test func aSessionFolderThatHoldsTheHomeExcludesTheRecordFolder() {
-    let root = makeResolvedDirectory(label: "SecretAddressFilesExclude-root")
+/// The files tool and the git tool of a session refuse the secrets folder of the agent, which
+/// holds the record of the addresses of the secrets and its first-use mark (card ^m9df7c5), also
+/// when the session folder holds it, for example a session in the home folder of the user.
+@Suite struct SecretAddressDeniedPathsTests {
+  /// A text that only the record file holds.
+  private static let recordText = "secret-address-record-text"
+
+  /// A text that only the file next to the secrets folder holds.
+  private static let controlText = "secret-address-control-text"
+
+  /// The read and the search verbs of a files tool over a folder that holds the home get no
+  /// content of the record, and they read the file next to the secrets folder.
+  @Test func theFilesToolOfAFolderThatHoldsTheHomeRefusesTheRecord() async throws {
+    let root = makeResolvedDirectory(label: "SecretAddressDeniedPaths-root")
     let home = AgentHome.makeCustom(
       synced: root.appendingPathComponent("synced", isDirectory: true),
       local: root.appendingPathComponent("local", isDirectory: true),
       projects: root.appendingPathComponent("projects", isDirectory: true))
+    let record = home.secretAddressesFile
+    try FileManager.default.createDirectory(
+      at: record.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Self.recordText.write(to: record, atomically: true, encoding: .utf8)
+    let control = root.appendingPathComponent("local/control.txt")
+    try Self.controlText.write(to: control, atomically: true, encoding: .utf8)
+    let builder = MultiTool.Builder(mode: .open)
+    builder.withFiles(
+      root: root, deniedPaths: ToolCatalog.secretDeniedPaths(home: home), folderWatch: .none)
+    let registry = try builder.buildRegistry()
+    let readVerb = try #require(registry.tools[FilesVerbSupport.readVerbPath])
 
-    #expect(ToolCatalog.secretRecordExcludes(root: root, home: home) == ["/local/secrets/"])
-  }
+    let recordRead = try? await FilesVerbSupport.invokeRead(readVerb, path: record.path)
+    let controlRead = try await FilesVerbSupport.invokeRead(readVerb, path: control.path)
+    let search = try await FilesVerbSupport.invokeGrep(in: registry, pattern: Self.recordText)
 
-  /// A session folder that does not hold the local root gives no pattern.
-  @Test func aSessionFolderOutsideTheHomeExcludesNothing() {
-    let home = AgentHomeFixture.make(label: "SecretAddressFilesExclude-home")
-    let root = makeResolvedDirectory(label: "SecretAddressFilesExclude-other")
-
-    #expect(ToolCatalog.secretRecordExcludes(root: root, home: home).isEmpty)
+    #expect(recordRead?.lines.joined().contains(Self.recordText) != true)
+    #expect(controlRead.lines.joined().contains(Self.controlText))
+    #expect(search.files?.contains { $0.hasSuffix(AgentHome.secretAddressesFileName) } != true)
   }
 }
-

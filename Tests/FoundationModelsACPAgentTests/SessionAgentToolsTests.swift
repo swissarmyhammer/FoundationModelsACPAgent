@@ -711,7 +711,7 @@ import Testing
     let recorder = RecordingStaging()
     let staging = SessionRegistryStaging(wrapping: recorder)
     let registry = try MultiTool.Builder(mode: .open).withEnvironment().withGit(
-      root: makeResolvedDirectory(label: "\(Self.label)-git")
+      root: makeResolvedDirectory(label: "\(Self.label)-git"), deniedPaths: .none
     ).buildRegistry()
     staging.select(
       RegistrySelection(
@@ -765,7 +765,7 @@ import Testing
     let recorder = RecordingStaging()
     let staging = SessionRegistryStaging(wrapping: recorder)
     let registry = try MultiTool.Builder(mode: .open)
-      .withGit(root: makeResolvedDirectory(label: "\(Self.label)-checks"))
+      .withGit(root: makeResolvedDirectory(label: "\(Self.label)-checks"), deniedPaths: .none)
       .withOperationTool(noun: RemotesTestGroup.name, tool: RemotesTestTool(probe: RemotesProbe()))
       .withInnerCallCheck { _ in .allow }
       .withGraphQLFieldChecks([AllowingFieldCheck()])

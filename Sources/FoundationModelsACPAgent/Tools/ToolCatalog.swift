@@ -783,7 +783,7 @@ public enum ToolCatalog {
   /// mounts `tools.web.search` and `tools.web.fetch` with the providers
   /// that ``CatalogContext/environment`` and `tools.web.apiKeys` select (see
   /// ``WebComposition``), `git` mounts the read-only `tools.git` verbs
-  /// over the session working directory through `withGit(root:)`,
+  /// over the session working directory through `withGit(root:deniedPaths:)`,
   /// `environment` mounts the read-only `tools.environment` verbs
   /// (`variables`, `os` and `now`) through `withEnvironment()`, and
   /// `mcp` composes the config-derived servers with the client's
@@ -878,9 +878,8 @@ public enum ToolCatalog {
         readOnly: options.readOnly,
         allowSymlinks: options.allowSymlinks,
         recordsChanges: options.recordsChanges,
-        excludePatterns: (options.exclude ?? [])
-          + secretRecordExcludes(
-            root: context.workingDirectory, home: context.settingsFolders.home),
+        excludePatterns: options.exclude ?? [],
+        deniedPaths: secretDeniedPaths(home: context.settingsFolders.home),
         folderWatch: context.folderWatcher.map(FilesFolderWatch.watcher) ?? .none)
     }
     let shell = try await composeShell(into: builder, context: context)
@@ -898,58 +897,19 @@ public enum ToolCatalog {
     }
   }
 
-  /// The exclude pattern of the folder of the record of the addresses of
-  /// the secrets (``AgentHome/secretAddressesFile``, card ^m9df7c5) when
-  /// the session folder holds it, for example a session in the home folder
-  /// of the user: the search verbs of the files tool (`glob`, `grep` and
-  /// each verb that walks a tree) then skip it.
+  /// The paths that the files tool and the git tool of each session refuse (card ^m9df7c5): the
+  /// secrets folder of the agent (``AgentHome/secretAddressesFile``), which holds the record of the
+  /// addresses of the secrets and its first-use mark (``SecretAddressBook/markerURL``).
   ///
-  /// This is no boundary. The path guard of Multitool keeps each path of
-  /// the files tool in the session folder and its additional folders
-  /// (`realpath`, `../` refused, a symlink target checked again), but a
-  /// verb with an explicit path inside such a folder still reaches the
-  /// file, and a pattern cannot name a folder of an additional folder.
-  /// A refusal of the path needs an API of Multitool
-  /// (`withFiles(deniedPaths:)`).
+  /// The guard of Multitool refuses the folder and each path below it, with each spelling, link
+  /// and letter case, also in an additional folder, and the search verbs skip it. The folder does
+  /// not have to exist: the guard resolves it again at each call. The shell is not under this
+  /// guard: a shell command can still read the folder (a known limit).
   ///
-  /// - Parameters:
-  ///   - root: The session folder.
-  ///   - home: The home of the agent.
-  /// - Returns: The anchored pattern `/<path>/` of the folder, relative to
-  ///   `root`, or none when `root` does not hold the folder.
-  static func secretRecordExcludes(root: URL, home: AgentHome) -> [String] {
-    let rootPath = canonicalPath(of: root)
-    let folderPath = canonicalPath(of: home.secretAddressesFile.deletingLastPathComponent())
-    let separator = "/"
-    let prefix = rootPath.hasSuffix(separator) ? rootPath : rootPath + separator
-    guard folderPath.hasPrefix(prefix) else {
-      return []
-    }
-    return [separator + folderPath.dropFirst(prefix.count) + separator]
-  }
-
-  /// The path of a location as `realpath` gives it, the form that the path
-  /// guard of the files tool compares: the longest part that exists, with
-  /// each symbolic link resolved, and the parts that do not exist yet after
-  /// it. A record folder that the first load has not made yet then compares
-  /// in the same form as its session folder.
-  ///
-  /// - Parameter url: The file URL of the location.
-  /// - Returns: The path.
-  private static func canonicalPath(of url: URL) -> String {
-    var existing = url.standardizedFileURL
-    var missing: [String] = []
-    while !FileManager.default.fileExists(atPath: existing.path), existing.pathComponents.count > 1 {
-      missing.insert(existing.lastPathComponent, at: 0)
-      existing.deleteLastPathComponent()
-    }
-    guard let resolved = realpath(existing.path, nil) else {
-      return url.standardizedFileURL.path
-    }
-    defer { free(resolved) }
-    return missing.reduce(URL(fileURLWithPath: String(cString: resolved))) { path, part in
-      path.appendingPathComponent(part)
-    }.path
+  /// - Parameter home: The home of the agent.
+  /// - Returns: The denied paths. The files tool and the git tool get the same value.
+  static func secretDeniedPaths(home: AgentHome) -> FilesDeniedPaths {
+    FilesDeniedPaths([home.secretAddressesFile.deletingLastPathComponent()])
   }
 
   /// The options of `section` when its capability may start child
@@ -1051,7 +1011,9 @@ public enum ToolCatalog {
   ) async throws -> BuiltRegistry {
     WebComposition.compose(into: builder, context: context)
     // The `git` group is always on (card ^zrrkt8x): the rules gate each change.
-    builder.withGit(root: context.workingDirectory)
+    builder.withGit(
+      root: context.workingDirectory,
+      deniedPaths: secretDeniedPaths(home: context.settingsFolders.home))
     if context.configuration.tools.environment.mountedOptions != nil {
       // `tools.environment.variables` reads the environment of the
       // process, not the context environment: Multitool gives no public
