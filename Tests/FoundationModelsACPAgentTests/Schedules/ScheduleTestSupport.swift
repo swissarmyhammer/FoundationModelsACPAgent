@@ -118,6 +118,10 @@ enum ScheduleTestFiles {
   /// The id of another Mac.
   static let otherMachine = "0000000000000000"
 
+  /// The display name of the Mac of each test. It is not the computer name of
+  /// the computer that runs the test.
+  static let machineName = "Schedule Test Mac"
+
   /// The first time of the clock of each test.
   static let start = Date(timeIntervalSince1970: 1_900_000_000)
 
