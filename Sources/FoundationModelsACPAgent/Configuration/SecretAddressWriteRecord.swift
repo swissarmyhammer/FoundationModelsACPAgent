@@ -20,8 +20,9 @@ import Foundation
 ///   recorded only by a write that sets one of its address keys (`hosts`,
 ///   `user`, `sshKey`), or by a write of the whole section that changes it;
 ///   a write of its secret key only never records it.
-/// - A web API key whose key the write names: the app writes the key when
-///   the person enters the secret again. A write of `cluster.enabled` or
+/// - A web API key, or a secret key of the cluster with a free item
+///   (``SecretAddressEntry/Kind/clusterItem``), whose key the write names: the
+///   app writes the key when the person enters the secret again. A write of `cluster.enabled` or
 ///   `cluster.policy`, or of a whole section that changes no address,
 ///   records nothing.
 /// - A new entry that no entry before had the address of (a server that the
@@ -232,7 +233,7 @@ struct SecretAddressWriteRecord: Equatable {
     switch entry.kind {
     case .mcpServer:
       []
-    case .webAPIKey:
+    case .webAPIKey, .clusterItem:
       [entry.keyPath.components(separatedBy: LoadedConfiguration.keyPathSeparator)]
     case .cluster:
       ClusterConfiguration.addressKeys.map { [ClusterConfiguration.sectionKey, $0.stringValue] }

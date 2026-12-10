@@ -125,7 +125,10 @@ public struct ConfigurationDoctor: Doctorable {
   /// person enters its secret again in the app, or by its removal; the app
   /// has no place for the cluster, thus a changed cluster is repaired by
   /// its removal (a cluster gives no such warning while it is not a bound
-  /// kind, ``SecretAddressEntry/Kind/bound``). A profile name that no layer
+  /// kind, ``SecretAddressEntry/Kind/bound``). A cluster secret whose free
+  /// item is not in the record is repaired by its own item, by a write of a
+  /// person, or by its removal: the correction names the item, and the
+  /// message does not. A profile name that no layer
   /// has is repaired by the name of an available profile, or by the removal
   /// of the key. A load with no profile at all is
   /// repaired by the first clone of the marketplace, or by a profile file.
@@ -155,6 +158,12 @@ public struct ConfigurationDoctor: Doctorable {
       return "give the server of the project a Keychain item of its own, or \(removal)"
     case .secretAddressChanged(_, .cluster, _, _):
       return removal
+    case .secretAddressChanged(let keyPath, .clusterItem, _, let item):
+      let own = SecretItemName.clusterOwnItems[keyPath].map { "\(ConfiguredSecret.referencePrefix)\($0)" }
+      return
+        "set \"\(keyPath)\" to \(own ?? "its own Keychain item"), and put the value in the Keychain under "
+        + "that name; or, if you chose \"\(ConfiguredSecret.referencePrefix)\(item)\" yourself, write it to "
+        + "\"\(keyPath)\" again in the app, which records it; or \(removal)"
     case .secretAddressChanged(let keyPath, _, _, _):
       return
         "enter the secret of \"\(keyPath)\" again in Tools of the app, which ties it to the "

@@ -9,7 +9,9 @@ import FoundationModelsExtras
 /// - A stdio MCP server: its `command`, its `args` and its `env`.
 /// - A web API key: its provider (the provider has fixed endpoints).
 /// - The `cluster` section: its `hosts`, its `user` and its `sshKey`. The
-///   cluster is not bound now (``SecretAddressEntry/Kind/bound``).
+///   hosts of the cluster are not bound now (``SecretAddressEntry/Kind/bound``).
+/// - A secret key of the `cluster` section with a free item name (D101): the
+///   item name (``SecretAddressEntry/Kind/clusterItem``).
 ///
 /// Each address also holds the `keychain:` references of its entry, so a
 /// changed reference is a changed address too.
@@ -166,28 +168,40 @@ public struct SecretAddressEntry: Codable, Hashable, Sendable {
     /// A key of `tools.web.apiKeys`.
     case webAPIKey
 
-    /// The `cluster` section. It is not in ``bound`` now.
+    /// The `cluster` section: its hosts. It is not in ``bound`` now.
     case cluster
+
+    /// One secret key of the `cluster` section that names a free item (D101):
+    /// the address is the item name (review of 7ed85c9e, finding F1). The
+    /// own item `cluster-<key>` needs no record, and an item that another key
+    /// owns or names is refused by the rules of the items (card ^42v3rrv).
+    case clusterItem
 
     /// The kinds whose secret is bound to its address: the one place of
     /// the exemption of the cluster.
     ///
-    /// The `cluster` section is not bound until the app has a repair path
-    /// for it (the interim decision of 2026-12-10). With the bind, a
-    /// changed host list turned the cluster off, and the app had no way to
-    /// turn it on again. Thus the cluster entry now gets no record, no
-    /// refusal, no warning and no doctor error, as before card ^m9df7c5. A
-    /// cluster entry in a record file is ignored. The code of the bind of
-    /// the cluster stays: add ``cluster`` to this list to bind it again.
-    /// The rules of the items (card ^42v3rrv) still apply to the cluster, and
-    /// a write that is not a person's can give a cluster secret only its own
-    /// item (``SecretItemName/modelOwnItemKeyPaths``), so a model cannot move
-    /// the item of a web API key or of an MCP server to the cluster.
+    /// The HOSTS of the `cluster` section are not bound until the app has a
+    /// repair path for them (the interim decision of 2026-12-10). With that
+    /// bind, a changed host list turned the cluster off, and the app had no
+    /// way to turn it on again. Thus ``cluster`` gets no record, no refusal,
+    /// no warning and no doctor error, as before card ^m9df7c5. A cluster
+    /// entry in a record file is ignored. The code of that bind stays: add
+    /// ``cluster`` to this list to bind the hosts again.
+    ///
+    /// The ITEM NAMES of the cluster secrets are bound (``clusterItem``,
+    /// review of 7ed85c9e, finding F1). Each secret of the cluster
+    /// (`password`, `adminPassword`, `sshKeyPassphrase`) resolves only from
+    /// its own item `cluster-<key>`, or from a free item name that a person
+    /// wrote for that key, or that the first load of the home found in the
+    /// file. A hand edit or a model to another item name turns the cluster
+    /// off. The rules of the items (card ^42v3rrv) still apply, and a write
+    /// that is not a person's can give a cluster secret only its own item
+    /// (``SecretItemName/modelOwnItemKeyPaths``).
     ///
     /// What stays open until the repair path lands: a model's change of the
-    /// hosts can send the cluster's OWN password (`cluster-<key>`) to a new
-    /// host, as at a8047616.
-    static let bound: Set<Kind> = [.mcpServer, .webAPIKey]
+    /// hosts sends each cluster secret that resolves (its own item, or an
+    /// item that a person recorded) to the new host, as at a8047616.
+    static let bound: Set<Kind> = [.mcpServer, .webAPIKey, .clusterItem]
 
     /// Tells if the secret of an entry of this kind is bound to its address
     /// (``bound``).
@@ -200,8 +214,9 @@ public struct SecretAddressEntry: Codable, Hashable, Sendable {
     /// doctor and the `problems` query. An MCP server and a web API key get
     /// no secret until the person enters it again in Tools. The app has no
     /// place for the cluster, thus its text says only what happened: the
-    /// cluster is off for the start. The cluster gives no such text while
-    /// it is not in ``bound``.
+    /// cluster is off for the start. The text of ``cluster`` shows only while
+    /// it is in ``bound``. The text of ``clusterItem`` names no item: only the
+    /// correction of the doctor names it.
     ///
     /// - Parameters:
     ///   - name: The name of the entry.
@@ -217,6 +232,9 @@ public struct SecretAddressEntry: Codable, Hashable, Sendable {
           + "Enter its key again in Tools."
       case .cluster:
         "The hosts of the cluster changed to \(address). The cluster is off."
+      case .clusterItem:
+        "The cluster setting \u{201C}\(name)\u{201D} names a Keychain item that you didn\u{2019}t set. "
+          + "The cluster is off."
       }
     }
   }

@@ -82,6 +82,41 @@ import Testing
     return try GraphQLReply(text)
   }
 
+  /// A free item that a web API key names already (D101).
+  private static let sharedItem = "shared-free-item"
+
+  /// The `addMCPServer` mutation of a server whose header names ``sharedItem``.
+  private static let addSharedMutation = """
+    mutation {
+      addMCPServer(input: {name: "\(serverName)", url: "\(url)", \
+    headers: [{name: "\(headerName)", value: "\(ConfiguredSecret.referencePrefix + sharedItem)"}]}) { name }
+    }
+    """
+
+  /// A model's reference on the `mcpServers` route to a free item that a web API key names
+  /// already is refused with `SECRET_SHARED_ITEM`.
+  @Test func aModelReferenceToAnItemOfAWebKeyIsRefusedAsSharedOnTheMCPServersRoute() async throws {
+    let agent = try await makeStubAgent(
+      name: AgentClientHarness.dotfolderName,
+      cacheDirectory: makeResolvedDirectory(label: "MCPOtherItemRouteTests-shared"))
+    let webKey = try GraphQLReply(
+      await agent.settingsEndpoint.execute(
+        query: Self.settingsMutation,
+        variables: try GraphQLTunnelJSON.variables(
+          from: .object([
+            "keyPath": .array(SettingsGraphFixture.tavilyKeyPath.map(JSONValue.string)),
+            "value": .string(ConfiguredSecret.referencePrefix + Self.sharedItem),
+          ])),
+        operationName: nil, viewer: nil))
+    try #require(webKey.codes.isEmpty, "\(webKey.text)")
+
+    let reply = try GraphQLReply(
+      await agent.mcpServersEndpoint.execute(
+        query: Self.addSharedMutation, variables: [:], operationName: nil, viewer: nil))
+
+    #expect(reply.codes == ["SECRET_SHARED_ITEM"], "\(reply.text)")
+  }
+
   /// A model's reference to the item of another server is refused with `SECRET_NOT_OWN_ITEM`.
   @Test(arguments: Route.allCases)
   func aModelReferenceToTheItemOfAnotherServerIsRefusedWithItsCode(route: Route) async throws {

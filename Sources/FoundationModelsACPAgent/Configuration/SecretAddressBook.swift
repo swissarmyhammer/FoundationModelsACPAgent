@@ -5,9 +5,11 @@ import Synchronization
 /// The record of the addresses of the secrets (card ^m9df7c5): for each
 /// entry of the configuration that holds a `keychain:` reference (an MCP
 /// server, a web API key), the address that was in force when a person last
-/// wrote that entry or its secret. The `cluster` section is not bound now
-/// (``SecretAddressEntry/Kind/bound``): the record makes no cluster entry,
-/// and a read ignores a cluster entry that a record file of hotfix 3 holds.
+/// wrote that entry or its secret, and the free item name of each secret key
+/// of the `cluster` section (``SecretAddressEntry/Kind/clusterItem``). The
+/// hosts of the `cluster` section are not bound now
+/// (``SecretAddressEntry/Kind/bound``): the record makes no entry of them,
+/// and a read ignores such an entry that a record file of hotfix 3 holds.
 ///
 /// A `keychain:` reference resolves only when its entry and the address of
 /// the entry now are in the record (``ConfigurationLoader``). Else the

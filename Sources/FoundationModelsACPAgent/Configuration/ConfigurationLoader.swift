@@ -706,16 +706,9 @@ public struct ConfigurationLoader: Sendable {
   ///   error of the store for a reference it cannot read; what ``load()``
   ///   throws for a layer that cannot be read.
   public func loadUserCluster() throws -> LoadedCluster {
-    let userStack = DotfolderStack(layers: stack.layers.filter { $0.source != .project })
-    let settings = try mergedSettings(of: userStack)
-    let sectionKey = ClusterConfiguration.sectionKey
-    guard let body = try layeredRoot(over: settings.root).value(at: [sectionKey]), body != .null
-    else {
+    guard let (settings, section) = try userClusterSection() else {
       return LoadedCluster(section: ClusterConfiguration())
     }
-    try ConfigurationError.checkKeys(
-      of: body, against: ClusterConfiguration.knownKeys, section: sectionKey)
-    let section = try body.decoded(as: ClusterConfiguration.self)
     let warnings = Self.userClusterRefusals(
       of: section, in: settings,
       recorded: secretAddressBook.recordedEntries(
@@ -726,6 +719,41 @@ public struct ConfigurationLoader: Sendable {
     }
     return LoadedCluster(section: try section.resolvingSecrets(through: secretStore))
   }
+
+  /// The hosts of the `cluster:` section of the user level now, as the file has them, with no
+  /// secret read: the doctor names them, so that a person sees a change of the hosts (review of
+  /// 7ed85c9e, finding F4).
+  ///
+  /// - Returns: The hosts, or `nil` when no layer sets the section or the section has no `hosts`
+  ///   key.
+  /// - Throws: What ``loadUserCluster()`` throws for a section that does not decode.
+  public func userClusterHosts() throws -> [String]? {
+    try userClusterSection()?.section.hosts
+  }
+
+  /// The merged levels below the project level, and the decoded `cluster:` section of them, with
+  /// no secret resolved: the one read of ``loadUserCluster()`` and ``userClusterHosts()``.
+  ///
+  /// - Returns: The levels and the section, or `nil` when no layer sets the section or it is
+  ///   null.
+  /// - Throws: ``ConfigurationError/unknownKey(section:key:)`` for a key that the section does not
+  ///   have; `YAMLValueDecodingError` for a value that does not decode; what ``load()`` throws for
+  ///   a layer that cannot be read.
+  private func userClusterSection() throws -> (settings: MergedSettings, section: ClusterConfiguration)? {
+    let userStack = DotfolderStack(layers: stack.layers.filter { $0.source != .project })
+    let settings = try mergedSettings(of: userStack)
+    let sectionKey = ClusterConfiguration.sectionKey
+    guard let body = try layeredRoot(over: settings.root).value(at: [sectionKey]), body != .null
+    else {
+      return nil
+    }
+    try ConfigurationError.checkKeys(
+      of: body, against: ClusterConfiguration.knownKeys, section: sectionKey)
+    return (settings, try body.decoded(as: ClusterConfiguration.self))
+  }
+
+  /// The kinds of the entries of the `cluster` section.
+  private static let clusterKinds: Set<SecretAddressEntry.Kind> = [.cluster, .clusterItem]
 
   /// The warnings of the `cluster:` section of the user level that turn the
   /// cluster off for a start: the one rule of ``loadUserCluster()`` and
@@ -738,6 +766,9 @@ public struct ConfigurationLoader: Sendable {
   ///   This rule applies only while the cluster is a bound kind
   ///   (``SecretAddressEntry/Kind/bound``); now it is not, thus it gives no
   ///   warning.
+  /// - A login secret names a free item that is not in the record for its
+  ///   key (``SecretAddressEntry/Kind/clusterItem``, review of 7ed85c9e,
+  ///   finding F1): a hand edit or a model moved another item to the cluster.
   /// - A login secret names the own item of another key, or an item that
   ///   another key of the user level names too (card ^42v3rrv)
   ///   (``ClusterConfiguration/secretRefusals(sharedNames:)``).
@@ -753,7 +784,7 @@ public struct ConfigurationLoader: Sendable {
     recorded: Set<SecretAddressEntry>?
   ) -> [ConfigurationWarning] {
     SecretAddressEntries.entries(in: settings, project: nil)
-      .filter { $0.kind == .cluster && recorded?.contains($0) != true }
+      .filter { Self.clusterKinds.contains($0.kind) && recorded?.contains($0) != true }
       .map(\.changedWarning)
       + section.secretRefusals(
         sharedNames: SettingsSecretKeys.sharedReferenceNames(

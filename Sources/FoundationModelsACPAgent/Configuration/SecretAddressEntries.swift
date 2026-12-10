@@ -16,8 +16,14 @@ import FoundationModelsExtras
 ///   of its secrets is a reference. The agent reads the section at the user
 ///   level only, so its scope is always the user level.
 ///
+/// - Each secret key of that `cluster` section whose reference names a free
+///   item (D101) that no other key of those levels names: its item name
+///   (``SecretAddressEntry/Kind/clusterItem``). The own item `cluster-<key>`
+///   needs no record, and the rules of the items refuse another item.
+///
 /// Only the entries of a bound kind are given
-/// (``SecretAddressEntry/Kind/bound``): the cluster is not bound now.
+/// (``SecretAddressEntry/Kind/bound``): the hosts of the cluster are not
+/// bound now.
 enum SecretAddressEntries {
   /// The key path of the MCP server list.
   static let mcpKeyPath = [
@@ -44,7 +50,33 @@ enum SecretAddressEntries {
   ///   then the cluster.
   static func entries(in settings: MergedSettings, project: URL?) -> [SecretAddressEntry] {
     (mcpEntries(in: settings, project: project) + webEntries(in: settings, project: project)
-      + clusterEntries(in: settings)).filter(\.kind.isBound)
+      + clusterEntries(in: settings) + clusterItemEntries(in: settings)).filter(\.kind.isBound)
+  }
+
+  /// The entries of the secret keys of the `cluster` section of the levels
+  /// below the project level that name a free item: not an own item name,
+  /// and not an item that another key of those levels names. Such an item
+  /// is the address of its key. A shared item is refused by its own rule
+  /// and gets no entry, so the first record never records it, and it stays
+  /// refused when the other key goes (review of 7ed85c9e, finding F3).
+  ///
+  /// - Parameter settings: The merged levels.
+  /// - Returns: The entries, in the order of the secret keys.
+  private static func clusterItemEntries(in settings: MergedSettings) -> [SecretAddressEntry] {
+    guard let section = userCluster(in: settings) else {
+      return []
+    }
+    let shared = SettingsSecretKeys.sharedReferenceNames(in: userLevels(of: settings).root)
+    return section.loginSecrets.compactMap { key, secret in
+      guard let item = secret?.reference, !SecretItemName.isOwnItemName(item), !shared.contains(item)
+      else {
+        return nil
+      }
+      let keyPath = ClusterConfiguration.sectionKey + LoadedConfiguration.keyPathSeparator + key.stringValue
+      return SecretAddressEntry(
+        scope: .user, keyPath: keyPath, kind: .clusterItem, name: keyPath,
+        address: SecretAddress(text: item, facts: [ConfiguredSecret.referencePrefix: item]))
+    }
   }
 
   /// The entry of the `cluster` section of the levels below the project

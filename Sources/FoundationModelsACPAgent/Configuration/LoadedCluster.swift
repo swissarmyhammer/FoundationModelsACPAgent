@@ -15,8 +15,11 @@ public struct LoadedCluster: Equatable, Sendable {
   /// The warnings of the read, such as
   /// ``ConfigurationWarning/otherItemSecret(keyPath:reference:ownItem:)``
   /// when a login secret names the own item of another key. Empty for a
-  /// section that the read did not refuse. A change of the hosts gives no
-  /// warning while the cluster is not a bound kind
+  /// section that the read did not refuse. A secret that names a free item
+  /// that is not in the record gives
+  /// ``ConfigurationWarning/secretAddressChanged(keyPath:kind:name:address:)``
+  /// (``SecretAddressEntry/Kind/clusterItem``). A change of the hosts gives
+  /// no warning while the hosts are not bound
   /// (``SecretAddressEntry/Kind/bound``).
   public let warnings: [ConfigurationWarning]
 
