@@ -279,11 +279,18 @@ extension RoutedACPAgent {
     } else {
       outputs = await session.streamSessionEvents()
     }
+    // The session follows the settings of its folder until its close
+    // (``releaseSessionLevel(cwd:)``), and its folder may have library watches. The follow
+    // comes before the entry: a close that finds the entry then always finds the follow to
+    // release. A follow after the entry waited while a close could run, and that close
+    // released nothing, so the folder stayed watched (card ^qytf60q).
+    await followSessionLevel(cwd: build.workingDirectory)
     // No `await` stands between the link and the entry, so the parent
     // cannot leave the table between them.
     do {
       try linkNested(sessionId, under: parent)
     } catch {
+      await releaseSessionLevel(cwd: build.workingDirectory)
       await projector.stop()
       throw error
     }
@@ -322,9 +329,6 @@ extension RoutedACPAgent {
     }
     registrationFeed.publish([sessionId])
     recordActiveSessions()
-    // The session follows the settings of its folder until its close
-    // (``releaseSessionLevel(cwd:)``), and its folder may have library watches.
-    await followSessionLevel(cwd: build.workingDirectory)
     // A disable of an MCP server reaches the servers of the surface that the session owns
     // (card ^fty10wn); a nested session borrows the surface of its parent.
     if parent == nil {

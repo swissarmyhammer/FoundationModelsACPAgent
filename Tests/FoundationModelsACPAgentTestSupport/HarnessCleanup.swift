@@ -59,14 +59,19 @@ public final class HarnessRegistry: Sendable {
   private let directories = Mutex<[URL]>([])
 
   /// The agents of the test: the agent of each harness, and each agent of
-  /// ``endAfterTheTest(_:)``. At the end of the test the trait shuts down each one that is still
-  /// alive, and waits until each watch of their skills registries stopped, before the check of the
-  /// watched folders (card ^6bxzhhx).
+  /// ``endAfterTheTest(_:)``. At the end of the test the trait shuts down each one, and waits
+  /// until each watch of their skills registries stopped, before the check of the watched folders
+  /// (card ^6bxzhhx). Thus the check runs after the close path of the product, and does not race
+  /// with the release of an agent.
   ///
-  /// The references are weak: a test can wait for the release of its agent after the close of
-  /// its harness (`AgentReleaseTests`). A strong reference here kept each agent until the end of
-  /// the test, so such a test waited for ever and held its slot of the gate (card ^qytf60q).
-  private let agentsOfTheTest = Mutex<[WeakAgent]>([])
+  /// A test that waits for the release of its agent hands it back first (``letGo(of:)``): a
+  /// reference here keeps the agent until the end of the test (card ^qytf60q).
+  private let agentsOfTheTest = Mutex<[RoutedACPAgent]>([])
+
+  /// `true` after the test handed an agent back (``letGo(of:)``). Then the check of the watched
+  /// folders first waits until the release of that agent stopped each watch of the folders of the
+  /// test (``waitForTheEndOfTheWatches()``).
+  private let hasLetGo = Mutex(false)
 
   /// The actions that end a resource of the test, for example the writer of a named pipe that
   /// the test held, which the trait runs at the end of the test on each path, before it closes a
@@ -153,12 +158,38 @@ public final class HarnessRegistry: Sendable {
   /// - Parameter harness: The harness that the test made.
   public func add(_ harness: AgentClientHarness) {
     harnesses.withLock { $0.append(harness) }
-    agentsOfTheTest.withLock { $0.append(WeakAgent(agent: harness.agent)) }
+    agentsOfTheTest.withLock { $0.append(harness.agent) }
+  }
+
+  /// Hands `agent` back: the trait neither shuts it down nor holds it, so the test can wait for
+  /// its release. The watches of the agent then end on the paths of its release, and the check
+  /// of the watched folders waits for that end (``waitForTheEndOfTheWatches()``).
+  ///
+  /// - Parameter agent: The agent.
+  public func letGo(of agent: RoutedACPAgent) {
+    let isAgent: (RoutedACPAgent) -> Bool = { $0 === agent }
+    agentsOfTheTest.withLock { $0.removeAll(where: isAgent) }
+    agentsToEnd.withLock { $0.removeAll(where: isAgent) }
+    hasLetGo.withLock { $0 = true }
+  }
+
+  /// Waits until the folder watcher of the host watches no folder of the test, when the test
+  /// handed an agent back (``letGo(of:)``). The wait reads each change of the states of the
+  /// watcher, with no clock and no time limit: a release that never stops a watch keeps the test
+  /// open, and the hang watcher of the run names it.
+  func waitForTheEndOfTheWatches() async {
+    guard hasLetGo.withLock({ $0 }) else {
+      return
+    }
+    for await _ in HostFolderWatcher.shared.stateChanges() where leakedWatches().isEmpty {
+      return
+    }
   }
 
   /// Lets go of the harness of `lifetime`. A harness that closed needs no
-  /// close of the trait, and a test can then wait for the release of its
-  /// agent.
+  /// close of the trait. The registry still holds the agent of the harness;
+  /// a test that waits for the release of the agent hands it back
+  /// (``letGo(of:)``).
   ///
   /// - Parameter lifetime: The close state of the harness.
   public func remove(_ lifetime: HarnessLifetime) {
@@ -179,25 +210,24 @@ public final class HarnessRegistry: Sendable {
   /// - Parameter agent: The agent.
   public func endAfterTheTest(_ agent: RoutedACPAgent) {
     agentsToEnd.withLock { $0.append(agent) }
-    agentsOfTheTest.withLock { $0.append(WeakAgent(agent: agent)) }
+    agentsOfTheTest.withLock { $0.append(agent) }
   }
 
   /// Waits until each watch of the skills registries of the agents of the test stopped, also a
   /// watch whose start was in progress at the close (`RoutedACPAgent.waitForWatchStops()`). Only
   /// this check waits for such a watch; the shutdown of a session does not.
   func waitForWatchStops() async {
-    for agent in liveAgentsOfTheTest() {
+    for agent in distinctAgentsOfTheTest() {
       await agent.waitForWatchStops()
     }
   }
 
-  /// The agents of the test that are still alive, each one time, in the order of their
-  /// registration.
+  /// The agents of the test, each one time, in the order of their registration.
   ///
   /// - Returns: The agents.
-  private func liveAgentsOfTheTest() -> [RoutedACPAgent] {
+  private func distinctAgentsOfTheTest() -> [RoutedACPAgent] {
     var seen = Set<ObjectIdentifier>()
-    return agentsOfTheTest.withLock { $0 }.compactMap(\.agent).filter { agent in
+    return agentsOfTheTest.withLock { $0 }.filter { agent in
       seen.insert(ObjectIdentifier(agent)).inserted
     }
   }
@@ -283,7 +313,7 @@ public final class HarnessRegistry: Sendable {
   }
 
   /// Ends each agent of ``endAfterTheTest(_:)``, the last one first, and lets go of them. Then
-  /// it shuts down each other agent of the test that is still alive: the agent of each harness.
+  /// it shuts down each other agent of the test: the agent of each harness.
   /// The shutdown is the close path of the product (`RoutedACPAgent.shutdown()`): it stops each
   /// folder watch of the agent. The process has one folder watcher, so an agent that a test left
   /// running kept its watches on it, and the check of the watched folders after the test found
@@ -297,7 +327,7 @@ public final class HarnessRegistry: Sendable {
       await agent.shutdown()
     }
     let ended = Set(agents.map(ObjectIdentifier.init))
-    for agent in liveAgentsOfTheTest() where !ended.contains(ObjectIdentifier(agent)) {
+    for agent in distinctAgentsOfTheTest() where !ended.contains(ObjectIdentifier(agent)) {
       await agent.shutdown()
     }
   }
@@ -366,8 +396,9 @@ public struct ClosesHarnessesTrait: SuiteTrait, TestTrait, TestScoping {
   /// it closes each harness that the test made, and then the error goes
   /// on. After the test, also when it throws, it ends each agent that a
   /// fixture left to it (``HarnessRegistry/endAfterTheTest(_:)``), and
-  /// shuts down the agent of each harness that is still alive
-  /// (``HarnessRegistry/endAgents()``). Before
+  /// shuts down the agent of each harness (``HarnessRegistry/endAgents()``),
+  /// but not an agent that the test handed back
+  /// (``HarnessRegistry/letGo(of:)``). Before
   /// that, on each path, it runs each end action of the test
   /// (``HarnessRegistry/runAtTheEndOfTheTest(_:)``). When the test ends, it releases the slot of the gate that the first harness of
   /// the test took, also when the test throws.
@@ -394,6 +425,7 @@ public struct ClosesHarnessesTrait: SuiteTrait, TestTrait, TestScoping {
     registry.runEndActions()
     await registry.endAgents()
     await registry.waitForWatchStops()
+    await registry.waitForTheEndOfTheWatches()
     registry.recordLeakedWatches()
     registry.removeAll()
   }
@@ -403,10 +435,4 @@ extension Trait where Self == ClosesHarnessesTrait {
   /// Closes each harness of each test when the test body throws (test
   /// rule T1).
   public static var closesHarnesses: Self { Self() }
-}
-
-/// A weak reference to an agent of a test (``HarnessRegistry``).
-private struct WeakAgent: Sendable {
-  /// The agent, or `nil` after its release.
-  weak let agent: RoutedACPAgent?
 }
