@@ -38,12 +38,16 @@ extension RoutedACPAgent {
   /// (``SecretAddressNotice``) in a new root session, after the response of
   /// the current request, when the record has a list that no person saw.
   /// The history of the session keeps the notice. A session whose
-  /// connection has no outbound path takes no list, so the next session
-  /// sends it.
+  /// connection has no outbound path, or whose connection is not a device
+  /// of the user (the trust `external`), takes no list, so the next session
+  /// of a device of the user sends it.
   ///
   /// - Parameter sessionId: The new root session.
   func announceSecretAddresses(in sessionId: SessionId) {
-    guard let connection = connections.path(forSession: sessionId)?.connection else {
+    guard let starter = connections.starter(of: sessionId),
+      connections.viewer(of: starter).trust == .userDevice,
+      let connection = connections.path(forSession: sessionId)?.connection
+    else {
       return
     }
     let pending = settingsStore.secretAddressBook.takePendingNotice()

@@ -257,6 +257,11 @@ public struct ClusterConfiguration: Codable, Equatable, Sendable, KeyCheckedSect
       ]) { _, fact in fact })
   }
 
+  /// The keys of the address and the secrets of the section: a write of a person at one of them
+  /// records the address of the section (``SecretAddressWriteRecord``, card ^m9df7c5). A write of
+  /// `enabled`, `policy` or `workerDirectory` does not.
+  static let addressKeys: [CodingKeys] = [.hosts, .user, .sshKey] + SecretItemName.clusterSecretKeys
+
   /// The separator of the host names in the text of the hosts that a person reads.
   private static let hostSeparator = ", "
 

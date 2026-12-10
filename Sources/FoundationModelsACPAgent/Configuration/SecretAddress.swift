@@ -15,12 +15,15 @@ import FoundationModelsExtras
 ///
 /// The address keeps a text that a person reads (``text``) and a digest of
 /// each fact (``fingerprint``). The record file holds only these two, so it
-/// holds no literal `env` value, no argument and no full url, which can hold
-/// a token.
+/// holds no `env` value, no header value and no path or query of a url,
+/// which can hold a token. The arguments of a stdio server show in the
+/// text, so that a person sees what runs.
 public struct SecretAddress: Codable, Hashable, Sendable {
-  /// The text of the address that a person reads, for example the url of
-  /// an http server with no user, no query and no fragment, or the command
-  /// of a stdio server. It holds no secret value.
+  /// The text of the address that a person reads: for an http server the
+  /// scheme, the host and the port of its url, the number of the segments
+  /// of its path, the names of its query keys and the names of its
+  /// headers; for a stdio server its command, its arguments and the names
+  /// of its env values. It holds no value of a header, an env or a query.
   public let text: String
 
   /// The SHA-256 digest of each fact of the address, in hexadecimal.
@@ -65,37 +68,64 @@ public struct SecretAddress: Codable, Hashable, Sendable {
       })
   }
 
-  /// The text of a url that a person reads: the scheme, the host, the port
-  /// and the path, with no user, no password, no query and no fragment,
-  /// which can hold a token.
+  /// The text of a url that a person reads: the scheme, the host and the
+  /// port only. The user, the password, the path, the query and the
+  /// fragment can hold a token, so they never show (``urlDetails(_:)``
+  /// tells their shape).
   ///
   /// - Parameter url: The url text.
   /// - Returns: The text, or a fixed text for a value that is not a url.
   static func shownURL(_ url: String) -> String {
-    guard let components = URLComponents(string: url), components.host != nil,
-      let shown = components.removingSecretParts().string
-    else {
+    guard let components = URLComponents(string: url), let host = components.host else {
       return notAURLText
     }
-    return shown
+    var shown = URLComponents()
+    shown.scheme = components.scheme
+    shown.host = host
+    shown.port = components.port
+    return shown.string ?? notAURLText
+  }
+
+  /// The shape of the parts of a url that ``shownURL(_:)`` does not show:
+  /// the number of the segments of the path, and the names of the query
+  /// keys, with no value.
+  ///
+  /// - Parameter url: The url text.
+  /// - Returns: The details, such as `path: 2 segments` and
+  ///   `query keys: token, x`; none for a url with no path and no query.
+  static func urlDetails(_ url: String) -> [String] {
+    guard let components = URLComponents(string: url) else {
+      return []
+    }
+    let segments = components.path.split(separator: "/").count
+    let keys = Set((components.queryItems ?? []).map(\.name)).sorted()
+    return (segments == 0 ? [] : ["path: \(segments) \(segments == 1 ? "segment" : "segments")"])
+      + names(keys, label: "query keys")
+  }
+
+  /// The detail of a list of names, such as `headers: Authorization`, or
+  /// none for no name.
+  ///
+  /// - Parameters:
+  ///   - names: The names, in the order to show.
+  ///   - label: The label of the list.
+  /// - Returns: One detail, or none.
+  static func names(_ names: [String], label: String) -> [String] {
+    names.isEmpty ? [] : ["\(label): \(names.joined(separator: ", "))"]
+  }
+
+  /// A text with its details in parentheses, joined with `; `.
+  ///
+  /// - Parameters:
+  ///   - base: The text.
+  ///   - details: The details, or none.
+  /// - Returns: The text.
+  static func text(_ base: String, details: [String]) -> String {
+    details.isEmpty ? base : "\(base) (\(details.joined(separator: "; ")))"
   }
 
   /// The text of a url value that does not parse.
   static let notAURLText = "an address that is not a URL"
-}
-
-extension URLComponents {
-  /// These components with no user, no password, no query and no fragment.
-  ///
-  /// - Returns: The components.
-  fileprivate func removingSecretParts() -> URLComponents {
-    var components = self
-    components.user = nil
-    components.password = nil
-    components.query = nil
-    components.fragment = nil
-    return components
-  }
 }
 
 /// The level of the configuration that holds an entry with a secret.
@@ -162,16 +192,20 @@ public struct SecretAddressEntry: Codable, Hashable, Sendable {
     /// kind is not the recorded address: the entry gets no secret until the
     /// person enters it again.
     ///
-    /// - Parameter name: The name of the entry.
+    /// - Parameters:
+    ///   - name: The name of the entry.
+    ///   - address: The text of the address of the entry now.
     /// - Returns: The text.
-    public func changedText(name: String) -> String {
+    public func changedText(name: String, address: String) -> String {
       switch self {
       case .mcpServer:
-        "The address of the MCP server \u{201C}\(name)\u{201D} changed. Enter its token again in Tools."
+        "The address of the MCP server \u{201C}\(name)\u{201D} changed to \(address). "
+          + "Enter its token again in Tools."
       case .webAPIKey:
-        "The address of the web API key \u{201C}\(name)\u{201D} changed. Enter its key again in Tools."
+        "The address of the web API key \u{201C}\(name)\u{201D} changed to \(address). "
+          + "Enter its key again in Tools."
       case .cluster:
-        "The address of the Mac cluster changed. Enter its password again in Settings."
+        "The address of the Mac cluster changed to \(address). Enter its password again in Settings."
       }
     }
   }

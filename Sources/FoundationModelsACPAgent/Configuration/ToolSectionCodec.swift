@@ -416,7 +416,7 @@ public struct WebToolOptions: SwitchableToolOptions, KeyCheckedSection {
   ///
   /// A key whose address is not in the record of the addresses of the
   /// secrets (card ^m9df7c5) acts as not set, and adds one
-  /// ``ConfigurationWarning/secretAddressChanged(keyPath:kind:name:)``.
+  /// ``ConfigurationWarning/secretAddressChanged(keyPath:kind:name:address:)``.
   ///
   /// - Parameters:
   ///   - store: The store that gives the value of each reference.
@@ -750,24 +750,51 @@ public struct MCPServerConfiguration: Codable, Equatable, Sendable, KeyCheckedSe
   /// The address of this entry for the record of the addresses of the
   /// secrets (``SecretAddress``, card ^m9df7c5): the `url` and the headers
   /// of an http server, or the `command`, the `args` and the `env` of a
-  /// stdio server. A person reads the url with no user, no query and no
-  /// fragment, or the command; each other fact stays in the digest only.
+  /// stdio server. A person reads the scheme, the host and the port of the
+  /// url, the shape of its path and query, and the names of the headers; or
+  /// the command, the arguments and the names of the env values. No value
+  /// of a header, of an env, of a query or of the path shows.
   var secretAddress: SecretAddress {
     switch transport {
     case .stdio(let command, let args, let env):
       SecretAddress(
-        text: command,
+        text: SecretAddress.text(
+          ([command] + args).joined(separator: " "),
+          details: SecretAddress.names(env.keys.sorted(), label: CodingKeys.env.stringValue)),
         facts: SecretAddress.facts(of: env, prefix: CodingKeys.env.stringValue).merging([
           CodingKeys.command.stringValue: command,
           CodingKeys.args.stringValue: args.joined(separator: SecretAddress.listSeparator),
         ]) { _, fact in fact })
     case .http(let url, let headers):
       SecretAddress(
-        text: SecretAddress.shownURL(url),
+        text: SecretAddress.text(
+          SecretAddress.shownURL(url),
+          details: SecretAddress.urlDetails(url)
+            + SecretAddress.names(headers.keys.sorted(), label: CodingKeys.headers.stringValue)),
         facts: SecretAddress.facts(of: headers, prefix: CodingKeys.headers.stringValue).merging([
           CodingKeys.url.stringValue: url
         ]) { _, fact in fact })
     }
+  }
+
+  /// Tells if this entry has the same place as another entry: the same
+  /// address (``hasSameAddress(as:)``) and the same literal `env` values.
+  /// The references can differ: a rename and a restore move the items of
+  /// a server to its name (``SecretAddressWriteRecord``, card ^m9df7c5).
+  ///
+  /// - Parameter other: The other entry.
+  /// - Returns: `true` for the same place.
+  func hasSamePlace(as other: MCPServerConfiguration) -> Bool {
+    hasSameAddress(as: other) && literalEnv == other.literalEnv
+  }
+
+  /// The literal values of the `env` of a stdio server, by their names;
+  /// none for an http server.
+  private var literalEnv: [String: String] {
+    guard case .stdio(_, _, let env) = transport else {
+      return [:]
+    }
+    return env.compactMapValues { $0.reference == nil ? $0.value : nil }
   }
 
   /// The dotted key path of one server of the `tools.mcp` list, such as
@@ -877,7 +904,7 @@ public enum MCPToolSection: Codable, Equatable, Sendable {
   /// the project rules of `secretGuard` refuse, is left out (card ^42v3rrv).
   /// A server whose address is not in the record of the addresses of the
   /// secrets is left out too, with one
-  /// ``ConfigurationWarning/secretAddressChanged(keyPath:kind:name:)``
+  /// ``ConfigurationWarning/secretAddressChanged(keyPath:kind:name:address:)``
   /// (card ^m9df7c5).
   ///
   /// - Parameters:
