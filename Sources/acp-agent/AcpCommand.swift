@@ -1,6 +1,7 @@
 import ArgumentParser
 import Foundation
 import FoundationModelsACP
+import FoundationModelsACPAgentKanban
 
 extension AcpAgentCommand {
   /// `acp-agent acp`: serve ACP on stdin and stdout (cli-plan.md §5.3).
@@ -66,8 +67,14 @@ extension AcpAgentCommand {
             workingDirectory: AgentComposition.processWorkingDirectory,
             environment: environment)
         }
-      } catch is CompositionInterrupted {
-        throw AgentExitCode.cancelled.parserError
+      } catch {
+        // No agent is live. A part of the composition can have started a watch, and the process end stops it
+        // before the exit (card ^30w4z4s).
+        await HostProcessEnd.run(shuttingDown: [])
+        if error is CompositionInterrupted {
+          throw AgentExitCode.cancelled.parserError
+        }
+        throw error
       }
       // The wrapper is what makes the stdin end observable; see
       // `InboundEndTransport`. Underneath it stands the same
@@ -85,12 +92,14 @@ extension AcpAgentCommand {
       // `session/close` before it closes stdin. A closed connection
       // only frees its sessions (ACPA-5d), so the process closes each
       // open session itself after the close, and waits for that, so
-      // the history is written before the exit.
+      // the history is written before the exit. The process end then
+      // closes the Kanban host and stops the folder watcher of the
+      // process, last (card ^30w4z4s).
       try await TerminationHandler.serve(
         untilInboundEnd: { await transport.waitForInboundEnd() },
         closing: {
           await connection.close()
-          await composed.shutdownAfterConnectionTeardown()
+          await HostProcessEnd.run(shuttingDown: [composed])
         },
         watchedBy: TerminationHandler.onSIGTERM)
     }

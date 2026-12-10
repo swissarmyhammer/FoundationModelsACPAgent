@@ -2,6 +2,7 @@ import ArgumentParser
 import Darwin
 import Foundation
 import FoundationModelsACP
+import FoundationModelsACPAgentKanban
 import FoundationModelsRouter
 
 extension AcpAgentCommand {
@@ -110,15 +111,29 @@ extension AcpAgentCommand {
     /// §5.8 table the stop reason names (``AgentExitCode``).
     ///
     /// A `success` row returns instead of throwing, which is how
-    /// ArgumentParser ends a command with 0.
+    /// ArgumentParser ends a command with 0. Each path, also a throw,
+    /// runs the process end (``HostProcessEnd/run(shuttingDown:)``)
+    /// before it ends the command.
     mutating func run() async throws {
-      let result = try await perform(
-        environment: homeOptions.environment(over: ProcessInfo.processInfo.environment),
-        into: AnswerWriter(),
-        reporting: eventLineWriter,
-        drawing: progressReporter,
-        interruptedBy: InterruptHandler.onSIGINT,
-        terminatedBy: TerminationHandler.onSIGTERM)
+      let outcome: Result<RunPromptResult, any Error>
+      do {
+        outcome = .success(
+          try await perform(
+            environment: homeOptions.environment(over: ProcessInfo.processInfo.environment),
+            into: AnswerWriter(),
+            reporting: eventLineWriter,
+            drawing: progressReporter,
+            interruptedBy: InterruptHandler.onSIGINT,
+            terminatedBy: TerminationHandler.onSIGTERM))
+      } catch {
+        outcome = .failure(error)
+      }
+      // The process end runs on each path of the exit (card ^30w4z4s). No
+      // agent is live here: `RunPrompt.answer` shut down the one agent of
+      // the run before it returned, and the out-of-process mode composes
+      // no agent in this process.
+      await HostProcessEnd.run(shuttingDown: [])
+      let result = try outcome.get()
       for line in Self.standardErrorLines(for: result) {
         FileHandle.standardError.write(Data((line + "\n").utf8))
       }

@@ -438,7 +438,10 @@ public struct ComposedAgent: Sendable {
   ///
   /// `acp-agent acp` and `acp-agent run` call it when the process ends. The order matters:
   /// a closed connection is torn down only after its open prompts end, so the shutdown must pause
-  /// the open work first.
+  /// the open work first. It does not close the parts that each agent of the process shares (the
+  /// Kanban host and the folder watcher of the process): the end of the process
+  /// (`HostProcessEnd.run(shuttingDown:)` of FoundationModelsACPAgentKanban) calls this function
+  /// for each agent, and then closes them.
   public func shutdownAfterConnectionTeardown() async {
     await agent.shutdownAfterConnectionTeardown()
   }
