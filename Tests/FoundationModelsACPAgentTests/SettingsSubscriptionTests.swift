@@ -256,17 +256,19 @@ import Testing
     }
   }
 
-  /// A setting query after a bad outside write gives the last good value.
+  /// A setting query after a bad outside write gives the last good value, while a
+  /// subscription follows the session level.
   @Test func aSettingQueryAfterABadWriteGivesTheLastGoodValue()
     async throws
   {
     let fixture = try SettingsGraphFixture(label: "subscription-bad-value")
-    _ = try await Self.writeOutside(Self.badYAML, in: fixture)
+    let changes = try await Self.writeOutside(Self.badYAML, in: fixture)
 
     let reply = try await fixture.setting(
       SettingsGraphFixture.triggerKeyPath, cwd: fixture.firstDirectory)
 
     #expect(try reply.object("setting")["value"] as? Double == Self.sessionTrigger)
+    withExtendedLifetime(changes) {}
   }
 
   /// The problems query after a bad outside write gives the load error of
@@ -275,9 +277,11 @@ import Testing
     let fixture = try SettingsGraphFixture(label: "subscription-bad-problem")
     let file = ConfigCommandFixture.configURL(
       in: try fixture.sessionRoot(of: fixture.firstDirectory))
-    _ = try await Self.writeOutside(Self.badYAML, in: fixture)
+    // The subscription follows the session level, thus the store keeps its load error.
+    let changes = try await Self.writeOutside(Self.badYAML, in: fixture)
 
     let problems = try await fixture.problems(cwd: fixture.firstDirectory)
+    withExtendedLifetime(changes) {}
 
     let problem = try #require(problems.first, "no problem")
     #expect(problems.count == 1)

@@ -15,7 +15,7 @@ import Testing
 /// detaches its servers before the server pool shuts down.
 @Suite(.closesHarnesses) struct MCPSessionDisconnectTests {
   /// The name of the loopback `mcp-test-server` in the user list.
-  private static let serverName = "disconnectLoopback"
+  private static let serverName = "disconnect_loopback"
 
   /// The entry of the loopback `mcp-test-server` of the user list.
   ///
