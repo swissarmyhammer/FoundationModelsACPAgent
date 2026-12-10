@@ -70,6 +70,10 @@ import Testing
     /// the project holds.
     let recordedSessionId: String
 
+    /// The session directory that recorded ``recordedSessionId``. It moves
+    /// that session to the Trash.
+    let directory: RouterSessionDirectory
+
     /// The session key of the recorded session: the key of the working
     /// directory of the project, which each session of the project
     /// shares.
@@ -100,6 +104,7 @@ import Testing
           of: project, dotfolderName: settingsFolders.name.rawValue))
       recordedSessionId = try await recorder.makeRecordedSession(title: "a recorded session")
         .description
+      directory = recorder.directory
     }
 
     /// The inventory over the fixture.
@@ -202,6 +207,23 @@ import Testing
     #expect(try Self.entry(of: Self.unrecordedKey, in: listing).recordedState == .unrecorded)
     #expect(listing.warnings.isEmpty)
     #expect(listing.unrecordedKeys == [Self.unrecordedKey])
+  }
+
+  /// A session in the Trash is still recorded until Empty Trash: the key of
+  /// its working directory is `recorded`, so `snapshots remove
+  /// --unrecorded` does not select its timeline (card ^618h1fj).
+  @Test
+  func theKeyOfASessionInTheTrashIsRecorded() async throws {
+    let fixture = try await Fixture(label: "SnapshotInventoryTests-trashed")
+    _ = try await Self.makeTimeline(
+      sessionKey: fixture.recordedKey, in: fixture.snapshotStore,
+      label: "SnapshotInventoryTests-trashed-tree")
+    let id = try #require(ULID(ulidString: fixture.recordedSessionId))
+    _ = try await fixture.directory.trash(id, by: .user(clientID: Self.timelineOwner))
+
+    let listing = try await fixture.inventory.list()
+
+    #expect(!listing.unrecordedKeys.contains(fixture.recordedKey))
   }
 
   /// A shadow folder with no timeline is still listed, with no checkpoint

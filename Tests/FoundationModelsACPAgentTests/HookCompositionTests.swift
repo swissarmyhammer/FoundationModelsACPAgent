@@ -829,6 +829,51 @@ import Testing
     await fixture.close()
   }
 
+  /// A move to the Trash of the last session of a working directory keeps
+  /// the shadow folder of its key, and after Put Back the `snapshots`
+  /// endpoint gives the same checkpoints as before the move (card
+  /// ^618h1fj).
+  @Test
+  func aMoveToTheTrashKeepsTheTimelineAndPutBackShowsTheSameCheckpoints() async throws {
+    let fixture = try await Self.makeWrittenSnapshotFixture(
+      label: "HookCompositionTests-trash-keeps")
+    let store = fixture.harness.agent.hooks.snapshotStore
+    let sessionKey = AgentHome.projectKey(of: fixture.cwd)
+    let before = try await Self.ownedCheckpoints(of: fixture.sessionId, in: fixture)
+
+    _ = try await fixture.harness.connection.deleteSession(
+      DeleteSessionRequest(sessionId: fixture.sessionId))
+    await fixture.harness.agent.hooks.dispatcher.drain()
+    let keptInTheTrash = try await store.shadowSessionKeys().contains(sessionKey)
+    _ = try await fixture.harness.connection.putBackSession(
+      SAH.Trash.PutBackRequest(sessionId: fixture.sessionId))
+
+    #expect(keptInTheTrash)
+    #expect(!before.isEmpty)
+    #expect(try await Self.ownedCheckpoints(of: fixture.sessionId, in: fixture) == before)
+    await fixture.close()
+  }
+
+  /// Empty Trash of one session keeps the timeline of the working
+  /// directory while another session of that directory is in the Trash
+  /// and not emptied: a session in the Trash still counts (card
+  /// ^618h1fj).
+  @Test
+  func anEmptyTrashKeepsTheTimelineWhileAnotherSessionOfTheKeyIsInTheTrash() async throws {
+    let fixture = try await Self.makeWrittenSnapshotFixture(
+      label: "HookCompositionTests-trash-counts")
+    let store = fixture.harness.agent.hooks.snapshotStore
+    let sessionKey = AgentHome.projectKey(of: fixture.cwd)
+    let second = try await Self.openSession(on: fixture, in: fixture.cwd)
+    _ = try await fixture.harness.connection.deleteSession(
+      DeleteSessionRequest(sessionId: fixture.sessionId))
+
+    try await Self.deleteForGood(second, on: fixture)
+
+    #expect(try await store.shadowSessionKeys().contains(sessionKey))
+    await fixture.close()
+  }
+
   /// Moves a session to the Trash with `session/delete`, and then deletes it
   /// for good with Empty Trash (card ^q293d42).
   ///

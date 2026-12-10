@@ -97,11 +97,12 @@ extension AcpAgentCommand {
         entries.map { line(of: $0) + "\n" }.joined()
       }
 
-      /// The line of one entry: its fields, separated by tabs.
+      /// The line of one entry: its fields, separated by tabs. `remove`
+      /// shows the same line for each key before it removes the key.
       ///
       /// - Parameter entry: The entry.
       /// - Returns: The line, with no newline.
-      private static func line(of entry: SnapshotInventoryEntry) -> String {
+      static func line(of entry: SnapshotInventoryEntry) -> String {
         [
           entry.sessionKey,
           entry.checkpointCount.map(String.init) ?? missingValue,
@@ -120,7 +121,11 @@ extension AcpAgentCommand {
         discussion: """
           Give one or more session keys, or --unrecorded for each key that has no \
           session folder, with its index.md, in the recording root of a registered \
-          project. Each removed key goes to \
+          project. Before it removes a key, the command writes the line of each \
+          selected key, as `list` writes it, to stderr, and asks for consent on the \
+          terminal; --yes removes with no question. With no consent, or with no \
+          terminal and no --yes, the command removes nothing, and the exit status \
+          is 1. Each removed key goes to \
           stdout. A key with no snapshot folder, or a key whose remove fails, goes \
           to stderr; the command continues with the next key, and the exit status \
           is 1. The command cannot see a session that a running agent has open: \
@@ -153,6 +158,16 @@ extension AcpAgentCommand {
       private static let unknownStateRefusal =
         "The command removed no key: a recorded key can show as unrecorded."
 
+      /// The stderr line of a remove that the person did not consent to.
+      private static let noConsentRefusal =
+        "The command removed no key: give --yes, or answer y to the question."
+
+      /// The question of a remove on the terminal, on stderr.
+      private static let question = "Remove these snapshot folders? [y/N] "
+
+      /// The answers that give consent to the question, in lowercase.
+      private static let consentingAnswers: Set<String> = ["y", "yes"]
+
       /// The keys to remove.
       @Argument(help: "The session keys of the snapshot folders to remove.")
       var sessionKeys: [String] = []
@@ -164,6 +179,10 @@ extension AcpAgentCommand {
           "Remove each key that has no session folder in the recording root of a registered project."
       )
       var removesUnrecordedKeys = false
+
+      /// Whether the command removes with no question.
+      @Flag(name: .customLong("yes"), help: "Remove with no question.")
+      var assumesYes = false
 
       /// The `--home` option, which roots the user layer.
       @OptionGroup var homeOptions: HomeOptions
@@ -183,59 +202,102 @@ extension AcpAgentCommand {
 
       mutating func run() async throws {
         let outcome = try await outcome(
-          environment: homeOptions.environment(over: ProcessInfo.processInfo.environment))
+          environment: homeOptions.environment(over: ProcessInfo.processInfo.environment),
+          show: { $0.write() }, ask: Self.askOnTerminal)
         outcome.report.write()
         guard outcome.exitCode == .success else {
           throw outcome.exitCode.parserError
         }
       }
 
-      /// Removes the selected keys and builds the outcome.
+      /// Asks the person on the terminal for consent to the remove.
       ///
-      /// With `--unrecorded` the command reads the inventory first. When
-      /// a warning makes the recorded state unknown, the command removes
-      /// nothing, because a recorded key can show as unrecorded.
+      /// - Returns: `true` when the answer is in ``consentingAnswers``, and
+      ///   `false` when the standard input is not a terminal: then no person
+      ///   can answer.
+      private static func askOnTerminal() -> Bool {
+        guard isatty(STDIN_FILENO) == 1 else { return false }
+        FileHandle.standardError.write(Data(question.utf8))
+        let answer = readLine()?.trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        return consentingAnswers.contains(answer)
+      }
+
+      /// Shows the plan of the remove, gets consent, removes the selected
+      /// keys and builds the outcome (card ^618h1fj).
       ///
-      /// - Parameter environment: The environment that the inventory
-      ///   reads the folders from.
+      /// The command reads the inventory first. With `--unrecorded`, when a
+      /// warning makes the recorded state unknown, the command removes
+      /// nothing, because a recorded key can show as unrecorded. Else it
+      /// shows the plan: each warning of the read and the line of each
+      /// selected key that has a snapshot folder (``List/line(of:)``), on
+      /// stderr. When the plan has a line and the command has no `--yes`,
+      /// it removes only after `ask` gives consent.
+      ///
+      /// - Parameters:
+      ///   - environment: The environment that the inventory reads the
+      ///     folders from.
+      ///   - show: Writes the plan before the question.
+      ///   - ask: Asks the person, and gives `true` for consent.
       /// - Returns: The outcome.
       /// - Throws: `DotfolderNameError`, or the read error of the
       ///   snapshot directory.
-      func outcome(environment: [String: String]) async throws -> Outcome {
+      func outcome(
+        environment: [String: String], show: (CommandReport) -> Void, ask: () -> Bool
+      ) async throws -> Outcome {
         let inventory = try Snapshots.makeInventory(environment: environment)
-        guard removesUnrecordedKeys else {
-          return Self.outcome(
-            of: try await inventory.remove(sessionKeys: sessionKeys), warnings: [])
-        }
         let listing = try await inventory.list()
         let warnings = listing.warnings.map(\.description)
-        guard listing.isRecordedStateKnown else {
-          return Outcome(
-            report: CommandReport(
-              standardOutput: "", standardErrorLines: warnings + [Self.unknownStateRefusal]),
-            exitCode: .error)
+        if removesUnrecordedKeys && !listing.isRecordedStateKnown {
+          return Self.refusal(warnings + [Self.unknownStateRefusal])
         }
-        return Self.outcome(
-          of: try await inventory.remove(sessionKeys: listing.unrecordedKeys), warnings: warnings)
+        let selectedKeys = removesUnrecordedKeys ? listing.unrecordedKeys : sessionKeys
+        let planLines = Self.planLines(of: selectedKeys, in: listing)
+        show(CommandReport(standardOutput: "", standardErrorLines: warnings + planLines))
+        guard planLines.isEmpty || assumesYes || ask() else {
+          return Self.refusal([Self.noConsentRefusal])
+        }
+        return Self.outcome(of: try await inventory.remove(sessionKeys: selectedKeys))
       }
 
-      /// The outcome of the removes: each removed key on stdout; each
-      /// warning, each key with no snapshot folder and each failed key
-      /// on stderr; and the exit code 1 when a key was not removed.
+      /// The line of each selected key that has a snapshot folder, in the
+      /// order of the selection. A key with no snapshot folder has no line.
       ///
       /// - Parameters:
-      ///   - removals: The outcome of each key, in order.
-      ///   - warnings: The warnings of the inventory read.
+      ///   - sessionKeys: The selected keys.
+      ///   - listing: The listing of the inventory.
+      /// - Returns: The lines.
+      private static func planLines(
+        of sessionKeys: [String], in listing: SnapshotInventoryListing
+      ) -> [String] {
+        let entries = Dictionary(
+          listing.entries.map { ($0.sessionKey, $0) }, uniquingKeysWith: { first, _ in first })
+        return sessionKeys.compactMap { entries[$0].map(List.line(of:)) }
+      }
+
+      /// The outcome of a command that removed nothing.
+      ///
+      /// - Parameter errorLines: The lines for stderr.
+      /// - Returns: The outcome, with the exit code 1.
+      private static func refusal(_ errorLines: [String]) -> Outcome {
+        Outcome(
+          report: CommandReport(standardOutput: "", standardErrorLines: errorLines),
+          exitCode: .error)
+      }
+
+      /// The outcome of the removes: each removed key on stdout; each key
+      /// with no snapshot folder and each failed key on stderr; and the
+      /// exit code 1 when a key was not removed. The plan showed the
+      /// warnings of the inventory read before.
+      ///
+      /// - Parameter removals: The outcome of each key, in order.
       /// - Returns: The outcome.
-      private static func outcome(of removals: [SnapshotRemovalOutcome], warnings: [String])
-        -> Outcome
-      {
+      private static func outcome(of removals: [SnapshotRemovalOutcome]) -> Outcome {
         let removedKeys = removals.compactMap(removedKey(of:))
         let errorLines = removals.compactMap(errorLine(of:))
         return Outcome(
           report: CommandReport(
             standardOutput: removedKeys.map { $0 + "\n" }.joined(),
-            standardErrorLines: warnings + errorLines),
+            standardErrorLines: errorLines),
           exitCode: errorLines.isEmpty ? .success : .error)
       }
 

@@ -135,6 +135,49 @@ public enum SecretItemName {
       + "\(ConfiguredSecret.referencePrefix)\(ownItem), and put the value in the Keychain under it"
   }
 
+  /// The message for a person of a refused reference to the own item of
+  /// another key: what happened, in one sentence. A person reads no key
+  /// path and no item name; the correction gives them to the model.
+  static let notOwnItemMessage = "This secret names the Keychain item of another setting."
+
+  /// The message for a person of a refused reference to an item that
+  /// another key names: what happened, in one sentence. A person reads no
+  /// key path and no item name; the correction gives them to the model.
+  static let sharedItemMessage = "Two settings name the same Keychain item."
+
+  /// The correction for a model of a refused reference to the own item of
+  /// another key: the key path, and ``ownItemHint(_:)`` as a sentence.
+  ///
+  /// - Parameters:
+  ///   - keyPath: The dotted key path of the secret key.
+  ///   - ownItem: The own item of the key, or `nil` for a key that can name
+  ///     no item.
+  /// - Returns: The correction.
+  static func ownItemCorrection(keyPath: String, ownItem: String?) -> String {
+    "\(keyPath) names the own Keychain item of another key. " + sentence(ownItemHint(ownItem))
+  }
+
+  /// The correction for a model of a refused reference to an item that
+  /// another key names: the two key paths, and ``sharedItemHint`` as a
+  /// sentence.
+  ///
+  /// - Parameters:
+  ///   - keyPath: The dotted key path of the secret key of the change.
+  ///   - otherKeyPath: The dotted key path of the other key that names the
+  ///     item.
+  /// - Returns: The correction.
+  static func sharedItemCorrection(keyPath: String, otherKeyPath: String) -> String {
+    "\(keyPath) and \(otherKeyPath) name the same Keychain item. " + sentence(sharedItemHint)
+  }
+
+  /// A hint as a sentence: its first letter in uppercase, and a full stop.
+  ///
+  /// - Parameter hint: The hint, which starts in lowercase.
+  /// - Returns: The sentence.
+  private static func sentence(_ hint: String) -> String {
+    hint.prefix(1).uppercased() + hint.dropFirst() + "."
+  }
+
   /// The item name of the parts: each part in lowercase, each character
   /// that is not an ASCII letter, an ASCII digit or the separator changed
   /// to the separator, and the parts joined with the separator.

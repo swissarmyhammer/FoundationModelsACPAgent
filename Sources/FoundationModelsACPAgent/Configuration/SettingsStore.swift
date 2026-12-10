@@ -123,8 +123,10 @@ public enum SettingsStoreError: Error, Equatable, Sendable, CustomStringConverti
 
   /// The change writes a `keychain:<name>` reference to an item that
   /// another key of the settings names already (card ^42v3rrv). `keyPath`
-  /// is the dotted key path of the secret key, and `reference` is the name.
-  case secretSharedItem(keyPath: String, reference: String)
+  /// is the dotted key path of the secret key, `otherKeyPath` is the dotted
+  /// key path of another key that names the item, and `reference` is the
+  /// name.
+  case secretSharedItem(keyPath: String, otherKeyPath: String, reference: String)
 
   /// A human-readable reason that names the level or the key.
   public var description: String {
@@ -145,7 +147,7 @@ public enum SettingsStoreError: Error, Equatable, Sendable, CustomStringConverti
       return
         "\"\(keyPath)\" names \"\(ConfiguredSecret.referencePrefix)\(reference)\", the own Keychain item "
         + "of another key; " + SecretItemName.ownItemHint(ownItem)
-    case .secretSharedItem(let keyPath, let reference):
+    case .secretSharedItem(let keyPath, _, let reference):
       return
         "\"\(keyPath)\" names \"\(ConfiguredSecret.referencePrefix)\(reference)\", a Keychain item that "
         + "another key names; " + SecretItemName.sharedItemHint
@@ -1077,8 +1079,8 @@ public actor SettingsStore {
   ///   - merged: The merged tree of the levels after the change.
   /// - Throws: ``SettingsStoreError/secretNotOwnItem(keyPath:reference:ownItem:)``
   ///   for the first added reference to the own item of another key, or
-  ///   ``SettingsStoreError/secretSharedItem(keyPath:reference:)`` for the
-  ///   first added reference to an item that another key names.
+  ///   ``SettingsStoreError/secretSharedItem(keyPath:otherKeyPath:reference:)``
+  ///   for the first added reference to an item that another key names.
   private static func requireOwnItems(
     addedBy before: YAMLValue, to after: YAMLValue, merged: YAMLValue
   ) throws {
@@ -1092,8 +1094,11 @@ public actor SettingsStore {
       slot.checksOwnItem && shared.contains(slot.referenceName ?? "")
     }
     if let slot = sharedSlot {
+      let reference = slot.referenceName ?? ""
       throw SettingsStoreError.secretSharedItem(
-        keyPath: slot.keyPath, reference: slot.referenceName ?? "")
+        keyPath: slot.keyPath,
+        otherKeyPath: SettingsSecretKeys.otherKeyPath(naming: reference, besides: slot, in: merged),
+        reference: reference)
     }
   }
 
@@ -1508,7 +1513,7 @@ extension SettingsStoreError: CodedError {
   /// The code of ``secretNotOwnItem(keyPath:reference:ownItem:)``.
   public static let secretNotOwnItemCode = "SECRET_NOT_OWN_ITEM"
 
-  /// The code of ``secretSharedItem(keyPath:reference:)``.
+  /// The code of ``secretSharedItem(keyPath:otherKeyPath:reference:)``.
   public static let secretSharedItemCode = "SECRET_SHARED_ITEM"
 
   /// The code of ``noLayer(_:)`` and ``retiredKey(keyPath:)``: the code that
@@ -1533,33 +1538,25 @@ extension SettingsStoreError: CodedError {
   /// case has one text, its ``description``.
   public var message: String {
     switch self {
-    case .secretNotOwnItem(let keyPath, _, _):
-      "\(keyPath) names the own Keychain item of another key."
-    case .secretSharedItem(let keyPath, _):
-      "\(keyPath) names a Keychain item that another key names."
+    case .secretNotOwnItem:
+      SecretItemName.notOwnItemMessage
+    case .secretSharedItem:
+      SecretItemName.sharedItemMessage
     case .noLayer, .retiredKey, .marketplacesChange, .templateChange:
       description
     }
   }
 
-  /// The text for a model of a refused secret item: which item to name
-  /// next. `nil` for each other case.
+  /// The text for a model of a refused secret item: the key paths, and
+  /// which item to name next. `nil` for each other case.
   public var correction: String? {
     switch self {
-    case .secretNotOwnItem(_, _, let ownItem):
-      Self.sentence(SecretItemName.ownItemHint(ownItem))
-    case .secretSharedItem:
-      Self.sentence(SecretItemName.sharedItemHint)
+    case .secretNotOwnItem(let keyPath, _, let ownItem):
+      SecretItemName.ownItemCorrection(keyPath: keyPath, ownItem: ownItem)
+    case .secretSharedItem(let keyPath, let otherKeyPath, _):
+      SecretItemName.sharedItemCorrection(keyPath: keyPath, otherKeyPath: otherKeyPath)
     case .noLayer, .retiredKey, .marketplacesChange, .templateChange:
       nil
     }
-  }
-
-  /// A hint as a sentence: its first letter in uppercase, and a full stop.
-  ///
-  /// - Parameter hint: The hint, which starts in lowercase.
-  /// - Returns: The sentence.
-  private static func sentence(_ hint: String) -> String {
-    hint.prefix(1).uppercased() + hint.dropFirst() + "."
   }
 }
