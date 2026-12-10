@@ -1,4 +1,5 @@
 import FoundationModelsExtras
+import GraphQL
 
 /// The group `profiles` of the one endpoint `sah`, over the `models` endpoint (step 5, card
 /// ^4gj3a0j; the names of the contract of 2026-12-10, card ^6c6gtmb).
@@ -31,19 +32,47 @@ extension ModelsGraph {
   ///
   /// The group gives this endpoint for each session: the profiles have the server scope.
   public var catalogGroup: GraphQLCatalogGroup {
+    Self.group(sdl: schema, endpoint: { [self] _ in self })
+  }
+
+  /// The group of the endpoint with no store (step 5, card ^4gj3a0j): the same schema, field
+  /// marks, fields, feeds and name hints as ``catalogGroup``. The agent composes the start schema
+  /// of `sah` from it before a session exists. It opens no store, starts no task and reads no
+  /// file. Its endpoint answers the schema and refuses each call with `STORE_NOT_BOUND`: the agent
+  /// binds its own endpoint at the call (``StartComposition``).
+  ///
+  /// - Returns: The group.
+  /// - Throws: The error of the schema builder.
+  public static func schemaOnlyGroup() throws -> GraphQLCatalogGroup {
+    let sdl = printSchema(schema: try ModelsGraphAPI.builtSchema.get().schema)
+    let endpoint = SchemaOnlyGraphQLEndpoint(
+      name: endpointName, version: schemaVersion, scope: endpointScope, schema: sdl,
+      fieldMarks: endpointFieldMarks, nameHints: endpointNameHints)
+    return group(sdl: sdl, endpoint: { _ in endpoint })
+  }
+
+  /// Makes the group. The live group and the schema-only group come from here.
+  ///
+  /// - Parameters:
+  ///   - sdl: The schema of the endpoint.
+  ///   - endpoint: Gives the endpoint for the id of a session, or for `nil`.
+  /// - Returns: The group.
+  private static func group(
+    sdl: String, endpoint: @escaping @Sendable (String?) -> any GraphQLEndpoint
+  ) -> GraphQLCatalogGroup {
     GraphQLCatalogGroup(
-      name: Self.groupName,
+      name: groupName,
       owner: AgentGroupOwner.name,
       noun: ModelsNouns.profile,
-      scope: scope,
+      scope: endpointScope,
       form: .catalog,
-      sdl: schema,
+      sdl: sdl,
       standardFields: GraphQLCatalogGroup.standardFields(
-        of: ModelsNouns.profile, columns: Self.profileColumns),
-      declaredExtraFields: Self.declaredExtraGroupFields,
-      nameHints: nameHints,
-      feeds: GraphQLCatalogGroup.feeds(ofGroup: Self.groupName),
-      fieldMarks: fieldMarks,
-      endpoint: { [self] _ in self })
+        of: ModelsNouns.profile, columns: profileColumns),
+      declaredExtraFields: declaredExtraGroupFields,
+      nameHints: endpointNameHints,
+      feeds: GraphQLCatalogGroup.feeds(ofGroup: groupName),
+      fieldMarks: endpointFieldMarks,
+      endpoint: endpoint)
   }
 }

@@ -16,7 +16,9 @@ import Testing
   /// `undoChange(input: {})` in the resumed session reverses the write.
   @Test
   func anUndoAfterAResumeReversesTheWriteFromBeforeTheResume() async throws {
-    let resume = try await ResumeSessionFixture.make(label: "SessionTagResumeTests-undo")
+    let resume = try await ResumeSessionFixture.make(
+      label: "SessionTagResumeTests-undo",
+      sessionToolFactories: [try KanbanOperationTool.sessionToolFactory])
     let harness = resume.fixture.harness
     let sessionId = resume.fixture.sessionId
     let root = try resume.recordingRoot
@@ -33,7 +35,6 @@ import Testing
       query: "mutation { addTask(input: { title: \"before the resume\" }) { title } }",
       variables: [:], operationName: nil, viewer: nil)
     _ = try await harness.connection.closeSession(CloseSessionRequest(sessionId: sessionId))
-    await harness.agent.registerSessionToolFactories([KanbanOperationTool.sessionToolFactory])
 
     _ = try await harness.connection.resumeSession(resume.makeResumeRequest())
 

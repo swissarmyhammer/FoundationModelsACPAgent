@@ -220,7 +220,7 @@ import Testing
   func anExternalClientStillWritesToTheBoardOfItsSessionAndThePushIsStillDenied() async throws {
     let fixture = try await RuleGateFixture.make(
       script: Self.makeScript(judge: Self.scriptedJudge), label: "RuleGateTests-kanban",
-      sessionToolFactories: [KanbanOperationTool.sessionToolFactory])
+      sessionToolFactories: [try KanbanOperationTool.sessionToolFactory])
     let agent = fixture.prompts.harness.agent
     let external = await AgentClientHarness.makeRecording(
       agent: agent, connectionInfo: .makeHTTP(bearerToken: TestBearerToken.other))

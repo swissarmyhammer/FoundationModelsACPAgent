@@ -77,10 +77,16 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
   public let name = endpointName
 
   /// The version of the schema.
-  public let version = "1"
+  public static let schemaVersion = "1"
 
-  /// The scope of the endpoint: the server.
-  public let scope = GraphQLEndpointScope.server
+  /// The version of the schema: ``schemaVersion``.
+  public let version = schemaVersion
+
+  /// The scope of each `settings` endpoint: the server.
+  public static let endpointScope = GraphQLEndpointScope.server
+
+  /// The scope of the endpoint: ``endpointScope``.
+  public let scope = endpointScope
 
   /// The Graphiti engine of the endpoint.
   private let api: SettingsGraphAPI
@@ -109,7 +115,10 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
 
   /// The name hints of the correction of a wrong name: none. The endpoint is not a catalog group,
   /// and its fields have one name each, which the GraphQL validation names.
-  public let nameHints: [String: String] = [:]
+  public static let endpointNameHints: [String: String] = [:]
+
+  /// The name hints of the endpoint: ``endpointNameHints``.
+  public let nameHints = endpointNameHints
 
   /// Binds the reasoning effort control of the agent (D218), so that the
   /// ``SettingsTool`` of each session reads and sets the level of its

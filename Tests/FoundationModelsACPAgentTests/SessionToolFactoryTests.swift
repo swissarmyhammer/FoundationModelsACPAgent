@@ -21,8 +21,8 @@ import Testing
   func aFactoryRunsOnceForEachSessionWithItsContext() async throws {
     let agent = try await Self.makeAgent(label: "factory-context")
     let seen = WatchedValue<[SessionToolContext]>([])
-    await agent.registerSessionToolFactories([
-      { context in
+    try await agent.registerSessionToolFactories([
+      SessionToolFactory(schemaOnlyGroup: nil) { context in
         seen.update { $0.append(context) }
         return []
       }
@@ -48,7 +48,9 @@ import Testing
   @Test
   func aFactoryThatThrowsFailsTheNewSession() async throws {
     let agent = try await Self.makeAgent(label: "factory-throws")
-    await agent.registerSessionToolFactories([{ _ in throw FactoryFailure() }])
+    try await agent.registerSessionToolFactories([
+      SessionToolFactory(schemaOnlyGroup: nil) { _ in throw FactoryFailure() }
+    ])
     let harness = await AgentClientHarness.makeRecording(agent: agent)
     _ = try await harness.connection.initialize(AgentClientHarness.makeInitializeRequest())
 
@@ -67,7 +69,7 @@ import Testing
       agentName: AgentClientHarness.dotfolderName, sessionTag: "always01",
       tools: ToolsConfiguration())
 
-    let mounts = try await KanbanOperationTool.sessionToolFactory(context)
+    let mounts = try await KanbanOperationTool.sessionToolFactory.make(context)
 
     #expect(mounts.map(\.noun) == [KanbanOperationTool.noun])
   }
@@ -89,7 +91,7 @@ import Testing
     let fixture = try await ScriptedPromptFixture.make(
       script: try ScriptedPromptFixture.makeToolPromptScript(code: code),
       label: "SessionToolFactoryTests-run-code",
-      sessionToolFactories: [KanbanOperationTool.sessionToolFactory])
+      sessionToolFactories: [try KanbanOperationTool.sessionToolFactory])
 
     _ = try await ScriptedPromptFixture.runPrompt(on: fixture, text: "add the task")
     await fixture.close()
@@ -244,7 +246,7 @@ struct KanbanFixture {
   /// Makes the fixture.
   static func make(label: String, sessions count: Int) async throws -> KanbanFixture {
     let agent = try await SessionToolFactoryTests.makeAgent(label: label)
-    await agent.registerSessionToolFactories([KanbanOperationTool.sessionToolFactory])
+    try await agent.registerSessionToolFactories([try KanbanOperationTool.sessionToolFactory])
     let claimed = GraphQLActor(id: "icloud/ABC", name: "Pat Person")
     let plain = AgentClientHarness.makeInitializeRequest()
     let claiming = InitializeRequest(

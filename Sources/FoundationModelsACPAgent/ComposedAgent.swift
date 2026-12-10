@@ -322,7 +322,7 @@ public struct ComposedAgent: Sendable {
       marketplaceLaunch: marketplaceLaunch,
       readableFolder: readableFolder,
       ruleJudgeModel: ruleJudgeModel)
-    await agent.registerSessionToolFactories(sessionToolFactories)
+    try await agent.registerSessionToolFactories(sessionToolFactories)
     return ComposedAgent(
       agent: agent, modelSource: modelSource, configuration: configuration)
   }

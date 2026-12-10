@@ -94,6 +94,30 @@ import Testing
     #expect(problems.isEmpty, "\(problems)")
   }
 
+  /// The schema-only group `settings` is the same group as the live one (Extras'
+  /// `GraphQLSchemaOnlyGroupCheck`), with no store.
+  @Test func theSchemaOnlySettingsGroupIsTheLiveGroup() async throws {
+    let fixture = try SettingsGraphFixture(label: "agent-groups-settings-schema-only")
+
+    let problems = await GraphQLSchemaOnlyGroupCheck.problems(
+      schemaOnly: try SettingsGraph.schemaOnlyGroup(), live: fixture.graph.catalogGroup,
+      liveEndpointNameHints: fixture.graph.nameHints)
+
+    #expect(problems.isEmpty, "\(problems)")
+  }
+
+  /// The schema-only group `profiles` is the same group as the live one (Extras'
+  /// `GraphQLSchemaOnlyGroupCheck`), with no store.
+  @Test func theSchemaOnlyProfilesGroupIsTheLiveGroup() async throws {
+    let catalog = try ModelsGraphProfileCatalogTests.Catalog("agent-groups-profiles-schema-only")
+
+    let problems = await GraphQLSchemaOnlyGroupCheck.problems(
+      schemaOnly: try ModelsGraph.schemaOnlyGroup(), live: catalog.graph.catalogGroup,
+      liveEndpointNameHints: catalog.graph.nameHints)
+
+    #expect(problems.isEmpty, "\(problems)")
+  }
+
   /// The old name `problems` of the group `settings` gets a correction that names `diagnostics`.
   @Test func theOldNameProblemsGetsACorrectionToDiagnostics() async throws {
     let fixture = try SettingsGraphFixture(label: "agent-groups-problems")

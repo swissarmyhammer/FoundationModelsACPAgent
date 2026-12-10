@@ -364,7 +364,7 @@ struct ScriptedPromptFixture {
     await agent.registerCommandProviders(commandProviders)
     await agent.registerHookVisitors(hookVisitors)
     await agent.registerHostTools(hostTools)
-    await agent.registerSessionToolFactories(sessionToolFactories)
+    try await agent.registerSessionToolFactories(sessionToolFactories)
     if let mailOnlyAnswerLimit {
       await agent.useMailOnlyAnswerLimit(mailOnlyAnswerLimit)
     }

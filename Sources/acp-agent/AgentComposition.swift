@@ -276,7 +276,7 @@ enum AgentComposition {
       modelSource: modelSource(),
       stubChunkGate: stubChunkGate(),
       stubScript: stubScript(),
-      sessionToolFactories: [KanbanOperationTool.sessionToolFactory],
+      sessionToolFactories: [try KanbanOperationTool.sessionToolFactory],
       reporting: progress,
       marketplaceLaunch: MarketplaceLaunchSync(reporting: reportMarketplaceProgress),
       importRoots: compositionImportRoots(environment: environment, homeDirectory: homeDirectory))

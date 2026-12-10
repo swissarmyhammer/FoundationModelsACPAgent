@@ -53,7 +53,7 @@ private enum OneProcessHostMeasurement {
     let context = SessionToolContext(
       workingDirectory: makeResolvedDirectory(label: "\(label)-folder"),
       agentName: AgentClientHarness.dotfolderName, sessionTag: "onehost1", tools: tools)
-    let mounts = try await KanbanOperationTool.sessionToolFactory(context)
+    let mounts = try await KanbanOperationTool.sessionToolFactory.make(context)
 
     // The app path: the board views read the boards through the source over the host.
     let appHost = KanbanBoardContentSource().host
@@ -99,7 +99,7 @@ private enum FullSessionMeasurement {
       at: Self.boardFolder(of: cwd), withIntermediateDirectories: true)
     let agent = try await makeStubAgent(
       name: AgentClientHarness.dotfolderName, cacheDirectory: makeResolvedDirectory(label: "\(label)-cache"))
-    await agent.registerSessionToolFactories([KanbanOperationTool.sessionToolFactory])
+    try await agent.registerSessionToolFactories([try KanbanOperationTool.sessionToolFactory])
     _ = try await agent.initialize(AgentClientHarness.makeInitializeRequest())
     let sessionId = try await agent.newSession(AgentClientHarness.makeNewSessionRequest(cwd: cwd)).sessionId
     let lease = try #require(await agent.sessions[sessionId]?.surface.codeContextLease)

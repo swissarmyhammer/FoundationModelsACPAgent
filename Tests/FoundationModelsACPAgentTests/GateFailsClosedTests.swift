@@ -9,18 +9,16 @@ import Testing
 @testable import FoundationModelsACPAgent
 
 /// The unknown-origin path (the user's rule "the gate fails closed"; cards `^5j5xn1p` and
-/// `^xh0zmsz`): one representative mutation of each group of the `sah` endpoint of a session runs
-/// on the composed endpoint with NO `ToolContext` and NO viewer, and each one gets
-/// `UNKNOWN_CALLER` and applies nothing. `settings` and `models` are not groups of `sah`: they are
-/// endpoints of their own, so the test runs their mutation on their own endpoint, with no viewer,
-/// and they get the same refusal (``KnownCallerGate``).
+/// `^xh0zmsz`): one representative mutation of each group of the `sah` endpoint runs on the start
+/// composition, with the session of the call, with NO `ToolContext` and NO viewer, and each one
+/// gets `UNKNOWN_CALLER` and applies nothing.
 ///
 /// The first version of this test (lane m5pr2v5, 8c0f1ce7) measured the table; this version
 /// asserts it.
 @Suite(.closesHarnesses) struct GateFailsClosedTests {
   /// One measured case.
   private struct Case {
-    /// The group, or the endpoint for a control.
+    /// The group.
     let group: String
 
     /// The document.
@@ -57,16 +55,12 @@ import Testing
       mutation:
         #"mutation { marketplaces { add(input: {url: "https://example.com/fail-closed.git", enabled: false}) { id } } }"#
     ),
-  ]
-
-  /// The mutation of each control endpoint, by its endpoint name.
-  private static let controlCases = [
     Case(
-      group: SettingsGraph.endpointName,
-      mutation: #"mutation { updateSetting(input: {id: "theme", value: "dark", level: USER}) { level } }"#),
+      group: "settings",
+      mutation: #"mutation { settings { update(input: {id: "theme", value: "dark", level: USER}) { level } } }"#),
     Case(
-      group: ModelsGraph.endpointName,
-      mutation: #"mutation { removeProfile(input: {id: "no-such-profile"}) { __typename } }"#),
+      group: "profiles",
+      mutation: #"mutation { profiles { remove(input: {id: "no-such-profile"}) { __typename } } }"#),
   ]
 
   /// The result of one case: the code of each error (or its message when it has no code), and
@@ -74,7 +68,7 @@ import Testing
   ///
   /// - Parameters:
   ///   - text: The response.
-  ///   - group: The group, the name of the root field of a `sah` mutation.
+  ///   - group: The group, the name of the root field of the mutation.
   /// - Returns: The result, as one line.
   private static func result(of text: String, group: String) throws -> String {
     let object = try #require(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
@@ -84,48 +78,38 @@ import Testing
         ?? "no code: \(error["message"] as? String ?? "")"
     }
     let data = object["data"] as? [String: Any]
-    let applied = data.map { root in
-      if let field = root[group] as? [String: Any] {
-        return field.values.contains { !($0 is NSNull) }
-      }
-      return root.values.contains { !($0 is NSNull) }
-    } ?? false
+    let field = data?[group] as? [String: Any]
+    let applied = field?.values.contains { !($0 is NSNull) } ?? false
     return codes.isEmpty ? (applied ? "applied" : "no data, no error") : "\(codes) applied=\(applied)"
   }
 
   /// The result of a case that the gate refused: one `UNKNOWN_CALLER` error and no data.
   private static let refused = "[\"\(GraphQLFieldDenial.unknownCallerCode)\"] applied=false"
 
-
   /// Each case with no `ToolContext` and no viewer gets `UNKNOWN_CALLER` and applies nothing.
   @Test func eachMutationWithNoToolContextAndNoViewerIsRefused() async throws {
     let composed = try await composeStubAgent(
       name: AgentClientHarness.dotfolderName, label: "GateFailsClosedTests")
-    await composed.agent.registerSessionToolFactories([KanbanOperationTool.sessionToolFactory])
+    try await composed.agent.registerSessionToolFactories([try KanbanOperationTool.sessionToolFactory])
     let session = try await DeviceSessionFixture.open(
       on: composed.agent, workingDirectory: makeResolvedDirectory(label: "GateFailsClosedTests-cwd"))
-    let surface = try #require(await composed.agent.sessions[session.sessionId]?.surface)
-    let runCode = try #require(surface.tools.lazy.compactMap { $0 as? MultiTool }.first)
     // The gate of a call with no rule check, of a root run, over each group: only the
-    // unknown-caller rule of each package can refuse the mutation.
-    let endpoint = try ComposedGraphQLEndpoint(
-      groups: runCode.currentRegistry.graphQLGroups,
+    // unknown-caller rule can refuse the mutation.
+    let endpoint = await composed.agent.startComposition.endpoint.with(
+      session: session.sessionId.rawValue,
       gate: ComposedGraphQLGate(checks: [], isChildRun: false, sessionGroups: nil, folderCheck: nil))
+    let groups = CallGroups(groups: try await composed.agent.callGroups(of: session.sessionId))
     var results: [String: String] = [:]
     for item in Self.groupCases {
-      let text = try await endpoint.execute(
-        query: item.mutation, variables: [:], operationName: nil, viewer: nil)
-      results[item.group] = try Self.result(of: text, group: item.group)
-    }
-    for item in Self.controlCases {
-      let control = try #require(surface.graphQLEndpoints.first { $0.name == item.group })
-      let text = try await control.execute(
-        query: item.mutation, variables: [:], operationName: nil, viewer: nil)
+      let text = try await CallGroups.$current.withValue(groups) {
+        try await endpoint.execute(
+          query: item.mutation, variables: [:], operationName: nil, viewer: nil)
+      }
       results[item.group] = try Self.result(of: text, group: item.group)
     }
     await session.harness.close()
 
-    for item in Self.groupCases + Self.controlCases {
+    for item in Self.groupCases {
       #expect(results[item.group] == Self.refused, "\(item.group): \(results[item.group] ?? "no result")")
     }
   }

@@ -89,7 +89,7 @@ import Testing
       secretStore: InMemorySecretStore(), ruleJudgeModel: CountingRuleJudgeModel(counter: counter))
     // The `kanban` tool of each session, as the `acp-agent` executable mounts it, so the
     // `kanban` endpoint of the session is in the tunnel.
-    await composed.agent.registerSessionToolFactories([KanbanOperationTool.sessionToolFactory])
+    try await composed.agent.registerSessionToolFactories([try KanbanOperationTool.sessionToolFactory])
     let session = try await DeviceSessionFixture.open(on: composed.agent, workingDirectory: cwd)
     return Fixture(session: session, counter: counter)
   }

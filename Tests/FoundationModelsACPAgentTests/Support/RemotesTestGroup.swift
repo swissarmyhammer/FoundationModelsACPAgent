@@ -96,7 +96,9 @@ enum RemotesTestGroup {
   /// - Parameter probe: The probe of the test.
   /// - Returns: The factory.
   static func sessionToolFactory(probe: RemotesProbe) -> SessionToolFactory {
-    { _ in [SessionOperationMount(noun: name, tool: RemotesTestTool(probe: probe))] }
+    SessionToolFactory(schemaOnlyGroup: RemotesTestTool.schemaOnlyGroup(probe: probe)) { _ in
+      [SessionOperationMount(noun: name, tool: RemotesTestTool(probe: probe))]
+    }
   }
 }
 
@@ -126,6 +128,35 @@ struct RemotesTestTool: GraphQLEndpointTool, OperationDescribing, GraphQLCatalog
   var graphQLGroups: [GraphQLCatalogGroup] {
     let probe = probe
     return [
+      Self.group(probe: probe) { session in
+        probe.record { $0.sessions.append(session) }
+        return RemotesEndpoint(probe: probe, session: session)
+      }
+    ]
+  }
+
+  /// The schema-only form of the group, for the start schema of `sah`: the same group, with an
+  /// endpoint that refuses each call (`SchemaOnlyGraphQLEndpoint`).
+  ///
+  /// - Parameter probe: The probe of the test.
+  /// - Returns: The group.
+  static func schemaOnlyGroup(probe: RemotesProbe) -> GraphQLCatalogGroup {
+    let live = RemotesEndpoint(probe: probe, session: nil)
+    let endpoint = SchemaOnlyGraphQLEndpoint(
+      name: live.name, version: live.version, scope: live.scope, schema: live.schema,
+      fieldMarks: live.fieldMarks, nameHints: live.nameHints)
+    return group(probe: probe) { _ in endpoint }
+  }
+
+  /// Makes the group. The live group and the schema-only group come from here.
+  ///
+  /// - Parameters:
+  ///   - probe: The probe of the test.
+  ///   - endpoint: Gives the endpoint for the id of a session, or for `nil`.
+  /// - Returns: The group.
+  private static func group(
+    probe: RemotesProbe, endpoint: @escaping @Sendable (String?) -> any GraphQLEndpoint
+  ) -> GraphQLCatalogGroup {
       GraphQLCatalogGroup(
         name: RemotesTestGroup.name, scope: .server, hasChanges: false,
         sdl: RemotesEndpoint(probe: probe, session: nil).schema,
@@ -138,12 +169,7 @@ struct RemotesTestTool: GraphQLEndpointTool, OperationDescribing, GraphQLCatalog
             "push": RemotesTestGroup.pushField, "pin": RemotesTestGroup.pinField,
             "forget": RemotesTestGroup.forgetField,
           ]),
-        feeds: [:], fieldMarks: RemotesTestGroup.marks,
-        endpoint: { session in
-          probe.record { $0.sessions.append(session) }
-          return RemotesEndpoint(probe: probe, session: session)
-        })
-    ]
+        feeds: [:], fieldMarks: RemotesTestGroup.marks, endpoint: endpoint)
   }
 
   /// Records the direct run of the operation.

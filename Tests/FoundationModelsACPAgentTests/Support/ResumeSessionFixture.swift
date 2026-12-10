@@ -236,6 +236,9 @@ struct ResumeSessionFixture {
   ///   - tapsWire: Whether the harness stands a `WireTap` on the client
   ///     end, so a proof can read the order of the responses and the
   ///     notifications.
+  ///   - sessionToolFactories: The session tool factories of the agent. They
+  ///     register before the first connection, as the start schema of `sah`
+  ///     requires.
   /// - Returns: The fixture.
   /// - Throws: Whatever the construction or the handshake throws.
   static func make(
@@ -244,7 +247,8 @@ struct ResumeSessionFixture {
     projectConfigYAML: String? = nil,
     additionalDirectories: [AbsolutePath]? = nil,
     mcpServers: [MCPServer]? = nil,
-    tapsWire: Bool = false
+    tapsWire: Bool = false,
+    sessionToolFactories: [SessionToolFactory] = []
   ) async throws -> ResumeSessionFixture {
     let container = ResumeRecordingContainer()
     var loader = StubModelLoader()
@@ -256,7 +260,8 @@ struct ResumeSessionFixture {
       projectConfigYAML: projectConfigYAML,
       mcpServers: mcpServers,
       additionalDirectories: additionalDirectories,
-      tapsWire: tapsWire)
+      tapsWire: tapsWire,
+      sessionToolFactories: sessionToolFactories)
     return ResumeSessionFixture(fixture: fixture, container: container)
   }
 

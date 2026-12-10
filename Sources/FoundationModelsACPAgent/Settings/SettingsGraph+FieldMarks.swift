@@ -12,6 +12,12 @@ extension SettingsGraph {
   /// child run's change of `profile`, `tools.marketplaces` and a template that a later load
   /// applies with `CHILD_RUN` (D193), as before. A secret value never passes (D100 (d)).
   public var fieldMarks: GraphQLFieldMarks {
+    Self.endpointFieldMarks
+  }
+
+  /// The marks of the root fields of each `settings` endpoint (``fieldMarks``). They read no
+  /// store, so the schema-only group gives them too (``schemaOnlyGroup()``).
+  static var endpointFieldMarks: GraphQLFieldMarks {
     EndpointChangeMarks.marks(
       tool: Self.endpointName,
       fields: [

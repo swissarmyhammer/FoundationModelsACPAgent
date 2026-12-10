@@ -74,10 +74,16 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
   /// has no `deleteProfile`: `removeProfile` does its work. In version 1 it
   /// was a field with the arguments `name`, `layer` and `cwd`, and it gave
   /// `true`.
-  public let version = "2"
+  public static let schemaVersion = "2"
 
-  /// The scope of the endpoint: the server.
-  public let scope = GraphQLEndpointScope.server
+  /// The version of the schema: ``schemaVersion``.
+  public let version = schemaVersion
+
+  /// The scope of each `models` endpoint: the server.
+  public static let endpointScope = GraphQLEndpointScope.server
+
+  /// The scope of the endpoint: ``endpointScope``.
+  public let scope = endpointScope
 
   /// The reads and the changes of the endpoint. The `models` tool
   /// (``ModelsTool``) uses the same engine.
@@ -166,7 +172,10 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
 
   /// The name hints of the correction of a wrong name: none. The endpoint is not a catalog group,
   /// and its fields have one name each, which the GraphQL validation names.
-  public let nameHints: [String: String] = [:]
+  public static let endpointNameHints: [String: String] = [:]
+
+  /// The name hints of the endpoint: ``endpointNameHints``.
+  public let nameHints = endpointNameHints
 
   /// The schema of the endpoint for `GraphQLGate`: the one built schema of each `models` endpoint,
   /// or, when that schema did not build, a gate schema of this endpoint, which refuses each call

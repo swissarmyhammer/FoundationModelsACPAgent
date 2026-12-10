@@ -877,7 +877,24 @@ struct SettingsGraphAPI: API {
   /// - Throws: An error of the schema builder.
   init(engine: SettingsEngine) throws {
     resolver = SettingsGraphResolver(engine: engine)
-    schema = try SchemaBuilder(SettingsGraphResolver.self, SettingsGraphContext.self)
+    schema = try Self.makeSchema()
+  }
+
+  /// The schema in SDL, with no engine: the schema-only group of the endpoint reads it
+  /// (``SettingsGraph/schemaOnlyGroup()``).
+  ///
+  /// - Returns: The SDL.
+  /// - Throws: An error of the schema builder.
+  static func schemaText() throws -> String {
+    printSchema(schema: try makeSchema().schema)
+  }
+
+  /// Builds the schema. The schema reads no engine: each resolver gets the engine of its call.
+  ///
+  /// - Returns: The schema.
+  /// - Throws: An error of the schema builder.
+  private static func makeSchema() throws -> Schema<SettingsGraphResolver, SettingsGraphContext> {
+    try SchemaBuilder(SettingsGraphResolver.self, SettingsGraphContext.self)
       .addToolkitScalars()
       .addToolkitIDScalar()
       .add {

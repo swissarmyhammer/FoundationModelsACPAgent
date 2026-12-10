@@ -86,7 +86,7 @@ import Testing
           .onPrompt(containing: prompt, play: [call, .endPass]), .textDelta("done"), .endPass,
         ]),
       label: "\(label)-\(name)", workingDirectory: cwd,
-      sessionToolFactories: [KanbanOperationTool.sessionToolFactory], ruleJudgeModel: nil)
+      sessionToolFactories: [try KanbanOperationTool.sessionToolFactory], ruleJudgeModel: nil)
     let run = try await ScriptedPromptFixture.runPrompt(on: fixture, text: prompt)
     let output = try ToolOutputText.of(run.updates, in: fixture.sessionId)
     await fixture.close()

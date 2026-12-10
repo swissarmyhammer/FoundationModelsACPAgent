@@ -449,6 +449,17 @@ public actor RoutedACPAgent: Agent {
   /// tools after ``hostTools``.
   var sessionToolFactories: [SessionToolFactory] = []
 
+  /// The start schema of the one endpoint `sah` (step 5, card ^4gj3a0j): the initializer
+  /// composes it from the groups of the packages, and ``registerSessionToolFactories(_:)``
+  /// composes it again with the group of each factory. It does not change after the first
+  /// connection (``bind(connection:)``), so the schema that a client sees after `initialize`
+  /// stays the same.
+  var startComposition: StartComposition
+
+  /// `true` after ``bind(connection:)`` bound the first connection. A registration of a session
+  /// tool factory after it throws ``StartCompositionError/registrationAfterFirstConnection``.
+  nonisolated let hasBoundConnection = Mutex(false)
+
   /// Registers factories of session tools for the sessions that this agent
   /// opens or resumes after this call. A factory runs once for each
   /// composition of a session, with the context of that session, so a tool
@@ -456,9 +467,21 @@ public actor RoutedACPAgent: Agent {
   /// agent (``ComposedAgent/compose(name:workingDirectory:home:mode:sandboxProbe:environment:modelSource:stubChunkGate:stubScript:secretStore:userDeviceTokens:huggingFaceTokenProvider:sessionToolFactories:reporting:)``)
   /// calls it for its host.
   ///
+  /// The call composes ``startComposition`` again with the schema-only group of each factory.
+  /// It must come before the first connection: the schema of `sah` does not change after a
+  /// client saw it.
+  ///
   /// - Parameter factories: The factories to append, in order.
-  func registerSessionToolFactories(_ factories: [SessionToolFactory]) {
-    sessionToolFactories.append(contentsOf: factories)
+  /// - Throws: ``StartCompositionError/registrationAfterFirstConnection`` after the first
+  ///   connection; an error of a schema builder or of the composition when the groups do not
+  ///   compose one schema. A call that throws registers no factory.
+  func registerSessionToolFactories(_ factories: [SessionToolFactory]) throws {
+    guard !hasBoundConnection.withLock({ $0 }) else {
+      throw StartCompositionError.registrationAfterFirstConnection
+    }
+    let all = sessionToolFactories + factories
+    startComposition = try StartComposition(toolMode: toolMode, factories: all)
+    sessionToolFactories = all
   }
 
   /// The hook objects of this agent: the dispatcher that the router of
@@ -559,6 +582,7 @@ public actor RoutedACPAgent: Agent {
   public nonisolated func bind(connection: AgentSideConnection) -> RoutedACPConnection {
     let info = connection.connectionInfo
     let id = ConnectionId.make(for: info)
+    hasBoundConnection.withLock { $0 = true }
     connections.add(
       connection, id: id,
       trust: ConnectionTrust(credentialOf: info, userDeviceTokens: userDeviceTokens))
@@ -757,6 +781,7 @@ public actor RoutedACPAgent: Agent {
     }
     self.marketplaceLaunch = marketplaceLaunch
     self.toolMode = mode
+    self.startComposition = try StartComposition(toolMode: mode, factories: [])
     self.sandboxProbe = sandboxProbe
     self.agentConflictVersions = agentConflictVersions
     self.openTestudoDownloadURL = openTestudoDownloadURL

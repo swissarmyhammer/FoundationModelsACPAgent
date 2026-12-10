@@ -11,6 +11,12 @@ extension ModelsGraph {
   /// profiles are configuration of the user, and the engine refused a child run with `CHILD_RUN`
   /// (D193). The marks state the same, so the gate refuses the child run first.
   public var fieldMarks: GraphQLFieldMarks {
+    Self.endpointFieldMarks
+  }
+
+  /// The marks of the root fields of each `models` endpoint (``fieldMarks``). They read no
+  /// store, so the schema-only group gives them too (``schemaOnlyGroup()``).
+  static var endpointFieldMarks: GraphQLFieldMarks {
     EndpointChangeMarks.marks(
       tool: Self.endpointName,
       fields: [

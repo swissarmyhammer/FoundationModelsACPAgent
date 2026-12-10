@@ -273,7 +273,7 @@ extension RoutedACPAgent {
   ///   - viewer: The viewer of the call.
   /// - Throws: `NOT_FOUND` for the session when the viewer cannot see its
   ///   folder: the same answer as for a session that does not exist.
-  private func requireVisibleFolder(
+  func requireVisibleFolder(
     of session: ActiveSession, named sessionId: SessionId, for viewer: GraphQLViewer
   ) throws {
     switch viewer.trust {
@@ -325,7 +325,7 @@ extension SessionSurface {
   /// that is a top-level tool and an operation tool of the registry
   /// (``CatalogMounts``, card ^hc9q8th) gives its one endpoint both ways.
   var graphQLEndpoints: [any GraphQLEndpoint] {
-    let groups = tools.lazy.compactMap { $0 as? MultiTool }.first?.currentRegistry.graphQLGroups ?? []
+    let groups = registryGraphQLGroups
     let all =
       tools.flatMap { tool in (tool as? any GraphQLEndpointTool)?.graphQLEndpoints ?? [] }
       + registryEndpoints + [codeContextEndpoint].compactMap { $0 }

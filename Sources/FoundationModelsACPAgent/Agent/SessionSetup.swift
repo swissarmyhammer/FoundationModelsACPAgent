@@ -1300,7 +1300,7 @@ extension RoutedACPAgent {
       tools: context.loaded.configuration.tools)
     var factoryMounts: [SessionOperationMount] = []
     for factory in sessionToolFactories {
-      factoryMounts.append(contentsOf: try await factory(factoryContext))
+      factoryMounts.append(contentsOf: try await factory.make(factoryContext))
     }
     let catalogContext = catalogContext(
       from: context, workingDirectory: workingDirectory, additionalRoots: additionalRoots,

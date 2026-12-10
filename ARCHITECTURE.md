@@ -471,6 +471,25 @@ FoundationModelsMarketplaces. This package gives them the list, the cache folder
   no snapshot, thus it reads again one time when a sync changed a snapshot during the read.
 - **The doctor.** `MarketplacesDoctor` shows each damaged `state.json` of the cache. It changes nothing.
 
+## The start schema of `sah`
+
+The agent has one GraphQL schema, of the endpoint `sah` (`ComposedGraphQLEndpoint` of Multitool). It
+composes it one time, before a session exists (`Agent/StartComposition.swift`), so the schema does
+not change with the live sessions.
+
+- **The groups.** Each package gives a schema-only form of its group (`schemaOnlyGroup()`): the same
+  schema, field marks and name hints as the live group, with no store. The agent's own groups
+  `settings` and `profiles` have the same form. A session tool factory (`SessionToolFactory`) is one
+  value with the schema-only group of its tools and the closure that makes them, so a registered
+  factory is always in the start schema. A registration after the first connection throws
+  `START_SCHEMA_CLOSED`.
+- **The store of a call.** `Agent/StartCompositionCall.swift` binds the live groups of a call in a
+  task local (`CallGroups`): the groups of the agent itself, and the groups of the registry of the
+  session of the call. With no session, only the server-scope groups bind, and the composer gives
+  `SESSION_REQUIRED` for a session-folder group, from the scope of the group.
+- **The gate of a call.** The rule gate of the session (or of the process), the child-run test, the
+  folder check (`AgentFolderCheck`) and the person mark of the viewer apply to each group.
+
 ## The rule gate
 
 The deny rules of FoundationModelsRules stop work before it runs (card ^bvb4ck3). The code is in
