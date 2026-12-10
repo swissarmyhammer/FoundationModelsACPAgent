@@ -366,19 +366,22 @@ import Testing
     #expect(events == [added, changed, removed])
   }
 
-  /// A read of the cursor with a working directory starts the watch of its
-  /// session level, thus an outside write after the read is in the changes
-  /// after the cursor.
-  @Test func aCursorWithAWorkingDirectoryWatchesItsSessionLevel()
+  /// A subscription with a working directory after a cursor of that directory follows its
+  /// session level, thus an outside write after the subscription starts is in its changes.
+  ///
+  /// A cursor read alone does not follow the level: the store follows a session level only
+  /// while a subscription follows it (card `^dbhyex5`). So the write comes after the
+  /// subscription; a write before it is in no change, and a wait for it never ends.
+  @Test func aSubscriptionAfterACursorFollowsItsSessionLevel()
     async throws
   {
     let fixture = try SettingsGraphFixture(label: "subscription-cursor-watch")
     let sessionRoot = try fixture.sessionRoot(of: fixture.firstDirectory)
     try ConfigFileFixture.write(Self.sessionTriggerYAML, in: sessionRoot)
     let cursor = try await fixture.cursor(cwd: fixture.firstDirectory)
+    var changes = try await fixture.changes(cwd: fixture.firstDirectory, after: cursor)
 
     try ConfigFileFixture.write(Self.outsideTriggerYAML, in: sessionRoot)
-    var changes = try await fixture.changes(cwd: fixture.firstDirectory, after: cursor)
 
     #expect(
       try await ChangeEvent.next(of: &changes)

@@ -71,9 +71,7 @@ import Testing
     try clusterYAML(host: personHost).write(to: file, atomically: true, encoding: .utf8)
     let loader = fixture.store.makeConfigurationLoader(workingDirectory: fixture.firstDirectory)
     _ = try loader.loadUserCluster()
-    let reply = try await fixture.set(
-      .array([.string(modelHost)]), at: hostsKeyPath, level: SettingsGraphFixture.userLevel,
-      cwd: nil)
+    let reply = try await setHosts(fixture, [modelHost], viewer: nil)
     try #require(reply.codes.isEmpty, "\(reply.text)")
     return (fixture, loader)
   }
@@ -83,7 +81,8 @@ import Testing
   /// - Parameters:
   ///   - fixture: The fixture.
   ///   - hosts: The hosts.
-  ///   - viewer: The viewer of the call, or `nil` for a model.
+  ///   - viewer: The viewer of the call, or `nil` for a model: the call then runs in a model run
+  ///     (``TestModelRun``), as a model's call through its tool does.
   /// - Returns: The response.
   private static func setHosts(
     _ fixture: SettingsGraphFixture, _ hosts: [String], viewer: GraphQLViewer?
@@ -91,10 +90,16 @@ import Testing
     var variables = SettingsGraphFixture.variables(keyPath: hostsKeyPath, cwd: nil)
     variables["value"] = .array(hosts.map(Map.string))
     variables["level"] = .string(SettingsGraphFixture.userLevel)
-    return try GraphQLReply(
-      await fixture.graph.execute(
+    let call = {
+      try await fixture.graph.execute(
         query: SettingsGraphFixture.setMutation, variables: variables, operationName: nil,
-        viewer: viewer))
+        viewer: viewer)
+    }
+    guard viewer == nil else {
+      return try GraphQLReply(await call())
+    }
+    return try GraphQLReply(
+      await TestModelRun.run(tool: SettingsGraph.endpointName, op: SettingsTool.queryOperation, call))
   }
 
   /// The problems of the user level with the fields of a changed address.
@@ -105,9 +110,10 @@ import Testing
     -> [[String: Any]]
   {
     let reply = try await fixture.run(
-      "query { problems { level path line message "
-        + "secretAddress { keyPath kind name address hosts } } }")
-    return try #require(reply.data?["problems"] as? [[String: Any]], "\(reply.text)")
+      "query { problems { items { level path line message "
+        + "secretAddress { keyPath kind name address hosts } } } }")
+    let page = reply.data?["problems"] as? [String: Any]
+    return try #require(page?["items"] as? [[String: Any]], "\(reply.text)")
   }
 
   /// The secret address of the first problem.

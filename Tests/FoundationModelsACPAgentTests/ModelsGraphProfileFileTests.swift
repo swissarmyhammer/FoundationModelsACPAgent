@@ -288,7 +288,9 @@ import Testing
       query: ModelsGraphTests.changesDocument, variables: [:], operationName: nil, viewer: nil
     ).makeAsyncIterator()
 
-    _ = try await ModelsGraphTests.run(graph, Self.saveUserDocument)
+    // A refused save gives no change, and the read of the change would wait for ever.
+    let save = try await ModelsGraphTests.run(graph, Self.saveUserDocument)
+    try #require(save.codes.isEmpty, "\(save.text)")
 
     let change = try await ModelsGraphTests.next(&events)
     #expect(change["reason"] as? String == "PROFILE")
