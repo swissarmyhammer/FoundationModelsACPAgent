@@ -10,6 +10,9 @@ import FoundationModelsExtras
 ///
 /// - Each server of the merged `tools.mcp` list with at least one reference
 ///   in its `headers` or `env`. The scope is the level that set the list.
+///   When two servers have one name and one of them has a reference, each
+///   server of that name is given, so that the key path occurs two times
+///   and no record takes it (``Swift/Array/withUniqueKeyPaths``).
 /// - Each key of the merged `tools.web.apiKeys` map that is a reference.
 ///   The scope is the level that set the key.
 /// - The `cluster` section of the levels below the project level, when one
@@ -61,22 +64,31 @@ enum SecretAddressEntries {
   /// refused when the other key goes (review of 7ed85c9e, finding F3).
   ///
   /// - Parameter settings: The merged levels.
-  /// - Returns: The entries, in the order of the secret keys.
+  /// - Returns: The entries, in the order of their key paths.
   private static func clusterItemEntries(in settings: MergedSettings) -> [SecretAddressEntry] {
-    guard let section = userCluster(in: settings) else {
-      return []
-    }
     let shared = SettingsSecretKeys.sharedReferenceNames(in: userLevels(of: settings).root)
-    return section.loginSecrets.compactMap { key, secret in
-      guard let item = secret?.reference, !SecretItemName.isOwnItemName(item), !shared.contains(item)
-      else {
-        return nil
+    return clusterItems(in: settings)
+      .filter { !SecretItemName.isOwnItemName($0.value) && !shared.contains($0.value) }
+      .sorted { $0.key < $1.key }
+      .map { keyPath, item in
+        SecretAddressEntry(
+          scope: .user, keyPath: keyPath, kind: .clusterItem, name: keyPath,
+          address: SecretAddress(text: item, facts: [ConfiguredSecret.referencePrefix: item]))
       }
-      let keyPath = ClusterConfiguration.sectionKey + LoadedConfiguration.keyPathSeparator + key.stringValue
-      return SecretAddressEntry(
-        scope: .user, keyPath: keyPath, kind: .clusterItem, name: keyPath,
-        address: SecretAddress(text: item, facts: [ConfiguredSecret.referencePrefix: item]))
+  }
+
+  /// The item that each secret key of the `cluster` section of the levels
+  /// below the project level names, also an own item and a shared item.
+  ///
+  /// - Parameter settings: The merged levels.
+  /// - Returns: The item names by the dotted key path of the secret key.
+  static func clusterItems(in settings: MergedSettings) -> [String: String] {
+    let pairs = (userCluster(in: settings)?.loginSecrets ?? []).compactMap { key, secret in
+      secret?.reference.map { item in
+        (ClusterConfiguration.sectionKey + LoadedConfiguration.keyPathSeparator + key.stringValue, item)
+      }
     }
+    return Dictionary(uniqueKeysWithValues: pairs)
   }
 
   /// The entry of the `cluster` section of the levels below the project
@@ -131,7 +143,22 @@ enum SecretAddressEntries {
     return .project(of: project)
   }
 
-  /// The entries of the MCP servers with a reference.
+  /// The entry of one MCP server, with its address now.
+  ///
+  /// - Parameters:
+  ///   - server: The server.
+  ///   - scope: The scope of the list of the server.
+  /// - Returns: The entry.
+  static func entry(of server: MCPServerConfiguration, scope: SecretAddressScope)
+    -> SecretAddressEntry
+  {
+    SecretAddressEntry(
+      scope: scope, keyPath: MCPServerConfiguration.keyPath(ofServer: server.name),
+      kind: .mcpServer, name: server.name, address: server.secretAddress)
+  }
+
+  /// The entries of the MCP servers with a reference, and of each server
+  /// that has the name of such a server.
   ///
   /// - Parameters:
   ///   - settings: The merged levels.
@@ -141,13 +168,10 @@ enum SecretAddressEntries {
     -> [SecretAddressEntry]
   {
     let scope = scope(of: settings.source(of: mcpKeyPath), project: project)
-    return MCPToolSection.servers(in: settings.root)
-      .filter { !$0.secretReferences.isEmpty }
-      .map { server in
-        SecretAddressEntry(
-          scope: scope, keyPath: MCPServerConfiguration.keyPath(ofServer: server.name),
-          kind: .mcpServer, name: server.name, address: server.secretAddress)
-      }
+    let servers = MCPToolSection.servers(in: settings.root)
+    let namesWithReference = Set(servers.filter { !$0.secretReferences.isEmpty }.map(\.name))
+    return servers.filter { namesWithReference.contains($0.name) }
+      .map { entry(of: $0, scope: scope) }
   }
 
   /// The entries of the web API keys that are references.
@@ -179,5 +203,21 @@ enum SecretAddressEntries {
             ConfiguredSecret.referencePrefix: reference,
           ]))
     }
+  }
+}
+
+extension [SecretAddressEntry] {
+  /// The key paths that two or more of the entries have. All the entries
+  /// must have one scope.
+  var repeatedKeyPaths: Set<String> {
+    map(\.keyPath).repeatedElements
+  }
+
+  /// The entries whose key path no other entry has: the only entries that a
+  /// record takes. Two MCP servers with one name have one key path, and the
+  /// record cannot tell them apart. All the entries must have one scope.
+  var withUniqueKeyPaths: [SecretAddressEntry] {
+    let repeated = repeatedKeyPaths
+    return filter { !repeated.contains($0.keyPath) }
   }
 }

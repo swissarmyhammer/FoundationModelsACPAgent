@@ -19,11 +19,12 @@ import FoundationModelsMultitool
 /// the list. The agent owns only the items of the MCP scheme
 /// (`mcp.<server>.header.<n>`, `mcp.<server>.env.<n>`):
 ///
-/// - A save first moves each item of a server whose name is not in the new
-///   list to the name of the server that holds the reference (a rename), and
-///   changes the reference. Only a server that the save changes moves items:
-///   a server that the save keeps as it is keeps its references (card
-///   ^m9df7c5), so a reference that a hand edit gave it stays refused.
+/// - A save first moves the items of a server that gets a new owner (a
+///   rename, a trash or a restore) to that owner, and changes the
+///   references (``MCPSecretMoves``). A server that keeps its name keeps its
+///   references (card ^m9df7c5): a change of its switch, its tags or its
+///   address moves no item, so a reference that a hand edit gave it stays
+///   refused.
 /// - After the save, it deletes each item of the old lists that no server
 ///   and no record of the Trash of the new lists uses (an empty of the
 ///   Trash, or a secret that a change replaced or dropped).
@@ -125,27 +126,32 @@ struct SettingsMCPServerStorage: MCPServerStorage, TrashStorage {
       of: Self.entries(servers: servers, trash: trash, oldTrash: oldTrash),
       before: oldServers + oldTrash.map(\.item),
       after: (servers ?? oldServers) + (trash ?? oldTrash).map(\.item))
-    let names = Set((servers ?? oldServers).map(\.name))
+    let moves = try MCPSecretMoves(
+      servers: oldServers, trash: oldTrash,
+      keptNames: Set((servers ?? oldServers).map(\.name)),
+      keptTrashIDs: Set((trash ?? oldTrash).map(\.trashID)),
+      recorded: try await store.recordedUserSecretEntries())
+    let oldNames = Set(oldServers.map(\.name))
     let oldTrashIDs = Set(oldTrash.map(\.trashID))
     var written: [String] = []
     var movedServers: [MCPServerEntry]?
     var movedTrash: [TrashedItem<MCPServerEntry>]?
     do {
       movedServers = try servers?.map { server in
-        // A server that the save does not change keeps its references: an
-        // item that a hand edit gave it stays where the load refuses it
-        // (card ^m9df7c5).
-        guard !oldServers.contains(server) else {
+        // A server that keeps its name keeps its references: an item that a
+        // hand edit gave it stays where the load refuses it (card ^m9df7c5).
+        guard !oldNames.contains(server.name) else {
           return server
         }
         return try server.movingSecrets(
-          to: server.name, keeping: names, in: secrets, written: &written)
+          moves.items(into: server), to: server.name, in: secrets, written: &written)
       }
       movedTrash = try trash?.map { record in
         guard !oldTrashIDs.contains(record.trashID) else {
           return record
         }
-        return try record.movingSecrets(keeping: names, in: secrets, written: &written)
+        return try record.movingSecrets(
+          moves.items(into: record.item), in: secrets, written: &written)
       }
       try await write(servers: movedServers, trash: movedTrash)
     } catch {
@@ -334,24 +340,24 @@ extension TrashedItem where Item == MCPServerEntry {
     ])
   }
 
-  /// This record after its trash: each secret item of the MCP scheme of its
-  /// server whose owner is not a live server goes to the item of its trash
-  /// ID (``SettingsMCPServerStorage/trashOwner(of:)``), and the record holds
+  /// This record after its trash: each given secret item of its server goes
+  /// to the item of its trash ID
+  /// (``SettingsMCPServerStorage/trashOwner(of:)``), and the record holds
   /// the new reference.
   ///
   /// - Parameters:
-  ///   - names: The names of the live servers.
+  ///   - items: The items that move (``MCPSecretMoves/items(into:)``).
   ///   - secrets: The secret store.
   ///   - written: The items that this call writes, for an undo.
   /// - Returns: The record with the new references.
   /// - Throws: The error of the store.
   func movingSecrets(
-    keeping names: Set<String>, in secrets: any SecretStore & SecretWriter, written: inout [String]
+    _ items: Set<String>, in secrets: any SecretStore & SecretWriter, written: inout [String]
   ) throws -> TrashedItem<MCPServerEntry> {
     let owner = SettingsMCPServerStorage.trashOwner(of: trashID)
     return TrashedItem(
       trashID: trashID,
-      item: try item.movingSecrets(to: owner, keeping: names, in: secrets, written: &written),
+      item: try item.movingSecrets(items, to: owner, in: secrets, written: &written),
       index: index, trashed: trashed)
   }
 }
@@ -394,25 +400,25 @@ extension MCPServerEntry {
     }
   }
 
-  /// This server after a change of the owner of its items: each item of the
-  /// MCP scheme whose owner is not `target` and not in `names` goes to the
-  /// item name of `target`, and the entry holds the new reference. A live
-  /// server gives its own name (a rename, or a restore from the Trash), and
-  /// a record of the Trash gives the owner of its trash ID.
+  /// This server after a change of the owner of its items: each given item
+  /// of the MCP scheme goes to the item name of `target`, and the entry
+  /// holds the new reference. A live server gives its own name (a rename, or
+  /// a restore from the Trash), and a record of the Trash gives the owner of
+  /// its trash ID.
   ///
   /// - Parameters:
+  ///   - items: The items that move (``MCPSecretMoves/items(into:)``).
   ///   - target: The owner of the items after the call.
-  ///   - names: The names of the servers of the new list.
   ///   - secrets: The secret store.
   ///   - written: The items that this call writes, for an undo.
   /// - Returns: The server with the new references.
   /// - Throws: The error of the store.
   func movingSecrets(
-    to target: String, keeping names: Set<String>, in secrets: any SecretStore & SecretWriter,
+    _ items: Set<String>, to target: String, in secrets: any SecretStore & SecretWriter,
     written: inout [String]
   ) throws -> MCPServerEntry {
     var references: [MCPSecretKey: String] = [:]
-    for (key, item, owner) in schemeItems where owner != target && !names.contains(owner) {
+    for (key, item, owner) in schemeItems where owner != target && items.contains(item) {
       guard let value = try secrets.value(forReference: item) else {
         continue
       }
@@ -457,6 +463,14 @@ extension MCPServerEntry {
         .http(url: url, headers: headers.mapValues(\.plainForm))
       }
     self.init(name: configuration.name, transport: transport, enabled: configuration.enabled)
+  }
+
+  /// The server of the configuration that this entry is.
+  ///
+  /// - Returns: The server.
+  /// - Throws: The decode error of an entry that is no valid server.
+  func configuration() throws -> MCPServerConfiguration {
+    try yamlValue.decoded()
   }
 
   /// The entry in the YAML form of one server of `tools.mcp`. The key

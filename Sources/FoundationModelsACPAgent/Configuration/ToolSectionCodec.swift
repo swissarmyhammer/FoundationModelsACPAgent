@@ -899,6 +899,16 @@ public enum MCPToolSection: Codable, Equatable, Sendable {
     return servers
   }
 
+  /// The names that two or more servers of the `tools.mcp` list of a
+  /// settings tree have. The record of the addresses of the secrets knows a
+  /// server by its name, thus no server of such a name gets a secret.
+  ///
+  /// - Parameter root: The tree of a level, or a merged tree.
+  /// - Returns: The names.
+  static func repeatedNames(in root: YAMLValue) -> Set<String> {
+    servers(in: root).map(\.name).repeatedElements
+  }
+
   /// Encodes `false` for `.disabled` and the server list for `.enabled`.
   public func encode(to encoder: any Encoder) throws {
     switch self {
@@ -913,6 +923,8 @@ public enum MCPToolSection: Codable, Equatable, Sendable {
   /// each server from `store`. A section that is off holds no server. A
   /// server with a reference to the item of another key, and a server that
   /// the project rules of `secretGuard` refuse, is left out (card ^42v3rrv).
+  /// A server with a reference whose name another server has too is left out
+  /// (``ConfigurationWarning/duplicateServerName(name:)``).
   /// A server whose address is not in the record of the addresses of the
   /// secrets is left out too, with one
   /// ``ConfigurationWarning/secretAddressChanged(keyPath:kind:name:address:)``
@@ -935,7 +947,8 @@ public enum MCPToolSection: Codable, Equatable, Sendable {
     case .enabled(let servers):
       .enabled(
         servers: servers.compactMap { server in
-          let refusals = secretGuard.projectRefusals(of: server)
+          let refusals =
+            secretGuard.duplicateRefusals(of: server) + secretGuard.projectRefusals(of: server)
           guard refusals.isEmpty else {
             warnings += refusals
             return nil

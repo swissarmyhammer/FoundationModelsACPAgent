@@ -2,6 +2,7 @@ import Foundation
 import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
+import FoundationModelsMultitool
 import GraphQL
 import Testing
 
@@ -32,6 +33,9 @@ import Testing
 
   /// The host of the person.
   private static let personHost = "mac-studio.local"
+
+  /// The viewer of a call of a person: the app of the user through the tunnel.
+  private static let person = GraphQLViewer(clientId: "app-of-the-user")
 
   /// The value of each item in the store.
   private static let secrets: [String: String] = Dictionary(
@@ -82,6 +86,41 @@ import Testing
     try FileManager.default.createDirectory(
       at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
     try yaml.write(to: file, atomically: true, encoding: .utf8)
+  }
+
+  /// Writes the user `config.yaml` by hand, and lets the store of the app read it.
+  ///
+  /// - Parameters:
+  ///   - yaml: The text.
+  ///   - fixture: The fixture.
+  private static func handEdit(_ yaml: String, in fixture: SettingsGraphFixture) async throws {
+    try write(yaml, in: fixture)
+    await fixture.store.reload(
+      try fixture.userRoot.appendingPathComponent(ConfigurationLoader.configFileName))
+  }
+
+  /// Writes the whole `cluster` section through the endpoint for a person, with the hosts of
+  /// the person.
+  ///
+  /// - Parameters:
+  ///   - login: The login keys of the section and their values.
+  ///   - fixture: The fixture.
+  private static func personSetCluster(
+    _ login: [String: String], in fixture: SettingsGraphFixture
+  ) async throws {
+    var section: Map = ["enabled": .bool(true), "hosts": .array([.string(personHost)])]
+    for (key, value) in login.sorted(by: { $0.key < $1.key }) {
+      section[key] = .string(value)
+    }
+    var variables = SettingsGraphFixture.variables(
+      keyPath: [ClusterConfiguration.sectionKey], cwd: nil)
+    variables["value"] = section
+    variables["level"] = .string(SettingsGraphFixture.userLevel)
+    let reply = try GraphQLReply(
+      await fixture.graph.execute(
+        query: SettingsGraphFixture.setMutation, variables: variables, operationName: nil,
+        viewer: person))
+    try #require(reply.codes.isEmpty, "\(reply.text)")
   }
 
   /// Makes the attack of the review for one secret key: the first load records the user level
@@ -137,7 +176,7 @@ import Testing
     let reply = try GraphQLReply(
       await fixture.graph.execute(
         query: SettingsGraphFixture.setMutation, variables: variables, operationName: nil,
-        viewer: GraphQLViewer(clientId: "app-of-the-user")))
+        viewer: Self.person))
     try #require(reply.codes.isEmpty, "\(reply.text)")
 
     #expect(try loader.loadUserCluster().section.password?.value == Self.secrets[Self.personItem])
@@ -175,6 +214,101 @@ import Testing
     let cleared = try await fixture.clear(
       SettingsGraphFixture.tavilyKeyPath, level: SettingsGraphFixture.userLevel, cwd: nil)
     try #require(cleared.codes.isEmpty, "\(cleared.text)")
+
+    #expect(try loader.loadUserCluster().section == ClusterConfiguration())
+  }
+
+  /// The same file edit after the first load, and then a PERSON clears the web key: the write
+  /// ends the sharing, but it does not name the cluster key, so it records nothing.
+  @Test func aSharedReferenceStaysRefusedWhenAPersonClearsTheOtherKey() async throws {
+    let (fixture, loader) = try Self.loadedFixture(
+      label: "shared-person",
+      userYAML: Self.webYAML
+        + Self.clusterYAML(
+          key: .password, reference: SecretItemName.cluster(.password), host: Self.personHost))
+    try await Self.handEdit(
+      Self.webYAML + Self.clusterYAML(key: .password, reference: Self.webItem, host: Self.evilHost),
+      in: fixture)
+
+    var variables = SettingsGraphFixture.variables(
+      keyPath: SettingsGraphFixture.tavilyKeyPath, cwd: nil)
+    variables["level"] = .string(SettingsGraphFixture.userLevel)
+    let cleared = try GraphQLReply(
+      await fixture.graph.execute(
+        query: SettingsGraphFixture.clearMutation, variables: variables, operationName: nil,
+        viewer: Self.person))
+    try #require(cleared.codes.isEmpty, "\(cleared.text)")
+
+    #expect(try loader.loadUserCluster().section == ClusterConfiguration())
+  }
+
+  /// A PERSON moves the MCP server that holds the item of the cluster to the Trash: the write
+  /// ends the sharing, and records no cluster item.
+  @Test func aSharedReferenceStaysRefusedWhenAPersonTrashesTheOtherServer() async throws {
+    let secrets = InMemoryWritableSecretStore(Self.secrets)
+    let fixture = try SettingsGraphFixture(label: "cluster-item-shared-trash", secretStore: secrets)
+    let serverYAML = """
+      tools:
+        mcp:
+          - name: tracker
+            url: https://tracker.example.test/mcp
+            headers:
+              Authorization: keychain:\(Self.webItem)
+
+      """
+    try Self.write(
+      serverYAML
+        + Self.clusterYAML(
+          key: .password, reference: SecretItemName.cluster(.password), host: Self.personHost),
+      in: fixture)
+    let loader = fixture.store.makeConfigurationLoader(workingDirectory: fixture.firstDirectory)
+    _ = try loader.load()
+    try await Self.handEdit(
+      serverYAML + Self.clusterYAML(key: .password, reference: Self.webItem, host: Self.evilHost),
+      in: fixture)
+    let registry = MCPServerRegistry(
+      storage: SettingsMCPServerStorage(store: fixture.store, secrets: secrets),
+      reservedNames: [], secrets: AgentMCPServerSecrets(writer: secrets))
+
+    _ = try await SettingsPersonWrite.run(as: Self.person) {
+      try await registry.trash(named: "tracker", at: Date())
+    }
+
+    #expect(try loader.loadUserCluster().section == ClusterConfiguration())
+  }
+
+  /// A person who writes the whole cluster section with a new free name records it.
+  @Test func aPersonSectionWriteOfANewReferenceLoads() async throws {
+    let (fixture, loader) = try Self.loadedFixture(
+      label: "section",
+      userYAML: Self.clusterYAML(
+        key: .password, reference: SecretItemName.cluster(.password), host: Self.personHost))
+
+    try await Self.personSetCluster(
+      ["user": "ml", "password": ConfiguredSecret.referencePrefix + Self.personItem], in: fixture)
+
+    #expect(try loader.loadUserCluster().section.password?.value == Self.secrets[Self.personItem])
+  }
+
+  /// A person who writes the whole cluster section and keeps the reference of a key records
+  /// nothing for that key, also when the write ends the sharing of its item.
+  @Test func aPersonSectionWriteThatKeepsAReferenceDoesNotRecordIt() async throws {
+    let (fixture, loader) = try Self.loadedFixture(
+      label: "section-kept",
+      userYAML: Self.clusterYAML(
+        key: .sshKeyPassphrase, reference: SecretItemName.cluster(.sshKeyPassphrase),
+        host: Self.personHost))
+    try await Self.handEdit(
+      Self.clusterYAML(key: .sshKeyPassphrase, reference: Self.otherItem, host: Self.evilHost)
+        + "  adminPassword: keychain:\(Self.otherItem)\n",
+      in: fixture)
+
+    try await Self.personSetCluster(
+      [
+        "sshKey": "~/.ssh/id_cluster",
+        "sshKeyPassphrase": ConfiguredSecret.referencePrefix + Self.otherItem,
+        "adminPassword": ConfiguredSecret.referencePrefix + SecretItemName.cluster(.adminPassword),
+      ], in: fixture)
 
     #expect(try loader.loadUserCluster().section == ClusterConfiguration())
   }

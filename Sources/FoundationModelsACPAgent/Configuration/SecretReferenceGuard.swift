@@ -8,6 +8,10 @@ import FoundationModelsExtras
 ///   resolved for any of them (fail closed): a web API key acts as not set,
 ///   and an MCP server is not connected
 ///   (``ConfigurationWarning/sharedSecret(keyPath:reference:)``).
+/// - When two or more servers of the `tools.mcp` list have one name, no
+///   server of that name gets a secret: each one with a reference is not
+///   connected (``ConfigurationWarning/duplicateServerName(name:)``). The
+///   record of the addresses knows a server by its name only.
 /// - When the `tools.mcp` list comes from the project level, a server that
 ///   has the name of a server of a lower level (the user level, or the
 ///   defaults layer) and another address does not connect
@@ -26,6 +30,9 @@ import FoundationModelsExtras
 struct SecretReferenceGuard: Sendable {
   /// The names of the items that two or more keys name.
   let sharedNames: Set<String>
+
+  /// The names that two or more MCP servers of the merged list have.
+  private let repeatedServerNames: Set<String>
 
   /// The entries of the load whose address now is not in the record, by
   /// their dotted key path.
@@ -48,6 +55,7 @@ struct SecretReferenceGuard: Sendable {
   ///     the record of the addresses of the secrets.
   init(settings: MergedSettings, unrecorded: [SecretAddressEntry]) {
     sharedNames = SettingsSecretKeys.sharedReferenceNames(in: settings.root)
+    repeatedServerNames = MCPToolSection.repeatedNames(in: settings.root)
     self.unrecorded = Dictionary(
       unrecorded.map { ($0.keyPath, $0) }, uniquingKeysWith: { first, _ in first })
     guard settings.source(of: SecretAddressEntries.mcpKeyPath) == .project else {
@@ -62,6 +70,19 @@ struct SecretReferenceGuard: Sendable {
       lowerRoots.flatMap { root in
         SettingsSecretKeys.slots(in: root, at: []).compactMap(\.referenceName)
       } + servers.flatMap(\.ownItems))
+  }
+
+  /// The warnings of a server with a reference whose name another server
+  /// of the merged `tools.mcp` list has too, or none.
+  ///
+  /// - Parameter server: The server.
+  /// - Returns: The warnings: a non-empty list means the server does not
+  ///   connect.
+  func duplicateRefusals(of server: MCPServerConfiguration) -> [ConfigurationWarning] {
+    guard repeatedServerNames.contains(server.name), !server.secretReferences.isEmpty else {
+      return []
+    }
+    return [.duplicateServerName(name: server.name)]
   }
 
   /// The warnings of a server of the merged `tools.mcp` list that does not

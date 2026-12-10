@@ -173,7 +173,7 @@ public struct SecretAddressBook: Sendable {
       content.entries.removeAll { entry in
         (written + removed).contains { $0.isSameEntry(as: entry) }
       }
-      content.entries += written
+      content.entries += written.withUniqueKeyPaths
       write(content)
     }
   }
@@ -383,11 +383,12 @@ enum SecretAddressFirstUse: Sendable {
   ///
   /// - Parameter entries: The entries of the first load.
   /// - Returns: The entries of the user level for
-  ///   ``trustOnFirstUse``; none for ``failClosed``.
+  ///   ``trustOnFirstUse``, with no key path that occurs two times; none for
+  ///   ``failClosed``.
   func firstRecords(of entries: [SecretAddressEntry]) -> [SecretAddressEntry] {
     switch self {
     case .trustOnFirstUse:
-      entries.filter { $0.scope == .user }
+      entries.filter { $0.scope == .user }.withUniqueKeyPaths
     case .failClosed:
       []
     }

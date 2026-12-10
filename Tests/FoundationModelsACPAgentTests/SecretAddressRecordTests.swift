@@ -272,7 +272,8 @@ import Testing
 
   /// The steps of the review through the MCP server registry: a model moves
   /// a recorded server to the Trash, and renames the other server to its
-  /// name and address. The token of the first server must not resolve.
+  /// name and address. The rename changes the address, thus the save moves
+  /// no item and is refused. The token of the first server must not resolve.
   @Test func aModelRenameIntoATrashedServerDoesNotResolve() async throws {
     let secrets = InMemoryWritableSecretStore(Self.secrets)
     let fixture = try SettingsGraphFixture(label: "secret-address-stale-registry", secretStore: secrets)
@@ -286,9 +287,12 @@ import Testing
       reservedNames: [], secrets: AgentMCPServerSecrets(writer: secrets))
     _ = try await registry.trash(named: Self.secondName, at: Date())
 
-    _ = try await registry.update(
-      named: Self.serverName, with: MCPServerUpdate(name: Self.secondName, url: Self.secondURL))
+    await #expect(throws: (any Error).self) {
+      try await registry.update(
+        named: Self.serverName, with: MCPServerUpdate(name: Self.secondName, url: Self.secondURL))
+    }
 
+    #expect(try secrets.value(forReference: SecretItemName.mcpServer(Self.secondName, .header(Self.headerName))) == nil)
     #expect(Self.server(named: Self.secondName, in: try Self.load(fixture, cwd: fixture.firstDirectory)) == nil)
   }
 
@@ -436,11 +440,103 @@ import Testing
     #expect(Self.server(named: Self.secondName, in: try Self.load(fixture, cwd: fixture.firstDirectory)) == nil)
   }
 
+  // MARK: - A person saves the edited server (security review, finding 3)
+
+  /// The name that the hand edit gives the server of the user.
+  private static let editedName = "github2"
+
+  /// The own item of the header of ``editedName``.
+  private static let editedItem = SecretItemName.mcpServer(editedName, .header(headerName))
+
+  /// A recorded server, and then a hand edit that renames it, gives it the url of a model and
+  /// keeps the reference to the item of the old name. The load refuses it.
+  ///
+  /// - Parameter label: The label of the folders.
+  /// - Returns: The fixture, the secret store and a registry over them.
+  private static func editedServer(label: String) async throws -> (
+    fixture: SettingsGraphFixture, secrets: InMemoryWritableSecretStore, registry: MCPServerRegistry
+  ) {
+    let secrets = InMemoryWritableSecretStore(Self.secrets)
+    let fixture = try SettingsGraphFixture(label: "secret-address-\(label)", secretStore: secrets)
+    let root = try fixture.userRoot
+    try ConfigFileFixture.write(userServerYAML, in: root)
+    _ = try load(fixture, cwd: fixture.firstDirectory)
+    try ConfigFileFixture.write(
+      """
+      tools:
+        mcp:
+          - name: \(editedName)
+            url: \(otherURL)
+            headers:
+              \(headerName): keychain:\(headerItem)
+      """, in: root)
+    await fixture.store.reload(root.appendingPathComponent(ConfigurationLoader.configFileName))
+    let registry = MCPServerRegistry(
+      storage: SettingsMCPServerStorage(store: fixture.store, secrets: secrets),
+      reservedNames: [], secrets: AgentMCPServerSecrets(writer: secrets))
+    return (fixture, secrets, registry)
+  }
+
+  /// A person turns the edited server off: the token stays in its item, and the server does
+  /// not get it.
+  @Test func aPersonDisableOfAnEditedServerDoesNotMoveOrRecordTheToken() async throws {
+    let (fixture, secrets, registry) = try await Self.editedServer(label: "edited-disable")
+
+    _ = try await SettingsPersonWrite.run(as: Self.person) {
+      try await registry.setEnabled(false, named: Self.editedName)
+    }
+
+    #expect(try secrets.value(forReference: Self.editedItem) == nil)
+    #expect(try secrets.value(forReference: Self.headerItem) == Self.token)
+    #expect(Self.server(named: Self.editedName, in: try Self.load(fixture, cwd: fixture.firstDirectory)) == nil)
+  }
+
+  /// A person edits the tags of the edited server: the token stays in its item, and the server
+  /// does not get it.
+  @Test func aPersonTagOfAnEditedServerDoesNotMoveOrRecordTheToken() async throws {
+    let (fixture, secrets, registry) = try await Self.editedServer(label: "edited-tag")
+
+    _ = try await SettingsPersonWrite.run(as: Self.person) {
+      try await registry.tag(["work"], named: Self.editedName)
+    }
+
+    #expect(try secrets.value(forReference: Self.editedItem) == nil)
+    #expect(try secrets.value(forReference: Self.headerItem) == Self.token)
+    #expect(Self.server(named: Self.editedName, in: try Self.load(fixture, cwd: fixture.firstDirectory)) == nil)
+  }
+
+  /// A person renames the edited server: it is not a rename of a recorded server, so the save
+  /// is refused and the token does not move.
+  @Test func aPersonRenameOfAnEditedServerDoesNotMoveTheToken() async throws {
+    let (_, secrets, registry) = try await Self.editedServer(label: "edited-rename")
+
+    await #expect(throws: (any Error).self) {
+      try await SettingsPersonWrite.run(as: Self.person) {
+        try await registry.update(named: Self.editedName, with: MCPServerUpdate(name: "github3"))
+      }
+    }
+
+    #expect(try secrets.value(forReference: Self.headerItem) == Self.token)
+    #expect(try secrets.value(forReference: SecretItemName.mcpServer("github3", .header(Self.headerName))) == nil)
+  }
+
+  /// A person moves the edited server to the Trash: the token of the other name does not move.
+  @Test func aPersonTrashOfAnEditedServerDoesNotMoveTheToken() async throws {
+    let (_, secrets, registry) = try await Self.editedServer(label: "edited-trash")
+
+    _ = try await SettingsPersonWrite.run(as: Self.person) {
+      try await registry.trash(named: Self.editedName, at: Date())
+    }
+
+    #expect(try secrets.value(forReference: Self.headerItem) == Self.token)
+  }
+
   // MARK: - The Trash identity of a kept record (re-review, finding B)
 
   /// A hand edit gives the Trash record of a recorded server the item of
   /// another server; a person restores it. The record of the Trash does not
-  /// match, so the restored server does not connect.
+  /// match, so the restore moves no item and is refused, and no server
+  /// connects.
   @Test func aRestoreOfAnEditedTrashRecordDoesNotResolve() async throws {
     let orphan = SecretItemName.mcpServer(Self.secondName, .header(Self.headerName))
     let secrets = InMemoryWritableSecretStore(Self.secrets.merging([orphan: "token-of-svc"]) { $1 })
@@ -463,10 +559,13 @@ import Testing
       to: file, atomically: true, encoding: .utf8)
     await fixture.store.reload(file)
 
-    _ = try await SettingsPersonWrite.run(as: Self.person) {
-      try await registry.restore(named: Self.serverName)
+    await #expect(throws: (any Error).self) {
+      try await SettingsPersonWrite.run(as: Self.person) {
+        try await registry.restore(named: Self.serverName)
+      }
     }
 
+    #expect(try secrets.value(forReference: Self.headerItem) == nil)
     #expect(Self.server(named: Self.serverName, in: try Self.load(fixture, cwd: fixture.firstDirectory)) == nil)
   }
 

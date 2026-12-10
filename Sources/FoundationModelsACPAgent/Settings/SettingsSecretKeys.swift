@@ -282,9 +282,7 @@ enum SettingsSecretKeys {
   /// - Parameter root: The tree from the root.
   /// - Returns: The names of the shared items.
   static func sharedReferenceNames(in root: YAMLValue) -> Set<String> {
-    let names = slots(in: root, at: []).filter(\.checksOwnItem).compactMap(\.referenceName)
-    let counts = Dictionary(names.map { ($0, 1) }, uniquingKeysWith: +)
-    return Set(counts.filter { $0.value > 1 }.keys)
+    slots(in: root, at: []).filter(\.checksOwnItem).compactMap(\.referenceName).repeatedElements
   }
 
   /// Gives the dotted key path of another secret key of a tree that names a

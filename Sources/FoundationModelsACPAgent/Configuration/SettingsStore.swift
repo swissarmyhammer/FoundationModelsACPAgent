@@ -128,6 +128,10 @@ public enum SettingsStoreError: Error, Equatable, Sendable, CustomStringConverti
   /// name.
   case secretSharedItem(keyPath: String, otherKeyPath: String, reference: String)
 
+  /// The change gives the `tools.mcp` list of the level two servers with
+  /// one name. `name` is the name.
+  case duplicateServerName(name: String)
+
   /// A write that is not a person's (a model, a tool call) gives a secret
   /// key of the `cluster` section a `keychain:<name>` reference that is not
   /// the own item of that key (``SecretItemName/modelOwnItemKeyPaths``).
@@ -159,6 +163,10 @@ public enum SettingsStoreError: Error, Equatable, Sendable, CustomStringConverti
       return
         "\"\(keyPath)\" names \"\(ConfiguredSecret.referencePrefix)\(reference)\", a Keychain item that "
         + "another key names; " + SecretItemName.sharedItemHint
+    case .duplicateServerName(let name):
+      return
+        "two MCP servers of \"\(SecretAddressEntries.mcpKeyPath.joined(separator: LoadedConfiguration.keyPathSeparator))\" "
+        + "have the name \"\(name)\"; give each server a name of its own"
     case .modelSecretNotOwnItem(let keyPath, let reference, let ownItem):
       return
         "\"\(keyPath)\" names \"\(ConfiguredSecret.referencePrefix)\(reference)\"; "
@@ -841,6 +849,7 @@ public actor SettingsStore {
       throw SettingsStoreError.marketplacesChange(keyPath: SettingsTreeDifference.id(of: keyPath))
     }
     let merged = try check(root, of: level, requiresKnownProfile: requiresKnownProfile)
+    try Self.requireUniqueServerNames(changedBy: state.root, to: root)
     try Self.requireOwnItems(
       addedBy: state.root, to: root, merged: merged, byPerson: isPersonWrite)
     try Self.write(text, to: state.file)
@@ -920,6 +929,8 @@ public actor SettingsStore {
         .filter { $0.scope == scope },
       serversBefore: MCPToolSection.servers(in: mergedBefore.root),
       serversAfter: MCPToolSection.servers(in: mergedAfter.root),
+      clusterItemsBefore: SecretAddressEntries.clusterItems(in: mergedBefore),
+      clusterItemsAfter: SecretAddressEntries.clusterItems(in: mergedAfter),
       trashBefore: Self.trashRecords(in: before),
       trashAfter: Self.trashRecords(in: after))
     let record =
@@ -964,15 +975,37 @@ public actor SettingsStore {
       return
     }
     do {
-      let entries = SecretAddressEntries.entries(
-        in: try mergedSettings(over: [try levelState(of: .user).tree]), project: nil
-      ).filter { $0.scope == .user }
+      let entries = try userSecretEntries()
       let keyPath = MCPServerConfiguration.keyPath(ofServer: name)
       secretAddressBook.update(
         recording: entries.filter { $0.keyPath == keyPath }, dropping: [], firstUse: entries)
     } catch {
       Self.logUnrecordedPersonWrite(error)
     }
+  }
+
+  /// The recorded entries of the addresses of the secrets, for a save of
+  /// the MCP servers that moves a secret item (card ^m9df7c5). A home with
+  /// no record file first gets its first record, as a load does.
+  ///
+  /// - Returns: The recorded entries, or none when the record cannot be
+  ///   read (fail closed).
+  /// - Throws: What a read of the user level or of the defaults layer
+  ///   throws.
+  func recordedUserSecretEntries() throws -> Set<SecretAddressEntry> {
+    secretAddressBook.recordedEntries(firstUse: try userSecretEntries()) ?? []
+  }
+
+  /// The entries of the user level with a `keychain:` reference, with their
+  /// addresses now.
+  ///
+  /// - Returns: The entries.
+  /// - Throws: What a read of the user level or of the defaults layer
+  ///   throws.
+  private func userSecretEntries() throws -> [SecretAddressEntry] {
+    SecretAddressEntries.entries(
+      in: try mergedSettings(over: [try levelState(of: .user).tree]), project: nil
+    ).filter { $0.scope == .user }
   }
 
   /// Writes the log record of a write of a person whose address the store
@@ -984,6 +1017,27 @@ public actor SettingsStore {
     ACPAgentTelemetry.logger(.configuration).error(
       "The address of a secret that a person wrote was not recorded. The entry gets no secret.",
       metadata: ACPAgentTelemetry.errorMetadata(error))
+  }
+
+  /// Refuses a change of the `tools.mcp` list of a level that leaves two
+  /// servers with one name: the record of the addresses of the secrets
+  /// knows a server by its name only. A change that keeps the list as it is
+  /// passes, so an old file does not stop the change of another key; the
+  /// configuration load gives no secret to a server of such a name.
+  ///
+  /// - Parameters:
+  ///   - before: The rendered tree of the level before the change.
+  ///   - after: The rendered tree of the level after the change.
+  /// - Throws: ``SettingsStoreError/duplicateServerName(name:)``.
+  private static func requireUniqueServerNames(changedBy before: YAMLValue, to after: YAMLValue)
+    throws
+  {
+    guard MCPToolSection.servers(in: before) != MCPToolSection.servers(in: after),
+      let name = MCPToolSection.repeatedNames(in: after).sorted().first
+    else {
+      return
+    }
+    throw SettingsStoreError.duplicateServerName(name: name)
   }
 
   /// Refuses a change that writes a `keychain:<name>` reference to the
@@ -1436,6 +1490,10 @@ extension SettingsStoreError: CodedError {
   /// The code of ``secretSharedItem(keyPath:otherKeyPath:reference:)``.
   public static let secretSharedItemCode = "SECRET_SHARED_ITEM"
 
+  /// The code of ``duplicateServerName(name:)``: the code of each value that
+  /// the `settings` endpoint refuses as not valid.
+  public static let invalidValueCode = "INVALID_VALUE"
+
   /// The code of ``noLayer(_:)`` and ``retiredKey(keyPath:)``: the code that
   /// the `settings` endpoint gives for them too.
   public static let noLevelCode = "NO_LEVEL"
@@ -1450,6 +1508,7 @@ extension SettingsStoreError: CodedError {
     case .marketplacesChange, .templateChange: ChildAgentRun.refusalCode
     case .secretNotOwnItem, .modelSecretNotOwnItem: Self.secretNotOwnItemCode
     case .secretSharedItem: Self.secretSharedItemCode
+    case .duplicateServerName: Self.invalidValueCode
     }
   }
 
@@ -1464,7 +1523,7 @@ extension SettingsStoreError: CodedError {
       SecretItemName.sharedItemMessage
     case .modelSecretNotOwnItem:
       SecretItemName.modelNotOwnItemMessage
-    case .noLayer, .retiredKey, .marketplacesChange, .templateChange:
+    case .noLayer, .retiredKey, .marketplacesChange, .templateChange, .duplicateServerName:
       description
     }
   }
@@ -1479,7 +1538,7 @@ extension SettingsStoreError: CodedError {
       SecretItemName.sharedItemCorrection(keyPath: keyPath, otherKeyPath: otherKeyPath)
     case .modelSecretNotOwnItem(let keyPath, _, let ownItem):
       SecretItemName.modelOwnItemCorrection(keyPath: keyPath, ownItem: ownItem)
-    case .noLayer, .retiredKey, .marketplacesChange, .templateChange:
+    case .noLayer, .retiredKey, .marketplacesChange, .templateChange, .duplicateServerName:
       nil
     }
   }
