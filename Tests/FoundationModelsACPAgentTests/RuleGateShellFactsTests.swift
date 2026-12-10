@@ -78,6 +78,15 @@ import Testing
 
     """
 
+  /// A rule that selects each first read.
+  private static let firstReadRule = """
+    ---
+    actions: [first-read]
+    ---
+    Never read a note for the first time.
+
+    """
+
   /// A person's rule `actions: [read]` with `folders` refuses a `cat` of a file there.
   @Test(arguments: ShellDoor.allCases)
   func aReadRuleRefusesACatOfAFileInItsFolder(door: ShellDoor) async throws {
@@ -304,6 +313,22 @@ import Testing
       ])
 
     #expect(run.output.contains(Self.ruleID), "\(run.output)")
+  }
+
+  /// A person's rule `actions: [first-read]` selects a call inside a snippet that Multitool
+  /// cannot resolve: the call has each fact, also the fact that only Rules has.
+  @Test func aFirstReadRuleSelectsAnUnresolvedCallInsideASnippet() async throws {
+    let verdict = try await ShellFactsFixture.innerCallVerdict(
+      rule: Self.firstReadRule, label: "\(Self.label)-first-read",
+      call: InnerCall(
+        path: "notes.open", op: "open notes", argumentsJSON: "{}",
+        facts: OperationFact.allCases))
+
+    guard case .deny(_, let message) = verdict else {
+      Issue.record("The call is allowed.")
+      return
+    }
+    #expect(message.contains(Self.ruleID), "\(message)")
   }
 
   /// A person's rule `actions: [delete]` selects a GraphQL subscription of the model tool

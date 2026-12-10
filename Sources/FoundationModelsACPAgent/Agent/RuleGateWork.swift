@@ -110,7 +110,10 @@ enum RuleGateWork {
   /// - Each other call is a tool call with the declared name of the
   ///   operation that Multitool resolved (`InnerCall.operation`, for example
   ///   `edit file` for `tools.files.edit`), else the raw `op` of the binding,
-  ///   the arguments that it runs with and the facts that Multitool gives.
+  ///   the arguments that it runs with and the facts that Multitool gives. A
+  ///   call that Multitool cannot resolve (`InnerCall.isUnresolved`) has each
+  ///   fact of Rules (`RuleWork.unknownFacts`), also `first-read`, which no
+  ///   fact of Multitool names.
   ///   Its tool is the first part of its path. The gate resolves the `op`
   ///   with the lookup of the session (``check(_:run:with:lookup:)``), so a
   ///   short form or a synonym in it cannot miss the `commands` hint of a
@@ -135,7 +138,7 @@ enum RuleGateWork {
       .toolCall(
         tool: tool(ofPath: call.path), op: call.operation?.opString ?? call.op,
         argumentsJSON: call.argumentsJSON, isReadOnly: call.isReadOnly,
-        facts: facts(of: call.facts))
+        facts: call.isUnresolved ? RuleWork.unknownFacts : facts(of: call.facts))
     }
   }
 
