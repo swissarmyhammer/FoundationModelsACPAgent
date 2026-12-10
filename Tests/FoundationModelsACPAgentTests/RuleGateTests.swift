@@ -269,6 +269,25 @@ import Testing
     #expect(try String(contentsOf: fixture.ruleFile, encoding: .utf8).contains("enabled: false"))
   }
 
+  /// A model's `rules { update }` through the model tool `graphql` goes through the rule gate of
+  /// the session (card ^4gj3a0j): the checker keeps the audit record of a check of the endpoint
+  /// `rules`. The session has no `rules` model tool, so this check is the gate of each change of
+  /// a rule that a model makes. A change of a rule gets only the hard check (Rules), thus the
+  /// record and not a denial shows that the gate saw it.
+  @Test
+  func aModelsRuleEditThroughGraphQLMeetsTheRuleGate() async throws {
+    let fixture = try await RuleGateFixture.make(
+      script: Self.makeScript(judge: Self.scriptedJudge), label: "RuleGateTests-edit-gate")
+    let session = try #require(await fixture.prompts.harness.agent.sessions[fixture.prompts.sessionId])
+    let gate = try #require(session.surface.ruleGate)
+
+    _ = try await ScriptedPromptFixture.runPrompt(on: fixture.prompts, text: Self.editPrompt)
+    await fixture.prompts.close()
+
+    let checkedTools = gate.checker.auditRecords.flatMap(\.calls).compactMap(\.tool)
+    #expect(checkedTools.contains(RulesGraph.endpointName), "\(checkedTools)")
+  }
+
   /// A `rules` call with an alias of an edit is a change of a rule, so
   /// Rules gives it only the hard check: the work has the op that the tool
   /// resolves the alias to.

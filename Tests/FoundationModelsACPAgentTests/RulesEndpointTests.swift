@@ -7,9 +7,10 @@ import Testing
 
 @testable import FoundationModelsACPAgent
 
-/// The `rules` tool of each session and its `rules` endpoint through the
-/// GraphQL tunnel: the rule file editor of the app (FoundationModelsRules
-/// `RulesTool` and `RulesGraph`).
+/// The `rules` operations of each session and their `rules` endpoint through
+/// the GraphQL tunnel: the rule file editor of the app (FoundationModelsRules
+/// `RulesTool` and `RulesGraph`). The operations are no model tool (card
+/// ^4gj3a0j).
 ///
 /// Each test makes one agent over a home of its own, so the user rules
 /// folder, `Rules/` next to the synced root, is a folder of that test only.
@@ -52,18 +53,6 @@ import Testing
   /// layer, as the default target `everywhere` of `add rule` gives.
   private static let addedRuleID = RuleID(layer: .user, name: addedRuleName).description
 
-  /// The arguments of the `add rule` call of the `rules` tool that writes
-  /// ``addedRuleName``.
-  private static let addRuleArgumentsJSON = """
-    {"op": "add rule", "id": "\(addedRuleName)", "description": "\(addedRuleSentence)"}
-    """
-
-  /// The arguments of the `remove rule` call of the `rules` tool that removes
-  /// the rule ``addedRuleID``.
-  private static let removeRuleArgumentsJSON = """
-    {"op": "remove rule", "id": "\(addedRuleID)"}
-    """
-
   /// The `removeRule` mutation of the rule ``addedRuleID``.
   private static let removeMutation = """
     mutation { removeRule(input: {id: "\(addedRuleID)"}) { id } }
@@ -84,14 +73,16 @@ import Testing
     #expect(Self.ruleIDs(of: result) == BuiltInRules.rules.map(\.id.description))
   }
 
-  /// The tool list of the session has the `rules` tool.
+  /// The tool list of the session has no `rules` model tool (step 5 of the
+  /// tool plan, card ^4gj3a0j): a model reaches the rules only through the
+  /// group `rules` of the `graphql` tool.
   @Test
-  func theToolListOfTheSessionHasTheRulesTool() async throws {
+  func theToolListOfTheSessionHasNoRulesTool() async throws {
     let fixture = try await RulesFixture.make(label: "RulesEndpointTests-tool")
 
     let names = try await fixture.toolNames()
 
-    #expect(names.contains(RulesTool.toolName))
+    #expect(!names.contains(RulesTool.toolName))
   }
 
   /// The endpoint list in the `initialize` response of a later connection
@@ -105,21 +96,21 @@ import Testing
     #expect(names.contains(RulesGraph.endpointName))
   }
 
-  /// An `add rule` operation of the `rules` tool of the session, run as a host
-  /// runs a field of the group `rules` (`RulesTool.perform`), comes as a
-  /// change on the `changes` subscription of the `rules` endpoint. Each rules
-  /// operation is GraphQL only (Rules 78b50e1), so a model call of the tool
-  /// runs no operation.
+  /// An `addRule` mutation of the `rules` endpoint comes as a change on the
+  /// `changes` subscription of the endpoint. The session has no `rules` model
+  /// tool (card ^4gj3a0j): a model changes a rule through the group `rules`
+  /// of the `graphql` tool, which runs the same operations
+  /// (`ModelChangeNoticeTests`, `RuleGateTests`).
   @Test
-  func anAddRuleToolCallComesAsAChangeOfTheEndpoint() async throws {
-    let fixture = try await RulesFixture.make(label: "RulesEndpointTests-tool-change")
+  func anAddRuleMutationComesAsAChangeOfTheEndpoint() async throws {
+    let fixture = try await RulesFixture.make(label: "RulesEndpointTests-add-change")
     let recorder = try #require(fixture.harness.graphQLNotifications)
     let after = try #require(try await fixture.execute(Self.cursorQuery).cursor)
     _ = try await fixture.subscribe(
       id: Self.changesSubscriptionId, query: Self.changesSubscription,
       variables: .object(["after": .string(after)]))
 
-    _ = try await fixture.rulesTool().perform(GeneratedContent(json: Self.addRuleArgumentsJSON))
+    _ = try await fixture.execute(Self.addMutation)
     let notifications = try await recorder.wait(for: "the change of the added rule") { recorded in
       Self.addedRuleIDs(in: recorded).contains(Self.addedRuleID)
     }
@@ -136,20 +127,6 @@ import Testing
 
     let file = Self.addedRuleFile(in: fixture)
     #expect(FileManager.default.fileExists(atPath: file.path))
-  }
-
-  /// A `remove rule` operation of the `rules` tool, run as a host runs a
-  /// field of the group `rules` (`RulesTool.perform`), moves the rule file out
-  /// of the rules folder, to the Trash of its layer.
-  @Test
-  func aRemoveRuleToolCallMovesTheFileOutOfTheRulesFolder() async throws {
-    let fixture = try await RulesFixture.make(label: "RulesEndpointTests-tool-remove")
-    _ = try await fixture.execute(Self.addMutation)
-
-    _ = try await fixture.rulesTool().perform(
-      GeneratedContent(json: Self.removeRuleArgumentsJSON))
-
-    #expect(!FileManager.default.fileExists(atPath: Self.addedRuleFile(in: fixture).path))
   }
 
   /// A `removeRule` mutation of the `rules` endpoint moves the rule file
@@ -278,15 +255,6 @@ private struct RulesFixture {
   ///   ``sessionId``.
   func toolNames() async throws -> [String] {
     try await sessionTools().map(\.name)
-  }
-
-  /// The `rules` tool of the session.
-  ///
-  /// - Returns: The tool.
-  /// - Throws: An `ExpectationFailedError` when the session has no `rules`
-  ///   tool.
-  func rulesTool() async throws -> RulesTool {
-    try #require(try await sessionTools().lazy.compactMap { $0 as? RulesTool }.first)
   }
 
   /// The names of the endpoints in the `initialize` response of a new

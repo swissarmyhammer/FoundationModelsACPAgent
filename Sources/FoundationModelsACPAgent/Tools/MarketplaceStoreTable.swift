@@ -27,7 +27,7 @@ private func logListFailure(_ error: any Error) {
 /// The use of the marketplaces of one working directory by one session.
 ///
 /// The skills registry and the agent registry of the session read their
-/// marketplace layers through the lease, and the `marketplaces` tool of the
+/// marketplace layers through the lease, and the `marketplaces` group of the
 /// session has its endpoint. The sessions of one working directory share the
 /// store and the endpoint.
 final class MarketplaceLease: SessionMarketplaceStore, Sendable {

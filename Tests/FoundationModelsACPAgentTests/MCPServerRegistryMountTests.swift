@@ -134,7 +134,7 @@ import Testing
   }
 
   /// A server cannot have the name of a tool of the agent.
-  @Test(arguments: [ToolCatalog.filesGroupName, MarketplacesTool.toolName])
+  @Test(arguments: [ToolCatalog.filesGroupName, MarketplacesGraph.endpointName])
   func aReservedNameIsRefused(name: String) async throws {
     let composed = try await composeStubAgent(
       name: "MCPServerRegistryMountTests", label: "MCPServerRegistryMountTests-reserved")

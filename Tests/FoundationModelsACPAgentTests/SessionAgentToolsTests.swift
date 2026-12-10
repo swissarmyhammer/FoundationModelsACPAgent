@@ -335,7 +335,7 @@ import Testing
   }
 
   /// A session agent with ``sourceGroupsDenial`` has no `files`, `shell`,
-  /// `code_context`, `web` or `git` in the registry of its root `runCode`,
+  /// `code`, `web` or `git` in the registry of its root `runCode`,
   /// and each other capability of the full surface.
   @Test func disallowedSourceGroupsLeaveTheRootRunCode() async throws {
     let sessions = try await Self.openSessions(keys: [Self.sourceGroupsDenial], name: "nosource")
@@ -549,7 +549,7 @@ import Testing
     #expect(try Self.templateValues(keys: []) == Self.templateValues(keys: nil))
   }
 
-  /// A session agent with `tools: [code_context]` in the `open` mode renders
+  /// A session agent with `tools: [code]` in the `open` mode renders
   /// `tools.codeContext.enabled` as `true`: the selection reads the surface
   /// name of the group, not its template key.
   @Test func toolsCodeContextKeepsTheCodeContextTemplateValueOn() throws {
@@ -558,7 +558,7 @@ import Testing
         Self.codeContextTemplateGroup] == true)
   }
 
-  /// A session agent with `disallowedTools: [code_context]` in the `open`
+  /// A session agent with `disallowedTools: [code]` in the `open`
   /// mode renders `tools.codeContext.enabled` as `false`: the selection
   /// removes the group by its surface name.
   @Test func disallowedCodeContextTurnsTheCodeContextTemplateValueOff() throws {
@@ -781,7 +781,7 @@ import Testing
     return try #require(recorder.staged.last)
   }
 
-  /// The selection of ``sourceGroupsDenial`` removes the `code_context`
+  /// The selection of ``sourceGroupsDenial`` removes the `code`
   /// group from a registry of the root `runCode`. The stub session mounts
   /// no code context, thus this test gives the registry a probe group.
   @Test func disallowedCodeContextLeavesTheRegistry() throws {
@@ -861,7 +861,7 @@ private struct AllowingFieldCheck: GraphQLFieldCheck {
   }
 }
 
-/// A tool of the probe `code_context` group of a registry.
+/// A tool of the probe `code` group of a registry.
 private struct CodeContextProbeTool: FoundationModels.Tool {
   /// The wire arguments; the tool reads nothing from them.
   @Generable

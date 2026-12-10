@@ -307,7 +307,7 @@ public actor RoutedACPAgent: Agent {
   /// of FoundationModelsMarketplaces, D190): it adds, edits and removes one
   /// marketplace of `tools.marketplaces` at the USER level at a time
   /// (``SettingsMarketplaceSourceStorage``). Each session follows its
-  /// changes (``MarketplaceStoreTable``), and the `marketplaces` tool and
+  /// changes (``MarketplaceStoreTable``), and the `marketplaces` group and
   /// endpoint change the list through it.
   public nonisolated let marketplaceRegistry: MarketplaceRegistry
 
@@ -338,13 +338,13 @@ public actor RoutedACPAgent: Agent {
   /// The one rule registry of the agent (FoundationModelsRules): the
   /// built-in rules and the user rules of the rules stack of
   /// ``settingsFolders`` (D63). It watches its folders. Each session makes
-  /// its rule book and its `rules` tool over it
+  /// its rule book and its `rules` operations over it
   /// (``makeSessionRules(workingDirectory:sessionTag:agent:)``).
   nonisolated let ruleRegistry: RuleRegistry
 
   /// The one rule checker of the agent (card ^bvb4ck3, C): its judge is the
-  /// flash slot of ``residentProfile``. The gate and the `rules` tool of
-  /// each session use it (``makeSessionRules(workingDirectory:sessionTag:agent:)``).
+  /// flash slot of ``residentProfile``. The gate and the `rules` operations
+  /// of each session use it (``makeSessionRules(workingDirectory:sessionTag:agent:)``).
   nonisolated let ruleChecker: RuleChecker
 
   /// The rule gate of a call with no session, and of a session with no

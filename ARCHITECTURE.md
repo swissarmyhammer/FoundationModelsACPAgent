@@ -435,7 +435,7 @@ not depend on an endpoint.
 
 ## Marketplaces
 
-The marketplace engine, the `marketplaces` endpoint and the `marketplaces` tool are in
+The marketplace engine and the `marketplaces` endpoint are in
 FoundationModelsMarketplaces. This package gives them the list, the cache folder and the sessions.
 
 - **The lists.** A list is in one level of the `SettingsStore`: the USER level, or the project level of
@@ -455,10 +455,11 @@ FoundationModelsMarketplaces. This package gives them the list, the cache folder
   remote that hangs does not hold it.
 - **The endpoint.** Each folder has one `MarketplacesGraph` over its store, with the scope of the session
   folder. `RoutedACPAgent` gives no `marketplaces` endpoint, thus a call needs a session.
-- **The tool.** `ToolCatalog.makeMarketplacesTool(skills:)` makes the `MarketplacesTool` of a session
-  over the endpoint of its lease. It is a top-level tool, and a kept tool of each agent run
-  (`AgentsComposition.makeRunTools`). The tool reads the `ToolContext` of each call, thus an agent
-  run gets `CHILD_RUN` for each change. The `skills` tool gets no marketplace list. `SettingsEngine`
+- **The group.** `ToolCatalog.makeMarketplacesGraph(skills:)` gives the `MarketplacesGraph` of the
+  lease of a session. It has no model tool (Marketplaces step 5): `CatalogMounts` mounts its group,
+  so the session and each agent run reach it with the `graphql` tool, and the surface gives the
+  endpoint to the tunnel (`registryEndpoints`). The endpoint reads the `ToolContext` of each call,
+  thus an agent run gets `CHILD_RUN` for each change. The `skills` tool gets no marketplace list. `SettingsEngine`
   refuses the same change from an agent run: the `SettingsStore` compares the list that the level
   stores at `tools.marketplaces` and at the old key `tools.skills.marketplaces`, before and after
   the change. Thus a write of `tools` or `tools.skills` cannot go around the refusal, and cannot
@@ -479,8 +480,10 @@ tunnel) and in `Tools/` (the catalog context and the surface).
 - **One checker, one gate for each session.** `RoutedACPAgent` holds one `RuleChecker`: its judge is
   the `flash` slot of the resident profile through `RoutedSelectionModel`, so Router loads the judge
   model at the first judged check and shares the slot. The composition of a session makes the rule
-  book, the `RuleGate` and the `rules` tool before the surface (`makeSessionRules`). The gate goes
-  into the catalog context and stays on the `SessionSurface`. A nested session reads the gate of the
+  book, the `RuleGate` and the `rules` operations (`RulesTool`) before the surface
+  (`makeSessionRules`). The operations are no model tool: the registry mounts their group `rules`,
+  and the surface gives their `rules` endpoint (`registryEndpoints`). The gate goes into the catalog
+  context and stays on the `SessionSurface`. A nested session reads the gate of the
   surface of its parent. `processRuleGate` is the gate of a call with no session.
 - **Three ways in, one gate.** `RuleGateHook` is a hook visitor on the dispatcher of the agent: it
   checks each `PreToolUse` and blocks a denied call. The Multitool registry of the session gets

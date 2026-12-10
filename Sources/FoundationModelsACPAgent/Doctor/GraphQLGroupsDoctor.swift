@@ -88,10 +88,9 @@ extension ToolCatalog {
       environment: context.environment)
     let skills = makeSkillsSource(context: context, marketplaces: lease, sessionAgent: nil)
     started.add(skills)
-    let marketplaces = await part(MarketplacesTool.toolName) {
+    let marketplaces = await part(MarketplacesGraph.endpointName) {
       // The doctor reads the schema only: the store of the lease keeps no facts and watches none.
-      try MarketplacesTool(
-        graph: MarketplacesGraph(store: lease.store, watchService: HostDotfolderWatch.shared))
+      try MarketplacesGraph(store: lease.store, watchService: HostDotfolderWatch.shared)
     }
     let skillsTool = await part(SkillOutputProtection.skillsToolName) {
       try await AgentEnvironment.makeSkillsTool(
@@ -114,8 +113,8 @@ extension ToolCatalog {
     if let registry {
       let built = await part(ComposedGraphQLEndpoint.oneEndpointName) {
         let catalog = try CatalogMounts.make(
-          context: context, nounTools: [marketplaces, mcpServers, skillsTool, sessions ?? nil],
-          agentRegistry: registry)
+          context: context, nounTools: [mcpServers, skillsTool, sessions ?? nil],
+          marketplaces: marketplaces, agentRegistry: registry)
         return try await makeRegistry(groupContext: context, catalog: catalog, codeContext: { _ in nil })
       }
       if let built {

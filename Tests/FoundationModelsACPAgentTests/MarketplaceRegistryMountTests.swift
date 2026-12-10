@@ -116,7 +116,7 @@ import Testing
   }
 
   /// The `skills` tool of a session has no marketplace operation: the
-  /// `marketplaces` tool has them (D249).
+  /// `marketplaces` endpoint has them (D249).
   @Test func theSkillsToolOfASessionHasNoMarketplaceOperation() async throws {
     let nouns = try await Self.withSession(label: "MarketplaceRegistryMountTests-skills") {
       _, surface in
@@ -128,24 +128,26 @@ import Testing
     #expect(!nouns.contains("marketplace"))
   }
 
-  /// Each session has one top-level `marketplaces` tool, which gives the
-  /// `marketplaces` endpoint of its folder. The agent itself gives no such
-  /// endpoint. An add of the tool in a folder with no project list writes the
-  /// user settings. The add is in GraphQL only (Extras step 4), thus the test
-  /// runs it through the host path of its field (`perform`).
-  @Test func aSessionHasTheMarketplacesToolAndTheEndpointOfItsFolder() async throws {
+  /// The person who changes the list through the endpoint (a client of the app).
+  private static let person = GraphQLViewer(clientId: "app-of-the-user")
+
+  /// Each session gives the `marketplaces` endpoint of its folder, and has no
+  /// `marketplaces` model tool (Marketplaces step 5): a model reaches the
+  /// marketplaces through the group `marketplaces` of the `graphql` tool. The
+  /// agent itself gives no such endpoint. An add through the endpoint in a
+  /// folder with no project list writes the user settings.
+  @Test func aSessionHasTheEndpointOfItsFolderAndNoMarketplacesTool() async throws {
     try await Self.withSession(label: "MarketplaceRegistryMountTests-tool") { agent, surface in
-      let tools = surface.tools.compactMap { $0 as? MarketplacesTool }
-      let tool = try #require(tools.first)
-      #expect(tools.count == 1)
-      #expect(tool.graph.scope == .sessionFolder)
       let named = surface.graphQLEndpoints.filter { $0.name == MarketplacesGraph.endpointName }
-      #expect(named.map { $0 as AnyObject === tool.graph } == [true])
+      let graph = try #require(named.first as? MarketplacesGraph)
+      #expect(named.count == 1)
+      #expect(graph.scope == .sessionFolder)
+      #expect(!surface.tools.map(\.name).contains(MarketplacesGraph.endpointName))
       #expect(!agent.agentGraphQLEndpoints.map(\.name).contains(MarketplacesGraph.endpointName))
 
-      let answer = try await tool.perform(
-        GeneratedContent(
-          json: #"{"op": "add marketplace", "url": "\#(Self.plain.url)", "enabled": false}"#))
+      let answer = try await graph.execute(
+        query: #"mutation { addMarketplace(input: {url: "\#(Self.plain.url)", enabled: false}) { id } }"#,
+        variables: [:], operationName: nil, viewer: Self.person)
 
       let expected = [
         ProfileMarketplaceFixture.source, MarketplaceSource(Self.plain.url, enabled: false),

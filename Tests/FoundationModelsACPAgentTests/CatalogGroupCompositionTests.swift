@@ -4,6 +4,7 @@ import FoundationModelsACPAgentKanban
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
 import FoundationModelsKanban
+import FoundationModelsMarketplaces
 import FoundationModelsMultitool
 import FoundationModelsRules
 import FoundationModelsSkills
@@ -35,7 +36,7 @@ import Testing
       - kanban add task
       - skills trash skill
       - sessions trash session
-      - code_index stop lsp
+      - code stop lsp
     ---
     Never change a catalog.
 
@@ -93,8 +94,8 @@ import Testing
   }
 
   /// A model's `graphql` reads the `list` of each catalog group of the session: the groups of
-  /// the noun tools (`marketplaces`, `mcpServers`, `kanban`, `skills`, `sessions`) and the
-  /// groups with no noun tool in the registry (`rules`, `agents`, `schedules`). The `list` of
+  /// the noun tools (`mcpServers`, `kanban`, `skills`, `sessions`) and the groups with no noun
+  /// tool in the registry (`rules`, `marketplaces`, `agents`, `schedules`). The `list` of
   /// each group is a page with a `total`, also the `list` of `sessions` (its endpoint version 5,
   /// Multitool c4387c7a).
   @Test(arguments: [
@@ -134,7 +135,8 @@ import Testing
   }
 
   /// A project rule denies a mutation of the `code` group: the judged project rule of the suite
-  /// names the operation `stop lsp` of the tool `code_index`.
+  /// names the operation `stop lsp` of the tool `code`, the tool that each field mark of the
+  /// group names (CodeContext step 5).
   @Test func aRuleDeniesAMutationOfTheCodeGroup() async throws {
     let response = try await Self.response(
       to: "mutation { code { stopLanguageServers { __typename } } }", name: "deny-code",
@@ -187,7 +189,7 @@ import Testing
   /// The group of a noun tool of the catalog in the registry of the root `runCode` gives the
   /// endpoint instance of the top-level tool of that noun: the session has one endpoint, with
   /// one change log, for each noun (card ^z45pcx5).
-  @Test(arguments: ["skills", "sessions", "marketplaces", "mcpServers"])
+  @Test(arguments: ["skills", "sessions", "mcpServers"])
   func theGroupOfANounIsTheEndpointOfItsTopLevelTool(noun: String) async throws {
     let surface = try await Self.surface(name: "one-endpoint-\(noun)")
     let runCode = try #require(surface.tools.lazy.compactMap { $0 as? MultiTool }.first)
@@ -196,6 +198,20 @@ import Testing
     let endpoint = try #require(tool.graphQLEndpoints.first)
 
     #expect(group.endpoint(nil) as AnyObject === endpoint as AnyObject)
+  }
+
+  /// The group `marketplaces` of the registry of the root `runCode` gives the `marketplaces`
+  /// endpoint of the surface: the noun has no model tool (Marketplaces step 5), and the session
+  /// still has one endpoint, with one change log, for it.
+  @Test func theGroupMarketplacesIsTheEndpointOfTheSurface() async throws {
+    let surface = try await Self.surface(name: "one-endpoint-marketplaces")
+    let noun = MarketplacesGraph.endpointName
+    let runCode = try #require(surface.tools.lazy.compactMap { $0 as? MultiTool }.first)
+    let group = try #require(runCode.currentRegistry.graphQLGroups.first { $0.name == noun })
+    let endpoint = try #require(surface.graphQLEndpoints.first { $0.name == noun })
+
+    #expect(group.endpoint(nil) as AnyObject === endpoint as AnyObject)
+    #expect(!surface.tools.map(\.name).contains(noun))
   }
 
   /// The registry of the session gives the `skills` tool one verb of `runCode` for each

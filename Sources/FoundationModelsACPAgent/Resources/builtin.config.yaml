@@ -201,8 +201,8 @@ tools:
   codeContext:
     # When true, the tools install a language server that is not installed.
     autoInstall: true
-    # When true, the index uses the embedding model, and the searchCode
-    # verb can rank by meaning.
+    # When true, the index uses the embedding model, and the search
+    # verb of the code tool can rank by meaning.
     semanticSearch: true
 
   # The web tools: search the web and fetch a page.

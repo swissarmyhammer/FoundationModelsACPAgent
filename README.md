@@ -398,7 +398,7 @@ and `kanban` groups have no switch: they are always on.
 | `files` | The `tools.files.*` verbs, confined to the session root set | `tools.files` |
 | `shell` | The `tools.shell.*` verbs, with no sandbox, in the session working directory | `tools.shell` |
 | `mcp` | The verbs of each connected MCP server, as `tools.<server>.*` | `tools.mcp` |
-| `codeContext` | The `tools.code_context.*` verbs — symbol lookup, call graph, blast radius and the language server operations — over an index of the session working directory. The session also gives the `codeContext` GraphQL endpoint over the same index: the hover text, the definitions and the symbols of a file of the session folder. The endpoint and the verbs are only in the `open` tool mode | `tools.codeContext` |
+| `codeContext` | The `tools.code.*` verbs of the `code` tool — `search`, `searchSymbols` and `detectProjects` — over an index of the session working directory. Each other operation (symbol lookup, call graph, blast radius, the language server operations) is a field of the GraphQL group `code` and of the `codeContext` GraphQL endpoint over the same index. The endpoint and the verbs are only in the `open` tool mode | `tools.codeContext` |
 | `web` | The `tools.web.search` and `tools.web.fetch` verbs: search the web, and read one page | `tools.web` |
 | `git` | The read-only `tools.git.*` verbs — `blame`, `show`, `log`, `commit`, `status`, `branches`, `changes` and `diff` — over the repository of the session working directory | none: always on |
 | `environment` | The read-only `tools.environment.*` verbs — `variables` (the environment variables of the agent process), `os` (the platform, the host and the user) and `now` (the date and the time) | `tools.environment` |
@@ -406,12 +406,12 @@ and `kanban` groups have no switch: they are always on.
 | `snapshots` | The `tools.snapshots.*` verbs — `list`, `take` and `rollback` — over the workspace snapshots of the session. Each tool call that changes a file of a git work tree makes one checkpoint. A rollback returns the work tree to a checkpoint and adds a new checkpoint, so the history is append only. The snapshots are in the `snapshot` folder of the hook data of the home: `<local>/hooks/snapshot` of a custom home, and `$XDG_DATA_HOME/<name>/hooks/snapshot` (default `~/.local/share/acp-agent/hooks/snapshot`) of the XDG home of the CLI. The folder of a session stays after the session ends, and the agent removes no folder at start, because another process can run the session of a folder. Empty Trash (`_sah/session/emptyTrash`) removes the folder of a deleted session when no other session of its working directory is left. `acp-agent snapshots list` shows the folders, and `acp-agent snapshots remove` removes the ones that you name, or each `unrecorded` one with `--unrecorded`. A folder is `recorded` when the recording root of a registered project has the session folder, with its `index.md`, of its session. Always on | none |
 | `settings` | The `tools.settings.querySettings` verb: one GraphQL document over the agent settings, the same schema as the `settings` endpoint. A query gives the merged value of a key for the session folder and the level that set it. A mutation sets or clears a key on the `USER` level or on the `SESSION` level of the session folder. The verb takes no `cwd`: the session folder applies, and a `cwd` of a different folder is refused. It is only in the registry, not a top-level tool. Always on | none |
 | `skills` | The standalone `skills` tool, over the `skills` dotfolder stack and the `marketplaces` list. Always on | none |
-| `marketplaces` | The standalone `marketplaces` tool of `FoundationModelsMarketplaces`, over the marketplace list of the user level. The session gives the `marketplaces` GraphQL endpoint too, over the same list. See [The marketplaces tool](#the-marketplaces-tool). An empty list sets the marketplaces off, and the tool stays on | `tools.marketplaces` |
+| `marketplaces` | The `marketplaces` group of the `graphql` tool and the `marketplaces` GraphQL endpoint of `FoundationModelsMarketplaces`, over the marketplace list of the folder of the session. A session has no `marketplaces` model tool. See [The marketplaces group](#the-marketplaces-group). An empty list sets the marketplaces off, and the group stays on | `tools.marketplaces` |
 | `marketplacesTrash` | Not a tool: the Trash of the marketplace list of the level. `trash marketplace` moves a marketplace from `tools.marketplaces` to this list, `restore marketplace` puts it back, and `empty trash` removes it for good. A session reads no marketplace of the Trash | `tools.marketplacesTrash` |
 | `mcpTrash` | Not a tool: the Trash of the MCP servers of the user level. `trash mcp server` moves a server from `tools.mcp` to this list, `restore mcp server` puts it back, and `empty trash` removes it for good. A session connects no server of the Trash. A secret of a server in the Trash is in the Keychain item of its trash ID (`mcp.trash.<trashID>.header.<name>`), so a new server with the same name does not read it | `tools.mcpTrash` |
 | `agents` | The standalone `agents` tool of `FoundationModelsAgents` — `list agents`, `start agent`, `check agent`, `cancel agent`, `send agent` and `send caller` — over the agent folders `<id>/AGENT.md` and `agents/<id>/AGENT.md` of the `agents` dotfolder stack. Always on | none |
 
-The `skills` tool, the `marketplaces` tool and the `agents` tool are always on. A config that sets
+The `skills` tool, the `marketplaces` group and the `agents` tool are always on. A config that sets
 `tools.skills: false`, `tools.agents: false` or `tools.agents.enabled: false`
 still loads: the loader gives a warning, and the tool stays on.
 
@@ -438,10 +438,10 @@ tools:
 `tools.codeContext` has two keys. `autoInstall` (default `true`) says whether a
 language server that is not installed is installed automatically.
 `semanticSearch` (default `true`) says whether the index embeds each chunk with
-the `embedding` slot of the profile, which the `searchCode` verb ranks with.
+the `embedding` slot of the profile, which the `search` verb of the `code` tool ranks with.
 That pass is long for a large repository, and it uses the same GPU as the
 model; with `false`, the index calls no model, each other verb works, and
-`searchCode` answers with an error that says the embedding layer is off. The
+`search` answers with an error that says the embedding layer is off. The
 first index pass runs after the session starts, thus `session/new` does not
 wait for it.
 
@@ -566,15 +566,16 @@ Use the HTTPS form of a marketplace URL. The SSH form (`git@github.com:…`) is
 not supported: the skills package gives `unreachable` for it, and the session
 then has no marketplace skill.
 
-#### The marketplaces tool
+#### The marketplaces group
 
-The `marketplaces` tool and the `marketplaces` GraphQL endpoint read and change
+The `marketplaces` group of the `graphql` tool and the `marketplaces` GraphQL
+endpoint read and change
 the list in force of the folder of the session, one marketplace at a time. They
 are the only place of these operations: the `skills` tool and the `skills`
 endpoint have none. Each marketplace has a `layer`: `USER` for the list of the
 user level, and `PROJECT` for the list of the project file.
 
-| Operation | Effect |
+| Operation (the name that a deny rule uses) | Effect |
 |---|---|
 | `list marketplaces`, `show marketplace` | Read the list one page at a time (`limit`, `cursor`; the answer is `{"items": [...], "nextCursor": ...}`), and one marketplace with the ids of its skills, agents and profiles. `show marketplace` with no `id` gives the first page. |
 | `list diagnostics` | Give the findings about the list and the marketplaces. |
@@ -608,7 +609,7 @@ period of the session. A run that ends in that time gives its final message
 as the output of the call; a longer run goes to the background, and its final
 message is injected into the session as a new message, which starts the model
 working again. Each run gets the `searchTools`,
-`runCode`, `skills` and `marketplaces` tools, and the root session and the runs read one skills
+`runCode`, `graphql` and `skills` tools, and the root session and the runs read one skills
 registry. When the session closes, its agent runs stop first.
 
 The `tools:` and `disallowedTools:` keys in the front matter of an `AGENT.md`
@@ -640,7 +641,8 @@ that fails gives a warning in the log of the agent, and the session continues.
 The deny rules of FoundationModelsRules stop work before it runs. The rules
 are files in the folders of the table in "The home", in
 `<cwd>/.agents/rules/`, and in `<agent folder>/_rules/` of the session agent.
-The `rules` tool and the `rules` endpoint of each session edit them.
+The group `rules` of the `graphql` tool and the `rules` endpoint of each
+session edit them. A session has no `rules` model tool.
 
 Each session has one rule gate. The gate checks:
 

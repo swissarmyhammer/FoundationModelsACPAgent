@@ -17,7 +17,7 @@ import Testing
   /// The body the stub `skills` tool gives for every load. It is long
   /// enough that elision would change it, and unique enough to count.
   static let skillBody =
-    "SKILL BODY: explore the code with tools.code_context before you change it."
+    "SKILL BODY: explore the code with tools.code before you change it."
 
   /// The text the stub `notes` tool gives, an ordinary tool output.
   static let notesText = "NOTES: an ordinary tool output that compaction may elide."

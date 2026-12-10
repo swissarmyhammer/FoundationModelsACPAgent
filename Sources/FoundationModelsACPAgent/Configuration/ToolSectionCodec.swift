@@ -225,10 +225,10 @@ public struct CodeContextToolOptions: ToolSectionOptions, KeyCheckedSection {
   public var autoInstall: Bool
 
   /// Whether the index embeds each chunk with the profile's embedding
-  /// slot, which is what the `searchCode` verb ranks with. The embedding
+  /// slot, which is what the `search` verb of the `code` tool ranks with. The embedding
   /// pass of a large repository is long, and it uses the same GPU as the
   /// model. With `false`, the context gets no embedder, so the index calls
-  /// no model: each other verb works, and `searchCode` answers with an
+  /// no model: each other verb works, and `search` answers with an
   /// error that says the embedding layer is off.
   public var semanticSearch: Bool
 

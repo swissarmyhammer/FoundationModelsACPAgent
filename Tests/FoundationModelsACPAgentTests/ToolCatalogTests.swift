@@ -418,19 +418,20 @@ import Testing
 
   // MARK: The code context group
 
-  /// The code context tools mount inside Multitool, and not as direct
-  /// session tools. Multitool gives each operation of the model view of the
-  /// three fused tools its own verb in the `tools.code_context` group. An
-  /// operation that is in GraphQL only (Extras step 4) gets no verb.
+  /// The code context tool mounts inside Multitool, and not as a direct
+  /// session tool. Multitool gives each operation of the model view of the
+  /// one `code` tool its own verb under the noun `code`. An operation that is
+  /// in GraphQL only (Extras step 4) gets no verb.
   @Test func aDefaultRegistryMountsTheCodeContextGroup() async throws {
     let context = try await Self.makeContext(keepsCodeContext: true)
 
     let built = try await ToolCatalog.makeRegistry(context: context)
 
     let lease = try #require(built.codeContextLease)
+    let graph = try #require(built.codeContextEndpoint)
     let prefix = "\(ToolCatalog.codeContextGroupName)."
     let verbs = built.registry.surface.entries.map(\.path).filter { $0.hasPrefix(prefix) }
-    let modelNames = try CodeContextTools.make(context: lease.context)
+    let modelNames = try CodeContextTools.make(context: lease.context, graph: graph)
       .compactMap { $0 as? any OperationDescribing }
       .flatMap { tool in
         ModelOperationName.of(descriptors: tool.modelOperationDescriptors, inTool: tool.name)
@@ -493,6 +494,22 @@ import Testing
     await lease.release()
 
     #expect(embedder.batches.isEmpty)
+  }
+
+  /// The `code` tool and the group `code` are one noun of the registry (CodeContext step 5): the
+  /// verbs of the tool are `tools.code.<verb>`, and the group gives the `codeContext` endpoint
+  /// that the host made for the session, which the tunnel reads too.
+  @Test func theCodeToolAndItsGroupAreOneNounOverTheOneEndpoint() async throws {
+    let context = try await Self.makeContext(keepsCodeContext: true)
+
+    let built = try await ToolCatalog.makeRegistry(context: context)
+
+    let lease = try #require(built.codeContextLease)
+    let group = try #require(built.registry.graphQLGroups.first { $0.name == CodeTool.name })
+    let verbs = built.registry.surface.entries.filter { $0.group == CodeTool.name }
+    #expect(group.endpoint(nil) is CodeContextGraph)
+    #expect(!verbs.isEmpty)
+    await lease.release()
   }
 
   @Test func aDisabledCodeContextSectionMountsNoCodeContextGroup() async throws {
@@ -786,25 +803,20 @@ import Testing
     await surface.shutdown()
   }
 
-  /// A `marketplaces` mount of a session puts no verb into the registry: each marketplaces
-  /// operation is GraphQL only (Marketplaces 04b35ae), so `runCode` and `searchTools` reach no
-  /// marketplaces verb, and the model uses the `marketplaces` group of `graphql`.
+  /// The `marketplaces` mount of a session is a group only (Marketplaces step 5): the registry
+  /// has no `marketplaces` verb, so `runCode` and `searchTools` reach none, and the model uses the
+  /// `marketplaces` group of `graphql`.
   @Test func aMarketplacesMountHasNoRegistryVerb() async throws {
-    let base = try await Self.makeContext()
+    let context = try await Self.makeContext()
     let graph = try MarketplacesGraph(
       defaultSources: [], cacheDirectory: try Self.makeTemporaryDirectory(label: "marketplaces"),
       environment: [:], stack: DotfolderStack(layers: []), watchService: HostDotfolderWatch.shared)
-    let context = CatalogContext(
-      workingDirectory: base.workingDirectory, configuration: base.configuration,
-      profile: base.profile, settingsFolders: base.settingsFolders, mode: .open,
-      sessionOperationTools: [
-        SessionOperationMount(noun: MarketplacesTool.toolName, tool: try MarketplacesTool(graph: graph))
-      ],
-      agentConflictVersions: InertConflictVersionSource(), personNoticeSink: DroppingPersonNoticeSink())
 
-    let registry = try await ToolCatalog.makeRegistry(context: context).registry
+    let registry = try await ToolCatalog.makeRegistry(
+      context: context, catalog: CatalogMounts(groups: [graph.catalogGroup])
+    ).registry
 
-    #expect(!registry.surface.entries.contains { $0.group == MarketplacesTool.toolName })
+    #expect(!registry.surface.entries.contains { $0.group == MarketplacesGraph.endpointName })
   }
 
   /// The operations that a model sees in the `skills` tool of an open session: the model view

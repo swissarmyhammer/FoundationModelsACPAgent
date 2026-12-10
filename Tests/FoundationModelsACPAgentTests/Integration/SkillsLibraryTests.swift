@@ -212,7 +212,7 @@ import Testing
       argumentsJSON: #"{"op": "use", "id": "\#(Self.exploreID)"}"#)
 
     #expect(text.contains(Self.exploreMarker))
-    #expect(text.contains("tools.code_context.getCallgraph"))
+    #expect(text.contains("callers(depth: 1)"))
     // The answer is the text of the skill, not JSON around it.
     #expect(!text.contains("\"body\""))
   }

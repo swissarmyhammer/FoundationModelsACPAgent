@@ -189,9 +189,9 @@ private let rulesDependencyName = "FoundationModelsRules"
 private let agentsDependencyName = "FoundationModelsAgents"
 
 /// The code context package: the indexed symbol, call graph and language
-/// server operations of one workspace. It gives three plain
-/// `FoundationModels.Tool` values, which the tool catalog mounts in Multitool
-/// as the `tools.code_context` group.
+/// server operations of one workspace. It gives one `code` tool, which the
+/// tool catalog mounts in Multitool under the noun `code` with the GraphQL
+/// group `code`.
 private let codeContextDependencyName = "FoundationModelsCodeContext"
 
 /// The kanban package: the board of a session folder as a GraphQL endpoint
@@ -512,10 +512,24 @@ private let familyDependencyNames = [
     folderWatchDependencyName,
 ]
 
+/// The family packages that this lane tracks on a branch that is not
+/// `mainBranch`, by name.
+///
+/// Rules tracks `step5-rules-tool` (87d892df70d853577cdd90ce8cedfd90f513902a,
+/// card ^4gj3a0j): there `RulesTool` is no longer a model tool. That branch
+/// merges into the `main` of Rules at the release of step 5, and then this
+/// entry goes. A package that another family package requires on `main`
+/// (CodeContext, Marketplaces) cannot have an entry here: SwiftPM refuses two
+/// different branch requirements of one package. Such a package has its
+/// step-5 commit only as the revision of its `main` pin in `Package.resolved`.
+private let releaseBranches = [rulesDependencyName: "step5-rules-tool"]
+
 /// Makes the `.package(url:branch:)` dependency of a family package hosted
-/// under `swissArmyHammerOrgURL`, tracking `mainBranch`.
+/// under `swissArmyHammerOrgURL`, tracking its entry in `releaseBranches`,
+/// else `mainBranch`.
 private func makeFamilyPackage(name: String) -> Package.Dependency {
-    .package(url: "\(swissArmyHammerOrgURL)\(name).git", branch: mainBranch)
+    .package(
+        url: "\(swissArmyHammerOrgURL)\(name).git", branch: releaseBranches[name] ?? mainBranch)
 }
 
 /// Makes the product dependency of a family package. Each family package

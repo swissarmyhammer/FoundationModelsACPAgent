@@ -23,10 +23,11 @@ import FoundationModelsRules
 /// session makes it before the registry, and the agent environment gets the same tool. A second
 /// `skills` tool would give a second endpoint with its own change log.
 struct CatalogMounts: Sendable {
-  /// The noun tools with tool operations: `marketplaces`, `mcpServers`, `skills` and `sessions`.
+  /// The noun tools with tool operations: `mcpServers`, `skills` and `sessions`.
   var operationTools: [SessionOperationMount] = []
 
-  /// The groups with no noun tool in the registry: `rules`, `agents` and `schedules`.
+  /// The groups with no noun tool in the registry: `rules`, `marketplaces`, `agents` and
+  /// `schedules`.
   var groups: [GraphQLCatalogGroup] = []
 
   /// The mounts of a session.
@@ -37,9 +38,10 @@ struct CatalogMounts: Sendable {
   /// session.
   ///
   /// - Parameters:
-  ///   - context: The session: its `rules` tool and the `schedules` endpoint of the process.
-  ///   - parts: The catalog parts of the session: the `marketplaces`, `mcpServers`, `skills`
-  ///     and `sessions` tools, and the loaded agent registry.
+  ///   - context: The session: its `rules` operations and the `schedules` endpoint of the
+  ///     process.
+  ///   - parts: The catalog parts of the session: the `marketplaces` endpoint, the
+  ///     `mcpServers`, `skills` and `sessions` tools, and the loaded agent registry.
   /// - Returns: The mounts.
   /// - Throws: The error of the schema build of the `agents` endpoint.
   static func make(context: CatalogGroupContext, parts: ToolCatalog.CatalogParts) throws
@@ -47,8 +49,8 @@ struct CatalogMounts: Sendable {
   {
     try make(
       context: context,
-      nounTools: [parts.marketplaces, parts.mcpServers, parts.skillsTool.tool, parts.sessions],
-      agentRegistry: parts.agentRegistry)
+      nounTools: [parts.mcpServers, parts.skillsTool.tool, parts.sessions],
+      marketplaces: parts.marketplaces, agentRegistry: parts.agentRegistry)
   }
 
   /// The mounts of a session over its noun tools and its agent registry: the work of
@@ -56,19 +58,26 @@ struct CatalogMounts: Sendable {
   /// (``ToolCatalog/doctorGroups(context:)``).
   ///
   /// - Parameters:
-  ///   - context: The session: its `rules` tool and the `schedules` endpoint of the process.
-  ///   - nounTools: The `marketplaces`, `mcpServers`, `skills` and `sessions` tools, or `nil`
-  ///     for a tool that the session does not have.
+  ///   - context: The session: its `rules` operations and the `schedules` endpoint of the
+  ///     process.
+  ///   - nounTools: The `mcpServers`, `skills` and `sessions` tools, or `nil` for a tool that
+  ///     the session does not have.
+  ///   - marketplaces: The `marketplaces` endpoint of the folder of the session, or `nil` for
+  ///     none. It has no model tool (Marketplaces step 5): its group is a group only.
   ///   - agentRegistry: The loaded agent registry.
   /// - Returns: The mounts.
   /// - Throws: The error of the schema build of the `agents` endpoint.
   static func make(
     context: CatalogGroupContext,
     nounTools: [(any GraphQLEndpointTool & OperationDescribing)?],
+    marketplaces: MarketplacesGraph?,
     agentRegistry: AgentRegistry
   ) throws -> CatalogMounts {
     let agents = try agentRegistry.agentsGraph()
     var groups = context.rulesTool?.graphQLGroups ?? []
+    if let marketplaces {
+      groups.append(marketplaces.catalogGroup)
+    }
     groups.append(agents.catalogGroup.with(endpoint: { _ in agents }))
     if let schedules = context.schedulesGraph {
       groups.append(schedules.catalogGroup.with(endpoint: { _ in schedules }))

@@ -311,10 +311,11 @@ struct TunnelCall {
 extension SessionSurface {
   /// The GraphQL endpoints of the top-level tools of the session, in tool
   /// order: each tool that is a `GraphQLEndpointTool` gives its endpoints
-  /// (EXTRAS-7, D76), for example the `rules` endpoint of the `rules` tool.
-  /// The endpoints of the tools that the registry holds under a noun follow
-  /// (``registryEndpoints``), then the `codeContext` endpoint of the
-  /// session (``codeContextEndpoint``), which no tool gives.
+  /// (EXTRAS-7, D76), for example the `models` endpoint of the `models` tool.
+  /// The endpoints of the tools that the registry holds under a noun and the
+  /// `rules` endpoint of the group `rules` follow (``registryEndpoints``),
+  /// then the `codeContext` endpoint of the session
+  /// (``codeContextEndpoint``), which no tool gives.
   ///
   /// The list has one endpoint for each name, the first one: a noun tool
   /// that is a top-level tool and an operation tool of the registry

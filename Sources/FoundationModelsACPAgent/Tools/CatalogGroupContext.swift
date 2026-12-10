@@ -161,9 +161,9 @@ public struct CatalogGroupContext: Sendable {
   public let mcpServerRegistry: MCPServerRegistry?
 
   /// The marketplace stores of the agent, or `nil` for a catalog that has no
-  /// agent. With a table, the skills, the agents and the `marketplaces` tool of
+  /// agent. With a table, the skills, the agents and the `marketplaces` group of
   /// the session use the store of its working directory. With no table, the
-  /// session reads the list of its configuration, and has no `marketplaces` tool.
+  /// session reads the list of its configuration, and has no `marketplaces` group.
   let marketplaceStores: MarketplaceStoreTable?
 
   /// The source of the conflict versions of the agent registry of the
@@ -182,10 +182,12 @@ public struct CatalogGroupContext: Sendable {
   /// it (``SessionSurface/ruleGate``). The session composition sets it.
   var ruleGate: RuleGate?
 
-  /// The `rules` tool of the session over its rule book, or `nil` for a
-  /// catalog with no rules. The registry gives its group `rules` to the one
-  /// GraphQL endpoint `sah` of the session (card ^hc9q8th). The session
-  /// composition sets it with ``ruleGate``.
+  /// The `rules` operations of the session over its rule book, or `nil` for a
+  /// catalog with no rules. They are no model tool (card ^4gj3a0j). The
+  /// registry gives their group `rules` to the one GraphQL endpoint `sah` of
+  /// the session (card ^hc9q8th), and the surface gives their `rules`
+  /// endpoint to the tunnel. The session composition sets it with
+  /// ``ruleGate``.
   var rulesTool: RulesTool?
 
   /// The `schedules` endpoint of the process, or `nil` for a host with no

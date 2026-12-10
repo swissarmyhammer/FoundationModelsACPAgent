@@ -9,16 +9,18 @@ import FoundationModelsRules
 
 /// The rule files of the agent and the rule gate of each session (card
 /// ^bvb4ck3): one `RuleRegistry` and one `RuleChecker` for the process, and
-/// the rule book, the `RuleGate` and the `rules` tool (`RulesTool`) of each
-/// session.
+/// the rule book, the `RuleGate` and the `rules` operations (`RulesTool`) of
+/// each session.
 ///
-/// The tool is a top-level tool of the session (D100). The model lists,
-/// shows, adds, edits, disables, enables and removes the rules with it. The
-/// tool gives the `rules` GraphQL endpoint (`RulesGraph`), the rule file
-/// editor of the host app, and the tunnel takes the endpoint from the tool
-/// as from each other `GraphQLEndpointTool` (D75, D76). The tool and the
-/// endpoint use one engine, thus a write of the tool comes as a change on
-/// the `changes` subscription of the endpoint.
+/// The operations are no model tool (step 5 of the tool plan, card
+/// ^4gj3a0j). The registry of the session mounts their group `rules`
+/// (``CatalogMounts``), and the model lists, shows, adds, edits, disables,
+/// enables and removes the rules with the `graphql` tool. The operations give
+/// the `rules` GraphQL endpoint (`RulesGraph`), the rule file editor of the
+/// host app, and the surface gives it to the tunnel
+/// (``SessionSurface/registryEndpoints``). The group and the endpoint use one
+/// engine, thus a write through the group comes as a change on the `changes`
+/// subscription of the endpoint.
 ///
 /// The gate of a session checks each tool call of the model
 /// (``RuleGateHook``), each call inside a `runCode` snippet (the inner call
@@ -127,7 +129,7 @@ extension RoutedACPAgent {
   }
 
   /// Makes the rules of one session: the rule book of the session over
-  /// ``ruleRegistry``, its gate and its `rules` tool, both with
+  /// ``ruleRegistry``, its gate and its `rules` operations, both with
   /// ``ruleChecker``. A removed rule goes to the Trash of its layer in
   /// FoundationModelsRules.
   ///
@@ -138,9 +140,9 @@ extension RoutedACPAgent {
   ///     the tag is the key of the book.
   ///   - agent: The session agent, or `nil` for the builtin floor. Its
   ///     `_rules/` folder is the agent layer of the book.
-  /// - Returns: The gate and the tool.
+  /// - Returns: The gate and the operations.
   /// - Throws: `CancellationError` when the task is cancelled, or the error
-  ///   of the schema build of the tool or of its endpoint.
+  ///   of the schema build of the operations or of their endpoint.
   func makeSessionRules(
     workingDirectory: URL, sessionTag: String, agent: AgentDefinition?
   ) async throws -> SessionRules {
@@ -179,12 +181,13 @@ extension RoutedACPAgent {
   }
 }
 
-/// The rules of one session: its gate and its `rules` tool, over one rule
+/// The rules of one session: its gate and its `rules` operations, over one rule
 /// book.
 struct SessionRules {
   /// The gate of the session.
   let gate: RuleGate
 
-  /// The `rules` tool of the session.
+  /// The `rules` operations of the session: the group `rules` and the `rules`
+  /// endpoint, no model tool.
   let tool: RulesTool
 }

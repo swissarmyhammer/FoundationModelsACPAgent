@@ -1374,12 +1374,10 @@ extension RoutedACPAgent {
         templateContext: ToolCatalog.skillsTemplateContext(
           catalogContext.configuration.tools, mode: catalogContext.toolMode,
           sessionAgent: resolvedAgent.definition))
-      // The `rules` tool of the session over its rule book. It gives the
-      // `rules` endpoint, the rule file editor. The agent selection keeps
-      // the tool, because it gives an endpoint (D90 (c)).
-      surface = try await fullSurface.replacing(
-        tools: fullSurface.tools + [rules.tool], agents: fullSurface.agents
-      ).applying(agent: agent.definition)
+      // The `rules` operations of the session are no model tool (step 5,
+      // card ^4gj3a0j): the registry mounts their group `rules`, and the
+      // surface gives their `rules` endpoint (``CatalogContext/rulesTool``).
+      surface = try await fullSurface.applying(agent: agent.definition)
       instructions = try await InstructionsAssembler(
         stack: context.loader.stack, workingDirectory: workingDirectory, toolMode: toolMode,
         openTestudoDownloadURL: openTestudoDownloadURL, agentName: agentName

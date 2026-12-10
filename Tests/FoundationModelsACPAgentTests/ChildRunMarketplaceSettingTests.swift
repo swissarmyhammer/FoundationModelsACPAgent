@@ -258,7 +258,7 @@ import Testing
     }
   }
 
-  /// The refusal has the code and the text of the `marketplaces` tool.
+  /// The refusal has the code and the text of the `marketplaces` endpoint.
   @Test func theRefusalHasTheCodeOfTheMarketplacesTool() {
     let error = SettingsGraphError.childRunMarketplaces
 
