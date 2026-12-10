@@ -6,7 +6,8 @@ import FoundationModelsExtras
 /// (``SecretAddressBook``).
 ///
 /// The `settings` endpoint and the tunnel set the mark for the length of one
-/// call (``run(as:_:)``). A model tool call has no viewer, so it never sets
+/// call (``run(as:_:)``). The tunnel sets it for each group of a call, so a
+/// change of an MCP server by the app records the address of its secrets. A model tool call has no viewer, so it never sets
 /// the mark. A tool call never reads the mark as set either
 /// (``isCurrent``): a task that a person call starts can run a tool call of
 /// a model, and that tool call is not a person.

@@ -107,7 +107,7 @@ public struct SettingsTool: GraphQLEndpointTool, OperationDescribing {
 
   /// The field checks of the gate that each document passes before it runs
   /// (card ^jf5nj5y): the rule field check of the session, the same check
-  /// that the tunnel runs (`GraphQLTunnel.passGate`). A model's change of a
+  /// that the tunnel runs (`RoutedACPAgent.startEndpoint(of:)`). A model's change of a
   /// setting in `runCode` (`tools.settings.query`) is then checked by the
   /// deny rules of the user and by `secrets-out`, by the marks of the
   /// field, and not only as the read that the one operation `query

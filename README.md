@@ -637,6 +637,29 @@ in it the mode 0600, also when they exist already. In an other folder that
 `log`. The agent does not follow a symbolic link for a change of a mode. A change
 that fails gives a warning in the log of the agent, and the session continues.
 
+### The GraphQL tunnel
+
+A client reads and changes the data of the agent with the `_sah/graphql/*`
+methods of ACP. The agent has one GraphQL endpoint, `sah`, with one schema. A
+request names no endpoint. Its document selects a group, for example
+`{ settings { sections } }` or `{ rules { list { items { id } } } }`, and a
+subscription selects the feed of a group, for example
+`subscription { settingsChanged { cursor } }`. The groups are `agents`,
+`code`, `environment`, `files`, `git`, `marketplaces`, `mcpServers`,
+`profiles`, `rules`, `schedules`, `sessions`, `settings`, `skills`,
+`snapshots`, and the group of each session tool factory of the host, for
+example `kanban`. `_sah/graphql/endpoints` and `_meta.sah.graphql` of
+`initialize` give the schema and the scope of each group.
+
+A group of the session folder needs a request with a `sessionId`; with none it
+gives `SESSION_REQUIRED`. A group whose store the session does not have, for
+example `code` in the `sandboxed` tool mode, gives `STORE_NOT_BOUND`.
+
+Where this document names a GraphQL endpoint, for example the `models`
+endpoint or the `codeContext` endpoint, a client of the tunnel reaches it as
+its group: `profiles` for `models`, `code` for `codeContext`, and the group of
+the same name for each other one.
+
 ### The deny rules
 
 The deny rules of FoundationModelsRules stop work before it runs. The rules
@@ -652,7 +675,7 @@ Each session has one rule gate. The gate checks:
 - the code of each `runCode` snippet with the hard check, and then each call
   inside it with its real values, also a shell command that the code makes at
   run time. A denied call gives the snippet the error `RULE_DENIED`;
-- each GraphQL field of the `_sah/graphql/*` tunnel whose endpoint marks it as
+- each GraphQL field of the `_sah/graphql/*` tunnel whose group marks it as
   an operation of a tool. A denied call gives `RULE_DENIED`, with the rule ids
   in `extensions.rules`, and no field runs. A call with no session uses the
   rules of the working folder of the agent process.

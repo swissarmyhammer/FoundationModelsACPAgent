@@ -342,7 +342,7 @@ The endpoint does not read the files. The store does.
   merged levels). `ConfigurationLoader` resolves a reference only for a recorded entry and
   address (`SecretReferenceGuard`). The store records a write only when the call is a write of
   a person (`SettingsPersonWrite`, a task local): the `settings` endpoint sets it from the
-  viewer of the call, and the GraphQL tunnel sets it for a call of the `mcpServers` endpoint.
+  viewer of the call, and the GraphQL tunnel sets it for each group of a call.
   `SecretAddressFirstUse` holds the policy of the first record of a home. The first new root
   session sends the notice of that first record (`SecretAddressNotice`), and `doctor` lists the
   record (`SecretAddressDoctor`).
@@ -457,8 +457,8 @@ FoundationModelsMarketplaces. This package gives them the list, the cache folder
   folder. `RoutedACPAgent` gives no `marketplaces` endpoint, thus a call needs a session.
 - **The group.** `ToolCatalog.makeMarketplacesGraph(skills:)` gives the `MarketplacesGraph` of the
   lease of a session. It has no model tool (Marketplaces step 5): `CatalogMounts` mounts its group,
-  so the session and each agent run reach it with the `graphql` tool, and the surface gives the
-  endpoint to the tunnel (`registryEndpoints`). The endpoint reads the `ToolContext` of each call,
+  so the session and each agent run reach it with the `graphql` tool, and the tunnel reaches the
+  same group (`SessionSurface.registryGraphQLGroups`). The endpoint reads the `ToolContext` of each call,
   thus an agent run gets `CHILD_RUN` for each change. The `skills` tool gets no marketplace list. `SettingsEngine`
   refuses the same change from an agent run: the `SettingsStore` compares the list that the level
   stores at `tools.marketplaces` and at the old key `tools.skills.marketplaces`, before and after
@@ -489,6 +489,11 @@ not change with the live sessions.
   `SESSION_REQUIRED` for a session-folder group, from the scope of the group.
 - **The gate of a call.** The rule gate of the session (or of the process), the child-run test, the
   folder check (`AgentFolderCheck`) and the person mark of the viewer apply to each group.
+- **The tunnel.** The `_sah/graphql/*` methods (`Agent/GraphQLTunnel.swift`,
+  `Agent/GraphQLTunnelSubscription.swift`) run each request on this one endpoint. A request names
+  no endpoint, and its document selects a group. A call of a connection that is not in the
+  connection table gets `UNKNOWN_CALLER`, and a session that the call cannot reach gets
+  `NOT_FOUND`. The endpoint of a top-level tool that has no group is not in the tunnel.
 
 ## The rule gate
 
@@ -501,14 +506,14 @@ tunnel) and in `Tools/` (the catalog context and the surface).
   model at the first judged check and shares the slot. The composition of a session makes the rule
   book, the `RuleGate` and the `rules` operations (`RulesTool`) before the surface
   (`makeSessionRules`). The operations are no model tool: the registry mounts their group `rules`,
-  and the surface gives their `rules` endpoint (`registryEndpoints`). The gate goes into the catalog
+  and the tunnel reaches that group (`registryGraphQLGroups`). The gate goes into the catalog
   context and stays on the `SessionSurface`. A nested session reads the gate of the
   surface of its parent. `processRuleGate` is the gate of a call with no session.
 - **Three ways in, one gate.** `RuleGateHook` is a hook visitor on the dispatcher of the agent: it
   checks each `PreToolUse` and blocks a denied call. The Multitool registry of the session gets
   `RuleGateWork.innerCallCheck(gate:)`, so each call inside a `runCode` snippet is checked with the
-  arguments that it runs with. The GraphQL tunnel calls `GraphQLGate` of Extras with
-  `RuleGateFieldCheck` before `execute` and `subscribe`.
+  arguments that it runs with. The GraphQL tunnel gives `RuleGateFieldCheck` to the gate of each
+  call of `sah`, and the composer runs `GraphQLGate` of Extras on each group before any group runs.
 - **The work of a call.** `RuleGateWork` only tells Rules what a call is: its tool, its op (resolved
   with the aliases of an operation tool), its arguments, its facts and its app parameters. Rules
   decides the verdict.

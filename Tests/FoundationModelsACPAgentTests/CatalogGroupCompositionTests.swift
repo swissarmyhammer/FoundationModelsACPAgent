@@ -200,17 +200,17 @@ import Testing
     #expect(group.endpoint(nil) as AnyObject === endpoint as AnyObject)
   }
 
-  /// The group `marketplaces` of the registry of the root `runCode` gives the `marketplaces`
-  /// endpoint of the surface: the noun has no model tool (Marketplaces step 5), and the session
-  /// still has one endpoint, with one change log, for it.
-  @Test func theGroupMarketplacesIsTheEndpointOfTheSurface() async throws {
+  /// The group `marketplaces` of the registry of the root `runCode` gives the endpoint that the
+  /// tunnel binds: the noun has no model tool (Marketplaces step 5), and the session has one
+  /// endpoint, with one change log, for the model and for the tunnel.
+  @Test func theGroupMarketplacesGivesTheModelAndTheTunnelOneEndpoint() async throws {
     let surface = try await Self.surface(name: "one-endpoint-marketplaces")
     let noun = MarketplacesGraph.endpointName
     let runCode = try #require(surface.tools.lazy.compactMap { $0 as? MultiTool }.first)
     let group = try #require(runCode.currentRegistry.graphQLGroups.first { $0.name == noun })
-    let endpoint = try #require(surface.graphQLEndpoints.first { $0.name == noun })
+    let tunnelGroup = try #require(surface.registryGraphQLGroups.first { $0.name == noun })
 
-    #expect(group.endpoint(nil) as AnyObject === endpoint as AnyObject)
+    #expect(group.endpoint(nil) as AnyObject === tunnelGroup.endpoint(nil) as AnyObject)
     #expect(!surface.tools.map(\.name).contains(noun))
   }
 

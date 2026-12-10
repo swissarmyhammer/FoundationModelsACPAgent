@@ -3,7 +3,7 @@ import FoundationModelsKanban
 
 /// The session mount of the `kanban` tool of FoundationModelsKanban (`KanbanOperationTool`). The
 /// tool has no model operation (Kanban 54dd0cf5): the mount gives its `kanban` group to the
-/// `graphql` tool, and its endpoint to the tunnel.
+/// `graphql` tool and to the tunnel.
 extension KanbanOperationTool {
   /// The noun of the registry mount: the name of the tool, `kanban`.
   public static let noun = toolName

@@ -1375,8 +1375,8 @@ extension RoutedACPAgent {
           catalogContext.configuration.tools, mode: catalogContext.toolMode,
           sessionAgent: resolvedAgent.definition))
       // The `rules` operations of the session are no model tool (step 5,
-      // card ^4gj3a0j): the registry mounts their group `rules`, and the
-      // surface gives their `rules` endpoint (``CatalogContext/rulesTool``).
+      // card ^4gj3a0j): the registry mounts their group `rules`
+      // (``CatalogContext/rulesTool``), and the tunnel reaches that group.
       surface = try await fullSurface.applying(agent: agent.definition)
       instructions = try await InstructionsAssembler(
         stack: context.loader.stack, workingDirectory: workingDirectory, toolMode: toolMode,
