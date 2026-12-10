@@ -110,8 +110,11 @@ enum RuleGateWork {
   ///   facts, the read-only mark and the app parameters come from the
   ///   declared operation that the call resolves to
   ///   (``declaredOperation(of:arguments:in:)``). A call that does not
-  ///   resolve changes something and has no fact (card ^z8700f2, fail
-  ///   closed).
+  ///   resolve, for example a call of a tool with no `op`, changes something
+  ///   and has each fact (`RuleWork.unknownFacts`, `read` too): each
+  ///   `actions` hint of a rule then keeps the rule, and the judge decides
+  ///   (fail closed, the decision of the user of 2026-12-07). The gate does
+  ///   not refuse the call when no rule applies.
   ///
   /// - Parameters:
   ///   - name: The name of the tool.
@@ -132,13 +135,19 @@ enum RuleGateWork {
     case is UnifiedGraphQLTool:
       return graphQLCall(tool: name, argumentsJSON: argumentsJSON)
     default:
-      let descriptor = (try? GeneratedContent(json: argumentsJSON)).flatMap {
-        declaredOperation(of: name, arguments: $0, in: lookup)
+      let op = text(at: opKey, in: argumentsJSON)
+      guard
+        let descriptor = (try? GeneratedContent(json: argumentsJSON)).flatMap({
+          declaredOperation(of: name, arguments: $0, in: lookup)
+        })
+      else {
+        return .toolCall(
+          tool: name, op: op, argumentsJSON: argumentsJSON, isReadOnly: false,
+          facts: RuleWork.unknownFacts)
       }
       return .toolCall(
-        tool: name, op: text(at: opKey, in: argumentsJSON),
-        argumentsJSON: argumentsJSON, isReadOnly: descriptor?.isReadOnly ?? false,
-        facts: facts(of: descriptor?.facts ?? []), appParameters: descriptor?.appParameters)
+        tool: name, op: op, argumentsJSON: argumentsJSON, isReadOnly: descriptor.isReadOnly,
+        facts: facts(of: descriptor.facts), appParameters: descriptor.appParameters)
     }
   }
 
@@ -202,7 +211,7 @@ enum RuleGateWork {
   ///
   /// - Parameter tool: The tool.
   /// - Returns: The tool for the lookup.
-  private static func resolvingTool(of tool: any FoundationModels.Tool)
+  static func resolvingTool(of tool: any FoundationModels.Tool)
     -> any FoundationModels.Tool
   {
     switch tool {
