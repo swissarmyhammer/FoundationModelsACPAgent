@@ -107,10 +107,13 @@ import Testing
     let surface = try #require(await composed.agent.sessions[session.sessionId]?.surface)
     let runCode = try #require(surface.tools.lazy.compactMap { $0 as? MultiTool }.first)
     // The gate of a call with no rule check, of a root run, over each group: only the
-    // unknown-caller rule of each package can refuse the mutation.
+    // unknown-caller rule of each package can refuse the mutation. The call has the session, as
+    // each call of a session has: with no session, a group of the session folder refuses the call
+    // with SESSION_REQUIRED before the gate (Multitool 6dc7461b), so no unknown-caller rule runs.
+    let gate = ComposedGraphQLGate(checks: [], isChildRun: false, sessionGroups: nil, folderCheck: nil)
     let endpoint = try ComposedGraphQLEndpoint(
-      groups: runCode.currentRegistry.graphQLGroups,
-      gate: ComposedGraphQLGate(checks: [], isChildRun: false, sessionGroups: nil, folderCheck: nil))
+      groups: runCode.currentRegistry.graphQLGroups, gate: gate
+    ).with(session: session.sessionId.rawValue, gate: gate)
     var results: [String: String] = [:]
     for item in Self.groupCases {
       let text = try await endpoint.execute(
