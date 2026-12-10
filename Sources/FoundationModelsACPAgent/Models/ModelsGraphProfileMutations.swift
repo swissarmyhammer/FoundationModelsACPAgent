@@ -193,8 +193,7 @@ extension ModelsGraphResolver {
     context: ModelsGraphContext,
     arguments: ModelsGraphInputArguments<ModelsGraphAddProfileInput>
   ) async throws -> ModelsGraphProfile {
-    try Self.refuseExternal(context)
-    return try await context.engine.addProfile(arguments.input.fields)
+    try await context.engine.addProfile(arguments.input.fields)
   }
 
   /// `Mutation.updateProfile`.
@@ -202,8 +201,7 @@ extension ModelsGraphResolver {
     context: ModelsGraphContext,
     arguments: ModelsGraphInputArguments<ModelsGraphUpdateProfileInput>
   ) async throws -> ModelsGraphProfile {
-    try Self.refuseExternal(context)
-    return try await context.engine.updateProfile(arguments.input.fields)
+    try await context.engine.updateProfile(arguments.input.fields)
   }
 
   /// `Mutation.removeProfile`.
@@ -211,8 +209,7 @@ extension ModelsGraphResolver {
     context: ModelsGraphContext,
     arguments: ModelsGraphInputArguments<ModelsGraphRemoveProfileInput>
   ) async throws -> ModelsGraphRemoveProfilePayload {
-    try Self.refuseExternal(context)
-    return try await context.engine.removeProfile(arguments.input)
+    try await context.engine.removeProfile(arguments.input)
   }
 }
 

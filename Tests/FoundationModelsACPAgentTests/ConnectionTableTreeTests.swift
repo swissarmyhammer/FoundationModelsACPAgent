@@ -48,7 +48,7 @@ struct ConnectionTableTreeTests {
   func aTakeOfTheParentReachesTheChildThroughTheTree() throws {
     let table = try Self.makeLinkedTable()
 
-    _ = table.take(Self.parent, by: Self.taker)
+    table.take(Self.parent, by: Self.taker)
 
     #expect(table.owner(of: Self.child) == Self.taker)
   }

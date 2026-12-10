@@ -96,8 +96,7 @@ extension RoutedACPAgent {
     guard let viewer = connections.viewer(of: caller) else {
       throw Self.closedConnectionDenial
     }
-    let endpoint = try tunnelEndpoint(
-      named: request.endpoint, sessionId: request.sessionId, viewer: viewer)
+    let endpoint = try tunnelEndpoint(named: request.endpoint, sessionId: request.sessionId)
     let variables = try GraphQLTunnelJSON.variables(from: request.variables)
     try await passGate(
       TunnelCall(

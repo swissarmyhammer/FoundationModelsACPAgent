@@ -133,10 +133,10 @@ final class SnapshotSessionKeys: Sendable {
   /// Makes the agent `snapshots` endpoint over `store` with the key
   /// resolver of this map.
   ///
-  /// The endpoint checks the access of an external client at each event of
-  /// a subscription with `accessSource`, so a client that lost a session by
-  /// a take gets no more of its changes. Each endpoint and capability over
-  /// one store gets the same `directory`.
+  /// The endpoint does not read `accessSource`, because each client sees
+  /// each session; Multitool keeps the parameter until the external client
+  /// goes from Extras (step B). Each endpoint and capability over one store
+  /// gets the same `directory`.
   ///
   /// - Parameters:
   ///   - store: The store of the endpoint.

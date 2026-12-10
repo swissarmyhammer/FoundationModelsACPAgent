@@ -80,8 +80,7 @@ extension RoutedACPAgent {
       return GraphQLTunnelJSON.result(failingWith: Self.closedConnectionDenial)
     }
     do {
-      let endpoint = try tunnelEndpoint(
-        named: request.endpoint, sessionId: request.sessionId, viewer: viewer)
+      let endpoint = try tunnelEndpoint(named: request.endpoint, sessionId: request.sessionId)
       let variables = try GraphQLTunnelJSON.variables(from: request.variables)
       try await passGate(
         TunnelCall(
@@ -185,21 +184,18 @@ extension RoutedACPAgent {
       }
   }
 
-  /// The endpoint that a call names, for the viewer of the call.
+  /// The endpoint that a call names.
   ///
   /// - Parameters:
   ///   - name: The name of the endpoint.
   ///   - sessionId: The session of the call, or `nil`.
-  ///   - viewer: The viewer of the call.
   /// - Returns: The endpoint.
   /// - Throws: ``GraphQLTunnelError/unknownEndpoint(name:known:)`` for a name
   ///   that the agent and the session do not have;
   ///   ``GraphQLTunnelError/sessionRequired(endpoint:)`` for a session-folder
   ///   endpoint with no session; `NOT_FOUND` for a session that the agent
-  ///   does not have, that is closed, or whose folder the viewer cannot see.
-  func tunnelEndpoint(
-    named name: String, sessionId: SessionId?, viewer: GraphQLViewer
-  ) throws -> any GraphQLEndpoint {
+  ///   does not have, or that is closed.
+  func tunnelEndpoint(named name: String, sessionId: SessionId?) throws -> any GraphQLEndpoint {
     if let endpoint = agentGraphQLEndpoints.first(where: { $0.name == name }) {
       return endpoint
     }
@@ -211,12 +207,6 @@ extension RoutedACPAgent {
     }
     guard let endpoint = session.surface.graphQLEndpoints.first(where: { $0.name == name }) else {
       throw unknownEndpoint(named: name)
-    }
-    switch endpoint.scope {
-    case .sessionFolder:
-      try requireVisibleFolder(of: session, named: sessionId, for: viewer)
-    case .server:
-      break
     }
     return endpoint
   }
@@ -260,36 +250,6 @@ extension RoutedACPAgent {
       .filter { !$0.value.isClosed && $0.value.ownsSurface }
       .sorted { $0.key.rawValue < $1.key.rawValue }
       .flatMap { $0.value.surface.graphQLEndpoints }
-  }
-
-  /// Checks the folder of a session-folder call (EXTRAS-9 rule 4). A
-  /// `userDevice` viewer sees each folder. An `external` viewer sees the
-  /// folder of each session that it owns or started, so the folder of the
-  /// session of the call must be one of them.
-  ///
-  /// - Parameters:
-  ///   - session: The session of the call.
-  ///   - sessionId: The id of the session of the call.
-  ///   - viewer: The viewer of the call.
-  /// - Throws: `NOT_FOUND` for the session when the viewer cannot see its
-  ///   folder: the same answer as for a session that does not exist.
-  private func requireVisibleFolder(
-    of session: ActiveSession, named sessionId: SessionId, for viewer: GraphQLViewer
-  ) throws {
-    switch viewer.trust {
-    case .userDevice:
-      return
-    case .external:
-      let visibleFolders = Set(
-        sessions
-          .filter {
-            viewer.owns($0.key.rawValue) || viewer.startedSessions.contains($0.key.rawValue)
-          }
-          .map { $0.value.workingDirectory.standardizedFileURL })
-      guard visibleFolders.contains(session.workingDirectory.standardizedFileURL) else {
-        throw GraphQLTunnelError.sessionNotFound(sessionId)
-      }
-    }
   }
 }
 
