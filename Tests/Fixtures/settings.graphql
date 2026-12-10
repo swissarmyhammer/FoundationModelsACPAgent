@@ -138,12 +138,12 @@ enum SecretAddressKind {
   """A key of tools.web.apiKeys."""
   WEB_API_KEY
 
-  """The cluster section."""
+  """The cluster section. Not bound now."""
   CLUSTER
 }
 
 """
-An entry whose address now is not the address that a person recorded. It gets no secret: an MCP server does not connect, a web API key is not set, and the cluster is off. It holds no secret value.
+An entry whose address now is not the address that a person recorded. It gets no secret: an MCP server does not connect, and a web API key is not set. It holds no secret value.
 """
 type SecretAddressProblem {
   """
@@ -161,7 +161,7 @@ type SecretAddressProblem {
   address: String!
 
   """
-  The hosts of the cluster section now, as the file has them, or null for another kind and for a section with no hosts key. A person who writes them again to cluster.hosts at the USER level confirms the address.
+  The hosts of the cluster section now, as the file has them, or null for another kind and for a section with no hosts key. The cluster is not bound now, thus it has no problem.
   """
   hosts: [String!]
 }

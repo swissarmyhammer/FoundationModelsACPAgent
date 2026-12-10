@@ -345,7 +345,9 @@ The endpoint does not read the files. The store does.
   viewer of the call, and the GraphQL tunnel sets it for a call of the `mcpServers` endpoint.
   `SecretAddressFirstUse` holds the policy of the first record of a home. The first new root
   session sends the notice of that first record (`SecretAddressNotice`), and `doctor` lists the
-  record (`SecretAddressDoctor`).
+  record (`SecretAddressDoctor`). `SecretAddressEntry.Kind.bound` is the one list of the kinds
+  that the record binds: the MCP servers and the web API keys. The `cluster` section is not
+  bound yet; its code stays behind that list.
 
 - **The recap policy (D206).** `RoutedACPAgent` gives the Router session directory a recap policy
   (`RouterSessionDirectory.useRecapPolicy(_:)`): a synchronous closure that calls

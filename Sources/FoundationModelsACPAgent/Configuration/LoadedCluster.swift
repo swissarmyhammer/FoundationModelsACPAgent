@@ -13,9 +13,11 @@ public struct LoadedCluster: Equatable, Sendable {
   public let section: ClusterConfiguration
 
   /// The warnings of the read, such as
-  /// ``ConfigurationWarning/secretAddressChanged(keyPath:kind:name:address:)``
-  /// when a model changed the hosts of the section. Empty for a section
-  /// that the read did not refuse.
+  /// ``ConfigurationWarning/otherItemSecret(keyPath:reference:ownItem:)``
+  /// when a login secret names the own item of another key. Empty for a
+  /// section that the read did not refuse. A change of the hosts gives no
+  /// warning while the cluster is not a bound kind
+  /// (``SecretAddressEntry/Kind/bound``).
   public let warnings: [ConfigurationWarning]
 
   /// Makes a read of the section.

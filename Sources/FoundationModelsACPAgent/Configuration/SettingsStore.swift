@@ -470,7 +470,8 @@ public actor SettingsStore {
   /// - Parameter cwd: The working directory of the session level, or `nil`
   ///   for the user level only.
   /// - Returns: The changed entries, in the order of the load: the MCP
-  ///   servers, the web API keys, then the cluster.
+  ///   servers, the web API keys, then the cluster when it is a bound kind
+  ///   (``SecretAddressEntry/Kind/bound``).
   /// - Throws: What ``startWatching(cwd:)`` throws.
   public func secretAddressProblems(cwd: URL?) throws -> [SecretAddressProblem] {
     let settings = try mergedSettings(for: cwd).settings

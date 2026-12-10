@@ -189,7 +189,8 @@ enum SettingsGraphSecretAddressKind: String, Codable, CaseIterable, Sendable {
   /// A key of `tools.web.apiKeys`.
   case webAPIKey = "WEB_API_KEY"
 
-  /// The `cluster` section.
+  /// The `cluster` section. It is not bound now
+  /// (``SecretAddressEntry/Kind/bound``), thus no problem has this kind.
   case cluster = "CLUSTER"
 
   /// Gives the kind of an entry of the record.
@@ -894,7 +895,7 @@ struct SettingsGraphAPI: API {
         Enum(SettingsGraphSecretAddressKind.self, as: "SecretAddressKind") {
           Value(.mcpServer).description("A server of tools.mcp.")
           Value(.webAPIKey).description("A key of tools.web.apiKeys.")
-          Value(.cluster).description("The cluster section.")
+          Value(.cluster).description("The cluster section. Not bound now.")
         }
         .description("The kind of an entry whose secret is tied to its address.")
         Type(SettingsGraphSecretAddress.self, as: "SecretAddressProblem") {
@@ -907,13 +908,13 @@ struct SettingsGraphAPI: API {
           Field("hosts", at: \.hosts)
             .description(
               "The hosts of the cluster section now, as the file has them, or null for another kind "
-                + "and for a section with no hosts key. A person who writes them again to "
-                + "cluster.hosts at the USER level confirms the address.")
+                + "and for a section with no hosts key. The cluster is not bound now, thus it has no "
+                + "problem.")
         }
         .description(
           "An entry whose address now is not the address that a person recorded. It gets no secret: "
-            + "an MCP server does not connect, a web API key is not set, and the cluster is off. It "
-            + "holds no secret value.")
+            + "an MCP server does not connect, and a web API key is not set. It holds no secret "
+            + "value.")
         Input(SettingsGraphUpdateInput.self, as: "UpdateSettingInput") {
           InputField("keyPath", at: \.keyPath).description(Self.keyPathDescription)
           InputField("value", at: \.value)

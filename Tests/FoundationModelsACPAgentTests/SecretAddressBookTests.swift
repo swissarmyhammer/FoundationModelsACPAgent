@@ -22,6 +22,11 @@ import Testing
     name: "tracker",
     address: SecretAddress(text: "/usr/local/bin/tracker-mcp", facts: ["command": "tracker"]))
 
+  /// A cluster entry, as a record file of hotfix 3 holds it.
+  private static let clusterEntry = SecretAddressEntry(
+    scope: .user, keyPath: "cluster", kind: .cluster, name: "cluster",
+    address: SecretAddress(text: "mac-studio.local", facts: ["hosts": "mac-studio.local"]))
+
   /// A record over a new file in a new folder.
   ///
   /// - Parameters:
@@ -221,7 +226,59 @@ import Testing
 
     let checks = await SecretAddressDoctor(home: home).runHealthChecks()
 
-    #expect(checks.map(\.message) == [Self.userEntry.line])
+    #expect(
+      checks.filter { $0.name == SecretAddressDoctor.entryCheckName }.map(\.message)
+        == [Self.userEntry.line])
+  }
+
+  /// The doctor tells in one row that is not an error that the cluster is not bound.
+  @Test func theDoctorSaysThatTheClusterIsNotBound() async {
+    let home = AgentHomeFixture.make(label: "SecretAddressBook-doctor-cluster")
+
+    let checks = await SecretAddressDoctor(home: home).runHealthChecks()
+
+    #expect(
+      checks.filter { $0.message == "The address of the cluster is not bound to its secret yet." }
+        .map(\.status) == [.ok])
+  }
+
+  /// The doctor lists no cluster entry of a record file of hotfix 3.
+  @Test func theDoctorListsNoClusterEntryOfAnOldRecord() async {
+    let home = AgentHomeFixture.make(label: "SecretAddressBook-doctor-old")
+    SecretAddressBook(home: home).update(
+      recording: [Self.userEntry, Self.clusterEntry], dropping: [], firstUse: [])
+
+    let checks = await SecretAddressDoctor(home: home).runHealthChecks()
+
+    #expect(
+      checks.filter { $0.name == SecretAddressDoctor.entryCheckName }.map(\.message)
+        == [Self.userEntry.line])
+  }
+
+  // MARK: - A record file of hotfix 3
+
+  /// A record file that holds a cluster entry reads with no fault, and the read ignores the
+  /// cluster entry.
+  @Test func anOldRecordWithAClusterEntryReadsWithoutIt() {
+    let book = Self.book(label: "old-cluster")
+    book.update(recording: [Self.userEntry, Self.clusterEntry], dropping: [], firstUse: [])
+
+    #expect(book.recordedEntries() == [Self.userEntry])
+  }
+
+  /// The notice of a first record of hotfix 3 lists no cluster entry.
+  @Test func theNoticeOfAnOldFirstRecordListsNoClusterEntry() {
+    let book = Self.book(label: "old-notice")
+    _ = book.recordedEntries(firstUse: [Self.userEntry, Self.clusterEntry])
+
+    #expect(book.takePendingNotice() == [Self.userEntry])
+  }
+
+  /// The first read gives no cluster entry.
+  @Test func theFirstReadGivesNoClusterEntry() {
+    let book = Self.book(label: "first-cluster")
+
+    #expect(book.recordedEntries(firstUse: [Self.userEntry, Self.clusterEntry]) == [Self.userEntry])
   }
 
   // MARK: - The address

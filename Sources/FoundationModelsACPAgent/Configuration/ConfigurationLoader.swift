@@ -735,6 +735,9 @@ public struct ConfigurationLoader: Sendable {
   ///   hosts, its user and its key file) is not in the record of the
   ///   addresses of the secrets (``SecretAddressBook``, card ^m9df7c5):
   ///   ``ConfigurationWarning/secretAddressChanged(keyPath:kind:name:address:)``.
+  ///   This rule applies only while the cluster is a bound kind
+  ///   (``SecretAddressEntry/Kind/bound``); now it is not, thus it gives no
+  ///   warning.
   /// - A login secret names the own item of another key, or an item that
   ///   another key of the user level names too (card ^42v3rrv)
   ///   (``ClusterConfiguration/secretRefusals(sharedNames:)``).
@@ -749,8 +752,8 @@ public struct ConfigurationLoader: Sendable {
     of section: ClusterConfiguration, in settings: MergedSettings,
     recorded: Set<SecretAddressEntry>?
   ) -> [ConfigurationWarning] {
-    SecretAddressEntries.clusterEntries(in: settings)
-      .filter { recorded?.contains($0) != true }
+    SecretAddressEntries.entries(in: settings, project: nil)
+      .filter { $0.kind == .cluster && recorded?.contains($0) != true }
       .map(\.changedWarning)
       + section.secretRefusals(
         sharedNames: SettingsSecretKeys.sharedReferenceNames(

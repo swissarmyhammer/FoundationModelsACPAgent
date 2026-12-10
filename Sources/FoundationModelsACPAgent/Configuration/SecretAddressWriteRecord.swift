@@ -11,7 +11,10 @@ import Foundation
 /// with no record.
 ///
 /// A write of a person records an entry only when the write itself sets,
-/// changes or confirms an address key or a secret key of that entry:
+/// changes or confirms an address key or a secret key of that entry. (The
+/// rules of the `cluster` section below wait behind
+/// ``SecretAddressEntry/Kind/bound``: the entries of a write hold no
+/// cluster entry while the cluster is not bound.)
 ///
 /// - An entry whose address the write changes. The `cluster` section is
 ///   recorded only by a write that sets one of its address keys (`hosts`,

@@ -124,8 +124,10 @@ public struct ConfigurationDoctor: Doctorable {
   /// entry whose address is not the recorded address is repaired when a
   /// person enters its secret again in the app, or by its removal; the app
   /// has no place for the cluster, thus a changed cluster is repaired by
-  /// its removal. A profile name that no layer has is repaired by the name of an available
-  /// profile, or by the removal of the key. A load with no profile at all is
+  /// its removal (a cluster gives no such warning while it is not a bound
+  /// kind, ``SecretAddressEntry/Kind/bound``). A profile name that no layer
+  /// has is repaired by the name of an available profile, or by the removal
+  /// of the key. A load with no profile at all is
   /// repaired by the first clone of the marketplace, or by a profile file.
   /// Each other warning is repaired by the removal of its key.
   ///
