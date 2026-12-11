@@ -46,6 +46,44 @@ import Testing
     #expect(OverlappingFields.refusal(of: document) == nil)
   }
 
+  /// Documents with a definition of the type system, or an extension of one. The library
+  /// force-casts such a definition, which ends the process. The last text has a raw line
+  /// break in a string, so the check reads it after the repair.
+  private static let typeSystemDocuments = [
+    "schema{query:A}",
+    "schema{query:A} { a }",
+    "{ a } type A { a: Int }",
+    "extend schema{query:A}",
+    "extend type Query { a: Int }",
+    "scalar A",
+    "interface A { a: Int }",
+    "union A = B",
+    "enum A { B }",
+    "input A { a: Int }",
+    "directive @a on FIELD",
+    "{ a(s: \"x\ny\") } schema{query:A}",
+  ]
+
+  /// Only operations and fragments can be in a document of a caller.
+  @Test(arguments: typeSystemDocuments)
+  func aDocumentWithATypeSystemDefinitionIsRefused(document: String) async {
+    await #expect(processExitsWith: .success) { [document = document as String] in
+      #expect(OverlappingFields.refusal(of: document)?.code == OverlappingFields.unreadableCode)
+    }
+  }
+
+  /// A tunnel call with a schema definition does not reach the library.
+  @Test func aTunnelCallWithASchemaDefinitionIsRefused() async {
+    await #expect(processExitsWith: .success) {
+      try await ClosesHarnessesTrait().run {
+        let fixture = try await TrapEndpoint.fixture(label: "GraphQLEngineTrapTests-schema")
+        let result = try await TrapEndpoint.run("schema{query:A}", [:], on: fixture)
+        #expect(result.errorCodes == [OverlappingFields.unreadableCode])
+        await fixture.close()
+      }
+    }
+  }
+
   /// A tunnel call whose variable gives the empty string for an enum, also in
   /// a list and in a field of an input object, does not reach the library,
   /// which ends the process when it looks for a near name of the empty
