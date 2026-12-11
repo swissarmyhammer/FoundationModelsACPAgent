@@ -464,31 +464,46 @@ import Testing
   /// An `_sah/graphql/subscribe` call of a client with two fields under one
   /// key ends with `OVERLAPPING_FIELDS`, and sends no event.
   @Test func aTunnelSubscriptionDoesNotStart() async throws {
+    let codes = try await Self.subscriptionErrorCodes(
+      of: "subscription { y: one y: two }", label: "subscribe")
+
+    #expect(codes == [OverlappingFields.overlapCode])
+  }
+
+  /// The codes of the errors of a subscription to the `settings` endpoint that
+  /// ends with one notification.
+  ///
+  /// - Parameters:
+  ///   - document: The document of the subscription.
+  ///   - label: The label of the folder.
+  /// - Returns: The codes.
+  /// - Throws: Whatever the agent or the wire throws.
+  private static func subscriptionErrorCodes(of document: String, label name: String)
+    async throws -> [String]
+  {
     let agent = try await AgentClientHarness.makeAgent()
     let harness = await AgentClientHarness.makeRecording(agent: agent)
     _ = try await harness.connection.initialize(AgentClientHarness.makeInitializeRequest())
     let session = try await harness.connection.newSession(
       AgentClientHarness.makeNewSessionRequest(
-        cwd: makeResolvedDirectory(label: "\(Self.label)-subscribe")))
+        cwd: makeResolvedDirectory(label: "\(label)-\(name)")))
     let recorder = try #require(harness.graphQLNotifications)
 
     _ = try await harness.subscribe(
-      id: SAH.GraphQL.SubscriptionId(rawValue: "overlap"),
-      endpoint: SettingsGraph.endpointName, sessionId: session.sessionId,
-      query: "subscription { y: one y: two }")
+      id: SAH.GraphQL.SubscriptionId(rawValue: name),
+      endpoint: SettingsGraph.endpointName, sessionId: session.sessionId, query: document)
     let notifications = try await recorder.wait(for: "the end of the subscription") { recorded in
       recorded.contains(where: \.endsSubscription)
     }
 
-    let codes = notifications.flatMap { notification in
+    #expect(notifications.count == 1)
+    return notifications.flatMap { notification in
       if case .error(let error) = notification {
         SAH.GraphQL.ExecutionResult(errors: error.payload).errorCodes
       } else {
         [String]()
       }
     }
-    #expect(notifications.count == 1)
-    #expect(codes == [OverlappingFields.overlapCode])
   }
 
   /// A call of the `settings` tool with two fields under one key does not
@@ -503,6 +518,67 @@ import Testing
     #expect(response.contains(OverlappingFields.overlapCode), "\(response)")
   }
 
+  // MARK: - A document that does not parse, on each path
+
+  /// A document that does not parse. `GraphQLGate` lets a document that it cannot read run,
+  /// so the agent refuses it before the gate on each path.
+  private static let unparsableDocument = "mutation { updateSetting("
+
+  /// A model call of a GraphQL tool refuses it.
+  @Test func aModelCallRefusesADocumentThatDoesNotParse() async throws {
+    let fixture = try await Self.fixture(
+      name: "unparsable-direct", ruleApplies: false, directDocument: Self.unparsableDocument)
+
+    let run = try await ScriptedPromptFixture.runPrompt(on: fixture, text: Self.directPrompt)
+    let output = try ToolOutputText.of(run.updates, in: fixture.sessionId)
+    await fixture.close()
+
+    #expect(output.contains(OverlappingFields.unreadableCode), "\(output)")
+  }
+
+  /// A `tools.graphql` call inside a snippet refuses it.
+  @Test func aSnippetCallRefusesADocumentThatDoesNotParse() async throws {
+    let fixture = try await Self.fixture(
+      name: "unparsable-snippet", snippet: Self.unparsableDocument)
+
+    let run = try await ScriptedPromptFixture.runPrompt(on: fixture, text: Self.snippetPrompt)
+    let output = try ToolOutputText.of(run.updates, in: fixture.sessionId)
+    await fixture.close()
+
+    #expect(output.contains(OverlappingFields.unreadableCode), "\(output)")
+  }
+
+  /// A tunnel call refuses it, on a host endpoint, on `settings` and on `models`.
+  @Test(arguments: [VaultEndpoint.endpointName, SettingsGraph.endpointName, ModelsGraph.endpointName])
+  func aTunnelCallRefusesADocumentThatDoesNotParse(endpoint: String) async throws {
+    let fixture = try await Self.fixture(name: "unparsable-tunnel-\(endpoint)")
+
+    let result = try await fixture.harness.execute(
+      endpoint: endpoint, sessionId: fixture.sessionId, query: Self.unparsableDocument)
+    await fixture.close()
+
+    #expect(result.errorCodes == [OverlappingFields.unreadableCode])
+  }
+
+  /// A tunnel subscription refuses it, and sends no event.
+  @Test func aTunnelSubscriptionRefusesADocumentThatDoesNotParse() async throws {
+    let codes = try await Self.subscriptionErrorCodes(
+      of: "subscription { changes(", label: "unparsable-subscribe")
+
+    #expect(codes == [OverlappingFields.unreadableCode])
+  }
+
+  /// The `settings` tool refuses it.
+  @Test func theSettingsToolRefusesADocumentThatDoesNotParse() async throws {
+    let settings = try SettingsGraphFixture(label: "\(Self.label)-unparsable-settings")
+    let tool = SettingsTool(endpoint: settings.graph, fieldChecks: [])
+
+    let response = try await tool.call(
+      arguments: GraphQLArguments(query: Self.unparsableDocument))
+
+    #expect(response.contains(OverlappingFields.unreadableCode), "\(response)")
+  }
+
   /// Makes a session in a folder with a deny rule on the operation of the
   /// marked field `File.text`, the `vault` GraphQL tool as a host tool, and
   /// the `remotes` group in its registry.
@@ -511,10 +587,13 @@ import Testing
   ///   - name: The name of the test, for the folders.
   ///   - ruleApplies: The verdict of the judge for each rule.
   ///   - probe: The probe of the `remotes` group.
+  ///   - directDocument: The document of the model call of the `vault` tool.
+  ///   - snippet: The document of the `tools.graphql` call of the snippet.
   /// - Returns: The fixture.
   /// - Throws: Whatever a write, the agent or the session throws.
   private static func fixture(
-    name: String, ruleApplies: Bool = true, probe: RemotesProbe = RemotesProbe()
+    name: String, ruleApplies: Bool = true, probe: RemotesProbe = RemotesProbe(),
+    directDocument: String = hiddenDocument, snippet: String = snippetDocument
   ) async throws -> ScriptedPromptFixture {
     let cwd = makeResolvedDirectory(label: "\(label)-\(name)-repo")
     let rules = cwd.appendingPathComponent(".agents/rules", isDirectory: true)
@@ -528,7 +607,7 @@ import Testing
     """.write(
       to: rules.appendingPathComponent("no-text-read.md"), atomically: true, encoding: .utf8)
     let arguments = String(
-      decoding: try JSONSerialization.data(withJSONObject: ["query": hiddenDocument]),
+      decoding: try JSONSerialization.data(withJSONObject: ["query": directDocument]),
       as: UTF8.self)
     let script: [ScriptedPassStep] = [
       .onPrompt(
@@ -542,7 +621,7 @@ import Testing
         containing: snippetPrompt,
         play: [
           try ScriptedPromptFixture.makeRunCodeCall(
-            code: "return await tools.graphql('\(snippetDocument)');"),
+            code: "return await tools.graphql('\(snippet)');"),
           .endPass,
         ]),
       .textDelta("done"), .endPass,
