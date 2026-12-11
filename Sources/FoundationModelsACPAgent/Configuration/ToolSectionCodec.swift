@@ -1011,6 +1011,23 @@ public struct ToolsConfiguration: Codable, Equatable, Sendable, KeyCheckedSectio
   /// ```
   public var marketplacesTrash: [TrashedItem<MarketplaceSource>] = []
 
+  /// The default of ``marketplaceFetchTimeoutSeconds`` (the user,
+  /// 2026-12-11).
+  public static let defaultMarketplaceFetchTimeoutSeconds = 60
+
+  /// The time limit, in seconds, of each fetch of a marketplace. It is a
+  /// positive whole number: no value turns the limit off. A fetch that takes
+  /// longer fails, and the marketplace keeps its last good snapshot.
+  ///
+  /// ```yaml
+  /// tools:
+  ///   marketplaceFetchTimeoutSeconds: 60
+  /// ```
+  public var marketplaceFetchTimeoutSeconds = defaultMarketplaceFetchTimeoutSeconds
+
+  /// ``marketplaceFetchTimeoutSeconds`` as a duration.
+  var marketplaceFetchTimeout: Duration { .seconds(marketplaceFetchTimeoutSeconds) }
+
   /// The code context capability's entry.
   public var codeContext = ToolSection<CodeContextToolOptions>.enabled(CodeContextToolOptions())
 
@@ -1046,7 +1063,8 @@ public struct ToolsConfiguration: Codable, Equatable, Sendable, KeyCheckedSectio
 
   /// The YAML spelling of each tool key.
   public enum CodingKeys: String, CodingKey, CaseIterable {
-    case files, shell, marketplaces, marketplacesTrash, codeContext, web, environment
+    case files, shell, marketplaces, marketplacesTrash, marketplaceFetchTimeoutSeconds
+    case codeContext, web, environment
     case mcp, mcpTrash
   }
 
@@ -1104,6 +1122,14 @@ public struct ToolsConfiguration: Codable, Equatable, Sendable, KeyCheckedSectio
       try container.decodeIfPresent(
         [TrashedItem<MarketplaceSource>].self, forKey: .marketplacesTrash)
       ?? marketplacesTrash
+    marketplaceFetchTimeoutSeconds =
+      try container.decodeIfPresent(Int.self, forKey: .marketplaceFetchTimeoutSeconds)
+      ?? marketplaceFetchTimeoutSeconds
+    guard marketplaceFetchTimeoutSeconds > 0 else {
+      throw DecodingError.dataCorruptedError(
+        forKey: .marketplaceFetchTimeoutSeconds, in: container,
+        debugDescription: "The value is a positive whole number of seconds.")
+    }
     codeContext =
       try container.decodeIfPresent(
         ToolSection<CodeContextToolOptions>.self, forKey: .codeContext)
@@ -1125,7 +1151,8 @@ extension ToolsConfiguration {
   /// tool's YAML spelling. `mcp` is not here: its body is a list of server
   /// entries, each checked against `MCPServerConfiguration.knownKeys`.
   /// `marketplaces`, `marketplacesTrash` and `mcpTrash` are not here: each
-  /// body is a list. The sections of the tools that are always on (`skills`,
+  /// body is a list. `marketplaceFetchTimeoutSeconds` has no body: it is a
+  /// number. The sections of the tools that are always on (`skills`,
   /// `agents`, `git` and `kanban`) are not here
   /// either, because the roster has no entry for them: ``alwaysOnBodyKeys``
   /// holds their keys. The tests of
@@ -1175,6 +1202,7 @@ extension ToolsConfiguration {
     }
     if name == CodingKeys.marketplaces.stringValue
       || name == CodingKeys.marketplacesTrash.stringValue
+      || name == CodingKeys.marketplaceFetchTimeoutSeconds.stringValue
       || name == CodingKeys.mcpTrash.stringValue
     {
       return nil

@@ -85,7 +85,8 @@ extension ToolCatalog {
     let lease = MarketplaceLease(
       of: context.configuration.tools.marketplaces, workingDirectory: context.workingDirectory,
       cacheDirectory: context.settingsFolders.home.skillsMarketplaceCacheDirectory,
-      environment: context.environment)
+      environment: context.environment,
+      fetchTimeout: context.configuration.tools.marketplaceFetchTimeout)
     let skills = makeSkillsSource(context: context, marketplaces: lease, sessionAgent: nil)
     started.add(skills)
     let marketplaces = await part(MarketplacesTool.toolName) {

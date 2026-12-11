@@ -77,14 +77,16 @@ final class MarketplaceLease: SessionMarketplaceStore, Sendable {
   ///   - workingDirectory: The working directory of the session.
   ///   - cacheDirectory: The skills marketplace cache.
   ///   - environment: The environment that names the read-only seed folder.
+  ///   - fetchTimeout: The time limit of a fetch.
   convenience init(
     of sources: [MarketplaceSource], workingDirectory: URL, cacheDirectory: URL,
-    environment: [String: String]
+    environment: [String: String], fetchTimeout: Duration
   ) {
     let store = FolderMarketplaceStore(
       user: SettingsProfileMarketplaces.makeLiveStore(
         over: MarketplaceRegistry(storage: InMemoryMarketplaceSourceStorage()),
-        cacheDirectory: cacheDirectory, environment: environment, stack: DotfolderStack(layers: [])),
+        cacheDirectory: cacheDirectory, environment: environment, stack: DotfolderStack(layers: []),
+        fetchTimeout: fetchTimeout),
       project: InMemoryMarketplaceSourceStorage(sources: sources), projectRoot: workingDirectory)
     self.init(store: store, startStores: { try await store.start() }, release: { await store.stop() })
   }
