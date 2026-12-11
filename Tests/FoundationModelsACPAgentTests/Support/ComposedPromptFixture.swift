@@ -1,5 +1,6 @@
 import Foundation
 import FoundationModelsACP
+import FoundationModelsACPAgent
 import FoundationModelsACPAgentTestSupport
 import Testing
 
@@ -80,6 +81,27 @@ enum ComposedPromptFixture {
     ).text
   }
 
+  /// Composes the agent of the CLI (`AgentComposition.compose`), and gives it
+  /// to the trait of the test, which shuts it down after the test. Thus each
+  /// folder watch of the agent stops on the close path of the product, also
+  /// for an agent that has no harness (card ^6bxzhhx). Each test that
+  /// composes the agent of the CLI calls this function.
+  ///
+  /// - Parameters:
+  ///   - workingDirectory: The working directory of the process.
+  ///   - environment: The environment the composition reads.
+  ///   - homeDirectory: The home folder of the composition.
+  /// - Returns: The composition.
+  /// - Throws: Whatever the composition throws.
+  static func compose(
+    workingDirectory: URL, environment: [String: String], homeDirectory: URL
+  ) async throws -> ComposedAgent {
+    let composed = try await AgentComposition.compose(
+      workingDirectory: workingDirectory, environment: environment, homeDirectory: homeDirectory)
+    HarnessRegistry.endAfterTheCurrentTest(composed.agent)
+    return composed
+  }
+
   /// Composes the agent over `environment` and runs `prompt` as one prompt
   /// in `workspace`.
   ///
@@ -102,7 +124,7 @@ enum ComposedPromptFixture {
     prompt: String,
     wire: HarnessWire = .makeInMemory()
   ) async throws -> Outcome {
-    let composed = try await AgentComposition.compose(
+    let composed = try await compose(
       workingDirectory: workspace, environment: environment,
       homeDirectory: makeResolvedDirectory(label: "ComposedPromptFixture-home"))
     #expect(composed.modelSource == .stub)

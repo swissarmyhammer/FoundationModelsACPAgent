@@ -84,7 +84,10 @@ import Testing
       #expect(await agent.sessions[fixture.sessionId]?.isClosed == false)
       #expect(agent.connections.owner(of: fixture.sessionId) == nil)
       #expect(try SessionHistoryFile.read(from: transcriptDirectory) == nil)
-      // The host closes the open sessions at its end.
+      // The host closes the open sessions at its end. The agent stays usable after this close,
+      // so a later read of its settings store watches a level again. The trait ends the watches
+      // of the store after the test, and starts no watch after that end.
+      HarnessRegistry.current?.endAfterTheTest(agent.settingsStore)
       await agent.closeOpenSessions()
       // The registry of the trait holds the agent until the end of the test; the case waits for
       // its release, so it hands the agent back.
