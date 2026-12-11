@@ -276,29 +276,55 @@ import Testing
     #expect(SecretArgumentRedaction.redacted(arguments) == arguments)
   }
 
-  /// The field check of the rule gate gets the arguments of a field with no secret value.
+  /// The field check of the rule gate gets the arguments of a field with no secret value, also
+  /// the arguments of the root field of a nested field.
   @Test func theFieldCheckGetsNoSecretValue() async {
     let recorder = RecordingFieldCheck()
     let check = SecretArgumentRedaction.FieldCheck(wrapping: recorder)
-    let operation = GraphQLFieldOperation(
-      tool: ToolCatalog.mcpServersToolName,
-      descriptor: OperationDescriptor(
-        verb: "add", noun: "mcp server", opString: "add mcp server", description: "Adds a server.",
-        parameters: [], isReadOnly: false, facts: []))
     let arguments =
       #"{"headerSecrets":[{"name":"Authorization","value":"\#(Self.marker)"}],"id":"remote"}"#
 
-    _ = await check.check(
-      GraphQLFieldWork(
-        endpoint: ToolCatalog.mcpServersToolName, field: "addMCPServer", operation: operation,
-        argumentsJSON: arguments, viewer: nil))
+    _ = await check.check(Self.serverWork(fieldArgumentsJSON: "{}", rootArgumentsJSON: arguments))
     _ = await check.checkUnresolved(
       GraphQLUnresolvedFieldWork(
         endpoint: ToolCatalog.mcpServersToolName, field: "addMCPServer", argumentsJSON: arguments,
         viewer: nil))
 
-    #expect(recorder.arguments.count == 2)
+    #expect(recorder.arguments.count == 3)
     #expect(!recorder.arguments.contains { $0.contains(Self.marker) }, "\(recorder.arguments)")
+  }
+
+  /// A nested field whose root arguments hide a text from the rules is refused, although its own
+  /// arguments hide nothing.
+  @Test func aHiddenTextInTheRootArgumentsRefusesANestedField() async {
+    let recorder = RecordingFieldCheck()
+    let check = SecretArgumentRedaction.FieldCheck(wrapping: recorder)
+    let hidden = #"{"id":"headerSecrets: [{value: \"\#(Self.marker)"}"#
+
+    let denial = await check.check(
+      Self.serverWork(fieldArgumentsJSON: "{}", rootArgumentsJSON: hidden))
+
+    #expect(denial?.code == UnreadableSecretCallError.errorCode)
+    #expect(recorder.arguments.isEmpty, "\(recorder.arguments)")
+  }
+
+  /// The work of one field of the MCP servers, with an operation and no viewer.
+  ///
+  /// - Parameters:
+  ///   - fieldArgumentsJSON: The arguments of the field.
+  ///   - rootArgumentsJSON: The arguments of its root field.
+  /// - Returns: The work.
+  private static func serverWork(fieldArgumentsJSON: String, rootArgumentsJSON: String)
+    -> GraphQLFieldWork
+  {
+    GraphQLFieldWork(
+      endpoint: ToolCatalog.mcpServersToolName, field: "addMCPServer",
+      operation: GraphQLFieldOperation(
+        tool: ToolCatalog.mcpServersToolName,
+        descriptor: OperationDescriptor(
+          verb: "add", noun: "mcp server", opString: "add mcp server",
+          description: "Adds a server.", parameters: [], isReadOnly: false, facts: [])),
+      fieldArgumentsJSON: fieldArgumentsJSON, rootArgumentsJSON: rootArgumentsJSON, viewer: nil)
   }
 }
 
@@ -312,12 +338,12 @@ private final class RecordingFieldCheck: GraphQLFieldCheck, Sendable {
     recorded.withLock { $0 }
   }
 
-  /// Records the arguments of a field with an operation.
+  /// Records the field arguments and the root arguments of a field with an operation.
   ///
   /// - Parameter work: The field.
   /// - Returns: `nil`: the field runs.
   func check(_ work: GraphQLFieldWork) async -> GraphQLFieldDenial? {
-    recorded.withLock { $0.append(work.argumentsJSON) }
+    recorded.withLock { $0 += [work.fieldArgumentsJSON, work.rootArgumentsJSON] }
     return nil
   }
 

@@ -513,24 +513,10 @@ private let familyDependencyNames = [
     folderWatchDependencyName,
 ]
 
-/// The family packages that this lane tracks on a branch that is not
-/// `mainBranch`, by name.
-///
-/// Rules tracks `step5-rules-tool` (96cd31d6d0b10e44de1e600da9c8be69aeff5d28,
-/// card ^4gj3a0j): there `RulesTool` is no longer a model tool. That branch
-/// merges into the `main` of Rules at the release of step 5, and then this
-/// entry goes. A package that another family package requires on `main`
-/// (CodeContext, Marketplaces) cannot have an entry here: SwiftPM refuses two
-/// different branch requirements of one package. Such a package has its
-/// step-5 commit only as the revision of its `main` pin in `Package.resolved`.
-private let releaseBranches = [rulesDependencyName: "step5-rules-tool"]
-
 /// Makes the `.package(url:branch:)` dependency of a family package hosted
-/// under `swissArmyHammerOrgURL`, tracking its entry in `releaseBranches`,
-/// else `mainBranch`.
+/// under `swissArmyHammerOrgURL`, tracking `mainBranch`.
 private func makeFamilyPackage(name: String) -> Package.Dependency {
-    .package(
-        url: "\(swissArmyHammerOrgURL)\(name).git", branch: releaseBranches[name] ?? mainBranch)
+    .package(url: "\(swissArmyHammerOrgURL)\(name).git", branch: mainBranch)
 }
 
 /// Makes the product dependency of a family package. Each family package

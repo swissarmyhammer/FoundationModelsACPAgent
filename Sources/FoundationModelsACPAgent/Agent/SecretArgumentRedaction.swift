@@ -141,18 +141,25 @@ enum SecretArgumentRedaction {
 
     /// Checks one field with an operation, with its arguments redacted.
     ///
+    /// A nested field has only its own arguments in `fieldArgumentsJSON`, and the arguments of
+    /// its root field name the item. A rule reads both, so both are checked and redacted.
+    ///
     /// - Parameter work: The field, its operation and its arguments.
     /// - Returns: The refusal of a field that no rule can check, else the denial of the
     ///   inner check, or `nil` when the field can run.
     func check(_ work: GraphQLFieldWork) async -> GraphQLFieldDenial? {
-      if let denial = unreadableDenial(of: work.argumentsJSON, on: work.endpoint) {
-        return denial
+      for argumentsJSON in [work.fieldArgumentsJSON, work.rootArgumentsJSON] {
+        if let denial = unreadableDenial(of: argumentsJSON, on: work.endpoint) {
+          return denial
+        }
       }
       return await inner.check(
         GraphQLFieldWork(
           endpoint: work.endpoint, field: work.field, operation: work.operation,
-          argumentsJSON: SecretArgumentRedaction.redacted(work.argumentsJSON), viewer: work.viewer,
-          groupPath: work.groupPath, otherOperations: Array(work.operations.dropFirst())))
+          fieldArgumentsJSON: SecretArgumentRedaction.redacted(work.fieldArgumentsJSON),
+          rootArgumentsJSON: SecretArgumentRedaction.redacted(work.rootArgumentsJSON),
+          viewer: work.viewer, groupPath: work.groupPath,
+          otherOperations: Array(work.operations.dropFirst())))
     }
 
     /// Checks one mutation field with no operation, with its arguments redacted.

@@ -177,6 +177,13 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
     }
   }
 
+  /// The built schema that runs the documents, so that a gate that is built from the endpoint
+  /// (the composed endpoint, the tunnel) reads the arguments that a resolver gets. `nil` when the
+  /// schema did not build: then a gate has the SDL, which is empty, and refuses each call.
+  public var executableSchema: GraphQLSchema? {
+    (try? ModelsGraphAPI.builtSchema.get())?.schema
+  }
+
   /// The name hints of the correction of a wrong name on this endpoint (`GraphQLNameHints` of
   /// Extras): the real name of each old name that the endpoint rewrote before GraphQL was strict
   /// (Extras "GraphQL is strict"). An old name still fails validation; the correction names the

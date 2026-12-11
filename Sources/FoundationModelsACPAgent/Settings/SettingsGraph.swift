@@ -106,6 +106,12 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
     api.sdl
   }
 
+  /// The built schema that runs the documents, so that a gate that is built from the endpoint
+  /// (the composed endpoint, the tunnel) reads the arguments that a resolver gets.
+  public var executableSchema: GraphQLSchema? {
+    api.schema.schema
+  }
+
   /// The name hints of the correction of a wrong name on this endpoint (`GraphQLNameHints` of
   /// Extras): the real name of each old name that the endpoint rewrote before GraphQL was strict
   /// (Extras "GraphQL is strict"). An old name still fails validation; the correction names the
