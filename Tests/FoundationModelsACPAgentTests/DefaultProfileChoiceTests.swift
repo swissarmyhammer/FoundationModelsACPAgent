@@ -136,6 +136,8 @@ import Testing
     let store = SettingsStore(
       settingsFolders: settingsFolders, secretStore: InMemorySecretStore(),
       fallbackProfileName: Self.mediumName)
+    // No agent owns the store: the trait ends its watch of the user level after the test.
+    HarnessRegistry.current?.endAfterTheTest(store)
 
     let merged = try await store.merged(
       for: makeResolvedDirectory(label: "DefaultProfileChoice-store-cwd"))
