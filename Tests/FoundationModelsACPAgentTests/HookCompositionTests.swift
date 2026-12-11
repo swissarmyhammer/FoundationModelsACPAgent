@@ -53,6 +53,28 @@ import Testing
   /// checkpoint.
   private static let baselineIndex = 0
 
+  /// The marker of the prompt that rolls back to the baseline.
+  private static let rollbackPromptText = "roll back to the baseline now"
+
+  /// The label of the rollback snapshot that the rollback snippet answers.
+  private static let rolledBackLabel = "rolledback="
+
+  /// The snippet that rolls the session of the call back to its baseline,
+  /// with the model's door: it reads the id of the baseline from `list` of
+  /// the `snapshots` group, gives that id to `rollbackSnapshot`, and answers
+  /// the owner and the trigger of the rollback snapshot.
+  private static let rollbackCode = """
+    let rolled;
+    try {
+      const listed = await tools.graphql('{ snapshots { list(filter: "kind:baseline") { items { id } } } }');
+      const id = JSON.stringify(listed.snapshots.list.items[0].id);
+      rolled = await tools.graphql(
+        'mutation { snapshots { rollbackSnapshot(input: { id: ' + id + ' }) { owner trigger } } }');
+    } catch (error) { return String(error && error.message ? error.message : error); }
+    const snapshot = rolled.snapshots.rollbackSnapshot;
+    return "\(rolledBackLabel)" + snapshot.owner + "," + snapshot.trigger;
+    """
+
   /// The snippet that writes the note through the files capability.
   private static var writeCode: String {
     """
@@ -61,14 +83,14 @@ import Testing
     """
   }
 
-  /// The start of each list snippet: it reads the snapshots of the session
-  /// of the call through the `snapshots` group (`list`; the snapshots are a
-  /// GraphQL group, with no list verb). In a snippet, `tools.graphql` gives
+  /// The start of each list snippet: it reads the checkpoints of the session
+  /// of the call through the `snapshots` group (`list`, with no baseline; the
+  /// snapshots are a GraphQL group, with no list verb). In a snippet, `tools.graphql` gives
   /// the data of the response and throws the errors of a response with an
   /// error, so the snippet answers the text of that error.
   private static let listReadCode = """
     let data;
-    try { data = await tools.graphql('{ snapshots { list { items { owner } } } }'); }
+    try { data = await tools.graphql('{ snapshots { list(filter: "kind:checkpoint") { items { owner } } } }'); }
     catch (error) { return String(error && error.message ? error.message : error); }
     const items = data.snapshots.list.items;
     """
@@ -236,11 +258,8 @@ import Testing
 
   /// In a git work tree, a tool call that writes a file makes one
   /// checkpoint, which `list` of the `snapshots` group gives the session,
-  /// and a rollback to the baseline puts the committed content of the file
-  /// back. The rollback runs on the `snapshots` endpoint as a person: the
-  /// group has no field that a model can roll back to the baseline with
-  /// (`rollbackSnapshot` takes the id of a snapshot, and the baseline is no
-  /// snapshot).
+  /// and a rollback of the model to the baseline puts the committed content
+  /// of the file back.
   @Test
   func aToolCallThatWritesAFileMakesOneCheckpointThatARollbackRestores() async throws {
     let fixture = try await Self.makeSnapshotFixture(
@@ -252,10 +271,19 @@ import Testing
     #expect(try String(contentsOf: note, encoding: .utf8) == Self.writtenNoteContent)
     let listed = try await Self.runTurn(Self.listPromptText, in: fixture)
     #expect(listed.toolCallText.contains("\(Self.checkpointCountLabel)1"))
-    let rolledBack = try await Self.rollBackToTheBaseline(fixture)
-    #expect(rolledBack.errors == nil)
+    let rolledBack = try await Self.runTurn(Self.rollbackPromptText, in: fixture)
+    #expect(rolledBack.toolCallText.contains(Self.rolledBackAnswer(by: fixture.sessionId)))
     #expect(try String(contentsOf: note, encoding: .utf8) == Self.committedNoteContent)
     await fixture.close()
+  }
+
+  /// The text that the rollback snippet answers for a rollback of
+  /// `sessionId`: the owner and the trigger of the rollback snapshot.
+  ///
+  /// - Parameter sessionId: The session that rolls back.
+  /// - Returns: The text.
+  private static func rolledBackAnswer(by sessionId: SessionId) -> String {
+    "\(rolledBackLabel)\(sessionId.rawValue),\(rollbackTrigger)"
   }
 
   /// The script of the snapshot proof: each of the four prompts runs its
@@ -266,7 +294,7 @@ import Testing
   private static func makeSnapshotScript() throws -> [ScriptedPassStep] {
     let plays = [
       (writePromptText, writeCode), (listPromptText, listCode),
-      (listOwnersPromptText, listOwnersCode),
+      (listOwnersPromptText, listOwnersCode), (rollbackPromptText, rollbackCode),
     ]
     return try plays.map { marker, code in
       .onPrompt(
@@ -330,7 +358,8 @@ import Testing
   /// The `snapshots` endpoint query of the owner and the trigger of each
   /// checkpoint of the timeline of one session.
   private static let checkpointOwnersQuery =
-    "query Owners($sessionId: ID!) { checkpoints(sessionId: $sessionId) { owner trigger } }"
+    "query Owners($sessionId: ID!) "
+    + #"{ snapshots(sessionId: $sessionId, filter: "kind:checkpoint") { items { owner trigger } } }"#
 
   /// One checkpoint of a reply of ``checkpointOwnersQuery``.
   private struct OwnedCheckpoint: Decodable, Equatable {
@@ -345,8 +374,14 @@ import Testing
   private struct CheckpointOwnersReply: Decodable {
     /// The data of the reply.
     struct Payload: Decodable {
-      /// The checkpoints, oldest first.
-      let checkpoints: [OwnedCheckpoint]
+      /// One page of the checkpoints.
+      struct Page: Decodable {
+        /// The checkpoints, newest first.
+        let items: [OwnedCheckpoint]
+      }
+
+      /// The page of the checkpoints.
+      let snapshots: Page
     }
 
     /// The data of the reply.
@@ -359,7 +394,7 @@ import Testing
   /// - Parameters:
   ///   - sessionId: The session whose timeline the endpoint reads.
   ///   - fixture: The wired fixture.
-  /// - Returns: The checkpoints, oldest first.
+  /// - Returns: The checkpoints, newest first.
   /// - Throws: Whatever the endpoint or the decode throws.
   private static func ownedCheckpoints(
     of sessionId: SessionId, in fixture: ScriptedPromptFixture
@@ -368,7 +403,7 @@ import Testing
       query: checkpointOwnersQuery, variables: ["sessionId": .string(sessionId.rawValue)],
       operationName: nil, viewer: nil)
     return try JSONDecoder().decode(CheckpointOwnersReply.self, from: Data(reply.utf8)).data
-      .checkpoints
+      .snapshots.items
   }
 
   /// Two sessions in one working directory share one timeline: the
@@ -384,13 +419,13 @@ import Testing
 
     _ = try await Self.runTurn(Self.writePromptText, in: fixture)
     let listed = try await Self.runTurn(Self.listPromptText, in: fixture, sessionId: second)
-    let rolledBack = try await Self.rollBackToTheBaseline(fixture)
+    let rolledBack = try await Self.runTurn(Self.rollbackPromptText, in: fixture)
 
-    #expect(rolledBack.errors == nil)
+    #expect(rolledBack.toolCallText.contains(Self.rolledBackAnswer(by: fixture.sessionId)))
     #expect(listed.toolCallText.contains("\(Self.checkpointCountLabel)1"))
     let checkpoints = try await Self.ownedCheckpoints(of: second, in: fixture)
     #expect(checkpoints.map(\.owner) == [fixture.sessionId.rawValue, fixture.sessionId.rawValue])
-    #expect(checkpoints.last?.trigger == Self.rollbackTrigger)
+    #expect(checkpoints.first?.trigger == Self.rollbackTrigger)
     await fixture.close()
   }
 
@@ -434,12 +469,6 @@ import Testing
     "subscription($after: String, $sessionId: ID) { changes(after: $after, sessionId: $sessionId) "
     + "{ sessionId owner } }"
 
-  /// The `snapshots` mutation that rolls the timeline of one session back
-  /// to the baseline.
-  private static let rollbackMutation =
-    "mutation($sessionId: ID!) { rollbackTimeline(input: { sessionId: $sessionId, index: \(baselineIndex) }) "
-    + "{ owner trigger } }"
-
   /// One reply of the `snapshots` endpoint: its data, or its errors.
   private struct EndpointReply<Payload: Decodable>: Decodable {
     /// One error of a reply.
@@ -476,12 +505,6 @@ import Testing
     let changes: SessionChange
   }
 
-  /// The data of a reply of ``rollbackMutation``.
-  private struct RollbackPayload: Decodable {
-    /// The checkpoint of the rollback, or `nil` when the rollback failed.
-    let rollbackTimeline: OwnedCheckpoint?
-  }
-
   /// Decodes one JSON reply of the `snapshots` endpoint.
   ///
   /// - Parameters:
@@ -493,29 +516,6 @@ import Testing
     _ json: String, as payload: Payload.Type
   ) throws -> EndpointReply<Payload> {
     try JSONDecoder().decode(EndpointReply<Payload>.self, from: Data(json.utf8))
-  }
-
-  /// Rolls the timeline of the session of `fixture` back to the baseline
-  /// with ``rollbackMutation`` on the `snapshots` endpoint of the agent, as
-  /// a person (the gate refuses a mutation whose caller is not known).
-  ///
-  /// This is an interim door. The `snapshots` group has no field that rolls
-  /// back to the baseline: `rollbackSnapshot` takes the id of a snapshot,
-  /// and the baseline has no id. When Multitool gives the baseline as an
-  /// item of `snapshots { list }` with its own id, the rollback moves to the
-  /// model's door: `graphql` → `snapshots { rollbackSnapshot }` with the id
-  /// of the baseline.
-  ///
-  /// - Parameter fixture: The fixture of the session.
-  /// - Returns: The reply.
-  /// - Throws: The error of the call or of the decode.
-  private static func rollBackToTheBaseline(_ fixture: ScriptedPromptFixture) async throws
-    -> EndpointReply<RollbackPayload>
-  {
-    let json = try await fixture.harness.agent.snapshotsEndpoint.execute(
-      query: rollbackMutation, variables: ["sessionId": .string(fixture.sessionId.rawValue)],
-      operationName: nil, viewer: PersonViewer.device)
-    return try decode(json, as: RollbackPayload.self)
   }
 
   /// Subscribes to the changes of `sessionId` after the newest cursor of
@@ -563,8 +563,8 @@ import Testing
   }
 
   /// After a model-slot switch, the suspended Router session has released
-  /// the key. `rollbackTimeline` of the ACP session acts as the restored
-  /// session, and its checkpoint names the ACP session as its owner.
+  /// the key. A rollback of the ACP session acts as the restored session,
+  /// and its checkpoint names the ACP session as its owner.
   @Test
   func aRollbackOfTheACPSessionAfterASwitchActsAsTheRestoredSession() async throws {
     let fixture = try await Self.makeSnapshotFixture(
@@ -573,12 +573,9 @@ import Testing
     try await fixture.switchModelSlot(drainingHooks: true)
     _ = try await Self.runTurn(Self.writePromptText, in: fixture)
 
-    let reply = try await Self.rollBackToTheBaseline(fixture)
+    let rolledBack = try await Self.runTurn(Self.rollbackPromptText, in: fixture)
 
-    #expect(reply.errors == nil)
-    #expect(
-      reply.data?.rollbackTimeline
-        == OwnedCheckpoint(owner: fixture.sessionId.rawValue, trigger: Self.rollbackTrigger))
+    #expect(rolledBack.toolCallText.contains(Self.rolledBackAnswer(by: fixture.sessionId)))
     await fixture.close()
   }
 
