@@ -213,18 +213,24 @@ enum RuleGateWork {
   ///   - runShell: The declaration of `run shell`
   ///     (``runShellDeclaration(of:)``), whose aliases the check of a shell
   ///     command reads, or `nil` when the session has no shell.
+  ///   - composedDocuments: The composed schema of the registry, which the
+  ///     check of a `tools.graphql` document reads, or `nil` (the default)
+  ///     for a check of a tool that takes no document.
   /// - Returns: The check. A denial of a rule has the code `RULE_DENIED`
   ///   and the message of the denial, which names each rule. A refusal of a
-  ///   document has the code of ``OverlappingFields``.
+  ///   document has the code of ``OverlappingFields`` or of
+  ///   ``GateReadableDocument``.
   static func innerCallCheck(
-    gate: RuleGate, lookup: OperationLookup, runShell: OperationDescriptor?
+    gate: RuleGate, lookup: OperationLookup, runShell: OperationDescriptor?,
+    composedDocuments: ComposedDocumentSchema? = nil
   ) -> InnerCallCheck {
     { call in
       if let refusal = ModelJSONText.refusal(of: call.argumentsJSON) {
         return .deny(code: refusal.code, message: refusal.message)
       }
       if call.path == ToolCatalog.graphQLToolName,
-        let refusal = OverlappingFields.refusal(inArguments: call.argumentsJSON)
+        let refusal = OverlappingFields.refusal(
+          inModelArguments: call.argumentsJSON, on: composedDocuments?.endpoint)
       {
         return .deny(code: refusal.code, message: refusal.message)
       }

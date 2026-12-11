@@ -105,6 +105,11 @@ public struct SessionSurface: Sendable {
   /// it; a nested session reads the gate of the surface of its parent.
   let ruleGate: RuleGate?
 
+  /// The composed schema of the groups of the registry, which the check of a
+  /// document of the model tool `graphql` reads, or `nil` for a surface that
+  /// the catalog did not compose.
+  let composedDocuments: ComposedDocumentSchema?
+
   /// Makes a session surface with no MCP server outcome and no `agents`
   /// tool.
   ///
@@ -162,6 +167,8 @@ public struct SessionSurface: Sendable {
   ///     `codeContextLease`, or `nil` for none. `nil` by default.
   ///   - ruleGate: The rule gate of the session, or `nil` for none. `nil`
   ///     by default.
+  ///   - composedDocuments: The composed schema of the registry, or `nil`
+  ///     for none. `nil` by default.
   init(
     tools: [any FoundationModels.Tool],
     serverPool: MCPServerPool,
@@ -177,9 +184,11 @@ public struct SessionSurface: Sendable {
     registryEndpoints: [any GraphQLEndpoint] = [],
     registryStaging: SessionRegistryStaging? = nil,
     codeContextEndpoint: CodeContextGraph? = nil,
-    ruleGate: RuleGate? = nil
+    ruleGate: RuleGate? = nil,
+    composedDocuments: ComposedDocumentSchema? = nil
   ) {
     self.ruleGate = ruleGate
+    self.composedDocuments = composedDocuments
     self.codeContextEndpoint = codeContextEndpoint
     self.registryEndpoints = registryEndpoints
     self.registryStaging = registryStaging
@@ -230,7 +239,8 @@ public struct SessionSurface: Sendable {
       registryEndpoints: registryEndpoints,
       registryStaging: registryStaging,
       codeContextEndpoint: codeContextEndpoint,
-      ruleGate: ruleGate)
+      ruleGate: ruleGate,
+      composedDocuments: composedDocuments)
   }
 
   /// Makes a surface that mounts nothing: no tool, no MCP server, no
@@ -421,6 +431,10 @@ public enum ToolCatalog {
     /// The lease of the build on the shared shell store of its store
     /// directory, or `nil` when the shell section is off.
     let shellStoreLease: ShellStoreLease?
+
+    /// The composed schema of the groups of ``registry``, which the check
+    /// inside a snippet already reads.
+    var composedDocuments = ComposedDocumentSchema()
   }
 
   /// What the shell mount of one session holds: the live output stream
@@ -641,7 +655,8 @@ public enum ToolCatalog {
       registryEndpoints: context.sessionOperationTools.flatMap { $0.tool.graphQLEndpoints },
       registryStaging: staging,
       codeContextEndpoint: codeContextEndpoint,
-      ruleGate: context.ruleGate)
+      ruleGate: context.ruleGate,
+      composedDocuments: built.composedDocuments)
   }
 
   /// The standalone tools that follow the Multitool session tools, in
@@ -871,6 +886,7 @@ public enum ToolCatalog {
     // build started. The error then goes to the caller unchanged.
     var started = StartedSessionParts(
       shellStoreLease: shell?.storeLease, serverPool: builder.serverPool)
+    let composedDocuments = ComposedDocumentSchema()
     do {
       // The inner call check goes in after the shell, because it reads the
       // declaration of `run shell` over the store of the shell (card
@@ -881,10 +897,13 @@ public enum ToolCatalog {
             gate: gate, lookup: registryOperationLookup(of: context, catalog: catalog),
             runShell: try shell.flatMap {
               RuleGateWork.runShellDeclaration(of: try ShellTool(store: $0.storeLease.store))
-            }))
+            }, composedDocuments: composedDocuments))
       }
-      return try await composeRest(
+      var built = try await composeRest(
         into: builder, context: context, catalog: catalog, shell: shell, started: &started)
+      composedDocuments.compose(built.registry.graphQLGroups)
+      built.composedDocuments = composedDocuments
+      return built
     } catch {
       await started.stop()
       throw error

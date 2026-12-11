@@ -497,6 +497,14 @@ tunnel) and in `Tools/` (the catalog context and the surface).
   one object, with a zero byte, or too deep. `ModelJSONText` asks it about a text of the model or of
   a client, and about each JSON text in `variables` or `arguments`, before a check or a decode reads
   it. `Map.decodingJSON` of Multitool is the one decode of JSON text to a GraphQL `Map`.
+- **The gate does not decide a call that it cannot read.** `GraphQLGate` of Extras allows such a
+  call. So `GateReadableDocument` refuses it before the gate: a number out of range, an unknown
+  argument of a directive, a wrong literal that the validation of the GraphQL library does not
+  report, and a call that the reading steps of the gate cannot do. The tunnel and the `settings`
+  tool call the gate through `GateReadableDocument.checkWithGate`, which also gives the gate the
+  default, or `null`, for a variable with no value. The gate of the model tool `graphql` and of
+  `tools.graphql` is inside Multitool, so there the agent refuses a variable with no value. Their
+  check reads the composed schema of `ComposedDocumentSchema`, which the registry build makes.
 
 The dependency direction does not change: the agent depends on Rules, Extras, Multitool and Hooks,
 and none of them depends on the agent.

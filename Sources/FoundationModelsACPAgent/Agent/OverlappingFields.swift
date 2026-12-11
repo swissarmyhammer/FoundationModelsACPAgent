@@ -1,5 +1,6 @@
 import FoundationModels
 import FoundationModelsExtras
+import FoundationModelsMultitool
 import GraphQL
 
 /// The refusal of a GraphQL document in which one response key can name two
@@ -42,6 +43,10 @@ import GraphQL
 ///
 /// A polynomial of a large document is still much work, so the check refuses
 /// a document over a limit of ``GraphQLDocumentLimits`` before it parses it.
+///
+/// It also refuses each document that the gate cannot read
+/// (``GateReadableDocument``): a number out of range, an unknown argument of a
+/// directive, and a wrong literal that the library does not report.
 ///
 /// It also refuses the two inputs that end the process inside the GraphQL
 /// library: a text that ends inside a string, before the parser, and an empty
@@ -133,6 +138,11 @@ enum OverlappingFields {
       return refusal
     }
     let schema = endpoint.flatMap { try? buildSchema(source: $0.schema) }
+    if let refusal = GateReadableDocument.refusal(
+      in: document, variables: variables, schema: schema)
+    {
+      return refusal
+    }
     guard EmptyVariableValues.areOnlyTexts(variables, of: document, in: schema) else {
       return GraphQLFieldDenial(code: emptyValueCode, message: emptyValueMessage)
     }
@@ -147,6 +157,7 @@ enum OverlappingFields {
       return unreadable
     }
     return refusal(in: run, refusesReservedAlias: false, onComparison: onComparison)
+      ?? GateReadableDocument.literalRefusal(in: run, schema: schema)
   }
 
   /// The refusal of a parsed document.
@@ -184,14 +195,59 @@ enum OverlappingFields {
   /// - Parameters:
   ///   - tool: The tool of the call.
   ///   - argumentsJSON: The arguments of the call, as JSON text.
+  ///   - composed: The composed endpoint of the `graphql` tool, or `nil`.
   /// - Returns: The refusal, or `nil` for a tool that takes no document and
   ///   for a document that can run. Arguments with no document are refused.
-  static func refusal(ofCallOf tool: any Tool, argumentsJSON: String) -> GraphQLFieldDenial? {
+  static func refusal(
+    ofCallOf tool: any Tool, argumentsJSON: String, composed: (any GraphQLEndpoint)? = nil
+  ) -> GraphQLFieldDenial? {
     guard takesDocument(tool) else {
       return nil
     }
     let endpoint = (tool as? any GraphQLEndpointTool)?.graphQLEndpoints.first
-    return refusal(inArguments: argumentsJSON, on: endpoint)
+    // The `settings` tool runs the gate itself, with the variables of
+    // ``GateReadableDocument/checkWithGate``. The gate of each other tool
+    // is not the agent's.
+    guard !(tool is SettingsTool) else {
+      return refusal(inArguments: argumentsJSON, on: endpoint)
+    }
+    return refusal(
+      inModelArguments: argumentsJSON, on: tool is UnifiedGraphQLTool ? composed : endpoint)
+  }
+
+  /// The refusal of the document in the arguments of a GraphQL call whose
+  /// gate the agent does not call: the refusal of
+  /// ``refusal(inArguments:on:)``, then of a variable with no value, then of
+  /// a call that the gate cannot read.
+  ///
+  /// - Parameters:
+  ///   - argumentsJSON: The arguments, as JSON text, with the document at
+  ///     `query`.
+  ///   - endpoint: The endpoint that runs the document, or `nil`.
+  /// - Returns: The refusal, or `nil` when the document can run. Variables
+  ///   that are no JSON object give `nil`: the tool refuses such a call.
+  static func refusal(inModelArguments argumentsJSON: String, on endpoint: (any GraphQLEndpoint)?)
+    -> GraphQLFieldDenial?
+  {
+    if let refusal = refusal(inArguments: argumentsJSON, on: endpoint) {
+      return refusal
+    }
+    guard let arguments = try? GraphQLArguments(GeneratedContent(json: argumentsJSON)) else {
+      return unreadable
+    }
+    guard arguments.variablesError == nil else {
+      return nil
+    }
+    if let refusal = GateReadableDocument.variableRefusal(
+      of: arguments.query, variables: arguments.variables)
+    {
+      return refusal
+    }
+    return endpoint.flatMap { endpoint in
+      GateReadableDocument.gateRefusal(
+        of: arguments.query, variables: arguments.variables,
+        operationName: arguments.operationName, on: endpoint)
+    }
   }
 
   /// The refusal of the document in the arguments of a GraphQL call.
@@ -241,7 +297,7 @@ enum OverlappingFields {
   ///
   /// - Parameter query: The text.
   /// - Returns: The document, or `nil` when the text does not parse.
-  private static func parsed(_ query: String) -> Document? {
+  static func parsed(_ query: String) -> Document? {
     if let document = try? parse(source: query) {
       return document
     }

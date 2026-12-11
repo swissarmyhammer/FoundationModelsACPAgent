@@ -173,7 +173,8 @@ extension RoutedACPAgent {
     let active = [session.sessionID, session.rootSessionID].lazy
       .compactMap { self.sessions[SessionId(rawValue: $0)] }.first
     return RuleGateScope(
-      gate: active?.surface.ruleGate ?? processRuleGate, tools: active?.surface.tools ?? [])
+      gate: active?.surface.ruleGate ?? processRuleGate, tools: active?.surface.tools ?? [],
+      composedDocuments: active?.surface.composedDocuments)
   }
 
   /// The rule gate of a call of the GraphQL tunnel: the gate of its

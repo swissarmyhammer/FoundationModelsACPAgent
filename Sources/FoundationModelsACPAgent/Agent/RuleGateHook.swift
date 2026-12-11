@@ -47,10 +47,7 @@ final class RuleGateHook: HookVisitor, @unchecked Sendable {
       return .block(reason: "\(refusal.code): \(refusal.message)")
     }
     let scope = await agent.ruleGateScope(of: context.session)
-    if let tool = scope.tools.first(where: { $0.name == context.event.toolName }),
-      let refusal = OverlappingFields.refusal(
-        ofCallOf: tool, argumentsJSON: context.event.argumentsJSON)
-    {
+    if let refusal = documentRefusal(of: context.event, in: scope) {
       return .block(reason: "\(refusal.code): \(refusal.message)")
     }
     let work = RuleGateWork.work(
@@ -65,6 +62,28 @@ final class RuleGateHook: HookVisitor, @unchecked Sendable {
     }
     return .block(reason: denial.message)
   }
+
+  /// The refusal of the GraphQL document of a call. A call of the name
+  /// `graphql` is checked also when the scope has no tool of that name, for
+  /// example for an event of no session of the agent.
+  ///
+  /// - Parameters:
+  ///   - event: The event of the call.
+  ///   - scope: The scope of the session of the event.
+  /// - Returns: The refusal, or `nil`.
+  private func documentRefusal(of event: PreToolUse, in scope: RuleGateScope)
+    -> GraphQLFieldDenial?
+  {
+    let composed = scope.composedDocuments?.endpoint
+    if let tool = scope.tools.first(where: { $0.name == event.toolName }) {
+      return OverlappingFields.refusal(
+        ofCallOf: tool, argumentsJSON: event.argumentsJSON, composed: composed)
+    }
+    guard event.toolName == ToolCatalog.graphQLToolName else {
+      return nil
+    }
+    return OverlappingFields.refusal(inModelArguments: event.argumentsJSON, on: composed)
+  }
 }
 
 /// The rule gate of one session and its top-level tools, for the check of a
@@ -76,6 +95,9 @@ struct RuleGateScope: Sendable {
   /// The top-level tools of the session, which give the operation of a
   /// call. Empty for a call with no session.
   let tools: [any FoundationModels.Tool]
+
+  /// The composed schema of the `graphql` tool of the session, or `nil`.
+  var composedDocuments: ComposedDocumentSchema? = nil
 
   /// The lookup of the operations of ``tools`` (``RuleGateWork/operationLookup(of:)``).
   var lookup: OperationLookup {

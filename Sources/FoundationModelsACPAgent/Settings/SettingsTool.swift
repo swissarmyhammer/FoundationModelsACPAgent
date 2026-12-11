@@ -148,7 +148,8 @@ public struct SettingsTool: GraphQLEndpointTool, OperationDescribing {
 
   /// Runs the document of the arguments on the endpoint, with no viewer and
   /// for the session folder of the tool. A document in which one response
-  /// key names two fields does not run (``OverlappingFields``).
+  /// key names two fields does not run (``OverlappingFields``), and a call
+  /// that the gate cannot read does not run (``GateReadableDocument``).
   ///
   /// - Parameter arguments: The decoded arguments of the call.
   /// - Returns: The GraphQL response (`{data, errors}`) as JSON text.
@@ -162,7 +163,7 @@ public struct SettingsTool: GraphQLEndpointTool, OperationDescribing {
     }
     return try await GraphQLTool.answer(arguments, subscriptionHint: Self.subscriptionHint) {
       query, variables, operationName in
-      if let denial = await GraphQLGate.check(
+      if let denial = await GateReadableDocument.checkWithGate(
         query: query, variables: variables, operationName: operationName,
         endpoint: endpoint, viewer: nil, checks: fieldChecks)
       {
