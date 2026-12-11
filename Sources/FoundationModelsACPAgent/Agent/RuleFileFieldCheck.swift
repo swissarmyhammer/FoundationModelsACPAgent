@@ -18,10 +18,10 @@ struct RuleFileFieldCheck: GraphQLFieldCheck {
   /// - Returns: `nil` when the field runs, or the denial.
   func check(_ work: GraphQLFieldWork) async -> GraphQLFieldDenial? {
     let operations = work.operations
-    let isFileCall =
+    let isFileTool =
       work.endpoint == RuleFileArguments.filesName
       || operations.contains { $0.tool == RuleFileArguments.filesName }
-    let reading = reading(of: work.argumentsJSON, isFileCall: isFileCall)
+    let reading = reading(of: work.argumentsJSON, isFileTool: isFileTool, isUnresolved: false)
     let checked = reading.isUnreadable ? operations.map(Self.withEveryFact) : operations
     return await RuleGateFieldCheck(gate: gate).check(
       GraphQLFieldWork(
@@ -36,7 +36,9 @@ struct RuleFileFieldCheck: GraphQLFieldCheck {
   /// - Parameter work: The field and its arguments.
   /// - Returns: `nil` when the field runs, or the denial.
   func checkUnresolved(_ work: GraphQLUnresolvedFieldWork) async -> GraphQLFieldDenial? {
-    let reading = reading(of: work.argumentsJSON, isFileCall: true)
+    let reading = reading(
+      of: work.argumentsJSON, isFileTool: work.endpoint == RuleFileArguments.filesName,
+      isUnresolved: true)
     return await RuleGateFieldCheck(gate: gate).checkUnresolved(
       GraphQLUnresolvedFieldWork(
         endpoint: work.endpoint, field: work.field, argumentsJSON: reading.argumentsJSON,
@@ -44,9 +46,12 @@ struct RuleFileFieldCheck: GraphQLFieldCheck {
   }
 
   /// The arguments that Rules reads for a field of this session.
-  private func reading(of argumentsJSON: String, isFileCall: Bool) -> RuleFileArguments.Reading {
+  private func reading(
+    of argumentsJSON: String, isFileTool: Bool, isUnresolved: Bool
+  ) -> RuleFileArguments.Reading {
     RuleFileArguments.reading(
-      of: argumentsJSON, isFileCall: isFileCall, in: gate.book.context.workingFolder)
+      of: argumentsJSON, isFileTool: isFileTool, isUnresolved: isUnresolved,
+      in: gate.book.context.workingFolder)
   }
 
   /// `operation` with each fact of an operation, so that no `actions` hint takes a rule out.

@@ -14,8 +14,16 @@ import Operations
 /// still runs with its own arguments. The resolver of Rules is not public, thus
 /// ``resolvedPath(of:)`` is here.
 ///
-/// The step fails closed. A path or a patch that cannot be read or resolved is never left out: the
-/// call then gets the treatment of an unresolved call.
+/// Which values name a file depends on the call. A call of the files tool or of its endpoint has
+/// real file arguments, and each header of its patch is one. A call of another tool has the values
+/// under the keys that name a path. A call that is not resolved, for example a call of a tool of an
+/// MCP server, can name a file under any key, so each of its strings is read, and added when it
+/// resolves to another path than it writes.
+///
+/// The step fails closed for the files tool: a file argument or a patch of it that cannot be read
+/// or resolved gives the call the treatment of an unresolved call. Another string that cannot be
+/// resolved, for example one too long to be a path, adds nothing: Rules itself reads it as a place
+/// that can be in each folder.
 ///
 /// Out of scope: a link that changes between this check and the action. The check resolves a path
 /// at the time of the check, and the tool opens it later.
@@ -46,14 +54,17 @@ enum RuleFileArguments {
   private static let pathKeys: Set<String> = Set(
     [
       "path", "paths", "file", "filePath", "filename", "pathname", "folder", "folders", "dir",
-      "directory", "dirpath",
+      "directory", "dirpath", "cwd", "workingDirectory",
     ].map(OperationKeys.normalized))
 
-  /// The keys whose value names a file only in a call of the files tool, or in a call that can be
-  /// one: in each other call they name an item that is no file.
-  private static let fileCallKeys: Set<String> = Set(["id", "to", "from"].map(OperationKeys.normalized))
+  /// The key whose value is the path of a file or a folder in a call of the files tool.
+  private static let itemKey = OperationKeys.normalized("id")
 
-  /// The key of a patch envelope, read as ``fileCallKeys``.
+  /// The keys that a call of the files tool can give a path in, and that are the texts of an edit
+  /// there too, so a value of them that cannot be resolved is no unreadable file.
+  private static let textOrPathKeys: Set<String> = Set(["to", "from"].map(OperationKeys.normalized))
+
+  /// The key of a patch envelope in a call of the files tool.
   private static let patchKey = OperationKeys.normalized("patch")
 
   /// The key that a caller can put a whole payload into, as a JSON text too.
@@ -72,10 +83,18 @@ enum RuleFileArguments {
   /// The start of a path in the home folder.
   private static let homePrefix = "~/"
 
-  /// The files that one value of the arguments names.
+  /// The folder of the data volume, with a `/` after it. A firmlink makes each folder below it a
+  /// folder of `/` too, and `realpath` keeps this form.
+  private static let dataVolumePrefix = "/System/Volumes/Data/"
+
+  /// The files that one value of the arguments names, each path as the call writes it.
   private struct Found {
-    /// Each path, as the call writes it.
-    var written: [String] = []
+    /// The real file arguments of a call of the files tool: one that cannot be resolved makes the
+    /// call unreadable.
+    var required: [String] = []
+
+    /// The other paths: one that cannot be resolved adds nothing.
+    var optional: [String] = []
 
     /// `true` when a value that names files cannot be read.
     var isUnreadable = false
@@ -84,7 +103,8 @@ enum RuleFileArguments {
     ///
     /// - Parameter other: The files of another value.
     mutating func add(_ other: Found) {
-      written += other.written
+      required += other.required
+      optional += other.optional
       isUnreadable = isUnreadable || other.isUnreadable
     }
   }
@@ -95,25 +115,38 @@ enum RuleFileArguments {
   ///
   /// - Parameters:
   ///   - argumentsJSON: The arguments of the call.
-  ///   - isFileCall: `true` for a call of the files tool, or a call that can be one: then `id`,
-  ///     `to`, `from` and `patch` name files too, and arguments that are no JSON are unreadable.
+  ///   - isFileTool: `true` for a call of the files tool or of its endpoint: then `id`, `to`,
+  ///     `from` and `patch` name files too, a file argument that cannot be resolved is unreadable,
+  ///     and arguments that are no JSON are unreadable.
+  ///   - isUnresolved: `true` for a call that is not resolved: then each string can name a file.
   ///   - workingFolder: The session folder, which a relative path is in.
   /// - Returns: The arguments. A call that names no file keeps its own text.
-  static func reading(of argumentsJSON: String, isFileCall: Bool, in workingFolder: URL) -> Reading {
+  static func reading(
+    of argumentsJSON: String, isFileTool: Bool, isUnresolved: Bool, in workingFolder: URL
+  ) -> Reading {
     guard let value = jsonValue(of: argumentsJSON) else {
-      return isFileCall ? unreadable(argumentsJSON) : unchanged(argumentsJSON)
+      return isFileTool ? unreadable(argumentsJSON) : unchanged(argumentsJSON)
     }
-    let found = files(in: value, isFileCall: isFileCall)
-    var paths: [String] = []
-    for written in found.written.flatMap(readings(of:)) {
-      let absolute = absolutePath(of: written, in: workingFolder)
-      guard let resolved = resolvedPath(of: absolute) else {
-        return unreadable(argumentsJSON)
-      }
-      paths += [absolute, resolved].filter { !paths.contains($0) }
-    }
+    let found = files(in: value, isFileTool: isFileTool)
     guard !found.isUnreadable else {
       return unreadable(argumentsJSON)
+    }
+    let required = places(of: found.required, in: workingFolder)
+    guard required.allSatisfy({ $0.resolved != nil }) else {
+      return unreadable(argumentsJSON)
+    }
+    let anyStrings = isUnresolved ? strings(in: value) : []
+    let all =
+      required + places(of: found.optional, in: workingFolder)
+      + places(of: anyStrings, in: workingFolder).filter { $0.resolved != $0.absolute }
+    var paths: [String] = []
+    for place in all {
+      guard let resolved = place.resolved else {
+        continue
+      }
+      for path in [place.absolute, resolved] where !paths.contains(path) {
+        paths.append(path)
+      }
     }
     guard !paths.isEmpty else {
       return unchanged(argumentsJSON)
@@ -122,6 +155,21 @@ enum RuleFileArguments {
       return unreadable(argumentsJSON)
     }
     return Reading(argumentsJSON: added, isUnreadable: false)
+  }
+
+  /// Each reading of each written path, made absolute and resolved.
+  ///
+  /// - Parameters:
+  ///   - written: The paths, as the call writes them.
+  ///   - workingFolder: The session folder.
+  /// - Returns: The places. An empty string names no place.
+  private static func places(of written: [String], in workingFolder: URL)
+    -> [(absolute: String, resolved: String?)]
+  {
+    written.filter { !$0.isEmpty }.flatMap(readings(of:)).map { path in
+      let absolute = absolutePath(of: path, in: workingFolder)
+      return (absolute, resolvedPath(of: absolute))
+    }
   }
 
   /// The reading of arguments that name no file.
@@ -156,22 +204,22 @@ enum RuleFileArguments {
 
   // MARK: - The files of the values
 
-  /// The files that a value of the arguments names, at each depth.
+  /// The files that a value of the arguments names under its keys, at each depth.
   ///
   /// - Parameters:
   ///   - value: The value.
-  ///   - isFileCall: `true` for a call of the files tool, or a call that can be one.
+  ///   - isFileTool: `true` for a call of the files tool or of its endpoint.
   /// - Returns: The files.
-  private static func files(in value: Any, isFileCall: Bool) -> Found {
+  private static func files(in value: Any, isFileTool: Bool) -> Found {
     var found = Found()
     if let array = value as? [Any] {
-      array.forEach { found.add(files(in: $0, isFileCall: isFileCall)) }
+      array.forEach { found.add(files(in: $0, isFileTool: isFileTool)) }
     }
     guard let object = value as? [String: Any] else {
       return found
     }
     for (key, item) in object.sorted(by: { $0.key < $1.key }) {
-      found.add(files(at: OperationKeys.normalized(key), item: item, isFileCall: isFileCall))
+      found.add(files(at: OperationKeys.normalized(key), item: item, isFileTool: isFileTool))
     }
     return found
   }
@@ -181,27 +229,55 @@ enum RuleFileArguments {
   /// - Parameters:
   ///   - key: The key of the member, in its normalized form.
   ///   - item: The value of the member.
-  ///   - isFileCall: `true` for a call of the files tool, or a call that can be one.
+  ///   - isFileTool: `true` for a call of the files tool or of its endpoint.
   /// - Returns: The files.
-  private static func files(at key: String, item: Any, isFileCall: Bool) -> Found {
-    if isFileCall, key == patchKey {
+  private static func files(at key: String, item: Any, isFileTool: Bool) -> Found {
+    if isFileTool, key == patchKey {
       return files(inPatch: item)
     }
-    if pathKeys.contains(key) || (isFileCall && fileCallKeys.contains(key)) {
-      var found = files(in: item, isFileCall: isFileCall)
-      found.written += texts(of: item)
-      return found
+    if key == argumentsWrapperKey, let value = payload(of: item) {
+      return files(in: value, isFileTool: isFileTool)
     }
-    if key == argumentsWrapperKey, let text = item as? String, let value = jsonValue(of: text) {
-      return files(in: value, isFileCall: isFileCall)
+    var found = files(in: item, isFileTool: isFileTool)
+    if pathKeys.contains(key) || (isFileTool && key == itemKey) {
+      if isFileTool {
+        found.required += texts(of: item)
+      } else {
+        found.optional += texts(of: item)
+      }
+    } else if isFileTool, textOrPathKeys.contains(key) {
+      found.optional += texts(of: item)
     }
-    return files(in: item, isFileCall: isFileCall)
+    return found
+  }
+
+  /// The value of a payload that comes as a JSON text, or `nil` for another value.
+  private static func payload(of value: Any) -> Any? {
+    (value as? String).flatMap(jsonValue(of:))
+  }
+
+  /// Each string of a value, at each depth, with those of a payload in an `arguments` wrapper.
+  private static func strings(in value: Any) -> [String] {
+    if let text = value as? String {
+      return [text]
+    }
+    if let array = value as? [Any] {
+      return array.flatMap(strings(in:))
+    }
+    guard let object = value as? [String: Any] else {
+      return []
+    }
+    return object.sorted { $0.key < $1.key }.flatMap { key, item in
+      let wrapped =
+        OperationKeys.normalized(key) == argumentsWrapperKey ? payload(of: item) : nil
+      return strings(in: wrapped ?? item)
+    }
   }
 
   /// The text of a value, or each text of a list.
   private static func texts(of value: Any) -> [String] {
     if let text = value as? String {
-      return text.isEmpty ? [] : [text]
+      return [text]
     }
     return (value as? [Any])?.flatMap(texts(of:)) ?? []
   }
@@ -227,8 +303,7 @@ enum RuleFileArguments {
         String(line.dropFirst($0.count)).trimmingCharacters(in: .whitespaces)
       }
     }
-    return Found(
-      written: paths.filter { !$0.isEmpty }, isUnreadable: paths.isEmpty || paths.contains(""))
+    return Found(required: paths, isUnreadable: paths.isEmpty || paths.contains(""))
   }
 
   // MARK: - The paths
@@ -260,7 +335,9 @@ enum RuleFileArguments {
   /// `path` with each symbolic link resolved, as the system resolves it when it opens or makes the
   /// file: a `..` after a link goes to the parent of the target. A part that is not there yet
   /// stays as it is, so a new file has the real path of its deepest folder that is there. A link
-  /// to a file that is not there gives the path of that file.
+  /// to a file that is not there gives the path of that file. The parts that are there have the
+  /// names that the disk holds, not the letter case of `path`, and a path through the folder of
+  /// the data volume comes as the path of `/`.
   ///
   /// - Parameter path: An absolute path.
   /// - Returns: The resolved path, or `nil` when it cannot be known: the path holds a zero byte,
@@ -304,7 +381,39 @@ enum RuleFileArguments {
       }
       pending += parts(of: target).reversed()
     }
-    return separator + resolved.joined(separator: separator)
+    return namedAsOnDisk(resolved)
+  }
+
+  /// The path of `parts`, which hold no link, with the names of the disk: `realpath` of the
+  /// longest start that it can read, then the other parts as they are.
+  private static func namedAsOnDisk(_ parts: [String]) -> String {
+    for count in stride(from: parts.count, to: 0, by: -1) {
+      let existing = separator + parts.prefix(count).joined(separator: separator)
+      guard let real = realpath(existing, nil) else {
+        continue
+      }
+      defer { free(real) }
+      let rest = parts.dropFirst(count)
+      return ([withoutDataVolume(String(cString: real))] + rest).joined(separator: separator)
+    }
+    return separator + parts.joined(separator: separator)
+  }
+
+  /// `path` as the path of `/`, when it goes through the folder of the data volume and the two
+  /// paths name one file.
+  private static func withoutDataVolume(_ path: String) -> String {
+    guard path.hasPrefix(dataVolumePrefix) else {
+      return path
+    }
+    let short = separator + path.dropFirst(dataVolumePrefix.count)
+    var long = stat()
+    var shortStatus = stat()
+    guard stat(path, &long) == 0, stat(short, &shortStatus) == 0,
+      long.st_dev == shortStatus.st_dev, long.st_ino == shortStatus.st_ino
+    else {
+      return path
+    }
+    return short
   }
 
   /// The parts of a path between its `/`, with no empty part.

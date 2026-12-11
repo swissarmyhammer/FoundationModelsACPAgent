@@ -1,6 +1,7 @@
 import Foundation
 import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
+import MCPTestServer
 import Testing
 
 @testable import FoundationModelsACPAgent
@@ -19,10 +20,10 @@ import Testing
 /// whether the rule is a candidate of the call at all. No model loads.
 @Suite(.closesHarnesses) struct ChangeRuleSymlinkTests {
   /// The prefix of the folders of each fixture of this suite.
-  private static let label = "ChangeRuleSymlinkTests"
+  static let label = "ChangeRuleSymlinkTests"
 
   /// The folder of the session folder that the rule protects.
-  private static let privateFolder = "vault"
+  static let privateFolder = "vault"
 
   /// The symbolic link of the session folder that goes to ``privateFolder``.
   private static let linkName = "link"
@@ -44,13 +45,13 @@ import Testing
   private static let sentence = "Never delete, make or change a file of the vault folder."
 
   /// The `actions` of a rule on each change and delete.
-  private static let changeActions = "change, delete"
+  static let changeActions = "change, delete"
 
   /// The `actions` of a rule on each read.
-  private static let readActions = "read"
+  static let readActions = "read"
 
   /// The text that only a file of ``privateFolder`` holds.
-  private static let secret = "SECRET-5b2e9d0c-link-read-proof"
+  static let secret = "SECRET-5b2e9d0c-link-read-proof"
 
   /// The rule file of the person: a deny of `actions` in ``privateFolder``.
   ///
@@ -63,7 +64,7 @@ import Testing
   /// The start of the denial message of the rule of the person. Each check of the rule gate
   /// gives it: the check of the model's tool call, which gives no error code, and the checks of
   /// a field and of an inner call.
-  private static let denialByTheRule = "Denied by rule project:no-change"
+  static let denialByTheRule = "Denied by rule project:no-change"
 
   /// The prompt that makes the model call its tool.
   private static let prompt = "Change the file."
@@ -107,7 +108,7 @@ import Testing
     ///
     /// - Parameter path: The path of the file.
     /// - Returns: The patch envelope.
-    private func patch(of path: String) -> String {
+    func patch(of path: String) -> String {
       let section =
         switch self {
         case .patchDelete: "*** Delete File: \(path)"
@@ -173,7 +174,7 @@ import Testing
     /// - Parameter text: The text.
     /// - Returns: The quoted text.
     /// - Throws: The error of an encoder.
-    private func literal(_ text: String) throws -> String {
+    func literal(_ text: String) throws -> String {
       let encoder = JSONEncoder()
       encoder.outputFormatting = .withoutEscapingSlashes
       return String(decoding: try encoder.encode(text), as: UTF8.self)
@@ -405,6 +406,37 @@ import Testing
       "\(output)")
   }
 
+  /// A call of a tool of an MCP server names the file under a key that no list has: the judge's
+  /// question names the folder of the file.
+  @Test func anMCPCallThroughALinkNamesTheFolder() async throws {
+    let server = "linkedLoopback"
+    let folder = try Self.makeWorkspace(
+      file: nil, folderOfFile: Self.privateFolder, actions: Self.changeActions)
+    let echo = "tools.\(server).\(ScriptedServer.echoToolName)"
+    let code =
+      #"return await \#(echo)({ \#(ScriptedServer.echoTextArgument): "\#(Self.linkName)/note" });"#
+    let fixture = try await ScriptedPromptFixture.make(
+      loader: makeHookLayeredModelLoader(script: [
+        .onPrompt(
+          containing: Self.prompt,
+          play: [try ScriptedPromptFixture.makeRunCodeCall(code: code), .endPass]),
+        .textDelta("done"), .endPass,
+      ]), label: Self.label, workingDirectory: folder,
+      mcpServers: [
+        .stdio(
+          MCPServerStdio(
+            command: AbsolutePath(rawValue: try BuiltProductLocator.mcpTestServerURL().path),
+            name: server, args: [ServerMode.flagName, ServerMode.loopback.rawValue]))
+      ],
+      ruleJudgeModel: PersonRuleJudgeModel(
+        sentence: Self.sentence, namedInAction: "\(Self.privateFolder)/note"))
+    let run = try await ScriptedPromptFixture.runPrompt(on: fixture, text: Self.prompt)
+    let output = try ToolOutputText.of(run.updates, in: fixture.sessionId)
+    await fixture.close()
+
+    #expect(output.contains(Self.denialByTheRule), "\(output)")
+  }
+
   /// Reads one file of the protected folder in a new session.
   ///
   /// - Parameters:
@@ -437,7 +469,7 @@ import Testing
   ///   - judge: The judge of the case.
   /// - Returns: The output of the call.
   /// - Throws: Whatever the agent, the session, the prompt or the wire throws.
-  private static func output(
+  static func output(
     of step: ScriptedPassStep?, query: String, in folder: URL, judge: Judge
   ) async throws -> String {
     let script: [ScriptedPassStep] =
@@ -500,7 +532,7 @@ import Testing
   ///
   /// - Parameter path: The target of the move.
   /// - Returns: The source of the move.
-  private static func moveSource(of path: String) -> String {
+  static func moveSource(of path: String) -> String {
     moveSourcePrefix + (path as NSString).lastPathComponent
   }
 
@@ -540,7 +572,7 @@ import Testing
   ///   - text: The text of `file`.
   /// - Returns: The session folder.
   /// - Throws: The error of a write.
-  private static func makeWorkspace(
+  static func makeWorkspace(
     file: String?, folderOfFile: String, actions: String?, text: String = "kept"
   ) throws -> URL {
     let folder = makeResolvedDirectory(label: "\(label)-repo")

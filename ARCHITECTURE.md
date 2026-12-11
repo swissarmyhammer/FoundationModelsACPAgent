@@ -493,14 +493,16 @@ tunnel) and in `Tools/` (the catalog context and the surface).
 - **The work of a call.** `RuleGateWork` only tells Rules what a call is: its tool, its op (resolved
   with the aliases of an operation tool), its arguments, its facts and its app parameters. Rules
   decides the verdict.
-- **The files of a call.** `RuleFileArguments` adds, to the arguments that Rules reads, each file of
-  a call as the call writes it, made absolute against the session folder, and with each symbolic link
-  resolved: the file arguments and each header of a patch, each as its own value. Rules selects a
-  `folders` rule itself; the added values make the question to the judge name the real folder. The
-  two ways to the gate use it:
-  `RuleGateWork.check` for a tool call, and `RuleFileFieldCheck` around `RuleGateFieldCheck` for each
-  GraphQL field. A path or a patch that cannot be read gives the call each fact. The directories of a
-  shell command come resolved too. Out of scope: a link that changes between the check and the action.
+- **The files of a call.** `RuleFileArguments` adds, to the arguments that Rules reads, the files of
+  a call as it writes them, made absolute against the session folder, and as the disk holds them,
+  with each symbolic link resolved. For the files tool and its endpoint these are the file arguments
+  and each header of a patch. For another tool they are the values under the keys that name a path
+  (`cwd` too). For a call that is not resolved, for example an MCP tool, each string that resolves
+  to another path. Rules selects a `folders` rule itself; the added values make the question to the
+  judge name the real folder. The two ways to the gate use it: `RuleGateWork.check` for a tool call,
+  and `RuleFileFieldCheck` around `RuleGateFieldCheck` for each GraphQL field. A file argument or a
+  patch of the files tool that cannot be read gives the call each fact. The directories of a shell
+  command come resolved too. Out of scope: a link that changes between the check and the action.
 - **One check of a JSON text.** `JSONTextCheck` of Multitool refuses a text with a key two times in
   one object, with a zero byte, or too deep. `ModelJSONText` asks it about a text of the model or of
   a client, and about each JSON text in `variables` or `arguments`, before a check or a decode reads

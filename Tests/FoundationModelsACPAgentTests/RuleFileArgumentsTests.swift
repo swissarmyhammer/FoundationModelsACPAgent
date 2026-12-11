@@ -93,7 +93,8 @@ import Testing
   func argumentsThatNameNoFileStay(arguments: String) throws {
     let folder = try Self.makeFolder()
 
-    let reading = RuleFileArguments.reading(of: arguments, isFileCall: false, in: folder)
+    let reading = RuleFileArguments.reading(
+      of: arguments, isFileTool: false, isUnresolved: false, in: folder)
 
     #expect(reading == .init(argumentsJSON: arguments, isUnreadable: false))
   }
@@ -110,7 +111,8 @@ import Testing
   func filesThatCannotBeReadAreUnreadable(arguments: String) throws {
     let folder = try Self.makeFolder()
 
-    let reading = RuleFileArguments.reading(of: arguments, isFileCall: true, in: folder)
+    let reading = RuleFileArguments.reading(
+      of: arguments, isFileTool: true, isUnresolved: false, in: folder)
 
     #expect(reading.isUnreadable)
     #expect(reading.argumentsJSON == "\(arguments) \(RuleFileArguments.unreadableText)")
@@ -121,14 +123,115 @@ import Testing
     let folder = try Self.makeFolder()
 
     let reading = RuleFileArguments.reading(
-      of: #"{"path":"link","resolvedFiles":"kept-value"}"#, isFileCall: true, in: folder)
+      of: #"{"path":"link","resolvedFiles":"kept-value"}"#, isFileTool: true,
+      isUnresolved: false, in: folder)
 
     #expect(reading.argumentsJSON.contains("kept-value"), "\(reading.argumentsJSON)")
   }
 
-  /// The files that the reading of a file call adds to `arguments`.
-  private static func addedPaths(_ arguments: String, in folder: URL) throws -> [String] {
-    let reading = RuleFileArguments.reading(of: arguments, isFileCall: true, in: folder)
+  /// A call that is not resolved names a file under any key, for example the keys of a tool of
+  /// an MCP server.
+  @Test(arguments: [
+    "source", "destination", "src", "dest", "target", "uri", "old_path", "new_path", "filePaths",
+    "directories", "file_path_list", "text",
+  ])
+  func anUnresolvedCallGivesEachString(key: String) throws {
+    let folder = try Self.makeFolder()
+
+    let paths = try Self.addedPaths(
+      #"{"\#(key)":["link/file"]}"#, in: folder, isFileTool: false, isUnresolved: true)
+
+    #expect(paths.contains("\(folder.path)/vault/file"), "\(paths)")
+  }
+
+  /// A call that is not resolved gets no added file for a string that is written as it resolves.
+  @Test func anUnresolvedCallKeepsStringsThatResolveAsWritten() throws {
+    let folder = try Self.makeFolder()
+    let arguments = #"{"message":"hello","source":"vault/file"}"#
+
+    let reading = RuleFileArguments.reading(
+      of: arguments, isFileTool: false, isUnresolved: true, in: folder)
+
+    #expect(reading == .init(argumentsJSON: arguments, isUnreadable: false))
+  }
+
+  /// The folder of a call (`cwd`), for example the folder of a new session, comes resolved.
+  @Test(arguments: ["cwd", "workingDirectory"])
+  func theFolderOfACallComesResolved(key: String) throws {
+    let folder = try Self.makeFolder()
+
+    let paths = try Self.addedPaths(
+      #"{"input":{"\#(key)":"link"}}"#, in: folder, isFileTool: false, isUnresolved: false)
+
+    #expect(paths.contains("\(folder.path)/vault"), "\(paths)")
+  }
+
+  /// Outside the files tool, `patch` is an ordinary value: it makes no call unreadable.
+  @Test(arguments: [
+    #"{"patch":{"spec":{"replicas":2}}}"#,
+    #"{"patch":"--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n"}"#,
+    #"{"major":1,"patch":3}"#,
+  ], [true, false])
+  func aPatchOfAnotherToolIsReadable(arguments: String, isUnresolved: Bool) throws {
+    let folder = try Self.makeFolder()
+
+    let reading = RuleFileArguments.reading(
+      of: arguments, isFileTool: false, isUnresolved: isUnresolved, in: folder)
+
+    #expect(!reading.isUnreadable, "\(reading.argumentsJSON)")
+  }
+
+  /// A string that is too long to be a path, for example a list of mail recipients, makes no
+  /// call of another tool unreadable, and no `to` or `from` of the files tool, which are the
+  /// texts of an edit there.
+  @Test(arguments: ["to", "from", "path"], [true, false])
+  func aStringTooLongForAPathIsReadable(key: String, isUnresolved: Bool) throws {
+    let folder = try Self.makeFolder()
+    let arguments = #"{"\#(key)":"\#(String(repeating: "a@example.com,", count: 40))"}"#
+
+    let reading = RuleFileArguments.reading(
+      of: arguments, isFileTool: key != "path", isUnresolved: isUnresolved, in: folder)
+    let other = RuleFileArguments.reading(
+      of: arguments, isFileTool: false, isUnresolved: isUnresolved, in: folder)
+
+    #expect(!reading.isUnreadable, "\(reading.argumentsJSON)")
+    #expect(!other.isUnreadable, "\(other.argumentsJSON)")
+  }
+
+  /// A file argument of the files tool that is too long stays unreadable.
+  @Test func aPathOfTheFilesToolTooLongIsUnreadable() throws {
+    let folder = try Self.makeFolder()
+
+    let reading = RuleFileArguments.reading(
+      of: #"{"path":"\#(String(repeating: "a", count: 600))"}"#, isFileTool: true,
+      isUnresolved: false, in: folder)
+
+    #expect(reading.isUnreadable)
+  }
+
+  /// The resolved path has the names as the disk holds them: not the letter case of the call, and
+  /// not the folder of the data volume.
+  @Test(arguments: ["VAULT/file", "Link/file", "VAULT/new"])
+  func theResolvedPathHasTheNamesOfTheDisk(written: String) throws {
+    let folder = try Self.makeFolder()
+    FileManager.default.createFile(
+      atPath: folder.appendingPathComponent("vault/file").path, contents: nil)
+    let real = written.hasSuffix("new") ? "vault/new" : "vault/file"
+
+    let relative = RuleFileArguments.resolvedPath(of: "\(folder.path)/\(written)")
+    let throughDataVolume = RuleFileArguments.resolvedPath(
+      of: "/System/Volumes/Data\(folder.path)/\(written)")
+
+    #expect(relative == "\(folder.path)/\(real)")
+    #expect(throughDataVolume == "\(folder.path)/\(real)")
+  }
+
+  /// The files that the reading of a call adds to `arguments`.
+  private static func addedPaths(
+    _ arguments: String, in folder: URL, isFileTool: Bool = true, isUnresolved: Bool = false
+  ) throws -> [String] {
+    let reading = RuleFileArguments.reading(
+      of: arguments, isFileTool: isFileTool, isUnresolved: isUnresolved, in: folder)
     let object = try JSONSerialization.jsonObject(with: Data(reading.argumentsJSON.utf8))
     let added = (object as? [String: Any])?[RuleFileArguments.filesKey]
     return try #require(added as? [String], "\(reading.argumentsJSON)")

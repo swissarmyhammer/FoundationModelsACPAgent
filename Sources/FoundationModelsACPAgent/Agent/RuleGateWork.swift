@@ -616,7 +616,8 @@ enum RuleGateWork {
     }
     let reading = RuleFileArguments.reading(
       of: argumentsJSON,
-      isFileCall: tool == RuleFileArguments.filesName || facts == RuleWork.unknownFacts,
+      isFileTool: tool == RuleFileArguments.filesName,
+      isUnresolved: facts == RuleWork.unknownFacts,
       in: sessionFolder)
     return .toolCall(
       tool: tool, op: op, argumentsJSON: reading.argumentsJSON, isReadOnly: isReadOnly,
