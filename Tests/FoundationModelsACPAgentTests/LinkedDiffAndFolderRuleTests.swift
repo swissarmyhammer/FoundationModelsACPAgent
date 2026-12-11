@@ -288,18 +288,10 @@ import Testing
       of: step, query: "mutation { files { \(field) } }", in: workspace, judge: .readsThePath,
       namedInAction: "\(protected)/")
 
-    // The app line gives the check each file that a field touches
-    // (`declaringTouchedPaths` of Multitool, main eab85495). That call needs Extras c2d9f075, and
-    // Agents, Marketplaces, Rules and Skills do not build with it yet (they call
-    // `SchemaOnlyGraphQLEndpoint` with no `executableSchema:`). The Multitool pin of this line
-    // (f39e1755) has no such call, so the question names only the parent folder, and the case
-    // fails here until all of them move together.
-    withKnownIssue("The Multitool pin of this line does not give a check the files of a removal.") {
-      #expect(output.contains(ChangeRuleSymlinkTests.denialByTheRule), "\(output)")
-      #expect(
-        FileManager.default.fileExists(atPath: workspace.appendingPathComponent(file).path),
-        "HOLE: \(output)")
-    }
+    #expect(output.contains(ChangeRuleSymlinkTests.denialByTheRule), "\(output)")
+    #expect(
+      FileManager.default.fileExists(atPath: workspace.appendingPathComponent(file).path),
+      "HOLE: \(output)")
   }
 
   /// What one call on the folder did.
