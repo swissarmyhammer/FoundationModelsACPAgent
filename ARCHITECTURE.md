@@ -529,8 +529,9 @@ tunnel) and in `Tools/` (the catalog context and the surface).
 
 - **One checker, one gate for each session.** `RoutedACPAgent` holds one `RuleChecker`: its judge
   (`RuleJudge`) asks the `decision` slot of the resident profile one yes-or-no question for each
-  candidate rule (`profile.decision.makeSession(state:)`), with the state limit of 32,000 tokens
-  (`ruleJudgeMaximumStateTokens`) and no token budget. A test gives its own `DecisionModel` through
+  candidate rule (`profile.decision.makeSession(state:)`), with the state limit of that slot
+  (`RoutedDecider.maximumStateTokens` through `DecisionStateLimit(modelCap:)`: no cut, a cap, or
+  unusable at 0) and no token budget. A test gives its own `DecisionModel` through
   `ruleJudgeModel`. The composition of a session makes the rule
   book, the `RuleGate` and the `rules` operations (`RulesTool`) before the surface
   (`makeSessionRules`). The operations are no model tool: the registry mounts their group `rules`,

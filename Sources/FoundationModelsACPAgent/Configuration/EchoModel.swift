@@ -418,6 +418,12 @@ struct StubMachine: MachineProbe {
 /// The numbers match Multitool's stub fixture, which measured them as
 /// sufficient for the sizing pass.
 struct StubMetadata: MetadataSource {
+  /// The decision type that the GGUF header of each stub GGUF file states (`<arch>.decision.type`),
+  /// or `nil` (the default) for no decision type. A test of a caller that reads the state cap of
+  /// the decision slot (`RoutedDecider.maximumStateTokens`) gives the type whose cap it needs:
+  /// Router gives 32,000 for `h2o-lightning`, and 0 for `lfm2-d1-omni`.
+  var decisionType: String?
+
   /// The context window the stub model reports, in tokens.
   ///
   /// Router sizes a session from the window that the model's own metadata
@@ -483,7 +489,7 @@ struct StubMetadata: MetadataSource {
     guard Self.ggufPaths.contains(path) else {
       throw StubMetadataError.noSuchFile(path)
     }
-    let header = StubGGUFHeader.bytes
+    let header = StubGGUFHeader.bytes(decisionType: decisionType)
     let clamped = range.clamped(to: 0..<header.count)
     return header.subdata(in: clamped)
   }
@@ -524,11 +530,15 @@ enum StubGGUFHeader {
   ]
 
   /// The bytes of the header.
-  static let bytes: Data = {
+  ///
+  /// - Parameter decisionType: The `<arch>.decision.type` text of the header, for example
+  ///   `h2o-lightning`, or `nil` (the default) for a header with no decision type.
+  /// - Returns: The bytes.
+  static func bytes(decisionType: String? = nil) -> Data {
     var data = Data("GGUF".utf8)
     append(version, to: &data)
     append(UInt64(0), to: &data)
-    append(UInt64(unsignedValues.count + 1), to: &data)
+    append(UInt64(unsignedValues.count + 1 + (decisionType == nil ? 0 : 1)), to: &data)
     append(string: "general.architecture", to: &data)
     append(stringType, to: &data)
     append(string: architecture, to: &data)
@@ -537,8 +547,13 @@ enum StubGGUFHeader {
       append(unsignedType, to: &data)
       append(entry.value, to: &data)
     }
+    if let decisionType {
+      append(string: "\(architecture).decision.type", to: &data)
+      append(stringType, to: &data)
+      append(string: decisionType, to: &data)
+    }
     return data
-  }()
+  }
 
   /// Appends one little-endian integer.
   ///
