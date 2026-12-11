@@ -155,6 +155,32 @@ import Testing
     #expect(reading == .init(argumentsJSON: arguments, isUnreadable: false))
   }
 
+  /// A call that is not resolved names a file in a header of a patch and in a key too.
+  @Test(arguments: [
+    #"{"patch":"*** Begin Patch\n*** Update File: link/file\n*** End Patch"}"#,
+    #"{"files":{"link/file":"text"}}"#,
+  ])
+  func anUnresolvedCallReadsPatchHeadersAndKeys(arguments: String) throws {
+    let folder = try Self.makeFolder()
+
+    let paths = try Self.addedPaths(arguments, in: folder, isFileTool: false, isUnresolved: true)
+
+    #expect(paths.contains("\(folder.path)/vault/file"), "\(paths)")
+  }
+
+  /// A session folder behind a link makes no path of each string: only a link below the session
+  /// folder counts.
+  @Test func aSessionFolderBehindALinkAddsNoPathForAnOrdinaryString() throws {
+    let folder = try Self.makeFolder()
+    let linked = folder.appendingPathComponent("link", isDirectory: true)
+    let arguments = #"{"message":"hello","name":"sub"}"#
+
+    let reading = RuleFileArguments.reading(
+      of: arguments, isFileTool: false, isUnresolved: true, in: linked)
+
+    #expect(reading == .init(argumentsJSON: arguments, isUnreadable: false))
+  }
+
   /// The folder of a call (`cwd`), for example the folder of a new session, comes resolved.
   @Test(arguments: ["cwd", "workingDirectory"])
   func theFolderOfACallComesResolved(key: String) throws {

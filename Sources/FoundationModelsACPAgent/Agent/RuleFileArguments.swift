@@ -135,26 +135,35 @@ enum RuleFileArguments {
     guard required.allSatisfy({ $0.resolved != nil }) else {
       return unreadable(argumentsJSON)
     }
+    // A call that is not resolved can name a file in any string: in a value, in a key, or in a
+    // header line of a patch. A string adds a path only when a link below the session folder, or
+    // another spelling, leads it somewhere else, so the session folder is resolved first: else a
+    // session folder behind a link would make a path of each string.
     let anyStrings = isUnresolved ? strings(in: value) : []
+    let headers = anyStrings.flatMap { files(inPatch: $0).required }
+    let base = URL(
+      fileURLWithPath: resolvedPath(of: workingFolder.path) ?? workingFolder.path,
+      isDirectory: true)
     let all =
       required + places(of: found.optional, in: workingFolder)
-      + places(of: anyStrings, in: workingFolder).filter { $0.resolved != $0.absolute }
+      + places(of: anyStrings + headers, in: base).filter { $0.resolved != $0.absolute }
     var paths: [String] = []
+    var added: Set<String> = []
     for place in all {
       guard let resolved = place.resolved else {
         continue
       }
-      for path in [place.absolute, resolved] where !paths.contains(path) {
+      for path in [place.absolute, resolved] where added.insert(path).inserted {
         paths.append(path)
       }
     }
     guard !paths.isEmpty else {
       return unchanged(argumentsJSON)
     }
-    guard let added = json(of: value, adding: paths) else {
+    guard let withPaths = json(of: value, adding: paths) else {
       return unreadable(argumentsJSON)
     }
-    return Reading(argumentsJSON: added, isUnreadable: false)
+    return Reading(argumentsJSON: withPaths, isUnreadable: false)
   }
 
   /// Each reading of each written path, made absolute and resolved.
@@ -256,7 +265,8 @@ enum RuleFileArguments {
     (value as? String).flatMap(jsonValue(of:))
   }
 
-  /// Each string of a value, at each depth, with those of a payload in an `arguments` wrapper.
+  /// Each string and each key of a value, at each depth, with those of a payload in an
+  /// `arguments` wrapper. A tool can take a path as a key.
   private static func strings(in value: Any) -> [String] {
     if let text = value as? String {
       return [text]
@@ -270,7 +280,7 @@ enum RuleFileArguments {
     return object.sorted { $0.key < $1.key }.flatMap { key, item in
       let wrapped =
         OperationKeys.normalized(key) == argumentsWrapperKey ? payload(of: item) : nil
-      return strings(in: wrapped ?? item)
+      return [key] + strings(in: wrapped ?? item)
     }
   }
 
