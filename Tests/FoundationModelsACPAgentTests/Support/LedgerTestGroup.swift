@@ -170,6 +170,9 @@ struct LedgerColumnArguments: Codable, Sendable {
 
   /// The tags of the column.
   let tags: [String]?
+
+  /// `true` for a column that is not shown.
+  let hidden: Bool?
 }
 
 /// The arguments of `Mutation.task`.
@@ -261,6 +264,7 @@ struct LedgerAPI: API {
           Argument("order", at: \.order)
           Argument("owner", at: \.owner)
           Argument("tags", at: \.tags)
+          Argument("hidden", at: \.hidden)
         }
         Field(LedgerTestGroup.taskField, at: LedgerResolver.task) {
           Argument("title", at: \.title)

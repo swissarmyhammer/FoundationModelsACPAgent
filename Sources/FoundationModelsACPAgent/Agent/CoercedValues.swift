@@ -8,10 +8,10 @@ import GraphQL
 /// - one value where a list goes: the rules read a text, the engine gets a
 ///   list of one;
 /// - a variable inside the literal of a custom scalar: the rules read the
-///   value of the variable, the engine drops it.
+///   value of the variable, the engine drops it;
+/// - a number for a `Boolean`: the rules read `0`, the engine gets `false`.
 ///
-/// The first two are valid GraphQL. The composed endpoint of Multitool refuses
-/// the same three forms. Remove this when the gate gives a rule the value that
+/// The composed endpoint of Multitool refuses the same forms. Remove this when the gate gives a rule the value that
 /// the engine reads (FoundationModelsExtras, the gate step).
 enum CoercedValues {
   /// The code of an integer for an `ID`.
@@ -22,6 +22,12 @@ enum CoercedValues {
 
   /// The code of a variable inside the literal of a custom scalar.
   static let variableInScalarCode = "VARIABLE_IN_CUSTOM_SCALAR"
+
+  /// The code of a number for a `Boolean`.
+  static let numberForBooleanCode = "NUMBER_FOR_BOOLEAN"
+
+  /// The name of the scalar of a truth value.
+  private static let booleanScalar = "Boolean"
 
   /// The name of the scalar of an id.
   private static let idScalar = "ID"
@@ -38,6 +44,9 @@ enum CoercedValues {
     variableInScalarCode:
       "A variable stands inside a value of a custom scalar, so the document did not run. Give "
       + "the whole value as one variable, or write it with no variable.",
+    numberForBooleanCode:
+      "A number stands where true or false goes, so the document did not run. Write true or "
+      + "false.",
   ]
 
   /// The refusal of a document and its variables.
@@ -170,10 +179,14 @@ enum CoercedValues {
         given[name].flatMap { code(of: $0, at: field.type) }
       }.first
     }
-    guard case .number = value, (type as? GraphQLScalarType)?.name == idScalar else {
+    guard case .number = value, let name = (type as? GraphQLScalarType)?.name else {
       return nil
     }
-    return integerIDCode
+    switch name {
+    case idScalar: return integerIDCode
+    case booleanScalar: return numberForBooleanCode
+    default: return nil
+    }
   }
 
   /// `true` for no value.

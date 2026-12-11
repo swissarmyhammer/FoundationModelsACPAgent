@@ -86,10 +86,6 @@ import Testing
       testDescription: "a default for a list", code: CoercedValues.singleValueCode,
       definitions: #"($t: [String] = "urgent")"#, field: #"column(name: "x", tags: $t)"#,
       variables: #"{"t": ["urgent"]}"#),
-    Call(
-      testDescription: "the JSON text of a list", code: CoercedValues.singleValueCode,
-      definitions: "($t: [String])", field: #"column(name: "x", tags: $t)"#,
-      variables: #"{"t": "[\"urgent\"]"}"#),
   ]
 
   /// Calls with a variable inside the literal of a custom scalar.
@@ -115,6 +111,12 @@ import Testing
       testDescription: "a list variable", code: nil, definitions: "($t: [String!])",
       field: #"column(name: "x", tags: $t)"#, variables: #"{"t": ["urgent"]}"#),
     Call(
+      testDescription: "the JSON text of a list", code: nil, definitions: "($t: [String!])",
+      field: #"column(name: "x", tags: $t)"#, variables: #"{"t": "[\"urgent\"]"}"#),
+    Call(
+      testDescription: "a truth value", code: nil, definitions: "($h: Boolean)",
+      field: #"column(name: "x", hidden: $h)"#, variables: #"{"h": false}"#),
+    Call(
       testDescription: "null for a list", code: nil, field: #"column(name: "x", tags: null)"#),
     Call(
       testDescription: "a whole value as a variable", code: nil, definitions: "($p: JSON)",
@@ -124,8 +126,17 @@ import Testing
       field: #"task(title: "t", priority: {a: [1, "2"]})"#),
   ]
 
+  /// Calls with a number for a `Boolean`.
+  static let numbersForBooleans: [Call] = [
+    Call(
+      testDescription: "a number variable for a Boolean", code: CoercedValues.numberForBooleanCode,
+      definitions: "($h: Boolean)", field: #"column(name: "x", hidden: $h)"#,
+      variables: #"{"h": 0}"#)
+  ]
+
   /// Each call that is refused.
-  static let refusedCalls = integersForIDs + singleValuesForLists + variablesInScalars
+  static let refusedCalls =
+    integersForIDs + singleValuesForLists + variablesInScalars + numbersForBooleans
 
   /// The tunnel refuses each call, and runs no field.
   @Test(arguments: refusedCalls)
@@ -216,6 +227,15 @@ import Testing
       [
         "i": .dictionary([
           "keyPath": .string("compaction"), "value": .int(1), "level": .string("USER"),
+        ])
+      ], CoercedValues.singleValueCode
+    ),
+    // The rewrite of the names reads `key_path` as `keyPath`.
+    (
+      "mutation($i: UpdateSettingInput!) { updateSetting(input: $i) { level } }",
+      [
+        "i": .dictionary([
+          "key_path": .string("compaction"), "value": .int(1), "level": .string("USER"),
         ])
       ], CoercedValues.singleValueCode
     ),

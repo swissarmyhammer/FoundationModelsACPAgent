@@ -143,8 +143,8 @@ enum OverlappingFields {
   ///     counts the work with it. The default lets each comparison run.
   /// - Returns: The refusal, or `nil` when the document can run.
   static func refusal(
-    of query: String, variables: [String: Map] = [:], on endpoint: (any GraphQLEndpoint)? = nil,
-    onComparison: () -> Bool = { true }
+    of query: String, variables: [String: Map] = [:], operationName: String? = nil,
+    on endpoint: (any GraphQLEndpoint)? = nil, onComparison: () -> Bool = { true }
   ) -> GraphQLFieldDenial? {
     guard isWithinSizeLimits(variables, with: query) else {
       return overLimit
@@ -177,14 +177,33 @@ enum OverlappingFields {
     }
     guard let schema,
       let rewritten = try? DocumentRewriter(for: schema, rules: endpoint.nameRules)
-        .rewrittenDocument(from: query),
+        .rewrittenDocument(from: query, variables: variables, operationName: operationName),
       let run = try? parse(source: rewritten.text)
     else {
       return unreadable
     }
     return refusal(in: run, refusesReservedAlias: false, onComparison: onComparison)
       ?? GateReadableDocument.literalRefusal(in: run, schema: schema)
-      ?? CoercedValues.refusal(in: run, variables: variables, schema: schema)
+      ?? refusal(ofRewritten: rewritten, of: run, schema: schema)
+  }
+
+  /// The refusal of the values of the variables as the engine reads them: the
+  /// rewrite of the names renames the fields of an `input` object and splits a
+  /// list that comes as JSON text, so each check of a value reads them again.
+  private static func refusal(
+    ofRewritten rewritten: RewrittenDocument, of run: Document, schema: GraphQLSchema
+  ) -> GraphQLFieldDenial? {
+    let variables = rewritten.variables
+    guard isWithinSizeLimits(variables, with: rewritten.text) else {
+      return overLimit
+    }
+    if let refusal = GateReadableDocument.refusal(in: run, variables: variables, schema: schema) {
+      return refusal
+    }
+    guard EmptyVariableValues.areOnlyTexts(variables, of: run, in: schema) else {
+      return GraphQLFieldDenial(code: emptyValueCode, message: emptyValueMessage)
+    }
+    return CoercedValues.refusal(in: run, variables: variables, schema: schema)
   }
 
   /// The refusal of a parsed document.
@@ -311,7 +330,9 @@ enum OverlappingFields {
     else {
       return unreadable
     }
-    return refusal(of: arguments.query, variables: arguments.variables, on: endpoint)
+    return refusal(
+      of: arguments.query, variables: arguments.variables,
+      operationName: arguments.operationName, on: endpoint)
   }
 
   /// The refusal of a document with two fields under one key.

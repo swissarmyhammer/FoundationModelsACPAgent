@@ -146,7 +146,8 @@ extension RoutedACPAgent {
     async throws
   {
     if let refusal = OverlappingFields.refusal(
-      of: call.query, variables: call.variables, on: endpoint) {
+      of: call.query, variables: call.variables, operationName: call.operationName,
+      on: endpoint) {
       throw refusal
     }
     let check = SecretFreeRuleCheck(gate: tunnelRuleGate(of: call.sessionId))
