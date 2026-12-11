@@ -97,6 +97,39 @@ import Testing
           isReadOnly: false, facts: [.change]))
   }
 
+  // MARK: - An unresolved operation
+
+  /// A call inside a snippet that Multitool cannot resolve (it has each fact of Multitool, for
+  /// example a tool of an MCP server) has each fact of Rules, `first-read` too, so each rule
+  /// about each action sees it.
+  @Test
+  func anUnresolvedCallInsideASnippetHasEachFactOfRules() {
+    let call = InnerCall(
+      path: "remote.post", op: "post", argumentsJSON: Self.deleteArgumentsJSON,
+      facts: OperationFact.allCases)
+
+    #expect(
+      RuleGateWork.work(of: call)
+        == .toolCall(
+          tool: "remote", op: "post", argumentsJSON: Self.deleteArgumentsJSON, isReadOnly: false,
+          facts: RuleWork.unknownFacts))
+  }
+
+  /// A tool call of the model that resolves no declared operation has each fact of Rules, so a
+  /// rule about a read or about a delete sees it as a rule about a change does.
+  @Test
+  func aToolCallThatResolvesNoOperationHasEachFactOfRules() {
+    let work = RuleGateWork.work(
+      ofToolCall: "unknown", argumentsJSON: Self.deleteArgumentsJSON, among: [],
+      lookup: RuleGateWork.operationLookup(of: []))
+
+    #expect(
+      work
+        == .toolCall(
+          tool: "unknown", op: nil, argumentsJSON: Self.deleteArgumentsJSON, isReadOnly: false,
+          facts: RuleWork.unknownFacts))
+  }
+
   // MARK: - The graphql tool
 
   /// The tools of a session with the model tool `graphql`: the session tools
@@ -180,6 +213,7 @@ import Testing
   /// each call with its real values.
   @Test
   func aSnippetThatNamesAToolHasNoCall() {
-    #expect(RuleGateWork.snippet(code: Self.shellSnippet) == .snippet(code: Self.shellSnippet, calls: []))
+    #expect(
+      RuleGateWork.snippet(code: Self.shellSnippet) == .snippet(code: Self.shellSnippet, calls: []))
   }
 }

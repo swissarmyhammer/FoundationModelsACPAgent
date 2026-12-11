@@ -523,7 +523,11 @@ tunnel) and in `Tools/` (the catalog context and the surface).
   call of `sah`, and the composer runs `GraphQLGate` of Extras on each group before any group runs.
 - **The work of a call.** `RuleGateWork` only tells Rules what a call is: its tool, its op (resolved
   with the aliases of an operation tool), its arguments, its facts and its app parameters. Rules
-  decides the verdict.
+  decides the verdict. A tool call that resolves no operation has each fact
+  (`RuleWork.unknownFacts`, `read` too), so no `actions` hint of a rule drops it (fail closed).
+- **Each marked field.** A deny rule on an operation refuses each field of `sah` whose mark names
+  the operation, also a read. The one exception is a change of a rule, which gets only the fixed
+  checks of Rules.
 
 The dependency direction does not change: the agent depends on Rules, Extras, Multitool and Hooks,
 and none of them depends on the agent.
