@@ -53,8 +53,8 @@ import Testing
     return root
   }
 
-  /// Makes an agent whose script calls the `list external sessions` and the
-  /// `read external session` operations at their markers.
+  /// Makes an agent whose script queries `externalSessions` with the `graphql` tool and calls
+  /// the `read external session` operation of the `sessions` tool at their markers.
   ///
   /// - Parameter name: The label of the test.
   /// - Returns: The fixture, with its index idle.
@@ -78,7 +78,8 @@ import Testing
         .onPrompt(
           containing: listMarker,
           play: [
-            .toolCall(name: sessionsName, argumentsJSON: #"{"op":"list external sessions"}"#),
+            try GraphQLCall.step(
+              "{ sessions { externalSessions { sessions { sourceId } } } }"),
             .endPass,
           ]),
         .onPrompt(
@@ -108,7 +109,7 @@ import Testing
 
   // MARK: - The tool
 
-  @Test("list external sessions through the sessions tool lists the session of the root")
+  @Test("externalSessions through the graphql tool lists the session of the root")
   func theToolListsTheExternalSession() async throws {
     let fixture = try await Self.fixture(name: "list")
     defer { await fixture.close() }

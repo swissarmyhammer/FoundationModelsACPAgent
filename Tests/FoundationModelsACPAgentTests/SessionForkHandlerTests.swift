@@ -1772,52 +1772,42 @@ import Testing
   }
 
   /// The files of the calls of one script that name their session. The id of the session exists
-  /// only while the test runs, so each call reads its arguments from a file.
+  /// only while the test runs, so each call reads its document from a file.
   private struct ForkCallFiles: Sendable {
-    /// The folder of the files.
-    let folder = makeResolvedDirectory(label: "\(SessionForkHandlerTests.label)-calls")
+    /// The file of the fork call with no first prompt.
+    private let fork = GraphQLCallFile(label: "\(SessionForkHandlerTests.label)-fork-call")
+
+    /// The file of the fork call with ``forkFirstPrompt``.
+    private let forkWithPrompt = GraphQLCallFile(
+      label: "\(SessionForkHandlerTests.label)-fork-prompt-call")
 
     /// The file that the script writes after the call that forks ended.
-    var callEnded: URL { folder.appendingPathComponent("call-ended") }
-
-    /// The file of the arguments of a fork call with no first prompt.
-    private var fork: String { folder.appendingPathComponent("fork.json").path }
-
-    /// The file of the arguments of a fork call with ``forkFirstPrompt``.
-    private var forkWithPrompt: String {
-      folder.appendingPathComponent("fork-with-prompt.json").path
-    }
+    let callEnded = makeResolvedDirectory(label: "\(SessionForkHandlerTests.label)-call-ended")
+      .appendingPathComponent("call-ended")
 
     /// The step that forks the session through the `graphql` tool.
-    var forkCall: ScriptedPassStep {
-      .toolCallFromFile(name: ToolCatalog.graphQLToolName, path: fork)
-    }
+    var forkCall: ScriptedPassStep { fork.step }
 
     /// The step that forks the session with a first prompt through the `graphql` tool.
-    var forkWithPromptCall: ScriptedPassStep {
-      .toolCallFromFile(name: ToolCatalog.graphQLToolName, path: forkWithPrompt)
-    }
+    var forkWithPromptCall: ScriptedPassStep { forkWithPrompt.step }
 
-    /// Writes the arguments of the calls that name a session.
+    /// Writes the documents of the calls that name a session.
     ///
     /// - Parameter sessionId: The session.
     /// - Throws: The error of the encode or of the write.
     func write(for sessionId: SessionId) throws {
       let id = "id: \"\(sessionId.rawValue)\""
-      try write(input: id, to: fork)
-      try write(input: "\(id), message: \"\(forkFirstPrompt)\"", to: forkWithPrompt)
+      try fork.write(Self.mutation(input: id))
+      try forkWithPrompt.write(
+        Self.mutation(input: "\(id), message: \"\(forkFirstPrompt)\""))
     }
 
-    /// Writes the arguments of one `sessions { fork }` mutation.
+    /// The document of one `sessions { fork }` mutation.
     ///
-    /// - Parameters:
-    ///   - input: The fields of the input object.
-    ///   - path: The file.
-    /// - Throws: The error of the encode or of the write.
-    private func write(input: String, to path: String) throws {
-      let query = "mutation { sessions { fork(input: {\(input)}) { id } } }"
-      try JSONEncoder().encode(["query": query]).write(
-        to: URL(fileURLWithPath: path), options: .atomic)
+    /// - Parameter input: The fields of the input object.
+    /// - Returns: The document.
+    private static func mutation(input: String) -> String {
+      "mutation { sessions { fork(input: {\(input)}) { id } } }"
     }
   }
 }

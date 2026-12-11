@@ -37,7 +37,7 @@ import Testing
   /// marketplace is off, thus no store fetches it.
   private static var addCall: ScriptedPassStep {
     get throws {
-      try GraphQLToolTests.graphQLCall(
+      try GraphQLCall.step(
         #"mutation { marketplaces { add(input: {url: "\#(url)", enabled: false}) { id } } }"#)
     }
   }
@@ -45,7 +45,7 @@ import Testing
   /// The model call of the `graphql` tool that lists the marketplaces.
   private static var listCall: ScriptedPassStep {
     get throws {
-      try GraphQLToolTests.graphQLCall("{ marketplaces { list { items { id description } } } }")
+      try GraphQLCall.step("{ marketplaces { list { items { id description } } } }")
     }
   }
 
@@ -53,7 +53,7 @@ import Testing
   /// fixture.
   private static var showCall: ScriptedPassStep {
     get throws {
-      try GraphQLToolTests.graphQLCall(
+      try GraphQLCall.step(
         #"{ marketplaces { show(id: "\#(ProfileMarketplaceFixture.marketplaceId)") { id description } } }"#
       )
     }

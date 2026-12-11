@@ -41,18 +41,6 @@ import Testing
   /// The marker of the prompt of the child.
   private static let childMarker = "CHILD-ADDS-A-REMOTE"
 
-  /// The model call of `graphql` that runs `query`.
-  ///
-  /// - Parameter query: The document.
-  /// - Returns: The step.
-  /// - Throws: The error of the encode.
-  static func graphQLCall(_ query: String) throws -> ScriptedPassStep {
-    .toolCall(
-      name: ToolCatalog.graphQLToolName,
-      argumentsJSON: String(
-        decoding: try JSONSerialization.data(withJSONObject: ["query": query]), as: UTF8.self))
-  }
-
   /// Makes a session with the `remotes` package in its registry.
   ///
   /// - Parameters:
@@ -78,7 +66,7 @@ import Testing
       script: [
         .onPrompt(
           containing: Self.sessionPrompt,
-          play: [try Self.graphQLCall(Self.sessionQuery), .endPass]),
+          play: [try GraphQLCall.step(Self.sessionQuery), .endPass]),
         .endPass,
       ],
       probe: probe, name: "session")
@@ -114,7 +102,7 @@ import Testing
     let fixture = try await Self.fixture(
       script: [
         .onPrompt(
-          containing: Self.childMarker, play: [try Self.graphQLCall(Self.addMutation), .endPass]),
+          containing: Self.childMarker, play: [try GraphQLCall.step(Self.addMutation), .endPass]),
         .onPrompt(
           containing: Self.rootMarker,
           play: [

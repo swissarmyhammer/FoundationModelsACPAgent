@@ -108,8 +108,8 @@ import Testing
   /// `APISurface.Entry`).
   private static let readJournalOp = "read files"
 
-  /// The `journalOp` of the execute verb.
-  private static let executeJournalOp = "execute shell"
+  /// The `journalOp` of the shell run verb.
+  private static let executeJournalOp = "run shell"
 
   /// The file the composition proof plants under the session's
   /// additional root. A read of it answers content only when the built
@@ -136,9 +136,9 @@ import Testing
     """
 
   /// The marker of the files capability's in-band read-only
-  /// correction (Multitool's `Write` wording).
+  /// correction (Multitool's `write file` wording).
   private static let readOnlyRefusalMarker =
-    "The session is read-only, so the `write` verb cannot change files."
+    "The session is read-only, so write file cannot change files."
 
   /// The label of each outcome line the composition snippet reports
   /// for the read under the additional root.
