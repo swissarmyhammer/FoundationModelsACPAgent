@@ -187,6 +187,9 @@ private struct TrapEndpoint: GraphQLEndpoint {
 
   let scope = GraphQLEndpointScope.server
 
+  /// The name rules of the engine of the endpoint: the standard rules.
+  var nameRules: GraphQLNameRules { .standard }
+
   let schema = """
     enum Color { RED GREEN }
     input Inner { color: Color text: String }

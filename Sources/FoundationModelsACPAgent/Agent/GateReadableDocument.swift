@@ -1,5 +1,6 @@
 import Foundation
 import FoundationModelsExtras
+import FoundationModelsMultitool
 import GraphQL
 
 /// The refusals of a GraphQL call that the rule gate cannot read.
@@ -380,11 +381,19 @@ enum GateReadableDocument {
   ///   - variables: The variables that the gate gets.
   ///   - operationName: The operation, or `nil`.
   ///   - endpoint: The endpoint of the gate.
-  /// - Returns: The refusal, or `nil` when the gate can read the call.
+  /// - Returns: The refusal, or `nil` when the gate can read the call, and for the composed
+  ///   endpoint, whose run does this step for each package.
   static func gateRefusal(
     of query: String, variables: [String: Map], operationName: String?,
     on endpoint: any GraphQLEndpoint
   ) async -> GraphQLFieldDenial? {
+    // The composed endpoint holds the schema that its SDL builds, with no default of the schema
+    // of a package, so the gate cannot read a field with such a default from it. The composed
+    // run gates each package document with the schema of its package, and it refuses a document
+    // that the gate cannot read (`GraphQLGate`, `GATE_CANNOT_CHECK`).
+    guard !(endpoint is ComposedGraphQLEndpoint) else {
+      return nil
+    }
     do {
       let fields = try await GraphQLRootFields.select(
         query: query, variables: variables, operationName: operationName,

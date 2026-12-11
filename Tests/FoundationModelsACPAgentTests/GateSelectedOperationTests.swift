@@ -39,7 +39,10 @@ import Testing
   private static func operation(_ name: String, value: String?) -> String {
     let defaultValue =
       value.map { #" = {keyPath: ["compaction", "trigger"], value: \#($0), level: USER}"# } ?? ""
-    return "mutation \(name)($i: UpdateSettingInput\(defaultValue)) "
+    // A variable with no default is non-null: the input of the field is non-null, so a nullable
+    // variable with no default makes the whole document invalid, and the gate then refuses it.
+    let type = value == nil ? "UpdateSettingInput!" : "UpdateSettingInput"
+    return "mutation \(name)($i: \(type)\(defaultValue)) "
       + "{ updateSetting(input: $i) { level } }"
   }
 

@@ -288,6 +288,12 @@ struct LedgerEndpoint: GraphQLEndpoint {
 
   var fieldMarks: GraphQLFieldMarks { LedgerTestGroup.marks }
 
+  /// The name rules of the engine of the endpoint: the standard rules.
+  var nameRules: GraphQLNameRules { .standard }
+
+  /// The schema that runs the documents of the endpoint.
+  var executableSchema: GraphQLSchema? { try? LedgerAPI.builtSchema.get().schema }
+
   /// The engine of the package.
   private var engine: LedgerAPI {
     get throws {

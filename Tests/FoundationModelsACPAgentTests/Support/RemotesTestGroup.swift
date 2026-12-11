@@ -302,6 +302,12 @@ struct RemotesEndpoint: GraphQLEndpoint {
 
   var fieldMarks: GraphQLFieldMarks { RemotesTestGroup.marks }
 
+  /// The name rules of the engine of the endpoint: the standard rules.
+  var nameRules: GraphQLNameRules { .standard }
+
+  /// The schema that runs the documents of the endpoint.
+  var executableSchema: GraphQLSchema? { try? RemotesAPI.builtSchema.get().schema }
+
   /// The engine of the package.
   private var engine: RemotesAPI {
     get throws {

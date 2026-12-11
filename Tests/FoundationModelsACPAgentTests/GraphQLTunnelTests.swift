@@ -714,6 +714,9 @@ private struct ProbeEndpoint: GraphQLEndpoint {
   /// The scope of the endpoint.
   let scope: GraphQLEndpointScope
 
+  /// The name rules of the engine of the endpoint: the standard rules.
+  var nameRules: GraphQLNameRules { .standard }
+
   /// The SDL of the schema.
   let schema = probeSchema
 

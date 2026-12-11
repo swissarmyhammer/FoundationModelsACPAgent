@@ -572,6 +572,9 @@ private struct GitEndpoint: GraphQLEndpoint {
 
   let scope = GraphQLEndpointScope.sessionFolder
 
+  /// The name rules of the engine of the endpoint: the standard rules.
+  var nameRules: GraphQLNameRules { .standard }
+
   let schema = """
     type Query { ok: Boolean }
     type Mutation { push(remote: String!, branch: String!): Boolean }

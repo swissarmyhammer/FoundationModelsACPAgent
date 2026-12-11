@@ -284,6 +284,12 @@ private struct DeepEndpoint: GraphQLEndpoint {
 
   let scope = GraphQLEndpointScope.server
 
+  /// The name rules of the engine of the endpoint: the standard rules.
+  var nameRules: GraphQLNameRules { .standard }
+
+  /// The schema that runs the documents of the endpoint.
+  var executableSchema: GraphQLSchema? { try? DeepAPI().schema.schema }
+
   var schema: String {
     (try? DeepAPI().sdl) ?? ""
   }

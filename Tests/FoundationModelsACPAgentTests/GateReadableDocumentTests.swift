@@ -102,24 +102,31 @@ import Testing
         == GateReadableDocument.literalCode)
   }
 
-  /// A document that makes `GraphQLGate` allow a call that its check denies
-  /// is denied by the agent. The first expectation shows the fault of the
-  /// gate: when it fails, the gate no longer needs this guard.
+  /// A document that `GraphQLGate` once allowed although its check denies it is denied by the
+  /// agent, and now by the gate itself: the gate refuses the call with its own code
+  /// (`GATE_CANNOT_CHECK` or the code of the validation of the document). The agent keeps its
+  /// own guard as a second wall, and it refuses the call too.
   @Test(arguments: [
     #"mutation { trash(input: {id: "t1", junk: 99999999999999999999999}) }"#,
     #"{ board(id: 99999999999999999999999) }"#,
   ])
   func theAgentDeniesACallThatTheGateCannotRead(document: String) async {
-    let old = await GraphQLGate.check(
+    let gate = await GraphQLGate.check(
       query: document, variables: [:], operationName: nil, endpoint: Self.ledger, viewer: nil,
       checks: [DenyEachField()])
-    let new = await GateReadableDocument.checkWithGate(
+    let agent = await GateReadableDocument.checkWithGate(
       query: document, variables: [:], operationName: nil, endpoint: Self.ledger, viewer: nil,
       checks: [DenyEachField()])
 
-    #expect(old == nil)
-    #expect(new?.code == GateReadableDocument.unreadableCode)
+    #expect(gate != nil, "the gate allowed the call")
+    #expect(agent != nil, "the agent allowed the call")
+    #expect(
+      [GateReadableDocument.unreadableCode, Self.validationFailedCode].contains(agent?.code ?? ""),
+      "\(String(describing: agent?.code))")
   }
+
+  /// The code that the gate and the agent give a document that does not validate.
+  private static let validationFailedCode = "GRAPHQL_VALIDATION_FAILED"
 
   /// A call whose operation the gate cannot select does not pass.
   @Test(arguments: [nil, "missing"])
