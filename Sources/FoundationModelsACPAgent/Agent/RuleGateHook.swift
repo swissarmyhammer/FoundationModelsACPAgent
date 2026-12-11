@@ -22,6 +22,13 @@ final class RuleGateHook: HookVisitor, @unchecked Sendable {
   /// The reason of a call that comes when the agent is gone.
   static let agentGoneReason = "The rule check cannot run, because the agent stopped. The call did not run."
 
+  /// The reason of a call whose arguments give no content. Router refuses such a call before the
+  /// hook (the arguments of an event are the raw JSON of the call itself); the hook refuses it
+  /// too, so that a rule never decides on a call that it cannot read.
+  static let noArgumentsReason =
+    "NO_ARGUMENTS: The call has no arguments, so no rule can check it. The call did not run. "
+    + "Send the arguments as a JSON object."
+
   /// The agent whose sessions the visitor checks. Weak, to break the cycle
   /// agent → dispatcher → visitor → agent. It is set one time, in the
   /// initializer, and never changes.
@@ -43,6 +50,9 @@ final class RuleGateHook: HookVisitor, @unchecked Sendable {
   func pre(_ context: HookContext<PreToolUse>) async -> PreDecision<PreToolUse> {
     guard let agent else {
       return .block(reason: Self.agentGoneReason)
+    }
+    guard !context.event.argumentsJSON.allSatisfy(\.isWhitespace) else {
+      return .block(reason: Self.noArgumentsReason)
     }
     if let refusal = ModelJSONText.refusal(of: context.event.argumentsJSON) {
       return .block(reason: "\(refusal.code): \(refusal.message)")
