@@ -70,6 +70,10 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
   /// endpoint (``ModelsNouns``).
   static let rules = GraphQLNameRules(nouns: ModelsNouns.all)
 
+  /// The name rules that the endpoint runs a document with (``rules``). The
+  /// gate and the overlap check read a document with them too.
+  public var nameRules: GraphQLNameRules { Self.rules }
+
   /// The name of the endpoint.
   public let name = endpointName
 

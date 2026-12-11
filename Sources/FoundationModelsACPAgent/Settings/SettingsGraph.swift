@@ -93,6 +93,12 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
       ])
   )
 
+  /// The name rules that the endpoint runs a document with (``rules``). The
+  /// gate and the overlap check read a document with them too. With no
+  /// declaration they read the standard rules, and do not see the field that
+  /// another name runs.
+  public var nameRules: GraphQLNameRules { Self.rules }
+
   /// The name of the endpoint.
   public let name = endpointName
 
