@@ -69,6 +69,7 @@ import Testing
           cacheDirectory: cache, environment: [:],
           stack: factsWatcher == nil
             ? DotfolderStack(layers: []) : SettingsProfileMarketplaces.factsStack(of: settingsFolders),
+          fetchTimeout: .seconds(ToolsConfiguration.defaultMarketplaceFetchTimeoutSeconds),
           transport: transport),
         watchService: factsWatcher.map(HostDotfolderWatch.service(over:)) ?? HostDotfolderWatch.shared)
     }

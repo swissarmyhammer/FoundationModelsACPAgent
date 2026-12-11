@@ -652,13 +652,18 @@ public struct ConfigurationLoader: Sendable {
 
   /// The list of ``marketplaceSources()``, and the layer that holds it.
   ///
-  /// - Returns: The list, and `true` when the project layer sets it.
+  /// - Returns: The list, `true` when the project layer sets it, and the
+  ///   time limit of a fetch of the merged tree.
   /// - Throws: What ``marketplaceSources()`` throws.
-  func marketplaceList() throws -> (sources: [MarketplaceSource], isOfProject: Bool) {
+  func marketplaceList() throws -> (
+    sources: [MarketplaceSource], isOfProject: Bool, fetchTimeout: Duration
+  ) {
     let settings = try mergedSettings(of: stack)
+    let tools = try Self.configuration(from: layeredRoot(over: settings.root)).tools
     return (
-      try Self.configuration(from: layeredRoot(over: settings.root)).tools.marketplaces,
-      settings.source(of: MarketplacesSettingKey.keyPath) == .project
+      tools.marketplaces,
+      settings.source(of: MarketplacesSettingKey.keyPath) == .project,
+      tools.marketplaceFetchTimeout
     )
   }
 

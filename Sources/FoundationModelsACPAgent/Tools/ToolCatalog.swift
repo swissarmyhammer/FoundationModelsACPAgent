@@ -1341,7 +1341,8 @@ public enum ToolCatalog {
       lease = MarketplaceLease(
         of: list, workingDirectory: context.workingDirectory,
         cacheDirectory: context.settingsFolders.home.skillsMarketplaceCacheDirectory,
-        environment: context.environment)
+        environment: context.environment,
+        fetchTimeout: context.configuration.tools.marketplaceFetchTimeout)
     }
     await lease.start()
     return lease

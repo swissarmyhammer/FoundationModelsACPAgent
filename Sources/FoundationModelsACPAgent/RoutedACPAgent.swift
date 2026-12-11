@@ -949,7 +949,11 @@ public actor RoutedACPAgent: Agent {
         over: marketplaceRegistry, cacheDirectory: home.skillsMarketplaceCacheDirectory,
         environment: environment,
         stack: dotfolderWatch == nil
-          ? DotfolderStack(layers: []) : SettingsProfileMarketplaces.factsStack(of: settingsFolders)),
+          ? DotfolderStack(layers: []) : SettingsProfileMarketplaces.factsStack(of: settingsFolders),
+        // The one store of the user list lives as long as the agent, so it
+        // takes the limit of the user level at the start.
+        fetchTimeout: SettingsProfileMarketplaces(settingsFolders: settingsFolders)
+          .list(cwd: nil).fetchTimeout),
       watchService: dotfolderWatch ?? HostDotfolderWatch.shared)
     self.transcriptReader = RecordedSessionTranscriptReader(
       recordingRoots: Self.recordingRoots(known: knownRecordingRoots, store: settingsStore))
