@@ -95,7 +95,8 @@ extension RoutedACPAgent {
   ///   does not own its surface.
   func callGroups(of sessionId: SessionId?) throws -> [GraphQLCatalogGroup] {
     guard let sessionId else {
-      let serverGroups = sessions
+      let serverGroups =
+        sessions
         .filter { !$0.value.isClosed && $0.value.ownsSurface }
         .sorted { $0.key.rawValue < $1.key.rawValue }
         .flatMap { $0.value.surface.registryGraphQLGroups }
@@ -108,8 +109,8 @@ extension RoutedACPAgent {
     return agentGraphQLGroups + session.surface.registryGraphQLGroups
   }
 
-  /// The denial of the folder of a session-folder group for the viewer of a call (EXTRAS-9 rule
-  /// 4), or `nil` when the group can run.
+  /// The denial of the folder of the session of a call for the viewer of the call (EXTRAS-9
+  /// rule 4), or `nil` when the call can go on.
   ///
   /// - Parameters:
   ///   - rawSessionId: The session of the call.
@@ -134,17 +135,23 @@ extension RoutedACPAgent {
 
 /// The folder check of the gate of each call on `sah` (`GroupFolderCheck`): an `external` viewer
 /// sees only the folders of the sessions that it owns or started (EXTRAS-9 rule 4).
+///
+/// The composer asks it for each call that names a session, before it reads a rule of that
+/// session: one time for every group that the call selects or searches, with the server scope
+/// too, and one time for the endpoint `sah` when the call selects no group. The answer depends
+/// only on the session and the viewer, so each name gets the same answer.
 struct AgentFolderCheck: GroupFolderCheck {
   /// The agent whose sessions the check reads.
   let agent: RoutedACPAgent
 
-  /// Checks the folder of one session-folder group of a call.
+  /// Checks the folder of the session of a call, for one group of the call.
   ///
   /// - Parameters:
-  ///   - group: The name of the group. Each group of a session has the folder of that session.
+  ///   - group: The name of a group, or `sah` when the call selects no group. The check does
+  ///     not read it.
   ///   - session: The session of the call.
   ///   - viewer: The viewer of the call, or `nil` for the agent of the session itself.
-  /// - Returns: The denial, or `nil` when the group can run.
+  /// - Returns: `NOT_FOUND` when the viewer cannot see the folder of the session, else `nil`.
   func checkFolder(group _: String, session: String, viewer: GraphQLViewer?) async
     -> GraphQLFieldDenial?
   {

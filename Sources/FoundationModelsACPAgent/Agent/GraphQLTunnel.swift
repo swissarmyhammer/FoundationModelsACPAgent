@@ -22,9 +22,11 @@ import GraphQL
 /// (``startEndpoint(of:)``) has the rule gate of its session, or of the
 /// process for a call with no session; the folder check of the agent
 /// (EXTRAS-9 rule 4: an `external` viewer sees only the folders of the
-/// sessions that it owns or started); and the person mark of the viewer for
-/// each group (``SettingsPersonWrite``). A call that cannot run gets a
-/// GraphQL result with one coded error.
+/// sessions that it owns or started, so a call that names an other session
+/// gets `NOT_FOUND` before any rule of that session is read, also for a
+/// group of the server scope); and the person mark of the viewer for each
+/// group (``SettingsPersonWrite``). A call that cannot run gets a GraphQL
+/// result with one coded error.
 extension RoutedACPAgent {
   /// The handlers of the `_sah/graphql/*` methods for one connection. Each
   /// handler names `caller` on its call to the agent, so each call gets the
@@ -85,7 +87,8 @@ extension RoutedACPAgent {
   /// fails closed"; card `^xh0zmsz`). The code is the one of `GraphQLGate`.
   static let closedConnectionDenial = GraphQLFieldDenial(
     code: GraphQLFieldDenial.unknownCallerCode,
-    message: "This connection is closed, so the call can't run. Open a new connection and try again.")
+    message:
+      "This connection is closed, so the call can't run. Open a new connection and try again.")
 
   /// The one endpoint that the tunnel reaches, `sah`, with its groups. It is
   /// the result of `_sah/graphql/endpoints` and the list in
@@ -105,7 +108,7 @@ extension RoutedACPAgent {
     ]
   }
 
-  /// Checks the folder of a session-folder call (EXTRAS-9 rule 4). A
+  /// Checks the folder of the session of a call (EXTRAS-9 rule 4). A
   /// `userDevice` viewer sees each folder. An `external` viewer sees the
   /// folder of each session that it owns or started, so the folder of the
   /// session of the call must be one of them.

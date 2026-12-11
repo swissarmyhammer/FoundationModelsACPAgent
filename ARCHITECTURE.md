@@ -488,7 +488,11 @@ not change with the live sessions.
   session of the call. With no session, only the server-scope groups bind, and the composer gives
   `SESSION_REQUIRED` for a session-folder group, from the scope of the group.
 - **The gate of a call.** The rule gate of the session (or of the process), the child-run test, the
-  folder check (`AgentFolderCheck`) and the person mark of the viewer apply to each group.
+  folder check (`AgentFolderCheck`) and the person mark of the viewer apply to each group. The
+  composer asks the folder check first, for each call that names a session: for every group that
+  the call selects or searches, with the server scope too, and for `sah` when the call selects no
+  group. So a viewer that cannot see the folder of the session gets `NOT_FOUND` and reads no rule
+  of that session.
 - **The tunnel.** The `_sah/graphql/*` methods (`Agent/GraphQLTunnel.swift`,
   `Agent/GraphQLTunnelSubscription.swift`) run each request on this one endpoint. A request names
   no endpoint, and its document selects a group. A call of a connection that is not in the
