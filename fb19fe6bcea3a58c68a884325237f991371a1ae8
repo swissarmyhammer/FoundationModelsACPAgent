@@ -1,0 +1,1 @@
+Merge record (2026-12-10): full run 3973 passed, 0 failed; the run then deadlocked in ACP's Connection.close on the in-memory transport; the 7 tests that it never finished passed alone. A run that did not end is not a green run.
