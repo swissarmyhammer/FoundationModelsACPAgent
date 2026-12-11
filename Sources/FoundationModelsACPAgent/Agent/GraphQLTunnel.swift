@@ -121,8 +121,11 @@ extension RoutedACPAgent {
     return try await SettingsPersonWrite.run(as: viewer, call)
   }
 
-  /// Checks one call of the tunnel with `GraphQLGate` before the endpoint
-  /// runs it (card ^bvb4ck3, D3): the rule of an external viewer, and the
+  /// Checks one call of the tunnel before the endpoint runs it. First it
+  /// refuses a document in which one response key names two fields
+  /// (``OverlappingFields``), because the gate does not see each field of
+  /// such a document. Then it checks the call with `GraphQLGate`
+  /// (card ^bvb4ck3, D3): the rule of an external viewer, and the
   /// rule gate (``tunnelRuleGate(of:)``) on each marked root field. A
   /// denied call runs no field.
   ///
@@ -143,11 +146,15 @@ extension RoutedACPAgent {
   ///   - call: The document, its variables, its operation and its session.
   ///   - endpoint: The endpoint of the call.
   ///   - viewer: The viewer of the call.
-  /// - Throws: The `GraphQLFieldDenial` of the gate, for example
-  ///   `RULE_DENIED` with `extensions.rules` and `extensions.checkId`.
+  /// - Throws: The `GraphQLFieldDenial` of ``OverlappingFields``, or of the
+  ///   gate, for example `RULE_DENIED` with `extensions.rules` and
+  ///   `extensions.checkId`.
   func passGate(_ call: TunnelCall, on endpoint: any GraphQLEndpoint, viewer: GraphQLViewer)
     async throws
   {
+    if let refusal = OverlappingFields.refusal(of: call.query, variables: call.variables) {
+      throw refusal
+    }
     let check = SecretArgumentRedaction.FieldCheck(gate: tunnelRuleGate(of: call.sessionId))
     if let denial = await GraphQLGate.check(
       query: call.query, variables: call.variables, operationName: call.operationName,

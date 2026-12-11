@@ -39,7 +39,9 @@ final class RuleGateHook: HookVisitor, @unchecked Sendable {
   ///
   /// - Parameter context: The session and the `PreToolUse` event.
   /// - Returns: `.proceed` when the call runs, or `.block(reason:)` with the
-  ///   message of the denial, or with the error of a call that no rule can check.
+  ///   message of the denial, or with the error of a call that no rule can
+  ///   check, or with the refusal of a GraphQL document
+  ///   (``OverlappingFields``).
   func pre(_ context: HookContext<PreToolUse>) async -> PreDecision<PreToolUse> {
     guard let agent else {
       return .block(reason: Self.agentGoneReason)
@@ -48,6 +50,12 @@ final class RuleGateHook: HookVisitor, @unchecked Sendable {
       return .block(reason: refusal.toolAnswer)
     }
     let scope = await agent.ruleGateScope(of: context.session)
+    if let tool = scope.tools.first(where: { $0.name == context.event.toolName }),
+      let refusal = OverlappingFields.refusal(
+        ofCallOf: tool, argumentsJSON: context.event.argumentsJSON)
+    {
+      return .block(reason: "\(refusal.code): \(refusal.message)")
+    }
     let argumentsJSON = SecretArgumentRedaction.redacted(context.event.argumentsJSON)
     let work = RuleGateWork.work(
       ofToolCall: context.event.toolName, argumentsJSON: argumentsJSON, among: scope.tools,

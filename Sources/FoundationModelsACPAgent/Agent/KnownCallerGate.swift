@@ -9,6 +9,9 @@ import GraphQL
 /// (`refusesUnknownCaller: true`), and runs no field. The gate also applies the marks of the
 /// endpoint, as the tunnel does: each endpoint here marks each of its fields, and gives the name
 /// hints of the endpoint (``GraphQLEndpoint/nameHints``) to the correction of a wrong name.
+///
+/// Before the gate, a document in which one response key names two fields is refused
+/// (``OverlappingFields``), because the gate does not see each field of such a document.
 enum KnownCallerGate {
   /// The response of the denial of a call, or `nil` when the call can run.
   ///
@@ -27,6 +30,9 @@ enum KnownCallerGate {
     on endpoint: any GraphQLEndpoint, schema: GraphQLGateSchema, viewer: GraphQLViewer?,
     isChildRun: Bool
   ) async throws -> String? {
+    if let refusal = OverlappingFields.refusal(of: query, variables: variables) {
+      return try refusal.responseJSON()
+    }
     guard
       let denial = await GraphQLGate.check(
         query: query, variables: variables, operationName: operationName, endpoint: endpoint,
