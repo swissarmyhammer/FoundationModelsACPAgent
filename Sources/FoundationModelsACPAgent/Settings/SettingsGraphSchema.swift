@@ -849,7 +849,7 @@ struct SettingsGraphAPI: API {
   ///
   /// - Returns: The schema.
   /// - Throws: An error of the schema builder.
-  private static func makeSchema() throws -> Schema<SettingsGraphResolver, SettingsGraphContext> {
+  static func makeSchema() throws -> Schema<SettingsGraphResolver, SettingsGraphContext> {
     try SchemaBuilder(SettingsGraphResolver.self, SettingsGraphContext.self)
       .addToolkitScalars()
       .addToolkitIDScalar()

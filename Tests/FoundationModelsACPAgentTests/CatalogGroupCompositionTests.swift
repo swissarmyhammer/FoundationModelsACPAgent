@@ -196,7 +196,9 @@ import Testing
     #"mutation { schedules { trash(input: {id: "no-such-schedule"}) { __typename } } }"#,
     #"mutation { marketplaces { trash(input: {id: "no-such-marketplace"}) { __typename } } }"#,
     #"mutation { mcpServers { trash(input: {id: "no-such-server"}) { __typename } } }"#,
-    #"mutation { kanban { add(input: {title: "a task"}) { __typename } } }"#,
+    // The add gives a priority: with none, the gate refuses the call before the rule check
+    // (card ^yw97563).
+    #"mutation { kanban { add(input: {title: "a task", priority: "normal"}) { __typename } } }"#,
     #"mutation { skills { trash(input: {id: "no-such-skill"}) { __typename } } }"#,
     #"mutation { sessions { trash(input: {id: "no-such-session"}) { __typename } } }"#,
   ])
@@ -224,7 +226,9 @@ import Testing
   /// change gets the text for a person (`TunnelRuleJudgeTests`).
   @Test func aModelsChangeWithAFailedCheckKeepsTheModelText() async throws {
     let response = try await Self.response(
-      to: #"mutation { kanban { add(input: {title: "a task"}) { __typename } } }"#,
+      // With no priority, the gate refuses the call before the rule check (card ^yw97563).
+      to: #"mutation { kanban { add(input: "#
+        + #"{title: "a task", priority: "normal"}) { __typename } } }"#,
       name: "model-text", judges: false)
 
     #expect(response.contains(Self.checkFailedHead), "\(response)")

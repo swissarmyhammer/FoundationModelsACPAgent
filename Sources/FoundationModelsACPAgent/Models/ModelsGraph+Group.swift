@@ -82,10 +82,13 @@ extension ModelsGraph {
   /// - Returns: The group.
   /// - Throws: The error of the schema builder.
   private static func schemaOnlyGroup(nameHints: [String: String]) throws -> GraphQLCatalogGroup {
-    let sdl = printSchema(schema: try ModelsGraphAPI.builtSchema.get().schema)
-    let endpoint = SchemaOnlyGraphQLEndpoint(
-      name: endpointName, version: schemaVersion, scope: endpointScope, schema: sdl,
-      fieldMarks: endpointFieldMarks, nameHints: endpointNameHints)
+    let built = try ModelsGraphAPI.builtSchema.get().schema
+    let sdl = printSchema(schema: built)
+    let endpoint = SchemaOnlyEndpointWithSchema(
+      SchemaOnlyGraphQLEndpoint(
+        name: endpointName, version: schemaVersion, scope: endpointScope, schema: sdl,
+        fieldMarks: endpointFieldMarks, nameHints: endpointNameHints),
+      executableSchema: built)
     return group(sdl: sdl, nameHints: nameHints, endpoint: { _ in endpoint })
   }
 

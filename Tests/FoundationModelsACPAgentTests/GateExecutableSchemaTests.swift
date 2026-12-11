@@ -34,6 +34,29 @@ import Testing
     #expect(denial == nil, "\(String(describing: denial))")
   }
 
+  /// The schema-only groups, from which the agent composes the start schema of `sah`, give the
+  /// built schema on the endpoint of NO session, which is the endpoint that a composer asks.
+  @Test func theSchemaOnlySettingsEndpointGivesTheBuiltSchema() async throws {
+    let endpoint = try SettingsGraph.schemaOnlyGroup().endpoint(nil)
+
+    let denial = await Self.denial(
+      of: #"mutation { updateSetting(input: {id: "tools.codeContext.enabled"}) { keyPath } }"#,
+      on: endpoint)
+
+    #expect(denial == nil, "\(String(describing: denial))")
+  }
+
+  /// The endpoint of no session of the `models` group gives the built schema too.
+  @Test(arguments: ["addProfile", "updateProfile"])
+  func theSchemaOnlyModelsEndpointGivesTheBuiltSchema(field: String) async throws {
+    let endpoint = try ModelsGraph.schemaOnlyGroup().endpoint(nil)
+
+    let denial = await Self.denial(
+      of: #"mutation { \#(field)(input: {id: "custom"}) { id } }"#, on: endpoint)
+
+    #expect(denial == nil, "\(String(describing: denial))")
+  }
+
   /// The denial of the gate for one document of a person, with the gate built from the
   /// endpoint and with no rule check.
   ///

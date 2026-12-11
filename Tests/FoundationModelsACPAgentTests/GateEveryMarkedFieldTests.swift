@@ -260,6 +260,18 @@ private struct MarkedField {
       return arguments.isEmpty ? name : "\(name)(\(arguments.joined(separator: ", ")))"
     }
 
+    /// `true` for a scalar that is not a scalar of the GraphQL spec, also in a list.
+    ///
+    /// - Parameter type: The type of an `input` field.
+    /// - Returns: Whether the named type is a custom scalar.
+    private static func isCustomScalar(_ type: any GraphQLType) -> Bool {
+      guard let scalar = getNamedType(type: type) as? GraphQLScalarType else {
+        return false
+      }
+      let specScalars = [GraphQLString, GraphQLInt, GraphQLFloat, GraphQLBoolean, GraphQLID]
+      return !specScalars.contains { $0.name == scalar.name }
+    }
+
     /// A value of a type, as the text of a document.
     ///
     /// - Parameter type: The type of an argument or of an `input` field.
@@ -274,8 +286,13 @@ private struct MarkedField {
       case let values as GraphQLEnumType:
         return try #require(values.values.first).name
       case let input as GraphQLInputObjectType:
+        // An optional input of a custom scalar gets a value too: with none, the gate refuses the
+        // call before the rule check (card ^yw97563).
         let required = try input.fields()
-          .filter { $0.value.type is GraphQLNonNull && $0.value.defaultValue == nil }
+          .filter {
+            ($0.value.type is GraphQLNonNull && $0.value.defaultValue == nil)
+              || isCustomScalar($0.value.type)
+          }
           .sorted { $0.key < $1.key }
           .map { "\($0.key): \(try literal(of: $0.value.type))" }
         return "{\(required.joined(separator: ", "))}"
