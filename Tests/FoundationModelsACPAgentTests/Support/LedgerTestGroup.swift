@@ -164,6 +164,12 @@ struct LedgerColumnArguments: Codable, Sendable {
 
   /// The place of the column.
   let order: Int?
+
+  /// The id of the owner of the column.
+  let owner: ToolkitID?
+
+  /// The tags of the column.
+  let tags: [String]?
 }
 
 /// The arguments of `Mutation.task`.
@@ -235,6 +241,7 @@ struct LedgerAPI: API {
   private static func makeSchema() throws -> Schema<LedgerResolver, LedgerContext> {
     try SchemaBuilder(LedgerResolver.self, LedgerContext.self)
       .addToolkitScalars()
+      .addToolkitIDScalar()
       .add {
         Input(LedgerItem.self, as: "ItemInput") {
           InputField("id", at: \.id)
@@ -252,6 +259,8 @@ struct LedgerAPI: API {
         Field(LedgerTestGroup.columnField, at: LedgerResolver.column) {
           Argument("name", at: \.name)
           Argument("order", at: \.order)
+          Argument("owner", at: \.owner)
+          Argument("tags", at: \.tags)
         }
         Field(LedgerTestGroup.taskField, at: LedgerResolver.task) {
           Argument("title", at: \.title)

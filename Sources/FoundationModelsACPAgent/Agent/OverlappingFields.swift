@@ -184,6 +184,7 @@ enum OverlappingFields {
     }
     return refusal(in: run, refusesReservedAlias: false, onComparison: onComparison)
       ?? GateReadableDocument.literalRefusal(in: run, schema: schema)
+      ?? CoercedValues.refusal(in: run, variables: variables, schema: schema)
   }
 
   /// The refusal of a parsed document.
