@@ -48,7 +48,7 @@ final class RuleGateHook: HookVisitor, @unchecked Sendable {
       return .block(reason: "\(refusal.code): \(refusal.message)")
     }
     let scope = await agent.ruleGateScope(of: context.session)
-    if let refusal = documentRefusal(of: context.event, in: scope) {
+    if let refusal = await documentRefusal(of: context.event, in: scope) {
       return .block(reason: "\(refusal.code): \(refusal.message)")
     }
     let work = RuleGateWork.work(
@@ -73,17 +73,17 @@ final class RuleGateHook: HookVisitor, @unchecked Sendable {
   ///   - event: The event of the call.
   ///   - scope: The scope of the session of the event.
   /// - Returns: The refusal, or `nil`.
-  private func documentRefusal(of event: PreToolUse, in scope: RuleGateScope)
+  private func documentRefusal(of event: PreToolUse, in scope: RuleGateScope) async
     -> GraphQLFieldDenial?
   {
     let tool = scope.tools.first(where: { $0.name == event.toolName })
     if let tool, !(tool is UnifiedGraphQLTool) {
-      return OverlappingFields.refusal(ofCallOf: tool, argumentsJSON: event.argumentsJSON)
+      return await OverlappingFields.refusal(ofCallOf: tool, argumentsJSON: event.argumentsJSON)
     }
     guard tool != nil || event.toolName == ToolCatalog.graphQLToolName else {
       return nil
     }
-    return OverlappingFields.refusal(
+    return await OverlappingFields.refusal(
       ofGraphQLCall: event.argumentsJSON, on: scope.composedDocuments?.endpoint)
   }
 }

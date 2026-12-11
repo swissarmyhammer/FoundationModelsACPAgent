@@ -244,7 +244,7 @@ enum OverlappingFields {
   ///   - argumentsJSON: The arguments of the call, as JSON text.
   /// - Returns: The refusal, or `nil` for a tool that takes no document and
   ///   for a document that can run. Arguments with no document are refused.
-  static func refusal(ofCallOf tool: any Tool, argumentsJSON: String) -> GraphQLFieldDenial? {
+  static func refusal(ofCallOf tool: any Tool, argumentsJSON: String) async -> GraphQLFieldDenial? {
     guard takesDocument(tool) else {
       return nil
     }
@@ -255,7 +255,7 @@ enum OverlappingFields {
     guard !(tool is SettingsTool) else {
       return refusal(inArguments: argumentsJSON, on: endpoint)
     }
-    return refusal(inModelArguments: argumentsJSON, on: endpoint)
+    return await refusal(inModelArguments: argumentsJSON, on: endpoint)
   }
 
   /// The refusal of a call of the `graphql` tool, direct or inside a
@@ -268,10 +268,10 @@ enum OverlappingFields {
   ///   - composed: The composed endpoint that runs the document, or `nil`
   ///     when the agent does not have it.
   /// - Returns: The refusal, or `nil` when the document can run.
-  static func refusal(ofGraphQLCall argumentsJSON: String, on composed: (any GraphQLEndpoint)?)
+  static func refusal(ofGraphQLCall argumentsJSON: String, on composed: (any GraphQLEndpoint)?) async
     -> GraphQLFieldDenial?
   {
-    if let refusal = refusal(inModelArguments: argumentsJSON, on: composed) {
+    if let refusal = await refusal(inModelArguments: argumentsJSON, on: composed) {
       return refusal
     }
     guard composed == nil else {
@@ -292,7 +292,7 @@ enum OverlappingFields {
   /// - Returns: The refusal, or `nil` when the document can run. Variables
   ///   that are no JSON object give `nil`: the tool refuses such a call.
   static func refusal(inModelArguments argumentsJSON: String, on endpoint: (any GraphQLEndpoint)?)
-    -> GraphQLFieldDenial?
+    async -> GraphQLFieldDenial?
   {
     if let refusal = refusal(inArguments: argumentsJSON, on: endpoint) {
       return refusal
@@ -308,11 +308,12 @@ enum OverlappingFields {
     {
       return refusal
     }
-    return endpoint.flatMap { endpoint in
-      GateReadableDocument.gateRefusal(
-        of: arguments.query, variables: arguments.variables,
-        operationName: arguments.operationName, on: endpoint)
+    guard let endpoint else {
+      return nil
     }
+    return await GateReadableDocument.gateRefusal(
+      of: arguments.query, variables: arguments.variables,
+      operationName: arguments.operationName, on: endpoint)
   }
 
   /// The refusal of the document in the arguments of a GraphQL call.

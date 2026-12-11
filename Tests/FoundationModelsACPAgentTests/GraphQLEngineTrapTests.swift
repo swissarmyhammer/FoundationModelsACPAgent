@@ -95,7 +95,7 @@ import Testing
         #expect(OverlappingFields.refusal(of: document) != nil)
         let query = String(decoding: try JSONEncoder().encode(document), as: UTF8.self)
         #expect(
-          OverlappingFields.refusal(ofGraphQLCall: "{\"query\": \(query)}", on: nil) != nil)
+          await OverlappingFields.refusal(ofGraphQLCall: "{\"query\": \(query)}", on: nil) != nil)
         let settings = try SettingsGraphFixture(label: "GraphQLEngineTrapTests-repeated")
         let tool = SettingsTool(endpoint: settings.graph, fieldChecks: [])
         let response = try await tool.call(

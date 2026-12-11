@@ -229,7 +229,7 @@ enum RuleGateWork {
         return .deny(code: refusal.code, message: refusal.message)
       }
       if call.path == ToolCatalog.graphQLToolName,
-        let refusal = OverlappingFields.refusal(
+        let refusal = await OverlappingFields.refusal(
           ofGraphQLCall: call.argumentsJSON, on: composedDocuments?.endpoint)
       {
         return .deny(code: refusal.code, message: refusal.message)

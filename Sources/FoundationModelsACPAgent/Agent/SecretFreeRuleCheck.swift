@@ -35,18 +35,22 @@ struct SecretFreeRuleCheck: GraphQLFieldCheck {
   /// - Parameter work: The field, its operation and its arguments.
   /// - Returns: `nil` when the field runs, or the denial.
   func check(_ work: GraphQLFieldWork) async -> GraphQLFieldDenial? {
-    if let refusal = ModelJSONText.refusal(of: work.argumentsJSON) {
-      return refusal
+    for arguments in [work.fieldArgumentsJSON, work.rootArgumentsJSON] {
+      if let refusal = ModelJSONText.refusal(of: arguments) {
+        return refusal
+      }
     }
-    let redaction = Self.redaction(of: work.argumentsJSON)
-    if redaction.hidesText, await RuleFileFieldCheck(gate: ruleProbe).check(work) != nil {
+    let field = Self.redaction(of: work.fieldArgumentsJSON)
+    let root = work.isRootField ? field : Self.redaction(of: work.rootArgumentsJSON)
+    let redacted = GraphQLFieldWork(
+      endpoint: work.endpoint, field: work.field, operation: work.operation,
+      fieldArgumentsJSON: field.argumentsJSON, rootArgumentsJSON: root.argumentsJSON,
+      viewer: work.viewer, groupPath: work.groupPath,
+      otherOperations: Array(work.operations.dropFirst()))
+    if field.hidesText || root.hidesText, await RuleFileFieldCheck(gate: ruleProbe).check(work) != nil {
       return Self.refusal
     }
-    return await RuleFileFieldCheck(gate: gate).check(
-      GraphQLFieldWork(
-        endpoint: work.endpoint, field: work.field, operation: work.operation,
-        argumentsJSON: redaction.argumentsJSON, viewer: work.viewer, groupPath: work.groupPath,
-        otherOperations: Array(work.operations.dropFirst())))
+    return await RuleFileFieldCheck(gate: gate).check(redacted)
   }
 
   /// Checks one mutation field with no operation.

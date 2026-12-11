@@ -371,7 +371,8 @@ enum GateReadableDocument {
   // MARK: - The reading steps of the gate
 
   /// The refusal of a call that the gate cannot read. It does each step that
-  /// `GraphQLGate.check` does with `try?`: it builds the schema, selects the
+  /// `GraphQLGate.check` does with `try?`: it builds the schema (the schema that
+  /// runs the endpoint, or its SDL), selects the
   /// root fields of the operation, and encodes the arguments of each field.
   ///
   /// - Parameters:
@@ -383,11 +384,12 @@ enum GateReadableDocument {
   static func gateRefusal(
     of query: String, variables: [String: Map], operationName: String?,
     on endpoint: any GraphQLEndpoint
-  ) -> GraphQLFieldDenial? {
+  ) async -> GraphQLFieldDenial? {
     do {
-      let fields = try GraphQLRootFields.select(
+      let fields = try await GraphQLRootFields.select(
         query: query, variables: variables, operationName: operationName,
-        schema: try buildSchema(source: endpoint.schema), rules: endpoint.nameRules)
+        schema: try endpoint.executableSchema ?? buildSchema(source: endpoint.schema),
+        rules: endpoint.nameRules)
       let encoder = JSONEncoder()
       for field in fields {
         for arguments in [field.parameters()] + field.nestedFields.map(\.arguments) {
@@ -426,7 +428,7 @@ enum GateReadableDocument {
     else {
       return unreadable
     }
-    if let refusal = gateRefusal(
+    if let refusal = await gateRefusal(
       of: query, variables: filled, operationName: operationName, on: endpoint)
     {
       return refusal

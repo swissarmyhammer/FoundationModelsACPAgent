@@ -126,14 +126,14 @@ import Testing
 
   /// A model call, and a call inside a snippet, run no such document.
   @Test(arguments: ambiguousDocuments)
-  func aModelCallWithAnAmbiguousDocumentIsRefused(document: String) throws {
+  func aModelCallWithAnAmbiguousDocumentIsRefused(document: String) async throws {
     let argumentsJSON = String(
       decoding: try JSONSerialization.data(
         withJSONObject: ["query": document, "operationName": Self.realName]),
       as: UTF8.self)
 
     #expect(
-      OverlappingFields.refusal(inModelArguments: argumentsJSON, on: nil)?.code
+      await OverlappingFields.refusal(inModelArguments: argumentsJSON, on: nil)?.code
         == OverlappingFields.ambiguousOperationCode)
   }
 
@@ -195,7 +195,7 @@ struct DenyArguments: GraphQLFieldCheck {
 
   /// Denies the field when its arguments hold the text.
   func check(_ work: GraphQLFieldWork) async -> GraphQLFieldDenial? {
-    guard work.argumentsJSON.contains(text) else {
+    guard work.fieldArgumentsJSON.contains(text) || work.rootArgumentsJSON.contains(text) else {
       return nil
     }
     return GraphQLFieldDenial(code: Self.code, message: "The test denies these arguments.")

@@ -154,18 +154,18 @@ import Testing
     #"{"query":"mutation($id: String! = \"t1\") { trash(input: {id: $id}) }"}"#,
     #"{"query":"mutation($o: Int) { column(name: \"x\", order: $o) }","variables":{}}"#,
   ])
-  func aModelCallWithAVariableWithNoValueIsRefused(argumentsJSON: String) {
+  func aModelCallWithAVariableWithNoValueIsRefused(argumentsJSON: String) async {
     #expect(
-      OverlappingFields.refusal(inModelArguments: argumentsJSON, on: Self.ledger)?.code
+      await OverlappingFields.refusal(inModelArguments: argumentsJSON, on: Self.ledger)?.code
         == GateReadableDocument.variableCode)
   }
 
   /// The same call with a value for its variable passes.
-  @Test func aModelCallWithEachVariableGivenIsNotRefused() {
+  @Test func aModelCallWithEachVariableGivenIsNotRefused() async {
     let argumentsJSON =
       #"{"query":"mutation($o: Int) { column(name: \"x\", order: $o) }","variables":{"o":3}}"#
 
-    #expect(OverlappingFields.refusal(inModelArguments: argumentsJSON, on: Self.ledger) == nil)
+    #expect(await OverlappingFields.refusal(inModelArguments: argumentsJSON, on: Self.ledger) == nil)
   }
 }
 
@@ -181,7 +181,7 @@ private final class ArgumentRecord: GraphQLFieldCheck {
 
   /// Records the arguments.
   func check(_ work: GraphQLFieldWork) async -> GraphQLFieldDenial? {
-    records.withLock { $0.append(work.argumentsJSON) }
+    records.withLock { $0.append(work.fieldArgumentsJSON) }
     return nil
   }
 }
