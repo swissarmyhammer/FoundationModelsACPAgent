@@ -8,11 +8,10 @@ import Testing
 
 @testable import FoundationModelsACPAgent
 
-/// The GraphQL endpoints of a session that the agent composes (EXTRAS-9): a
-/// host reads the endpoints only from the top-level tools of the session
-/// (`GraphQLEndpointTool`), and the `runCode` tool gives the endpoints of its
-/// registry. Among them are the one `settings` endpoint of the agent and the
-/// `snapshots` endpoint over the snapshot store of the agent.
+/// The package endpoints behind the groups of a session that the agent
+/// composes (EXTRAS-9; `SessionSurface.graphQLEndpoints` of the tests), among
+/// them the `snapshots` endpoint over the snapshot store of the agent; and the
+/// one `settings` endpoint of the agent, which is a group of the agent itself.
 ///
 /// Each test composes a session through
 /// `RoutedACPAgent.composeSession(from:workingDirectory:additionalRoots:clientMCPServers:userPresence:)`,
@@ -59,27 +58,17 @@ import Testing
     }
   }
 
-  /// The endpoints of the top-level tools of one composed session, in tool
-  /// order.
-  ///
-  /// - Parameter composition: The composed session.
-  /// - Returns: The endpoints of each top-level tool that gives endpoints.
-  private static func graphQLEndpoints(of composition: SessionComposition) -> [any GraphQLEndpoint] {
-    composition.surface.tools
-      .compactMap { tool in tool as? any GraphQLEndpointTool }
-      .flatMap(\.graphQLEndpoints)
-  }
-
-  /// The endpoints of the top-level tools of one session that the agent
-  /// composes, in tool order.
+  /// The package endpoints of one session that the agent composes.
   ///
   /// - Parameter label: The label of the temporary folders of the agent
   ///   and of the session.
-  /// - Returns: The endpoints of each top-level tool that gives endpoints.
+  /// - Returns: The endpoints, one for each name.
   /// - Throws: Whatever the agent start, the settings load or the session
   ///   composition throws.
-  private static func topLevelEndpoints(label: String) async throws -> [any GraphQLEndpoint] {
-    try await withComposedSession(label: label) { composition in graphQLEndpoints(of: composition) }
+  private static func sessionEndpoints(label: String) async throws -> [any GraphQLEndpoint] {
+    try await withComposedSession(label: label) { composition in
+      composition.surface.graphQLEndpoints
+    }
   }
 
   /// Runs one document on the `marketplaces` endpoint of one session that the
@@ -96,7 +85,7 @@ import Testing
   ///   session has no `marketplaces` endpoint.
   private static func marketplacesReply(to document: String, label: String) async throws -> GraphQLReply {
     let text = try await withComposedSession(label: label) { composition in
-      let marketplaces = graphQLEndpoints(of: composition)
+      let marketplaces = composition.surface.graphQLEndpoints
         .first { endpoint in endpoint.name == MarketplacesGraph.endpointName }
       return try await marketplaces?.execute(
         query: document, variables: [:], operationName: nil, viewer: nil)
@@ -172,11 +161,13 @@ import Testing
     #expect(instructions.hasPrefix(StyleInstructions.text))
   }
 
-  /// The top-level tools of a composed session give the `settings`
-  /// endpoint, with its version and the server scope.
-  @Test func aComposedSessionGivesTheSettingsEndpoint() async throws {
-    let endpoints = try await Self.topLevelEndpoints(
+  /// The groups of the agent itself, which a call of each session reaches,
+  /// have the `settings` endpoint, with its version and the server scope.
+  @Test func theAgentGivesTheSettingsEndpointToEachSession() async throws {
+    let agent = try await AgentClientHarness.makeInitializedAgent(
       label: "ComposedSessionEndpointsTests-settings")
+
+    let endpoints = agent.agentGraphQLEndpoints
 
     let settings = try #require(
       endpoints.first { endpoint in endpoint.name == SettingsGraph.endpointName })
@@ -184,10 +175,10 @@ import Testing
     #expect(settings.scope == .server)
   }
 
-  /// The top-level tools of a composed session give the `snapshots`
-  /// endpoint, with its version and the server scope.
+  /// A composed session has the `snapshots` endpoint, with its version and
+  /// the server scope.
   @Test func aComposedSessionGivesTheSnapshotsEndpoint() async throws {
-    let endpoints = try await Self.topLevelEndpoints(
+    let endpoints = try await Self.sessionEndpoints(
       label: "ComposedSessionEndpointsTests-snapshots")
 
     let snapshots = try #require(
