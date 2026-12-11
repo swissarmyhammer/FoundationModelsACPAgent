@@ -186,21 +186,72 @@ import Testing
     #expect(OverlappingFields.refusal(of: document)?.code == OverlappingFields.reservedAliasCode)
   }
 
-  /// A value of lists inside each other, with one long string. The printer of
-  /// the parser library takes two times as long for each level of it, so a
-  /// check that prints it does not end.
-  private static func deepList(of text: String) -> String {
-    let levels = 40
-    return String(repeating: "[", count: levels) + "\"\(text)\""
-      + String(repeating: "]", count: levels)
+  /// A value of `levels` lists inside each other, with one string. The
+  /// printer of the parser library takes two times as long for each level of
+  /// a value with a long string, and the engine prints an invalid value in its
+  /// error.
+  private static func deepList(
+    of text: String, levels: Int = GraphQLDocumentLimits.mostValueDepth
+  ) -> String {
+    String(repeating: "[", count: levels) + "\"\(text)\"" + String(repeating: "]", count: levels)
+  }
+
+  /// A string that is longer than the line of the printer.
+  private static let longText = String(repeating: "x", count: 81)
+
+  /// A depth of a value at which the engine took 32 s.
+  private static let slowValueDepth = 22
+
+  /// Documents with a value deeper than the limit: in an argument, in an
+  /// argument of introspection, in an argument of a directive, in the default
+  /// of a variable, and of lists or of objects one level over the limit.
+  private static var deepValueDocuments: [String] {
+    let slow: String = deepList(of: longText, levels: slowValueDepth)
+    let over: Int = GraphQLDocumentLimits.mostValueDepth + 1
+    let lists: String = deepList(of: "y", levels: over)
+    let opening: String = String(repeating: "{b:", count: over)
+    let closing: String = String(repeating: "}", count: over)
+    return [
+      "{file(path:\(slow)){id}}",
+      "{__type(name:\(slow)){name}}",
+      "{__typename @skip(if:\(slow))}",
+      "query($v: String = \(slow)){__typename}",
+      "{ a(x: \(lists)) }",
+      "{ a(x: \(opening)1\(closing)) }",
+    ]
+  }
+
+  /// A document with a value that the engine would print for a very long
+  /// time is refused before it reaches the engine.
+  @Test(arguments: deepValueDocuments)
+  func aDocumentWithADeepValueIsRefused(document: String) {
+    #expect(OverlappingFields.refusal(of: document)?.code == OverlappingFields.limitCode)
+  }
+
+  /// A variable value of `levels` lists inside each other.
+  private static func deepVariable(levels: Int) -> Map {
+    (0..<levels).reduce(Map.string("y")) { value, _ in .array([value]) }
+  }
+
+  /// The values of the variables have the same limit as the values of the
+  /// text: the engine prints an invalid one in its error too.
+  @Test func aDeepVariableValueIsRefused() {
+    let document = "query($v: String) { a(x: $v) }"
+    let most = GraphQLDocumentLimits.mostValueDepth
+
+    #expect(
+      OverlappingFields.refusal(of: document, variables: ["v": Self.deepVariable(levels: most)])
+        == nil)
+    #expect(
+      OverlappingFields.refusal(of: document, variables: ["v": Self.deepVariable(levels: most + 1)])?
+        .code == OverlappingFields.limitCode)
   }
 
   /// A deep argument value is compared by reading each of its parts one time:
   /// equal values merge, and different ones do not.
   @Test func aDeepArgumentValueIsComparedOnce() {
-    let long = String(repeating: "x", count: 80)
-    let value = Self.deepList(of: long)
-    let other = Self.deepList(of: long + "y")
+    let value = Self.deepList(of: Self.longText)
+    let other = Self.deepList(of: Self.longText + "y")
 
     #expect(OverlappingFields.refusal(of: "{ a(x: \(value)) a(x: \(value)) }") == nil)
     #expect(
@@ -228,8 +279,8 @@ import Testing
   /// A document with as many tokens as the limit, or as deep as the limit,
   /// is not refused.
   @Test(arguments: [
-    document(tokens: OverlappingFields.mostTokens),
-    nested(levels: OverlappingFields.mostDepth),
+    document(tokens: GraphQLDocumentLimits.mostTokens),
+    nested(levels: GraphQLDocumentLimits.mostDepth),
     "{ a(x: \"" + String(repeating: "{ [ ( ", count: 600) + "\") } # " + String(repeating: "{", count: 600),
   ])
   func aDocumentAtTheParserLimitsIsNotRefused(document: String) {
@@ -239,15 +290,33 @@ import Testing
   /// A document with more tokens than the limit, or deeper than the limit in
   /// its text or through its fragments, is refused.
   @Test(arguments: [
-    document(tokens: OverlappingFields.mostTokens + 1),
+    document(tokens: GraphQLDocumentLimits.mostTokens + 1),
     "{" + String(repeating: "a{x} ", count: 10_000) + "}",
-    nested(levels: OverlappingFields.mostDepth + 1),
+    nested(levels: GraphQLDocumentLimits.mostDepth + 1),
     "{ a(x: " + String(repeating: "[", count: 100_000) + ") }",
-    "# \u{1}" + nested(levels: OverlappingFields.mostDepth + 1),
-    fragmentChain(count: OverlappingFields.mostDepth),
+    "# \u{1}" + nested(levels: GraphQLDocumentLimits.mostDepth + 1),
+    fragmentChain(count: GraphQLDocumentLimits.mostDepth),
   ])
   func aDocumentOverAParserLimitIsRefused(document: String) {
     #expect(OverlappingFields.refusal(of: document)?.code == OverlappingFields.limitCode)
+  }
+
+  /// A comment counts as a token: the parser keeps a token for each comment
+  /// in a chain, and the release of a long chain overflows the stack.
+  @Test(arguments: [GraphQLDocumentLimits.mostTokens, 100_000])
+  func aDocumentWithTooManyCommentsIsRefused(comments: Int) {
+    let document = "{" + String(repeating: "#\n", count: comments) + "a}"
+
+    #expect(OverlappingFields.refusal(of: document)?.code == OverlappingFields.limitCode)
+  }
+
+  /// Two strings with different bytes are two values, also when Unicode says
+  /// that they are the same text: the sign of the angstrom, and the letter A
+  /// with a ring.
+  @Test func stringsWithDifferentBytesAreDifferentValues() {
+    let document = "{ f(a: \"\u{212B}\") { x } f(a: \"A\u{030A}\") { y } }"
+
+    #expect(OverlappingFields.refusal(of: document)?.code == OverlappingFields.overlapCode)
   }
 
   /// Selection sets with the same content are compared as one, so a repeated

@@ -41,8 +41,7 @@ import GraphQL
 /// does not use the stack.
 ///
 /// A polynomial of a large document is still much work, so the check refuses
-/// a document over the parser limits (``mostTokens``, ``mostDepth``) before
-/// it parses it.
+/// a document over a limit of ``GraphQLDocumentLimits`` before it parses it.
 enum OverlappingFields {
   /// The code of a document in which one response key names two fields.
   static let overlapCode = "OVERLAPPING_FIELDS"
@@ -54,26 +53,13 @@ enum OverlappingFields {
   /// The code of a document over a parser limit.
   static let limitCode = "DOCUMENT_LIMIT"
 
-  /// The most tokens of one document. The source is graphql-java, class
-  /// `graphql.parser.ParserOptions`, the default `MAX_QUERY_TOKENS = 15_000`
-  /// (read in its source file on 2026-12-10).
-  static let mostTokens = 15_000
-
-  /// The deepest nesting of one document: of the brackets of its text, and
-  /// of its selection sets through its fields and its fragments. The parser,
-  /// the gate and the engine call themselves for each level. The source is
-  /// Protocol Buffers, `google/protobuf/io/coded_stream.h`: the default
-  /// recursion limit of `CodedInputStream` is 100 (read on 2026-12-10).
-  ///
-  /// The default of graphql-java (`ParserOptions.MAX_RULE_DEPTH = 500`) is
-  /// too deep here: the parser of this package overflows the stack of a task
-  /// between 140 and 166 levels (measured in a debug build on 2026-12-10).
-  static let mostDepth = 100
-
   /// The text of ``limitCode``. It holds no part of the document.
   private static let limitMessage =
-    "The document is too large to check, so it did not run: it has more than \(mostTokens) tokens, "
-    + "or it is nested more than \(mostDepth) levels deep. Send smaller documents."
+    "The document is too large to check, so it did not run: it has more than "
+    + "\(GraphQLDocumentLimits.mostTokens) tokens, it is nested more than "
+    + "\(GraphQLDocumentLimits.mostDepth) levels deep, or a value in it or in its variables is "
+    + "nested more than \(GraphQLDocumentLimits.mostValueDepth) levels deep. Send smaller "
+    + "documents and values."
 
   /// The code of a document with an alias of the form that the name rewrite
   /// of an endpoint makes.
@@ -103,6 +89,7 @@ enum OverlappingFields {
   ///
   /// - Parameters:
   ///   - query: The document, as the caller wrote it.
+  ///   - variables: The values of the variables of the document.
   ///   - endpoint: The endpoint that runs the document, or `nil` when the
   ///     caller does not have it (the composed endpoint of the `graphql`
   ///     tool). With an endpoint, the document is also read as the name
@@ -112,10 +99,10 @@ enum OverlappingFields {
   ///     counts the work with it. The default lets each comparison run.
   /// - Returns: The refusal, or `nil` when the document can run.
   static func refusal(
-    of query: String, on endpoint: (any GraphQLEndpoint)? = nil,
+    of query: String, variables: [String: Map] = [:], on endpoint: (any GraphQLEndpoint)? = nil,
     onComparison: () -> Bool = { true }
   ) -> GraphQLFieldDenial? {
-    guard isWithinTextLimits(query) else {
+    guard isWithinTextLimits(query), isWithinValueLimit(variables) else {
       return overLimit
     }
     guard let document = parsed(query) else {
@@ -199,7 +186,7 @@ enum OverlappingFields {
     else {
       return unreadable
     }
-    return refusal(of: arguments.query, on: endpoint)
+    return refusal(of: arguments.query, variables: arguments.variables, on: endpoint)
   }
 
   /// The refusal of a document with two fields under one key.
@@ -243,14 +230,21 @@ enum OverlappingFields {
     return try? parse(source: repaired.text)
   }
 
-  /// `true` when the text has at most ``mostTokens`` tokens and its
-  /// brackets are at most ``mostDepth`` deep. It reads the text one time,
-  /// before the parser, which calls itself for each level.
+  /// `true` when the text is within each limit of ``GraphQLDocumentLimits``:
+  /// the count of its tokens, the depth of its brackets, and the depth of
+  /// each value in it. It reads the text one time, before the parser, which
+  /// calls itself for each level.
   ///
-  /// A token is a name or a number, a string, `...`, or one other character.
-  /// White space, commas and comments are no tokens. A comment ends where the
-  /// lexer of the parser ends it: at a control character other than a tab. A
-  /// text that is no document can count differently, and then does not parse.
+  /// A token is a name or a number, a string, a comment, `...`, or one other
+  /// character. White space and commas are no tokens. A comment counts,
+  /// because the parser keeps a token for it. It ends where the lexer of the
+  /// parser ends it: at a control character other than a tab. A text that is
+  /// no document can count differently, and then does not parse.
+  ///
+  /// Each value of a document is inside parentheses: an argument, an argument
+  /// of a directive, or the default of a variable. A selection set never is.
+  /// So each `[` and `{` inside parentheses is a level of a value (or of the
+  /// type of a variable).
   ///
   /// - Parameter query: The text.
   /// - Returns: `true` when the text is within the limits.
@@ -258,16 +252,53 @@ enum OverlappingFields {
     var text = TextScan(bytes: Array(query.utf8))
     var tokens = 0
     var depth = 0
+    var parentheses = 0
+    var valueDepth = 0
     while let token = text.nextToken() {
       tokens += 1
       switch token {
-      case .opening: depth += 1
-      case .closing: depth -= 1
-      case .other: break
+      case .openingParenthesis:
+        depth += 1
+        parentheses += 1
+      case .closingParenthesis:
+        depth -= 1
+        parentheses -= 1
+      case .opening:
+        depth += 1
+        valueDepth += parentheses > 0 ? 1 : 0
+      case .closing:
+        depth -= 1
+        valueDepth -= parentheses > 0 ? 1 : 0
+      case .other:
+        break
       }
-      if tokens > mostTokens || depth > mostDepth {
+      if tokens > GraphQLDocumentLimits.mostTokens || depth > GraphQLDocumentLimits.mostDepth
+        || valueDepth > GraphQLDocumentLimits.mostValueDepth
+      {
         return false
       }
+    }
+    return true
+  }
+
+  /// `true` when the value of each variable is at most ``GraphQLDocumentLimits/mostValueDepth``
+  /// deep.
+  ///
+  /// - Parameter variables: The values of the variables.
+  /// - Returns: `true` when each value is within the limit.
+  private static func isWithinValueLimit(_ variables: [String: Map]) -> Bool {
+    var unread = variables.values.map { (value: $0, depth: 0) }
+    while let (value, depth) = unread.popLast() {
+      let items: [Map]
+      switch value {
+      case .array(let array): items = array
+      case .dictionary(let dictionary): items = Array(dictionary.values)
+      default: continue
+      }
+      guard depth < GraphQLDocumentLimits.mostValueDepth else {
+        return false
+      }
+      unread += items.map { (value: $0, depth: depth + 1) }
     }
     return true
   }
@@ -276,6 +307,8 @@ enum OverlappingFields {
   private struct TextScan {
     /// What a token does to the depth.
     enum Token {
+      case openingParenthesis
+      case closingParenthesis
       case opening
       case closing
       case other
@@ -304,14 +337,22 @@ enum OverlappingFields {
       }
       let byte = bytes[place]
       switch byte {
-      case UInt8(ascii: "{"), UInt8(ascii: "("), UInt8(ascii: "["):
+      case UInt8(ascii: "("):
+        place += 1
+        return .openingParenthesis
+      case UInt8(ascii: ")"):
+        place += 1
+        return .closingParenthesis
+      case UInt8(ascii: "{"), UInt8(ascii: "["):
         place += 1
         return .opening
-      case UInt8(ascii: "}"), UInt8(ascii: ")"), UInt8(ascii: "]"):
+      case UInt8(ascii: "}"), UInt8(ascii: "]"):
         place += 1
         return .closing
       case UInt8(ascii: "\""):
         skipString()
+      case UInt8(ascii: "#"):
+        skipComment()
       case UInt8(ascii: "."):
         place += starts(with: "...") ? "...".utf8.count : 1
       default:
@@ -325,22 +366,27 @@ enum OverlappingFields {
       return .other
     }
 
-    /// Moves past white space, commas and comments.
+    /// Moves past white space and commas.
     private mutating func skipIgnored() {
       while place < bytes.count {
         switch bytes[place] {
         case UInt8(ascii: " "), UInt8(ascii: "\t"), UInt8(ascii: "\n"), UInt8(ascii: "\r"),
           UInt8(ascii: ","):
           place += 1
-        case UInt8(ascii: "#"):
-          place += 1
-          while place < bytes.count, bytes[place] >= UInt8(ascii: " ") || bytes[place] == UInt8(ascii: "\t")
-          {
-            place += 1
-          }
         default:
           return
         }
+      }
+    }
+
+    /// Moves past a comment: from its `#` to a control character other than
+    /// a tab.
+    private mutating func skipComment() {
+      place += 1
+      while place < bytes.count,
+        bytes[place] >= UInt8(ascii: " ") || bytes[place] == UInt8(ascii: "\t")
+      {
+        place += 1
       }
     }
 
@@ -387,7 +433,7 @@ enum OverlappingFields {
     /// a part that the check does not know.
     case unreadable
 
-    /// Selection sets deeper than ``mostDepth``.
+    /// Selection sets deeper than ``GraphQLDocumentLimits/mostDepth``.
     case overLimit
   }
 
@@ -438,8 +484,10 @@ enum OverlappingFields {
     /// The number of each different set.
     private var numbers: [Block: Int] = [:]
 
-    /// A number for each identity of a field (its name and its arguments).
-    private var identities: [[String]: Int] = [:]
+    /// A number for each identity of a field (its name and its arguments), as
+    /// UTF-8 bytes: Swift counts two strings with different bytes as equal
+    /// when Unicode says that they are the same text.
+    private var identities: [[[UInt8]]: Int] = [:]
 
     /// The set of each operation.
     private var roots: [Int] = []
@@ -566,7 +614,7 @@ enum OverlappingFields {
           throw .unreadable
         }
       }
-      guard depth <= mostDepth else {
+      guard depth <= GraphQLDocumentLimits.mostDepth else {
         throw .overLimit
       }
       if let number = numbers[block] {
@@ -641,7 +689,7 @@ enum OverlappingFields {
       for argument in field.arguments {
         arguments.append("\(argument.name.value): \(try OverlappingFields.text(of: argument.value))")
       }
-      let identity = [field.name.value] + arguments.sorted()
+      let identity = ([field.name.value] + arguments.sorted()).map { Array($0.utf8) }
       if let number = identities[identity] {
         return number
       }

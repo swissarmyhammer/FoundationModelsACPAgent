@@ -142,7 +142,8 @@ extension RoutedACPAgent {
   func passGate(_ call: TunnelCall, on endpoint: any GraphQLEndpoint, viewer: GraphQLViewer)
     async throws
   {
-    if let refusal = OverlappingFields.refusal(of: call.query, on: endpoint) {
+    if let refusal = OverlappingFields.refusal(
+      of: call.query, variables: call.variables, on: endpoint) {
       throw refusal
     }
     let check = RuleGateFieldCheck(gate: tunnelRuleGate(of: call.sessionId))
