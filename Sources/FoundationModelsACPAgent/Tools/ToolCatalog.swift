@@ -794,7 +794,7 @@ public enum ToolCatalog {
     context.settingsEndpoint.map { endpoint in
       SettingsTool(
         endpoint: endpoint, sessionDirectory: context.workingDirectory,
-        fieldChecks: context.ruleGate.map { [RuleGateFieldCheck(gate: $0)] } ?? [])
+        fieldChecks: context.ruleGate.map { [RuleFileFieldCheck(gate: $0)] } ?? [])
     }
   }
 
@@ -863,7 +863,7 @@ public enum ToolCatalog {
     // `graphql` and of `tools.graphql`, as the inner-call check holds it for
     // a tool (card ^z8700f2).
     if let gate = context.ruleGate {
-      builder.withGraphQLFieldChecks([RuleGateFieldCheck(gate: gate)])
+      builder.withGraphQLFieldChecks([RuleFileFieldCheck(gate: gate)])
     }
     if case .enabled(let options) = context.configuration.tools.files {
       // The change feed of `files` watches the session folder with the one

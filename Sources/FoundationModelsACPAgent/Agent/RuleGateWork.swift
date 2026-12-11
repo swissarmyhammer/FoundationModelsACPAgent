@@ -569,7 +569,8 @@ enum RuleGateWork {
 
   /// Checks one work with the gate of a session and the lookup of the
   /// operations of the session: the one place where the agent gives the gate
-  /// a work.
+  /// a work. A tool call gets there with its files, each symbolic link of
+  /// a path resolved (``RuleFileArguments``).
   ///
   /// Rules resolves the `op` of a call and the words of a `commands` hint
   /// with the lookup, so a short form, a verb synonym or an alias of an
@@ -589,10 +590,37 @@ enum RuleGateWork {
     _ work: RuleWork, run: ShellRun? = nil, with gate: RuleGate, lookup: OperationLookup
   ) async -> RuleVerdict {
     guard case .shell = work else {
-      return await gate.check(work, lookup: lookup)
+      return await gate.check(
+        withFiles(work, in: gate.book.context.workingFolder), lookup: lookup)
     }
     return await gate.checker.check(
       shellSubject(of: work, run: run, with: gate, lookup: lookup), in: gate.book)
+  }
+
+  /// A tool call with the files of its arguments added to them
+  /// (``RuleFileArguments``). A call of the files tool, and a call with each
+  /// fact, which is not resolved, can name a file with each of the keys. A
+  /// call whose files cannot be read has each fact (fail closed).
+  ///
+  /// - Parameters:
+  ///   - work: The work.
+  ///   - sessionFolder: The folder of the session.
+  /// - Returns: The work that Rules reads. Other work than a tool call stays
+  ///   as it is.
+  private static func withFiles(_ work: RuleWork, in sessionFolder: URL) -> RuleWork {
+    guard
+      case .toolCall(let tool, let op, let argumentsJSON, let isReadOnly, let facts, let apps) =
+        work
+    else {
+      return work
+    }
+    let reading = RuleFileArguments.reading(
+      of: argumentsJSON,
+      isFileCall: tool == RuleFileArguments.filesName || facts == RuleWork.unknownFacts,
+      in: sessionFolder)
+    return .toolCall(
+      tool: tool, op: op, argumentsJSON: reading.argumentsJSON, isReadOnly: isReadOnly,
+      facts: reading.isUnreadable ? RuleWork.unknownFacts : facts, appParameters: apps)
   }
 
   /// The subject of a shell command: the subject that Rules makes from the
@@ -607,7 +635,8 @@ enum RuleGateWork {
   ///   (``ShellRun/actionText``), because the directory and the variables
   ///   can change what a command does. The judge reads this text, and the
   ///   fingerprint of the check is made from it.
-  /// - Each directory that the call can run in is a path of the action. The
+  /// - Each directory that the call can run in is a path of the action, as
+  ///   the call names it and with each symbolic link resolved. The
   ///   `folders` hint stays unseen: a command reaches paths that its
   ///   directory does not name.
   ///
@@ -634,9 +663,16 @@ enum RuleGateWork {
     }
     subject.shellCommands = run.commands
     subject.code = run.actionText
-    subject.paths += run.workingDirectories.flatMap {
+    let directories = run.workingDirectories.flatMap {
       folders(named: $0, in: gate.book.context.workingFolder)
     }
+    // A directory that cannot be resolved adds no path: `folders` is unseen
+    // for each shell command, so the rule of a folder is already a candidate.
+    subject.paths +=
+      directories
+      + directories.compactMap {
+        RuleFileArguments.resolvedPath(of: $0.path).map { URL(filePath: $0) }
+      }
     return subject
   }
 

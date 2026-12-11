@@ -39,10 +39,10 @@ struct SecretFreeRuleCheck: GraphQLFieldCheck {
       return refusal
     }
     let redaction = Self.redaction(of: work.argumentsJSON)
-    if redaction.hidesText, await RuleGateFieldCheck(gate: ruleProbe).check(work) != nil {
+    if redaction.hidesText, await RuleFileFieldCheck(gate: ruleProbe).check(work) != nil {
       return Self.refusal
     }
-    return await RuleGateFieldCheck(gate: gate).check(
+    return await RuleFileFieldCheck(gate: gate).check(
       GraphQLFieldWork(
         endpoint: work.endpoint, field: work.field, operation: work.operation,
         argumentsJSON: redaction.argumentsJSON, viewer: work.viewer, groupPath: work.groupPath,
@@ -58,10 +58,10 @@ struct SecretFreeRuleCheck: GraphQLFieldCheck {
       return refusal
     }
     let redaction = Self.redaction(of: work.argumentsJSON)
-    if redaction.hidesText, await RuleGateFieldCheck(gate: ruleProbe).checkUnresolved(work) != nil {
+    if redaction.hidesText, await RuleFileFieldCheck(gate: ruleProbe).checkUnresolved(work) != nil {
       return Self.refusal
     }
-    return await RuleGateFieldCheck(gate: gate).checkUnresolved(
+    return await RuleFileFieldCheck(gate: gate).checkUnresolved(
       GraphQLUnresolvedFieldWork(
         endpoint: work.endpoint, field: work.field, argumentsJSON: redaction.argumentsJSON,
         viewer: work.viewer, groupPath: work.groupPath))

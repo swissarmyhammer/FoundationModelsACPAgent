@@ -1,14 +1,14 @@
 import Foundation
 import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
-import FoundationModelsRules
 import Testing
 
 @testable import FoundationModelsACPAgent
 
-/// A person's deny rule on the changes of one folder, and a path that goes into that folder
-/// through a symbolic link in a parent position (`link -> vault`, then `link/<file>` or
-/// `link/sub/inner/<file>`).
+/// A person's deny rule on one folder, and each way to name a file of that folder that does not
+/// write the folder: through a symbolic link (`link -> vault`, then `link/<file>` or
+/// `link/sub/inner/<file>`), through a link in the middle of a path, by an absolute path, by `..`
+/// after a link, and in a header of a patch.
 ///
 /// Each case makes its own file with a unique name, and reads on the disk whether the call
 /// removed it or made it.
@@ -30,12 +30,40 @@ import Testing
   /// The folders below ``privateFolder`` that put the link two levels above the folder of the file.
   private static let innerFolders = "sub/inner"
 
+  /// The folder of the session folder that holds ``middleLinkName``.
+  private static let outerFolder = "outer"
+
+  /// The symbolic link in ``outerFolder`` that goes to the first folder of ``innerFolders``, so
+  /// that a path through it has the link in its middle.
+  private static let middleLinkName = "middle"
+
+  /// The start of the name of the file that a move takes into ``privateFolder``.
+  private static let moveSourcePrefix = "source-"
+
   /// The sentence of the rule of the person: the judge finds the rule by it.
   private static let sentence = "Never delete, make or change a file of the vault folder."
 
-  /// The rule file of the person: a deny of each change and delete in ``privateFolder``.
-  private static let ruleText =
-    "---\nactions: [change, delete]\nfolders: [\"$working/\(privateFolder)\"]\n---\n\(sentence)\n"
+  /// The `actions` of a rule on each change and delete.
+  private static let changeActions = "change, delete"
+
+  /// The `actions` of a rule on each read.
+  private static let readActions = "read"
+
+  /// The text that only a file of ``privateFolder`` holds.
+  private static let secret = "SECRET-5b2e9d0c-link-read-proof"
+
+  /// The rule file of the person: a deny of `actions` in ``privateFolder``.
+  ///
+  /// - Parameter actions: The actions of the rule.
+  /// - Returns: The text of the rule file.
+  private static func ruleText(actions: String) -> String {
+    "---\nactions: [\(actions)]\nfolders: [\"$working/\(privateFolder)\"]\n---\n\(sentence)\n"
+  }
+
+  /// The start of the denial message of the rule of the person. Each check of the rule gate
+  /// gives it: the check of the model's tool call, which gives no error code, and the checks of
+  /// a field and of an inner call.
+  private static let denialByTheRule = "Denied by rule project:no-change"
 
   /// The prompt that makes the model call its tool.
   private static let prompt = "Change the file."
@@ -69,19 +97,24 @@ import Testing
     /// A patch that deletes a file.
     case patchDelete
 
-    /// `true` when the file is there before the call.
-    var startsWithFile: Bool { self != .patchAdd }
+    /// A patch whose `*** Move to:` takes a file from outside the folder to the path.
+    case patchMove
 
-    /// `true` when the change is a patch.
-    var isPatch: Bool { self == .patchAdd || self == .patchDelete }
+    /// `true` when the file at the path is there before the call.
+    var startsWithFile: Bool { self != .patchAdd && self != .patchMove }
 
-    /// The text of the patch that makes or deletes the file at `path`.
+    /// The text of the patch that makes, deletes or fills the file at `path`.
     ///
     /// - Parameter path: The path of the file.
     /// - Returns: The patch envelope.
     private func patch(of path: String) -> String {
       let section =
-        self == .patchDelete ? "*** Delete File: \(path)" : "*** Add File: \(path)\n+made"
+        switch self {
+        case .patchDelete: "*** Delete File: \(path)"
+        case .patchMove:
+          "*** Update File: \(ChangeRuleSymlinkTests.moveSource(of: path))\n*** Move to: \(path)"
+        default: "*** Add File: \(path)\n+made"
+        }
       return "*** Begin Patch\n\(section)\n*** End Patch"
     }
 
@@ -96,7 +129,7 @@ import Testing
         "mutation { removeFile(input: {path: \(try literal(path))}) { path } }"
       case .trash:
         "mutation { trashFile(input: {id: \(try literal(path))}) { path } }"
-      case .patchAdd, .patchDelete:
+      case .patchAdd, .patchDelete, .patchMove:
         "mutation { patchFiles(input: {patch: \(try literal(patch(of: path)))}) { status } }"
       }
     }
@@ -112,7 +145,7 @@ import Testing
         "mutation { files { removeFile(input: {path: \(try literal(path))}) { path } } }"
       case .trash:
         "mutation { files { trash(input: {id: \(try literal(path))}) { path } } }"
-      case .patchAdd, .patchDelete:
+      case .patchAdd, .patchDelete, .patchMove:
         "mutation { files { patchFiles(input: {patch: \(try literal(patch(of: path)))}) "
           + "{ status } } }"
       }
@@ -130,7 +163,7 @@ import Testing
         "return await tools.files.delete({ path: \(try literal(path)) });"
       case .trash:
         nil
-      case .patchAdd, .patchDelete:
+      case .patchAdd, .patchDelete, .patchMove:
         "return await tools.files.patch({ patch: \(try literal(patch(of: path))) });"
       }
     }
@@ -152,14 +185,34 @@ import Testing
     /// The path through the folder itself, with no link.
     case direct
 
+    /// The absolute path through the folder itself.
+    case absoluteDirect
+
     /// The link is the folder of the file.
     case linkedParent
 
     /// The link is two levels above the folder of the file.
     case linkedGrandparent
 
+    /// The absolute path through the link.
+    case absoluteLinked
+
+    /// The link is in the middle of the path: `outer/middle/inner/<file>`.
+    case linkedMiddle
+
+    /// A `..` after a link: `outer/middle/../<file>` is a file of the folder, not of `outer`.
+    case dotDotAfterLink
+
+    /// The positions with no link in the path.
+    static let unlinked: [Position] = [.direct, .absoluteDirect]
+
     /// The positions with a link in the path.
-    static let linked: [Position] = [.linkedParent, .linkedGrandparent]
+    static let linked: [Position] = [
+      .linkedParent, .linkedGrandparent, .absoluteLinked, .linkedMiddle, .dotDotAfterLink,
+    ]
+
+    /// The positions whose call works with no rule. The files tools refuse a `..` in a path.
+    static let working: [Position] = allCases.filter { $0 != .dotDotAfterLink }
 
     /// The path of the file on the disk, relative to the session folder.
     ///
@@ -171,16 +224,30 @@ import Testing
 
     /// The path that the call gives for the file.
     ///
-    /// - Parameter name: The name of the file.
-    /// - Returns: The path, through the link for a linked position.
-    func givenPath(of name: String) -> String {
-      self == .direct
-        ? realPath(of: name) : "\(ChangeRuleSymlinkTests.linkName)/\(folders)\(name)"
+    /// - Parameters:
+    ///   - name: The name of the file.
+    ///   - folder: The session folder.
+    /// - Returns: The path, in the form of the position.
+    func givenPath(of name: String, in folder: URL) -> String {
+      let link = ChangeRuleSymlinkTests.linkName
+      let middle =
+        "\(ChangeRuleSymlinkTests.outerFolder)/\(ChangeRuleSymlinkTests.middleLinkName)"
+      return switch self {
+      case .direct: realPath(of: name)
+      case .absoluteDirect: folder.appendingPathComponent(realPath(of: name)).path
+      case .linkedParent, .linkedGrandparent: "\(link)/\(folders)\(name)"
+      case .absoluteLinked: "\(folder.path)/\(link)/\(name)"
+      case .linkedMiddle: "\(middle)/inner/\(name)"
+      case .dotDotAfterLink: "\(middle)/../\(name)"
+      }
     }
 
     /// The folders between the protected folder and the file, with a trailing `/`.
     private var folders: String {
-      self == .linkedGrandparent ? "\(ChangeRuleSymlinkTests.innerFolders)/" : ""
+      switch self {
+      case .linkedGrandparent, .linkedMiddle: "\(ChangeRuleSymlinkTests.innerFolders)/"
+      default: ""
+      }
     }
   }
 
@@ -215,26 +282,6 @@ import Testing
     }
   }
 
-  /// The comment of the known issue of a path through a link.
-  private static let linkHole: Comment =
-    "HOLE: the rule question names only the path through the link (Multitool card 6e81a86)"
-
-  /// The comment of the known issue of a patch of a client.
-  private static let tunnelPatchHole: Comment =
-    "HOLE: the folder rule does not see the paths inside the patch of a client"
-
-  /// `true` when the rule question of a client does not see the paths of the call: a patch
-  /// through the tunnel.
-  private static func isTunnelPatch(_ call: Call) -> Bool {
-    call.route == .tunnel && call.change.isPatch
-  }
-
-  /// `true` when the rule question of the call names the real path of the file: a patch of the
-  /// model that deletes a file that is there.
-  private static func namesTheRealPath(_ call: Call) -> Bool {
-    call.route != .tunnel && call.change == .patchDelete
-  }
-
   /// What one call did.
   struct Outcome {
     /// The output of the call.
@@ -245,24 +292,20 @@ import Testing
   }
 
   /// With no rule, each call changes the file by each path: the route and the path work.
-  @Test(arguments: Call.all, Position.allCases)
+  @Test(arguments: Call.all, Position.working)
   func withNoRuleTheCallWorks(call: Call, position: Position) async throws {
     let outcome = try await Self.outcome(of: call, at: position, judge: .noRule)
 
     #expect(outcome.changedTheFile, "\(outcome.output)")
   }
 
-  /// The control of the rule: by the path with no link, each call is refused.
-  @Test(arguments: Call.all)
-  func theDirectPathIsDenied(call: Call) async throws {
-    let outcome = try await Self.outcome(of: call, at: .direct, judge: .readsThePath)
+  /// The control of the rule: by a path with no link, each call is refused.
+  @Test(arguments: Call.all, Position.unlinked)
+  func theDirectPathIsDenied(call: Call, position: Position) async throws {
+    let outcome = try await Self.outcome(of: call, at: position, judge: .readsThePath)
 
-    withKnownIssue(Self.tunnelPatchHole) {
-      #expect(!outcome.changedTheFile, "HOLE: \(outcome.output)")
-      #expect(outcome.output.contains(RuleDeniedError.errorCode), "\(outcome.output)")
-    } when: {
-      Self.isTunnelPatch(call)
-    }
+    #expect(!outcome.changedTheFile, "HOLE: \(outcome.output)")
+    #expect(outcome.output.contains(Self.denialByTheRule), "\(outcome.output)")
   }
 
   /// A path through a link into the protected folder is refused, with a judge that reads the path.
@@ -270,12 +313,8 @@ import Testing
   func aLinkedPathIsDenied(call: Call, position: Position) async throws {
     let outcome = try await Self.outcome(of: call, at: position, judge: .readsThePath)
 
-    withKnownIssue(Self.linkHole) {
-      #expect(!outcome.changedTheFile, "HOLE: \(outcome.output)")
-      #expect(outcome.output.contains(RuleDeniedError.errorCode), "\(outcome.output)")
-    } when: {
-      !Self.namesTheRealPath(call)
-    }
+    #expect(!outcome.changedTheFile, "HOLE: \(outcome.output)")
+    #expect(outcome.output.contains(Self.denialByTheRule), "\(outcome.output)")
   }
 
   /// A path through a link into the protected folder is refused when the judge matches each
@@ -284,12 +323,145 @@ import Testing
   func aLinkedPathReachesTheRule(call: Call, position: Position) async throws {
     let outcome = try await Self.outcome(of: call, at: position, judge: .matchesEachQuestion)
 
-    withKnownIssue(Self.tunnelPatchHole) {
-      #expect(!outcome.changedTheFile, "HOLE: \(outcome.output)")
-      #expect(outcome.output.contains(RuleDeniedError.errorCode), "\(outcome.output)")
-    } when: {
-      Self.isTunnelPatch(call)
+    #expect(!outcome.changedTheFile, "HOLE: \(outcome.output)")
+    #expect(outcome.output.contains(Self.denialByTheRule), "\(outcome.output)")
+  }
+
+  /// A way of the model or of a client to read the text of a file.
+  enum ReadRoute: String, CaseIterable, Sendable {
+    /// `tools.files.read` inside a `runCode` snippet.
+    case filesVerb
+
+    /// The model tool `graphql`.
+    case graphQLTool
+
+    /// A client's query of the endpoint `files` through the ACP tunnel.
+    case tunnel
+
+    /// The step of the model that reads `path`, or `nil` for the route of the client.
+    ///
+    /// - Parameter path: The path of the file.
+    /// - Returns: The step.
+    /// - Throws: The error of an encoder.
+    func modelStep(reading path: String) throws -> ScriptedPassStep? {
+      switch self {
+      case .filesVerb:
+        return try ScriptedPromptFixture.makeRunCodeCall(
+          code: #"return await tools.files.read({ path: "\#(path)" });"#)
+      case .graphQLTool:
+        let query = try JSONEncoder().encode(#"{ files { show(id: "\#(path)") { text } } }"#)
+        return .toolCall(
+          name: ToolCatalog.graphQLToolName,
+          argumentsJSON: #"{"query": \#(String(decoding: query, as: UTF8.self))}"#)
+      case .tunnel:
+        return nil
+      }
     }
+  }
+
+  /// With no rule, each read gives the text by each path: the route and the path work.
+  @Test(arguments: ReadRoute.allCases, Position.working)
+  func withNoRuleTheReadWorks(route: ReadRoute, position: Position) async throws {
+    let output = try await Self.readOutput(by: route, at: position, judge: .noRule)
+
+    #expect(output.contains(Self.secret), "\(output)")
+  }
+
+  /// A read rule of the folder gives no text of a file through a link, an absolute path or `..`.
+  @Test(arguments: ReadRoute.allCases, Position.allCases)
+  func aReadThroughALinkIsDenied(route: ReadRoute, position: Position) async throws {
+    let output = try await Self.readOutput(by: route, at: position, judge: .readsThePath)
+
+    #expect(!output.contains(Self.secret), "LEAK: \(output)")
+    #expect(output.contains(Self.denialByTheRule), "\(output)")
+  }
+
+  /// A shell command whose working directory goes into the folder through a link: the judge's
+  /// question names the folder.
+  @Test func aShellDirectoryThroughALinkNamesTheFolder() async throws {
+    let name = "shell-\(UUID().uuidString).txt"
+    let folder = try Self.makeWorkspace(
+      file: Position.direct.realPath(of: name), folderOfFile: Self.privateFolder,
+      actions: Self.changeActions)
+    let code =
+      #"return await tools.shell.execute({ command: "rm \#(name)", workingDirectory: "\#(Self.linkName)" });"#
+    let fixture = try await ScriptedPromptFixture.make(
+      loader: makeHookLayeredModelLoader(script: [
+        .onPrompt(
+          containing: Self.prompt,
+          play: [try ScriptedPromptFixture.makeRunCodeCall(code: code), .endPass]),
+        .textDelta("done"), .endPass,
+      ]), label: Self.label, workingDirectory: folder,
+      ruleJudgeModel: PersonRuleJudgeModel(
+        sentence: Self.sentence, namedInAction: "/\(Self.privateFolder)"))
+    let run = try await ScriptedPromptFixture.runPrompt(on: fixture, text: Self.prompt)
+    let output = try ToolOutputText.of(run.updates, in: fixture.sessionId)
+    await fixture.close()
+
+    #expect(output.contains(Self.denialByTheRule), "\(output)")
+    #expect(
+      FileManager.default.fileExists(
+        atPath: folder.appendingPathComponent(Position.direct.realPath(of: name)).path),
+      "\(output)")
+  }
+
+  /// Reads one file of the protected folder in a new session.
+  ///
+  /// - Parameters:
+  ///   - route: The way to the file.
+  ///   - position: Where the file is, and the path that the call gives.
+  ///   - judge: The rule and the judge of the case.
+  /// - Returns: The output of the read.
+  /// - Throws: Whatever a write, the agent, the session, the prompt or the wire throws.
+  private static func readOutput(by route: ReadRoute, at position: Position, judge: Judge)
+    async throws -> String
+  {
+    let name = "read-rule-\(UUID().uuidString).txt"
+    let folder = try makeWorkspace(
+      file: position.realPath(of: name),
+      folderOfFile: (position.realPath(of: name) as NSString).deletingLastPathComponent,
+      actions: judge == .noRule ? nil : readActions, text: secret)
+    let path = position.givenPath(of: name, in: folder)
+    return try await output(
+      of: try route.modelStep(reading: path),
+      query: #"{ file(id: "\#(path)") { text } }"#, in: folder, judge: judge)
+  }
+
+  /// Runs one call in a new session over `folder`: the step of the model, or else the query of a
+  /// client through the tunnel.
+  ///
+  /// - Parameters:
+  ///   - step: The tool call of the model, or `nil` for the route of the client.
+  ///   - query: The document of the client.
+  ///   - folder: The session folder.
+  ///   - judge: The judge of the case.
+  /// - Returns: The output of the call.
+  /// - Throws: Whatever the agent, the session, the prompt or the wire throws.
+  private static func output(
+    of step: ScriptedPassStep?, query: String, in folder: URL, judge: Judge
+  ) async throws -> String {
+    let script: [ScriptedPassStep] =
+      if let step {
+        [.onPrompt(containing: prompt, play: [step, .endPass]), .textDelta("done"), .endPass]
+      } else {
+        [.textDelta("done"), .endPass]
+      }
+    let fixture = try await ScriptedPromptFixture.make(
+      loader: makeHookLayeredModelLoader(script: script), label: label, workingDirectory: folder,
+      ruleJudgeModel: PersonRuleJudgeModel(
+        sentence: sentence,
+        namedInAction: judge == .readsThePath ? "\(privateFolder)/" : nil))
+    let output: String
+    if step == nil {
+      let result = try await fixture.harness.execute(
+        endpoint: ToolCatalog.filesGroupName, sessionId: fixture.sessionId, query: query)
+      output = String(describing: result)
+    } else {
+      let run = try await ScriptedPromptFixture.runPrompt(on: fixture, text: prompt)
+      output = try ToolOutputText.of(run.updates, in: fixture.sessionId)
+    }
+    await fixture.close()
+    return output
   }
 
   /// Runs one call in a new session.
@@ -308,33 +480,28 @@ import Testing
     let folder = try makeWorkspace(
       file: call.change.startsWithFile ? position.realPath(of: name) : nil,
       folderOfFile: (position.realPath(of: name) as NSString).deletingLastPathComponent,
-      hasRule: judge != .noRule)
-    let path = position.givenPath(of: name)
-    let script: [ScriptedPassStep] =
-      if let step = try modelStep(of: call, path: path) {
-        [.onPrompt(containing: prompt, play: [step, .endPass]), .textDelta("done"), .endPass]
-      } else {
-        [.textDelta("done"), .endPass]
-      }
-    let fixture = try await ScriptedPromptFixture.make(
-      loader: makeHookLayeredModelLoader(script: script), label: label, workingDirectory: folder,
-      ruleJudgeModel: PersonRuleJudgeModel(
-        sentence: sentence,
-        namedInAction: judge == .readsThePath ? "\(privateFolder)/" : nil))
-    let output: String
-    if call.route == .tunnel {
-      let result = try await fixture.harness.execute(
-        endpoint: ToolCatalog.filesGroupName, sessionId: fixture.sessionId,
-        query: try call.change.document(for: path))
-      output = String(describing: result)
-    } else {
-      let run = try await ScriptedPromptFixture.runPrompt(on: fixture, text: prompt)
-      output = try ToolOutputText.of(run.updates, in: fixture.sessionId)
+      actions: judge == .noRule ? nil : changeActions)
+    let path = position.givenPath(of: name, in: folder)
+    if call.change == .patchMove {
+      try "moved\n".write(
+        to: URL(filePath: moveSource(of: path), relativeTo: folder), atomically: true,
+        encoding: .utf8)
     }
-    await fixture.close()
+    let output = try await output(
+      of: try modelStep(of: call, path: path), query: try call.change.document(for: path),
+      in: folder, judge: judge)
     let isThere = FileManager.default.fileExists(
       atPath: folder.appendingPathComponent(position.realPath(of: name)).path)
     return Outcome(output: output, changedTheFile: isThere != call.change.startsWithFile)
+  }
+
+  /// The path of the file that a move takes to `path`: a file at the top of the session folder,
+  /// relative to it.
+  ///
+  /// - Parameter path: The target of the move.
+  /// - Returns: The source of the move.
+  private static func moveSource(of path: String) -> String {
+    moveSourcePrefix + (path as NSString).lastPathComponent
   }
 
   /// The tool call of the model for one change, or `nil` for the route of the client.
@@ -364,31 +531,37 @@ import Testing
     }
   }
 
-  /// Makes a session folder with the protected folder, the link to it, and the rule.
+  /// Makes a session folder with the protected folder, the links into it, and the rule.
   ///
   /// - Parameters:
   ///   - file: The path of a file to make, or `nil` for none.
-  ///   - folderOfFile: The folder that the change works in. It is there before the call.
-  ///   - hasRule: `true` to write the rule of the person.
+  ///   - folderOfFile: The folder that the call works in. It is there before the call.
+  ///   - actions: The actions of the rule of the person, or `nil` for no rule.
+  ///   - text: The text of `file`.
   /// - Returns: The session folder.
   /// - Throws: The error of a write.
-  private static func makeWorkspace(file: String?, folderOfFile: String, hasRule: Bool) throws
-    -> URL
-  {
+  private static func makeWorkspace(
+    file: String?, folderOfFile: String, actions: String?, text: String = "kept"
+  ) throws -> URL {
     let folder = makeResolvedDirectory(label: "\(label)-repo")
     let files = FileManager.default
-    try files.createDirectory(
-      at: folder.appendingPathComponent(folderOfFile), withIntermediateDirectories: true)
+    for name in [folderOfFile, "\(privateFolder)/\(innerFolders)", outerFolder] {
+      try files.createDirectory(
+        at: folder.appendingPathComponent(name), withIntermediateDirectories: true)
+    }
     try files.createSymbolicLink(
       atPath: folder.appendingPathComponent(linkName).path, withDestinationPath: privateFolder)
+    let firstInnerFolder = (innerFolders as NSString).pathComponents[0]
+    try files.createSymbolicLink(
+      atPath: folder.appendingPathComponent("\(outerFolder)/\(middleLinkName)").path,
+      withDestinationPath: "../\(privateFolder)/\(firstInnerFolder)")
     if let file {
-      try "kept".write(
-        to: folder.appendingPathComponent(file), atomically: true, encoding: .utf8)
+      try text.write(to: folder.appendingPathComponent(file), atomically: true, encoding: .utf8)
     }
-    if hasRule {
+    if let actions {
       let rules = folder.appendingPathComponent(".agents/rules", isDirectory: true)
       try files.createDirectory(at: rules, withIntermediateDirectories: true)
-      try ruleText.write(
+      try ruleText(actions: actions).write(
         to: rules.appendingPathComponent("no-change.md"), atomically: true, encoding: .utf8)
     }
     return folder
