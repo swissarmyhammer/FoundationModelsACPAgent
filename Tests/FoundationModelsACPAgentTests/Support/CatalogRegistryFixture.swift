@@ -1,3 +1,4 @@
+import FolderWatch
 import Foundation
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsAgents
@@ -20,7 +21,8 @@ enum CatalogRegistryFixture {
 
   /// Builds the catalog registry of a session over `workingDirectory`
   /// with `configuration`, and returns all that the build gives. The
-  /// context comes from ``makeContext(workingDirectory:configuration:mode:sandboxProbe:agentConflictVersions:)``.
+  /// context comes from
+  /// ``makeContext(workingDirectory:configuration:mode:sandboxProbe:agentConflictVersions:folderWatcher:)``.
   ///
   /// - Parameters:
   ///   - workingDirectory: The session working directory.
@@ -50,12 +52,15 @@ enum CatalogRegistryFixture {
   ///   - sandboxProbe: The sandbox probe of the session. `.live` by default.
   ///   - agentConflictVersions: The conflict source of the agent registry.
   ///     The default, ``InertConflictVersionSource``, adds no file presenter.
+  ///   - folderWatcher: The folder watcher of the host, or `nil` (the default) for no watch:
+  ///     the agent registry then follows no change.
   /// - Returns: The catalog context.
   /// - Throws: Whatever the profile resolve or the settings folders throw.
   static func makeContext(
     workingDirectory: URL, configuration: AgentConfiguration, mode: ToolMode = .open,
     sandboxProbe: SandboxProbe = .live,
-    agentConflictVersions: any AgentConflictVersionSource = InertConflictVersionSource()
+    agentConflictVersions: any AgentConflictVersionSource = InertConflictVersionSource(),
+    folderWatcher: FolderWatcher? = nil
   ) async throws -> CatalogContext {
     CatalogContext(
       workingDirectory: workingDirectory,
@@ -66,6 +71,7 @@ enum CatalogRegistryFixture {
       mode: mode,
       sandboxProbe: sandboxProbe,
       environment: [:],
+      folderWatcher: folderWatcher,
       agentConflictVersions: agentConflictVersions, personNoticeSink: DroppingPersonNoticeSink())
   }
 

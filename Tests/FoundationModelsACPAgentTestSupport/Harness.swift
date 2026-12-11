@@ -2,6 +2,7 @@ import Foundation
 import FoundationModelsACP
 import FoundationModelsACPAgent
 import FoundationModelsACPClient
+import FoundationModelsAgents
 import FoundationModelsExtras
 
 /// The instant type of ``HoldingClock``: an offset from the clock's epoch.
@@ -178,20 +179,26 @@ public struct AgentClientHarness: Sendable {
   ///   - label: The prefix that names the throwaway folders.
   ///   - userDirectory: The injected user layer root, or `nil` (the
   ///     default) for a new throwaway folder.
+  ///   - agentConflictVersions: The conflict source of each agent registry
+  ///     of the agent. The default, ``InertConflictVersionSource``, adds no
+  ///     file presenter. A suite that counts the registries gives a
+  ///     recording source here.
   /// The agent has no connection, so no harness close ends its sessions: the agent ends after
   /// the test (``HarnessRegistry/endAfterTheCurrentTest(_:)``), and the suite must carry the
   /// ``ClosesHarnessesTrait``.
   ///
   /// - Returns: The initialized agent.
   /// - Throws: What the construction or the handshake throws.
-  public static func makeInitializedAgent(label: String, userDirectory: URL? = nil) async throws
-    -> RoutedACPAgent
-  {
+  public static func makeInitializedAgent(
+    label: String, userDirectory: URL? = nil,
+    agentConflictVersions: any AgentConflictVersionSource = InertConflictVersionSource()
+  ) async throws -> RoutedACPAgent {
     let agent = try await makeStubAgent(
       name: dotfolderName,
       cacheDirectory: makeResolvedDirectory(label: "\(label)-cache"),
       recordingsDirectory: makeResolvedDirectory(label: "\(label)-recordings"),
-      userDirectory: userDirectory ?? makeResolvedDirectory(label: "\(label)-user"))
+      userDirectory: userDirectory ?? makeResolvedDirectory(label: "\(label)-user"),
+      agentConflictVersions: agentConflictVersions)
     HarnessRegistry.endAfterTheCurrentTest(agent)
     _ = try await agent.initialize(makeInitializeRequest())
     return agent

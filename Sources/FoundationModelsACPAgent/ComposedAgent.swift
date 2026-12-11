@@ -410,7 +410,8 @@ public struct ComposedAgent: Sendable {
   ///
   /// A closed connection does not close its sessions: they go on with no
   /// owner (ACPA-5d, D68). A host that ends its process calls this, and
-  /// then ``closeOpenSessions()``.
+  /// then ``closeOpenSessions()``. The wait returns at once when its task is
+  /// cancelled.
   public func waitForConnectionTeardown() async {
     await agent.waitForConnectionTeardown()
   }
@@ -433,15 +434,23 @@ public struct ComposedAgent: Sendable {
   }
 
   /// The end of the host process, in the one correct order: runs the orderly shutdown
-  /// (``shutdown()``), and then waits until the connections are torn down
-  /// (``waitForConnectionTeardown()``) (``RoutedACPAgent/shutdownAfterConnectionTeardown()``).
+  /// (``shutdown()``), closes the agent side of each connection that is still open, and then
+  /// waits until the connections are torn down (``waitForConnectionTeardown()``)
+  /// (``RoutedACPAgent/shutdownAfterConnectionTeardown()``).
   ///
   /// `acp-agent acp` and `acp-agent run` call it when the process ends. The order matters:
   /// a closed connection is torn down only after its open prompts end, so the shutdown must pause
-  /// the open work first. It does not close the parts that each agent of the process shares (the
-  /// Kanban host and the folder watcher of the process): the end of the process
-  /// (`HostProcessEnd.run(shuttingDown:)` of FoundationModelsACPAgentKanban) calls this function
-  /// for each agent, and then closes them.
+  /// the open work first. A cancel of the call closes the open connections at once, and the call
+  /// then does not wait for a stop that has not ended. The open work stays restorable.
+  ///
+  /// It does not close the parts that each agent of the process shares (the Kanban host and the
+  /// folder watcher of the process): the end of the process (`HostProcessEnd.run(shuttingDown:)`
+  /// of FoundationModelsACPAgentKanban) calls this function for each agent, and then closes them.
+  ///
+  /// After the call, the host cannot use a connection that the agent closed. Over
+  /// `InMemoryTransport`, the end of the host reads the end of its input: its `closed` gives
+  /// `endOfInput`, and each later request on it fails with `ConnectionError.closed`. A host that
+  /// keeps a window open after the shutdown binds a new connection to a new agent.
   public func shutdownAfterConnectionTeardown() async {
     await agent.shutdownAfterConnectionTeardown()
   }

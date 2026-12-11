@@ -12,7 +12,6 @@ import FoundationModelsMultitool
 import FoundationModelsRouter
 import FoundationModelsRules
 import Logging
-import Synchronization
 import Marketplace
 
 /// The composed ACP agent over the Router runtime.
@@ -209,7 +208,8 @@ public actor RoutedACPAgent: Agent {
   nonisolated let sandboxProbe: SandboxProbe
 
   /// The source of the conflict versions of the agent registry of each
-  /// session (``CatalogContext/agentConflictVersions``).
+  /// session (``CatalogContext/agentConflictVersions``) and of the scheduler
+  /// of the process (``ProcessSchedules``).
   nonisolated let agentConflictVersions: any AgentConflictVersionSource
 
   /// The client capabilities of the `initialize` of one connection.
@@ -603,18 +603,19 @@ public actor RoutedACPAgent: Agent {
     connections.add(
       connection, id: id,
       trust: ConnectionTrust(credentialOf: info, userDeviceTokens: userDeviceTokens))
+    connectionTeardowns.add(connection, id: id)
     // Never wait for `closed` in an inbound handler: the value waits
     // for each handler to end. This task is not a handler.
-    let teardown = Task {
+    Task {
       await tearDownConnection(id, after: await connection.closed)
+      connectionTeardowns.markEnded(id)
     }
-    connectionTeardowns.withLock { $0[id] = teardown }
     return RoutedACPConnection(id: id, agent: self)
   }
 
-  /// The teardown task of each connection that ``bind(connection:)``
-  /// bound, keyed by the connection id. See ``bind(connection:)``.
-  private nonisolated let connectionTeardowns = Mutex<[ConnectionId: Task<Void, Never>]>([:])
+  /// The teardown of each connection that ``bind(connection:)`` bound. See
+  /// ``bind(connection:)``.
+  nonisolated let connectionTeardowns = ConnectionTeardowns()
 
   /// Waits until the teardown of each bound connection ended: each one
   /// closed, its row is gone, and its sessions are free (ACPA-5d). Returns
@@ -627,15 +628,17 @@ public actor RoutedACPAgent: Agent {
   /// the MCP servers stop before the exit. A connection that is still open
   /// keeps this wait; a host that closed one connection of many waits with
   /// ``waitForTeardown(of:)``.
+  ///
+  /// The wait returns at once when its task is cancelled, also while a
+  /// connection is open or a handler of a closed connection runs (card
+  /// ^b4zf9hh).
   public nonisolated func waitForConnectionTeardown() async {
-    for teardown in connectionTeardowns.withLock({ Array($0.values) }) {
-      await teardown.value
-    }
+    await connectionTeardowns.waitForAll()
   }
 
   /// The end of the host process, in the one correct order: the orderly shutdown
-  /// (``shutdown()``) first, and then the wait until the connections are torn down
-  /// (``waitForConnectionTeardown()``).
+  /// (``shutdown()``) first, then the close of the agent side of each connection that is still
+  /// open, and then the wait until the connections are torn down (``waitForConnectionTeardown()``).
   ///
   /// The order matters. The teardown of a connection ends only after the work that its handlers
   /// deferred ended (`AgentSideConnection.closed`), and that work includes the wait for the end
@@ -644,19 +647,54 @@ public actor RoutedACPAgent: Agent {
   /// restorable. So a wait first would let the open work finish before the pause. The shutdown
   /// needs no wait for the teardown: it closes every open session, also one that a connection
   /// still owns. It pauses the open tool calls and ends each open prompt as interrupted, and so
-  /// it lets the deferred work end. The wait that follows returns when that work ended.
+  /// it lets the deferred work end.
+  ///
+  /// The close comes after the pause, because a close cancels each inbound handler of the
+  /// connection. It ends the teardown of a connection that the host did not close, and it rejects
+  /// each request of the agent side that waits for a reply of the client with
+  /// `ConnectionError.closed` (card ^b4zf9hh). A connection that the host closed before is not
+  /// changed. The wait that follows returns when the teardown of each connection ended, or at
+  /// once when the task is cancelled.
+  ///
+  /// A cancel of the call closes the open connections at once, also while ``shutdown()`` runs:
+  /// a step of the shutdown that waits for a reply of the client then ends. So each open session
+  /// is marked as interrupted first (``interruptOpenSessions()``): a question that the close
+  /// ends gives the model no `cancel`, and its work stays restorable. The rest of the shutdown
+  /// does not wait for a stop that has not ended (``shutdown()``), and the call returns.
+  ///
+  /// After the call, the host cannot use a connection that the agent closed. Over
+  /// `InMemoryTransport`, the end of the host reads the end of its input: its `closed` gives
+  /// `endOfInput`, and each later request on it fails with `ConnectionError.closed`. A host that
+  /// keeps a window open after the shutdown binds a new connection to a new agent.
   public func shutdownAfterConnectionTeardown() async {
-    await shutdown()
+    await interruptOpenSessions()
+    await withTaskGroup(of: Void.self) { group in
+      group.addTask { await self.shutdown() }
+      // This child ends only at the cancel: the cancel of the call, or the cancel below when
+      // the shutdown ended first.
+      group.addTask { await CancellableWait.untilCancelled() }
+      await group.next()
+      group.cancelAll()
+      await closeOpenConnections()
+    }
     await waitForConnectionTeardown()
+  }
+
+  /// Closes the agent side of each bound connection whose teardown did not end. The close of a
+  /// connection that already closed has no effect.
+  private func closeOpenConnections() async {
+    for connection in connectionTeardowns.openConnections() {
+      await connection.close()
+    }
   }
 
   /// Waits until the teardown of one bound connection ended: it closed,
   /// its row is gone, and its sessions are free. Returns at once for an id
-  /// that ``bind(connection:)`` did not give.
+  /// that ``bind(connection:)`` did not give, and when its task is cancelled.
   ///
   /// - Parameter id: The id of the connection.
   public nonisolated func waitForTeardown(of id: ConnectionId) async {
-    await connectionTeardowns.withLock { $0[id] }?.value
+    await connectionTeardowns.waitForEnd(of: id)
   }
 
   /// Creates an agent for the dotfolder `name` and resolves the
@@ -735,7 +773,8 @@ public actor RoutedACPAgent: Agent {
   ///     agent runs it when it makes the choice of the fallback profile. The default is a
   ///     sync that shows no step.
   ///   - agentConflictVersions: The source of the conflict versions of the agent registry of
-  ///     each session (``CatalogContext/agentConflictVersions``). The default is
+  ///     each session (``CatalogContext/agentConflictVersions``) and of the scheduler of the
+  ///     process (``ProcessSchedules``). The default is
   ///     `FileVersionConflictSource`, which adds one file presenter for each watched root. A
   ///     test agent gives a source that adds no presenter.
   ///   - readableFolder: Tells whether the process can read a working folder now with no
@@ -814,7 +853,7 @@ public actor RoutedACPAgent: Agent {
     self.processSchedules = ProcessSchedules.make(
       settingsFolders: settingsFolders, directory: routerDirectory,
       lastReply: { try await routerDirectory.lastReply(of: $0) }, watchService: dotfolderWatch,
-      seams: scheduleSeams)
+      conflictVersions: agentConflictVersions, seams: scheduleSeams)
     self.sessionUseRecorder = Self.makeSessionUseRecorder(directory: router.sessionDirectory)
     self.hooks = hooks
     self.userDeviceTokens = userDeviceTokens

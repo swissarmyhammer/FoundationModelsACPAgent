@@ -103,13 +103,19 @@ struct ProcessSchedules: Sendable {
   ///   - watchService: The dotfolder watch service of the host, through
   ///     which the agents registry follows the changes of the schedule
   ///     files, or `nil` for no watch.
+  ///   - conflictVersions: The conflict source of the agents registry of the
+  ///     scheduler: the source of the host
+  ///     (``RoutedACPAgent/agentConflictVersions``), so a host that gives a
+  ///     source with no file presenter gets no presenter from the scheduler
+  ///     either (card ^bzk6xe7).
   ///   - seams: The source of the hardware id and the clock.
   /// - Returns: The scheduler, or `nil` when this Mac has no id. Then no
   ///   schedule fires on this Mac, and the log tells why.
   static func make(
     settingsFolders: SettingsFolders, directory: any SessionDirectory,
     lastReply: @escaping DirectoryScheduleSessionHost.LastReplyReader,
-    watchService: DotfolderWatchService?, seams: ScheduleSeams
+    watchService: DotfolderWatchService?, conflictVersions: any AgentConflictVersionSource,
+    seams: ScheduleSeams
   ) -> ProcessSchedules? {
     let machine: String
     switch MachineID.read(from: seams.hardwareID) {
@@ -120,7 +126,9 @@ struct ProcessSchedules: Sendable {
       return nil
     }
     let home = settingsFolders.home
-    let registry = AgentRegistry(layers: userLayers(of: settingsFolders), watchService: watchService)
+    let registry = AgentRegistry(
+      layers: userLayers(of: settingsFolders), watchService: watchService,
+      conflictVersions: conflictVersions)
     let machineName = computerName()
     let runner = ScheduleRunner(
       registry: registry, machine: machine, machineName: machineName,

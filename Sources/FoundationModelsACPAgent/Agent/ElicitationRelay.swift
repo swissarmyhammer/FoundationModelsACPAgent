@@ -289,6 +289,10 @@ actor ElicitationRelay {
   /// The hold after `session.respond`, or `nil`.
   private var respondHold: RespondHold?
 
+  /// Whether the orderly shutdown of the process interrupted the session. The projector of the
+  /// session shares this value (``SessionProjector/interruption``).
+  nonisolated let interruption = InterruptedToolCalls()
+
   /// Sets the hold after `session.respond`. Only a test sets it.
   ///
   /// - Parameter hold: The hold, or `nil` for none.
@@ -772,6 +776,7 @@ actor ElicitationRelay {
     cancellations[elicitationId] = cancellation
     answerTasks[elicitationId] = Task {
       guard let connection else {
+        guard !self.keepsForTheShutdown(elicitationId) else { return }
         ACPAgentTelemetry.logger(.elicitationRelay).warning(
           "The connection to the client is gone. The relay delivers cancel.",
           metadata: self.elicitationMetadata(elicitationId))
@@ -785,6 +790,7 @@ actor ElicitationRelay {
         answer = try await Self.ask(
           wireRequest, mode: mode, over: connection, cancellation: cancellation)
       } catch {
+        guard !self.keepsForTheShutdown(elicitationId) else { return }
         ACPAgentTelemetry.logger(.elicitationRelay).warning(
           "The client request failed. The relay delivers cancel.",
           metadata: self.elicitationMetadata(elicitationId, error: error))
@@ -792,6 +798,23 @@ actor ElicitationRelay {
       }
       self.deliver(answer, toPending: elicitationId, generation: generation)
     }
+  }
+
+  /// Tells whether the relay keeps a question with no answer, because the shutdown of the
+  /// process interrupted the session (card ^b4zf9hh). The shutdown closes the connection, and
+  /// the failure of the client request is no `cancel` of a person. The question stays open: the
+  /// close of the Router session ends it, and the work stays restorable.
+  ///
+  /// - Parameter elicitationId: The pending elicitation's id.
+  /// - Returns: `true` when the relay delivers nothing.
+  private func keepsForTheShutdown(_ elicitationId: String) -> Bool {
+    guard interruption.hasBegun else {
+      return false
+    }
+    ACPAgentTelemetry.logger(.elicitationRelay).notice(
+      "The shutdown ended a client request. The relay delivers nothing, and the question stays open.",
+      metadata: elicitationMetadata(elicitationId))
+    return true
   }
 
   /// Sends one wire request and decodes the answer of the client.

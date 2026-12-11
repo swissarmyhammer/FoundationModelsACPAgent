@@ -373,19 +373,27 @@ enum AgentsComposition {
   /// The build of the load reads each agent file with a coordinated read,
   /// synchronously, in the task of the caller. Thus the load runs with the
   /// queue of ``BlockingFileReads`` as its task executor
-  /// (``BlockingFileReads/withReadExecutor(_:)``), and a slow read holds no
-  /// thread of the cooperative pool.
+  /// (``BlockingFileReads/withReadExecutor(_:afterLateResult:)``), and a
+  /// slow read holds no thread of the cooperative pool.
+  ///
+  /// A cancel of the caller answers at once (card ^bzk6xe7), and it ends
+  /// the coordinated reads of the load. The load then ends later, and the
+  /// registry stops to watch: no caller holds it, and its watch would else
+  /// keep a file presenter of the conflict source.
   ///
   /// - Parameters:
   ///   - context: The session whose folders give the stack.
   ///   - marketplaces: The marketplace layers of the session, or `nil`.
   /// - Returns: The loaded registry.
-  /// - Throws: Whatever `AgentRegistry.load()` throws.
+  /// - Throws: Whatever `AgentRegistry.load()` throws, or
+  ///   `CancellationError` at once when the task is cancelled during the
+  ///   load.
   static func loadedAgentRegistry(
     context: CatalogGroupContext, marketplaces: (any SessionMarketplaceStore)?
   ) async throws -> AgentRegistry {
     let registry = makeAgentRegistry(context: context, marketplaces: marketplaces)
-    try await BlockingFileReads.withReadExecutor { try await registry.load() }
+    try await BlockingFileReads.withReadExecutor(
+      { try await registry.load() }, afterLateResult: { await registry.stopWatching() })
     return registry
   }
 

@@ -1,0 +1,240 @@
+import Foundation
+import FoundationModelsACP
+import FoundationModelsACPAgentTestSupport
+import FoundationModelsExtras
+import FoundationModelsMultitool
+import Testing
+
+@testable import FoundationModelsACPAgent
+
+/// The Keychain item of an MCP server that the app writes itself (D100 d,
+/// card ^ze9xa92): no secret value goes through the endpoint or the tool.
+///
+/// The app writes the token into the secret store of the agent under
+/// ``SecretItemName/mcpServer(_:_:)``, and it sends only the `keychain:`
+/// reference through the `mcpServers` or the `settings` endpoint. Each test
+/// starts with the item in the store, and with one load before the write,
+/// so that the first record of the home (trust on first use) is done before
+/// the write. A write of a person (a `userDevice` connection of the
+/// tunnel) records the address of the server, and the next load resolves
+/// the item. The same write with no viewer (a model, the agent itself)
+/// records nothing, and the next load does not resolve the item.
+@Suite(.closesHarnesses) struct AppWrittenMCPSecretTests {
+  /// The name of the server that the app adds.
+  private static let serverName = "app-remote"
+
+  /// The header that sends the token.
+  private static let headerName = "Authorization"
+
+  /// The item that the app writes: the own item of the header.
+  private static let item = SecretItemName.mcpServer(serverName, .header(headerName))
+
+  /// The reference that the app sends in place of the value.
+  private static let reference = ConfiguredSecret.referencePrefix + item
+
+  /// The token that the app wrote into the item. It is a test value.
+  private static let token = "test-token-that-the-app-wrote"
+
+  /// The url of the server.
+  private static let url = "https://mcp.app.example.test/mcp"
+
+  /// The `addMCPServer` mutation of the `mcpServers` endpoint: the server
+  /// with its header reference and no header secret.
+  private static let addMutation = """
+    mutation {
+      addMCPServer(input: {name: "\(serverName)", url: "\(url)", \
+    headers: [{name: "\(headerName)", value: "\(reference)"}]}) { name }
+    }
+    """
+
+  /// An `updateSetting` mutation on the user level: the key path in the
+  /// `keyPath` variable gets the value in the `value` variable.
+  private static let userUpdateMutation = """
+    mutation($keyPath: [String!]!, $value: JSON!) {
+      updateSetting(input: {keyPath: $keyPath, value: $value, level: USER}) { level }
+    }
+    """
+
+  /// The variables of ``userUpdateMutation``: `tools.mcp` gets a list of
+  /// the server with its header reference.
+  private static let settingsVariables: JSONValue = .object([
+    "keyPath": .array(SettingsMCPServerStorage.keyPath.map(JSONValue.string)),
+    "value": .array([
+      .object([
+        "name": .string(serverName), "url": .string(url),
+        "headers": .object([headerName: .string(reference)]),
+      ])
+    ]),
+  ])
+
+  /// The endpoint that the app sends the reference through.
+  enum Route: CaseIterable, Sendable {
+    /// The `mcpServers` endpoint: `addMCPServer`.
+    case mcpServers
+
+    /// The `settings` endpoint: `updateSetting` of `tools.mcp`.
+    case settings
+  }
+
+  // MARK: - A person
+
+  /// A person who sends only the reference records the address of the
+  /// server.
+  @Test(arguments: Route.allCases)
+  func aPersonWriteOfTheReferenceRecordsTheAddress(route: Route) async throws {
+    let fixture = try await AppItemFixture.make()
+
+    try await fixture.personWrite(route)
+
+    #expect(fixture.recordedNames().contains(Self.serverName))
+  }
+
+  /// After the write of a person, the next load resolves the item that the
+  /// app wrote.
+  @Test(arguments: Route.allCases)
+  func aPersonWriteOfTheReferenceResolvesTheItemOfTheApp(route: Route) async throws {
+    let fixture = try await AppItemFixture.make()
+
+    try await fixture.personWrite(route)
+
+    #expect(
+      try fixture.loadedTransport()
+        == .http(
+          url: Self.url,
+          headers: [Self.headerName: ConfiguredSecret(reference: Self.item, value: Self.token)]))
+  }
+
+  // MARK: - No viewer
+
+  /// The same write with no viewer (a model) records nothing.
+  @Test(arguments: Route.allCases)
+  func aWriteWithNoViewerDoesNotRecordTheAddress(route: Route) async throws {
+    let fixture = try await AppItemFixture.make()
+
+    try await fixture.writeWithNoViewer(route)
+
+    #expect(!fixture.recordedNames().contains(Self.serverName))
+  }
+
+  /// After the write with no viewer, the next load does not resolve the
+  /// item: the server does not connect.
+  @Test(arguments: Route.allCases)
+  func aWriteWithNoViewerDoesNotResolveTheItemOfTheApp(route: Route) async throws {
+    let fixture = try await AppItemFixture.make()
+
+    try await fixture.writeWithNoViewer(route)
+
+    #expect(try fixture.loadedTransport() == nil)
+  }
+
+  // MARK: - The fixture
+
+  /// One agent whose secret store holds the item that the app wrote, with
+  /// one bound and initialized `userDevice` connection, and one load done.
+  private struct AppItemFixture {
+    /// The agent.
+    let agent: RoutedACPAgent
+
+    /// The `userDevice` connection: the app of the user.
+    let device: AgentClientHarness
+
+    /// The working directory of each load.
+    let workingDirectory: URL
+
+    /// Makes the agent over a store that holds the item of the app, binds
+    /// and initializes the connection, and loads one time.
+    ///
+    /// - Returns: The fixture.
+    /// - Throws: Whatever the agent start, the wire or the load throws.
+    static func make() async throws -> AppItemFixture {
+      let agent = try await makeStubAgent(
+        name: AgentClientHarness.dotfolderName,
+        cacheDirectory: makeResolvedDirectory(label: "AppWrittenMCPSecretTests-cache"),
+        secretStore: InMemoryWritableSecretStore([
+          AppWrittenMCPSecretTests.item: AppWrittenMCPSecretTests.token
+        ]),
+        userDeviceTokens: Set([TestBearerToken.userDevice]))
+      let device = await AgentClientHarness.makeRecording(
+        agent: agent, connectionInfo: .makeHTTP(bearerToken: TestBearerToken.userDevice))
+      _ = try await device.connection.initialize(AgentClientHarness.makeInitializeRequest())
+      let fixture = AppItemFixture(
+        agent: agent, device: device,
+        workingDirectory: makeResolvedDirectory(label: "AppWrittenMCPSecretTests-cwd"))
+      _ = try fixture.load()
+      return fixture
+    }
+
+    /// Sends the reference through the tunnel of the `userDevice`
+    /// connection, as the app does.
+    ///
+    /// - Parameter route: The endpoint of the write.
+    /// - Throws: Whatever the wire throws, or an issue for an error of the
+    ///   endpoint.
+    func personWrite(_ route: Route) async throws {
+      let result =
+        switch route {
+        case .mcpServers:
+          try await device.execute(
+            endpoint: agent.mcpServersEndpoint.name, sessionId: nil,
+            query: AppWrittenMCPSecretTests.addMutation)
+        case .settings:
+          try await device.execute(
+            endpoint: SettingsGraph.endpointName, sessionId: nil,
+            query: AppWrittenMCPSecretTests.userUpdateMutation,
+            variables: AppWrittenMCPSecretTests.settingsVariables)
+        }
+      try #require(result.errors == nil, "\(result.errorCodes)")
+    }
+
+    /// Sends the reference to the endpoint with no viewer, as a model or
+    /// the agent itself does.
+    ///
+    /// - Parameter route: The endpoint of the write.
+    /// - Throws: Whatever the endpoint throws, or an issue for an error of
+    ///   the endpoint.
+    func writeWithNoViewer(_ route: Route) async throws {
+      let text =
+        switch route {
+        case .mcpServers:
+          try await agent.mcpServersEndpoint.execute(
+            query: AppWrittenMCPSecretTests.addMutation, variables: [:], operationName: nil,
+            viewer: nil)
+        case .settings:
+          try await agent.settingsEndpoint.execute(
+            query: AppWrittenMCPSecretTests.userUpdateMutation,
+            variables: try GraphQLTunnelJSON.variables(
+              from: AppWrittenMCPSecretTests.settingsVariables),
+            operationName: nil, viewer: nil)
+        }
+      try #require(!text.contains("\"errors\""), "\(text)")
+    }
+
+    /// Loads the configuration of ``workingDirectory`` from the files.
+    ///
+    /// - Returns: The load.
+    /// - Throws: What the load throws.
+    func load() throws -> LoadedConfiguration {
+      try agent.settingsStore.makeConfigurationLoader(workingDirectory: workingDirectory).load()
+    }
+
+    /// The transport of the server of the app in a new load.
+    ///
+    /// - Returns: The transport, or `nil` when the load has no such server.
+    /// - Throws: What the load throws.
+    func loadedTransport() throws -> MCPServerConfiguration.Transport? {
+      switch try load().configuration.tools.mcp {
+      case .enabled(let servers):
+        servers.first { $0.name == AppWrittenMCPSecretTests.serverName }?.transport
+      case .disabled:
+        nil
+      }
+    }
+
+    /// The names of the entries in the address record of the home.
+    ///
+    /// - Returns: The names, or none when the record cannot be read.
+    func recordedNames() -> [String] {
+      agent.settingsStore.secretAddressBook.recordedEntries()?.map(\.name) ?? []
+    }
+  }
+}
