@@ -89,7 +89,7 @@ import Testing
   /// - Throws: Whatever a git command, a write, the agent, the session or the prompt throws.
   private static func response(to call: ScriptedPassStep, name: String) async throws -> String {
     let cwd = makeResolvedDirectory(label: "\(label)-\(name)-repo")
-    try GitVerbSupport.makeDetachedRepository(in: cwd, branch: branch)
+    try await GitVerbSupport.makeDetachedRepository(in: cwd, branch: branch)
     try GitVerbSupport.appendCommentLine(in: cwd)
     let rules = cwd.appendingPathComponent(".agents/rules", isDirectory: true)
     try FileManager.default.createDirectory(at: rules, withIntermediateDirectories: true)

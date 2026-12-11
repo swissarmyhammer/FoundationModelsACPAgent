@@ -82,7 +82,7 @@ import Testing
   /// A `cat` reader of a pipe that its test never writes reads the end of the pipe at the end
   /// of the test, and exits.
   @Test func aReaderOfAPipeThatItsTestNeverWritesExits() async throws {
-    let started = Mutex<Process?>(nil)
+    let started = Mutex<(process: Process, exit: ProcessExitEvent)?>(nil)
     let pipe = Mutex<URL?>(nil)
     try await Self.inTheScopeOfATest {
       let directory = try NamedPipe.makeDirectory(holding: Self.pipeName, label: "NamedPipeTests-reader")
@@ -91,8 +91,9 @@ import Testing
       reader.arguments = [Self.pipeName]
       reader.currentDirectoryURL = directory
       reader.standardOutput = FileHandle.nullDevice
+      let exit = ProcessExitEvent(watching: reader)
       try reader.run()
-      started.withLock { $0 = reader }
+      started.withLock { $0 = (reader, exit) }
       // An open of the write end returns when the reader holds the pipe: the reader opened it.
       let path = directory.appendingPathComponent(Self.pipeName)
       try await BlockingFIFO.openWriteEnd(at: path).close()
@@ -101,9 +102,9 @@ import Testing
     try #require(try Self.readErrorWithNoWait(at: try #require(pipe.withLock { $0 })) == 0)
     let reader = try #require(started.withLock { $0 })
 
-    reader.waitUntilExit()
+    try await reader.exit.wait()
 
-    #expect(reader.terminationStatus == 0)
+    #expect(reader.process.terminationStatus == 0)
   }
 
   /// A release of a pipe lists the reader of the pipe: the release reads the
@@ -116,11 +117,12 @@ import Testing
     reader.arguments = [Self.pipeName]
     reader.currentDirectoryURL = directory
     reader.standardOutput = FileHandle.nullDevice
+    let exit = ProcessExitEvent(watching: reader)
     try reader.run()
-    defer { reader.waitUntilExit() }
 
     let waitingProcesses = try await NamedPipe.release(
       "text", throughPipeNamed: Self.pipeName, in: directory)
+    try await exit.wait()
 
     #expect(waitingProcesses.contains(reader.processIdentifier))
   }

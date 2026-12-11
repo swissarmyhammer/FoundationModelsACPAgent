@@ -594,12 +594,12 @@ import Testing
   /// - Parameter label: The directory label of the work tree.
   /// - Returns: The work tree.
   /// - Throws: The error of a git command.
-  private static func makeSnapshotWorkTree(label: String) throws -> URL {
+  private static func makeSnapshotWorkTree(label: String) async throws -> URL {
     let cwd = makeResolvedDirectory(label: label)
-    try GitVerbSupport.makeRepository(in: cwd, branch: branchName)
-    try GitVerbSupport.commitFile(
+    try await GitVerbSupport.makeRepository(in: cwd, branch: branchName)
+    try await GitVerbSupport.commitFile(
       named: ".gitignore", text: gitIgnoreContent, message: "ignore the dotfolder", in: cwd)
-    try GitVerbSupport.commitFile(
+    try await GitVerbSupport.commitFile(
       named: noteFileName, text: committedNoteContent, message: "add the note", in: cwd)
     return cwd
   }
@@ -616,7 +616,7 @@ import Testing
   private static func makeSnapshotFixture(
     loader: any ModelLoader, label: String
   ) async throws -> ScriptedPromptFixture {
-    let cwd = try makeSnapshotWorkTree(label: "\(label)-repo")
+    let cwd = try await makeSnapshotWorkTree(label: "\(label)-repo")
     return try await ScriptedPromptFixture.make(
       loader: loader, label: label, workingDirectory: cwd)
   }
@@ -1173,7 +1173,7 @@ import Testing
       CloseSessionRequest(sessionId: fixture.sessionId))
     await fixture.harness.agent.hooks.dispatcher.drain()
     try await store.remove(sessionKey: sessionKey)
-    let otherWorkTree = try makeSnapshotWorkTree(label: "\(label)-other-repo")
+    let otherWorkTree = try await makeSnapshotWorkTree(label: "\(label)-other-repo")
     try await takeSecondOwnerCheckpoint(
       in: store, sessionKey: sessionKey, workTree: otherWorkTree)
     _ = try await fixture.harness.connection.resumeSession(

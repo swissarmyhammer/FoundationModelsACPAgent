@@ -151,7 +151,7 @@ import Marketplace
   @Test
   func theSnapshotsOfAHomeAreInItsHooksFolder() async throws {
     let workspace = makeResolvedDirectory(label: "ComposedAgentTests-snapshot-repo")
-    try GitVerbSupport.makeRepository(in: workspace, branch: Self.branchName)
+    try await GitVerbSupport.makeRepository(in: workspace, branch: Self.branchName)
     let home = AgentHomeFixture.make(label: "ComposedAgentTests-snapshot")
     let composed = try await composeStubAgent(
       name: Self.dotfolderName, label: "ComposedAgentTests-snapshot", workspace: workspace,
@@ -177,7 +177,7 @@ import Marketplace
   /// environment stays empty.
   @Test
   func theSkillsMarketplaceCacheOfAHomeWinsOverTheEnvironment() async throws {
-    let repository = try SkillsMarketplaceTests.makeMarketplaceRepository()
+    let repository = try await SkillsMarketplaceTests.makeMarketplaceRepository()
     let workspace = makeResolvedDirectory(label: "ComposedAgentTests-marketplace-repo")
     try ConfigFileFixture.write(
       SkillsMarketplaceTests.marketplaceConfigurationWithDefaultProfiles(repository: repository),
@@ -203,7 +203,7 @@ import Marketplace
   /// the launch sync of the host (D226).
   @Test
   func theFirstModelChoiceReportsTheFirstClone() async throws {
-    let repository = try SkillsMarketplaceTests.makeMarketplaceRepository()
+    let repository = try await SkillsMarketplaceTests.makeMarketplaceRepository()
     let workspace = makeResolvedDirectory(label: "ComposedAgentTests-first-clone-repo")
     try ConfigFileFixture.write(
       SkillsMarketplaceTests.marketplaceConfigurationWithDefaultProfiles(repository: repository),
@@ -225,7 +225,7 @@ import Marketplace
   @Test
   func aCustomHomeKeepsTheSessionOutOfTheUserHome() async throws {
     let workspace = makeResolvedDirectory(label: "ComposedAgentTests-isolation-repo")
-    try GitVerbSupport.makeRepository(in: workspace, branch: Self.branchName)
+    try await GitVerbSupport.makeRepository(in: workspace, branch: Self.branchName)
     let userHome = makeResolvedDirectory(label: "ComposedAgentTests-isolation-user-home")
     let composed = try await composeStubAgent(
       name: Self.dotfolderName, label: "ComposedAgentTests-isolation", workspace: workspace,

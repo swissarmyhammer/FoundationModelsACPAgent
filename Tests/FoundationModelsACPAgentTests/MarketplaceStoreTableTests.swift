@@ -219,11 +219,11 @@ import Testing
   ///   - repository: The repository.
   /// - Returns: The new head.
   /// - Throws: The error of git.
-  static func commitSkill(named name: String, in repository: URL) throws -> String {
-    try GitVerbSupport.commitFile(
+  static func commitSkill(named name: String, in repository: URL) async throws -> String {
+    try await GitVerbSupport.commitFile(
       named: "skills/\(name)/SKILL.md", text: SkillsMarketplaceTests.document(named: name),
       message: "add \(name)", in: repository)
-    return try head(of: repository)
+    return try await head(of: repository)
   }
 
   /// The head of a repository.
@@ -231,8 +231,8 @@ import Testing
   /// - Parameter repository: The repository.
   /// - Returns: The commit.
   /// - Throws: The error of git.
-  static func head(of repository: URL) throws -> String {
-    try GitVerbSupport.gitOutput(["rev-parse", "HEAD"], in: repository)
+  static func head(of repository: URL) async throws -> String {
+    try await GitVerbSupport.gitOutput(["rev-parse", "HEAD"], in: repository)
       .trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
@@ -445,7 +445,7 @@ import Testing
   /// A marketplace that the list of the user gets after the start gives its skill to
   /// the running session.
   @Test func anAddedMarketplaceReachesARunningSession() async throws {
-    let repository = try SkillsMarketplaceTests.makeMarketplaceRepository()
+    let repository = try await SkillsMarketplaceTests.makeMarketplaceRepository()
     let fixture = try await Fixture(label: "added", user: [])
     let skills = await ToolCatalog.makeSkillsSource(context: try await fixture.makeContext())
     #expect(!skills.registry.metadata().map(\.id).contains(SkillsMarketplaceTests.skillName))
@@ -463,12 +463,12 @@ import Testing
   /// A sync of the store of the user gives the new skill to the running session of a
   /// folder with no project list.
   @Test func aSyncReachesARunningSession() async throws {
-    let repository = try SkillsMarketplaceTests.makeMarketplaceRepository()
+    let repository = try await SkillsMarketplaceTests.makeMarketplaceRepository()
     let fixture = try await Fixture(label: "sync", user: [Self.source(of: repository)])
     let skills = await ToolCatalog.makeSkillsSource(context: try await fixture.makeContext())
     #expect(skills.registry.metadata().map(\.id).contains(SkillsMarketplaceTests.skillName))
     let updates = try #require(skills.registry.commandUpdates)
-    _ = try Self.commitSkill(named: "later-skill", in: repository)
+    _ = try await Self.commitSkill(named: "later-skill", in: repository)
 
     let events = try await fixture.table.user.update()
 
@@ -484,7 +484,7 @@ import Testing
   /// project list. The end of the new session does not stop the pass.
   @Test(arguments: [false, true])
   func aNewSessionReadsTheRemoteHeadsAgain(hasProjectList: Bool) async throws {
-    let repository = try SkillsMarketplaceTests.makeMarketplaceRepository()
+    let repository = try await SkillsMarketplaceTests.makeMarketplaceRepository()
     let list = [Self.source(of: repository)]
     let fixture = try await Fixture(
       label: "again-\(hasProjectList)", user: hasProjectList ? [] : list)
@@ -492,10 +492,10 @@ import Testing
     if hasProjectList {
       try await fixture.project(folder).saveSources(list)
     }
-    let old = try Self.head(of: repository)
+    let old = try await Self.head(of: repository)
     let first = await fixture.start(folder)
     #expect(Self.commits(of: first) == [old])
-    let new = try Self.commitSkill(named: "later-skill", in: repository)
+    let new = try await Self.commitSkill(named: "later-skill", in: repository)
 
     await fixture.start(folder).stop()
     await Self.wait(for: first) { Self.commits(of: $0) == [new] }
@@ -507,12 +507,12 @@ import Testing
   /// A remote that does not answer holds no later session start, no end of a session
   /// and no stop of the table, while the automatic pass of the session waits for it.
   @Test func aRemoteThatHangsDoesNotHoldASessionOrTheStop() async throws {
-    let repository = try SkillsMarketplaceTests.makeMarketplaceRepository()
+    let repository = try await SkillsMarketplaceTests.makeMarketplaceRepository()
     let transport = HangingTransport()
     let fixture = try await Fixture(
       label: "hang", user: [Self.source(of: repository)], transport: transport)
     let folder = fixture.settings.firstDirectory
-    let old = try Self.head(of: repository)
+    let old = try await Self.head(of: repository)
     let first = await fixture.start(folder)
     #expect(Self.commits(of: first) == [old])
     transport.hang()

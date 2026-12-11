@@ -137,7 +137,7 @@ import Testing
     async throws -> URL
   {
     let workTree = makeResolvedDirectory(label: label)
-    try GitVerbSupport.makeRepository(in: workTree, branch: branchName)
+    try await GitVerbSupport.makeRepository(in: workTree, branch: branchName)
     try await store.open(sessionKey: sessionKey, owner: timelineOwner, workingDirectory: workTree)
     try changedFileText.write(
       to: workTree.appendingPathComponent(changedFileName, isDirectory: false), atomically: true,
@@ -264,19 +264,19 @@ import Testing
   /// - Throws: The error of a git command.
   private static func rewriteLastCheckpointInTheFirstFormat(
     sessionKey: String, in dataDirectory: URL
-  ) throws {
+  ) async throws {
     let shadow = AgentHooks.snapshotDirectory(in: dataDirectory).appendingPathComponent(
       sessionKey, isDirectory: true)
     let gitDirectory = "--git-dir=\(shadow.path)"
-    let tip = try GitVerbSupport.gitOutput(
+    let tip = try await GitVerbSupport.gitOutput(
       [gitDirectory, "rev-parse", timelineReference], in: shadow)
-    let commit = try GitVerbSupport.gitOutput(
+    let commit = try await GitVerbSupport.gitOutput(
       [
         gitDirectory, "commit-tree", "\(tip)^{tree}", "-p", "\(tip)^", "-m",
         firstVersionCheckpointMessage,
       ],
       in: shadow)
-    _ = try GitVerbSupport.gitOutput(
+    _ = try await GitVerbSupport.gitOutput(
       [gitDirectory, "update-ref", timelineReference, commit], in: shadow)
   }
 
@@ -290,7 +290,7 @@ import Testing
     _ = try await Self.makeTimeline(
       sessionKey: Self.unrecordedKey, in: fixture.snapshotStore,
       label: "SnapshotInventoryTests-first-format-tree")
-    try Self.rewriteLastCheckpointInTheFirstFormat(
+    try await Self.rewriteLastCheckpointInTheFirstFormat(
       sessionKey: Self.unrecordedKey, in: fixture.dataDirectory)
 
     let listing = try await fixture.inventory.list()

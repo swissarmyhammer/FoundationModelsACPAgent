@@ -651,7 +651,7 @@ import Testing
   /// directory and gives the current branch.
   @Test func theGitStatusVerbGivesTheCurrentBranch() async throws {
     let context = try await Self.makeContext()
-    try GitVerbSupport.makeRepository(in: context.workingDirectory, branch: Self.repositoryBranch)
+    try await GitVerbSupport.makeRepository(in: context.workingDirectory, branch: Self.repositoryBranch)
 
     let registry = try await ToolCatalog.makeRegistry(context: context).registry
     let status = try await GitVerbSupport.invokeStatus(in: registry)
@@ -664,7 +664,7 @@ import Testing
   /// it gives no correction, and the result names the branch `HEAD`.
   @Test func theGitChangesVerbReadsADetachedHeadWithNoBranch() async throws {
     let context = try await Self.makeContext()
-    try GitVerbSupport.makeDetachedRepository(
+    try await GitVerbSupport.makeDetachedRepository(
       in: context.workingDirectory, branch: Self.repositoryBranch)
 
     let registry = try await ToolCatalog.makeRegistry(context: context).registry
@@ -678,7 +678,7 @@ import Testing
   /// commit lists the file of that commit, and only that file.
   @Test func theGitChangesVerbReadsARangeOnADetachedHead() async throws {
     let context = try await Self.makeContext()
-    try GitVerbSupport.makeDetachedRepository(
+    try await GitVerbSupport.makeDetachedRepository(
       in: context.workingDirectory, branch: Self.repositoryBranch)
 
     let registry = try await ToolCatalog.makeRegistry(context: context).registry
@@ -694,7 +694,7 @@ import Testing
   /// lines that no entity holds.
   @Test func theGitDiffVerbReportsACommentLineAddedAtTheEndOfAFile() async throws {
     let context = try await Self.makeContext()
-    try GitVerbSupport.makeDetachedRepository(
+    try await GitVerbSupport.makeDetachedRepository(
       in: context.workingDirectory, branch: Self.repositoryBranch)
     try GitVerbSupport.appendCommentLine(in: context.workingDirectory)
 
