@@ -109,6 +109,30 @@ import Testing
   /// directory.
   private static let skillsProjectLayerName = ".\(ToolCatalog.skillsDotfolderName)"
 
+  /// The name of the `ask` tool of Multitool, and its noun in the registry.
+  private static let askName = "ask"
+
+  /// The surface path of the `confirm` verb of the `ask` tool.
+  private static let askConfirmPath = "ask.confirm"
+
+  /// The id of the skill whose description reads `tools.ask.enabled`.
+  private static let askSkillID = "ask-check"
+
+  /// The text that the skill ``askSkillID`` renders when `tools.ask.enabled` is true.
+  private static let askOnText = "asks"
+
+  /// The text that the skill ``askSkillID`` renders when `tools.ask.enabled` is false.
+  private static let askOffText = "asks nothing"
+
+  /// The `SKILL.md` text of ``askSkillID``: its description reads `tools.ask.enabled`.
+  private static let askSkillMarkdown = """
+    ---
+    name: \(askSkillID)
+    description: "{% if tools.ask.enabled %}\(askOnText){% else %}\(askOffText){% endif %}"
+    ---
+    Do it.
+    """
+
   // MARK: Harness
 
   /// Makes a fresh throwaway directory and returns its URL.
@@ -220,6 +244,79 @@ import Testing
 
     #expect(surface.tools.map(\.name).contains(ToolCatalog.graphQLToolName))
     await surface.shutdown()
+  }
+
+  // MARK: The ask tool
+
+  /// A session with a person has the top-level `ask` tool (card ^s5ars3s).
+  @Test func aSessionWithAPersonHasTheAskTool() async throws {
+    let context = try await Self.makeContext(userPresence: .interactive)
+
+    let surface = try await ToolCatalog.sessionSurface(context: context)
+
+    #expect(surface.tools.map(\.name).contains(Self.askName))
+    await surface.shutdown()
+  }
+
+  /// A headless session, where no person answers, has no `ask` tool
+  /// (card ^s5ars3s).
+  @Test func aHeadlessSessionHasNoAskTool() async throws {
+    let context = try await Self.makeContext(userPresence: .headless)
+
+    let surface = try await ToolCatalog.sessionSurface(context: context)
+
+    #expect(!surface.tools.map(\.name).contains(Self.askName))
+    await surface.shutdown()
+  }
+
+  /// The registry of a session with a person has the `ask` verbs, so a
+  /// snippet calls `tools.ask.confirm` (card ^s5ars3s).
+  @Test func theRegistryOfASessionWithAPersonHasTheAskVerbs() async throws {
+    let context = try await Self.makeContext(userPresence: .interactive)
+
+    let registry = try await ToolCatalog.makeRegistry(context: context).registry
+
+    let paths = registry.surface.entries.filter { $0.group == Self.askName }.map(\.path)
+    #expect(paths.contains(Self.askConfirmPath))
+  }
+
+  /// The registry of a headless session has no `ask` noun (card ^s5ars3s).
+  @Test func theRegistryOfAHeadlessSessionHasNoAskNoun() async throws {
+    let context = try await Self.makeContext(userPresence: .headless)
+
+    let registry = try await ToolCatalog.makeRegistry(context: context).registry
+
+    #expect(!registry.surface.entries.contains { $0.group == Self.askName })
+  }
+
+  /// A skill of a session with a person renders `tools.ask.enabled` as
+  /// true, and a skill of a headless session renders it as false
+  /// (card ^s5ars3s).
+  @Test(arguments: zip([UserPresence.interactive, .headless], [askOnText, askOffText]))
+  func aSkillTemplateSeesTheAskGroupOfTheSession(
+    userPresence: UserPresence, expectedDescription: String
+  ) async throws {
+    let context = try await Self.makeContext(userPresence: userPresence)
+    try writeSkillFixture(
+      id: Self.askSkillID, markdown: Self.askSkillMarkdown,
+      under: context.workingDirectory.appendingPathComponent(
+        Self.skillsProjectLayerName, isDirectory: true))
+
+    let skills = await ToolCatalog.makeSkillsSource(context: context).registry.metadata()
+
+    let skill = try #require(skills.first { $0.id == Self.askSkillID })
+    #expect(skill.description == expectedDescription)
+  }
+
+  /// The template values of an agent run of a headless session turn the
+  /// `ask` group off (card ^s5ars3s).
+  @Test func theRunTemplateValuesOfAHeadlessSessionTurnTheAskGroupOff() throws {
+    let closure = ToolCatalog.runTemplateContext(
+      AgentConfiguration.withoutMarketplaces.tools, mode: .open, userPresence: .headless)
+
+    let values = closure(try SessionAgentToolsTests.definition(keys: []), [])
+
+    #expect(ToolModeTests.isEnabled(Self.askName, in: values) == false)
   }
 
   /// The direct mode of the registry of a session mounts `runCode` and
@@ -569,7 +666,7 @@ import Testing
   /// working directory and gives the current branch.
   @Test func theGitStatusGivesTheCurrentBranch() async throws {
     let context = try await Self.makeContext()
-    try GitVerbSupport.makeRepository(in: context.workingDirectory, branch: Self.repositoryBranch)
+    try await GitVerbSupport.makeRepository(in: context.workingDirectory, branch: Self.repositoryBranch)
 
     let registry = try await ToolCatalog.makeRegistry(context: context).registry
     let reply = try await GitVerbSupport.status(in: registry)
@@ -583,7 +680,7 @@ import Testing
   /// HEAD: it gives no error, and the result names the branch `HEAD`.
   @Test func theGitChangesReadADetachedHeadWithNoBranch() async throws {
     let context = try await Self.makeContext()
-    try GitVerbSupport.makeDetachedRepository(
+    try await GitVerbSupport.makeDetachedRepository(
       in: context.workingDirectory, branch: Self.repositoryBranch)
 
     let registry = try await ToolCatalog.makeRegistry(context: context).registry
@@ -597,7 +694,7 @@ import Testing
   /// last commit lists the file of that commit, and only that file.
   @Test func theGitChangesReadARangeOnADetachedHead() async throws {
     let context = try await Self.makeContext()
-    try GitVerbSupport.makeDetachedRepository(
+    try await GitVerbSupport.makeDetachedRepository(
       in: context.workingDirectory, branch: Self.repositoryBranch)
 
     let registry = try await ToolCatalog.makeRegistry(context: context).registry
@@ -612,7 +709,7 @@ import Testing
   /// changed lines that no entity holds.
   @Test func theGitDiffReportsACommentLineAddedAtTheEndOfAFile() async throws {
     let context = try await Self.makeContext()
-    try GitVerbSupport.makeDetachedRepository(
+    try await GitVerbSupport.makeDetachedRepository(
       in: context.workingDirectory, branch: Self.repositoryBranch)
     try GitVerbSupport.appendCommentLine(in: context.workingDirectory)
 
@@ -733,15 +830,19 @@ import Testing
   }
 
   /// A call of the `settings` verb through the registry with no `cwd`
-  /// writes the session level of the working directory of the session.
+  /// writes the session level of the working directory of the session. The
+  /// call runs as the tool call of a model run (``ModelRun``): a mutation with
+  /// no tool context and no viewer gets `UNKNOWN_CALLER` (``KnownCallerGate``,
+  /// Extras 190a058).
   @Test func aSettingsCallThroughTheRegistryWritesTheSessionLevelOfTheSession() async throws {
     let context = try await Self.makeContext(hasSettingsStore: true)
     let endpoint = try #require(context.settingsEndpoint)
     let registry = try await ToolCatalog.makeRegistry(context: context).registry
+    let verb = try #require(registry.tools[Self.settingsVerbPath])
 
-    let answer: SettingsSetResult = try await FilesVerbSupport.invoke(
-      try #require(registry.tools[Self.settingsVerbPath]),
-      arguments: ["query": Self.sessionTriggerMutation])
+    let answer: SettingsSetResult = try await ModelRun.run {
+      try await FilesVerbSupport.invoke(verb, arguments: ["query": Self.sessionTriggerMutation])
+    }
 
     #expect(answer.data?.updateSetting?.level == SettingsGraphFixture.sessionLevel)
     let stored = try GraphQLReply(

@@ -72,6 +72,72 @@ import Testing
     let mounts = try await KanbanOperationTool.sessionToolFactory.make(context)
 
     #expect(mounts.map(\.noun) == [KanbanOperationTool.noun])
+    await Self.close(mounts)
+  }
+
+  /// The mount of the `kanban` tool has a close: the close of its board view. A view that is
+  /// never closed keeps its board watched (Kanban `KanbanGraph.close()`).
+  @Test func theKanbanMountHasTheCloseOfItsView() async throws {
+    let context = SessionToolContext(
+      workingDirectory: makeResolvedDirectory(label: "kanban-close"),
+      agentName: AgentClientHarness.dotfolderName, sessionTag: "closes01",
+      tools: ToolsConfiguration())
+
+    let mounts = try await KanbanOperationTool.sessionToolFactory.make(context)
+
+    #expect(mounts.allSatisfy { $0.close != nil })
+    await Self.close(mounts)
+  }
+
+  /// Closes each mount that a test made with no session, so its board is not watched after
+  /// the test.
+  ///
+  /// - Parameter mounts: The mounts.
+  private static func close(_ mounts: [SessionOperationMount]) async {
+    for mount in mounts {
+      await mount.close?()
+    }
+  }
+
+  /// The close of a session awaits the close of each mount of its factories one time.
+  @Test func theCloseOfASessionClosesEachMountOfItsFactories() async throws {
+    let agent = try await Self.makeAgent(label: "mount-close")
+    let closes = WatchedValue(0)
+    let kanban = try KanbanOperationTool.sessionToolFactory
+    try await agent.registerSessionToolFactories([
+      SessionToolFactory(schemaOnlyGroup: kanban.schemaOnlyGroup) { context in
+        try await kanban.make(context).map { mount in
+          SessionOperationMount(noun: mount.noun, tool: mount.tool) {
+            await mount.close?()
+            closes.update { $0 += 1 }
+          }
+        }
+      }
+    ])
+    let harness = await AgentClientHarness.makeRecording(agent: agent)
+    _ = try await harness.connection.initialize(AgentClientHarness.makeInitializeRequest())
+    let sessionId = try await harness.connection.newSession(
+      AgentClientHarness.makeNewSessionRequest(cwd: makeResolvedDirectory(label: "mount-close"))
+    ).sessionId
+
+    _ = try await harness.connection.closeSession(CloseSessionRequest(sessionId: sessionId))
+
+    #expect(closes.value == 1)
+  }
+
+  /// The close of a session with a board closes its board view, so the folders of the board are
+  /// not watched after the close (Kanban `KanbanGraph.close()`; a board that no view holds stops
+  /// its watches).
+  @Test func theCloseOfASessionEndsTheWatchesOfItsBoard() async throws {
+    let fixture = try await KanbanFixture.make(label: "board-close", sessions: 1)
+    _ = try await fixture.modelWrite("a task", in: fixture.sessions[0])
+
+    _ = try await fixture.device.connection.closeSession(
+      CloseSessionRequest(sessionId: fixture.sessions[0]))
+
+    let board = fixture.folder.appendingPathComponent(".kanban", isDirectory: true)
+    let kept = HarnessRegistry.watchedFolders(under: [board])
+    #expect(kept.isEmpty, "\(HarnessRegistry.describe(kept))")
   }
 
   /// The title of the task that a `runCode` snippet adds.
@@ -101,6 +167,7 @@ import Testing
     let answer = try await graph.execute(
       query: "{ tasks { items { title } } }", variables: [:], operationName: nil,
       viewer: nil)
+    await graph.close()
     #expect(answer.contains(Self.runCodeTaskTitle), "\(answer)")
   }
 
@@ -163,6 +230,12 @@ import Testing
   /// endpoint `sah` of the session holds the group of each graph only while
   /// the session is open (Multitool 838ee7b9, card ^jyf8f0x), so the closed
   /// session also lets the `agents` endpoint of its agent registry go.
+  ///
+  /// The agent keeps the entry of a closed session, and the `agents` mount of
+  /// that entry holds the graphs. So the case hands the agent back
+  /// (``HarnessRegistry/letGo(of:)``), and the agent goes at the end of its
+  /// scope. Then nothing else may hold the graph: no task of a package that
+  /// outlives the shutdown.
   @Test(arguments: [KanbanOperationTool.noun, AgentsGraph.endpointName])
   func aClosedSessionReleasesTheGraphOfAGroup(endpointName: String) async throws {
     let watch: WeakReferenceWatch<AnyObject>
@@ -175,8 +248,24 @@ import Testing
       _ = try await fixture.device.connection.closeSession(
         CloseSessionRequest(sessionId: fixture.sessions[0]))
       await fixture.device.close()
+      // After the shutdown each task of the agent ended, so the check reads the reference one
+      // time: a release that does not come fails the case and never makes it wait.
+      await fixture.agent.shutdown()
+      HarnessRegistry.current?.letGo(of: fixture.agent)
     }
-    #expect(try await watch.waitForRelease(), "something still holds the graph of the session")
+    #expect(!watch.isHeld, "something still holds the graph of the closed session")
+  }
+
+  /// The entry of a closed session stays in the table, and its surface keeps no GraphQL endpoint:
+  /// the endpoints of the registry mounts and the close of each mount hold the graph of a group.
+  @Test
+  func theSurfaceOfAClosedSessionKeepsNoEndpoint() async throws {
+    let fixture = try await KanbanFixture.make(label: "closed-endpoints", sessions: 1)
+    _ = try await fixture.device.connection.closeSession(
+      CloseSessionRequest(sessionId: fixture.sessions[0]))
+
+    let endpoints = await fixture.agent.sessions[fixture.sessions[0]]?.surface.graphQLEndpoints
+    #expect(endpoints?.map(\.name) == [])
   }
 
   /// The tag of a session is recorded with it, and read back: the recorded
@@ -278,13 +367,16 @@ struct KanbanFixture {
     return earlier + [latest]
   }
 
-  /// Runs a document on the endpoint of a session with no viewer: the way
-  /// of a tool call of the model.
+  /// Runs a document on the endpoint of a session with no viewer, inside the
+  /// `ToolContext` of a model run of that session (``ModelRun/run(in:_:)``):
+  /// the way of a tool call of the model. The door of the `kanban` endpoint
+  /// refuses a mutation that has no viewer and no `ToolContext` (Kanban ab243fab).
   func modelExecute(_ query: String, in session: SessionId) async throws -> String {
     let endpoints = await agent.sessions[session]?.surface.graphQLEndpoints ?? []
     let endpoint = try #require(endpoints.first { $0.name == "kanban" })
-    return try await endpoint.execute(
-      query: query, variables: [:], operationName: nil, viewer: nil)
+    return try await ModelRun.run(in: session) {
+      try await endpoint.execute(query: query, variables: [:], operationName: nil, viewer: nil)
+    }
   }
 
   /// Adds a task as the model.

@@ -907,7 +907,7 @@ private final class SnapshotSequence: Sendable {
       await fixture.harness.agent.sessions[fixture.sessionId]?.surface.shellOutput)
     #expect(!stream.isFinished)
 
-    await fixture.harness.agent.markSessionClosed(fixture.sessionId)
+    try await fixture.harness.closeSession(fixture.sessionId)
 
     #expect(stream.isFinished)
     await fixture.close()

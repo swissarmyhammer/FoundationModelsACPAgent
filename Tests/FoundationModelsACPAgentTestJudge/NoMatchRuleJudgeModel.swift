@@ -17,8 +17,9 @@ import FoundationModels
 /// source, setting, launch argument or environment value gives it, so a release build has no
 /// switch that turns the rules off. `makeStubAgent` and
 /// `composeStubAgent` of the test support give it by default, so a test that is not about the
-/// rules does not depend on a real model judge. A test of the rules gives its own judge, or
-/// `nil` for the flash slot.
+/// rules does not depend on a real model judge. The test-only `acp-agent-stub` binary gives it
+/// by default too. A test of the rules gives its own judge, or `nil` for the flash slot
+/// (`ACP_AGENT_STUB_NO_JUDGE` of the stub binary).
 public struct NoMatchRuleJudgeModel: LanguageModel {
   /// The executor that answers each judge prompt.
   public typealias Executor = NoMatchRuleJudgeExecutor

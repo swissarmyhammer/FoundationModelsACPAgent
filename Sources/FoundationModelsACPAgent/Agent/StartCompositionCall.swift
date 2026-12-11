@@ -39,7 +39,7 @@ extension RoutedACPAgent {
   }
 
   /// Runs one query or mutation document on the start schema of `sah`, with the viewer of the
-  /// call. The person mark of the viewer (``SettingsPersonWrite``) applies to each group of the
+  /// call, after the check of the document (``requireRunnableDocument(of:)``). The person mark of the viewer (``SettingsPersonWrite``) applies to each group of the
   /// document.
   ///
   /// - Parameters:
@@ -47,10 +47,11 @@ extension RoutedACPAgent {
   ///   - viewer: The viewer of the call.
   /// - Returns: The response as JSON text.
   /// - Throws: `NOT_FOUND` for a session that the agent does not have, that is closed, or that
-  ///   does not own its surface; a fault that is not a GraphQL error.
+  ///   does not own its surface; the refusal of the document; a fault that is not a GraphQL error.
   func executeOnStartComposition(_ call: TunnelCall, viewer: GraphQLViewer) async throws -> String {
     let endpoint = startEndpoint(of: call.sessionId)
     let groups = CallGroups(groups: try callGroups(of: call.sessionId))
+    try requireRunnableDocument(of: call)
     return try await CallGroups.$current.withValue(groups) {
       try await SettingsPersonWrite.run(as: viewer) {
         try await endpoint.execute(
@@ -61,7 +62,7 @@ extension RoutedACPAgent {
   }
 
   /// Starts one subscription document on the start schema of `sah`, with the viewer of the
-  /// call. The composer resolves the group of the feed before this method returns, so the
+  /// call, after the check of the document (``requireRunnableDocument(of:)``). The composer resolves the group of the feed before this method returns, so the
   /// stream holds the store of the call.
   ///
   /// - Parameters:
@@ -70,12 +71,13 @@ extension RoutedACPAgent {
   /// - Returns: The response of each event, as JSON text. A denial of the gate is the one
   ///   response of the stream.
   /// - Throws: `NOT_FOUND` for a session that the agent does not have, that is closed, or that
-  ///   does not own its surface; a fault that is not a GraphQL error.
+  ///   does not own its surface; the refusal of the document; a fault that is not a GraphQL error.
   func subscribeOnStartComposition(_ call: TunnelCall, viewer: GraphQLViewer) async throws
     -> AsyncThrowingStream<String, Error>
   {
     let endpoint = startEndpoint(of: call.sessionId)
     let groups = CallGroups(groups: try callGroups(of: call.sessionId))
+    try requireRunnableDocument(of: call)
     return try await CallGroups.$current.withValue(groups) {
       try await endpoint.subscribe(
         query: call.query, variables: call.variables, operationName: call.operationName,
@@ -83,17 +85,33 @@ extension RoutedACPAgent {
     }
   }
 
+  /// Refuses a document that the tunnel must not run, before the composer reads it
+  /// (``OverlappingFields``): a document in which one response key names two fields, a document
+  /// or a variable over a limit (``GraphQLDocumentLimits``), and the inputs that end the process
+  /// inside the GraphQL library.
+  ///
+  /// - Parameter call: The document and its variables.
+  /// - Throws: The `GraphQLFieldDenial` of ``OverlappingFields``.
+  private func requireRunnableDocument(of call: TunnelCall) throws {
+    if let refusal = OverlappingFields.refusal(
+      of: call.query, variables: call.variables, on: startComposition.endpoint)
+    {
+      throw refusal
+    }
+  }
+
   /// The endpoint `sah` of one call: the start schema with the session and the gate of the call.
   ///
   /// The gate has the rule gate of the session of the call, or of the process for a call with no
   /// session (``tunnelRuleGate(of:)``), the child-run test, each group of the schema, and the
-  /// folder check of the agent (``AgentFolderCheck``).
+  /// folder check of the agent (``AgentFolderCheck``). The rule gate reads each field through
+  /// the redaction of the secret values (``SecretArgumentRedaction/FieldCheck``).
   ///
   /// - Parameter sessionId: The session of the call, or `nil`.
   /// - Returns: The endpoint.
   func startEndpoint(of sessionId: SessionId?) -> ComposedGraphQLEndpoint {
     let gate = ComposedGraphQLGate(
-      checks: [RuleGateFieldCheck(gate: tunnelRuleGate(of: sessionId))],
+      checks: [SecretArgumentRedaction.FieldCheck(gate: tunnelRuleGate(of: sessionId))],
       isChildRun: ChildAgentRun.isCurrent(), sessionGroups: nil,
       folderCheck: AgentFolderCheck(agent: self))
     return startComposition.endpoint.with(session: sessionId?.rawValue, gate: gate)

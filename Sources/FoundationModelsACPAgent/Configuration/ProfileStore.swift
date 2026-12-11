@@ -715,18 +715,19 @@ public actor ProfileStore {
         continue
       }
       watchers[folder.path] = DotfolderRootWatch(
-        root: folder, source: level.source, service: watchService
+        root: folder, source: level.source, service: watchService, owner: .profilesStore
       ) { [weak self] in
         self?.send(ProfileChange(level: level, name: nil))
       }
     }
   }
 
-  /// Stops each watch, and ends each open ``changes()`` stream.
-  public func stopWatching() {
-    for watcher in watchers.values {
-      watcher.cancel()
-    }
+  /// Stops each watch, and ends each open ``changes()`` stream. The call
+  /// returns after each watch stopped: the process has one folder watcher,
+  /// and the shutdown of the agent must leave no watch of the store on it
+  /// (card ^qytf60q).
+  public func stopWatching() async {
+    let stopped = Array(watchers.values)
     watchers.removeAll()
     let continuations = subscribers.withLock { subscribers in
       defer { subscribers.removeAll() }
@@ -735,6 +736,7 @@ public actor ProfileStore {
     for continuation in continuations {
       continuation.finish()
     }
+    await DotfolderRootWatch.stopEach(stopped)
   }
 
   /// Forgets the continuation of a ``changes()`` stream that ended.

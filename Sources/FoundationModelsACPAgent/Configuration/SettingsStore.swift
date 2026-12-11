@@ -123,8 +123,14 @@ public enum SettingsStoreError: Error, Equatable, Sendable, CustomStringConverti
 
   /// The change writes a `keychain:<name>` reference to an item that
   /// another key of the settings names already (card ^42v3rrv). `keyPath`
-  /// is the dotted key path of the secret key, and `reference` is the name.
-  case secretSharedItem(keyPath: String, reference: String)
+  /// is the dotted key path of the secret key, `otherKeyPath` is the dotted
+  /// key path of another key that names the item, and `reference` is the
+  /// name.
+  case secretSharedItem(keyPath: String, otherKeyPath: String, reference: String)
+
+  /// The change gives the `tools.mcp` list of the level two servers with
+  /// one name. `name` is the name.
+  case duplicateServerName(name: String)
 
   /// A human-readable reason that names the level or the key.
   public var description: String {
@@ -145,10 +151,14 @@ public enum SettingsStoreError: Error, Equatable, Sendable, CustomStringConverti
       return
         "\"\(keyPath)\" names \"\(ConfiguredSecret.referencePrefix)\(reference)\", the own Keychain item "
         + "of another key; " + SecretItemName.ownItemHint(ownItem)
-    case .secretSharedItem(let keyPath, let reference):
+    case .secretSharedItem(let keyPath, _, let reference):
       return
         "\"\(keyPath)\" names \"\(ConfiguredSecret.referencePrefix)\(reference)\", a Keychain item that "
         + "another key names; " + SecretItemName.sharedItemHint
+    case .duplicateServerName(let name):
+      return
+        "two MCP servers of \"\(SecretAddressEntries.mcpKeyPath.joined(separator: LoadedConfiguration.keyPathSeparator))\" "
+        + "have the name \"\(name)\"; give each server a name of its own"
     case .noLayer(.user):
       return "the settings folders give no folder for the user level"
     case .noLayer(.session(let workingDirectory)):
@@ -196,6 +206,13 @@ public enum SettingsStoreError: Error, Equatable, Sendable, CustomStringConverti
 /// that the store last read or wrote, the store reads the file again and
 /// sends a change. ``changes()`` gives each change of a `set`, a `clear` and
 /// an outside write.
+///
+/// The store does not watch each level that it read: not a session level with
+/// no follower, and not a level whose watch ended. It keeps the tree that it
+/// saw last of such a level. The next read of the level compares the file with
+/// that tree, and sends and logs the change of an outside write that came
+/// between the two reads. Thus a reader that holds a cursor of the change log
+/// gets that change when it follows the level (card `^e72v174`).
 ///
 /// When the text of an outside write does not read, render or parse, the
 /// level keeps its last good tree and text, and the store keeps a load error
@@ -250,12 +267,28 @@ public actor SettingsStore {
   /// again, and watches nothing.
   private var levels: [String: LevelState] = [:]
 
-  /// The number of the followers of the session level of each folder,
-  /// keyed by the standardized path of the folder. Each
-  /// ``startWatching(cwd:)`` and ``resumeWatching(cwd:)`` with a folder adds
-  /// one, and each ``release(cwd:)`` removes one. The last release lets the
-  /// level go, and stops its watch.
-  private var followers: [String: Int] = [:]
+  /// The rendered tree that the store saw last of each level that it read
+  /// and does not hold now, keyed by the path of its `config.yaml`. No watch
+  /// tells of an outside write of such a level, thus the next read compares
+  /// the file with this tree (``logUnwatchedChange(of:file:root:)``). The
+  /// store never gives a value from it.
+  private var unwatchedRoots: [String: YAMLValue] = [:]
+
+  /// The followers of the session level of each folder, by the one key of
+  /// the folder (``FolderFollows``). Each ``startWatching(cwd:)`` and
+  /// ``resumeWatching(cwd:)`` with a folder adds one, and each
+  /// ``release(cwd:)`` removes one. The last release lets the level go, and
+  /// stops its watch.
+  private var followers = FolderFollows()
+
+  /// The key of the folder of each kept session level, by the path of its
+  /// `config.yaml`. The last release of a folder lets each level of that
+  /// key go, whatever spelling of the folder read it.
+  private var levelKeys: [String: String] = [:]
+
+  /// `true` after ``endWatching()``: the store holds no level, thus a read
+  /// starts no watch.
+  private var isEnded = false
 
   /// A copy of the rendered tree of each level in ``levels``, keyed by the
   /// path of its `config.yaml`. The store changes it each time that it
@@ -560,7 +593,7 @@ public actor SettingsStore {
   ///   give no folder for a level; what a read of a level file throws.
   public func startWatching(cwd: URL?) throws {
     if let cwd {
-      followers[Self.followerKey(of: cwd), default: 0] += 1
+      followers.follow(cwd)
     }
     for level in SettingsLevel.watched(cwd: cwd) {
       _ = try levelState(of: level)
@@ -575,43 +608,62 @@ public actor SettingsStore {
   ///
   /// - Parameter cwd: The working directory of the session level.
   public func release(cwd: URL) async {
-    let key = Self.followerKey(of: cwd)
-    guard let count = followers[key] else {
+    guard let (key, isLast) = followers.release(cwd), isLast else {
       return
     }
-    guard count == 1 else {
-      followers[key] = count - 1
-      return
+    // Each kept state of the folder goes, also a state that another spelling of the folder read
+    // (`/tmp` and `/private/tmp`): a session of a fork or a resume can give the folder in the
+    // other spelling, and a state that stayed in the table kept its folder watched (card
+    // ^qytf60q).
+    let paths = levelKeys.filter { $0.value == key }.map(\.key)
+    var gone: [LevelState] = []
+    for path in paths {
+      levelKeys.removeValue(forKey: path)
+      levelRoots.withLock { _ = $0.removeValue(forKey: path) }
+      if let state = levels.removeValue(forKey: path) {
+        unwatchedRoots[path] = state.root
+        gone.append(state)
+      }
     }
-    followers.removeValue(forKey: key)
-    guard let file = try? levelFile(of: .session(cwd)).file,
-      let state = levels.removeValue(forKey: file.path)
-    else {
-      return
-    }
-    levelRoots.withLock { _ = $0.removeValue(forKey: file.path) }
-    await state.watcher?.stop()
+    await DotfolderRootWatch.stopEach(gone.compactMap(\.watcher))
   }
 
-  /// The key of the followers of the session level of a folder.
+  /// The count of the followers of the session level of `cwd` (``startWatching(cwd:)``). Only a
+  /// test reads it, to find the holder of a watch of the folder.
   ///
   /// - Parameter cwd: The working directory of the session level.
-  /// - Returns: The standardized path of the folder.
-  private static func followerKey(of cwd: URL) -> String {
-    cwd.standardizedFileURL.path
+  /// - Returns: The count.
+  func followerCount(of cwd: URL) -> Int {
+    followers.count(of: cwd)
   }
 
-  /// Tells whether the store holds `level`: the user level always, a
-  /// session level while it has a follower.
+  /// Tells whether the store keeps the state of the session level of `cwd`, with a watch of its
+  /// folder. Only a test reads it, to find the holder of a watch of the folder.
+  ///
+  /// - Parameter cwd: The working directory of the session level.
+  /// - Returns: `true` when the store keeps a watched state of the level.
+  func watchesLevel(of cwd: URL) -> Bool {
+    guard let file = try? levelFile(of: .session(cwd)).file else {
+      return false
+    }
+    return levels[file.path]?.watcher != nil
+  }
+
+  /// Tells whether the store holds `level`: none after ``endWatching()``;
+  /// before it, the user level always, and a session level while it has a
+  /// follower.
   ///
   /// - Parameter level: The level.
   /// - Returns: `true` when the store keeps the state of the level.
   private func holds(_ level: SettingsLevel) -> Bool {
-    switch level {
+    guard !isEnded else {
+      return false
+    }
+    return switch level {
     case .user:
       true
     case .session(let cwd):
-      followers[Self.followerKey(of: cwd)] != nil
+      followers.key(of: cwd) != nil
     }
   }
 
@@ -636,17 +688,15 @@ public actor SettingsStore {
   /// - Throws: What ``startWatching(cwd:)`` throws.
   public func resumeWatching(cwd: URL?) async throws {
     if let cwd {
-      followers[Self.followerKey(of: cwd), default: 0] += 1
+      followers.follow(cwd)
     }
     for level in SettingsLevel.watched(cwd: cwd) {
-      let state = try levelState(of: level)
-      guard let forgotten = forgottenRoots.removeValue(forKey: state.file.path) else {
-        continue
+      let path = try levelFile(of: level).file.path
+      // The change of a forgotten level names the difference, thus its read logs none.
+      let state = try levelState(of: level, loggingUnwatchedChange: forgottenRoots[path] == nil)
+      if let forgotten = forgottenRoots.removeValue(forKey: path) {
+        await appendToLog(Self.outsideChange(of: level, from: forgotten, to: state.root))
       }
-      await appendToLog(
-        SettingsLoggedChange(
-          change: SettingsChange(level: level, keyPath: nil),
-          ids: SettingsTreeDifference.ids(from: forgotten, to: state.root)))
     }
   }
 
@@ -695,13 +745,19 @@ public actor SettingsStore {
   /// watcher kept the forgotten levels up to date. The store keeps the tree
   /// of each forgotten level for ``resumeWatching(cwd:)``. The stop forgets
   /// each follower too. The change log stays.
-  public func stopWatching() {
+  ///
+  /// The call returns after the watch of each level stopped: the process
+  /// has one folder watcher, and the shutdown of the agent must leave no
+  /// watch of the store on it (card ^qytf60q).
+  public func stopWatching() async {
+    let watchers = levels.values.compactMap(\.watcher)
     for state in levels.values {
-      state.watcher?.cancel()
       forgottenRoots[state.file.path] = state.root
+      unwatchedRoots[state.file.path] = state.root
     }
     levels.removeAll()
     followers.removeAll()
+    levelKeys.removeAll()
     levelRoots.withLock { $0.removeAll() }
     let continuations = subscribers.withLock { subscribers in
       let continuations = Array(subscribers.values)
@@ -711,6 +767,18 @@ public actor SettingsStore {
     for continuation in continuations {
       continuation.finish()
     }
+    await DotfolderRootWatch.stopEach(watchers)
+  }
+
+  /// Stops each watch as ``stopWatching()`` does, and starts no watch after
+  /// it: a later read reads the file of its level and keeps no state of it.
+  /// The shutdown of the agent calls it. After a ``stopWatching()``, a read
+  /// of the user level watched the user level again, thus a read that came
+  /// after the shutdown left a watch on the one folder watcher of the
+  /// process (card ^qytf60q).
+  public func endWatching() async {
+    isEnded = true
+    await stopWatching()
   }
 
   // MARK: - Writes
@@ -926,6 +994,7 @@ public actor SettingsStore {
       throw SettingsStoreError.marketplacesChange(keyPath: SettingsTreeDifference.id(of: keyPath))
     }
     let merged = try check(root, of: level, requiresKnownProfile: requiresKnownProfile)
+    try Self.requireUniqueServerNames(changedBy: state.root, to: root)
     try Self.requireOwnItems(addedBy: state.root, to: root, merged: merged)
     try Self.write(text, to: state.file)
     let clearsLoadError = state.loadError != nil
@@ -1004,6 +1073,8 @@ public actor SettingsStore {
         .filter { $0.scope == scope },
       serversBefore: MCPToolSection.servers(in: mergedBefore.root),
       serversAfter: MCPToolSection.servers(in: mergedAfter.root),
+      clusterItemsBefore: SecretAddressEntries.clusterItems(in: mergedBefore),
+      clusterItemsAfter: SecretAddressEntries.clusterItems(in: mergedAfter),
       trashBefore: Self.trashRecords(in: before),
       trashAfter: Self.trashRecords(in: after))
     let record =
@@ -1048,15 +1119,25 @@ public actor SettingsStore {
       return
     }
     do {
-      let entries = SecretAddressEntries.entries(
-        in: try mergedSettings(over: [try levelState(of: .user).tree]), project: nil
-      ).filter { $0.scope == .user }
+      let entries = try userSecretEntries()
       let keyPath = MCPServerConfiguration.keyPath(ofServer: name)
       secretAddressBook.update(
         recording: entries.filter { $0.keyPath == keyPath }, dropping: [], firstUse: entries)
     } catch {
       Self.logUnrecordedPersonWrite(error)
     }
+  }
+
+  /// The entries of the user level with a `keychain:` reference, with their
+  /// addresses now.
+  ///
+  /// - Returns: The entries.
+  /// - Throws: What a read of the user level or of the defaults layer
+  ///   throws.
+  private func userSecretEntries() throws -> [SecretAddressEntry] {
+    SecretAddressEntries.entries(
+      in: try mergedSettings(over: [try levelState(of: .user).tree]), project: nil
+    ).filter { $0.scope == .user }
   }
 
   /// Writes the log record of a write of a person whose address the store
@@ -1068,6 +1149,27 @@ public actor SettingsStore {
     ACPAgentTelemetry.logger(.configuration).error(
       "The address of a secret that a person wrote was not recorded. The entry gets no secret.",
       metadata: ACPAgentTelemetry.errorMetadata(error))
+  }
+
+  /// Refuses a change of the `tools.mcp` list of a level that leaves two
+  /// servers with one name: the record of the addresses of the secrets
+  /// knows a server by its name only. A change that keeps the list as it is
+  /// passes, so an old file does not stop the change of another key; the
+  /// configuration load gives no secret to a server of such a name.
+  ///
+  /// - Parameters:
+  ///   - before: The rendered tree of the level before the change.
+  ///   - after: The rendered tree of the level after the change.
+  /// - Throws: ``SettingsStoreError/duplicateServerName(name:)``.
+  private static func requireUniqueServerNames(changedBy before: YAMLValue, to after: YAMLValue)
+    throws
+  {
+    guard MCPToolSection.servers(in: before) != MCPToolSection.servers(in: after),
+      let name = MCPToolSection.repeatedNames(in: after).sorted().first
+    else {
+      return
+    }
+    throw SettingsStoreError.duplicateServerName(name: name)
   }
 
   /// Refuses a change that writes a `keychain:<name>` reference to the
@@ -1087,8 +1189,8 @@ public actor SettingsStore {
   ///   - merged: The merged tree of the levels after the change.
   /// - Throws: ``SettingsStoreError/secretNotOwnItem(keyPath:reference:ownItem:)``
   ///   for the first added reference to the own item of another key, or
-  ///   ``SettingsStoreError/secretSharedItem(keyPath:reference:)`` for the
-  ///   first added reference to an item that another key names.
+  ///   ``SettingsStoreError/secretSharedItem(keyPath:otherKeyPath:reference:)``
+  ///   for the first added reference to an item that another key names.
   private static func requireOwnItems(
     addedBy before: YAMLValue, to after: YAMLValue, merged: YAMLValue
   ) throws {
@@ -1102,8 +1204,11 @@ public actor SettingsStore {
       slot.checksOwnItem && shared.contains(slot.referenceName ?? "")
     }
     if let slot = sharedSlot {
+      let reference = slot.referenceName ?? ""
       throw SettingsStoreError.secretSharedItem(
-        keyPath: slot.keyPath, reference: slot.referenceName ?? "")
+        keyPath: slot.keyPath,
+        otherKeyPath: SettingsSecretKeys.otherKeyPath(naming: reference, besides: slot, in: merged),
+        reference: reference)
     }
   }
 
@@ -1240,34 +1345,86 @@ public actor SettingsStore {
   /// that the store reads from the file. The store keeps the new object and
   /// starts to watch its folder only for a level that it holds (the user
   /// level, or a followed session level). For another session level it
-  /// gives an object that it does not keep, with no watch.
+  /// gives an object that it does not keep, with no watch. A read of the
+  /// file logs the change of an outside write that no watch saw
+  /// (``logUnwatchedChange(of:file:root:)``).
   ///
-  /// - Parameter level: The level.
+  /// - Parameters:
+  ///   - level: The level.
+  ///   - logsUnwatchedChange: `false` when the caller logs that change
+  ///     itself. The default is `true`.
   /// - Returns: The state of the level.
   /// - Throws: ``SettingsStoreError/noLayer(_:)`` when the settings folders
   ///   give no folder for the level; what a read of the file throws.
-  private func levelState(of level: SettingsLevel) throws -> LevelState {
+  private func levelState(
+    of level: SettingsLevel, loggingUnwatchedChange logsUnwatchedChange: Bool = true
+  ) throws -> LevelState {
     let levelFile = try levelFile(of: level)
     let file = levelFile.file
     if let state = levels[file.path] {
       return state
     }
     let (text, root) = try levelFile.read()
-    guard holds(level) else {
-      return LevelState(level: level, layer: levelFile.layer, root: root, text: text, watcher: nil)
+    if logsUnwatchedChange {
+      logUnwatchedChange(of: level, file: file, root: root)
     }
-    let watcher = watchService.map { service in
+    let watcher = holds(level) ? makeWatch(of: levelFile.layer, file: file) : nil
+    let state = LevelState(
+      level: level, layer: levelFile.layer, root: root, text: text, watcher: watcher)
+    keep(state)
+    return state
+  }
+
+  /// Starts the watch of the folder of the `config.yaml` of a level.
+  ///
+  /// - Parameters:
+  ///   - layer: The dotfolder layer of the level.
+  ///   - file: The `config.yaml` of the level.
+  /// - Returns: The watch, or `nil` when the store has no watch service.
+  private func makeWatch(of layer: DotfolderStack.Layer, file: URL) -> DotfolderRootWatch? {
+    watchService.map { service in
       DotfolderRootWatch(
-        root: levelFile.layer.root, source: levelFile.layer.source, service: service,
+        root: layer.root, source: layer.source, service: service, owner: .settingsLevel,
         concerns: { DotfolderRootWatch.names($0, file: file.lastPathComponent) }
       ) { [weak self] in
         self?.fileDidChange(at: file)
       }
     }
-    let state = LevelState(
-      level: level, layer: levelFile.layer, root: root, text: text, watcher: watcher)
-    keep(state)
-    return state
+  }
+
+  /// Sends and logs a change with no key path when the tree of a level
+  /// differs from the tree that the store saw last while it did not hold
+  /// the level (``unwatchedRoots``). The append to the log is queued before
+  /// this call returns, thus a ``loggedChanges(after:limitedTo:)`` after it
+  /// has the change.
+  ///
+  /// - Parameters:
+  ///   - level: The level.
+  ///   - file: The `config.yaml` of the level.
+  ///   - root: The tree of the file now.
+  private func logUnwatchedChange(of level: SettingsLevel, file: URL, root: YAMLValue) {
+    guard let seen = unwatchedRoots[file.path], seen != root else {
+      return
+    }
+    let logged = Self.outsideChange(of: level, from: seen, to: root)
+    send(logged.change)
+    queueAppend(logged)
+  }
+
+  /// The logged change of an outside write of a level: a change with no key
+  /// path, whose ids name each key that differs between the two trees.
+  ///
+  /// - Parameters:
+  ///   - level: The level.
+  ///   - before: The tree of the level before the write.
+  ///   - after: The tree of the level after the write.
+  /// - Returns: The change and its ids.
+  private static func outsideChange(
+    of level: SettingsLevel, from before: YAMLValue, to after: YAMLValue
+  ) -> SettingsLoggedChange {
+    SettingsLoggedChange(
+      change: SettingsChange(level: level, keyPath: nil),
+      ids: SettingsTreeDifference.ids(from: before, to: after))
   }
 
   /// The state of `level` for a read of the settings: ``levelState(of:)``, with a file that
@@ -1301,16 +1458,22 @@ public actor SettingsStore {
   }
 
   /// Keeps `state` as the state of its level in ``levels``, and its tree in
-  /// ``levelRoots``, when the store holds the level. A write of a session
-  /// level with no follower keeps nothing: the next read reads the file.
+  /// ``levelRoots``, when the store holds the level. For a level that the
+  /// store does not hold, it keeps only the tree in ``unwatchedRoots``: the
+  /// next read reads the file.
   ///
   /// - Parameter state: The new state of the level.
   private func keep(_ state: LevelState) {
     guard holds(state.level) else {
+      unwatchedRoots[state.file.path] = state.root
       return
     }
+    unwatchedRoots.removeValue(forKey: state.file.path)
     levels[state.file.path] = state
     levelRoots.withLock { $0[state.file.path] = state.root }
+    if case .session(let cwd) = state.level, let key = followers.key(of: cwd) {
+      levelKeys[state.file.path] = key
+    }
   }
 
   /// The `config.yaml` of `level`, before the store reads it.
@@ -1418,10 +1581,7 @@ public actor SettingsStore {
       return
     }
     keep(after)
-    await record(
-      SettingsLoggedChange(
-        change: SettingsChange(level: after.level, keyPath: nil),
-        ids: SettingsTreeDifference.ids(from: before.root, to: after.root)))
+    await record(Self.outsideChange(of: after.level, from: before.root, to: after.root))
   }
 
   /// The state of a level after a new read of its file.
@@ -1463,6 +1623,16 @@ public actor SettingsStore {
   ///
   /// - Parameter logged: The change and its ids.
   private func appendToLog(_ logged: SettingsLoggedChange) async {
+    await queueAppend(logged).value
+  }
+
+  /// Queues the append of a change to the change log after each change
+  /// before it, and does not wait for it.
+  ///
+  /// - Parameter logged: The change and its ids.
+  /// - Returns: The task of the append.
+  @discardableResult
+  private func queueAppend(_ logged: SettingsLoggedChange) -> Task<Void, Never> {
     let previous = lastAppend
     let append = Task { [changeLog] in
       await previous?.value
@@ -1470,7 +1640,7 @@ public actor SettingsStore {
       await changeLog.append(logged, key: keys[0], relatedKeys: Array(keys.dropFirst()))
     }
     lastAppend = append
-    await append.value
+    return append
   }
 
   /// Sends `change` to each open ``changes()`` stream.
@@ -1548,8 +1718,12 @@ extension SettingsStoreError: CodedError {
   /// The code of ``secretNotOwnItem(keyPath:reference:ownItem:)``.
   public static let secretNotOwnItemCode = "SECRET_NOT_OWN_ITEM"
 
-  /// The code of ``secretSharedItem(keyPath:reference:)``.
+  /// The code of ``secretSharedItem(keyPath:otherKeyPath:reference:)``.
   public static let secretSharedItemCode = "SECRET_SHARED_ITEM"
+
+  /// The code of ``duplicateServerName(name:)``: the code of each value that
+  /// the `settings` endpoint refuses as not valid.
+  public static let invalidValueCode = "INVALID_VALUE"
 
   /// The code of ``noLayer(_:)`` and ``retiredKey(keyPath:)``: the code that
   /// the `settings` endpoint gives for them too.
@@ -1565,6 +1739,7 @@ extension SettingsStoreError: CodedError {
     case .marketplacesChange, .templateChange: ChildAgentRun.refusalCode
     case .secretNotOwnItem: Self.secretNotOwnItemCode
     case .secretSharedItem: Self.secretSharedItemCode
+    case .duplicateServerName: Self.invalidValueCode
     }
   }
 
@@ -1573,33 +1748,25 @@ extension SettingsStoreError: CodedError {
   /// case has one text, its ``description``.
   public var message: String {
     switch self {
-    case .secretNotOwnItem(let keyPath, _, _):
-      "\(keyPath) names the own Keychain item of another key."
-    case .secretSharedItem(let keyPath, _):
-      "\(keyPath) names a Keychain item that another key names."
-    case .noLayer, .retiredKey, .marketplacesChange, .templateChange:
+    case .secretNotOwnItem:
+      SecretItemName.notOwnItemMessage
+    case .secretSharedItem:
+      SecretItemName.sharedItemMessage
+    case .noLayer, .retiredKey, .marketplacesChange, .templateChange, .duplicateServerName:
       description
     }
   }
 
-  /// The text for a model of a refused secret item: which item to name
-  /// next. `nil` for each other case.
+  /// The text for a model of a refused secret item: the key paths, and
+  /// which item to name next. `nil` for each other case.
   public var correction: String? {
     switch self {
-    case .secretNotOwnItem(_, _, let ownItem):
-      Self.sentence(SecretItemName.ownItemHint(ownItem))
-    case .secretSharedItem:
-      Self.sentence(SecretItemName.sharedItemHint)
-    case .noLayer, .retiredKey, .marketplacesChange, .templateChange:
+    case .secretNotOwnItem(let keyPath, _, let ownItem):
+      SecretItemName.ownItemCorrection(keyPath: keyPath, ownItem: ownItem)
+    case .secretSharedItem(let keyPath, let otherKeyPath, _):
+      SecretItemName.sharedItemCorrection(keyPath: keyPath, otherKeyPath: otherKeyPath)
+    case .noLayer, .retiredKey, .marketplacesChange, .templateChange, .duplicateServerName:
       nil
     }
-  }
-
-  /// A hint as a sentence: its first letter in uppercase, and a full stop.
-  ///
-  /// - Parameter hint: The hint, which starts in lowercase.
-  /// - Returns: The sentence.
-  private static func sentence(_ hint: String) -> String {
-    hint.prefix(1).uppercased() + hint.dropFirst() + "."
   }
 }

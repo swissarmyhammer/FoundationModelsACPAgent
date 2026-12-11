@@ -17,6 +17,9 @@ import GraphQL
 ///   server-scope group of a live session. A field of a session-folder group
 ///   gets the coded `SESSION_REQUIRED` of the composer.
 ///
+/// Before the composer reads it, each document passes the check of
+/// ``OverlappingFields``: the overlapping fields and the document limits.
+///
 /// Each call gets the `GraphQLViewer` of its connection
 /// (``ConnectionTable/viewer(of:)``). The gate of each call
 /// (``startEndpoint(of:)``) has the rule gate of its session, or of the
@@ -122,6 +125,11 @@ extension RoutedACPAgent {
   func requireVisibleFolder(
     of session: ActiveSession, named sessionId: SessionId, for viewer: GraphQLViewer
   ) throws {
+    // An HTTP connection with a token that is not a token of a device of the
+    // user still gets the trust `external`
+    // (`ConnectionTrust(credentialOf:userDeviceTokens:)`), so this
+    // restriction stays. It goes when the trust itself goes (Extras step B,
+    // card ^7z1abeh).
     switch viewer.trust {
     case .userDevice:
       return

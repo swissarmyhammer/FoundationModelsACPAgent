@@ -1,4 +1,5 @@
 import Foundation
+import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
 import FoundationModelsMultitool
 import Testing
@@ -71,9 +72,9 @@ enum GitVerbSupport {
   ///   - branch: The name of the branch of the first commit.
   /// - Throws: Whatever the file write or a git command throws, and an
   ///   expectation failure when a git command exits with an error.
-  static func makeRepository(in directory: URL, branch: String) throws {
-    try runGit(["init", "--quiet", "--initial-branch=\(branch)"], in: directory)
-    try commitFile(
+  static func makeRepository(in directory: URL, branch: String) async throws {
+    try await runGit(["init", "--quiet", "--initial-branch=\(branch)"], in: directory)
+    try await commitFile(
       named: trackedFileName, text: trackedFileText, message: "the first commit", in: directory)
   }
 
@@ -87,11 +88,11 @@ enum GitVerbSupport {
   ///   - branch: The name of the branch of the two commits.
   /// - Throws: Whatever the file write or a git command throws, and an
   ///   expectation failure when a git command exits with an error.
-  static func makeDetachedRepository(in directory: URL, branch: String) throws {
-    try makeRepository(in: directory, branch: branch)
-    try commitFile(
+  static func makeDetachedRepository(in directory: URL, branch: String) async throws {
+    try await makeRepository(in: directory, branch: branch)
+    try await commitFile(
       named: sourceFileName, text: sourceFileText, message: "the second commit", in: directory)
-    try runGit(["checkout", "--quiet", "--detach", "HEAD"], in: directory)
+    try await runGit(["checkout", "--quiet", "--detach", "HEAD"], in: directory)
   }
 
   /// Adds a comment line at the end of the Swift source file
@@ -209,14 +210,14 @@ enum GitVerbSupport {
   ///   command throws, and an expectation failure when a git command exits
   ///   with an error.
   static func commitFile(named name: String, text: String, message: String, in directory: URL)
-    throws
+    async throws
   {
     let file = directory.appendingPathComponent(name, isDirectory: false)
     try FileManager.default.createDirectory(
       at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
     try text.write(to: file, atomically: true, encoding: .utf8)
-    try runGit(["add", name], in: directory)
-    try runGit(
+    try await runGit(["add", name], in: directory)
+    try await runGit(
       commitConfiguration + ["commit", "--quiet", "--no-verify", "-m", message], in: directory)
   }
 
@@ -230,8 +231,8 @@ enum GitVerbSupport {
   /// - Returns: The standard output of the command, trimmed.
   /// - Throws: Whatever the process start throws, and an expectation
   ///   failure when the command exits with an error.
-  static func gitOutput(_ arguments: [String], in directory: URL) throws -> String {
-    try runGit(commitConfiguration + arguments, in: directory).trimmingCharacters(in: .newlines)
+  static func gitOutput(_ arguments: [String], in directory: URL) async throws -> String {
+    try await runGit(commitConfiguration + arguments, in: directory).trimmingCharacters(in: .newlines)
   }
 
   /// Runs one git command in `directory`, waits for it to end, and gives
@@ -241,10 +242,11 @@ enum GitVerbSupport {
   ///   - arguments: The arguments of the command.
   ///   - directory: The working directory of the command.
   /// - Returns: The standard output of the command.
-  /// - Throws: Whatever the process start throws, and an expectation
-  ///   failure when the command exits with an error.
+  /// - Throws: Whatever the process start throws, an expectation
+  ///   failure when the command exits with an error, or
+  ///   ``ConditionWaitCancelled`` when the test is cancelled first.
   @discardableResult
-  private static func runGit(_ arguments: [String], in directory: URL) throws -> String {
+  private static func runGit(_ arguments: [String], in directory: URL) async throws -> String {
     let process = Process()
     let output = Pipe()
     process.executableURL = URL(fileURLWithPath: gitExecutablePath)
@@ -254,9 +256,10 @@ enum GitVerbSupport {
     process.environment = ProcessInfo.processInfo.environment.merging(isolatedConfiguration) {
       _, isolated in isolated
     }
+    let exit = ProcessExitEvent(watching: process)
     try process.run()
     let data = output.fileHandleForReading.readDataToEndOfFile()
-    process.waitUntilExit()
+    try await exit.wait()
     try #require(process.terminationStatus == 0, "git \(arguments) exited with an error")
     return String(decoding: data, as: UTF8.self)
   }

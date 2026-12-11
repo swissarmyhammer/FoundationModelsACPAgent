@@ -130,6 +130,42 @@ struct SnapshotsCommandTests {
         as? AcpAgentCommand.Snapshots.Remove)
   }
 
+  /// What one `remove` showed and asked, and its outcome.
+  private struct RemoveRun {
+    /// The outcome of the command.
+    let outcome: AcpAgentCommand.Snapshots.Remove.Outcome
+
+    /// Each plan that the command showed before its question.
+    let shownPlans: [CommandReport]
+
+    /// The number of times that the command asked the person.
+    let questionCount: Int
+  }
+
+  /// Parses `arguments` as a `snapshots remove` command and runs it over
+  /// the environment of `fixture`. The person gives `answer` to each
+  /// question.
+  ///
+  /// - Parameters:
+  ///   - arguments: The arguments after `snapshots remove`.
+  ///   - fixture: The fixture whose environment the command reads.
+  ///   - answer: The consent of the person at the question.
+  /// - Returns: What the command showed and asked, and its outcome.
+  /// - Throws: The parse error, or the error of the command.
+  private static func runRemove(
+    _ arguments: [String], in fixture: Fixture, answer: Bool
+  ) async throws -> RemoveRun {
+    var shownPlans: [CommandReport] = []
+    var questionCount = 0
+    let outcome = try await parseRemove(arguments).outcome(
+      environment: fixture.environment, show: { shownPlans.append($0) },
+      ask: {
+        questionCount += 1
+        return answer
+      })
+    return RemoveRun(outcome: outcome, shownPlans: shownPlans, questionCount: questionCount)
+  }
+
   /// The exit outcome of a parse of `arguments`.
   ///
   /// - Parameter arguments: The arguments of the command line.
@@ -207,8 +243,9 @@ struct SnapshotsCommandTests {
   func aRemoveOfAKeyRemovesItsFolderAndWritesTheKey() async throws {
     let fixture = try Fixture(label: "SnapshotsCommandTests-remove")
 
-    let outcome = try await Self.parseRemove([Self.sessionKey]).outcome(
-      environment: fixture.environment)
+    let outcome = try await Self.runRemove(
+      ["--yes", Self.sessionKey], in: fixture, answer: false
+    ).outcome
 
     #expect(outcome.report.standardOutput == Self.sessionKey + "\n")
     #expect(outcome.report.standardErrorLines.isEmpty)
@@ -223,8 +260,9 @@ struct SnapshotsCommandTests {
   func aMistypedKeyGoesToStderrAndTheNextKeyIsRemoved() async throws {
     let fixture = try Fixture(label: "SnapshotsCommandTests-mistyped")
 
-    let outcome = try await Self.parseRemove([Self.mistypedKey, Self.sessionKey])
-      .outcome(environment: fixture.environment)
+    let outcome = try await Self.runRemove(
+      ["--yes", Self.mistypedKey, Self.sessionKey], in: fixture, answer: false
+    ).outcome
 
     #expect(outcome.report.standardOutput == Self.sessionKey + "\n")
     #expect(!outcome.report.standardOutput.contains(Self.mistypedKey))
@@ -249,8 +287,9 @@ struct SnapshotsCommandTests {
       }
     }
 
-    let outcome = try await Self.parseRemove([Self.sessionKey]).outcome(
-      environment: fixture.environment)
+    let outcome = try await Self.runRemove(
+      ["--yes", Self.sessionKey], in: fixture, answer: false
+    ).outcome
 
     #expect(outcome.report.standardOutput.isEmpty)
     #expect(outcome.report.standardErrorLines.count == 1)
@@ -268,8 +307,9 @@ struct SnapshotsCommandTests {
   func aRemoveOfTheUnrecordedKeysRemovesThem() async throws {
     let fixture = try Fixture(label: "SnapshotsCommandTests-unrecorded")
 
-    let outcome = try await Self.parseRemove(["--unrecorded"]).outcome(
-      environment: fixture.environment)
+    let outcome = try await Self.runRemove(
+      ["--yes", "--unrecorded"], in: fixture, answer: false
+    ).outcome
 
     #expect(outcome.report.standardOutput == Self.sessionKey + "\n")
     #expect(outcome.exitCode == .success)
@@ -284,13 +324,74 @@ struct SnapshotsCommandTests {
     let fixture = try Fixture(label: "SnapshotsCommandTests-unknown")
     try fixture.makeProjectStoreUnreadable()
 
-    let outcome = try await Self.parseRemove(["--unrecorded"]).outcome(
-      environment: fixture.environment)
+    let outcome = try await Self.runRemove(
+      ["--yes", "--unrecorded"], in: fixture, answer: false
+    ).outcome
 
     #expect(outcome.report.standardOutput.isEmpty)
     #expect(
       outcome.report.standardErrorLines.contains { $0.contains(Self.projectStoreWarningOpening) })
     #expect(outcome.exitCode == .error)
     #expect(try fixture.hasShadowFolder(of: Self.sessionKey))
+  }
+
+  // MARK: - The plan and the consent
+
+  /// `remove` with no `--yes` and no consent shows the line of each key,
+  /// with its timeline summary, and removes nothing: stdout is empty and
+  /// the exit status is 1 (card ^618h1fj).
+  @Test
+  func aRemoveWithNoConsentShowsTheKeysAndRemovesNothing() async throws {
+    let fixture = try Fixture(label: "SnapshotsCommandTests-no-consent")
+
+    let run = try await Self.runRemove([Self.sessionKey], in: fixture, answer: false)
+
+    let planLines = run.shownPlans.flatMap(\.standardErrorLines)
+    #expect(planLines.count == 1)
+    #expect(planLines.first?.hasPrefix(Self.sessionKey) == true)
+    #expect(planLines.first?.contains(Self.unrecordedText) == true)
+    #expect(run.questionCount == 1)
+    #expect(run.outcome.report.standardOutput.isEmpty)
+    #expect(run.outcome.exitCode == .error)
+    #expect(try fixture.hasShadowFolder(of: Self.sessionKey))
+  }
+
+  /// `remove` whose question the person answers with consent removes the
+  /// key and writes it to stdout.
+  @Test
+  func aRemoveWithConsentRemovesTheKey() async throws {
+    let fixture = try Fixture(label: "SnapshotsCommandTests-consent")
+
+    let run = try await Self.runRemove([Self.sessionKey], in: fixture, answer: true)
+
+    #expect(run.outcome.report.standardOutput == Self.sessionKey + "\n")
+    #expect(run.outcome.exitCode == .success)
+    #expect(try !fixture.hasShadowFolder(of: Self.sessionKey))
+  }
+
+  /// `remove --yes` shows the plan and removes the key with no question.
+  @Test
+  func aRemoveWithYesShowsThePlanAndAsksNothing() async throws {
+    let fixture = try Fixture(label: "SnapshotsCommandTests-yes")
+
+    let run = try await Self.runRemove(["--yes", Self.sessionKey], in: fixture, answer: false)
+
+    #expect(run.questionCount == 0)
+    #expect(run.shownPlans.flatMap(\.standardErrorLines).count == 1)
+    #expect(try !fixture.hasShadowFolder(of: Self.sessionKey))
+  }
+
+  /// `remove` of a key with no snapshot folder has no plan line: the
+  /// command asks nothing, and the key goes to stderr as before.
+  @Test
+  func aRemoveOfOnlyAMistypedKeyAsksNothing() async throws {
+    let fixture = try Fixture(label: "SnapshotsCommandTests-mistyped-only")
+
+    let run = try await Self.runRemove([Self.mistypedKey], in: fixture, answer: false)
+
+    #expect(run.questionCount == 0)
+    #expect(
+      run.outcome.report.standardErrorLines
+        == ["\(Self.mistypedKey): \(Self.noSnapshotFolderText)"])
   }
 }

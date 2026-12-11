@@ -6,8 +6,8 @@ import FoundationModelsMultitool
 /// The searcher of the transcripts of the sessions of an agent (D207), for the `search sessions`
 /// operation of the `sessions` tool and the `searchSessions` field of the `sessions` endpoint.
 ///
-/// The searcher takes the query of the metadata registry (`SessionQuerySearcher`, ^zjbkcwk),
-/// with the filter of the request, which only tests, apart from the query.
+/// The searcher takes the query and the filter of the metadata registry (`SessionQuerySearcher`,
+/// ^zjbkcwk), the one search port of Multitool.
 ///
 /// The searcher holds the agent weakly, as ``AgentTranscriptExporter`` does. The endpoint of the
 /// directory holds the searcher, and the agent holds the directory. When the agent is gone, each

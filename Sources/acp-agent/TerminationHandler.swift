@@ -33,12 +33,17 @@ struct TerminationWatch: Sendable {
 ///   as the first `Ctrl-C` does (``InterruptibleComposition``).
 /// - The prompt window of `run` sends `session/cancel`, as the first `Ctrl-C`
 ///   does (``RunPrompt``). The out-of-process handshake reaps the child.
+/// - The process end window of `acp` and of `run`, the last window, cuts the
+///   wait for the Kanban close, as the first `Ctrl-C` does
+///   (``ProcessEndWindow``). It does not stop the shutdown of an agent, which
+///   runs inside it.
 ///
-/// The windows never overlap, so `SIGTERM` has one watcher at most at each
-/// moment. Outside them `SIGTERM` keeps its default action: the read of the
-/// prompt text, the short open of the wire, and the `config`,
-/// `instructions` and `doctor` subcommands, which hold no model, no
-/// connection and no session.
+/// The windows do not overlap, with one exception: in `acp` the process end
+/// window opens inside the close of the serve window, so that the watch of the
+/// serve window stands until the process end is done. Outside them `SIGTERM`
+/// keeps its default action: the read of the prompt text, the short open of
+/// the wire, and the `config`, `instructions` and `doctor` subcommands, which
+/// hold no model, no connection and no session.
 ///
 /// A later `SIGTERM` in a window that already stops does nothing more. The
 /// watch still stands, so the signal does not end the process before the

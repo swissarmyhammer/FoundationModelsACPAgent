@@ -15,7 +15,8 @@ import Testing
 
   /// A refusal of an item that another key names.
   private static let sharedItem = SettingsStoreError.secretSharedItem(
-    keyPath: "tools.web.apiKeys.tavily", reference: "shared-item-of-two-keys")
+    keyPath: "tools.web.apiKeys.tavily", otherKeyPath: "tools.web.apiKeys.brave",
+    reference: "shared-item-of-two-keys")
 
   /// The `code` of the error of an error-only response.
   ///

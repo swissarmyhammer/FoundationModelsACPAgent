@@ -201,8 +201,7 @@ extension ModelsGraphResolver {
     context: ModelsGraphContext,
     arguments: ModelsGraphInputArguments<ModelsGraphAddProfileInput>
   ) async throws -> ModelsGraphProfile {
-    try Self.refuseExternal(context)
-    return try await context.engine.addProfile(arguments.input.fields)
+    try await context.engine.addProfile(arguments.input.fields)
   }
 
   /// `Mutation.updateProfile`.
@@ -210,8 +209,7 @@ extension ModelsGraphResolver {
     context: ModelsGraphContext,
     arguments: ModelsGraphInputArguments<ModelsGraphUpdateProfileInput>
   ) async throws -> ModelsGraphProfile {
-    try Self.refuseExternal(context)
-    return try await context.engine.updateProfile(arguments.input.fields)
+    try await context.engine.updateProfile(arguments.input.fields)
   }
 
   /// `Mutation.removeProfile`: the standard `remove` of the catalog contract,
@@ -220,8 +218,7 @@ extension ModelsGraphResolver {
     context: ModelsGraphContext,
     arguments: ModelsGraphInputArguments<ModelsGraphRemoveProfileInput>
   ) async throws -> ModelsGraphProfile? {
-    try Self.refuseExternal(context)
-    return try await context.engine.removeProfile(arguments.input).removed
+    try await context.engine.removeProfile(arguments.input).removed
   }
 }
 

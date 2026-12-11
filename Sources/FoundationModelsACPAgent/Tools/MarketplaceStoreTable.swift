@@ -43,7 +43,11 @@ final class MarketplaceLease: SessionMarketplaceStore, Sendable {
 
   /// Gives the lease back, or `nil` after ``stop()``. Thus a second stop does not
   /// take the lease of a different session.
-  private let release: Mutex<(@Sendable () async -> Void)?>
+  ///
+  /// The closure is in a ``LockedAsyncAction`` box, never bare: a bare closure in a
+  /// `Mutex` gets a new pair of thunks at each read, and the chain can overflow the
+  /// stack when it is freed (note 76, card ^r6h19t5).
+  private let release: Mutex<LockedAsyncAction<Void, Void>?>
 
   /// Makes a lease.
   ///
@@ -60,7 +64,7 @@ final class MarketplaceLease: SessionMarketplaceStore, Sendable {
     self.store = store
     self.endpoint = endpoint
     self.startStores = startStores
-    self.release = Mutex(release)
+    self.release = Mutex(LockedAsyncAction { (_: Void) in await release() })
   }
 
   /// Makes the lease of a catalog that has no agent, over a fixed list.
@@ -114,7 +118,7 @@ final class MarketplaceLease: SessionMarketplaceStore, Sendable {
       defer { release = nil }
       return release
     }
-    await release?()
+    await release?(())
   }
 }
 
@@ -159,6 +163,15 @@ public actor MarketplaceStoreTable {
 
   /// The entry of each working directory, by its standardized path.
   private var entries: [String: Entry] = [:]
+
+  /// The count of the open leases of the store of a working directory, or `0` when the table
+  /// holds no store of it. Only a test reads it, to find the holder of a watch of the folder.
+  ///
+  /// - Parameter workingDirectory: The working directory.
+  /// - Returns: The count.
+  func leaseCount(of workingDirectory: URL) -> Int {
+    entries[workingDirectory.standardizedFileURL.path]?.leases ?? 0
+  }
 
   /// True after the first start of ``user``.
   private var isUserStarted = false
@@ -266,11 +279,24 @@ public actor MarketplaceStoreTable {
     let open = entries.values
     entries = [:]
     for entry in open {
-      entry.follow.cancel()
-      await entry.follow.value
-      await entry.store.stop()
+      await Self.end(entry)
     }
     await user.stop()
+  }
+
+  /// Ends the work of one entry: the follow of the settings, the store, and the watch of the
+  /// facts file of the endpoint. The endpoint can live longer than the entry (the catalog of a
+  /// closed session keeps it), and the process has one folder watcher, so the end stops that
+  /// watch and does not wait for the release of the endpoint (card ^qytf60q).
+  ///
+  /// - Parameter entry: The entry.
+  private static func end(_ entry: Entry) async {
+    entry.follow.cancel()
+    await entry.follow.value
+    await entry.store.stop()
+    if case .success(let endpoint) = entry.endpoint {
+      await endpoint.stopWatching()
+    }
   }
 
   /// The storage of the project list of a working directory.
@@ -366,8 +392,6 @@ public actor MarketplaceStoreTable {
       return
     }
     entries[key] = nil
-    entry.follow.cancel()
-    await entry.follow.value
-    await entry.store.stop()
+    await Self.end(entry)
   }
 }

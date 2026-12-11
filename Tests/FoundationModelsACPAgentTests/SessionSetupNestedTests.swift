@@ -204,6 +204,38 @@ import Testing
       try await agent.registerNestedSession(nested, parent: unknown)
     }
     #expect(agent.sessionTree.parent(of: SessionId(rawValue: nested.id.description)) == nil)
+    // The agent refused the session, so the test that made it closes it.
+    await nested.close()
+    await fixture.close()
+  }
+
+  /// A nested session that registers while the teardown of its parent runs is refused. The
+  /// teardown marks the parent as closing before its first suspension, and it retires only the
+  /// children that it read at its start. A child that the teardown did not read would stay open.
+  @Test
+  func aNestedSessionThatRegistersDuringTheTeardownOfItsParentIsRefused() async throws {
+    let fixture = try await ScriptedPromptFixture.make(script: [.endPass], label: Self.label)
+    let agent = fixture.harness.agent
+    let rootId = fixture.sessionId
+    let parentSession = try #require(await agent.sessions[rootId]?.session)
+    let nested = Self.makeNestedRouterSession(below: parentSession)
+    let gateRan = WatchedValue(false)
+    let refused = WatchedValue(false)
+    await agent.useTeardownGate { sessionId in
+      guard sessionId == rootId, !gateRan.value else { return }
+      gateRan.update { $0 = true }
+      do {
+        _ = try await agent.registerNestedSession(nested, parent: rootId)
+      } catch {
+        refused.update { $0 = true }
+        // The agent refused the session, so the test that made it closes it.
+        await nested.close()
+      }
+    }
+
+    _ = try await fixture.harness.connection.closeSession(CloseSessionRequest(sessionId: rootId))
+
+    #expect(refused.value)
     await fixture.close()
   }
 

@@ -47,11 +47,11 @@ import Testing
   /// session runs off the cooperative pool. The folder has no `AGENT.md`,
   /// thus the restore reads it two times: one time for the recorded agent,
   /// and one time for the agent of a new session.
-  @Test func theReadOfTheWorkingDirectoryAgentOfAResumedSessionRunsOffThePool() async {
+  @Test func theReadOfTheWorkingDirectoryAgentOfAResumedSessionRunsOffThePool() async throws {
     let probe = RootAgentReadProbe()
     let choice = SessionAgentChoice(id: Self.projectAgentID, source: .workingDirectory)
 
-    _ = await SessionAgentResolution.restore(
+    _ = try await SessionAgentResolution.restore(
       choice, catalog: AgentRegistry(layers: [], watchService: nil).catalog(),
       workingDirectory: makeResolvedDirectory(label: "\(Self.label)-resume"), layerRoots: [],
       readRootAgent: { probe.read(in: $0, id: $1) })

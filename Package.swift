@@ -40,7 +40,8 @@ private let testSupportTargetName = "\(packageName)TestSupport"
 ///
 /// A product of its own, apart from the library and from `testSupportTargetName`: the library
 /// does not depend on it, so a Release binary that links the library holds no judge that turns
-/// the rules off. Only test targets and the UI-test target of an app link it. It depends on
+/// the rules off. Only test targets, the test-only binary `stubAgentExecutableName` and the
+/// UI-test target of an app link it. It depends on
 /// FoundationModels only, so the UI-test target of an app links it where it cannot link the
 /// test support. The test support depends on it and re-exports it, because `composeStubAgent`
 /// and `makeStubAgent` give the judge by default.
@@ -642,7 +643,8 @@ let package = Package(
         // `EchoModel`, never the test support: that target links the
         // `Testing` framework, and a product that carried it would not
         // start outside a test host. It bootstraps the telemetry backend
-        // in `AcpAgentCommand.launch(modelChoice:)`, so it links all three telemetry APIs,
+        // in `AcpAgentCommand.launch(modelChoice:stubRuleJudge:)`, so it
+        // links all three telemetry APIs,
         // and links no telemetry exporter — see `telemetryAPIProducts`. It
         // links Extras for `SpanIdentity`, the W3C `traceparent` format the
         // tracer of `acp --telemetry-file` injects and extracts.
@@ -682,10 +684,12 @@ let package = Package(
         // The entry point of the test-only stub binary — see
         // `stubAgentExecutableName`. It reads the path of the chunk gate and
         // the path of the script of the stub model out of its environment,
-        // and starts the command tree over the stub model.
+        // and starts the command tree over the stub model. It links the judge
+        // that matches no rule — see `testJudgeTargetName` — because the stub
+        // model cannot judge.
         .executableTarget(
             name: stubAgentExecutableName,
-            dependencies: [.target(name: agentExecutableName)],
+            dependencies: [.target(name: agentExecutableName), .target(name: testJudgeTargetName)],
             path: "Tests/\(stubAgentExecutableName)"
         ),
         // The one-shot client CLI. It links ONLY the client package and

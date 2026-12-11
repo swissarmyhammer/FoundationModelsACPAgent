@@ -18,7 +18,7 @@ import Testing
 /// keeps its own path out. Neither flag writes nothing at all. And stdout
 /// carries the same bytes under each of the four flag combinations,
 /// because none of this touches file descriptor 1.
-struct EventLineWriterTests {
+@Suite(.closesHarnesses) struct EventLineWriterTests {
   // MARK: - Constants
 
   /// The id of the first scripted tool call.

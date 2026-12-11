@@ -2,6 +2,7 @@ import Foundation
 import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsACPClient
+import FoundationModelsExtras
 import Testing
 
 @testable import FoundationModelsACPAgent
@@ -154,6 +155,19 @@ import Testing
     #expect(ScriptedPromptFixture.agentText(in: updates) == ScriptedElicitation.unavailableText)
     await fixture.close()
   }
+
+  /// A judge that cannot judge (the scripted flash slot) makes the rule gate refuse the call
+  /// that asks. The call fails, so the steps after the request do not play.
+  @Test func aDeniedRequestDoesNotPlayTheNextStep() async throws {
+    let fixture = try await ScriptedPromptFixture.make(
+      script: Self.askingScript(), label: Self.label, ruleJudgeModel: nil)
+    _ = try await fixture.harness.connection.prompt(
+      AgentClientHarness.makePromptRequest(sessionId: fixture.sessionId, text: Self.askMarker))
+    let updates = try await ScriptedPromptFixture.waitForIdle(fixture.collector)
+
+    #expect(ScriptedPromptFixture.agentText(in: updates) == ScriptedElicitation.failedText)
+    await fixture.close()
+  }
 }
 
 /// The `permission` step in a child run: the request goes to the client one
@@ -183,7 +197,7 @@ import Testing
   private static let requestsOfOneStep = 1
 
   /// One run of the root session with a child that asks permission.
-  private struct AskingRun {
+  struct AskingRun {
     /// The fixture. The caller closes it.
     let fixture: ScriptedPromptFixture
 
@@ -209,9 +223,11 @@ import Testing
   /// Starts the root session with a child that asks permission, and waits
   /// until the client holds the request at the model of the child.
   ///
+  /// - Parameter runClock: The run clock of the agent, or `nil` (the default) for the real
+  ///   clock. With a clock that never moves, the `agents` call of the root stays open.
   /// - Returns: The run.
   /// - Throws: Whatever the fixture or a wait throws.
-  private static func startAskingRun() async throws -> AskingRun {
+  static func startAskingRun(runClock: (any RunClock)? = nil) async throws -> AskingRun {
     let cwd = makeResolvedDirectory(label: "\(label)-repo")
     try AgentsToolTests.writeAgent(named: childAgent, in: cwd)
     let script: [ScriptedPassStep] = [
@@ -224,7 +240,7 @@ import Testing
       .endPass,
     ]
     let fixture = try await ScriptedPromptFixture.make(
-      script: script, label: label, workingDirectory: cwd)
+      script: script, label: label, workingDirectory: cwd, runClock: runClock)
     let root = fixture.sessionId
     let rootPrompt = Task {
       _ = try await fixture.harness.connection.prompt(

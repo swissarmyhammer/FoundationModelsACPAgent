@@ -70,18 +70,38 @@ extension RoutedACPAgent {
       return
     }
     let parent = SessionId(rawValue: caller.description)
+    guard await registerRestoredSession(session, under: parent) else {
+      return
+    }
+    // A nested session that moved to another model says so in its own history.
+    for change in run.modelChanges where change.session == run.id {
+      recordModelChangeNotice(change, in: sessionId)
+    }
+  }
+
+  /// Registers the restored session of one run as a session nested in `parent`, with the history
+  /// of its history file. When the agent refuses the session, for example because `parent` is
+  /// not in the table, the call closes the session (`registerNestedSession`): else its inbox
+  /// watch and its other work stay on the one folder watcher of the process.
+  ///
+  /// - Parameters:
+  ///   - session: The restored Router session of the run.
+  ///   - parent: The ACP id of the caller of the run.
+  /// - Returns: `true` when the session is registered.
+  func registerRestoredSession(_ session: any RoutedSession, under parent: SessionId) async -> Bool {
+    let sessionId = SessionId(rawValue: session.id.description)
     do {
       let history = await retainedHistory(
         kept: nil, directory: session.recordingDirectory, sessionId: sessionId)
       try await registerNestedSession(session, parent: parent, history: history)
-      // A nested session that moved to another model says so in its own history.
-      for change in run.modelChanges where change.session == run.id {
-        recordModelChangeNotice(change, in: sessionId)
-      }
+      return true
     } catch {
+      // The agent refused the session, so this caller closes it (`registerNestedSession`).
+      await session.close()
       ACPAgentTelemetry.logger(.sessionResume).error(
         "The session of a restored run did not register. The run has no session of its own.",
         metadata: ACPAgentTelemetry.sessionMetadata(sessionId, parent: parent))
+      return false
     }
   }
 

@@ -129,14 +129,26 @@ public struct SessionOperationMount: Sendable {
   /// The tool: it describes its operations and has GraphQL endpoints.
   public let tool: any GraphQLEndpointTool & OperationDescribing
 
+  /// The end of what the mount holds outside the session, or `nil` when it holds nothing. For
+  /// example, the `kanban` mount closes its board view here: a view that is never closed keeps
+  /// its board watched. The session that owns the surface awaits it one time, at its close or at
+  /// a failed composition (``SessionSurface/shutdown()``).
+  public let close: (@Sendable () async -> Void)?
+
   /// Makes a mount.
   ///
   /// - Parameters:
   ///   - noun: The noun of the verbs.
   ///   - tool: The tool.
-  public init(noun: String, tool: any GraphQLEndpointTool & OperationDescribing) {
+  ///   - close: The end of what the mount holds outside the session, or `nil` for none. The
+  ///     default is `nil`.
+  public init(
+    noun: String, tool: any GraphQLEndpointTool & OperationDescribing,
+    close: (@Sendable () async -> Void)? = nil
+  ) {
     self.noun = noun
     self.tool = tool
+    self.close = close
   }
 }
 
@@ -151,7 +163,9 @@ public struct SessionOperationMount: Sendable {
 /// `SESSION_REQUIRED` for a field of that group, and never "unknown field".
 ///
 /// A factory must not keep the tools, the agent or the session: the tool value holds what it
-/// needs, and the release of the session releases it.
+/// needs, and the release of the session releases it. What the tool holds outside the session
+/// ends in the close of its mount (``SessionOperationMount/close``). When one factory of a
+/// composition throws, the composition closes each mount that it got before.
 public struct SessionToolFactory: Sendable {
   /// The schema-only form of the group that the tools of ``make`` give, or `nil` for tools with
   /// no GraphQL group. It has the same name, schema, field marks and name hints as the live

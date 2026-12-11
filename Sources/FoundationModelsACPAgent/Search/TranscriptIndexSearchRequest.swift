@@ -10,15 +10,17 @@ import FoundationModelsMultitool
 /// holds the sessions of other ACP agents, whose session ids are UUIDs or other strings, and it
 /// uses this request.
 ///
-/// The query is a `SearchQuery` of the registry, as it is: this package parses nothing and
-/// applies no filter of its own. The registry applies each term, the default query of the
-/// catalog and the access rule (``sessions``) inside the search.
+/// The query and the filter are `SearchQuery` values of the registry, as they are: this package
+/// parses nothing and applies no filter of its own. The registry applies each term, the filter,
+/// the default query of the catalog and the access rule (``sessions``) inside the search.
 public struct TranscriptIndexSearchRequest: Sendable, Equatable {
   /// The query, with each value that depends on the caller resolved.
   public var query: SearchQuery
 
-  /// The filter: a query that only tests, apart from ``query``, or `nil` for none. The registry
-  /// applies it inside the search, as it applies ``query``.
+  /// The filter, with each value that depends on the caller resolved, or `nil` for no filter.
+  ///
+  /// The filter only tests: a session that does not pass it is not on the page and is not in
+  /// the total, and its plain words do not rank. A cursor of another filter is not valid.
   public var filter: SearchQuery?
 
   /// The sessions that the caller can see, or `nil` for each session of the index. This is the
@@ -46,16 +48,16 @@ public struct TranscriptIndexSearchRequest: Sendable, Equatable {
   ///
   /// - Parameters:
   ///   - query: The query.
-  ///   - filter: The filter, or `nil` for none. `nil` by default.
   ///   - sessions: The sessions that the caller can see, or `nil` for each session.
   ///   - preferredFolder: The folder whose sessions come first, or `nil`.
   ///   - session: The one session whose hits the search gives, or `nil`.
   ///   - limit: The most sessions of each list of the page.
   ///   - cursor: The cursor of the page, or `nil` for the first page.
   ///   - includesExternalSessions: True when the page also gives the sessions of other agents.
+  ///   - filter: The filter, or `nil` (the default) for no filter.
   public init(
-    query: SearchQuery, filter: SearchQuery? = nil, sessions: Set<SessionId>?, preferredFolder: URL?,
-    session: SessionId?, limit: Int, cursor: String?, includesExternalSessions: Bool
+    query: SearchQuery, sessions: Set<SessionId>?, preferredFolder: URL?, session: SessionId?,
+    limit: Int, cursor: String?, includesExternalSessions: Bool, filter: SearchQuery? = nil
   ) {
     self.query = query
     self.filter = filter

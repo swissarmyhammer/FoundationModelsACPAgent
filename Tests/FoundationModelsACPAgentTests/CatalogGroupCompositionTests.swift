@@ -1,5 +1,6 @@
 import Foundation
 import FoundationModels
+import FoundationModelsACP
 import FoundationModelsACPAgentKanban
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
@@ -66,6 +67,42 @@ import Testing
   private static func response(
     to query: String, name: String, judges: Bool = true, projectYAML: String? = nil
   ) async throws -> String {
+    let run = try await updates(to: query, name: name, judges: judges, projectYAML: projectYAML)
+    return try ToolOutputText.of(run.updates, in: run.sessionId)
+  }
+
+  /// Runs one document as ``response(to:name:judges:projectYAML:)`` does, and gives the GraphQL
+  /// response of the call, decoded.
+  ///
+  /// - Parameters:
+  ///   - query: The document.
+  ///   - name: The name of the test, for the folders.
+  ///   - projectYAML: The project `config.yaml` of the folder, or `nil` for no file.
+  /// - Returns: The response.
+  /// - Throws: Whatever the run throws, or a failed `#require` for a call with no response
+  ///   object.
+  private static func graphQLResponse(
+    to query: String, name: String, projectYAML: String? = nil
+  ) async throws -> GraphQLReply {
+    let run = try await updates(to: query, name: name, judges: true, projectYAML: projectYAML)
+    let outputs = ToolOutputText.rawOutputStrings(of: run.updates, in: run.sessionId)
+    return try GraphQLReply(try #require(outputs.first))
+  }
+
+  /// Runs one document through the model tool `graphql` of a new session, as
+  /// ``response(to:name:judges:projectYAML:)`` says.
+  ///
+  /// - Parameters:
+  ///   - query: The document.
+  ///   - name: The name of the test, for the folders.
+  ///   - judges: `true` for a judge that says that each rule applies, `false` for a judge whose
+  ///     answer does not decode.
+  ///   - projectYAML: The project `config.yaml` of the folder, or `nil` for no file.
+  /// - Returns: The notifications of the prompt, and the session.
+  /// - Throws: Whatever a write, the agent, the session or the prompt throws.
+  private static func updates(
+    to query: String, name: String, judges: Bool, projectYAML: String?
+  ) async throws -> (updates: [UpdateSessionNotification], sessionId: SessionId) {
     let cwd = makeResolvedDirectory(label: "\(label)-\(name)-repo")
     if let projectYAML {
       try ConfigFileFixture.write(
@@ -88,9 +125,8 @@ import Testing
       label: "\(label)-\(name)", workingDirectory: cwd,
       sessionToolFactories: [try KanbanOperationTool.sessionToolFactory], ruleJudgeModel: nil)
     let run = try await ScriptedPromptFixture.runPrompt(on: fixture, text: prompt)
-    let output = try ToolOutputText.of(run.updates, in: fixture.sessionId)
     await fixture.close()
-    return output
+    return (run.updates, fixture.sessionId)
   }
 
   /// A model's `graphql` reads the `list` of each catalog group of the session: the groups of
@@ -117,7 +153,8 @@ import Testing
   /// `Diagnostic` and `File` of CodeContext before 899d8c2).
   @Test func theGroupsOfASessionComposeOneSchema() async throws {
     let response = try await Self.response(
-      to: "{ __typename }", name: "compose", projectYAML: CodeContextEndpointTests.codeContextOnYAML)
+      to: "{ __typename }", name: "compose", projectYAML: CodeContextEndpointTests.codeContextOnYAML
+    )
 
     #expect(response.contains("Query"), "\(response)")
     #expect(!response.contains("GRAPHQL_COMPOSITION_FAILED"), "\(response)")
@@ -126,22 +163,29 @@ import Testing
   /// The `code` group of CodeContext (`CodeContextGraph.catalogGroup`, card ^mk1ja7g) is in the
   /// one schema of a session whose code context is on, beside the other groups.
   @Test func theSchemaOfASessionWithTheCodeContextHasTheCodeGroup() async throws {
-    let response = try await Self.response(
+    let reply = try await Self.graphQLResponse(
       to: #"{ __type(name: "Query") { fields { name } } }"#, name: "code-group",
       projectYAML: CodeContextEndpointTests.codeContextOnYAML)
 
-    #expect(response.contains(#""code""#), "\(response)")
-    #expect(!response.contains("GRAPHQL_COMPOSITION_FAILED"), "\(response)")
+    let type = reply.data?["__type"] as? [String: Any]
+    let fields = try #require(type?["fields"] as? [[String: Any]], "\(reply.text)")
+    #expect(fields.contains { $0["name"] as? String == "code" }, "\(reply.text)")
   }
 
   /// A project rule denies a mutation of the `code` group: the judged project rule of the suite
   /// names the operation `stop lsp` of the tool `code`, the tool that each field mark of the
-  /// group names (CodeContext step 5).
+  /// group names (CodeContext step 5). The `code` group composes, and the call comes to the rule
+  /// check: no composition failure, no `UNKNOWN_CALLER` and no validation error. Rules matches
+  /// the rule on the tool of the declared operation of the field (`RuleWork.mutation`'s
+  /// `operations`, Rules 1244aa5, card ^vs3cfmz), so the rule denies the mutation.
   @Test func aRuleDeniesAMutationOfTheCodeGroup() async throws {
     let response = try await Self.response(
       to: "mutation { code { stopLanguageServers { __typename } } }", name: "deny-code",
       projectYAML: CodeContextEndpointTests.codeContextOnYAML)
 
+    #expect(!response.contains("GRAPHQL_COMPOSITION_FAILED"), "\(response)")
+    #expect(!response.contains(GraphQLFieldDenial.unknownCallerCode), "\(response)")
+    #expect(!response.contains(GraphQLReply.validationFailedCode), "\(response)")
     #expect(response.contains(RuleDeniedError.errorCode), "\(response)")
   }
 

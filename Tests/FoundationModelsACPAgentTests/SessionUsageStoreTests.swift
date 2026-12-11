@@ -34,11 +34,13 @@ import Testing
     return (id, folder)
   }
 
-  /// Runs a document on the `sessions` endpoint of the agent.
+  /// Runs a document on the `sessions` endpoint of the agent, as the user on a device of the
+  /// user: a pin is a change of a person, and a change with no known caller is refused.
   private static func run(_ composed: ComposedAgent, _ document: String) async throws -> GraphQLReply {
     let endpoint = SessionsGraph.endpoint(of: composed.agent.sessionDirectory)
     return try GraphQLReply(
-      try await endpoint.execute(query: document, variables: [:], operationName: nil, viewer: nil))
+      try await endpoint.execute(
+        query: document, variables: [:], operationName: nil, viewer: PersonViewer.device))
   }
 
   /// The ids of a list of the `sessions` endpoint.

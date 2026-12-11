@@ -380,7 +380,7 @@ import Testing
     try await ResumeSessionFixture.waitForRecordedResponses(
       under: try resume.recordingRoot, sessionId: resume.fixture.sessionId, count: 1,
       agent: resume.fixture.harness.agent)
-    await resume.fixture.harness.agent.markSessionClosed(resume.fixture.sessionId)
+    try await resume.fixture.harness.closeSession(resume.fixture.sessionId)
     var request = resume.makeResumeRequest(replayFrom: .start(ReplayFromStart()))
     request.mcpServers = [Self.relativeServer(named: Self.brokenServerName)]
 

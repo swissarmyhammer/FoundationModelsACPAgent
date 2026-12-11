@@ -17,7 +17,7 @@ import Testing
 /// A person adds the server, so the record of the addresses of the secrets holds its address.
 @Suite(.closesHarnesses) struct MCPEditReconnectTests {
   /// The name of the server in the user list.
-  private static let serverName = "editLoopback"
+  private static let serverName = "edit_loopback"
 
   /// The own item of the `TOKEN` variable of the server.
   private static let item = SecretItemName.mcpServer(serverName, .env("TOKEN"))

@@ -45,7 +45,16 @@ lives. All of it is in `Sources/FoundationModelsACPAgent/Agent/`.
   the mail (ACPA-6).
 - **The shutdown.** `SessionShutdownPause` pauses the open tool calls of a session and of the
   sessions nested in it. `SessionLifecycle` runs the order: suspend, pause, stop the runs, close.
-  A user `session/close` cancels the runs, and a shutdown only stops them.
+  A user `session/close` cancels the runs, and a shutdown only stops them. A cancel of
+  `shutdownAfterConnectionTeardown()` marks the sessions as interrupted first, closes the open
+  connections, and ends each wait for a stop (`CancellableWait`). The stop goes on with no waiter.
+- **The end of the process.** The Kanban host (`HostKanban.shared`) and the folder watcher
+  (`HostFolderWatcher.shared`) are of the process, so the shutdown of one agent does not close
+  them. `HostProcessEnd.run(shuttingDown:)` (FoundationModelsACPAgentKanban) runs the order: the
+  shutdown of each agent, then `KanbanHost.close()`, then `FolderWatcher.stop()`, last. A cancel
+  cuts only the wait for the Kanban close: the agent shutdowns and the watcher stop run to their
+  end. The exit paths of `acp-agent acp` and `acp-agent run` call it in `ProcessEndWindow`, where
+  the first `SIGINT` or `SIGTERM` cancels it, and an app calls it at its quit.
 - **The cold resume.** `SessionResume` is the entry. `SessionResumeNested` restores the
   interrupted children through the runner of FoundationModelsAgents. `SessionResumeOpenCalls`
   rebuilds the join of the open `agents` calls. `SessionResumeBackgroundCalls` ends or joins
@@ -185,16 +194,16 @@ The transcript search (D207) finds the sessions and the turns that hold a text. 
 - **The search and its session ids.** A session id of the index can be any string (the ACP
   `SessionId`), because the client index of the Mac app holds the sessions of other ACP agents,
   whose ids are UUIDs or other strings. `TranscriptSearchIndex.search(_:)` with a
-  `TranscriptIndexSearchRequest` (a `SearchQuery` of the registry and the sessions that the
-  caller can see) gives a `TranscriptIndexSearchPage` of `TranscriptIndexSearchResult` values,
-  each with its `SessionId`. The access rule goes to the registry as `visible:` and
+  `TranscriptIndexSearchRequest` (a `SearchQuery` of the registry, an optional filter
+  `SearchQuery` that only tests, and the sessions that the caller can see) gives a
+  `TranscriptIndexSearchPage` of `TranscriptIndexSearchResult` values, each with its
+  `SessionId`. The filter and the access rule go to the registry as `filter:`, `visible:` and
   `canSeeTarget:`. With a preferred folder, each list is two searches, that folder first, with
-  one cursor (`TranscriptSearchCursor`). The query port of Multitool (`SessionQuerySearcher`,
-  `SessionQueryRequest`, `SessionQueryPage`) uses ULIDs: its overload
-  `search(_:shownSessions:)` searches only the shown sessions whose ids are ULIDs, and gives the
-  ULID of each session. The agent (`AgentTranscriptSearcher`) uses that overload; it refuses
-  the first port of Multitool (`SessionTranscriptSearcher`), which Multitool does not call for
-  a `SessionQuerySearcher`.
+  one cursor (`TranscriptSearchCursor`, tied to the preferred folder and to the filter). The
+  one search port of Multitool (`SessionQuerySearcher`, `SessionQueryRequest`,
+  `SessionQueryPage`) uses ULIDs: its overload `search(_:shownSessions:)` searches only the
+  shown sessions whose ids are ULIDs, and gives the ULID of each session. The agent
+  (`AgentTranscriptSearcher`) uses that overload.
 - **The changes for Spotlight (D207 (i)).** `TranscriptSearchIndex.changes()` gives each
   subscriber its own `AsyncStream` of `TranscriptSearchChange`, after the index applied the
   change: `.indexed` with each turn (`TranscriptSearchTurn`: the session, the turn index, the
@@ -412,8 +421,7 @@ fixture) is read directly.
 - **The writes.** `ProfileStore` adds, updates, saves and deletes the file of the user layer or of
   a project layer, after a decode checks it, and sends a change on its `changes()` stream. The
   `models` endpoint, the `models` tool and `acp-agent profiles` write through it. A child agent run
-  cannot change or select a profile (D193, `ChildAgentRun`), and an external client cannot change
-  one (`EXTERNAL_CLIENT_READ_ONLY`).
+  cannot change or select a profile (D193, `ChildAgentRun`).
 - **The findings.** `ModelsEngine.diagnostics(cwd:)` is the one list of the findings of the profile
   files, as `CatalogDiagnostic` values of Extras. `ProfileDiagnosticCode` holds the codes
   `FAILED_READ`, `UNKNOWN_KEY`, `MISMATCHED_NAME`, `DECODE_FAILURE` and `REQUIRES_NEWER_VERSION`, and
@@ -518,16 +526,42 @@ tunnel) and in `Tools/` (the catalog context and the surface).
   surface of its parent. `processRuleGate` is the gate of a call with no session.
 - **Three ways in, one gate.** `RuleGateHook` is a hook visitor on the dispatcher of the agent: it
   checks each `PreToolUse` and blocks a denied call. The Multitool registry of the session gets
-  `RuleGateWork.innerCallCheck(gate:)`, so each call inside a `runCode` snippet is checked with the
-  arguments that it runs with. The GraphQL tunnel gives `RuleGateFieldCheck` to the gate of each
+  `RuleGateWork.innerCallCheck(gate:lookup:runShell:)`, so each call inside a `runCode` snippet is
+  checked with the arguments that it runs with. The sandbox globals of a snippet that read or change
+  something (`status`, `cancel`, `notify`, `progress`, `fullText`) pass the same check. The GraphQL
+  tunnel gives `SecretArgumentRedaction.FieldCheck` around `RuleGateFieldCheck` to the gate of each
   call of `sah`, and the composer runs `GraphQLGate` of Extras on each group before any group runs.
 - **The work of a call.** `RuleGateWork` only tells Rules what a call is: its tool, its op (resolved
   with the aliases of an operation tool), its arguments, its facts and its app parameters. Rules
-  decides the verdict. A tool call that resolves no operation has each fact
-  (`RuleWork.unknownFacts`, `read` too), so no `actions` hint of a rule drops it (fail closed).
+  decides the verdict.
+- **What a call can do, fail closed (cards ^jnmg5gs, ^1rs9t06).** A call whose operation does not
+  resolve, at the top level or inside a snippet (`InnerCall.isUnresolved`), has each fact
+  (`RuleWork.unknownFacts`). A shell command has each fact too. The judge reads the arguments of a
+  shell call as the call gave them, and each command and each working directory that the call gives,
+  under each alias and in an `arguments` wrapper, is a command and a path of the action. A GraphQL
+  subscription, and a document that does not parse, have each fact.
+  A tool call that resolves no operation has each fact, `read` too, so no `actions` hint of a rule
+  drops it.
 - **Each marked field.** A deny rule on an operation refuses each field of `sah` whose mark names
   the operation, also a read. The one exception is a change of a rule, which gets only the fixed
   checks of Rules.
+- **No secret value in the work (D100 (d), card ^ydpf5mm).** The gate gets the raw call before the
+  door of Multitool, which refuses a secret value of a model (`SECRET_VALUE_REFUSED`). So the
+  hook and the field check (`SecretArgumentRedaction.FieldCheck` around `RuleGateFieldCheck`, in
+  the catalog, the `settings` tool and the tunnel) read the arguments through
+  `SecretArgumentRedaction`, the one redaction of the agent. It calls `SecretArgumentPaths.redact`
+  of Multitool, so the list of the secret paths stays in Multitool. Multitool redacts the arguments
+  of an inner call itself before the check, and keeps each text of a built-in verb, so that a rule
+  reads the whole command. No secret value goes to the judge, to the reason of a denial or to the audit. Each router of the
+  agent gets `AgentHooks.routerSetup`, so the arguments of each tool event (`PreToolUse`,
+  `PreToolResult`, `PostToolUse`) are the same redacted view; the tool itself gets the arguments of
+  the model. The transcript keeps the model's own text.
+- **A call that no rule can check (card ^s8gz3tc).** The redaction puts its mark in the place of a
+  text when the text names a field of a secret value and it cannot read the text, for example a
+  snippet or a shell command of the model. When a mark can hide a text that a rule needs
+  (`SecretRedaction.hidesText`, `InnerCall.hidesText`), the rule gate fails closed: each of the
+  three ways in always refuses the call with `SECRET_FIELD_UNREADABLE`. The built-in rules count as
+  the rules of the user do: else a hidden text would get past them.
 
 The dependency direction does not change: the agent depends on Rules, Extras, Multitool and Hooks,
 and none of them depends on the agent.

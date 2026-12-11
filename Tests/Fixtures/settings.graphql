@@ -295,7 +295,7 @@ type Query {
   """
   cursor(
     """
-    The working directory whose session level the read starts to watch, thus an outside write of its file after the read is in the changes after the cursor. The absolute path of the working directory of the session. It names the session level. A call of the settings endpoint can omit it: then a read gives the USER level over the builtin layers, a USER change needs no cwd, and a SESSION change is refused. The settings tool of a session can omit it: the folder of that session applies, and a different folder is refused.
+    The working directory whose session level the read reads, thus an outside write of its file after the read is in the changes after the cursor. The absolute path of the working directory of the session. It names the session level. A call of the settings endpoint can omit it: then a read gives the USER level over the builtin layers, a USER change needs no cwd, and a SESSION change is refused. The settings tool of a session can omit it: the folder of that session applies, and a different folder is refused.
     """
     cwd: String
   ): String!

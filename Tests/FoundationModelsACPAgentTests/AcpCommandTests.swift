@@ -95,7 +95,7 @@ import Testing
   func anInitializeThatCameBeforeTheAgentWasReadyIsServed() async throws {
     let configHome = makeResolvedDirectory(label: "AcpCommandTests-early-config")
     let workspace = makeResolvedDirectory(label: "AcpCommandTests-early-repo")
-    let composed = try await AgentComposition.compose(
+    let composed = try await ComposedPromptFixture.compose(
       workingDirectory: workspace,
       environment: try ComposedPromptFixture.makeStubEnvironment(configHome: configHome),
       homeDirectory: makeResolvedDirectory(label: "AcpCommandTests-home"))
@@ -173,7 +173,7 @@ import Testing
     ).load()
     #expect(startLoad.configuration.compaction.toolOutputLimit == Self.startDirectoryLimit)
 
-    let composed = try await AgentComposition.compose(
+    let composed = try await ComposedPromptFixture.compose(
       workingDirectory: startDirectory, environment: environment,
       homeDirectory: makeResolvedDirectory(label: "AcpCommandTests-home"))
     let agent = composed.agent
@@ -201,7 +201,7 @@ import Testing
   func aSessionOverTheStubEnvironmentStartsNoCodeContext() async throws {
     let configHome = makeResolvedDirectory(label: "AcpCommandTests-no-code-context-config")
     let workspace = makeResolvedDirectory(label: "AcpCommandTests-no-code-context-repo")
-    let composed = try await AgentComposition.compose(
+    let composed = try await ComposedPromptFixture.compose(
       workingDirectory: workspace,
       environment: try ComposedPromptFixture.makeStubEnvironment(configHome: configHome),
       homeDirectory: makeResolvedDirectory(label: "AcpCommandTests-home"))

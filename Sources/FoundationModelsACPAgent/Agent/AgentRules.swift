@@ -24,7 +24,7 @@ import FoundationModelsRules
 ///
 /// The gate of a session checks each tool call of the model
 /// (``RuleGateHook``), each call inside a `runCode` snippet (the inner call
-/// check of Multitool, ``RuleGateWork/innerCallCheck(gate:)``) and each
+/// check of Multitool, ``RuleGateWork/innerCallCheck(gate:lookup:runShell:)``) and each
 /// marked GraphQL field of the tunnel (`RuleGateFieldCheck`). The tool and
 /// the gate share the checker of the agent, so the audit of the tool and
 /// the `checks` query of the endpoint give the checks of the gate.

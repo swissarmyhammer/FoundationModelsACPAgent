@@ -54,8 +54,8 @@ import Testing
     /// Makes a git marketplace with one profile, and settings that name it.
     ///
     /// - Throws: The error of the repository or of the settings.
-    init() throws {
-      marketplace = try SettingsProfileMarketplacesTests.makeGitMarketplace()
+    init() async throws {
+      marketplace = try await SettingsProfileMarketplacesTests.makeGitMarketplace()
       folders = try SettingsProfileMarketplacesTests.makeSettingsFolders(
         configYAML: marketplace.configYAML + "\n      alias: \(MarketplaceLaunchSyncTests.marketplaceId)\n")
       marketplaces = SettingsProfileMarketplaces(settingsFolders: folders)
@@ -167,7 +167,7 @@ import Testing
   /// The launch waits for the sync, and the first step is the progress line of the
   /// marketplaces that it syncs.
   @Test func theLaunchWaitsForTheSyncAndShowsTheMarketplacesItSyncs() async throws {
-    let fixture = try Fixture()
+    let fixture = try await Fixture()
     let steps = Steps()
     fixture.transport.hang()
     let choice = fixture.choose(with: steps.makeLaunch())
@@ -183,7 +183,7 @@ import Testing
   /// The launch reads the profiles after the end of the sync: the first launch has the
   /// profile of the first clone.
   @Test func theProfileReadComesAfterTheSync() async throws {
-    let fixture = try Fixture()
+    let fixture = try await Fixture()
     let steps = Steps()
     fixture.transport.hang()
     let choice = fixture.choose(with: steps.makeLaunch())
@@ -199,9 +199,9 @@ import Testing
   /// A skip ends the wait at once, also while the remote sends nothing. The launch tells
   /// the skip in its last step, and the host goes on with the installed snapshot.
   @Test func aSkipEndsTheWaitWithTheInstalledSnapshot() async throws {
-    let fixture = try Fixture()
+    let fixture = try await Fixture()
     _ = await fixture.choose(with: Steps().makeLaunch()).value
-    try GitVerbSupport.commitFile(
+    try await GitVerbSupport.commitFile(
       named: "\(ProfileFile.folderName)/\(Self.newProfile).yaml", text: Self.profileText,
       message: "add a second profile", in: fixture.marketplace.repository)
     let steps = Steps()
@@ -238,7 +238,7 @@ import Testing
 
   /// A skip before the sync starts makes no network wait at all.
   @Test func aSkipBeforeTheLaunchMakesNoNetworkWait() async throws {
-    let fixture = try Fixture()
+    let fixture = try await Fixture()
     let steps = Steps()
     let launch = steps.makeLaunch()
     fixture.transport.hang()

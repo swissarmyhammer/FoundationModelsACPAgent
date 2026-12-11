@@ -35,15 +35,9 @@ public enum SecretItemName {
   /// The first part of each item of an MCP server, with its separator.
   private static let mcpPrefix = "mcp."
 
-  /// The keys of the `cluster` section whose value is a
-  /// ``ConfiguredSecret``.
-  static let clusterSecretKeys: [ClusterConfiguration.CodingKeys] = [
-    .password, .adminPassword, .sshKeyPassphrase,
-  ]
-
   /// The own item names of the web API keys and of the cluster secrets.
   private static let ownNamesOfFixedKeys = Set(
-    WebAPIKeyName.allCases.map(webAPIKey) + clusterSecretKeys.map(cluster))
+    WebAPIKeyName.allCases.map(webAPIKey) + ClusterConfiguration.secretKeys.map(cluster))
 
   /// The separator of the parts of the item of an MCP server. A server name
   /// that holds it owns no item.
@@ -61,13 +55,29 @@ public enum SecretItemName {
   }
 
   /// The item of one header or env value of an MCP server: the item of
-  /// Multitool.
+  /// Multitool, `mcp.<server>.header.<name>` or `mcp.<server>.env.<name>`.
+  ///
+  /// The app writes the secret of a server itself (D100 d: no secret value
+  /// goes through the endpoint or the tool). It writes the value as the
+  /// account of this name, in the Keychain service of the secret store that
+  /// the agent reads: ``KeychainSecretStore/service``. The default store,
+  /// ``KeychainSecretStore/loginKeychain(for:)``, uses the dotfolder name of
+  /// the host as the service. Then the app sends only the reference,
+  /// ``ConfiguredSecret/referencePrefix`` and this name, through the
+  /// `mcpServers` or the `settings` endpoint, with the viewer of a device of
+  /// the user. Only such a write of a person records the address of the
+  /// server, so that the agent resolves the item. A write with no viewer
+  /// (a model) records nothing, and the item does not resolve.
+  ///
+  /// A server whose name holds a `.` owns no item: the settings store
+  /// refuses this name for it. The `mcpServers` endpoint refuses such a
+  /// server name.
   ///
   /// - Parameters:
   ///   - server: The name of the server.
   ///   - key: The header or the env variable.
   /// - Returns: The item name.
-  static func mcpServer(_ server: String, _ key: MCPSecretKey) -> String {
+  public static func mcpServer(_ server: String, _ key: MCPSecretKey) -> String {
     key.keychainItemName(server: server)
   }
 
@@ -81,7 +91,17 @@ public enum SecretItemName {
   ///   - key: The header or the env variable.
   /// - Returns: The item name, or `nil` when the server owns no item.
   static func mcpServerOwnItem(_ server: String, _ key: MCPSecretKey) -> String? {
-    server.contains(mcpSeparator) ? nil : mcpServer(server, key)
+    mcpItemOwner(server).map { mcpServer($0, key) }
+  }
+
+  /// The owner part of the own items of a live MCP server, or `nil` when
+  /// the server owns no item: its name holds a `.`
+  /// (``mcpServerOwnItem(_:_:)``).
+  ///
+  /// - Parameter server: The name of the server.
+  /// - Returns: The name of the server, or `nil`.
+  static func mcpItemOwner(_ server: String) -> String? {
+    server.contains(mcpSeparator) ? nil : server
   }
 
   /// Tells if a reference names the own item of another key: the one rule
@@ -133,6 +153,49 @@ public enum SecretItemName {
     }
     return "a key cannot name the own item of another key: give a free item name, or "
       + "\(ConfiguredSecret.referencePrefix)\(ownItem), and put the value in the Keychain under it"
+  }
+
+  /// The message for a person of a refused reference to the own item of
+  /// another key: what happened, in one sentence. A person reads no key
+  /// path and no item name; the correction gives them to the model.
+  static let notOwnItemMessage = "This secret names the Keychain item of another setting."
+
+  /// The message for a person of a refused reference to an item that
+  /// another key names: what happened, in one sentence. A person reads no
+  /// key path and no item name; the correction gives them to the model.
+  static let sharedItemMessage = "Two settings name the same Keychain item."
+
+  /// The correction for a model of a refused reference to the own item of
+  /// another key: the key path, and ``ownItemHint(_:)`` as a sentence.
+  ///
+  /// - Parameters:
+  ///   - keyPath: The dotted key path of the secret key.
+  ///   - ownItem: The own item of the key, or `nil` for a key that can name
+  ///     no item.
+  /// - Returns: The correction.
+  static func ownItemCorrection(keyPath: String, ownItem: String?) -> String {
+    "\(keyPath) names the own Keychain item of another key. " + sentence(ownItemHint(ownItem))
+  }
+
+  /// The correction for a model of a refused reference to an item that
+  /// another key names: the two key paths, and ``sharedItemHint`` as a
+  /// sentence.
+  ///
+  /// - Parameters:
+  ///   - keyPath: The dotted key path of the secret key of the change.
+  ///   - otherKeyPath: The dotted key path of the other key that names the
+  ///     item.
+  /// - Returns: The correction.
+  static func sharedItemCorrection(keyPath: String, otherKeyPath: String) -> String {
+    "\(keyPath) and \(otherKeyPath) name the same Keychain item. " + sentence(sharedItemHint)
+  }
+
+  /// A hint as a sentence: its first letter in uppercase, and a full stop.
+  ///
+  /// - Parameter hint: The hint, which starts in lowercase.
+  /// - Returns: The sentence.
+  private static func sentence(_ hint: String) -> String {
+    hint.prefix(1).uppercased() + hint.dropFirst() + "."
   }
 
   /// The item name of the parts: each part in lowercase, each character

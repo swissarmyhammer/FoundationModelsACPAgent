@@ -122,7 +122,7 @@ import Testing
   /// - Throws: Whatever the resume throws, or a failed requirement when the table does not hold
   ///   the session.
   private static func restore(_ fixture: ScriptedPromptFixture) async throws -> any RoutedSession {
-    await fixture.harness.agent.markSessionClosed(fixture.sessionId)
+    try await fixture.harness.closeSession(fixture.sessionId)
     _ = try await fixture.harness.connection.resumeSession(
       ResumeSessionRequest(
         cwd: AbsolutePath(rawValue: fixture.cwd.path), sessionId: fixture.sessionId))

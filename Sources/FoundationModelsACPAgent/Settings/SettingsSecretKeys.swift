@@ -141,7 +141,7 @@ enum SettingsSecretKeys {
         Path(steps: mcpTrashServerSteps + [.key(map.key.stringValue), .anyKey], ownItem: nil),
       ]
     }
-    + SecretItemName.clusterSecretKeys.map { key in
+    + ClusterConfiguration.secretKeys.map { key in
       Path(
         steps: [.key(AgentConfiguration.CodingKeys.cluster.stringValue), .key(key.stringValue)],
         ownItem: { _ in SecretItemName.cluster(key) })
@@ -271,9 +271,24 @@ enum SettingsSecretKeys {
   /// - Parameter root: The tree from the root.
   /// - Returns: The names of the shared items.
   static func sharedReferenceNames(in root: YAMLValue) -> Set<String> {
-    let names = slots(in: root, at: []).filter(\.checksOwnItem).compactMap(\.referenceName)
-    let counts = Dictionary(names.map { ($0, 1) }, uniquingKeysWith: +)
-    return Set(counts.filter { $0.value > 1 }.keys)
+    slots(in: root, at: []).filter(\.checksOwnItem).compactMap(\.referenceName).repeatedElements
+  }
+
+  /// Gives the dotted key path of another secret key of a tree that names a
+  /// shared item (``sharedReferenceNames(in:)``), for the error that names
+  /// the two keys.
+  ///
+  /// - Parameters:
+  ///   - name: The name of the shared item.
+  ///   - slot: The secret key of the change that names the item.
+  ///   - root: The tree from the root.
+  /// - Returns: The key path of the first other key that names the item.
+  ///   When each key that names it has the key path of `slot` (two MCP
+  ///   servers with the same name), it is the key path of `slot`.
+  static func otherKeyPath(naming name: String, besides slot: Slot, in root: YAMLValue) -> String {
+    let namingKeyPaths = slots(in: root, at: []).filter(\.checksOwnItem)
+      .filter { $0.referenceName == name }.map(\.keyPath)
+    return namingKeyPaths.first { $0 != slot.keyPath } ?? slot.keyPath
   }
 
   /// Gives the reference name of a value.

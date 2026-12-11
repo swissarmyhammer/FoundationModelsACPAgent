@@ -9,6 +9,28 @@ import Synchronization
 /// a final status. The history then holds no final status for the call. A resume of the session
 /// reads that as an interrupted call and restores the child that the call started.
 extension RoutedACPAgent {
+  /// Marks each open session as interrupted, in one step before the first connection closes
+  /// (card ^b4zf9hh). The journal of each live Router session then refuses each terminal event,
+  /// no session sends a final status of a tool call, each relay keeps a question whose client
+  /// request fails, and each open prompt ends as interrupted.
+  ///
+  /// ``shutdown()`` pauses the sessions one at a time. A cancelled shutdown closes the
+  /// connections while it runs. Without this step, a session that is not paused yet would get the
+  /// close as the failure of its open question: the model would get a `cancel` that no person
+  /// gave, and the call would end for good.
+  func interruptOpenSessions() async {
+    sessionDirectory.suspendLiveSessions()
+    let open = sessions.values.filter { !$0.isClosed }
+    for entry in open {
+      entry.projector.interruption.begin()
+    }
+    for entry in open {
+      for owner in entry.openPrompts {
+        await owner.noteInterrupted()
+      }
+    }
+  }
+
   /// Sends a `tool_call_update` with the status `paused` for each tool call of the session that
   /// runs, and then does the same for each session nested in it. The updates go through the
   /// projector of each session, so they keep their order with the events of that session, and
@@ -55,6 +77,11 @@ final class InterruptedToolCalls: Sendable {
   /// Whether the shutdown began.
   private let began = Mutex(false)
 
+  /// Whether ``begin()`` ran.
+  var hasBegun: Bool {
+    began.withLock { $0 }
+  }
+
   /// Starts to hold back the final status of each tool call. It cannot be undone: the process
   /// ends.
   func begin() {
@@ -69,7 +96,7 @@ final class InterruptedToolCalls: Sendable {
   func filtering(_ send: @escaping SessionUpdateSink) -> SessionUpdateSink {
     { update in
       if case .toolCallUpdate(let call) = update, BackgroundWatch.isFinal(call.status),
-        self.began.withLock({ $0 })
+        self.hasBegun
       {
         return
       }

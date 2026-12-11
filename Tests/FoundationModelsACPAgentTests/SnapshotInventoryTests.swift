@@ -70,6 +70,10 @@ import Testing
     /// the project holds.
     let recordedSessionId: String
 
+    /// The session directory that recorded ``recordedSessionId``. It moves
+    /// that session to the Trash.
+    let directory: RouterSessionDirectory
+
     /// The session key of the recorded session: the key of the working
     /// directory of the project, which each session of the project
     /// shares.
@@ -89,6 +93,8 @@ import Testing
       dataDirectory = makeResolvedDirectory(label: "\(label)-data")
       settingsStore = SettingsStore(
         settingsFolders: settingsFolders, secretStore: InMemorySecretStore())
+      // No agent owns the store: the trait ends its watch of the user level after the test.
+      HarnessRegistry.current?.endAfterTheTest(settingsStore)
       project = makeResolvedDirectory(label: "\(label)-project")
       snapshotStore = SnapshotStore(directory: AgentHooks.snapshotDirectory(in: dataDirectory))
       try ProjectStore(directory: RegisteredRecordingRoots.projectsDirectory(of: settingsStore))
@@ -100,6 +106,7 @@ import Testing
           of: project, dotfolderName: settingsFolders.name.rawValue))
       recordedSessionId = try await recorder.makeRecordedSession(title: "a recorded session")
         .description
+      directory = recorder.directory
     }
 
     /// The inventory over the fixture.
@@ -130,7 +137,7 @@ import Testing
     async throws -> URL
   {
     let workTree = makeResolvedDirectory(label: label)
-    try GitVerbSupport.makeRepository(in: workTree, branch: branchName)
+    try await GitVerbSupport.makeRepository(in: workTree, branch: branchName)
     try await store.open(sessionKey: sessionKey, owner: timelineOwner, workingDirectory: workTree)
     try changedFileText.write(
       to: workTree.appendingPathComponent(changedFileName, isDirectory: false), atomically: true,
@@ -204,6 +211,23 @@ import Testing
     #expect(listing.unrecordedKeys == [Self.unrecordedKey])
   }
 
+  /// A session in the Trash is still recorded until Empty Trash: the key of
+  /// its working directory is `recorded`, so `snapshots remove
+  /// --unrecorded` does not select its timeline (card ^618h1fj).
+  @Test
+  func theKeyOfASessionInTheTrashIsRecorded() async throws {
+    let fixture = try await Fixture(label: "SnapshotInventoryTests-trashed")
+    _ = try await Self.makeTimeline(
+      sessionKey: fixture.recordedKey, in: fixture.snapshotStore,
+      label: "SnapshotInventoryTests-trashed-tree")
+    let id = try #require(ULID(ulidString: fixture.recordedSessionId))
+    _ = try await fixture.directory.trash(id, by: .user(clientID: Self.timelineOwner))
+
+    let listing = try await fixture.inventory.list()
+
+    #expect(!listing.unrecordedKeys.contains(fixture.recordedKey))
+  }
+
   /// A shadow folder with no timeline is still listed, with no checkpoint
   /// count, no date and no working directory, so that the user can remove
   /// it. It gives no warning.
@@ -240,19 +264,19 @@ import Testing
   /// - Throws: The error of a git command.
   private static func rewriteLastCheckpointInTheFirstFormat(
     sessionKey: String, in dataDirectory: URL
-  ) throws {
+  ) async throws {
     let shadow = AgentHooks.snapshotDirectory(in: dataDirectory).appendingPathComponent(
       sessionKey, isDirectory: true)
     let gitDirectory = "--git-dir=\(shadow.path)"
-    let tip = try GitVerbSupport.gitOutput(
+    let tip = try await GitVerbSupport.gitOutput(
       [gitDirectory, "rev-parse", timelineReference], in: shadow)
-    let commit = try GitVerbSupport.gitOutput(
+    let commit = try await GitVerbSupport.gitOutput(
       [
         gitDirectory, "commit-tree", "\(tip)^{tree}", "-p", "\(tip)^", "-m",
         firstVersionCheckpointMessage,
       ],
       in: shadow)
-    _ = try GitVerbSupport.gitOutput(
+    _ = try await GitVerbSupport.gitOutput(
       [gitDirectory, "update-ref", timelineReference, commit], in: shadow)
   }
 
@@ -266,7 +290,7 @@ import Testing
     _ = try await Self.makeTimeline(
       sessionKey: Self.unrecordedKey, in: fixture.snapshotStore,
       label: "SnapshotInventoryTests-first-format-tree")
-    try Self.rewriteLastCheckpointInTheFirstFormat(
+    try await Self.rewriteLastCheckpointInTheFirstFormat(
       sessionKey: Self.unrecordedKey, in: fixture.dataDirectory)
 
     let listing = try await fixture.inventory.list()

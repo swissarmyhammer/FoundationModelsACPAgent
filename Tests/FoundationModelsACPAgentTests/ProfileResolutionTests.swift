@@ -179,17 +179,25 @@ struct FailingModelLoader: ModelLoader {
   @Test func theResidentProfileSurvivesTwoSequentialSessions() async throws {
     let agent = try await Self.makeAgent()
 
-    // The sessions of this test run no tool, so they have no session folder.
-    let firstSession = agent.residentProfile.standard.makeSession(
-      workingDirectory: nil, inlineSettleGrace: CatalogContext.defaultInlineSettleGrace,
-      correctiveRetryCap: nil, personNoticeSink: DroppingPersonNoticeSink())
+    let firstSession = Self.makeStandardSession(of: agent)
     #expect(firstSession.profile === agent.residentProfile)
     await firstSession.close()
 
-    let secondSession = agent.residentProfile.standard.makeSession(
-      workingDirectory: nil, inlineSettleGrace: CatalogContext.defaultInlineSettleGrace,
-      correctiveRetryCap: nil, personNoticeSink: DroppingPersonNoticeSink())
+    let secondSession = Self.makeStandardSession(of: agent)
     #expect(secondSession.profile === agent.residentProfile)
     await secondSession.close()
+  }
+
+  /// Makes a session on the standard slot of the resident profile of `agent`.
+  ///
+  /// The session has no working directory (`nil` on purpose): it runs no tool, so no tool
+  /// reads a folder.
+  ///
+  /// - Parameter agent: The agent whose resident profile makes the session.
+  /// - Returns: The session.
+  private static func makeStandardSession(of agent: RoutedACPAgent) -> any RoutedSession {
+    agent.residentProfile.standard.makeSession(
+      workingDirectory: nil, inlineSettleGrace: CatalogContext.defaultInlineSettleGrace,
+      correctiveRetryCap: nil, personNoticeSink: DroppingPersonNoticeSink())
   }
 }

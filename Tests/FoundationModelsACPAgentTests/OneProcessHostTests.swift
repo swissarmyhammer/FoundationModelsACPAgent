@@ -6,7 +6,7 @@ import FoundationModelsACPAgentTestSupport
 import FoundationModelsKanban
 import Testing
 
-@testable import FoundationModelsACPAgent
+@_spi(Testing) @testable import FoundationModelsACPAgent
 
 /// One process has ONE folder watcher and ONE Kanban host (the user's decision; card `^qytf60q`).
 ///
@@ -33,6 +33,102 @@ struct OneProcessHostTests {
     }
     let report = String(decoding: result?.standardErrorContent ?? [], as: UTF8.self)
     #expect(report.contains("system folder watchers "), "\(report)")
+  }
+
+  @Test("an agent that shuts down leaves the routes that the process had before the agent")
+  func anAgentThatShutsDownLeavesTheRoutesOfBefore() async {
+    // The read of the file makes the folder of this process, and the remove clears an old report.
+    let reportFile = AgentRouteMeasurement.reportFile(ofProcess: getpid())
+    try? FileManager.default.removeItem(at: reportFile)
+    let result = await #expect(
+      processExitsWith: .success, observing: [\.standardOutputContent, \.standardErrorContent]
+    ) {
+      await AgentRouteMeasurement.run()
+    }
+    // The child writes each step to a file of this process too, so the report stays when the
+    // standard error of the child does not reach this process.
+    let file = (try? String(contentsOf: reportFile, encoding: .utf8)) ?? ""
+    let error = String(decoding: result?.standardErrorContent ?? [], as: UTF8.self)
+    #expect(
+      file.contains("after the shutdown") && result?.exitStatus == .exitCode(EXIT_SUCCESS),
+      "report file: \(file) standard error: \(error)")
+  }
+}
+
+/// The routes of an agent in the child process of the exit test (card `^qytf60q`).
+///
+/// `FolderWatcher.liveRouteCount` counts each watched folder of the process that was not stopped.
+/// Other tests of the test process watch at the same time, so the count is exact only in a child
+/// process that does only this work.
+private enum AgentRouteMeasurement {
+  /// Reads the count, starts an agent and a session on the shared watcher, shuts the agent down
+  /// (the shutdown closes the session), and ends the process with a failure when the count is not
+  /// the count of before. The report goes to the standard error, with each folder that the shared
+  /// watcher still watches after the shutdown, or with the error of the agent.
+  static func run() async {
+    note("the body of the child runs")
+    let before = FolderWatcher.liveRouteCount
+    note("routes before \(before)")
+    let measured: (during: Int, agent: RoutedACPAgent)
+    do {
+      measured = try await startAgentAndSession()
+    } catch {
+      note("no session: \(error)")
+      exit(EXIT_FAILURE)
+    }
+    note("with a session \(measured.during)")
+    await measured.agent.shutdown()
+    note("the shutdown returned")
+    await measured.agent.waitForWatchStops()
+
+    let after = FolderWatcher.liveRouteCount
+    let folders = HostFolderWatcher.shared.states.keys.sorted { $0.path < $1.path }
+    note("after the shutdown \(after): \(HarnessRegistry.describe(folders))")
+    if after != before {
+      exit(EXIT_FAILURE)
+    }
+  }
+
+  /// The report file of the measurement of the test process `pid`, in the folder of that process
+  /// (`TestRunFolder`): the child process writes it, and the test process reads it.
+  ///
+  /// - Parameter pid: The id of the test process.
+  /// - Returns: The file.
+  static func reportFile(ofProcess pid: pid_t) -> URL {
+    TestRunFolder.current.deletingLastPathComponent()
+      .appendingPathComponent(String(pid), isDirectory: true)
+      .appendingPathComponent("OneProcessHostTests-routes.report")
+  }
+
+  /// Writes one step of the measurement to the standard error and to the report file of the test
+  /// process (the parent of this child process).
+  ///
+  /// - Parameter line: The step.
+  private static func note(_ line: String) {
+    let data = Data((line + "\n").utf8)
+    FileHandle.standardError.write(data)
+    let file = reportFile(ofProcess: getppid())
+    if let handle = try? FileHandle(forWritingTo: file) {
+      _ = try? handle.seekToEnd()
+      try? handle.write(contentsOf: data)
+      try? handle.close()
+    } else {
+      try? data.write(to: file)
+    }
+  }
+
+  /// Starts an agent on the shared watcher and opens one session.
+  ///
+  /// - Returns: The route count with the session open, and the agent.
+  /// - Throws: What the composition or the session throws.
+  private static func startAgentAndSession() async throws -> (during: Int, agent: RoutedACPAgent) {
+    let label = "OneProcessHostTests-routes"
+    let agent = try await makeStubAgent(
+      name: AgentClientHarness.dotfolderName, cacheDirectory: makeResolvedDirectory(label: "\(label)-cache"))
+    _ = try await agent.initialize(AgentClientHarness.makeInitializeRequest())
+    _ = try await agent.newSession(
+      AgentClientHarness.makeNewSessionRequest(cwd: makeResolvedDirectory(label: "\(label)-cwd")))
+    return (FolderWatcher.liveRouteCount, agent)
   }
 }
 

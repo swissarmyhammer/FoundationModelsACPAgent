@@ -9,7 +9,8 @@ import Testing
 @Suite struct ModelsGraphProfileErrorTests {
   private typealias Catalog = ModelsGraphProfileCatalogTests.Catalog
 
-  /// The documents that change or remove a file of one profile.
+  /// The documents that change or remove a file of one profile (version 2 of
+  /// the schema has no `deleteProfile`: `removeProfile` removes a profile).
   ///
   /// - Parameter id: The id of the profile.
   /// - Returns: The documents.

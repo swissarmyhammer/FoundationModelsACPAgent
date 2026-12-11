@@ -164,7 +164,7 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
   /// registry. The session after the slot switch keeps that registry.
   @Test
   func theMarketplaceStoreOfEachSessionUsesTheCacheFolderOfTheHome() async throws {
-    let repository = try SkillsMarketplaceTests.makeMarketplaceRepository()
+    let repository = try await SkillsMarketplaceTests.makeMarketplaceRepository()
     let environmentCache = makeResolvedDirectory(label: "AgentEnvironmentTests-marketplace-cache")
 
     let session = try await Self.openAndSwitchSession(

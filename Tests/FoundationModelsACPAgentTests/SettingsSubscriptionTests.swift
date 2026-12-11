@@ -256,14 +256,28 @@ import Testing
     }
   }
 
-  /// A setting query after a bad outside write gives the coded load problem of the level, not
-  /// a last good value: the store keeps no copy of a level that no subscription follows (the
-  /// user's rule: no cache), and the `problems` query lists the load error.
-  @Test func aSettingQueryAfterABadWriteGivesTheCodedLoadProblem()
+  /// A setting query after a bad outside write gives the last good value, while a
+  /// subscription follows the session level.
+  @Test func aSettingQueryAfterABadWriteGivesTheLastGoodValue()
     async throws
   {
     let fixture = try SettingsGraphFixture(label: "subscription-bad-value")
-    _ = try await Self.writeOutside(Self.badYAML, in: fixture)
+    let changes = try await Self.writeOutside(Self.badYAML, in: fixture)
+
+    let reply = try await fixture.setting(
+      SettingsGraphFixture.triggerKeyPath, cwd: fixture.firstDirectory)
+
+    #expect(try reply.object("setting")["value"] as? Double == Self.sessionTrigger)
+    withExtendedLifetime(changes) {}
+  }
+
+  /// A setting query of a session level that no subscription follows and whose file does not
+  /// load gives the coded load problem of the level: the store keeps no copy of such a level
+  /// (the user's rule: no cache), and the `problems` query lists the load error.
+  @Test func aSettingQueryOfAnUnfollowedBadLevelGivesTheCodedLoadProblem() async throws {
+    let fixture = try SettingsGraphFixture(label: "subscription-bad-unfollowed")
+    try ConfigFileFixture.write(
+      Self.badYAML, in: try fixture.sessionRoot(of: fixture.firstDirectory))
 
     let reply = try await fixture.setting(
       SettingsGraphFixture.triggerKeyPath, cwd: fixture.firstDirectory)
@@ -277,9 +291,11 @@ import Testing
     let fixture = try SettingsGraphFixture(label: "subscription-bad-problem")
     let file = ConfigCommandFixture.configURL(
       in: try fixture.sessionRoot(of: fixture.firstDirectory))
-    _ = try await Self.writeOutside(Self.badYAML, in: fixture)
+    // The subscription follows the session level, thus the store keeps its load error.
+    let changes = try await Self.writeOutside(Self.badYAML, in: fixture)
 
     let problems = try await fixture.problems(cwd: fixture.firstDirectory)
+    withExtendedLifetime(changes) {}
 
     let problem = try #require(problems.first, "no problem")
     #expect(problems.count == 1)
@@ -368,28 +384,96 @@ import Testing
     #expect(events == [added, changed, removed])
   }
 
-  /// A subscription with a working directory after a cursor of that directory follows its
-  /// session level, thus an outside write after the subscription starts is in its changes.
-  ///
-  /// A cursor read alone does not follow the level: the store follows a session level only
-  /// while a subscription follows it (card `^dbhyex5`). So the write comes after the
-  /// subscription; a write before it is in no change, and a wait for it never ends.
-  @Test func aSubscriptionAfterACursorFollowsItsSessionLevel()
+  /// An outside write of the session file after a read of the cursor is in
+  /// the changes after that cursor, also when no subscription followed the
+  /// session level at the time of the write.
+  @Test func aCursorWithAWorkingDirectoryWatchesItsSessionLevel()
     async throws
   {
     let fixture = try SettingsGraphFixture(label: "subscription-cursor-watch")
     let sessionRoot = try fixture.sessionRoot(of: fixture.firstDirectory)
     try ConfigFileFixture.write(Self.sessionTriggerYAML, in: sessionRoot)
     let cursor = try await fixture.cursor(cwd: fixture.firstDirectory)
-    var changes = try await fixture.changes(cwd: fixture.firstDirectory, after: cursor)
 
     try ConfigFileFixture.write(Self.outsideTriggerYAML, in: sessionRoot)
+
+    try await Self.expectTheSessionTriggerChange(after: cursor, in: fixture)
+  }
+
+  /// A read of a setting sees an outside write, and a second outside write
+  /// gives the file its first text again. The changes after the cursor still
+  /// name the key, because the reader holds the value of the first write.
+  @Test func aWriteBackAfterAReadIsInTheChangesAfterTheCursor() async throws {
+    let fixture = try SettingsGraphFixture(label: "subscription-cursor-write-back")
+    let sessionRoot = try fixture.sessionRoot(of: fixture.firstDirectory)
+    try ConfigFileFixture.write(Self.sessionTriggerYAML, in: sessionRoot)
+    let cursor = try await fixture.cursor(cwd: fixture.firstDirectory)
+    try ConfigFileFixture.write(Self.outsideTriggerYAML, in: sessionRoot)
+    _ = try await fixture.setting(
+      SettingsGraphFixture.triggerKeyPath, cwd: fixture.firstDirectory)
+
+    try ConfigFileFixture.write(Self.sessionTriggerYAML, in: sessionRoot)
+
+    try await Self.expectTheSessionTriggerChange(after: cursor, in: fixture)
+  }
+
+  /// The ways in which the store stops to watch a session level that it
+  /// followed.
+  enum WatchEnd: CaseIterable {
+    /// The last follower releases the level.
+    case release
+
+    /// The store stops each watch.
+    case stop
+  }
+
+  /// A client reads the cursor while the store follows the session level,
+  /// the store stops to watch the level, and the file changes. A new
+  /// subscription from the cursor gives the change.
+  @Test(arguments: WatchEnd.allCases)
+  func aWriteAfterTheEndOfAWatchIsInTheChangesAfterTheCursor(_ end: WatchEnd) async throws {
+    let fixture = try SettingsGraphFixture(label: "subscription-cursor-end-\(end)")
+    let sessionRoot = try fixture.sessionRoot(of: fixture.firstDirectory)
+    try ConfigFileFixture.write(Self.sessionTriggerYAML, in: sessionRoot)
+    try await fixture.store.startWatching(cwd: fixture.firstDirectory)
+    let cursor = try await fixture.cursor(cwd: fixture.firstDirectory)
+    switch end {
+    case .release:
+      await fixture.store.release(cwd: fixture.firstDirectory)
+    case .stop:
+      await fixture.store.stopWatching()
+    }
+
+    try ConfigFileFixture.write(Self.outsideTriggerYAML, in: sessionRoot)
+
+    try await Self.expectTheSessionTriggerChange(after: cursor, in: fixture)
+  }
+
+  /// Subscribes from `cursor` with the first directory, and expects the
+  /// outside change of the session trigger as the first event.
+  ///
+  /// The store logs the change before the subscription starts to read the
+  /// log, or never. Thus the call sets a key of the user level after the
+  /// start of the subscription: with a lost change, the first event is the
+  /// event of that set, and the test fails and does not wait.
+  ///
+  /// - Parameters:
+  ///   - cursor: The cursor to resume after.
+  ///   - fixture: The fixture of the test.
+  /// - Throws: What the subscription and the set throw.
+  private static func expectTheSessionTriggerChange(
+    after cursor: String, in fixture: SettingsGraphFixture
+  ) async throws {
+    var changes = try await fixture.changes(cwd: fixture.firstDirectory, after: cursor)
+    _ = try await fixture.set(
+      .number(Number(mutationTrigger)), at: SettingsGraphFixture.triggerKeyPath,
+      level: SettingsGraphFixture.userLevel, cwd: nil)
 
     #expect(
       try await ChangeEvent.next(of: &changes)
         == ChangeEvent(
           level: SettingsGraphFixture.sessionLevel, cwd: fixture.firstDirectory.path, keyPath: nil,
-          changed: [Self.triggerID]))
+          changed: [triggerID]))
   }
 
   // MARK: - RESYNC_REQUIRED

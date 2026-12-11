@@ -2,6 +2,7 @@ import Foundation
 import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsACPClient
+import FoundationModelsRules
 import Testing
 
 @testable import FoundationModelsACPAgent
@@ -183,6 +184,22 @@ import Testing
     let updates = try await ScriptedPromptFixture.waitForIdle(fixture.collector)
 
     #expect(ScriptedPromptFixture.agentText(in: updates) == ScriptedElicitation.unavailableText)
+    await fixture.close()
+  }
+
+  // MARK: - A call that fails
+
+  /// A judge that cannot judge (the scripted flash slot) makes the rule gate refuse the call
+  /// that asks. The call fails, so the steps after the question do not play.
+  @Test func aDeniedQuestionDoesNotPlayTheNextStep() async throws {
+    let fixture = try await ScriptedPromptFixture.make(
+      script: Self.askingScript(), label: Self.label, ruleJudgeModel: nil)
+    _ = try await fixture.harness.connection.prompt(
+      AgentClientHarness.makePromptRequest(sessionId: fixture.sessionId, text: Self.askMarker))
+    let updates = try await ScriptedPromptFixture.waitForIdle(fixture.collector)
+
+    #expect(ScriptedPromptFixture.agentText(in: updates) == ScriptedElicitation.failedText)
+    #expect(try Self.toolOutputText(in: updates).contains(RuleDeniedError.errorCode))
     await fixture.close()
   }
 

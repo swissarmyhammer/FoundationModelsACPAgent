@@ -16,12 +16,44 @@ enum ToolOutputText {
   static func of(
     _ updates: [UpdateSessionNotification], in sessionId: SessionId
   ) throws -> String {
-    try updates.filter { $0.sessionId == sessionId }.compactMap { notification -> String? in
+    try toolCallUpdates(of: updates, in: sessionId).map { update in
+      try encodedText(of: update.rawOutput) + encodedText(of: update.content)
+    }.joined()
+  }
+
+  /// The text of each tool call update of one session whose `rawOutput` is a string, in
+  /// order: for example the GraphQL response that the `graphql` tool gave, as JSON text.
+  ///
+  /// - Parameters:
+  ///   - updates: The notifications.
+  ///   - sessionId: The session.
+  /// - Returns: The texts.
+  static func rawOutputStrings(
+    of updates: [UpdateSessionNotification], in sessionId: SessionId
+  ) -> [String] {
+    toolCallUpdates(of: updates, in: sessionId).compactMap { update in
+      guard case .value(.string(let text)) = update.rawOutput else {
+        return nil
+      }
+      return text
+    }
+  }
+
+  /// The tool call updates of one session, in order.
+  ///
+  /// - Parameters:
+  ///   - updates: The notifications.
+  ///   - sessionId: The session.
+  /// - Returns: The tool call updates.
+  private static func toolCallUpdates(
+    of updates: [UpdateSessionNotification], in sessionId: SessionId
+  ) -> [ToolCallUpdate] {
+    updates.filter { $0.sessionId == sessionId }.compactMap { notification in
       guard case .toolCallUpdate(let update) = notification.update else {
         return nil
       }
-      return try encodedText(of: update.rawOutput) + encodedText(of: update.content)
-    }.joined()
+      return update
+    }
   }
 
   /// The JSON text of the value of a patch field, or empty when it has none.

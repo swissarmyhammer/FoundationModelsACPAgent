@@ -14,9 +14,9 @@ extension TranscriptSearchIndex {
   /// One page of the sessions that match a request (D207 (c), (d), (e); steps B7 and B8 of the
   /// Multitool card ^3szpszn).
   ///
-  /// The registry does the search: it applies each term of the query, the default query of the
-  /// catalog and the access rule, ranks, pages and groups the chunk items by their session. This
-  /// method writes no filter and no order of its own. Its parts:
+  /// The registry does the search: it applies each term of the query, the filter, the default
+  /// query of the catalog and the access rule, ranks, pages and groups the chunk items by their
+  /// session. This method writes no filter and no order of its own. Its parts:
   ///
   /// - The access rule goes to the registry as `visible:`, through the session of each item: the
   ///   sessions of ``TranscriptIndexSearchRequest/sessions`` that the index holds. The same
@@ -37,20 +37,19 @@ extension TranscriptSearchIndex {
   /// - Parameter request: The request.
   /// - Returns: The page.
   /// - Throws: `SessionSearchError.invalidCursor` with the cursor of the request for a cursor
-  ///   that a search of this query and this preferred folder did not give, or an error of the
-  ///   searcher.
+  ///   that a search of this query, this filter and this preferred folder did not give, or an
+  ///   error of the searcher.
   public func search(_ request: TranscriptIndexSearchRequest) async throws
     -> TranscriptIndexSearchPage
   {
     let searcher = await loadedSearcher()
     let preferredPath = request.preferredFolder.map(Self.standardPath(of:))
     let cursor = try TranscriptSearchCursor.cursor(
-      of: request.cursor, preferredFolder: preferredPath)
+      of: request.cursor, preferredFolder: preferredPath, filter: request.filter)
     let scope = scope(of: request, preferredPath: preferredPath)
     let search = TranscriptGroupSearch(
       searcher: searcher, query: request.query, filter: request.filter,
-      canSeeTarget: scope.canSeeTarget,
-      cursorText: request.cursor ?? "")
+      canSeeTarget: scope.canSeeTarget, cursorText: request.cursor ?? "")
     do {
       if let session = request.session {
         return try await hitPage(
@@ -74,8 +73,8 @@ extension TranscriptSearchIndex {
   ///   - shownSessions: The sessions that the session directory shows now. An item of another
   ///     session is not visible.
   /// - Returns: The page, with the ULID of each session.
-  /// - Throws: `SessionSearchError.invalidCursor` for a cursor that a search of this query did
-  ///   not give, or an error of the searcher.
+  /// - Throws: `SessionSearchError.invalidCursor` for a cursor that a search of this query and
+  ///   this filter did not give, or an error of the searcher.
   public func search(_ request: SessionQueryRequest, shownSessions: Set<SessionId>)
     async throws -> SessionQueryPage
   {
@@ -83,11 +82,10 @@ extension TranscriptSearchIndex {
     let visible = request.visible.map { Set($0.map(Self.sessionId(of:))) }
     let page = try await search(
       TranscriptIndexSearchRequest(
-        query: request.query, filter: request.filter,
-        sessions: visible.map(shown.intersection) ?? shown,
+        query: request.query, sessions: visible.map(shown.intersection) ?? shown,
         preferredFolder: request.preferredFolder, session: request.session.map(Self.sessionId(of:)),
         limit: request.limit, cursor: request.cursor,
-        includesExternalSessions: request.includesExternalSessions))
+        includesExternalSessions: request.includesExternalSessions, filter: request.filter))
     return SessionQueryPage(
       sessions: page.sessions.compactMap(Self.multitoolResult(of:)),
       externalSessions: page.externalSessions, nextCursor: page.nextCursor,
@@ -153,7 +151,8 @@ extension TranscriptSearchIndex {
   }
 
   /// The page of a request with no `session`: the two lists, each in its groups, and the number
-  /// of the sessions that match (``TranscriptGroupSearch/matchCount(of:)``).
+  /// of the sessions that match the query and pass the filter
+  /// (``TranscriptGroupSearch/matchCount(of:)``).
   ///
   /// - Parameters:
   ///   - request: The request.
@@ -178,9 +177,7 @@ extension TranscriptSearchIndex {
     let next =
       sessions.next == nil && external.next == nil
       ? nil
-      : TranscriptSearchCursor(
-        preferredFolder: cursor.preferredFolder, sessions: sessions.next,
-        externalSessions: external.next)
+      : cursor.next(sessions: sessions.next, externalSessions: external.next)
     return TranscriptIndexSearchPage(
       sessions: results,
       externalSessions: external.groups.compactMap { group in
@@ -226,11 +223,7 @@ extension TranscriptSearchIndex {
       ]
     return TranscriptIndexSearchPage(
       sessions: results, externalSessions: [],
-      nextCursor: hits.next.map {
-        TranscriptSearchCursor(
-          preferredFolder: cursor.preferredFolder, sessions: $0, externalSessions: nil
-        ).text
-      },
+      nextCursor: hits.next.map { cursor.next(sessions: $0, externalSessions: nil).text },
       unavailableFolders: unavailableFolders(of: results.map(\.session)),
       unknownKeys: hits.unknownKeys, total: hitCount > 0 ? 1 : 0)
   }
@@ -374,8 +367,10 @@ struct TranscriptSearchScope: Sendable {
   }
 }
 
-/// The searches of the registry for one request: the query, the rule for the target of a
-/// reference, and the text of the cursor of the request for an error.
+/// The searches of the registry for one request: the query, the filter, the rule for the target
+/// of a reference, and the text of the cursor of the request for an error. Each search gives the
+/// filter to the registry, so a session that does not pass it is in no page, no count and no
+/// test for a match.
 struct TranscriptGroupSearch: Sendable {
   /// The searcher of the index.
   let searcher: TranscriptSearchIndex.Searcher
@@ -383,8 +378,7 @@ struct TranscriptGroupSearch: Sendable {
   /// The query of the request.
   let query: SearchQuery
 
-  /// The filter of the request: a query that only tests, apart from ``query``, or `nil` for
-  /// none (Multitool's `SessionQueryRequest.filter`).
+  /// The filter of the request, or `nil` for none.
   let filter: SearchQuery?
 
   /// The rule of the registry for the target of a reference, or `nil`.
@@ -428,7 +422,8 @@ struct TranscriptGroupSearch: Sendable {
         continue
       }
       let page = try await searcher.searchGroups(
-        query: query, filter: filter, limit: wanted, hitsPerGroup: hitsPerGroup, snippet: snippet,
+        query: query, filter: filter, limit: wanted, hitsPerGroup: hitsPerGroup,
+        snippet: snippet,
         cursor: try place.searchCursor(of: cursorText), visible: visible,
         canSeeTarget: canSeeTarget)
       found += page.groups
@@ -481,12 +476,13 @@ struct TranscriptGroupSearch: Sendable {
   /// - Throws: The errors of the searcher.
   func hitCount(of list: TranscriptSearchList) async throws -> Int {
     let page = try await searcher.searchGroups(
-      query: query, filter: filter, limit: 1, hitsPerGroup: 0, snippet: nil, visible: list.visible(group: 0),
-      canSeeTarget: canSeeTarget)
+      query: query, filter: filter, limit: 1, hitsPerGroup: 0, snippet: nil,
+      visible: list.visible(group: 0), canSeeTarget: canSeeTarget)
     return page.groups.first?.hitCount ?? 0
   }
 
-  /// The number of the sessions of a list that match: the groups of one search of the registry
+  /// The number of the sessions of a list that match the query and pass the filter: the groups of
+  /// one search of the registry
   /// over each group of the list, with no hit and no snippet. A list cannot give more groups
   /// than it has members, so the number of its members is the limit of the search, and the
   /// search gives each group on one page.
@@ -500,20 +496,21 @@ struct TranscriptGroupSearch: Sendable {
       return 0
     }
     return try await searcher.searchGroups(
-      query: query, filter: filter, limit: members, hitsPerGroup: 0, snippet: nil, visible: list.everyItem,
-      canSeeTarget: canSeeTarget
+      query: query, filter: filter, limit: members, hitsPerGroup: 0, snippet: nil,
+      visible: list.everyItem, canSeeTarget: canSeeTarget
     ).groups.count
   }
 
-  /// The keys of the query that no item has which the caller can see. A search with the limit 0
-  /// ranks nothing and gives only these keys.
+  /// The keys of the query and of the filter that no item has which the caller can see. A search
+  /// with the limit 0 ranks nothing and gives only these keys.
   ///
   /// - Parameter visible: The items that the caller can see.
   /// - Returns: The keys.
   /// - Throws: The errors of the searcher.
   func unknownKeys(visible: @escaping @Sendable (String) -> Bool) async throws -> [String] {
     try await searcher.search(
-      query: query, filter: filter, limit: 0, snippet: nil, visible: visible, canSeeTarget: canSeeTarget
+      query: query, filter: filter, limit: 0, snippet: nil, visible: visible,
+      canSeeTarget: canSeeTarget
     ).unknownKeys
   }
 

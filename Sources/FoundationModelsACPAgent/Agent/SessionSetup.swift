@@ -96,8 +96,11 @@ struct ActiveSession: Sendable {
 
   /// The mounted tool surface. The session-close task calls
   /// `surface.serverPool.shutdownAll()` after the session sweep, never
-  /// before, so the settling runs still have their transports.
-  let surface: SessionSurface
+  /// before, so the settling runs still have their transports. After the
+  /// close of a session that owns it, the entry keeps the surface with no
+  /// tool: the table keeps the entry of a closed session, and a tool of the
+  /// surface holds the graph of each group (card ^qytf60q).
+  var surface: SessionSurface
 
   /// The session's slash-command registry, assembled
   /// at session creation. The `prompt()` handler dispatches a leading
@@ -205,6 +208,12 @@ struct ActiveSession: Sendable {
 
   /// Whether `session/close` released this session.
   var isClosed = false
+
+  /// Whether a teardown of this session started (``RoutedACPAgent/tearDownSession(_:entry:isShutdown:)``).
+  /// The teardown sets it before its first suspension, and a nested session cannot link to a
+  /// parent that has it (``RoutedACPAgent/linkNested(_:under:)``): the teardown reads the children
+  /// of the session one time and retires only them, so a child that links later would stay open.
+  var isClosing = false
 
   /// The retained history of the session: each
   /// `session/update` that the agent sent for the session, merged, with
@@ -734,6 +743,10 @@ extension RoutedACPAgent {
   ///   can start.
   ///   `RequestError.invalidParams` for a relative cwd.
   ///   The same error for a cwd or an additional directory that is not an existing directory.
+  ///   `RequestError.unreadableSessionAgent(file:in:reason:)` (`AGENT_FILE_UNREADABLE`) when the
+  ///   `AGENT.md` of the cwd cannot be read.
+  ///   `CancellationError` (the wire `requestCancelled`) at once when the request is cancelled
+  ///   while a file read of the open waits (card ^bzk6xe7).
   ///   Whatever the composition pipeline throws.
   public func newSession(_ params: NewSessionRequest) async throws -> NewSessionResponse {
     try await newSession(params, from: .direct)
@@ -1280,8 +1293,9 @@ extension RoutedACPAgent {
   /// - Throws: Whatever the agent resolution, the instructions assembly or
   ///   the tool composition throws. Before the error goes to the caller, the
   ///   composition stops the parts that it started (``StartedSessionParts``):
-  ///   the marketplace layers, the agent registry and the skills registry.
-  ///   After the surface owns them, it shuts down the surface.
+  ///   the mounts of the session tool factories, the marketplace layers, the
+  ///   agent registry and the skills registry. After the surface owns them, it
+  ///   shuts down the surface.
   func composeSession(
     from context: LoadedSessionContext,
     workingDirectory: URL,
@@ -1298,10 +1312,7 @@ extension RoutedACPAgent {
     let factoryContext = SessionToolContext(
       workingDirectory: workingDirectory, agentName: name.rawValue, sessionTag: sessionTag,
       tools: context.loaded.configuration.tools)
-    var factoryMounts: [SessionOperationMount] = []
-    for factory in sessionToolFactories {
-      factoryMounts.append(contentsOf: try await factory.make(factoryContext))
-    }
+    let factoryMounts = try await makeFactoryMounts(context: factoryContext)
     let catalogContext = catalogContext(
       from: context, workingDirectory: workingDirectory, additionalRoots: additionalRoots,
       clientMCPServers: clientMCPServers, userPresence: userPresence,
@@ -1316,9 +1327,11 @@ extension RoutedACPAgent {
     let marketplaces = await ToolCatalog.startSkillsMarketplaces(context: catalogContext.groups)
 
     // Until the surface owns them, an error stops the parts that this
-    // function started: the marketplace layers, the agent registry and the
-    // skills registry. The error then goes to the caller unchanged.
-    var started = StartedSessionParts(marketplaces: marketplaces)
+    // function started: the mounts of the factories, the marketplace layers,
+    // the agent registry and the skills registry. The error then goes to the
+    // caller unchanged.
+    var started = StartedSessionParts(
+      marketplaces: marketplaces, mountCloses: factoryMounts.compactMap(\.close))
     let agentRegistry: AgentRegistry
     let catalog: AgentCatalog
     let resolvedAgent: ResolvedSessionAgent
@@ -1373,7 +1386,7 @@ extension RoutedACPAgent {
         resolvedAgent, catalog: catalog, runner: fullSurface.agents?.runner,
         templateContext: ToolCatalog.skillsTemplateContext(
           catalogContext.configuration.tools, mode: catalogContext.toolMode,
-          sessionAgent: resolvedAgent.definition))
+          userPresence: catalogContext.userPresence, sessionAgent: resolvedAgent.definition))
       // The `rules` operations of the session are no model tool (step 5,
       // card ^4gj3a0j): the registry mounts their group `rules`
       // (``CatalogContext/rulesTool``), and the tunnel reaches that group.
@@ -1400,6 +1413,28 @@ extension RoutedACPAgent {
       sessionTag: sessionTag,
       agent: agent.agent,
       isReplayOnly: false)
+  }
+
+  /// Runs each registered session tool factory (``sessionToolFactories``) one time, in order.
+  /// When a factory throws, the mounts of the factories before it close (each
+  /// ``SessionOperationMount/close``), and the error goes to the caller unchanged.
+  ///
+  /// - Parameter context: What the factories know of the session.
+  /// - Returns: The mounts of all factories, in order.
+  /// - Throws: The error of the first factory that throws.
+  private func makeFactoryMounts(context: SessionToolContext) async throws
+    -> [SessionOperationMount]
+  {
+    var mounts: [SessionOperationMount] = []
+    do {
+      for factory in sessionToolFactories {
+        mounts.append(contentsOf: try await factory.make(context))
+      }
+    } catch {
+      await StartedSessionParts(mountCloses: mounts.compactMap(\.close)).stop()
+      throw error
+    }
+    return mounts
   }
 
   /// Records the tag of a new session with its recording, so a resume gets

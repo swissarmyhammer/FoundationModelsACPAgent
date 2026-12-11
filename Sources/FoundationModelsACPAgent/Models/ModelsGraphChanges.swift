@@ -178,7 +178,27 @@ final class ModelsGraphChangeFeed: Sendable {
   }
 
   deinit {
-    tasks.withLock { $0.forEach { $0.cancel() } }
+    cancelTasks()
+  }
+
+  /// Stops the feed: it waits for the start of the two store watches, so that no start comes
+  /// after the stop, cancels the tasks that feed the log, and stops the watch of the profile
+  /// store. The watch of the settings store stays: the settings store has other followers, and
+  /// its owner stops it (``SettingsStore/stopWatching()``).
+  ///
+  /// - Parameter profiles: The profile store of the engine of the feed.
+  func stop(profiles: ProfileStore) async {
+    _ = await settingsWatch.value
+    _ = await profileWatch.value
+    cancelTasks()
+    await profiles.stopWatching()
+  }
+
+  /// Cancels each task that feeds the log.
+  private func cancelTasks() {
+    for task in tasks.withLock({ $0 }) {
+      task.cancel()
+    }
   }
 
   /// Tells if a change of the settings can change the selected profile: a

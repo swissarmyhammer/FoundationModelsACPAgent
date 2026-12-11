@@ -104,12 +104,8 @@ import Testing
     RoutedSelectionModel(tokenCounter: profile.flash.tokenCounter) { grammar, instructions in
       let session = CloseCountingRoutedSession(
         wrapping: profile.flash.makeSession(
-          configuration: SessionConfiguration(
-            // A selection call has no session folder, as in the product.
-            instructions: instructions, workingDirectory: nil, grammar: grammar,
-            inlineSettleGrace: CatalogContext.defaultInlineSettleGrace,
-            correctiveRetryCap: CatalogContext.correctiveRetryCap,
-            personNoticeSink: DroppingPersonNoticeSink())))
+          configuration: RoutedSelectionModel.sessionConfiguration(
+            grammar: grammar, instructions: instructions)))
       await log.record(grammar: grammar, instructions: instructions, session: session)
       return session
     }

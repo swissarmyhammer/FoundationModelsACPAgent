@@ -59,6 +59,12 @@ import Testing
     mutation { rules { trash(input: {id: "\(addedRuleID)"}) { id } } }
     """
 
+  /// The `removeRule` mutation of the rule ``addedRuleID``: an old name of
+  /// the field `trash`.
+  private static let removeMutation = """
+    mutation { rules { removeRule(input: {id: "\(addedRuleID)"}) { id } } }
+    """
+
   /// An update that disables the rule in the `id` variable.
   private static let disableMutation = """
     mutation($id: ID!) { rules { update(input: {id: $id, enabled: false}) { id enabled } } }
@@ -141,6 +147,21 @@ import Testing
     _ = try await fixture.execute(Self.trashMutation)
 
     #expect(!FileManager.default.fileExists(atPath: Self.addedRuleFile(in: fixture).path))
+  }
+
+  /// GraphQL is strict: the old name `removeRule` is no alias now (Rules
+  /// 363fccb). It fails validation with a correction that names `trash`,
+  /// and the rule file stays.
+  @Test
+  func aRemoveRuleMutationGetsTheCorrectionThatNamesTrash() async throws {
+    let fixture = try await RulesFixture.make(label: "RulesEndpointTests-old-remove")
+    _ = try await fixture.execute(Self.addMutation)
+
+    let result = try await fixture.execute(Self.removeMutation)
+
+    #expect(result.errorCodes == [GraphQLReply.validationFailedCode])
+    #expect(result.errorCorrections.contains { $0.contains(#""trash""#) })
+    #expect(FileManager.default.fileExists(atPath: Self.addedRuleFile(in: fixture).path))
   }
 
   /// An update with `enabled: false` disables a user rule.

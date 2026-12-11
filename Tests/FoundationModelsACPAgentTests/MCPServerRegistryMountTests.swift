@@ -133,8 +133,9 @@ import Testing
     #expect(headers["Authorization"]?.value == "token-2")
   }
 
-  /// A server cannot have the name of a tool of the agent.
-  @Test(arguments: [ToolCatalog.filesGroupName, MarketplacesGraph.endpointName])
+  /// A server cannot have the name of a tool of the agent. The `ask` tool of
+  /// Multitool is one of them (card ^s5ars3s).
+  @Test(arguments: [ToolCatalog.filesGroupName, MarketplacesGraph.endpointName, "ask"])
   func aReservedNameIsRefused(name: String) async throws {
     let composed = try await composeStubAgent(
       name: "MCPServerRegistryMountTests", label: "MCPServerRegistryMountTests-reserved")

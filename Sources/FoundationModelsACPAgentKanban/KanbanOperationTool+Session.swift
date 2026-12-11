@@ -18,7 +18,9 @@ extension KanbanOperationTool {
 
   /// The factory of the `kanban` tool of each session. It asks `host` for a view of the board of
   /// the folder of the session. The host keeps one engine for each folder, and the view lives as
-  /// long as the tool holds it, so the release of the session releases the view. The model
+  /// long as the tool holds it. The close of the mount closes the view (`KanbanGraph.close()`):
+  /// the close of the session awaits it, and the board then stops its watches when no other
+  /// view holds it. The model
   /// writes through this view with the actor of the session. A tunnel call of a person reaches
   /// the same graph, and the graph records the actor of its viewer. The actor name has the tag of
   /// the session, so the `undoChange` of one session does not reverse the change of another
@@ -35,7 +37,14 @@ extension KanbanOperationTool {
     SessionToolFactory(schemaOnlyGroup: try KanbanGraph.schemaOnlyGroup()) { context in
       let graph = try await host.session(
         workingDirectory: context.workingDirectory, actor: context.actorName)
-      return [SessionOperationMount(noun: noun, tool: try KanbanOperationTool(graph: graph))]
+      let tool: KanbanOperationTool
+      do {
+        tool = try KanbanOperationTool(graph: graph)
+      } catch {
+        await graph.close()
+        throw error
+      }
+      return [SessionOperationMount(noun: noun, tool: tool) { await graph.close() }]
     }
   }
 }

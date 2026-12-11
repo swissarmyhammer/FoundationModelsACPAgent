@@ -93,7 +93,7 @@ private struct ParkingDownloadLoader: ModelLoader {
 /// The download is a real `Router.resolve(profile:reporting:)` over a loader
 /// that stops in the transfer, so what these cases cancel is the resolve
 /// itself and not a stand-in for it.
-@Suite(.stubModel) struct CompositionInterruptTests {
+@Suite(.stubModel, .closesHarnesses) struct CompositionInterruptTests {
   /// The prompt of every run here. It is never answered: each case ends in
   /// the composition, before a prompt begins.
   private static let promptText = "write a haiku"
@@ -218,11 +218,14 @@ private struct ParkingDownloadLoader: ModelLoader {
 
     await #expect(throws: CompositionInterrupted.self) {
       try await InterruptibleComposition.run(
-        interruptedBy: Self.armed(after: parked.parked), parked.compose)
+        interruptedBy: Self.armed(after: parked.parked), abandoning: { _ in }, parked.compose)
     }
   }
 
   // MARK: - SIGTERM during the download
+
+  /// The value of a composition that stands for a live agent.
+  private static let composedValue = "the composed agent"
 
   /// A `SIGTERM` during the download of `acp-agent run` cancels the
   /// composition, and the run throws the exit code of an end by a signal.
@@ -264,7 +267,8 @@ private struct ParkingDownloadLoader: ModelLoader {
     let thrown = await #expect(throws: ExitCode.self) {
       try await InterruptibleComposition.run(
         interruptedBy: InterruptHandler.unwatched,
-        terminatedBy: Self.terminated(after: parked.parked)
+        terminatedBy: Self.terminated(after: parked.parked),
+        abandoning: { _ in }
       ) {
         do {
           return try await parked.compose()
@@ -279,11 +283,45 @@ private struct ParkingDownloadLoader: ModelLoader {
     #expect(cancelled.wasCancelled)
   }
 
+  /// A `SIGTERM` that arrives as the composition succeeds ends the window
+  /// with the signal code, and the window gives the composition to the
+  /// caller, which ends it: it holds a live agent (card `^30w4z4s`).
+  ///
+  /// The composition waits for the cancel and then succeeds, as a
+  /// composition does that checks for no cancel in its last steps.
+  @Test
+  func aCompositionThatSucceedsAtATerminationGoesToTheCaller() async {
+    let (arrivals, arrival) = AsyncStream<Void>.makeStream()
+    let (abandoned, abandon) = AsyncStream<String>.makeStream()
+    let (holds, hold) = AsyncStream<Never>.makeStream()
+    defer { hold.finish() }
+
+    let thrown = await #expect(throws: ExitCode.self) {
+      try await InterruptibleComposition.run(
+        interruptedBy: InterruptHandler.unwatched,
+        terminatedBy: { TerminationWatch(arrivals: arrivals, disarm: {}) },
+        abandoning: { value in
+          abandon.yield(value)
+        }
+      ) {
+        arrival.yield()
+        // The stream gets no element: the wait ends at the cancel.
+        for await _ in holds {}
+        return Self.composedValue
+      }
+    }
+    abandon.finish()
+
+    #expect(thrown?.rawValue == Self.signalEndExitCode)
+    let given = await abandoned.reduce(into: [String]()) { $0.append($1) }
+    #expect(given == [Self.composedValue])
+  }
+
   /// A composition no signal reaches runs to its end and is returned.
   @Test
   func anUnwatchedCompositionIsReturned() async throws {
     let composed = try await InterruptibleComposition.run(
-      interruptedBy: InterruptHandler.unwatched
+      interruptedBy: InterruptHandler.unwatched, abandoning: { _ in }
     ) {
       try await CLICompositionFixture.make(
         loader: StubModelLoader(), label: "CompositionInterruptTests-clean")

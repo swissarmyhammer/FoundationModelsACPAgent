@@ -681,14 +681,22 @@ extension SubagentAnnouncerTests {
 
     /// The final report of a run, once handled, ends the state of the run. The announcer holds
     /// nothing of a run that ended.
+    ///
+    /// The outlet records a delivery before it answers, and the announcer knows the run only
+    /// after the answer. The test holds the answer to prove that order, then waits for the open of
+    /// the gate (`submit` returns when the gate runs a send), which comes after the record.
     @Test
     func theFinalReportEndsTheStateOfTheRun() async throws {
       let announcer = SubagentAnnouncer()
       let log = Log([])
-      announcer.bind(Self.makeOutlet(log: log))
+      let released = WatchedValue(false)
+      announcer.bind(Self.makeHeldOutlet(log: log, released: released))
       let running = SubagentAnnouncerTests.makeReport()
       announcer.observe(running)
       _ = try await Self.wait(log, for: running.runID)
+      #expect(!announcer.hasAnnounced(running.runID))
+      released.update { $0 = true }
+      await announcer.gate(for: running.runID).submit {}
       #expect(announcer.hasAnnounced(running.runID))
 
       announcer.observe(

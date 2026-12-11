@@ -138,9 +138,9 @@ public struct CatalogGroupContext: Sendable {
 
   /// The sessions of each client now (the connection table of the agent),
   /// or `nil` for a catalog that has no agent. The `sessions` tool and the
-  /// `snapshots` capability give it to their endpoints, which check the
-  /// access of an external client at each event of a subscription: a client
-  /// that lost a session by a take gets no more of its changes.
+  /// `snapshots` capability give it to their endpoints. No endpoint reads it
+  /// now, because each client sees each session; Multitool keeps the
+  /// parameter until the external client goes from Extras (step B).
   public let sessionAccessSource: (any SessionAccessSource)?
 
   /// The one folder watcher of the host, which each part of the session that watches folders

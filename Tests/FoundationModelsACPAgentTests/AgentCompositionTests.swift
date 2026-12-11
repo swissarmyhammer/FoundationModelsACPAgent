@@ -1,5 +1,6 @@
 import ACPImport
 import Foundation
+import FoundationModelsACPAgentTestJudge
 import FoundationModelsACP
 import FoundationModelsACPAgentKanban
 import FoundationModelsACPAgentTestSupport
@@ -75,6 +76,29 @@ import Testing
     }
   }
 
+  /// A stub choice gives the judge that the stub binary bound to the
+  /// composition.
+  @Test func aStubChoiceGivesItsRuleJudge() {
+    AgentComposition.$stubRuleJudge.withValue(NoMatchRuleJudgeModel()) {
+      #expect(AgentComposition.compositionRuleJudge() is NoMatchRuleJudgeModel)
+    }
+  }
+
+  /// With no bound judge, a stub choice judges with the flash slot.
+  @Test func aStubChoiceWithNoBoundJudgeGivesNoRuleJudge() {
+    #expect(AgentComposition.compositionRuleJudge() == nil)
+  }
+
+  /// The live choice gives no judge, also when one is bound, so the live
+  /// path always judges with the flash slot.
+  @Test func theLiveChoiceGivesNoRuleJudge() {
+    AgentComposition.$modelChoice.withValue(.live) {
+      AgentComposition.$stubRuleJudge.withValue(NoMatchRuleJudgeModel()) {
+        #expect(AgentComposition.compositionRuleJudge() == nil)
+      }
+    }
+  }
+
   /// The dotfolder name is the one the tier-3 fixture writes its user
   /// configuration under, and it is a valid name.
   @Test func theDotfolderNameIsValid() throws {
@@ -109,7 +133,7 @@ import Testing
     let workspace = makeResolvedDirectory(label: "AgentCompositionTests-secrets-repo")
     let environment = try ComposedPromptFixture.makeStubEnvironment(configHome: configHome)
 
-    let composed = try await AgentComposition.compose(
+    let composed = try await ComposedPromptFixture.compose(
       workingDirectory: workspace, environment: environment,
       homeDirectory: makeResolvedDirectory(label: "AgentCompositionTests-home"))
 
@@ -146,7 +170,7 @@ import Testing
     let workspace = makeResolvedDirectory(label: "AgentCompositionTests-mode-repo")
     let environment = try ComposedPromptFixture.makeStubEnvironment(configHome: configHome)
 
-    let composed = try await AgentComposition.compose(
+    let composed = try await ComposedPromptFixture.compose(
       workingDirectory: workspace, environment: environment,
       homeDirectory: makeResolvedDirectory(label: "AgentCompositionTests-home"))
 
@@ -161,7 +185,7 @@ import Testing
     let configHome = makeResolvedDirectory(label: "AgentCompositionTests-kanban-config")
     let workspace = makeResolvedDirectory(label: "AgentCompositionTests-kanban-repo")
     let environment = try ComposedPromptFixture.makeStubEnvironment(configHome: configHome)
-    let composed = try await AgentComposition.compose(
+    let composed = try await ComposedPromptFixture.compose(
       workingDirectory: workspace, environment: environment,
       homeDirectory: makeResolvedDirectory(label: "AgentCompositionTests-home"))
     let harness = await AgentClientHarness.makeRecording(agent: composed.agent)
@@ -244,7 +268,7 @@ import Testing
     let configHome = makeResolvedDirectory(label: "AgentCompositionTests-router-config")
     let workspace = makeResolvedDirectory(label: "AgentCompositionTests-router-repo")
     let environment = try ComposedPromptFixture.makeStubEnvironment(configHome: configHome)
-    let composed = try await AgentComposition.compose(
+    let composed = try await ComposedPromptFixture.compose(
       workingDirectory: workspace, environment: environment,
       homeDirectory: makeResolvedDirectory(label: "AgentCompositionTests-home"))
     let root = try Self.recordingRoot(of: workspace)
@@ -335,7 +359,7 @@ import Testing
     let environment = try ComposedPromptFixture.makeStubEnvironment(configHome: configHome)
 
     let stages = try await TelemetryCapture.run(forbidding: []) { context in
-      _ = try await AgentComposition.compose(
+      _ = try await ComposedPromptFixture.compose(
         workingDirectory: workspace, environment: environment,
         homeDirectory: makeResolvedDirectory(label: "AgentCompositionTests-home"))
       return context.spans

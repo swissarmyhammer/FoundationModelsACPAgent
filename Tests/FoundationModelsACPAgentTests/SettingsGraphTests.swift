@@ -77,7 +77,6 @@ import Testing
     .noLevel(detail: ""),
     .unreadableSecret(reference: referenceName),
     .nullValue(keyPath: ""),
-    .untrustedClient,
   ]
 
   /// Each error code and warning code that the endpoint can give: the code
@@ -706,8 +705,9 @@ import Testing
 
   // MARK: - Secrets
 
-  /// A literal value for a secret key is refused with a message that asks
-  /// for a `keychain:` reference, and the response does not hold the value.
+  /// A literal value for a secret key is refused with a correction that
+  /// asks for a `keychain:` reference, and the response does not hold the
+  /// value.
   @Test func aLiteralValueForASecretKeyIsRefused() async throws {
     let fixture = try SettingsGraphFixture(label: "secret-literal")
 
@@ -716,7 +716,7 @@ import Testing
       level: SettingsGraphFixture.userLevel, cwd: fixture.firstDirectory)
 
     #expect(reply.codes == [SettingsGraphError.secretNeedsReference(keyPath: "").code])
-    #expect(reply.messages.first?.contains(ConfiguredSecret.referencePrefix) == true)
+    #expect(reply.corrections.first?.contains(ConfiguredSecret.referencePrefix) == true)
     #expect(!reply.text.contains(Self.literalKey))
     let stored = try await fixture.store.value(
       at: SettingsGraphFixture.tavilyKeyPath, cwd: fixture.firstDirectory)
@@ -733,7 +733,7 @@ import Testing
       cwd: fixture.firstDirectory)
 
     #expect(reply.codes == [SettingsGraphError.secretNeedsReference(keyPath: "").code])
-    #expect(reply.messages.first?.contains(SettingsGraphFixture.tavilyDottedKeyPath) == true)
+    #expect(reply.corrections.first?.contains(SettingsGraphFixture.tavilyDottedKeyPath) == true)
     #expect(!reply.text.contains(Self.literalKey))
   }
 
@@ -753,7 +753,7 @@ import Testing
       cwd: fixture.firstDirectory)
 
     #expect(reply.codes == [SettingsGraphError.secretNeedsReference(keyPath: "").code])
-    #expect(reply.messages.first?.contains("tools.mcp.remote.headers.Authorization") == true)
+    #expect(reply.corrections.first?.contains("tools.mcp.remote.headers.Authorization") == true)
     #expect(!reply.text.contains(Self.literalKey))
   }
 
@@ -769,7 +769,7 @@ import Testing
       cwd: fixture.firstDirectory)
 
     #expect(reply.codes == [SettingsGraphError.secretNeedsReference(keyPath: "").code])
-    #expect(reply.messages.first?.contains("cluster.\(secret.key)") == true)
+    #expect(reply.corrections.first?.contains("cluster.\(secret.key)") == true)
     #expect(!reply.text.contains(Self.literalKey))
     #expect(try await fixture.store.value(at: keyPath, cwd: fixture.firstDirectory) == nil)
   }
@@ -974,10 +974,27 @@ import Testing
 /// One old name of the `settings` endpoint: a name that the endpoint rewrote
 /// before the strict documents of Extras.
 struct SettingsOldName: Sendable, CustomTestStringConvertible {
-  /// Each old name: of the two mutations, of the arguments `id` (`keyPath`
-  /// before step 5) and `cwd`, of the `input` field `id`, and of the
-  /// subscription.
-  static let all =
+  /// Each old name: of the two mutations, of the subscription, and of the
+  /// id and the working directory at each argument and each `input` field
+  /// that has them. Each name hint of ``SettingsGraph/nameHints`` has a
+  /// case here.
+  static let all: [SettingsOldName] = [
+    mutationNames, idNames, workingDirectoryNames,
+    [
+      SettingsOldName(
+        from: "settingsChanges", to: "changes",
+        document: "subscription { settingsChanges { cursor } }", isSubscription: true)
+    ],
+  ].flatMap { $0 }
+
+  /// The old names of the id of a setting: its key path before step 5.
+  private static let oldIDs = ["key", "keys", "keyPath"]
+
+  /// The old names of the working directory.
+  private static let oldWorkingDirectories = ["workingDirectory", "directory", "folder"]
+
+  /// The old names of `updateSetting` and of `clearSetting`.
+  private static let mutationNames: [SettingsOldName] =
     ["set", "setSetting", "update"].map { name in
       SettingsOldName(
         from: name, to: SettingsGraphFixture.updateField,
@@ -988,29 +1005,60 @@ struct SettingsOldName: Sendable, CustomTestStringConvertible {
         from: name, to: SettingsGraphFixture.clearField,
         document: SettingsGraphFixture.clearDocument(named: name))
     }
-    + ["key", "keys", "keyPath"].map { name in
-      SettingsOldName(
-        from: name, to: "id",
-        document: "query($id: ID!) { setting(\(name): $id) { level } }")
-    }
-    + ["workingDirectory", "directory", "folder"].map { name in
+
+  /// The old names of `id`: the argument of `setting`, and the `input`
+  /// field of each mutation.
+  private static let idNames: [SettingsOldName] = oldIDs.flatMap { name in
+    [
+      "query($id: ID!) { setting(\(name): $id) { level } }",
+      """
+      mutation($id: ID!, $value: JSON!, $level: SettingLevel!) {
+        updateSetting(input: {\(name): $id, value: $value, level: $level}) { level }
+      }
+      """,
+      """
+      mutation($id: ID!, $level: SettingLevel!) {
+        clearSetting(input: {\(name): $id, level: $level}) { level }
+      }
+      """,
+    ].map { document in SettingsOldName(from: name, to: "id", document: document) }
+  }
+
+  /// The old names of `cwd`: the argument of `setting`, `problems`, `cursor`
+  /// and `changes`, and the `input` field of each mutation.
+  private static let workingDirectoryNames: [SettingsOldName] = oldWorkingDirectories.flatMap {
+    name in
+    [
       SettingsOldName(
         from: name, to: "cwd",
         document:
           "query($id: ID!, $cwd: String) { setting(id: $id, \(name): $cwd) { level } }"
-      )
-    } + [
+      ),
       SettingsOldName(
-        from: "keyPath", to: "id",
+        from: name, to: "cwd",
+        document: "query($cwd: String) { problems(\(name): $cwd) { __typename } }"),
+      SettingsOldName(
+        from: name, to: "cwd", document: "query($cwd: String) { cursor(\(name): $cwd) }"),
+      SettingsOldName(
+        from: name, to: "cwd",
+        document: "subscription($cwd: String) { changes(\(name): $cwd) { cursor } }",
+        isSubscription: true),
+      SettingsOldName(
+        from: name, to: "cwd",
         document: """
-          mutation($id: ID!, $value: JSON!, $level: SettingLevel!) {
-            updateSetting(input: {keyPath: $id, value: $value, level: $level}) { level }
+          mutation($id: ID!, $value: JSON!, $level: SettingLevel!, $cwd: String) {
+            updateSetting(input: {id: $id, value: $value, level: $level, \(name): $cwd}) { level }
           }
           """),
       SettingsOldName(
-        from: "settingsChanges", to: "changes",
-        document: "subscription { settingsChanges { cursor } }", isSubscription: true),
+        from: name, to: "cwd",
+        document: """
+          mutation($id: ID!, $level: SettingLevel!, $cwd: String) {
+            clearSetting(input: {id: $id, level: $level, \(name): $cwd}) { level }
+          }
+          """),
     ]
+  }
 
   /// The old name.
   let from: String
