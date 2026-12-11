@@ -10,19 +10,33 @@ enum GraphQLDocumentLimits {
   /// Measured on Mac15,14 (Apple M3 Ultra), task thread stack of 536,576
   /// bytes, debug build: a document of 15,000 field tokens parses. Comments
   /// count, because the parser keeps a chain of a token for each one, and the
-  /// release of 100,000 of them overflows the stack.
+  /// release of 100,000 of them overflows the stack. The measurement of
+  /// ``mostDepth`` by FoundationModelsMultitool shows that a whole call of
+  /// 15,000 tokens holds. `GraphQLDepthLimitTests` runs one through the
+  /// tunnel.
   static let mostTokens = 15_000
 
   /// The deepest nesting of one document: of the brackets of its text, and
   /// of its selection sets through its fields and its fragments. The parser,
   /// the gate and the engine call themselves for each level.
   ///
-  /// Measured on Mac15,14 (Apple M3 Ultra), task thread stack of 536,576
-  /// bytes, debug build: the parser takes a document 140 levels deep and
-  /// overflows the stack at 166. The limit leaves a margin of 40 levels. It
-  /// is also the default recursion limit of Protocol Buffers
-  /// (`google/protobuf/io/coded_stream.h`).
-  static let mostDepth = 100
+  /// The engine uses the most stack, in its validation: GraphQL 4.4.0 keys a
+  /// dictionary by `OperationDefinition`, whose `==` compares the selection
+  /// sets with one call for each level, also for fields that no schema has.
+  /// The parser alone takes far deeper documents (140 levels), so its
+  /// measurement does not give this limit.
+  ///
+  /// Source: the measurement of FoundationModelsMultitool of a whole call on
+  /// a painted stack (m3u1, Apple M3 Ultra, macOS 27.2, Swift 6.4.2, debug
+  /// build), on the smallest stack that runs a document, the 536,576 bytes of
+  /// a task thread: 16,128 bytes as a base, and for each level 10,400 bytes
+  /// in the engine alone, 9,584 through a composed endpoint and 3,792 through
+  /// a chain of fragments. The stack overflows at about 50 levels. At 30
+  /// levels a call uses 328,128 bytes, a margin of 39 percent. The standard
+  /// introspection query is 18 levels deep, and the documents of the app are
+  /// at most 10. `GraphQLDepthLimitTests` runs documents of this depth
+  /// through the whole path of the agent.
+  static let mostDepth = 30
 
   /// The deepest nesting of one value: of the `[` and `{` inside the
   /// parentheses of arguments, of directive arguments and of variable
@@ -34,6 +48,7 @@ enum GraphQLDocumentLimits {
   /// prints the items of a long list two times at each level: a document of
   /// 144 bytes with a value 22 levels deep took 32 s, and each level doubles
   /// the time. So one value of 10 levels takes less than 10 ms, and the limit
-  /// leaves a margin of 90 levels before the stack.
+  /// leaves a margin of 90 levels before the stack. The measurement of
+  /// ``mostDepth`` shows that a value of 10 levels holds in a whole call.
   static let mostValueDepth = 10
 }
