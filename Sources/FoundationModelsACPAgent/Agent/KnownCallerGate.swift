@@ -30,7 +30,7 @@ enum KnownCallerGate {
     on endpoint: any GraphQLEndpoint, schema: GraphQLGateSchema, viewer: GraphQLViewer?,
     isChildRun: Bool
   ) async throws -> String? {
-    if let refusal = OverlappingFields.refusal(of: query, variables: variables) {
+    if let refusal = OverlappingFields.refusal(of: query, variables: variables, on: endpoint) {
       return try refusal.responseJSON()
     }
     guard

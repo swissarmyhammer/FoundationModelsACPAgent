@@ -157,7 +157,7 @@ public struct SettingsTool: GraphQLEndpointTool, OperationDescribing {
     // Before `answer`, which parses the document: the check applies the
     // parser limits to the text first.
     if let refusal = OverlappingFields.refusal(
-      of: arguments.query, variables: arguments.variables) {
+      of: arguments.query, variables: arguments.variables, on: endpoint) {
       return try refusal.responseJSON()
     }
     return try await GraphQLTool.answer(arguments, subscriptionHint: Self.subscriptionHint) {
