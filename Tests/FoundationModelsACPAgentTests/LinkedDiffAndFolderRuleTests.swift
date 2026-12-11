@@ -289,9 +289,11 @@ import Testing
       namedInAction: "\(protected)/")
 
     // The app line gives the check each file that a field touches
-    // (`declaringTouchedPaths` of Multitool). The Multitool pin of this line has no such call,
-    // so the question names only the parent folder, and the case fails here until the pin
-    // moves (Multitool main eab85495).
+    // (`declaringTouchedPaths` of Multitool, main eab85495). That call needs Extras c2d9f075, and
+    // Agents, Marketplaces, Rules and Skills do not build with it yet (they call
+    // `SchemaOnlyGraphQLEndpoint` with no `executableSchema:`). The Multitool pin of this line
+    // (f39e1755) has no such call, so the question names only the parent folder, and the case
+    // fails here until all of them move together.
     withKnownIssue("The Multitool pin of this line does not give a check the files of a removal.") {
       #expect(output.contains(ChangeRuleSymlinkTests.denialByTheRule), "\(output)")
       #expect(

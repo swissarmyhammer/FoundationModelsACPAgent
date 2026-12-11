@@ -1,4 +1,5 @@
 import Foundation
+import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
 import Testing
 
@@ -9,7 +10,7 @@ import Testing
 /// from the endpoint. The SDL cannot express each default of a schema that is built in Swift, so
 /// a gate that is built from the SDL alone refuses a mutation that leaves out such an argument,
 /// although the engine runs it.
-@Suite struct GateExecutableSchemaTests {
+@Suite(.closesHarnesses) struct GateExecutableSchemaTests {
   /// The gate of the `settings` endpoint lets through a change of a setting with no value.
   @Test func theGateReadsAnUpdateOfASettingWithNoValue() async throws {
     let fixture = try SettingsGraphFixture(label: "GateExecutableSchemaTests-settings")
@@ -55,6 +56,29 @@ import Testing
       of: #"mutation { \#(field)(input: {id: "custom"}) { id } }"#, on: endpoint)
 
     #expect(denial == nil, "\(String(describing: denial))")
+  }
+
+  /// The composed endpoint `sah` runs an add and a change of a profile that give only some of its
+  /// keys (card ^yw97563). The composer builds the gate of the group `profiles` from the built
+  /// schema of its endpoint of no session, so the keys that the document leaves out are no
+  /// refusal of the gate.
+  @Test func theComposedEndpointRunsAProfileAddAndChangeWithPartialValues() async throws {
+    let composed = try await composeStubAgent(
+      name: AgentClientHarness.dotfolderName, label: "GateExecutableSchemaTests-sah-profile",
+      secretStore: InMemorySecretStore())
+    let session = try await DeviceSessionFixture.open(
+      on: composed.agent,
+      workingDirectory: makeResolvedDirectory(label: "GateExecutableSchemaTests-sah-profile-cwd"))
+    let added = try await session.harness.execute(
+      sessionId: session.sessionId,
+      query: #"mutation { profiles { add(input: {id: "partial", standard: ["owner/name"]}) { id } } }"#)
+    let changed = try await session.harness.execute(
+      sessionId: session.sessionId,
+      query: #"mutation { profiles { update(input: {id: "partial", context: 8192}) { id } } }"#)
+    await session.harness.close()
+
+    #expect(added.errorCodes.isEmpty, "\(added)")
+    #expect(changed.errorCodes.isEmpty, "\(changed)")
   }
 
   /// The denial of the gate for one document of a person, with the gate built from the

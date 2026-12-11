@@ -35,12 +35,7 @@ import Testing
       group: "schedules",
       mutation: #"mutation { schedules { trash(input: {id: "no-such-schedule"}) { __typename } } }"#),
     Case(group: "skills", mutation: #"mutation { skills { trash(input: {id: "no-such-skill"}) { __typename } } }"#),
-    // The add gives a priority: with none, the gate refuses the call before the unknown-caller
-    // rule can (card ^yw97563).
-    Case(
-      group: "kanban",
-      mutation: #"mutation { kanban { add(input: "#
-        + #"{title: "fail-closed probe", priority: "normal"}) { id } } }"#),
+    Case(group: "kanban", mutation: #"mutation { kanban { add(input: {title: "fail-closed probe"}) { id } } }"#),
     Case(
       group: "sessions",
       mutation: #"mutation { sessions { trash(input: {id: "no-such-session"}) { __typename } } }"#),

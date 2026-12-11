@@ -168,10 +168,7 @@ import Testing
       query: "{ tasks { items { title } } }", variables: [:], operationName: nil,
       viewer: nil)
     await graph.close()
-    // The snippet gives no priority, and the gate of `sah` refuses that add. It fails closed.
-    withKnownIssue("An add with no priority gets GATE_CANNOT_CHECK on sah (card ^yw97563)") {
-      #expect(answer.contains(Self.runCodeTaskTitle), "\(answer)")
-    }
+    #expect(answer.contains(Self.runCodeTaskTitle), "\(answer)")
   }
 
   /// The endpoint of the tunnel of the executable composition has the group
@@ -387,13 +384,11 @@ struct KanbanFixture {
     try await modelExecute(Self.addTask(title), in: session)
   }
 
-  /// Adds a task through the tunnel call of the device connection. The add gives a priority:
-  /// with none, the gate of `sah` refuses the call (card ^yw97563).
+  /// Adds a task through the tunnel call of the device connection.
   func tunnelWrite(_ title: String, in session: SessionId) async throws -> SAH.GraphQL.ExecutionResult {
     try await device.execute(
       sessionId: session,
-      query: "mutation { kanban { add(input: { title: \"\(title)\", priority: \"normal\" }) "
-        + "{ title } } }")
+      query: "mutation { kanban { add(input: { title: \"\(title)\" }) { title } } }")
   }
 
   /// The query that reads the history of the board with the actor of each

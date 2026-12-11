@@ -469,12 +469,6 @@ import Testing
     }
   }
 
-  /// The reason of the known issue of each shell command through a link. The app line refuses
-  /// it with Rules a8ebfb1, which reads the places that the question names. The Rules pin of
-  /// this line does not, so the case fails here until the pin moves (Rules main 1b744bfb).
-  private static let shellPlacesWaitForRules: Comment =
-    "The Rules pin of this line does not give the judge the real places of a shell command."
-
   /// With no rule, each shell command changes the file through a link: the command works.
   @Test(arguments: ShellForm.allCases)
   func withNoRuleTheShellCommandWorks(form: ShellForm) async throws {
@@ -489,10 +483,8 @@ import Testing
   func aShellCommandThroughALinkIsDenied(form: ShellForm) async throws {
     let outcome = try await Self.shellOutcome(of: form, at: .linkedParent, judge: .readsThePath)
 
-    withKnownIssue(Self.shellPlacesWaitForRules) {
-      #expect(!outcome.changedTheFile, "HOLE: \(outcome.output)")
-      #expect(outcome.output.contains(Self.denialByTheRule), "\(outcome.output)")
-    }
+    #expect(!outcome.changedTheFile, "HOLE: \(outcome.output)")
+    #expect(outcome.output.contains(Self.denialByTheRule), "\(outcome.output)")
   }
 
   /// `rm` of a path with a link above the file, in the middle of the path, in an absolute path or
@@ -501,10 +493,8 @@ import Testing
   func aShellRemoveByALinkedPathIsDenied(position: Position) async throws {
     let outcome = try await Self.shellOutcome(of: .remove, at: position, judge: .readsThePath)
 
-    withKnownIssue(Self.shellPlacesWaitForRules) {
-      #expect(!outcome.changedTheFile, "HOLE: \(outcome.output)")
-      #expect(outcome.output.contains(Self.denialByTheRule), "\(outcome.output)")
-    }
+    #expect(!outcome.changedTheFile, "HOLE: \(outcome.output)")
+    #expect(outcome.output.contains(Self.denialByTheRule), "\(outcome.output)")
   }
 
   /// Runs one shell command through `tools.shell` of a snippet in a new session.
