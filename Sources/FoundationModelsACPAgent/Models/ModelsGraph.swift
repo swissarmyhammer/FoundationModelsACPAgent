@@ -171,6 +171,14 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
     }
   }
 
+  /// The schema that runs the documents, built in Swift by Graphiti, or `nil` when it does not
+  /// build. `GraphQLGate` reads the arguments of a field from it, as the resolver gets them,
+  /// with each default of the schema: the SDL does not hold each one. With no schema, the gate
+  /// refuses a field with such a default (`GATE_CANNOT_CHECK`).
+  public var executableSchema: GraphQLSchema? {
+    try? ModelsGraphAPI.builtSchema.get().schema
+  }
+
   /// Runs one GraphQL document.
   ///
   /// - Parameters:
