@@ -309,7 +309,7 @@ enum GateReadableDocument {
   /// The gate gives its checks the arguments of such a field as the empty
   /// object, also when the variable has a default that the engine then uses.
   /// The agent can correct the variables of a gate that it calls itself
-  /// (``variablesForTheGate(_:of:)``). It cannot do that for a gate inside a
+  /// (``variablesForTheGate(_:of:operationName:)``). It cannot do that for a gate inside a
   /// tool, so such a call does not run.
   ///
   /// - Parameters:
@@ -329,35 +329,41 @@ enum GateReadableDocument {
     return isGiven ? nil : GraphQLFieldDenial(code: variableCode, message: variableMessage)
   }
 
-  /// The variables that a gate of the agent gets: the variables of the call,
-  /// and for each declared variable with no value its default, or `null`. So
-  /// a check reads each argument as the engine uses it. The engine still gets
-  /// the variables of the call.
+  /// The variables that a gate of the agent gets: for each variable that the
+  /// operation that runs declares, the value of the call, else the default of
+  /// that operation, else `null`. So a check reads each argument as the engine
+  /// uses it. The engine still gets the variables of the call.
+  ///
+  /// No other operation of the document gives a value: the engine does not
+  /// read it, so a default from there would hide the arguments that run.
   ///
   /// - Parameters:
   ///   - variables: The values of the variables of the call.
   ///   - query: The document.
-  /// - Returns: The variables for the gate, or `nil` when a default cannot be
-  ///   read.
-  static func variablesForTheGate(_ variables: [String: Map], of query: String)
-    -> [String: Map]?
-  {
-    guard let document = OverlappingFields.parsed(query) else {
+  ///   - operationName: The operation, or `nil`.
+  /// - Returns: The variables for the gate, or `nil` when the operation that
+  ///   runs is not known (``SelectedOperation``), or a default cannot be read.
+  static func variablesForTheGate(
+    _ variables: [String: Map], of query: String, operationName: String?
+  ) -> [String: Map]? {
+    guard let document = OverlappingFields.parsed(query),
+      let operation = SelectedOperation.of(document, named: operationName)
+    else {
       return nil
     }
-    var filled = variables
-    let definitions = document.definitions
-      .compactMap { $0 as? OperationDefinition }
-      .flatMap(\.variableDefinitions)
-    for definition in definitions where filled[definition.variable.name.value] == nil {
-      guard let value = definition.defaultValue else {
-        filled[definition.variable.name.value] = .null
-        continue
+    var filled: [String: Map] = [:]
+    for definition in operation.variableDefinitions {
+      let name = definition.variable.name.value
+      if let given = variables[name] {
+        filled[name] = given
+      } else if let value = definition.defaultValue {
+        guard let read = try? valueFromASTUntyped(valueAST: value) else {
+          return nil
+        }
+        filled[name] = read
+      } else {
+        filled[name] = .null
       }
-      guard let read = try? valueFromASTUntyped(valueAST: value) else {
-        return nil
-      }
-      filled[definition.variable.name.value] = read
     }
     return filled
   }
@@ -399,7 +405,7 @@ enum GateReadableDocument {
   /// Checks a call with `GraphQLGate`, for a front end of the agent that runs
   /// the gate itself. The gate does not decide a call that it cannot read: the
   /// agent refuses it first. The gate gets the variables of
-  /// ``variablesForTheGate(_:of:)``.
+  /// ``variablesForTheGate(_:of:operationName:)``.
   ///
   /// Run ``OverlappingFields/refusal(of:variables:on:onComparison:)`` before
   /// it.
@@ -416,7 +422,8 @@ enum GateReadableDocument {
     query: String, variables: [String: Map], operationName: String?,
     endpoint: any GraphQLEndpoint, viewer: GraphQLViewer?, checks: [any GraphQLFieldCheck]
   ) async -> GraphQLFieldDenial? {
-    guard let filled = variablesForTheGate(variables, of: query) else {
+    guard let filled = variablesForTheGate(variables, of: query, operationName: operationName)
+    else {
       return unreadable
     }
     if let refusal = gateRefusal(

@@ -501,10 +501,14 @@ tunnel) and in `Tools/` (the catalog context and the surface).
   call. So `GateReadableDocument` refuses it before the gate: a number out of range, an unknown
   argument of a directive, a wrong literal that the validation of the GraphQL library does not
   report, and a call that the reading steps of the gate cannot do. The tunnel and the `settings`
-  tool call the gate through `GateReadableDocument.checkWithGate`, which also gives the gate the
-  default, or `null`, for a variable with no value. The gate of the model tool `graphql` and of
-  `tools.graphql` is inside Multitool, so there the agent refuses a variable with no value. Their
-  check reads the composed schema of `ComposedDocumentSchema`, which the registry build makes.
+  tool call the gate through `GateReadableDocument.checkWithGate`, which also gives the gate, for a
+  variable with no value, the default of the operation that runs (`SelectedOperation`), or `null`.
+  A document in which two operations have one name, or an operation with no name is not alone, does
+  not run. The gate of the model tool `graphql` and of `tools.graphql` is inside Multitool, so there
+  the agent refuses a variable with no value. Their check reads the composed schema of
+  `ComposedDocumentSchema`, which the registry build makes. The hook takes it only from the session
+  of the call, or from the session that started that sub-agent run. With no schema, a `graphql` call
+  does not run.
 
 The dependency direction does not change: the agent depends on Rules, Extras, Multitool and Hooks,
 and none of them depends on the agent.

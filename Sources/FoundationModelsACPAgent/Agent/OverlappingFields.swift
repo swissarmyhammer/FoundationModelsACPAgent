@@ -1,6 +1,5 @@
 import FoundationModels
 import FoundationModelsExtras
-import FoundationModelsMultitool
 import GraphQL
 
 /// The refusal of a GraphQL document in which one response key can name two
@@ -48,6 +47,10 @@ import GraphQL
 /// (``GateReadableDocument``): a number out of range, an unknown argument of a
 /// directive, and a wrong literal that the library does not report.
 ///
+/// It also refuses a document in which a name does not name one operation
+/// (``SelectedOperation``). Two fragments of one name make a document
+/// unreadable: the engine takes the last one.
+///
 /// It also refuses the three inputs that end the process inside the GraphQL
 /// library: a text that ends inside a string, before the parser; a document
 /// with a definition of the type system, for example `schema{query:A}`,
@@ -64,6 +67,25 @@ enum OverlappingFields {
 
   /// The code of a document over a parser limit.
   static let limitCode = "DOCUMENT_LIMIT"
+
+  /// The code of a document in which a name does not name one operation: two
+  /// operations have one name, or an operation with no name stands beside
+  /// another one.
+  static let ambiguousOperationCode = "AMBIGUOUS_OPERATION"
+
+  /// The text of ``ambiguousOperationCode``. It holds no part of the
+  /// document.
+  private static let ambiguousOperationMessage =
+    "Two operations of the document have one name, or an operation with no name stands beside "
+    + "another one, so the document did not run. Give each operation its own name."
+
+  /// The code of a `graphql` call whose schema the agent does not have.
+  static let noSchemaCode = "GATE_HAS_NO_SCHEMA"
+
+  /// The text of ``noSchemaCode``.
+  private static let noSchemaMessage =
+    "The rules do not have the schema of this graphql call, so they cannot check the document, and "
+    + "it did not run."
 
   /// The code of a call with the empty string in a variable where an enum can
   /// go.
@@ -114,8 +136,7 @@ enum OverlappingFields {
   ///   - query: The document, as the caller wrote it.
   ///   - variables: The values of the variables of the document.
   ///   - endpoint: The endpoint that runs the document, or `nil` when the
-  ///     caller does not have it (the composed endpoint of the `graphql`
-  ///     tool). With an endpoint, the document is also read as the name
+  ///     caller does not have it. With an endpoint, the document is also read as the name
   ///     rewrite of the endpoint gives it.
   ///   - onComparison: Runs before each comparison of two selection sets.
   ///     `false` stops the check, which then refuses the document. A test
@@ -133,6 +154,9 @@ enum OverlappingFields {
     }
     guard let document = parsed(query) else {
       return unreadable
+    }
+    guard SelectedOperation.namesEachOperation(of: document) else {
+      return GraphQLFieldDenial(code: ambiguousOperationCode, message: ambiguousOperationMessage)
     }
     // A reserved alias is refused only in the text of the caller: the
     // rewrite itself adds such aliases.
@@ -192,17 +216,15 @@ enum OverlappingFields {
 
   /// The refusal of a model call of `tool`, when `tool` takes a GraphQL
   /// document: each tool whose arguments are `GraphQLArguments`, for example
-  /// `graphql` and a `GraphQLTool`.
+  /// a `GraphQLTool`. A call of the `graphql` tool, whose endpoint the tool
+  /// does not give, takes ``refusal(ofGraphQLCall:on:)``.
   ///
   /// - Parameters:
   ///   - tool: The tool of the call.
   ///   - argumentsJSON: The arguments of the call, as JSON text.
-  ///   - composed: The composed endpoint of the `graphql` tool, or `nil`.
   /// - Returns: The refusal, or `nil` for a tool that takes no document and
   ///   for a document that can run. Arguments with no document are refused.
-  static func refusal(
-    ofCallOf tool: any Tool, argumentsJSON: String, composed: (any GraphQLEndpoint)? = nil
-  ) -> GraphQLFieldDenial? {
+  static func refusal(ofCallOf tool: any Tool, argumentsJSON: String) -> GraphQLFieldDenial? {
     guard takesDocument(tool) else {
       return nil
     }
@@ -213,8 +235,29 @@ enum OverlappingFields {
     guard !(tool is SettingsTool) else {
       return refusal(inArguments: argumentsJSON, on: endpoint)
     }
-    return refusal(
-      inModelArguments: argumentsJSON, on: tool is UnifiedGraphQLTool ? composed : endpoint)
+    return refusal(inModelArguments: argumentsJSON, on: endpoint)
+  }
+
+  /// The refusal of a call of the `graphql` tool, direct or inside a
+  /// snippet: the refusal of ``refusal(inModelArguments:on:)``, and, with no
+  /// schema, of the call itself. Without the schema the checks of the literals
+  /// and of the gate cannot run, so the call does not run (fail closed).
+  ///
+  /// - Parameters:
+  ///   - argumentsJSON: The arguments, as JSON text.
+  ///   - composed: The composed endpoint that runs the document, or `nil`
+  ///     when the agent does not have it.
+  /// - Returns: The refusal, or `nil` when the document can run.
+  static func refusal(ofGraphQLCall argumentsJSON: String, on composed: (any GraphQLEndpoint)?)
+    -> GraphQLFieldDenial?
+  {
+    if let refusal = refusal(inModelArguments: argumentsJSON, on: composed) {
+      return refusal
+    }
+    guard composed == nil else {
+      return nil
+    }
+    return GraphQLFieldDenial(code: noSchemaCode, message: noSchemaMessage)
   }
 
   /// The refusal of the document in the arguments of a GraphQL call whose

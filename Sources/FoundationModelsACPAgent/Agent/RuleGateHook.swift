@@ -1,6 +1,7 @@
 import FoundationModels
 import FoundationModelsExtras
 import FoundationModelsHooks
+import FoundationModelsMultitool
 import FoundationModelsRules
 
 /// The hook visitor of the rule gate (card ^bvb4ck3, D1): each tool call of
@@ -64,8 +65,9 @@ final class RuleGateHook: HookVisitor, @unchecked Sendable {
   }
 
   /// The refusal of the GraphQL document of a call. A call of the name
-  /// `graphql` is checked also when the scope has no tool of that name, for
-  /// example for an event of no session of the agent.
+  /// `graphql` is checked also when the scope has no tool of that name. When
+  /// the scope has no schema for it, for example for an event of no session of
+  /// the agent, the call is refused.
   ///
   /// - Parameters:
   ///   - event: The event of the call.
@@ -74,15 +76,15 @@ final class RuleGateHook: HookVisitor, @unchecked Sendable {
   private func documentRefusal(of event: PreToolUse, in scope: RuleGateScope)
     -> GraphQLFieldDenial?
   {
-    let composed = scope.composedDocuments?.endpoint
-    if let tool = scope.tools.first(where: { $0.name == event.toolName }) {
-      return OverlappingFields.refusal(
-        ofCallOf: tool, argumentsJSON: event.argumentsJSON, composed: composed)
+    let tool = scope.tools.first(where: { $0.name == event.toolName })
+    if let tool, !(tool is UnifiedGraphQLTool) {
+      return OverlappingFields.refusal(ofCallOf: tool, argumentsJSON: event.argumentsJSON)
     }
-    guard event.toolName == ToolCatalog.graphQLToolName else {
+    guard tool != nil || event.toolName == ToolCatalog.graphQLToolName else {
       return nil
     }
-    return OverlappingFields.refusal(inModelArguments: event.argumentsJSON, on: composed)
+    return OverlappingFields.refusal(
+      ofGraphQLCall: event.argumentsJSON, on: scope.composedDocuments?.endpoint)
   }
 }
 
@@ -96,7 +98,8 @@ struct RuleGateScope: Sendable {
   /// call. Empty for a call with no session.
   let tools: [any FoundationModels.Tool]
 
-  /// The composed schema of the `graphql` tool of the session, or `nil`.
+  /// The composed schema of the `graphql` tool that runs the call, or `nil`
+  /// when the agent does not know it.
   var composedDocuments: ComposedDocumentSchema? = nil
 
   /// The lookup of the operations of ``tools`` (``RuleGateWork/operationLookup(of:)``).

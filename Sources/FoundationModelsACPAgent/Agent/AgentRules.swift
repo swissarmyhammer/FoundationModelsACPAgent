@@ -163,18 +163,27 @@ extension RoutedACPAgent {
 
   /// The rule gate and the top-level tools of the session of a hook event.
   ///
-  /// The session is the Router session of the event, else its root session.
-  /// A session with no gate, and an event of no session of the agent, get
-  /// ``processRuleGate``: a call is never allowed with no check.
+  /// The session is the Router session of the event, else the session that
+  /// started it as a sub-agent run, else its root session. A session with no
+  /// gate, and an event of no session of the agent, get ``processRuleGate``:
+  /// a call is never allowed with no check.
+  ///
+  /// The composed schema comes only from the Router session of the event, or
+  /// from the session that started it: a run mounts the groups of the registry
+  /// of that session. The root session can mount other groups, for example for
+  /// a run of a fork, whose root is the source of the fork. So the scope then
+  /// has no schema, and a `graphql` call does not run.
   ///
   /// - Parameter session: The session of the event.
-  /// - Returns: The gate and the tools.
+  /// - Returns: The gate, the tools and the schema.
   func ruleGateScope(of session: HookSession) -> RuleGateScope {
-    let active = [session.sessionID, session.rootSessionID].lazy
-      .compactMap { self.sessions[SessionId(rawValue: $0)] }.first
+    let starter = session.kind == .subagent ? session.parentSessionID : nil
+    let mounting = [session.sessionID, starter].lazy
+      .compactMap { $0.flatMap { self.sessions[SessionId(rawValue: $0)] } }.first
+    let active = mounting ?? sessions[SessionId(rawValue: session.rootSessionID)]
     return RuleGateScope(
       gate: active?.surface.ruleGate ?? processRuleGate, tools: active?.surface.tools ?? [],
-      composedDocuments: active?.surface.composedDocuments)
+      composedDocuments: mounting?.surface.composedDocuments)
   }
 
   /// The rule gate of a call of the GraphQL tunnel: the gate of its
