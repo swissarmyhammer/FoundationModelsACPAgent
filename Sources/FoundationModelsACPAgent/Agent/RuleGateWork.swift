@@ -143,7 +143,9 @@ enum RuleGateWork {
   }
 
   /// The inner call check of Multitool over the gate of a session: each
-  /// call inside a snippet goes through the gate before it runs.
+  /// call inside a snippet goes through the gate before it runs. A
+  /// `tools.graphql` call whose document names two fields with one response
+  /// key does not reach the gate and does not run (``OverlappingFields``).
   ///
   /// The check of a call does not know the verdict of its snippet: the
   /// call runs from a callback of the interpreter, outside the task of
@@ -156,12 +158,18 @@ enum RuleGateWork {
   ///   - runShell: The declaration of `run shell`
   ///     (``runShellDeclaration(of:)``), whose aliases the check of a shell
   ///     command reads, or `nil` when the session has no shell.
-  /// - Returns: The check. A denial has the code `RULE_DENIED` and the
-  ///   message of the denial, which names each rule.
+  /// - Returns: The check. A denial of a rule has the code `RULE_DENIED`
+  ///   and the message of the denial, which names each rule. A refusal of a
+  ///   document has the code of ``OverlappingFields``.
   static func innerCallCheck(
     gate: RuleGate, lookup: OperationLookup, runShell: OperationDescriptor?
   ) -> InnerCallCheck {
     { call in
+      if call.path == ToolCatalog.graphQLToolName,
+        let refusal = OverlappingFields.refusal(inArguments: call.argumentsJSON)
+      {
+        return .deny(code: refusal.code, message: refusal.message)
+      }
       let run = shellRun(of: call, runShell: runShell)
       let verdict = await check(run?.work ?? work(of: call), run: run, with: gate, lookup: lookup)
       guard let denial = verdict.denial else {

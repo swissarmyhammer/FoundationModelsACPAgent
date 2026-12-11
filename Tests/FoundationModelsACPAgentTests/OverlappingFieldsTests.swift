@@ -1,0 +1,381 @@
+import Foundation
+import FoundationModels
+import FoundationModelsACP
+import FoundationModelsACPAgentTestSupport
+import FoundationModelsExtras
+import FoundationModelsRules
+import Graphiti
+import GraphQL
+import Testing
+
+@testable import FoundationModelsACPAgent
+
+/// The refusal of a GraphQL document in which one response key names two
+/// different fields. The engine does not refuse such a document, and the
+/// gate then does not see each field that runs: a marked field runs with no
+/// rule check. So the agent refuses the document before the gate and before
+/// the engine, on each path that a document of a model or of a client comes
+/// in. No model loads.
+@Suite(.closesHarnesses) struct OverlappingFieldsTests {
+  /// The prefix of the folders of each fixture of this suite.
+  private static let label = "OverlappingFieldsTests"
+
+  /// The document of the hole: the response key `y` names the field `file`
+  /// and the field `note`, so the marked field `File.text` runs and the gate
+  /// reads `Note.text`.
+  private static let hiddenDocument =
+    #"{ folder(name: "origin") { y: file { id } y: note { text } } }"#
+
+  /// The snippet document: the key `y` names two mutations of the `remotes`
+  /// group.
+  private static let snippetDocument =
+    #"mutation { remotes { y: add(name: "x") { name } y: push(remote: "origin", branch: "main") } }"#
+
+  /// The prompt that makes the model call the vault tool.
+  private static let directPrompt = "Read the folder with the vault tool."
+
+  /// The prompt that makes the model run the snippet.
+  private static let snippetPrompt = "Change the remotes in a snippet."
+
+  /// Each document that the agent refuses with `OVERLAPPING_FIELDS`.
+  private static let overlappingDocuments = [
+    hiddenDocument,
+    "{ a: one a: two }",
+    "{ one two: one one: two }",
+    "{ f(id: 1) { a } f(id: 2) { a } }",
+    "{ f(id: 1) f }",
+    "query($a: Int, $b: Int) { f(id: $a) f(id: $b) }",
+    "{ f { y: one } f { y: two } }",
+    "{ f { g { y: one } } ... on Query { f { g { y: two } } } }",
+    "{ y: one ... { y: two } }",
+    "{ y: one ... on A { ... on B { y: two } } }",
+    "{ y: one ...F } fragment F on Query { y: two }",
+    "{ ...F ...G } fragment F on A { f { y: one } } fragment G on B { f { ...H } } "
+      + "fragment H on C { y: two }",
+    "mutation { a { y: one y: two } }",
+    "subscription { y: one y: two }",
+    "query A { ok } query B { y: one y: two }",
+    "{ f(s: \"a\nb\") { y: one y: two } }",
+  ]
+
+  /// Each document that the agent cannot read, and thus refuses.
+  private static let unreadableDocuments = [
+    "{",
+    "",
+    "{ ...Missing }",
+    "{ ...F } fragment F on Query { ...F }",
+    "{ ...F } fragment F on Query { a { ...G } } fragment G on A { b { ...F } }",
+    "{ ok } fragment F on Query { ...Missing }",
+    "{ ...F } fragment F on Query { a } fragment F on Query { b }",
+  ]
+
+  /// Each document in which each response key names one field.
+  private static let mergeableDocuments = [
+    "{ a b c: a }",
+    "{ f { a } f { b } }",
+    "{ f(id: 1, n: \"x\") { a } f(n: \"x\", id: 1) { a } }",
+    "{ x: f { a } ... on Query { x: f { a b } } }",
+    "{ ...F ...F } fragment F on Query { a { ...G } } fragment G on A { b }",
+    "query A { y: one } query B { y: two }",
+    "mutation { add(text: \"line one\nline two\") }",
+  ]
+
+  /// A document in which one response key names two fields, or one field
+  /// with two sets of arguments, is refused.
+  @Test(arguments: overlappingDocuments)
+  func aDocumentWithTwoFieldsUnderOneKeyIsRefused(document: String) {
+    #expect(OverlappingFields.refusal(of: document)?.code == OverlappingFields.overlapCode)
+  }
+
+  /// A document that does not parse, has a fragment cycle, or names a
+  /// fragment that it does not have one time, is refused.
+  @Test(arguments: unreadableDocuments)
+  func aDocumentThatTheAgentCannotReadIsRefused(document: String) {
+    #expect(OverlappingFields.refusal(of: document)?.code == OverlappingFields.unreadableCode)
+  }
+
+  /// A document in which each key names one field is not refused, also with
+  /// an identical repeat.
+  @Test(arguments: mergeableDocuments)
+  func aDocumentWithOneFieldUnderEachKeyIsNotRefused(document: String) {
+    #expect(OverlappingFields.refusal(of: document) == nil)
+  }
+
+  /// The refusal holds no part of the document.
+  @Test func theRefusalHoldsNoPartOfTheDocument() throws {
+    let refusal = try #require(
+      OverlappingFields.refusal(of: "{ zzsecretkey: zzone zzsecretkey: zztwo }"))
+
+    #expect(!refusal.message.contains("zz"))
+  }
+
+  /// A model call of a GraphQL tool with two fields under one key does not
+  /// run: the model gets `OVERLAPPING_FIELDS`, and the hidden field, which
+  /// only a person can select, gives no value. No rule applies to the call,
+  /// so only the refusal stops it.
+  @Test func aModelCallOfAGraphQLToolDoesNotRunTheHiddenField() async throws {
+    let fixture = try await Self.fixture(name: "direct", ruleApplies: false)
+
+    let run = try await ScriptedPromptFixture.runPrompt(on: fixture, text: Self.directPrompt)
+    let output = try ToolOutputText.of(run.updates, in: fixture.sessionId)
+    await fixture.close()
+
+    #expect(output.contains(OverlappingFields.overlapCode), "\(output)")
+    #expect(!output.contains(VaultFile.secretText), "\(output)")
+  }
+
+  /// A `tools.graphql` call inside a snippet with two fields under one key
+  /// does not run: the snippet gets `OVERLAPPING_FIELDS`, and no field of the
+  /// package gets a call.
+  @Test func aSnippetCallOfGraphQLDoesNotRunTheDocument() async throws {
+    let probe = RemotesProbe()
+    let fixture = try await Self.fixture(name: "snippet", probe: probe)
+
+    let run = try await ScriptedPromptFixture.runPrompt(on: fixture, text: Self.snippetPrompt)
+    let output = try ToolOutputText.of(run.updates, in: fixture.sessionId)
+    await fixture.close()
+
+    #expect(output.contains(OverlappingFields.overlapCode), "\(output)")
+    #expect(probe.current.ranFields.isEmpty, "\(probe.current.ranFields)")
+  }
+
+  /// An `_sah/graphql/execute` call of a client with two fields under one key
+  /// does not run.
+  @Test func aTunnelCallDoesNotRunTheHiddenField() async throws {
+    let fixture = try await Self.fixture(name: "tunnel")
+
+    let result = try await fixture.harness.execute(
+      endpoint: VaultEndpoint.endpointName, sessionId: fixture.sessionId,
+      query: Self.hiddenDocument)
+    await fixture.close()
+
+    #expect(result.errorCodes == [OverlappingFields.overlapCode])
+    #expect(result.data == nil)
+  }
+
+  /// An `_sah/graphql/subscribe` call of a client with two fields under one
+  /// key ends with `OVERLAPPING_FIELDS`, and sends no event.
+  @Test func aTunnelSubscriptionDoesNotStart() async throws {
+    let agent = try await AgentClientHarness.makeAgent()
+    let harness = await AgentClientHarness.makeRecording(agent: agent)
+    _ = try await harness.connection.initialize(AgentClientHarness.makeInitializeRequest())
+    let session = try await harness.connection.newSession(
+      AgentClientHarness.makeNewSessionRequest(
+        cwd: makeResolvedDirectory(label: "\(Self.label)-subscribe")))
+    let recorder = try #require(harness.graphQLNotifications)
+
+    _ = try await harness.subscribe(
+      id: SAH.GraphQL.SubscriptionId(rawValue: "overlap"),
+      endpoint: SettingsGraph.endpointName, sessionId: session.sessionId,
+      query: "subscription { y: one y: two }")
+    let notifications = try await recorder.wait(for: "the end of the subscription") { recorded in
+      recorded.contains(where: \.endsSubscription)
+    }
+
+    let codes = notifications.flatMap { notification in
+      if case .error(let error) = notification {
+        SAH.GraphQL.ExecutionResult(errors: error.payload).errorCodes
+      } else {
+        [String]()
+      }
+    }
+    #expect(notifications.count == 1)
+    #expect(codes == [OverlappingFields.overlapCode])
+  }
+
+  /// A call of the `settings` tool with two fields under one key does not
+  /// run.
+  @Test func aCallOfTheSettingsToolDoesNotRunTheDocument() async throws {
+    let settings = try SettingsGraphFixture(label: "\(Self.label)-settings")
+    let tool = SettingsTool(endpoint: settings.graph, fieldChecks: [])
+
+    let response = try await tool.call(
+      arguments: GraphQLArguments(query: "{ y: __typename y: __schema { description } }"))
+
+    #expect(response.contains(OverlappingFields.overlapCode), "\(response)")
+  }
+
+  /// Makes a session in a folder with a deny rule on the operation of the
+  /// marked field `File.text`, the `vault` GraphQL tool as a host tool, and
+  /// the `remotes` group in its registry.
+  ///
+  /// - Parameters:
+  ///   - name: The name of the test, for the folders.
+  ///   - ruleApplies: The verdict of the judge for each rule.
+  ///   - probe: The probe of the `remotes` group.
+  /// - Returns: The fixture.
+  /// - Throws: Whatever a write, the agent or the session throws.
+  private static func fixture(
+    name: String, ruleApplies: Bool = true, probe: RemotesProbe = RemotesProbe()
+  ) async throws -> ScriptedPromptFixture {
+    let cwd = makeResolvedDirectory(label: "\(label)-\(name)-repo")
+    let rules = cwd.appendingPathComponent(".agents/rules", isDirectory: true)
+    try FileManager.default.createDirectory(at: rules, withIntermediateDirectories: true)
+    try """
+    ---
+    commands: [vault read text]
+    ---
+    Never read the text of a file.
+
+    """.write(
+      to: rules.appendingPathComponent("no-text-read.md"), atomically: true, encoding: .utf8)
+    let arguments = String(
+      decoding: try JSONSerialization.data(withJSONObject: ["query": hiddenDocument]),
+      as: UTF8.self)
+    let script: [ScriptedPassStep] = [
+      .onPrompt(
+        containing: ScriptedRuleJudge.marker,
+        play: ScriptedRuleJudge.steps(
+          matches: ruleApplies, mostRules: BuiltInRules.rules.count + 1)),
+      .onPrompt(
+        containing: directPrompt,
+        play: [.toolCall(name: VaultEndpoint.endpointName, argumentsJSON: arguments), .endPass]),
+      .onPrompt(
+        containing: snippetPrompt,
+        play: [
+          try ScriptedPromptFixture.makeRunCodeCall(
+            code: "return await tools.graphql('\(snippetDocument)');"),
+          .endPass,
+        ]),
+      .textDelta("done"), .endPass,
+    ]
+    return try await ScriptedPromptFixture.make(
+      loader: makeHookLayeredModelLoader(script: script), label: "\(label)-\(name)",
+      workingDirectory: cwd,
+      hostTools: [GraphQLTool(description: "Reads the vault.", endpoint: VaultEndpoint())],
+      sessionToolFactories: [RemotesTestGroup.sessionToolFactory(probe: probe)],
+      ruleJudgeModel: nil)
+  }
+}
+
+/// One file of the vault. Its field `text` is the marked field.
+private struct VaultFile: Codable, Sendable {
+  /// The text that no test must see.
+  static let secretText = "the-hidden-text-of-the-vault"
+
+  /// The id of the file.
+  let id: String
+
+  /// The text of the file.
+  let text: String
+}
+
+/// One note of the vault. Its field `text` has no mark.
+private struct VaultNote: Codable, Sendable {
+  /// The id of the note.
+  let id: String
+
+  /// The text of the note.
+  let text: String
+}
+
+/// One folder of the vault.
+private struct VaultFolder: Codable, Sendable {
+  /// The file of the folder.
+  let file: VaultFile
+
+  /// The note of the folder.
+  let note: VaultNote
+}
+
+/// The arguments of `Query.folder`.
+private struct VaultFolderArguments: Codable, Sendable {
+  /// The name of the folder.
+  let name: String
+}
+
+/// The context of one call of the vault.
+private struct VaultContext: GraphQLRunContext {
+  /// The warnings of the call.
+  let warnings = ResponseWarnings()
+}
+
+/// The resolver of the vault.
+private struct VaultResolver: Sendable {
+  /// Resolves `Query.folder`.
+  func folder(context _: VaultContext, arguments _: VaultFolderArguments) -> VaultFolder {
+    VaultFolder(
+      file: VaultFile(id: "file", text: VaultFile.secretText),
+      note: VaultNote(id: "note", text: "a note"))
+  }
+}
+
+/// The Graphiti engine of the vault.
+private struct VaultAPI: API {
+  /// The root resolver.
+  let resolver = VaultResolver()
+
+  /// The schema.
+  let schema: Schema<VaultResolver, VaultContext>
+
+  /// Builds the engine.
+  ///
+  /// - Throws: An error of the schema builder.
+  init() throws {
+    schema = try SchemaBuilder(VaultResolver.self, VaultContext.self)
+      .add {
+        Type(VaultFile.self, as: "File") {
+          Field("id", at: \.id)
+          Field("text", at: \.text)
+        }
+        Type(VaultNote.self, as: "Note") {
+          Field("id", at: \.id)
+          Field("text", at: \.text)
+        }
+        Type(VaultFolder.self, as: "Folder") {
+          Field("file", at: \.file)
+          Field("note", at: \.note)
+        }
+      }
+      .addQuery {
+        Field("folder", at: VaultResolver.folder) {
+          Argument("name", at: \.name)
+        }
+      }
+      .build()
+  }
+}
+
+/// The endpoint of the vault. Only a person can select `File.text`, and the
+/// rule gate checks it as the operation `read text`.
+private struct VaultEndpoint: GraphQLEndpoint {
+  /// The name of the endpoint and of its tool.
+  static let endpointName = "vault"
+
+  let name = VaultEndpoint.endpointName
+
+  let version = "1"
+
+  let scope = GraphQLEndpointScope.server
+
+  var fieldMarks: GraphQLFieldMarks {
+    GraphQLFieldMarks([
+      "File.text": GraphQLFieldMark(
+        operation: GraphQLFieldOperation(
+          tool: Self.endpointName,
+          descriptor: OperationDescriptor(
+            verb: "read", noun: "text", opString: "read text", description: "Read a text.",
+            parameters: [], isReadOnly: true, facts: [.read])),
+        parentOnly: false, personOnly: true)
+    ])
+  }
+
+  var schema: String {
+    (try? VaultAPI().sdl) ?? ""
+  }
+
+  /// Runs one document.
+  func execute(
+    query: String, variables: [String: Map], operationName: String?, viewer _: GraphQLViewer?
+  ) async throws -> String {
+    try await VaultAPI().respond(
+      to: query, variables: variables, operationName: operationName, context: VaultContext())
+  }
+
+  /// The vault has no subscription.
+  func subscribe(
+    query _: String, variables _: [String: Map], operationName _: String?, viewer _: GraphQLViewer?
+  ) async throws -> AsyncThrowingStream<String, Error> {
+    AsyncThrowingStream { $0.finish() }
+  }
+}

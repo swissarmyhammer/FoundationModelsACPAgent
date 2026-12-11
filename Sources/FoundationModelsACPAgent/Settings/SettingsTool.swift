@@ -147,7 +147,8 @@ public struct SettingsTool: GraphQLEndpointTool, OperationDescribing {
   }
 
   /// Runs the document of the arguments on the endpoint, with no viewer and
-  /// for the session folder of the tool.
+  /// for the session folder of the tool. A document in which one response
+  /// key names two fields does not run (``OverlappingFields``).
   ///
   /// - Parameter arguments: The decoded arguments of the call.
   /// - Returns: The GraphQL response (`{data, errors}`) as JSON text.
@@ -155,6 +156,9 @@ public struct SettingsTool: GraphQLEndpointTool, OperationDescribing {
   public func call(arguments: GraphQLArguments) async throws -> String {
     try await GraphQLTool.answer(arguments, subscriptionHint: Self.subscriptionHint) {
       query, variables, operationName in
+      if let refusal = OverlappingFields.refusal(of: query) {
+        return try refusal.responseJSON()
+      }
       if let denial = await GraphQLGate.check(
         query: query, variables: variables, operationName: operationName,
         endpoint: endpoint, viewer: nil, checks: fieldChecks)
