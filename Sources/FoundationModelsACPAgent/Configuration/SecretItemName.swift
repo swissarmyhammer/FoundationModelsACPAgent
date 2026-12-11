@@ -105,7 +105,9 @@ public enum SecretItemName {
   /// - Parameter server: The name of the server.
   /// - Returns: The name of the server, or `nil`.
   static func mcpItemOwner(_ server: String) -> String? {
-    server.contains(mcpSeparator) ? nil : server
+    // The bytes, because a combining mark after the separator makes one
+    // character of the two.
+    server.utf8.contains { mcpSeparator.utf8.contains($0) } ? nil : server
   }
 
   /// Tells if a reference names the own item of another key: the one rule
@@ -120,7 +122,7 @@ public enum SecretItemName {
   /// - Returns: `true` when the reference is an own item name, and not the
   ///   own item of the key.
   static func namesOtherItem(_ reference: String, ownItem: String?) -> Bool {
-    reference != ownItem && isOwnItemName(reference)
+    !(ownItem.map(reference.hasSameBytes) ?? false) && isOwnItemName(reference)
   }
 
   /// Tells if a name is the own item name of a key: each name of an MCP
@@ -130,7 +132,9 @@ public enum SecretItemName {
   /// - Parameter name: The reference name.
   /// - Returns: `true` for an own item name.
   static func isOwnItemName(_ name: String) -> Bool {
-    name.hasPrefix(mcpPrefix) || ownNamesOfFixedKeys.contains(name)
+    // The bytes, because a combining mark after the prefix changes its last
+    // character.
+    name.utf8.starts(with: mcpPrefix.utf8) || ownNamesOfFixedKeys.contains(name)
   }
 
   /// The item of one secret of the `cluster` section: `cluster-<key>`.

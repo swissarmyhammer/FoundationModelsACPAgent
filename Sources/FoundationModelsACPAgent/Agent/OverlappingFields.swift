@@ -48,16 +48,18 @@ import GraphQL
 /// (``GateReadableDocument``): a number out of range, an unknown argument of a
 /// directive, and a wrong literal that the library does not report.
 ///
-/// It also refuses the two inputs that end the process inside the GraphQL
-/// library: a text that ends inside a string, before the parser, and an empty
-/// string in a variable where an enum can go (``EmptyVariableValues``).
+/// It also refuses the three inputs that end the process inside the GraphQL
+/// library: a text that ends inside a string, before the parser; a document
+/// with a definition of the type system, for example `schema{query:A}`,
+/// because the engine force-casts it; and an empty string in a variable where
+/// an enum can go (``EmptyVariableValues``).
 enum OverlappingFields {
   /// The code of a document in which one response key names two fields.
   static let overlapCode = "OVERLAPPING_FIELDS"
 
   /// The code of a document that the check cannot read: it does not parse,
-  /// a string or an escape in it does not end, or its fragments do not make a
-  /// tree.
+  /// a string or an escape in it does not end, it has a definition that is not
+  /// an operation or a fragment, or its fragments do not make a tree.
   static let unreadableCode = "UNREADABLE_DOCUMENT"
 
   /// The code of a document over a parser limit.
@@ -98,9 +100,9 @@ enum OverlappingFields {
 
   /// The text of ``unreadableCode``. It holds no part of the document.
   private static let unreadableMessage =
-    "The document cannot be checked, so it did not run: it does not parse, it names a fragment that "
-    + "it does not define one time, or its fragments make a cycle. Correct the document, and give "
-    + "each field its own alias."
+    "The document cannot be checked, so it did not run: it does not parse, it has a definition that "
+    + "is not an operation or a fragment, it names a fragment that it does not define one time, or "
+    + "its fragments make a cycle. Correct the document, and give each field its own alias."
 
   /// A schema with no name that a document can mean, for the repair of
   /// ``parsed(_:)``.
@@ -579,8 +581,9 @@ enum OverlappingFields {
 
   /// Why a document has no ``SelectionGraph``.
   private enum Fault: Error {
-    /// A fragment that it does not define one time, a cycle of fragments, or
-    /// a part that the check does not know.
+    /// A definition that is not an operation or a fragment, a fragment that
+    /// it does not define one time, a cycle of fragments, or a part that the
+    /// check does not know.
     case unreadable
 
     /// Selection sets deeper than ``GraphQLDocumentLimits/mostDepth``.
@@ -666,6 +669,10 @@ enum OverlappingFields {
           guard fragments.updateValue(fragment, forKey: fragment.name.value) == nil else {
             throw .unreadable
           }
+        } else {
+          // A definition or an extension of the type system ends the process
+          // in the engine.
+          throw .unreadable
         }
       }
       for set in operations + fragments.values.map(\.selectionSet) {

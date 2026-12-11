@@ -273,7 +273,7 @@ public struct SecretAddressEntry: Codable, Hashable, Sendable {
   ///   - rhs: Another entry.
   /// - Returns: `true` for equal entries.
   public static func == (lhs: SecretAddressEntry, rhs: SecretAddressEntry) -> Bool {
-    lhs.scope == rhs.scope && lhs.keyPath == rhs.keyPath && lhs.kind == rhs.kind
+    lhs.scope == rhs.scope && lhs.keyPath.hasSameBytes(as: rhs.keyPath) && lhs.kind == rhs.kind
       && lhs.address == rhs.address
   }
 
