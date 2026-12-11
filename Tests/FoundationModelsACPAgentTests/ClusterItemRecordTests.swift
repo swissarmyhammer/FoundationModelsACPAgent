@@ -409,6 +409,18 @@ import Testing
     #expect(try loader.loadUserCluster().section == ClusterConfiguration())
   }
 
+  /// The refusal of the file edit gives a warning of the key, so a person can see it. The edit
+  /// changes the hosts too, so this line, which binds the hosts, warns of the section also.
+  @Test(arguments: ClusterConfiguration.secretKeys)
+  func theFileEditToAFreedItemGivesAWarning(key: ClusterConfiguration.CodingKeys) async throws {
+    let (_, loader) = try await Self.attackedFixture(
+      key: key, label: "attack-warning-\(key.stringValue)")
+
+    let paths = try loader.loadUserCluster().warnings.map(\.sectionKeyPath)
+
+    #expect(paths.contains("\(ClusterConfiguration.sectionKey).\(key.stringValue)"), "\(paths)")
+  }
+
   /// A new session of a device of the user gets a notice of the refusal, with no item name and
   /// no secret value in its text.
   @Test func aNewSessionGetsANoticeOfTheRefusalWithNoItem() async throws {
