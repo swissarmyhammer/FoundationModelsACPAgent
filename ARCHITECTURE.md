@@ -490,6 +490,10 @@ tunnel) and in `Tools/` (the catalog context and the surface).
   arguments that it runs with. The `sessions` tool gets the same check for each read of content
   of a direct call. The GraphQL tunnel calls `GraphQLGate` of Extras with `SecretFreeRuleCheck`
   before `execute` and `subscribe`: it is `RuleFileFieldCheck` over arguments with no secret value.
+  The tunnel gives the gate its checks through `declaringTouchedPaths` of Multitool, so a field of
+  the endpoint `files` or `git` also names the real path of each file that it touches (for a removal
+  of a folder, each file in it), and a field whose files cannot be read is refused with
+  `PATHS_NOT_CHECKED`.
 - **The work of a call.** `RuleGateWork` only tells Rules what a call is: its tool, its op (resolved
   with the aliases of an operation tool), its arguments, its facts and its app parameters. Rules
   decides the verdict.

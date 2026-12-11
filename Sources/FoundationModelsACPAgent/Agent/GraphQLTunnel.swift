@@ -130,6 +130,12 @@ extension RoutedACPAgent {
   /// each secret value removed from its arguments
   /// (``SecretFreeRuleCheck``). A denied call runs no field.
   ///
+  /// The check of a field of an endpoint that touches files, `files` or
+  /// `git`, gets the real path of each file that the field touches
+  /// (`declaringTouchedPaths` of Multitool): for a removal of a folder,
+  /// each file in it. A field whose files cannot be read is refused with
+  /// `PATHS_NOT_CHECKED`.
+  ///
   /// An endpoint with no field marks gets the gate with no viewer
   /// (``gateViewer(of:for:)``): the endpoint keeps its own rule of an
   /// external viewer.
@@ -153,7 +159,8 @@ extension RoutedACPAgent {
     let check = SecretFreeRuleCheck(gate: tunnelRuleGate(of: call.sessionId))
     if let denial = await GateReadableDocument.checkWithGate(
       query: call.query, variables: call.variables, operationName: call.operationName,
-      endpoint: endpoint, viewer: gateViewer(of: endpoint, for: viewer), checks: [check])
+      endpoint: endpoint, viewer: gateViewer(of: endpoint, for: viewer),
+      checks: endpoint.declaringTouchedPaths([check]))
     {
       throw denial
     }

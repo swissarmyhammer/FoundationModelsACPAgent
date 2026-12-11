@@ -55,10 +55,12 @@ import Testing
 
   /// The rule file of the person: a deny of `actions` in ``privateFolder``.
   ///
-  /// - Parameter actions: The actions of the rule.
+  /// - Parameters:
+  ///   - actions: The actions of the rule.
+  ///   - folder: The folder of the rule below the session folder, as the rule file spells it.
   /// - Returns: The text of the rule file.
-  private static func ruleText(actions: String) -> String {
-    "---\nactions: [\(actions)]\nfolders: [\"$working/\(privateFolder)\"]\n---\n\(sentence)\n"
+  private static func ruleText(actions: String, folder: String) -> String {
+    "---\nactions: [\(actions)]\nfolders: [\"$working/\(folder)\"]\n---\n\(sentence)\n"
   }
 
   /// The start of the denial message of the rule of the person. Each check of the rule gate
@@ -437,6 +439,110 @@ import Testing
     #expect(output.contains(Self.denialByTheRule), "\(output)")
   }
 
+  /// A shell command that changes or deletes one file, which it names through a link.
+  enum ShellForm: String, CaseIterable, Sendable {
+    /// `rm` of the path.
+    case remove
+
+    /// A redirect that replaces the text of the file.
+    case redirect
+
+    /// A redirect that adds to the text of the file.
+    case appendRedirect
+
+    /// `sed` that edits the file in place.
+    case sed
+
+    /// `tee`, which writes the file from a pipe.
+    case tee
+
+    /// `mv` that takes the file away.
+    case move
+
+    /// `cd` into the link, then `rm` of the name alone.
+    case changeDirectory
+
+    /// `rm` in the script of a second shell.
+    case secondShell
+
+    /// The command that does the change.
+    ///
+    /// - Parameters:
+    ///   - path: The path of the file through a link.
+    ///   - name: The name of the file.
+    /// - Returns: The command.
+    func command(on path: String, name: String) -> String {
+      switch self {
+      case .remove: "rm \(path)"
+      case .redirect: "echo changed > \(path)"
+      case .appendRedirect: "echo changed >> \(path)"
+      case .sed: "sed -i '' 's/kept/changed/' \(path)"
+      case .tee: "echo changed | tee \(path)"
+      case .move: "mv \(path) gone-\(name)"
+      case .changeDirectory: "cd \(ChangeRuleSymlinkTests.linkName) && rm \(name)"
+      case .secondShell: "sh -c 'rm \(path)'"
+      }
+    }
+  }
+
+  /// With no rule, each shell command changes the file through a link: the command works.
+  @Test(arguments: ShellForm.allCases)
+  func withNoRuleTheShellCommandWorks(form: ShellForm) async throws {
+    let outcome = try await Self.shellOutcome(of: form, at: .linkedParent, judge: .noRule)
+
+    #expect(outcome.changedTheFile, "\(outcome.output)")
+  }
+
+  /// A shell command that names a file of the folder through a link is refused, with a judge that
+  /// reads the paths of the question.
+  @Test(arguments: ShellForm.allCases)
+  func aShellCommandThroughALinkIsDenied(form: ShellForm) async throws {
+    let outcome = try await Self.shellOutcome(of: form, at: .linkedParent, judge: .readsThePath)
+
+    #expect(!outcome.changedTheFile, "HOLE: \(outcome.output)")
+    #expect(outcome.output.contains(Self.denialByTheRule), "\(outcome.output)")
+  }
+
+  /// `rm` of a path with a link above the file, in the middle of the path, in an absolute path or
+  /// before a `..` is refused.
+  @Test(arguments: Position.linked)
+  func aShellRemoveByALinkedPathIsDenied(position: Position) async throws {
+    let outcome = try await Self.shellOutcome(of: .remove, at: position, judge: .readsThePath)
+
+    #expect(!outcome.changedTheFile, "HOLE: \(outcome.output)")
+    #expect(outcome.output.contains(Self.denialByTheRule), "\(outcome.output)")
+  }
+
+  /// Runs one shell command through `tools.shell` of a snippet in a new session.
+  ///
+  /// - Parameters:
+  ///   - form: The command.
+  ///   - position: Where the file is, and the path that the command gives.
+  ///   - judge: The rule and the judge of the case.
+  /// - Returns: The outcome.
+  /// - Throws: Whatever a write, the agent, the session, the prompt or the wire throws.
+  private static func shellOutcome(of form: ShellForm, at position: Position, judge: Judge)
+    async throws -> Outcome
+  {
+    let name = "shell-rule-\(UUID().uuidString).txt"
+    let text = "kept\n"
+    let folder = try makeWorkspace(
+      file: position.realPath(of: name),
+      folderOfFile: (position.realPath(of: name) as NSString).deletingLastPathComponent,
+      actions: judge == .noRule ? nil : changeActions, text: text)
+    let command = form.command(on: position.givenPath(of: name, in: folder), name: name)
+    let step = try ScriptedPromptFixture.makeRunCodeCall(
+      code: "return await tools.shell.execute({ command: \(try Change.remove.literal(command)) });")
+    // A shell command can name the folder with no file after it (`cd link`), so the judge looks
+    // for the folder with no trailing `/`. The `/` before it is in no command of a linked path:
+    // only a resolved path of the question holds it.
+    let output = try await output(
+      of: step, query: "", in: folder, judge: judge, namedInAction: "/\(privateFolder)")
+    let after = try? String(
+      contentsOf: folder.appendingPathComponent(position.realPath(of: name)), encoding: .utf8)
+    return Outcome(output: output, changedTheFile: after != text)
+  }
+
   /// Reads one file of the protected folder in a new session.
   ///
   /// - Parameters:
@@ -467,10 +573,14 @@ import Testing
   ///   - query: The document of the client.
   ///   - folder: The session folder.
   ///   - judge: The judge of the case.
+  ///   - namedInAction: The text that the action of a question of ``Judge/readsThePath`` must
+  ///     hold, or `nil` for a file of ``privateFolder``.
+  ///   - endpoint: The endpoint of the query of the client.
   /// - Returns: The output of the call.
   /// - Throws: Whatever the agent, the session, the prompt or the wire throws.
   static func output(
-    of step: ScriptedPassStep?, query: String, in folder: URL, judge: Judge
+    of step: ScriptedPassStep?, query: String, in folder: URL, judge: Judge,
+    namedInAction: String? = nil, endpoint: String = ToolCatalog.filesGroupName
   ) async throws -> String {
     let script: [ScriptedPassStep] =
       if let step {
@@ -482,11 +592,11 @@ import Testing
       loader: makeHookLayeredModelLoader(script: script), label: label, workingDirectory: folder,
       ruleJudgeModel: PersonRuleJudgeModel(
         sentence: sentence,
-        namedInAction: judge == .readsThePath ? "\(privateFolder)/" : nil))
+        namedInAction: judge == .readsThePath ? namedInAction ?? "\(privateFolder)/" : nil))
     let output: String
     if step == nil {
       let result = try await fixture.harness.execute(
-        endpoint: ToolCatalog.filesGroupName, sessionId: fixture.sessionId, query: query)
+        endpoint: endpoint, sessionId: fixture.sessionId, query: query)
       output = String(describing: result)
     } else {
       let run = try await ScriptedPromptFixture.runPrompt(on: fixture, text: prompt)
@@ -570,10 +680,12 @@ import Testing
   ///   - folderOfFile: The folder that the call works in. It is there before the call.
   ///   - actions: The actions of the rule of the person, or `nil` for no rule.
   ///   - text: The text of `file`.
+  ///   - ruleFolder: The folder of the rule, as the rule file spells it.
   /// - Returns: The session folder.
   /// - Throws: The error of a write.
   static func makeWorkspace(
-    file: String?, folderOfFile: String, actions: String?, text: String = "kept"
+    file: String?, folderOfFile: String, actions: String?, text: String = "kept",
+    ruleFolder: String = privateFolder
   ) throws -> URL {
     let folder = makeResolvedDirectory(label: "\(label)-repo")
     let files = FileManager.default
@@ -593,7 +705,7 @@ import Testing
     if let actions {
       let rules = folder.appendingPathComponent(".agents/rules", isDirectory: true)
       try files.createDirectory(at: rules, withIntermediateDirectories: true)
-      try ruleText(actions: actions).write(
+      try ruleText(actions: actions, folder: ruleFolder).write(
         to: rules.appendingPathComponent("no-change.md"), atomically: true, encoding: .utf8)
     }
     return folder
