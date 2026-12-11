@@ -42,16 +42,31 @@ import GraphQL
 ///
 /// A polynomial of a large document is still much work, so the check refuses
 /// a document over a limit of ``GraphQLDocumentLimits`` before it parses it.
+///
+/// It also refuses the two inputs that end the process inside the GraphQL
+/// library: a text that ends inside a string, before the parser, and an empty
+/// string in a variable where an enum can go (``EmptyVariableValues``).
 enum OverlappingFields {
   /// The code of a document in which one response key names two fields.
   static let overlapCode = "OVERLAPPING_FIELDS"
 
   /// The code of a document that the check cannot read: it does not parse,
-  /// or its fragments do not make a tree.
+  /// a string or an escape in it does not end, or its fragments do not make a
+  /// tree.
   static let unreadableCode = "UNREADABLE_DOCUMENT"
 
   /// The code of a document over a parser limit.
   static let limitCode = "DOCUMENT_LIMIT"
+
+  /// The code of a call with the empty string in a variable where an enum can
+  /// go.
+  static let emptyValueCode = "EMPTY_VARIABLE_VALUE"
+
+  /// The text of ``emptyValueCode``. It holds no part of the document.
+  private static let emptyValueMessage =
+    "A variable has an empty string where the types do not show that a text goes, for example "
+    + "for an enum. The document did not run. Leave the value out, send another value, or write "
+    + "\"\" in the document."
 
   /// The text of ``limitCode``. It holds no part of the document.
   private static let limitMessage =
@@ -85,7 +100,7 @@ enum OverlappingFields {
   /// ``parsed(_:)``.
   private static let repairSchema = "type Query { overlappingFieldsRepairOnly: Boolean }"
 
-  /// The refusal of a document.
+  /// The refusal of a call of a document.
   ///
   /// - Parameters:
   ///   - query: The document, as the caller wrote it.
@@ -102,7 +117,10 @@ enum OverlappingFields {
     of query: String, variables: [String: Map] = [:], on endpoint: (any GraphQLEndpoint)? = nil,
     onComparison: () -> Bool = { true }
   ) -> GraphQLFieldDenial? {
-    guard isWithinTextLimits(query), isWithinValueLimit(variables) else {
+    if let refusal = textRefusal(of: query) {
+      return refusal
+    }
+    guard isWithinValueLimit(variables) else {
       return overLimit
     }
     guard let document = parsed(query) else {
@@ -113,10 +131,14 @@ enum OverlappingFields {
     if let refusal = refusal(in: document, refusesReservedAlias: true, onComparison: onComparison) {
       return refusal
     }
+    let schema = endpoint.flatMap { try? buildSchema(source: $0.schema) }
+    guard EmptyVariableValues.areOnlyTexts(variables, of: document, in: schema) else {
+      return GraphQLFieldDenial(code: emptyValueCode, message: emptyValueMessage)
+    }
     guard let endpoint else {
       return nil
     }
-    guard let schema = try? buildSchema(source: endpoint.schema),
+    guard let schema,
       let rewritten = try? DocumentRewriter(for: schema, rules: endpoint.nameRules)
         .rewrittenDocument(from: query),
       let run = try? parse(source: rewritten.text)
@@ -230,10 +252,12 @@ enum OverlappingFields {
     return try? parse(source: repaired.text)
   }
 
-  /// `true` when the text is within each limit of ``GraphQLDocumentLimits``:
-  /// the count of its tokens, the depth of its brackets, and the depth of
-  /// each value in it. It reads the text one time, before the parser, which
-  /// calls itself for each level.
+  /// The refusal of a text that the parser must not read: a text over a
+  /// limit of ``GraphQLDocumentLimits`` (the count of its tokens, the depth of
+  /// its brackets, and the depth of each value in it), because the parser
+  /// calls itself for each level; or a text with a string that does not end,
+  /// or with a `\u` escape with no four digits, because the lexer reads past
+  /// the end of such a text and ends the process. It reads the text one time.
   ///
   /// A token is a name or a number, a string, a comment, `...`, or one other
   /// character. White space and commas are no tokens. A comment counts,
@@ -247,8 +271,8 @@ enum OverlappingFields {
   /// type of a variable).
   ///
   /// - Parameter query: The text.
-  /// - Returns: `true` when the text is within the limits.
-  private static func isWithinTextLimits(_ query: String) -> Bool {
+  /// - Returns: The refusal, or `nil` when the parser can read the text.
+  private static func textRefusal(of query: String) -> GraphQLFieldDenial? {
     var text = TextScan(bytes: Array(query.utf8))
     var tokens = 0
     var depth = 0
@@ -275,10 +299,10 @@ enum OverlappingFields {
       if tokens > GraphQLDocumentLimits.mostTokens || depth > GraphQLDocumentLimits.mostDepth
         || valueDepth > GraphQLDocumentLimits.mostValueDepth
       {
-        return false
+        return overLimit
       }
     }
-    return true
+    return text.hasBrokenString ? unreadable : nil
   }
 
   /// `true` when the value of each variable is at most ``GraphQLDocumentLimits/mostValueDepth``
@@ -319,6 +343,17 @@ enum OverlappingFields {
 
     /// The place of the next byte.
     private var place = 0
+
+    /// `true` when a string that the scan passed does not end, or has a `\u`
+    /// escape with no four digits.
+    private(set) var hasBrokenString = false
+
+    /// The quote at each end of a block string.
+    private static let blockQuote = "\"\"\""
+
+    /// The count of the hexadecimal digits of a `\u` escape (GraphQL
+    /// specification, "String Value").
+    private static let unicodeEscapeDigits = 4
 
     /// Makes the scan of a text.
     ///
@@ -392,20 +427,59 @@ enum OverlappingFields {
 
     /// Moves past a quoted string or a block string.
     private mutating func skipString() {
-      let blockQuote = "\"\"\""
-      let isBlock = starts(with: blockQuote)
-      let quote = isBlock ? blockQuote : "\""
-      place += quote.utf8.count
-      while place < bytes.count, !starts(with: quote) {
-        if isBlock, starts(with: "\\" + blockQuote) {
-          place += 1 + blockQuote.utf8.count
-        } else if !isBlock, bytes[place] == UInt8(ascii: "\\") {
-          place += 2
+      if starts(with: Self.blockQuote) {
+        skipBlockString()
+      } else {
+        skipQuotedString()
+      }
+    }
+
+    /// Moves past a quoted string.
+    private mutating func skipQuotedString() {
+      place += 1
+      while place < bytes.count {
+        switch bytes[place] {
+        case UInt8(ascii: "\""):
+          place += 1
+          return
+        case UInt8(ascii: "\\"):
+          skipEscape()
+        default:
+          place += 1
+        }
+      }
+      hasBrokenString = true
+    }
+
+    /// Moves past the `\` of an escape and the byte after it. A `\u` escape
+    /// needs its digits.
+    private mutating func skipEscape() {
+      if starts(with: "\\u") {
+        let digits = bytes.dropFirst(place + "\\u".utf8.count).prefix(Self.unicodeEscapeDigits)
+        if digits.count < Self.unicodeEscapeDigits
+          || !digits.allSatisfy({ Character(Unicode.Scalar($0)).isHexDigit })
+        {
+          hasBrokenString = true
+        }
+      }
+      place += 2
+    }
+
+    /// Moves past a block string.
+    private mutating func skipBlockString() {
+      let escapedQuote = "\\" + Self.blockQuote
+      place += Self.blockQuote.utf8.count
+      while place < bytes.count {
+        if starts(with: escapedQuote) {
+          place += escapedQuote.utf8.count
+        } else if starts(with: Self.blockQuote) {
+          place += Self.blockQuote.utf8.count
+          return
         } else {
           place += 1
         }
       }
-      place += quote.utf8.count
+      hasBrokenString = true
     }
 
     /// `true` when the bytes at the place are those of `prefix`.
