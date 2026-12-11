@@ -453,24 +453,35 @@ public struct ClosesHarnessesTrait: SuiteTrait, TestTrait, TestScoping {
     testCase == nil ? nil : self
   }
 
-  /// Runs the test with a new ``HarnessRegistry``. When the test throws,
-  /// it closes each harness that the test made, and then the error goes
-  /// on. After the test, also when it throws, it ends each agent that a
+  /// Runs the test in the scope of ``run(_:)``.
+  public func provideScope(
+    for test: Test, testCase: Test.Case?, performing function: @Sendable () async throws -> Void
+  ) async throws {
+    try await run(function)
+  }
+
+  /// Runs `function` with a new ``HarnessRegistry``. When it throws,
+  /// it closes each harness that it made, and then the error goes
+  /// on. After it, also when it throws, it ends each agent that a
   /// fixture left to it (``HarnessRegistry/endAfterTheTest(_:)``), and
   /// shuts down the agent of each harness (``HarnessRegistry/endAgents()``),
   /// but not an agent that the test handed back
   /// (``HarnessRegistry/letGo(of:)``). Before
   /// that, on each path, it runs each end action of the test
-  /// (``HarnessRegistry/runAtTheEndOfTheTest(_:)``). When the test ends, it releases the slot of the gate that the first harness of
-  /// the test took, also when the test throws.
+  /// (``HarnessRegistry/runAtTheEndOfTheTest(_:)``). At the end, it releases
+  /// the slot of the gate that the first harness took, also when it throws.
   ///
   /// A test that returns closes its own harnesses. Some tests keep a run
   /// open on purpose until the test ends, and a close of such a harness
-  /// waits for that run. Thus the trait does not close after a test that
+  /// waits for that run. Thus the scope does not close after a function that
   /// returns.
-  public func provideScope(
-    for test: Test, testCase: Test.Case?, performing function: @Sendable () async throws -> Void
-  ) async throws {
+  ///
+  /// The child process of an exit test has no test, so it calls this to
+  /// make harnesses.
+  ///
+  /// - Parameter function: The work.
+  /// - Throws: What `function` throws.
+  public func run(_ function: @Sendable () async throws -> Void) async throws {
     let registry = HarnessRegistry(gate: gate)
     defer { registry.releaseSlot() }
     do {

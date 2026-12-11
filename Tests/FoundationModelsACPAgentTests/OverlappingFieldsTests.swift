@@ -111,27 +111,28 @@ import Testing
     #expect(OverlappingFields.refusal(of: document) == nil)
   }
 
-  /// The most units of compared work for ``manyMergedSets(depth:)``: far
-  /// above the pairs of selection sets that a pairwise check compares (less
-  /// than 100,000), and far below the sets of merged sets of that document
-  /// (more than 2 to the power of ``manyMergedSetsDepth``).
-  private static let mostComparisons = 200_000
+  /// The most units of compared work for the document of
+  /// ``manyMergedSetsSize``: above the pairs of selection sets that a
+  /// pairwise check compares (at most 14 levels with 15 sets each, so less
+  /// than 4,000 pairs), and far below the sets of merged sets of that
+  /// document (2 to the power of 14).
+  private static let mostComparisons = 4_000
 
-  /// The size of the document of ``manyMergedSets(depth:)``: the largest
-  /// round size that is within the parser limits.
-  private static let manyMergedSetsDepth = 18
-
-  /// A size of ``manyMergedSets(depth:)`` with more tokens than the limit.
-  private static let oversizedMergedSetsDepth = 24
+  /// The length and the width of a document of ``manyMergedSets(length:width:)``
+  /// within the limits: each level of the length is two levels of depth (a
+  /// field and a spread), and 14 of them are the most that the depth limit
+  /// lets through.
+  private static let manyMergedSetsSize = 14
 
   /// A document with no cycle whose levels merge a different set of
   /// fragments on each path: the number of those sets grows as 2 to the power
-  /// of `depth`.
+  /// of `width`, when `length` is as large.
   ///
-  /// - Parameter depth: The size of the document.
+  /// - Parameters:
+  ///   - length: The count of the levels.
+  ///   - width: The count of the fragments of each level, less one.
   /// - Returns: The document.
-  private static func manyMergedSets(depth: Int) -> String {
-    let length = 2 * depth
+  private static func manyMergedSets(length: Int, width depth: Int) -> String {
     let end = "on Q { x }"
     var parts = ["query { ...S0 }", "fragment S\(length) \(end)"]
     for i in 0..<length {
@@ -153,7 +154,8 @@ import Testing
     var comparisons = 0
 
     let refusal = OverlappingFields.refusal(
-      of: Self.manyMergedSets(depth: Self.manyMergedSetsDepth),
+      of: Self.manyMergedSets(
+        length: Self.manyMergedSetsSize, width: Self.manyMergedSetsSize),
       onComparison: {
         comparisons += 1
         return comparisons <= Self.mostComparisons
@@ -166,7 +168,7 @@ import Testing
   /// A larger document of that form is over the parser limits, and the check
   /// refuses it before it compares anything.
   @Test func aLargerDocumentOfManyMergedFragmentsIsOverTheLimits() {
-    let document = Self.manyMergedSets(depth: Self.oversizedMergedSetsDepth)
+    let document = Self.manyMergedSets(length: 48, width: 24)
 
     #expect(OverlappingFields.refusal(of: document)?.code == OverlappingFields.limitCode)
   }
@@ -174,7 +176,7 @@ import Testing
   /// A conflict deep below two fragments is still found.
   @Test func aConflictBelowManyMergedFragmentsIsRefused() {
     let document =
-      Self.manyMergedSets(depth: 3)
+      Self.manyMergedSets(length: 6, width: 3)
       .replacingOccurrences(of: "fragment T6_3 on Q { x }", with: "fragment T6_3 on Q { x: y }")
 
     #expect(OverlappingFields.refusal(of: document)?.code == OverlappingFields.overlapCode)
