@@ -502,7 +502,7 @@ extension ModelRef {
   /// value: a string, or a mapping when the reference has a drafter.
   var graphQLMap: Map {
     guard let data = try? JSONEncoder().encode(self),
-      let map = try? JSONDecoder().decode(Map.self, from: data)
+      let map = try? GraphQLMapJSON.map(from: data)
     else {
       return .string(stringValue)
     }

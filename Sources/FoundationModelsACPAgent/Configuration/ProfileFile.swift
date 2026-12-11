@@ -297,6 +297,6 @@ enum ProfileFile {
   /// - Returns: The tree.
   /// - Throws: The encoding error.
   static func tree(of value: some Encodable) throws -> YAMLValue {
-    YAMLValue(graphQLMap: try JSONDecoder().decode(Map.self, from: JSONEncoder().encode(value)))
+    YAMLValue(graphQLMap: try GraphQLMapJSON.map(from: JSONEncoder().encode(value)))
   }
 }
