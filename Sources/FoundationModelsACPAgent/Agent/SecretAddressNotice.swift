@@ -33,6 +33,54 @@ enum SecretAddressNotice {
   }
 }
 
+/// The notice of a refused `cluster` section (card ^m9df7c5, review of the app
+/// line): a new root session of a device of the user tells the person that the
+/// cluster is off for this start, and why. The text holds no item name and no
+/// secret value: the doctor names the item in its correction only
+/// (``ConfigurationDoctor``).
+enum ClusterRefusalNotice {
+  /// The title of the notice.
+  static let title = "The cluster is off."
+
+  /// The `kind` of the notice in its `_meta`.
+  static let kind = "clusterRefusal"
+
+  /// The text of one warning of a refused cluster for a person, with no item
+  /// name, or `nil` for a warning that does not refuse the cluster.
+  ///
+  /// - Parameter warning: A warning of ``ConfigurationLoader/loadUserCluster()``.
+  /// - Returns: The text, or `nil`.
+  static func personText(of warning: ConfigurationWarning) -> String? {
+    switch warning {
+    case .secretAddressChanged:
+      warning.description
+    case .otherItemSecret:
+      SecretItemName.notOwnItemMessage
+    case .sharedSecret:
+      SecretItemName.sharedItemMessage
+    case .unknownSection, .unknownToolSection, .cannotDisable, .unresolvedSecret,
+      .unreadableSecret, .duplicateServerName, .projectServerChanged, .projectUserItem,
+      .retiredKey, .replacedKey, .retiredSection, .unknownProfile, .noProfile, .unknownEffort:
+      nil
+    }
+  }
+
+  /// The notice of the warnings of a read of the cluster, or `nil` when no
+  /// warning refuses the cluster.
+  ///
+  /// - Parameter warnings: The warnings of the read.
+  /// - Returns: The notice, or `nil`.
+  static func notice(of warnings: [ConfigurationWarning]) -> Notice? {
+    let texts = warnings.compactMap(personText(of:))
+    guard !texts.isEmpty else {
+      return nil
+    }
+    return Notice(
+      severity: .warning, title: title, description: texts.joined(separator: "\n"),
+      meta: .object(["kind": .string(kind)]))
+  }
+}
+
 extension RoutedACPAgent {
   /// Sends the notice of the first record of the addresses of the secrets
   /// (``SecretAddressNotice``) in a new root session, after the response of
@@ -44,17 +92,60 @@ extension RoutedACPAgent {
   ///
   /// - Parameter sessionId: The new root session.
   func announceSecretAddresses(in sessionId: SessionId) {
-    guard let starter = connections.starter(of: sessionId),
-      connections.viewer(of: starter)?.trust == .userDevice,
-      let connection = connections.path(forSession: sessionId)?.connection
-    else {
+    guard isUserDeviceSession(sessionId) else {
       return
     }
     let pending = settingsStore.secretAddressBook.takePendingNotice()
     guard !pending.isEmpty else {
       return
     }
-    let notice = SecretAddressNotice.notice(of: pending)
+    keepAndPost(SecretAddressNotice.notice(of: pending), in: sessionId)
+  }
+
+  /// Sends the notice of a refused `cluster` section (``ClusterRefusalNotice``)
+  /// in a new root session of a device of the user, after the response of the
+  /// current request, when a read of the section now refuses it. The history
+  /// of the session keeps the notice.
+  ///
+  /// - Parameters:
+  ///   - sessionId: The new root session.
+  ///   - workingDirectory: The working directory of the session.
+  func announceClusterRefusal(in sessionId: SessionId, workingDirectory: URL) {
+    guard isUserDeviceSession(sessionId) else {
+      return
+    }
+    let loader = settingsStore.makeConfigurationLoader(workingDirectory: workingDirectory)
+    // A section that does not decode stops no session: the doctor names it.
+    let warnings = (try? loader.loadUserCluster().warnings) ?? []
+    guard let notice = ClusterRefusalNotice.notice(of: warnings) else {
+      return
+    }
+    keepAndPost(notice, in: sessionId)
+  }
+
+  /// Tells if the starter of a session is a device of the user, and the
+  /// session has an outbound path.
+  ///
+  /// - Parameter sessionId: The session.
+  /// - Returns: `true` for such a session.
+  private func isUserDeviceSession(_ sessionId: SessionId) -> Bool {
+    guard let starter = connections.starter(of: sessionId) else {
+      return false
+    }
+    return connections.viewer(of: starter)?.trust == .userDevice
+      && connections.path(forSession: sessionId) != nil
+  }
+
+  /// Keeps a notice in the history of a session, and sends it after the
+  /// response of the current request.
+  ///
+  /// - Parameters:
+  ///   - notice: The notice.
+  ///   - sessionId: The session.
+  private func keepAndPost(_ notice: Notice, in sessionId: SessionId) {
+    guard let connection = connections.path(forSession: sessionId)?.connection else {
+      return
+    }
     if let record = ModelChangeNoticeRecord.record(of: notice) {
       sessions[sessionId]?.retainedHistory.apply(record)
       writeHistory(of: sessionId, indexesSearch: false)

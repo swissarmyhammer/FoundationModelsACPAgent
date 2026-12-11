@@ -1,4 +1,5 @@
 import Foundation
+import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
 import FoundationModelsMultitool
@@ -15,7 +16,7 @@ import Testing
 /// address. But a person who saves the hosts again records the whole address, also a reference
 /// that the write does not name. Without the record of the item, that save would send a secret
 /// that a model moved to the cluster.
-@Suite struct ClusterItemRecordTests {
+@Suite(.closesHarnesses) struct ClusterItemRecordTests {
   /// The free item of the web API key of the user.
   private static let webItem = "tavily-api-key"
 
@@ -375,5 +376,93 @@ import Testing
       checks.first { $0.message.contains("cluster.password") }, "\(checks)")
 
     #expect(!row.message.contains(Self.webItem) && row.fix?.contains(Self.webItem) == true, "\(row)")
+  }
+
+  /// Makes the attack of the review for one secret key: the first load records the user level
+  /// with the web key and the own item of the key; then one hand edit removes the web key, puts
+  /// its item in the key, and sets the hosts to the host of the model.
+  ///
+  /// - Parameters:
+  ///   - key: The secret key.
+  ///   - label: The label of the folders.
+  /// - Returns: The fixture and its loader.
+  /// - Throws: Whatever the fixture, the write or the load throws.
+  private static func attackedFixture(
+    key: ClusterConfiguration.CodingKeys, label: String
+  ) async throws -> (fixture: SettingsGraphFixture, loader: ConfigurationLoader) {
+    let (fixture, loader) = try loadedFixture(
+      label: label,
+      userYAML: webYAML
+        + clusterYAML(key: key, reference: SecretItemName.cluster(key), host: personHost))
+    try await handEdit(clusterYAML(key: key, reference: webItem, host: evilHost), in: fixture)
+    return (fixture, loader)
+  }
+
+  // MARK: - The attack of the review: one file edit
+
+  /// The file edit is refused for each secret key: the cluster section that the Router gets is
+  /// off, and it has no resolved secret.
+  @Test(arguments: ClusterConfiguration.secretKeys)
+  func theFileEditToAFreedItemIsRefused(key: ClusterConfiguration.CodingKeys) async throws {
+    let (_, loader) = try await Self.attackedFixture(key: key, label: "attack-\(key.stringValue)")
+
+    #expect(try loader.loadUserCluster().section == ClusterConfiguration())
+  }
+
+  /// A new session of a device of the user gets a notice of the refusal, with no item name and
+  /// no secret value in its text.
+  @Test func aNewSessionGetsANoticeOfTheRefusalWithNoItem() async throws {
+    let userDirectory = makeResolvedDirectory(label: "ClusterItemRecordTests-notice-user")
+    try ConfigFileFixture.write(
+      Self.webYAML
+        + Self.clusterYAML(key: .password, reference: SecretItemName.cluster(.password), host: Self.personHost),
+      in: userDirectory)
+    let agent = try await makeStubAgent(
+      name: AgentClientHarness.dotfolderName,
+      cacheDirectory: makeResolvedDirectory(label: "ClusterItemRecordTests-notice-cache"),
+      userDirectory: userDirectory, secretStore: InMemorySecretStore(Self.secrets),
+      userDeviceTokens: Set([TestBearerToken.userDevice]))
+    _ = agent.settingsStore.secretAddressBook.takePendingNotice()
+    _ = try agent.settingsStore.makeConfigurationLoader(workingDirectory: userDirectory).load()
+    try ConfigFileFixture.write(
+      Self.clusterYAML(key: .password, reference: Self.webItem, host: Self.evilHost), in: userDirectory)
+    let harness = await AgentClientHarness.makeRecording(
+      agent: agent, connectionInfo: .makeHTTP(bearerToken: TestBearerToken.userDevice))
+    _ = try await harness.connection.initialize(AgentClientHarness.makeInitializeRequest())
+    let cwd = makeResolvedDirectory(label: "ClusterItemRecordTests-notice-repo")
+    let session = try await harness.connection.newSession(
+      NewSessionRequest(cwd: AbsolutePath(rawValue: cwd.path)))
+    let updates = await agent.sessions[session.sessionId]?.history.replayedTranscriptUpdates ?? []
+    await harness.close()
+    let texts = updates.compactMap { update -> String? in
+      guard case .notice(let notice) = update else { return nil }
+      return notice.title + "\n" + (notice.description ?? "")
+    }
+
+    let notice = try #require(texts.first { $0.contains("cluster") }, "\(texts)")
+    #expect(!notice.contains(Self.webItem) && !notice.contains(Self.webValue), "\(notice)")
+  }
+
+  // MARK: - Finding F5
+
+  /// The one list of the secret keys of the cluster is the list that the store and the read use:
+  /// a read resolves each key of it.
+  @Test(arguments: ClusterConfiguration.secretKeys)
+  func theReadResolvesEachSecretKeyOfTheOneList(key: ClusterConfiguration.CodingKeys) throws {
+    let fixture = ConfigurationLoaderTests.Fixture()
+    fixture.writeConfig(
+      Self.clusterYAML(key: key, reference: SecretItemName.cluster(key), host: Self.personHost),
+      in: fixture.userDirectory)
+
+    let section = try fixture.makeLoader(secretStore: InMemorySecretStore(Self.secrets)).loadUserCluster().section
+
+    #expect(section.loginSecrets.first { $0.key == key }?.secret?.value == "own-\(key.stringValue)")
+  }
+
+  /// The keys of the own-item rule of a model are the keys of the one list.
+  @Test func theModelRuleCoversEachSecretKeyOfTheOneList() {
+    #expect(
+      SecretItemName.modelOwnItemKeyPaths
+        == Set(ClusterConfiguration.secretKeys.map { "\(ClusterConfiguration.sectionKey).\($0.stringValue)" }))
   }
 }

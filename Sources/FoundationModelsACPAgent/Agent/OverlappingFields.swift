@@ -97,11 +97,22 @@ enum OverlappingFields {
     "In one selection set, one response key (an alias or a field name) names two different fields, "
     + "or one field with different arguments. The document did not run. Give each field its own alias."
 
+  /// The code of a document in which a name does not name one operation: two
+  /// operations have one name, or an operation with no name stands beside
+  /// another one.
+  static let ambiguousOperationCode = "AMBIGUOUS_OPERATION"
+
+  /// The text of ``ambiguousOperationCode``. It holds no part of the
+  /// document.
+  private static let ambiguousOperationMessage =
+    "Two operations of the document have one name, or an operation with no name stands beside "
+    + "another one, so the document did not run. Give each operation its own name."
+
   /// The text of ``unreadableCode``. It holds no part of the document.
   private static let unreadableMessage =
-    "The document cannot be checked, so it did not run: it does not parse, it names a fragment that "
-    + "it does not define one time, or its fragments make a cycle. Correct the document, and give "
-    + "each field its own alias."
+    "The document cannot be checked, so it did not run: it does not parse, it has a definition that "
+    + "is not an operation or a fragment, it names a fragment that it does not define one time, or "
+    + "its fragments make a cycle. Correct the document, and give each field its own alias."
 
   /// The text of ``parseFailureCode``. It holds no part of the document.
   private static let parseFailureMessage =
@@ -131,6 +142,9 @@ enum OverlappingFields {
     }
     guard let document = try? parse(source: query) else {
       return parseFailure
+    }
+    guard RepeatedDefinitions.namesEachOperation(of: document) else {
+      return GraphQLFieldDenial(code: ambiguousOperationCode, message: ambiguousOperationMessage)
     }
     let schema = endpoint.flatMap { try? buildSchema(source: $0.schema) }
     guard EmptyVariableValues.areOnlyTexts(variables, of: document, in: schema) else {
@@ -480,8 +494,9 @@ enum OverlappingFields {
 
   /// Why a document has no ``SelectionGraph``.
   private enum Fault: Error {
-    /// A fragment that it does not define one time, a cycle of fragments, or
-    /// a part that the check does not know.
+    /// A definition that is not an operation or a fragment, a fragment that
+    /// it does not define one time, a cycle of fragments, or a part that the
+    /// check does not know.
     case unreadable
 
     /// Selection sets deeper than ``GraphQLDocumentLimits/mostDepth``.
@@ -567,6 +582,10 @@ enum OverlappingFields {
           guard fragments.updateValue(fragment, forKey: fragment.name.value) == nil else {
             throw .unreadable
           }
+        } else {
+          // A definition or an extension of the type system ends the process
+          // in the engine.
+          throw .unreadable
         }
       }
       for set in operations + fragments.values.map(\.selectionSet) {

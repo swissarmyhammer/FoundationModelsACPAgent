@@ -187,6 +187,17 @@ enum SecretArgumentRedaction {
     private func unreadableDenial(of argumentsJSON: String, on endpoint: String)
       -> GraphQLFieldDenial?
     {
+      // A text with a key two times or a zero byte, and a text that is not
+      // JSON, cannot be searched for a secret value (fail closed).
+      if let refusal = ModelJSONText.refusal(of: argumentsJSON) {
+        return refusal
+      }
+      guard
+        (try? JSONSerialization.jsonObject(
+          with: Data(argumentsJSON.utf8), options: .fragmentsAllowed)) != nil
+      else {
+        return UnreadableSecretCallError().fieldDenial
+      }
       if let refusal = SecretArgumentRedaction.refusal(ofCallWith: argumentsJSON) {
         return refusal.fieldDenial
       }

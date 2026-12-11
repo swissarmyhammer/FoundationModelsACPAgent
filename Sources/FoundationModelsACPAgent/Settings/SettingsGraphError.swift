@@ -99,6 +99,13 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
   /// is the dotted key path of another key that names the item.
   case secretSharedItem(keyPath: String, otherKeyPath: String)
 
+  /// `SECRET_NOT_OWN_ITEM`: a write that is not a person's gives a secret
+  /// key of the `cluster` section a `keychain:<name>` reference that is not
+  /// the own item of that key (``SecretItemName/modelOwnItemKeyPaths``).
+  /// `keyPath` is the dotted key path of the secret key, and `ownItem` is
+  /// the one item that the write can name.
+  case modelSecretNotOwnItem(keyPath: String, ownItem: String)
+
   /// `MCP_TRASH_READ_ONLY`: a change of the settings writes the Trash of the
   /// MCP servers, `tools.mcpTrash` (card ^m9df7c5). The endpoint and the
   /// tool refuse it for each caller: a record of the Trash and a restore go
@@ -140,7 +147,7 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
     case .nullValue: "NULL_VALUE"
     case .noSessionReasoningEffort: "NO_SESSION"
     case .unknownReasoningEffort: "UNKNOWN_EFFORT"
-    case .secretNotOwnItem: Self.secretNotOwnItemCode
+    case .secretNotOwnItem, .modelSecretNotOwnItem: Self.secretNotOwnItemCode
     case .secretSharedItem: Self.secretSharedItemCode
     case .mcpTrashWrite: "MCP_TRASH_READ_ONLY"
     case .levelNotLoaded: Self.levelNotLoadedCode
@@ -199,6 +206,8 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
       SecretItemName.notOwnItemMessage
     case .secretSharedItem:
       SecretItemName.sharedItemMessage
+    case .modelSecretNotOwnItem:
+      SecretItemName.modelNotOwnItemMessage
     case .mcpTrashWrite:
       "The MCP Trash changes only through the MCP servers."
     case .levelNotLoaded:
@@ -219,6 +228,8 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
       SecretItemName.ownItemCorrection(keyPath: keyPath, ownItem: ownItem)
     case .secretSharedItem(let keyPath, let otherKeyPath):
       SecretItemName.sharedItemCorrection(keyPath: keyPath, otherKeyPath: otherKeyPath)
+    case .modelSecretNotOwnItem(let keyPath, let ownItem):
+      SecretItemName.modelOwnItemCorrection(keyPath: keyPath, ownItem: ownItem)
     case .mcpTrashWrite(let keyPath):
       "The change of \(keyPath) writes the Trash of the MCP servers, which the settings cannot change. "
         + "Move an MCP server to the Trash and restore it with the mcpServers endpoint or tool."
@@ -264,6 +275,8 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
       SettingsGraphError.secretNotOwnItem(keyPath: keyPath, ownItem: ownItem)
     case SettingsStoreError.secretSharedItem(let keyPath, let otherKeyPath, _):
       SettingsGraphError.secretSharedItem(keyPath: keyPath, otherKeyPath: otherKeyPath)
+    case SettingsStoreError.modelSecretNotOwnItem(let keyPath, _, let ownItem):
+      SettingsGraphError.modelSecretNotOwnItem(keyPath: keyPath, ownItem: ownItem)
     case let error as SettingsStoreError where error.code == SettingsStoreError.invalidValueCode:
       SettingsGraphError.invalidValue(detail: error.description)
     case let error as SettingsStoreError:

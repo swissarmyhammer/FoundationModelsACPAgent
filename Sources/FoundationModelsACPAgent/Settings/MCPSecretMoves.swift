@@ -85,7 +85,8 @@ struct MCPSecretMoves {
         else {
           return false
         }
-        return try itemOwner == holder.owner && holder.entry.configuration().hasSamePlace(as: place)
+        return try holder.owner.map(itemOwner.hasSameBytes) ?? false
+          && holder.entry.configuration().hasSamePlace(as: place)
       }.map(\.item))
   }
 }

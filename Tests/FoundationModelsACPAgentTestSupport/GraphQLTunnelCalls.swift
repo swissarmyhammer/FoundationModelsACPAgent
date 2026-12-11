@@ -15,14 +15,17 @@ extension AgentClientHarness {
   ///   - query: The GraphQL document.
   ///   - variables: The values of the variables of the document, or `nil`
   ///     (the default).
+  ///   - operationName: The operation of the document to run, or `nil` (the
+  ///     default) when the document has one operation.
   /// - Returns: The result of the call.
   /// - Throws: Whatever the wire throws.
   public func execute(
-    sessionId: SessionId?, query: String, variables: JSONValue? = nil
+    sessionId: SessionId?, query: String, variables: JSONValue? = nil, operationName: String? = nil
   ) async throws -> SAH.GraphQL.ExecutionResult {
     try await connection.callExtensionMethod(
       SAH.GraphQL.Method.execute,
-      SAH.GraphQL.ExecuteRequest(sessionId: sessionId, query: query, variables: variables),
+      SAH.GraphQL.ExecuteRequest(
+        sessionId: sessionId, query: query, variables: variables, operationName: operationName),
       returning: SAH.GraphQL.ExecutionResult.self)
   }
 

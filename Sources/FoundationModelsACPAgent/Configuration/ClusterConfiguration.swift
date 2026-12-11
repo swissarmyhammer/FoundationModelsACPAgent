@@ -195,7 +195,7 @@ public struct ClusterConfiguration: Codable, Equatable, Sendable, KeyCheckedSect
 
   /// The login secrets of the section with their keys: the one list of the secret keys of the
   /// section. ``secretKeys`` comes from it.
-  private var loginSecrets: [(key: CodingKeys, secret: ConfiguredSecret?)] {
+  var loginSecrets: [(key: CodingKeys, secret: ConfiguredSecret?)] {
     [(.password, password), (.adminPassword, adminPassword), (.sshKeyPassphrase, sshKeyPassphrase)]
   }
 

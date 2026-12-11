@@ -1079,6 +1079,32 @@ import Testing
     #expect(try #require(Self.webOptions(of: loaded)).apiKeys[.tavily] == nil)
   }
 
+  /// A model moves the item of a web API key to the key of another
+  /// provider, which sends it to another host: that key is not set.
+  @Test func aModelMoveOfAWebKeyToAnotherProviderUnsetsTheKey() async throws {
+    let fixture = try Self.fixture(
+      label: "web-provider",
+      userYAML: """
+        tools:
+          web:
+            apiKeys:
+              tavily: keychain:\(Self.freeItem)
+              brave: keychain:\(Self.otherFreeItem)
+        """)
+    _ = try Self.load(fixture, cwd: fixture.firstDirectory)
+    _ = try await fixture.clearAsModel(
+      SettingsGraphFixture.tavilyKeyPath, level: SettingsGraphFixture.userLevel, cwd: nil)
+    let reply = try await fixture.setAsModel(
+      .string(ConfiguredSecret.referencePrefix + Self.freeItem),
+      at: ["tools", "web", "apiKeys", WebAPIKeyName.exa.rawValue],
+      level: SettingsGraphFixture.userLevel, cwd: nil)
+    try #require(reply.codes.isEmpty, "\(reply.text)")
+
+    let loaded = try Self.load(fixture, cwd: fixture.firstDirectory)
+
+    #expect(try #require(Self.webOptions(of: loaded)).apiKeys[.exa] == nil)
+  }
+
   /// A write of a person of one secret entry makes the first record of a
   /// home with no record file before it records that entry, so another
   /// entry of the user level still resolves.

@@ -55,6 +55,22 @@ enum RuleGateWork {
   /// The key of the document in the arguments of a call of `graphql`.
   private static let queryKey = "query"
 
+  /// The name of the `sessions` tool of Multitool.
+  private static let sessionsToolName = "sessions"
+
+  /// The key that Multitool gives a check for a session that a call names by
+  /// a short id or a slug (`InnerCall.argumentsJSON`). The check then gets
+  /// no session id.
+  private static let sessionReferenceKey = "sessionReference"
+
+  /// The key of the text that tells the judge about such a session.
+  private static let unprovedSessionKey = "sessionNotProved"
+
+  /// The text that tells the judge about such a session.
+  private static let unprovedSessionText =
+    "The call names a session by a short id or a name, so its session id is not known. "
+    + "It can be any session: each rule about one session applies to this call."
+
   // MARK: - A shell command
 
   /// What one shell command can run with: each value that the arguments of
@@ -145,13 +161,48 @@ enum RuleGateWork {
     default:
       .toolCall(
         tool: tool(ofPath: call.path), op: call.operation?.opString ?? call.op,
-        argumentsJSON: call.argumentsJSON, isReadOnly: call.isReadOnly,
+        argumentsJSON: sessionArguments(of: call), isReadOnly: call.isReadOnly,
         facts: call.isUnresolved ? RuleWork.unknownFacts : facts(of: call.facts))
     }
   }
 
+  /// The arguments of a call inside a snippet, or of a read of content of a
+  /// direct call, as the judge gets them (card ^76zvw0j).
+  ///
+  /// A call of `sessions` that names a session by a short id or a slug has
+  /// no session id. No step can prove that such a call is about another
+  /// session than the session of a rule, so the arguments also say that the
+  /// session can be any session (fail closed). Rules has no hint on a
+  /// session: only the judge reads the session of a rule.
+  ///
+  /// Arguments that cannot be read prove no session too, so the judge gets
+  /// the same text after them.
+  ///
+  /// - Parameter call: The call, as the check of Multitool gives it.
+  /// - Returns: The arguments.
+  private static func sessionArguments(of call: InnerCall) -> String {
+    guard tool(ofPath: call.path) == sessionsToolName else {
+      return call.argumentsJSON
+    }
+    guard var arguments = jsonValue(of: call.argumentsJSON) as? [String: Any] else {
+      return "\(call.argumentsJSON) \(unprovedSessionText)"
+    }
+    guard arguments[sessionReferenceKey] != nil else {
+      return call.argumentsJSON
+    }
+    arguments[unprovedSessionKey] = unprovedSessionText
+    guard
+      let data = try? JSONSerialization.data(
+        withJSONObject: arguments, options: [.sortedKeys, .withoutEscapingSlashes])
+    else {
+      return "\(call.argumentsJSON) \(unprovedSessionText)"
+    }
+    return String(decoding: data, as: UTF8.self)
+  }
+
   /// The inner call check of Multitool over the gate of a session: each
-  /// call inside a snippet goes through the gate before it runs. A
+  /// call inside a snippet goes through the gate before it runs. A call
+  /// whose arguments ``ModelJSONText`` refuses does not reach the gate. A
   /// `tools.graphql` call whose document names two fields with one response
   /// key does not reach the gate and does not run (``OverlappingFields``).
   ///
@@ -179,6 +230,9 @@ enum RuleGateWork {
       if call.hidesText {
         let refusal = UnreadableSecretCallError()
         return .deny(code: refusal.code, message: refusal.fullText)
+      }
+      if let refusal = ModelJSONText.refusal(of: call.argumentsJSON) {
+        return .deny(code: refusal.code, message: refusal.message)
       }
       if call.path == ToolCatalog.graphQLToolName,
         let refusal = OverlappingFields.refusal(inArguments: call.argumentsJSON)

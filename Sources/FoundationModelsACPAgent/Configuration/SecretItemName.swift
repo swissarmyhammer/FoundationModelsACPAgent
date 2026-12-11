@@ -101,7 +101,9 @@ public enum SecretItemName {
   /// - Parameter server: The name of the server.
   /// - Returns: The name of the server, or `nil`.
   static func mcpItemOwner(_ server: String) -> String? {
-    server.contains(mcpSeparator) ? nil : server
+    // The bytes, because a combining mark after the separator makes one
+    // character of the two.
+    server.utf8.contains { mcpSeparator.utf8.contains($0) } ? nil : server
   }
 
   /// Tells if a reference names the own item of another key: the one rule
@@ -116,7 +118,7 @@ public enum SecretItemName {
   /// - Returns: `true` when the reference is an own item name, and not the
   ///   own item of the key.
   static func namesOtherItem(_ reference: String, ownItem: String?) -> Bool {
-    reference != ownItem && isOwnItemName(reference)
+    !(ownItem.map(reference.hasSameBytes) ?? false) && isOwnItemName(reference)
   }
 
   /// Tells if a name is the own item name of a key: each name of an MCP
@@ -126,7 +128,9 @@ public enum SecretItemName {
   /// - Parameter name: The reference name.
   /// - Returns: `true` for an own item name.
   static func isOwnItemName(_ name: String) -> Bool {
-    name.hasPrefix(mcpPrefix) || ownNamesOfFixedKeys.contains(name)
+    // The bytes, because a combining mark after the prefix changes its last
+    // character.
+    name.utf8.starts(with: mcpPrefix.utf8) || ownNamesOfFixedKeys.contains(name)
   }
 
   /// The item of one secret of the `cluster` section: `cluster-<key>`.
@@ -159,6 +163,39 @@ public enum SecretItemName {
   /// another key: what happened, in one sentence. A person reads no key
   /// path and no item name; the correction gives them to the model.
   static let notOwnItemMessage = "This secret names the Keychain item of another setting."
+
+  /// The dotted key paths of the secret keys of the `cluster` section, such
+  /// as `cluster.password`. A write that is not a person's (a model, a tool
+  /// call) can give such a key only its own item (``cluster(_:)``): a free
+  /// name is refused there (``SettingsStoreError/modelSecretNotOwnItem(keyPath:reference:ownItem:)``).
+  ///
+  /// The reason: a web API key or an MCP server can have a free item name
+  /// (D101). A model could clear that entry, give its free item to the
+  /// cluster, and change the hosts. The address record turns the cluster off
+  /// at the next load; this rule refuses the move at the write too. A
+  /// person's write and a file keep free names (D101).
+  static let modelOwnItemKeyPaths = Set(
+    ClusterConfiguration.secretKeys.map { key in
+      [clusterPart, key.stringValue].joined(separator: LoadedConfiguration.keyPathSeparator)
+    })
+
+  /// The message for a person of a refused reference of a model to an item
+  /// that is not the own item of a cluster key: what happened, in one
+  /// sentence.
+  static let modelNotOwnItemMessage = "This cluster secret must name its own Keychain item."
+
+  /// The correction for a model of a refused reference to an item that is
+  /// not the own item of a cluster key: the key path, and the one reference
+  /// that the model can give.
+  ///
+  /// - Parameters:
+  ///   - keyPath: The dotted key path of the secret key.
+  ///   - ownItem: The own item of the key.
+  /// - Returns: The correction.
+  static func modelOwnItemCorrection(keyPath: String, ownItem: String) -> String {
+    "\(keyPath) can name only its own Keychain item: \(ConfiguredSecret.referencePrefix)\(ownItem). "
+      + "Put the value in the Keychain under \(ownItem). Only a person can give it another item name."
+  }
 
   /// The message for a person of a refused reference to an item that
   /// another key names: what happened, in one sentence. A person reads no

@@ -61,10 +61,21 @@ enum SettingsSecretKeys {
       return SecretItemName.namesOtherItem(referenceName, ownItem: ownItem)
     }
 
+    /// `true` when a write that is not a person's cannot give ``value``: the
+    /// key is a secret key of the `cluster` section
+    /// (``SecretItemName/modelOwnItemKeyPaths``), and ``value`` is a
+    /// reference to another item than ``ownItem``.
+    var refusesModelReference: Bool {
+      guard SecretItemName.modelOwnItemKeyPaths.contains(keyPath), let referenceName else {
+        return false
+      }
+      return ownItem.map { !referenceName.hasSameBytes(as: $0) } ?? true
+    }
+
     /// The key path and the reference name of the slot, which tell two
     /// references apart.
-    var identity: [String] {
-      [keyPath, referenceName ?? ""]
+    var identity: [[UInt8]] {
+      [keyPath.exactBytes, (referenceName ?? "").exactBytes]
     }
 
     /// The reference name of ``value``: the `<name>` part of

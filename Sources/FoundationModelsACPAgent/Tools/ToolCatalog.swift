@@ -793,13 +793,20 @@ public enum ToolCatalog {
   /// - Returns: The tool, or `nil` when the context has no directory.
   /// - Throws: The error of the operation table of `SessionsTool`.
   static func makeSessionsTool(context: CatalogGroupContext) throws -> SessionsTool? {
-    try context.sessionDirectory.map {
-      try SessionsTool(
-        directory: $0, exporter: context.transcriptExporter,
-        searcher: context.transcriptSearcher, sharer: context.sessionSharer,
-        externalSessionHost: context.externalSessionHost,
-        accessSource: context.sessionAccessSource)
+    guard let directory = context.sessionDirectory else {
+      return nil
     }
+    let tool = try SessionsTool(
+      directory: directory, exporter: context.transcriptExporter,
+      searcher: context.transcriptSearcher, sharer: context.sessionSharer,
+      externalSessionHost: context.externalSessionHost,
+      accessSource: context.sessionAccessSource)
+    guard let gate = context.ruleGate else {
+      return tool
+    }
+    return tool.checkingContentReads(
+      with: RuleGateWork.innerCallCheck(
+        gate: gate, lookup: RuleGateWork.operationLookup(of: [tool]), runShell: nil))
   }
 
   /// The `settings` tool of a session: a ``SettingsTool`` over the one

@@ -46,6 +46,9 @@ final class RuleGateHook: HookVisitor, @unchecked Sendable {
     guard let agent else {
       return .block(reason: Self.agentGoneReason)
     }
+    if let refusal = ModelJSONText.refusal(of: context.event.argumentsJSON) {
+      return .block(reason: "\(refusal.code): \(refusal.message)")
+    }
     if let refusal = SecretArgumentRedaction.refusal(ofCallWith: context.event.argumentsJSON) {
       return .block(reason: refusal.toolAnswer)
     }

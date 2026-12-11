@@ -2,6 +2,7 @@ import Foundation
 import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
+import FoundationModelsHooks
 import FoundationModelsMultitool
 import GraphQL
 import Testing
@@ -45,6 +46,105 @@ import Testing
   ])
   func aDocumentWithWholeStringsIsNotRefused(document: String) {
     #expect(OverlappingFields.refusal(of: document) == nil)
+  }
+
+  /// Documents with a definition of the type system, or an extension of one. The library
+  /// force-casts such a definition, which ends the process.
+  private static let typeSystemDocuments = [
+    "schema{query:A}",
+    "schema{query:A} { a }",
+    "{ a } type A { a: Int }",
+    "extend schema{query:A}",
+    "extend type Query { a: Int }",
+    "scalar A",
+    "interface A { a: Int }",
+    "union A = B",
+    "enum A { B }",
+    "input A { a: Int }",
+    "directive @a on FIELD",
+  ]
+
+  /// Only operations and fragments can be in a document of a caller.
+  @Test(arguments: typeSystemDocuments)
+  func aDocumentWithATypeSystemDefinitionIsRefused(document: String) async {
+    await #expect(processExitsWith: .success) { [document = document as String] in
+      #expect(OverlappingFields.refusal(of: document)?.code == OverlappingFields.unreadableCode)
+    }
+  }
+
+  /// A text with a raw line break in a string and a schema definition does not parse, so
+  /// it is refused too.
+  @Test func aSchemaDefinitionAfterARawLineBreakIsRefused() {
+    #expect(
+      OverlappingFields.refusal(of: "{ a(s: \"x\ny\") } schema{query:A}")?.code
+        == OverlappingFields.parseFailureCode)
+  }
+
+  /// Documents with one definition written more than one time. The validation
+  /// of the library keys a dictionary on a definition, so a repeated one ends
+  /// the process.
+  private static let repeatedDefinitionDocuments = [
+    "{__typename} {__typename}",
+    String(repeating: "{__typename} ", count: 10),
+    "query a {__typename} query a {__typename}",
+    "{...f} {...f} fragment f on Query {__typename}",
+    "{...f} fragment f on Query {__typename} fragment f on Query {__typename}",
+    "subscription {__typename} subscription {__typename}",
+  ]
+
+  /// A repeated definition is refused on each route before the library
+  /// validates the document, so no route ends the process: the `settings`
+  /// tool, the tunnel and the model tool `graphql` (which `tools.graphql`
+  /// runs too).
+  @Test(arguments: repeatedDefinitionDocuments)
+  func aRepeatedDefinitionIsRefused(document: String) async {
+    await #expect(processExitsWith: .success) { [document = document as String] in
+      try await ClosesHarnessesTrait().run {
+        let settings = try SettingsGraphFixture(label: "GraphQLEngineTrapTests-repeated")
+        let tool = SettingsTool(endpoint: settings.graph, fieldChecks: [])
+        let response = try await tool.call(
+          arguments: GraphQLArguments(query: document, variables: [:]))
+        #expect(!(try GraphQLReply(response)).codes.isEmpty)
+        let fixture = try await TrapEndpoint.fixture(label: "GraphQLEngineTrapTests-repeated-tunnel")
+        let result = try await TrapEndpoint.run(document, [:], on: fixture)
+        #expect(!result.errorCodes.isEmpty)
+        // The two checks before the run of a model call: the hook of `graphql`, and the
+        // inner call check of `tools.graphql`.
+        let arguments = String(
+          decoding: try JSONSerialization.data(withJSONObject: ["query": document]),
+          as: UTF8.self)
+        let decision = await TrapEndpoint.hookDecision(of: arguments, on: fixture)
+        guard case .block = decision else {
+          Issue.record("the model call runs: \(decision)")
+          return
+        }
+        let surface = try #require(
+          await fixture.harness.agent.sessions[fixture.sessionId]?.surface)
+        let verdict = await RuleGateWork.innerCallCheck(
+          gate: try #require(surface.ruleGate),
+          lookup: RuleGateWork.operationLookup(of: surface.tools), runShell: nil)(
+            InnerCall(
+              path: ToolCatalog.graphQLToolName, op: ToolCatalog.graphQLToolName,
+              argumentsJSON: arguments, facts: [.change]))
+        guard case .deny = verdict else {
+          Issue.record("the snippet call was allowed")
+          return
+        }
+        await fixture.close()
+      }
+    }
+  }
+
+  /// A tunnel call with a schema definition does not reach the library.
+  @Test func aTunnelCallWithASchemaDefinitionIsRefused() async {
+    await #expect(processExitsWith: .success) {
+      try await ClosesHarnessesTrait().run {
+        let fixture = try await TrapEndpoint.fixture(label: "GraphQLEngineTrapTests-schema")
+        let result = try await TrapEndpoint.run("schema{query:A}", [:], on: fixture)
+        #expect(result.errorCodes == [OverlappingFields.unreadableCode])
+        await fixture.close()
+      }
+    }
   }
 
   /// A tunnel call whose variable gives the empty string for an enum, also in
@@ -175,6 +275,26 @@ private struct TrapEndpoint: GraphQLEndpoint {
         ).sessionToolFactory
       ],
       ruleJudgeModel: nil)
+  }
+
+  /// The answer of the hook of the rule gate for a model call of `graphql`.
+  ///
+  /// - Parameters:
+  ///   - argumentsJSON: The arguments of the call.
+  ///   - fixture: The fixture of the session.
+  /// - Returns: The answer.
+  static func hookDecision(of argumentsJSON: String, on fixture: ScriptedPromptFixture) async
+    -> PreDecision<PreToolUse>
+  {
+    let directory = URL(filePath: NSTemporaryDirectory(), directoryHint: .isDirectory)
+    return await RuleGateHook(agent: fixture.harness.agent).pre(
+      HookContext(
+        session: HookSession(
+          sessionID: fixture.sessionId.rawValue, sessionKey: fixture.sessionId.rawValue,
+          parentSessionID: nil, workingDirectory: directory, dataDirectory: directory),
+        event: PreToolUse(
+          toolCallID: "call", toolName: ToolCatalog.graphQLToolName,
+          argumentsJSON: argumentsJSON)))
   }
 
   /// Runs one document on `sah`, through the tunnel.

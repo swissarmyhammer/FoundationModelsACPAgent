@@ -1,5 +1,6 @@
 import Foundation
 import FoundationModelsExtras
+import FoundationModelsMultitool
 import FoundationModelsRouter
 import GraphQL
 import Graphiti
@@ -502,10 +503,11 @@ extension ModelRef {
   /// value: a string, or a mapping when the reference has a drafter.
   var graphQLMap: Map {
     guard let data = try? JSONEncoder().encode(self),
-      let map = try? JSONDecoder().decode(Map.self, from: data)
+      let map = try? Map.decodingJSON(data)
     else {
       return .string(stringValue)
     }
-    return map
+    // The decode does not sort the keys of a mapping, and this does.
+    return YAMLValue(graphQLMap: map).graphQLMap
   }
 }
