@@ -131,9 +131,8 @@ public struct CatalogGroupContext: Sendable {
   public let sessionSharer: (any SessionSharer)?
 
   /// The host of the external sessions of other agents (D212), or `nil` for a catalog with no
-  /// host. The `sessions` tool gives it to the `list external sessions`, `read external session`
-  /// and `continue external session` operations and to the external session fields of the
-  /// `sessions` endpoint. With no host, they give `EXTERNAL_SESSIONS_UNAVAILABLE`.
+  /// host. The `sessions` tool gives it to its `read external session` operation and to the
+  /// external session fields of the `sessions` endpoint and group. With no host, they give `EXTERNAL_SESSIONS_UNAVAILABLE`.
   public let externalSessionHost: (any ExternalSessionHost)?
 
   /// The sessions of each client now (the connection table of the agent),

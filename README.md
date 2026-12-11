@@ -412,7 +412,7 @@ and `kanban` groups have no switch: they are always on.
 | `marketplaceFetchTimeoutSeconds` | Not a tool: the time limit, in seconds, of one fetch of a marketplace. The default is 60, and there is no value that sets the limit off: the value is above 0 | `tools.marketplaceFetchTimeoutSeconds` |
 | `mcpTrash` | Not a tool: the Trash of the MCP servers of the user level. `trash mcp server` moves a server from `tools.mcp` to this list, `restore mcp server` puts it back, and `empty trash` removes it for good. A session connects no server of the Trash. A secret of a server in the Trash is in the Keychain item of its trash ID (`mcp.trash.<trashID>.header.<name>`), so a new server with the same name does not read it | `tools.mcpTrash` |
 | `ask` | The `ask` tool of `FoundationModelsMultitool`: ask the person a question and wait for the answer. The operations are `text`, `number`, `confirm`, `choose`, `choose many` and `form`. The model calls the standalone tool (`ask({ op: "confirm", message })`) or a verb in a snippet (`tools.ask.confirm({ message })`). Each answer is `{ action, content, reason }`. Only a session with a person has the tool. A headless session (a schedule firing, `acp-agent run`, or a client with no elicitation capability) does not have it. A skill reads `tools.ask.enabled` | none |
-| `agents` | The standalone `agents` tool of `FoundationModelsAgents` — `list agents`, `start agent`, `check agent`, `cancel agent`, `send agent` and `send caller` — over the agent folders `<id>/AGENT.md` and `agents/<id>/AGENT.md` of the `agents` dotfolder stack. Always on | none |
+| `agents` | The standalone `agents` tool of `FoundationModelsAgents` — `start agent`, `check agent`, `cancel agent`, `send agent`, `search agents` and `send caller`, with each other operation on agents and schedules in the `graphql` tool — over the agent folders `<id>/AGENT.md` and `agents/<id>/AGENT.md` of the `agents` dotfolder stack. Always on | none |
 
 The `skills` tool, the `marketplaces` group and the `agents` tool are always on. A config that sets
 `tools.skills: false`, `tools.agents: false` or `tools.agents.enabled: false`
@@ -683,8 +683,8 @@ Each session has one rule gate. The gate checks:
   in `extensions.rules`, and no field runs. A call with no session uses the
   rules of the working folder of the agent process.
 
-A change of a rule (`add rule`, `edit rule`, `enable rule`, `disable rule`,
-`remove rule`) gets only the hard check, so that a wrong rule cannot stop its
+A change of a rule (a mutation of the `rules` group of the `graphql` tool: add,
+edit, enable, disable or remove a rule) gets only the hard check, so that a wrong rule cannot stop its
 own fix.
 
 The judge is the `flash` slot of the profile. It loads at the first check that
@@ -1158,8 +1158,9 @@ started, and updates the share.
 
 ### The import of a session of another agent
 
-The `sessions` tool has the operations `list external sessions`,
-`read external session` and `continue external session` (D209, D212). The
+The `sessions` group of the `graphql` tool has the query `externalSessions` and
+the mutation `continueExternalSession`, and the `sessions` tool and the group
+read one external session (`read external session`) (D209, D212). The
 agent lists the Claude Code and Codex sessions that the host can read with an
 `AgentSessionImporter`, the host of the external sessions. A host gives the folder of each source
 agent as `importRoots` to `ComposedAgent.compose(importRoots:)` (or to the
@@ -1180,7 +1181,7 @@ of a folder. It keeps the metadata of each session file by path, size and
 modification date, so a later read reads only the changed files. Each continue
 makes a new session, also for a source that was continued before.
 
-`continue external session` makes a new root session of this agent from a
+`continueExternalSession` makes a new root session of this agent from a
 source session. The folder of the new session is the folder of the call, else
 the folder of the source session. The folder must exist, and the host must be
 able to read it. The name is the name of the call, else the title of the
@@ -1304,9 +1305,11 @@ code gives the local detail.
   gives its `sessionId`, `configOptions` and `availableCommands`, and
   `session/resume` of the fork replays the copied turns. A cut in the turns
   that a compaction folded, a turn that does not exist and the turn that runs
-  give `-32602` with a text for the person. The `fork session` operation of
-  the `sessions` tool forks the calling session at its tool call, with the
-  MCP servers and the additional directories of the source. The `index.md`
+  give `-32602` with a text for the person. The model forks a session with
+  the `graphql` tool, `mutation { sessions { fork(input: {id: "..."}) { id } } }`.
+  That fork has the turns of the source up to the last completed turn, also
+  when the source is the calling session: the turn of the call is not in it.
+  It has the MCP servers and the additional directories of the source. The `index.md`
   record of each fork holds the additional directories that the fork got.
   The Router asks the launcher of the agent to build each fork before it
   registers the fork and sends its first prompt. So the first prompt runs on

@@ -1,5 +1,7 @@
 import Foundation
+import FoundationModels
 import FoundationModelsACP
+import FoundationModelsExtras
 import FoundationModelsRouter
 
 // The build of a fork through the launcher of the session directory (D205).
@@ -18,8 +20,8 @@ import FoundationModelsRouter
 /// Router calls the launcher of the fork (`SessionLauncher.forkSession(_:)`) in the task of that
 /// caller, with no new task between them, so the launcher reads the id of the request that it
 /// builds (``AgentSessionLauncher/forkSession(_:)``). A fork that the agent did not ask for (the
-/// `fork session` operation of the `sessions` tool, or a fork that a client asks for through the
-/// `sessions` endpoint) runs in another task, so it has no id and cannot take the request.
+/// `sessions { fork }` mutation of the `graphql` tool, or of a client through the `sessions`
+/// endpoint) runs in another task, so it has no id and cannot take the request.
 struct ForkLaunchID: RawRepresentable, Hashable, Sendable {
   /// The `session/fork` request that the current task waits for, or `nil` for none.
   @TaskLocal static var current: ForkLaunchID?
@@ -99,17 +101,17 @@ extension RoutedACPAgent {
   /// - For a `session/fork` request of this agent (``RequestedFork``): the MCP servers and the
   ///   additional directories of that request, and the user presence of its connection. An
   ///   omitted list gives none (ACP).
-  /// - For each other fork (the `fork session` operation of the `sessions` tool, or a fork that a
-  ///   client asks for through the `sessions` endpoint): the MCP servers, the additional
-  ///   directories and the user presence of the source (``sourceForkPlacement(of:)``).
+  /// - For each other fork (the `sessions { fork }` mutation of the `graphql` tool or of the
+  ///   `sessions` endpoint): the MCP servers, the additional directories and the user presence of
+  ///   the source (``sourceForkPlacement(of:)``).
   ///
   /// The fork has the agent of its source (``recordForkAgent(of:for:in:)``). The agent builds the
   /// fork through `request` one time, with the tools and the additional directories of its
   /// surface (`SessionLaunchForkRequest.makeFork(tools:additionalDirectories:)`). The Router
   /// writes the directories to the `index.md` record of the fork, so the record holds them also
   /// after a restart. The session directory made the cut, so the agent does not map it again. A
-  /// fork with no request copies the history of its source up to the call that forked, after the
-  /// history recorded that call (``toolForkHistory(of:source:)``). Then the agent mounts the fork
+  /// fork with no request copies the part of the history of its source that its model knows
+  /// (``toolForkHistory(of:source:)``). Then the agent mounts the fork
   /// (``mountFork(_:composition:placement:history:owner:)``).
   ///
   /// The session directory registers the fork and mails its first prompt after this call.
@@ -120,8 +122,8 @@ extension RoutedACPAgent {
   ///     (``ForkLaunchID/current``), or `nil` for a fork that no request of this agent asked for.
   /// - Returns: The fork, mounted and not registered.
   /// - Throws: Whatever the load of the configuration, the composition, the build, the write of
-  ///   the history or the mount throws, and the error of a tool fork whose source history does
-  ///   not record the calling tool call (``ToolForkHistoryError``). A throw
+  ///   the history or the mount throws, and the error of a fork at a calling tool call whose
+  ///   source history does not record that call (``ToolForkHistoryError``). A throw
   ///   after the composition releases the surface. The session directory then refuses the fork
   ///   and removes its recording folder.
   func launchFork(_ request: SessionLaunchForkRequest, for launch: ForkLaunchID?) async throws
@@ -231,55 +233,83 @@ extension RoutedACPAgent {
   }
 
   /// The history that a fork copies when no `session/fork` request of this agent asked for it:
-  /// the part of the retained history of its source that the fork knows.
+  /// the part of the retained history of its source that the model of the fork knows.
   ///
-  /// The agent does not know the cut of such a fork. The tool calls of the transcript of the fork
-  /// name the tool calls that it keeps, so the part ends before the call that forked
-  /// (``SessionMergeEngine/forkEnd(keepingToolCalls:)``). The Router sends the event of a tool
-  /// call before it runs the tool body, but the projector of the source records that event in its
-  /// own step. So the launcher first waits until the history holds the call that forked
-  /// (``sourceHistoryHoldingCallingRound(of:keeping:)``). When the source left out no tool call,
-  /// the fork did not fork at a call, and the agent does not know its cut: the fork then copies
-  /// no entry, and never shows the whole source. The source history is the one in the table, else
-  /// the one in the file of the source: a fork records in the folder of its source.
+  /// The agent does not get the cut of such a fork. It reads the cut from the transcript of the
+  /// fork and the settled transcript of the source (``callingRound(of:forkedAs:)``):
+  ///
+  /// - **A fork at the calling tool call** (`SessionForkCut.callingToolCall`). The part ends
+  ///   before the call that forked (``SessionMergeEngine/forkEnd(keepingToolCalls:)``).
+  /// - **Each other fork** (the `sessions { fork }` mutation cuts at the last completed turn).
+  ///   The part ends before the answer that runs now, and holds each entry when no answer runs
+  ///   (``SessionForkPoint/lastCompletedTurn``).
+  ///
+  /// The projector of the source records the answer that runs in its own step, so the launcher
+  /// first waits until the history of the source is complete (``completeHistory(of:holding:)``).
+  /// The source history is the one in the table, else the one in the file of the source: a fork
+  /// records in the folder of its source.
   ///
   /// - Parameters:
   ///   - fork: The fork, built.
   ///   - source: The source of the fork.
-  /// - Returns: The copied history, empty when the agent does not know the cut.
+  /// - Returns: The copied history.
   /// - Throws: ``ToolForkHistoryError/callingToolCallNotRecorded(source:)`` when the history of
   ///   the source does not record the call that forked; the cancel of the wait.
   private func toolForkHistory(of fork: any RoutedSession, source: ULID) async throws
     -> SessionMergeEngine
   {
     let sourceId = SessionId(rawValue: source.description)
-    let kept = await fork.transcript.toolCallIds
-    let tableHistory =
-      try await sourceHistoryHoldingCallingRound(of: sourceId, keeping: kept)
-      ?? sessions[sourceId]?.history
+    let forkTranscript = await fork.transcript
+    let round = await callingRound(of: sourceId, forkedAs: forkTranscript)
     let sourceHistory: SessionMergeEngine
-    if let tableHistory {
-      sourceHistory = tableHistory
+    if let recorded = try await completeHistory(of: sourceId, holding: round) {
+      sourceHistory = recorded
     } else {
       sourceHistory = await retainedHistory(
         kept: nil, directory: fork.recordingDirectory.deletingLastPathComponent(),
         sessionId: sourceId)
     }
-    guard let end = sourceHistory.forkEnd(keepingToolCalls: kept) else {
+    let end =
+      round.isEmpty
+      ? ForkSourceHistory.snapshot(of: sourceHistory, recipients: [sourceId])
+        .end(of: .lastCompletedTurn)
+      : sourceHistory.forkEnd(keepingToolCalls: forkTranscript.toolCallIds)
+    guard let end else {
       return SessionMergeEngine()
     }
     return sourceHistory.copiedHistory(endingAt: end)
   }
 
-  /// The retained history of a source in the table, after it holds a tool call of the round that
-  /// forked (D205).
+  /// The tool calls of the round that forked, for a fork at the calling tool call (D205), else
+  /// none.
   ///
-  /// The key of the round is the ids of its tool calls. The ACP id of a tool call is the id of
-  /// the call in the transcript (``ACPEventTranslator``). The transcript of the source settled at
-  /// the calling tool call before the fork, so the round is each tool call of that transcript
-  /// that the transcript of the fork does not keep. The cut of the Router
+  /// The Router settles the transcript of the source at the calling tool call before such a fork,
+  /// and the fork has the prompt of the running turn. So the round is each tool call of the
+  /// settled source transcript that the fork transcript does not keep. A fork at the last
+  /// completed turn does not have the prompt of the running turn, which the settled source
+  /// transcript holds after an other tool call of that turn. The cut of the Router
   /// (`SessionLaunchForkRequest.forkedAtHistoryOrdinal`) is no key: it counts the entries of the
   /// recorded Router history, and the retained history has other entries.
+  ///
+  /// - Parameters:
+  ///   - sourceId: The source of the fork.
+  ///   - forkTranscript: The transcript of the fork.
+  /// - Returns: The ids of the calls. They are none also when the table does not hold the source.
+  private func callingRound(of sourceId: SessionId, forkedAs forkTranscript: Transcript) async
+    -> Set<String>
+  {
+    guard let source = sessions[sourceId] else {
+      return []
+    }
+    let transcript = await source.session.transcript
+    guard transcript.promptIds.isSubset(of: forkTranscript.promptIds) else {
+      return []
+    }
+    return transcript.toolCallIds.subtracting(forkTranscript.toolCallIds)
+  }
+
+  /// The retained history of a source in the table, after its projector recorded what a fork
+  /// needs (D205).
   ///
   /// The Router announces each call of a round before the first tool body of the round runs, so
   /// the event of a call of the round is sent before this call. The projector of the source records
@@ -288,29 +318,31 @@ extension RoutedACPAgent {
   /// a slow client or a busy machine makes the fork late, and does not make it fail. The wait ends
   /// when the source closes, when its projector stops, and when the task of the fork is cancelled.
   ///
+  /// With no calling round, the fork needs the record of the answer that runs now, which the
+  /// projector gets before the first call of that answer. With a calling round, a history that
+  /// already holds a call of the round is complete, and the launcher does not wait. The ACP id of
+  /// a tool call is the id of the call in the transcript (``ACPEventTranslator``).
+  ///
   /// - Parameters:
   ///   - sourceId: The source of the fork.
-  ///   - kept: The ids of the tool calls of the transcript of the fork.
-  /// - Returns: The history, or `nil` when the table does not hold the source or the fork leaves
-  ///   out no tool call of the source: then no record is due.
+  ///   - round: The tool calls of the round that forked (``callingRound(of:forkedAs:)``).
+  /// - Returns: The history, or `nil` when the table does not hold the source and the fork has no
+  ///   calling round.
   /// - Throws: ``ToolForkHistoryError/callingToolCallNotRecorded(source:)`` when the history does
   ///   not hold a call of the round after the wait, also when the source left the table
   ///   meanwhile; the cancel of the wait.
-  private func sourceHistoryHoldingCallingRound(of sourceId: SessionId, keeping kept: Set<String>)
-    async throws -> SessionMergeEngine?
+  private func completeHistory(of sourceId: SessionId, holding round: Set<String>) async throws
+    -> SessionMergeEngine?
   {
     guard let source = sessions[sourceId] else {
-      return nil
-    }
-    let round = await source.session.transcript.toolCallIds.subtracting(kept)
-    guard !round.isEmpty else {
       return nil
     }
     if let history = sessions[sourceId]?.history, history.holdsToolCall(among: round) {
       return history
     }
     try await Self.waitForSentOutputs(of: source.projector)
-    guard let history = sessions[sourceId]?.history, history.holdsToolCall(among: round) else {
+    let history = sessions[sourceId]?.history
+    guard round.isEmpty || history?.holdsToolCall(among: round) == true else {
       throw ToolForkHistoryError.callingToolCallNotRecorded(source: sourceId)
     }
     return history

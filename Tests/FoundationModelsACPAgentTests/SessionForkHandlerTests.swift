@@ -60,7 +60,7 @@ import Testing
   /// The prompt that runs a tool.
   private static let toolPrompt = "Run a tool"
 
-  /// The prompt whose answer calls `fork session` with no id.
+  /// The prompt whose answer forks its own session through the `graphql` tool.
   private static let forkPrompt = "Fork here"
 
   /// The text that the answer of turn 3 sends before it holds.
@@ -69,13 +69,16 @@ import Testing
   /// The text that the answer of turn 3 sends after the release.
   private static let thirdFinalText = "Third final"
 
-  /// The name of the `sessions` tool.
-  private static let sessionsToolName = "sessions"
+  /// The prompt whose answer runs a tool and then forks its own session.
+  private static let toolThenForkPrompt = "Work, then branch"
 
-  /// The arguments of a `fork session` call with no id.
-  private static let forkSessionArguments = #"{"op":"fork"}"#
+  /// The prompt whose answer forks its own session at that call (``ForkHereTool``).
+  private static let forkAtCallPrompt = "Cut at the call"
 
-  /// The prompt whose answer calls `fork session` with no id and with a first prompt.
+  /// The prompt whose answer sends ``heldText`` and then forks its own session at that call.
+  private static let heldForkAtCallPrompt = "Cut after the held text"
+
+  /// The prompt whose answer forks its own session with a first prompt.
   private static let forkWithPromptPrompt = "Fork with a first prompt"
 
   /// The first prompt of the fork that ``forkWithPromptPrompt`` makes.
@@ -84,14 +87,10 @@ import Testing
   /// The text of the answer to the first prompt of the fork. It comes after the hold.
   private static let forkAnswerText = "Fork answer"
 
-  /// The arguments of a `fork session` call with no id and with ``forkFirstPrompt``.
-  private static let forkSessionWithPromptArguments =
-    #"{"op":"fork","message":"\#(forkFirstPrompt)"}"#
-
-  /// The prompt whose answer sends ``heldText`` and then calls `fork session` with no id.
+  /// The prompt whose answer sends ``heldText`` and then forks its own session.
   private static let heldForkPrompt = "Fork after the held text"
 
-  /// The text that the answer of ``heldForkPrompt`` sends before its `fork session` call. The
+  /// The text that the answer of ``heldForkPrompt`` sends before its fork call. The
   /// agent end of the wire keeps the frame of this text, so the projector of the source waits in
   /// that send, and the record of the call that forks is late. The answer holds after the text
   /// until the wire keeps its frame: the Router can give the text to the projector after the
@@ -139,13 +138,15 @@ import Testing
 
   /// The script of the suite: one answer for each prompt.
   ///
-  /// - Parameter hold: The hold of the answer of turn 3, of the answer to the result of the gated
-  ///   run, and of the answer to the first prompt of a tool fork.
+  /// - Parameters:
+  ///   - hold: The hold of the answer of turn 3, of the answer to the result of the gated run,
+  ///     and of the answer to the first prompt of a tool fork.
+  ///   - calls: The files of the calls that name the session.
   /// - Returns: The script.
   /// - Throws: The encode error of the tool call.
-  private static func script(holding hold: ScriptedHold = ScriptedHold()) throws
-    -> [ScriptedPassStep]
-  {
+  private static func script(
+    holding hold: ScriptedHold = ScriptedHold(), calls: ForkCallFiles = ForkCallFiles()
+  ) throws -> [ScriptedPassStep] {
     [
       .onPrompt(containing: firstPrompt, play: [.textDelta("First"), .endPass]),
       .onPrompt(containing: secondPrompt, play: [.textDelta(secondText), .endPass]),
@@ -159,22 +160,30 @@ import Testing
         containing: toolPrompt,
         play: [try ScriptedPromptFixture.makeRunCodeCall(code: toolCode), .endPass]),
       .onPrompt(
-        containing: forkPrompt,
-        play: [.toolCall(name: sessionsToolName, argumentsJSON: forkSessionArguments), .endPass]),
-      .onPrompt(
-        containing: forkWithPromptPrompt,
+        containing: toolThenForkPrompt,
         play: [
-          .toolCall(name: sessionsToolName, argumentsJSON: forkSessionWithPromptArguments),
-          .endPass,
+          try ScriptedPromptFixture.makeRunCodeCall(code: toolCode), calls.forkCall, .endPass,
         ]),
+      .onPrompt(containing: forkPrompt, play: [calls.forkCall, .endPass]),
+      .onPrompt(containing: forkWithPromptPrompt, play: [calls.forkWithPromptCall, .endPass]),
+      .onPrompt(
+        containing: forkAtCallPrompt,
+        play: [.toolCall(name: ForkHereTool.toolName, argumentsJSON: "{}"), .endPass]),
       .onPrompt(
         containing: forkFirstPrompt,
         play: [.holdUntilReleased(hold), .textDelta(forkAnswerText), .endPass]),
       .onPrompt(
         containing: heldForkPrompt,
         play: [
+          .textDelta(heldText), .holdUntilReleased(hold), calls.forkCall,
+          .writeFile(path: calls.callEnded.path, text: ""), .endPass,
+        ]),
+      .onPrompt(
+        containing: heldForkAtCallPrompt,
+        play: [
           .textDelta(heldText), .holdUntilReleased(hold),
-          .toolCall(name: sessionsToolName, argumentsJSON: forkSessionArguments), .endPass,
+          .toolCall(name: ForkHereTool.toolName, argumentsJSON: "{}"),
+          .writeFile(path: calls.callEnded.path, text: ""), .endPass,
         ]),
       .onPrompt(containing: firstNote, play: [.textDelta(notesReply), .endPass]),
       .onPrompt(
@@ -204,8 +213,14 @@ import Testing
   private static func makeFixture(_ name: String, holding hold: ScriptedHold = ScriptedHold())
     async throws -> ScriptedPromptFixture
   {
-    try await ScriptedPromptFixture.make(
-      script: try script(holding: hold), label: "\(label)-\(name)")
+    let calls = ForkCallFiles()
+    let forkHere = ForkHereTool()
+    let fixture = try await ScriptedPromptFixture.make(
+      script: try script(holding: hold, calls: calls), label: "\(label)-\(name)",
+      hostTools: [forkHere])
+    forkHere.use(fixture.harness.agent)
+    try calls.write(for: fixture.sessionId)
+    return fixture
   }
 
   /// Runs turn 1 and turn 2 in the session of `fixture`.
@@ -574,11 +589,11 @@ import Testing
       matching: SessionQuery(kind: .fork, includesRecorded: includesRecorded))
   }
 
-  /// Runs a prompt whose answer calls `fork session`, and gives the fork that the call made.
+  /// Runs a prompt whose answer forks its session, and gives the fork that the call made.
   ///
   /// - Parameters:
   ///   - fixture: The fixture, after turn 1.
-  ///   - prompt: The prompt whose answer calls `fork session`: ``forkPrompt`` by default.
+  ///   - prompt: The prompt whose answer forks: ``forkPrompt`` by default.
   /// - Returns: The summary of the fork.
   /// - Throws: Whatever the prompt or the query throws.
   private static func forkFromTheTool(
@@ -598,13 +613,16 @@ import Testing
   private static func makeFixtureWithDirectory(_ directory: URL, name: String) async throws
     -> ScriptedPromptFixture
   {
-    try await ScriptedPromptFixture.make(
-      script: try script(), label: "\(label)-\(name)",
+    let calls = ForkCallFiles()
+    let fixture = try await ScriptedPromptFixture.make(
+      script: try script(calls: calls), label: "\(label)-\(name)",
       additionalDirectories: [AbsolutePath(rawValue: directory.path)])
+    try calls.write(for: fixture.sessionId)
+    return fixture
   }
 
-  /// Runs turn 1, then the prompt whose answer calls `fork session`, and gives the id of the
-  /// fork that the call made.
+  /// Runs turn 1, then the prompt whose answer forks, and gives the id of the fork that the call
+  /// made.
   ///
   /// - Parameter fixture: The fixture.
   /// - Returns: The id of the fork.
@@ -653,6 +671,9 @@ import Testing
 
     /// The recording folder of the source, where the fork node of a tool fork is.
     let recordingFolder: URL
+
+    /// The file that the script writes after the call that forks ended.
+    let callEnded: URL
   }
 
   /// Makes a source session whose agent end of the wire keeps the frame of ``heldText``, and runs
@@ -667,30 +688,35 @@ import Testing
     let holder = FrameHoldingTransport(
       wrapping: wire.agentEnd, holdingFirstFrameContaining: heldText)
     let hold = ScriptedHold()
+    let calls = ForkCallFiles()
+    let forkHere = ForkHereTool()
     let fixture = try await ScriptedPromptFixture.make(
-      script: try script(holding: hold), label: "\(label)-\(name)",
-      wire: wire.replacingAgentEnd(with: holder))
+      script: try script(holding: hold, calls: calls), label: "\(label)-\(name)",
+      hostTools: [forkHere], wire: wire.replacingAgentEnd(with: holder))
+    forkHere.use(fixture.harness.agent)
+    try calls.write(for: fixture.sessionId)
     try await ScriptedPromptFixture.runPrompt(on: fixture, text: firstPrompt)
     let folder = try #require(
       await fixture.harness.agent.sessions[fixture.sessionId]?.transcriptDirectory)
     return HeldRecordSource(
-      fixture: fixture, holder: holder, hold: hold, recordingFolder: folder)
+      fixture: fixture, holder: holder, hold: hold, recordingFolder: folder,
+      callEnded: calls.callEnded)
   }
 
-  /// Runs ``heldForkPrompt`` in `source`: waits until the wire keeps the frame of ``heldText``,
+  /// Runs a prompt with a held record in `source`: waits until the wire keeps the frame of ``heldText``,
   /// lets the answer go on to its call, runs `whileHeld`, lets the frame go, and waits until the
   /// prompt ends.
   ///
   /// - Parameters:
   ///   - source: The source.
+  ///   - prompt: The prompt: ``heldForkPrompt`` by default.
   ///   - whileHeld: The work of the test while the wire keeps the frame.
   /// - Throws: Whatever the prompt, `whileHeld` or a wait throws.
   private static func runHeldForkPrompt(
-    on source: HeldRecordSource, whileHeld: () async throws -> Void
+    on source: HeldRecordSource, prompt: String = heldForkPrompt,
+    whileHeld: () async throws -> Void
   ) async throws {
-    try await ScriptedPromptFixture.runPrompt(
-      on: source.fixture, text: heldForkPrompt, count: twoTurns
-    ) {
+    try await ScriptedPromptFixture.runPrompt(on: source.fixture, text: prompt, count: twoTurns) {
       defer {
         source.hold.release()
         source.holder.release()
@@ -730,20 +756,24 @@ import Testing
   }
 
   /// Waits until the recording folder of the source holds a fork folder, and fails when the
-  /// launcher ends first. The launcher builds the fork, and so makes its folder, only after the
-  /// composition of the fork. A launcher that ends with no folder seen (a composition error, or a
-  /// build that throws and removes its folder) ends the wait too, so the wait always ends. The
-  /// folder wait watches the folder with a kernel event source, so it uses no clock and no poll.
+  /// launcher or the call that forks ends first. The launcher builds the fork, and so makes its
+  /// folder, only after the composition of the fork. A launcher that ends with no folder seen (a
+  /// composition error, or a build that throws and removes its folder) ends the wait. A call that
+  /// the model gets a refusal for never starts the launcher: the script writes
+  /// ``HeldRecordSource/callEnded`` after the call, which ends the wait too. So the wait always
+  /// ends. The folder waits watch with a kernel event source, so they use no clock and no poll.
   ///
   /// - Parameters:
-  ///   - folder: The recording folder of the source.
+  ///   - source: The source.
   ///   - launcher: The launcher of the directory.
-  /// - Throws: A failed requirement when the launcher ended before the folder came,
-  ///   ``ConditionWaitCancelled`` when the test is cancelled first, or `CocoaError` when the folder
+  /// - Throws: A failed requirement when the launcher or the call ended before the folder came,
+  ///   ``ConditionWaitCancelled`` when the test is cancelled first, or `CocoaError` when a folder
   ///   cannot be opened.
-  private static func waitForForkFolder(in folder: URL, builtBy launcher: ForkLaunchWatch)
-    async throws
-  {
+  private static func waitForForkFolder(
+    of source: HeldRecordSource, builtBy launcher: ForkLaunchWatch
+  ) async throws {
+    let folder = source.recordingFolder
+    let callEnded = source.callEnded
     let folderCameFirst = try await withThrowingTaskGroup(of: Bool.self) { group in
       group.addTask {
         try await FileWriteWatch.wait(on: folder, for: "a fork folder in the recording folder") {
@@ -755,10 +785,18 @@ import Testing
         _ = try await launcher.hasEnded.wait(for: "the end of the fork launch") { $0 }
         return false
       }
+      group.addTask {
+        try await FileWriteWatch.wait(
+          on: callEnded.deletingLastPathComponent(), for: "the end of the call that forks"
+        ) {
+          FileManager.default.fileExists(atPath: callEnded.path)
+        }
+        return false
+      }
       defer { group.cancelAll() }
       return try await group.next() ?? false
     }
-    try #require(folderCameFirst, "the launcher ended before it made the fork folder")
+    try #require(folderCameFirst, "the launcher or the call ended before the fork folder came")
   }
 
   /// Stops the work of the source with `session/cancel`, and waits until the stop took effect: the
@@ -1258,35 +1296,71 @@ import Testing
 
   // MARK: - The tool
 
-  /// `fork session` with no id from a session of the agent gives a fork with the history up to
-  /// the call: the prompt of the call, and no tool call.
-  @Test func forkSessionFromTheToolForksTheHistoryUpToTheCall()
-    async throws
-  {
+  /// A `graphql` fork of the session of the call gives a fork with the completed turns of the
+  /// source. The mutation cuts at the last completed turn, so the model of the fork does not know
+  /// the turn of the call, and the history of the fork does not show it.
+  @Test func aGraphQLForkOfTheCallingSessionCopiesTheCompletedTurns() async throws {
     let fixture = try await Self.makeFixture("tool-fork")
     try await ScriptedPromptFixture.runPrompt(on: fixture, text: Self.firstPrompt)
-    let summary = try await Self.forkFromTheTool(on: fixture)
-    let live = try #require(fixture.harness.agent.sessionDirectory.session(id: summary.id))
+    let fork = try await Self.forkFromTheTool(on: fixture).id
+    let forkId = SessionId(rawValue: fork.description)
 
-    let transcript = Array(await live.transcript)
+    let history = try await Self.history(of: forkId, in: fixture)
+    let model = try await Self.routerMessages(of: forkId, in: fixture)
 
-    #expect(
-      transcript.contains { entry in
-        guard case .prompt(let prompt) = entry else { return false }
-        return prompt.segments.contains { segment in
-          guard case .text(let text) = segment else { return false }
-          return text.content.contains(Self.forkPrompt)
-        }
-      }
-        && !transcript.contains { entry in
-          guard case .toolCalls = entry else { return false }
-          return true
-        })
+    #expect(Self.userTexts(of: history) == [Self.firstPrompt])
+    #expect(model.prompts == [Self.firstPrompt])
   }
 
-  /// A `session/resume` of a fork that `fork session` made replays the user messages up to the
-  /// call.
-  @Test func aResumeOfAToolForkReplaysTheTurnsUpToTheCall()
+  /// A `graphql` fork after an other tool call of the same turn gives a fork with the completed
+  /// turns only. The Router settles the source transcript after that call, so the source then
+  /// shows the running turn, which the fork does not have.
+  @Test func aGraphQLForkAfterAToolCallOfTheTurnCopiesTheCompletedTurns() async throws {
+    let fixture = try await Self.makeFixture("tool-then-fork")
+    try await ScriptedPromptFixture.runPrompt(on: fixture, text: Self.firstPrompt)
+    let fork = try await Self.forkFromTheTool(on: fixture, prompt: Self.toolThenForkPrompt).id
+
+    let history = try await Self.history(of: SessionId(rawValue: fork.description), in: fixture)
+
+    #expect(Self.userTexts(of: history) == [Self.firstPrompt])
+  }
+
+  /// A fork of a session that runs no turn, with no `session/fork` request, as a client makes it
+  /// through the `sessions` endpoint, gives a fork with each turn of the source: its model knows
+  /// them all.
+  @Test func aDirectoryForkOfAnIdleSessionCopiesItsTurns() async throws {
+    let fixture = try await Self.makeFixture("idle-directory-fork")
+    try await Self.runTwoTurns(on: fixture)
+
+    let fork = try await Self.directoryForkEntry(of: fixture, client: .direct)
+
+    #expect(
+      Self.userTexts(of: fork.history) == [Self.firstPrompt, Self.secondPrompt])
+  }
+
+  /// A fork at the calling tool call (`SessionForkCut.callingToolCall`) gives a fork with the
+  /// history up to the call: the prompt of the call, and no tool call.
+  @Test func aForkAtTheCallingCallForksTheHistoryUpToTheCall() async throws {
+    let fixture = try await Self.makeFixture("at-call-fork")
+    try await ScriptedPromptFixture.runPrompt(on: fixture, text: Self.firstPrompt)
+    let summary = try await Self.forkFromTheTool(on: fixture, prompt: Self.forkAtCallPrompt)
+    let forkId = SessionId(rawValue: summary.id.description)
+    let live = try #require(fixture.harness.agent.sessionDirectory.session(id: summary.id))
+
+    let history = try await Self.history(of: forkId, in: fixture)
+    let transcript = Array(await live.transcript)
+
+    #expect(Self.userTexts(of: history) == [Self.firstPrompt, Self.forkAtCallPrompt])
+    #expect(
+      !transcript.contains { entry in
+        guard case .toolCalls = entry else { return false }
+        return true
+      })
+  }
+
+  /// A `session/resume` of a fork that a `graphql` call made replays the user messages of the
+  /// completed turns.
+  @Test func aResumeOfAToolForkReplaysTheCompletedTurns()
     async throws
   {
     let fixture = try await Self.makeFixture("tool-resume")
@@ -1295,10 +1369,10 @@ import Testing
 
     let replayed = try await Self.resume(SessionId(rawValue: summary.id.description), in: fixture)
 
-    #expect(Self.userTexts(of: replayed) == [Self.firstPrompt, Self.forkPrompt])
+    #expect(Self.userTexts(of: replayed) == [Self.firstPrompt])
   }
 
-  /// The first prompt of a fork that `fork session` made runs on the surface that the agent gave
+  /// The first prompt of a fork that a `graphql` call made runs on the surface that the agent gave
   /// the fork, and the agent holds the fork from its start. Thus a `session/resume` of the fork
   /// while the prompt runs takes the live fork, and the prompt ends with its answer.
   @Test func theFirstPromptOfAToolForkEndsAfterAResumeOfTheFork()
@@ -1323,7 +1397,7 @@ import Testing
       })
   }
 
-  /// A cold `session/resume` of the source of a fork that `fork session` made does not make a
+  /// A cold `session/resume` of the source of a fork that a `graphql` call made does not make a
   /// second live fork: the fork that the agent holds stays the live fork of the session
   /// directory.
   @Test func aColdResumeOfTheSourceKeepsTheHeldToolFork() async throws {
@@ -1343,7 +1417,7 @@ import Testing
 
   // MARK: - The additional directories of the record of a fork
 
-  /// The `index.md` record of a fork that `fork session` made holds the additional directories
+  /// The `index.md` record of a fork that a `graphql` call made holds the additional directories
   /// of its source.
   @Test func theRecordOfAToolForkHasTheDirectoriesOfTheSource()
     async throws
@@ -1405,7 +1479,7 @@ import Testing
     #expect(recorded.isEmpty)
   }
 
-  /// The `index.md` record of a fork that `fork session` made keeps the additional directories
+  /// The `index.md` record of a fork that a `graphql` call made keeps the additional directories
   /// of its source after a restart: the first agent closes, and a second agent over the same
   /// folder resumes the source cold.
   @Test func theRecordOfAToolForkKeepsTheDirectoriesAfterARestart()
@@ -1429,49 +1503,86 @@ import Testing
 
   // MARK: - The late record of the calling tool call
 
-  /// A fork that `fork session` made while the record of its calling tool call was late copies
-  /// the turns before the call. The wire keeps the frame of the text before the call until the
-  /// launcher built the fork node, so the projector of the source records the call only then.
-  @Test func aToolForkWhoseCallRecordIsLateCopiesTheTurnsBeforeTheCall()
+  /// A `graphql` fork that was made while the record of its calling tool call was late copies the
+  /// completed turns. The wire keeps the frame of the text before the call until the launcher
+  /// built the fork node, so the projector of the source records the call only then.
+  @Test func aToolForkWhoseCallRecordIsLateCopiesTheCompletedTurns()
     async throws
   {
     let source = try await Self.makeHeldRecordSource("tool-late-record")
     let launcher = await Self.useForkLaunchWatch(in: source.fixture)
     try await Self.runHeldForkPrompt(on: source) {
-      try await Self.waitForForkFolder(in: source.recordingFolder, builtBy: launcher)
+      try await Self.waitForForkFolder(of: source, builtBy: launcher)
     }
     let fork = try #require(try await Self.forks(in: source.fixture).first)
 
     let history = try await Self.history(
       of: SessionId(rawValue: fork.id.description), in: source.fixture)
 
-    #expect(Self.userTexts(of: history) == [Self.firstPrompt, Self.heldForkPrompt])
+    #expect(Self.userTexts(of: history) == [Self.firstPrompt])
   }
 
-  /// A cancel of the source ends the wait of a fork for the record of its calling tool call, while
-  /// the wire still keeps the frame before that call. The session directory then removes the fork
-  /// node and registers no fork.
+  /// A fork at the calling tool call that was made while the record of that call was late copies
+  /// the turns before the call.
+  @Test func aForkAtTheCallWhoseRecordIsLateCopiesTheTurnsBeforeTheCall()
+    async throws
+  {
+    let source = try await Self.makeHeldRecordSource("at-call-late-record")
+    let launcher = await Self.useForkLaunchWatch(in: source.fixture)
+    try await Self.runHeldForkPrompt(on: source, prompt: Self.heldForkAtCallPrompt) {
+      try await Self.waitForForkFolder(of: source, builtBy: launcher)
+    }
+    let fork = try #require(try await Self.forks(in: source.fixture).first)
+
+    let history = try await Self.history(
+      of: SessionId(rawValue: fork.id.description), in: source.fixture)
+
+    #expect(Self.userTexts(of: history) == [Self.firstPrompt, Self.heldForkAtCallPrompt])
+  }
+
+  /// A cancel of the source ends the wait of a `graphql` fork for the record of its source,
+  /// while the wire still keeps the frame before the call. The session directory then removes the
+  /// fork node and registers no fork.
+  @Test func aCancelEndsTheWaitOfAToolForkForItsCallRecord() async throws {
+    try await Self.expectCancelEndsTheWait("tool-cancelled-wait", prompt: Self.heldForkPrompt)
+  }
+
+  /// A cancel of the source ends the wait of a fork at the calling tool call for the record of
+  /// that call.
+  @Test func aCancelEndsTheWaitOfAForkAtTheCallForItsRecord() async throws {
+    try await Self.expectCancelEndsTheWait(
+      "at-call-cancelled-wait", prompt: Self.heldForkAtCallPrompt)
+  }
+
+  /// Runs a prompt with a held record, cancels the source while the fork waits, and expects that
+  /// no fork stays.
   ///
   /// The fork folder shows that the launcher built the fork after its composition. The cancel
-  /// takes effect while the wire keeps the frame, and the frame goes only then. So the record of
-  /// the call comes after the cancel, and the wait for the end of the launcher always ends: a
-  /// launcher that ignores the cancel gets the record, and the directory registers its fork.
-  @Test func aCancelEndsTheWaitOfAToolForkForItsCallRecord() async throws {
-    let source = try await Self.makeHeldRecordSource("tool-cancelled-wait")
-    let launcher = await Self.useForkLaunchWatch(in: source.fixture)
+  /// takes effect while the wire keeps the frame, and the frame goes only then. So the record
+  /// comes after the cancel, and the wait for the end of the launcher always ends: a launcher
+  /// that ignores the cancel gets the record, and the directory registers its fork.
+  ///
+  /// - Parameters:
+  ///   - name: The name of the test, for the directories.
+  ///   - prompt: The prompt whose answer forks.
+  /// - Throws: Whatever the construction, the prompt or a wait throws.
+  private static func expectCancelEndsTheWait(_ name: String, prompt: String) async throws {
+    let source = try await makeHeldRecordSource(name)
+    let launcher = await useForkLaunchWatch(in: source.fixture)
 
-    try await Self.runHeldForkPrompt(on: source) {
-      try await Self.waitForForkFolder(in: source.recordingFolder, builtBy: launcher)
-      try await Self.cancelWork(of: source)
+    try await runHeldForkPrompt(on: source, prompt: prompt) {
+      try await waitForForkFolder(of: source, builtBy: launcher)
+      try await cancelWork(of: source)
       source.holder.release()
       _ = try await launcher.hasEnded.wait(for: "the end of the fork launch") { $0 }
     }
 
-    #expect(try await Self.forks(in: source.fixture).isEmpty)
+    let left = try await forks(in: source.fixture)
+    #expect(left.isEmpty, "\(left)")
   }
 
   /// When the projector of the source stopped, the record of the calling tool call cannot come.
-  /// The `fork session` call then gives the error of the missing record to the model, and the
+  /// The fork call then gives the error of the missing record to the model, and the
   /// session directory registers no fork.
   @Test func aToolForkWithNoCallRecordFailsWithTheMissingRecordError() async throws {
     let fixture = try await Self.makeFixture("tool-no-record")
@@ -1479,12 +1590,13 @@ import Testing
     let source = try #require(await fixture.harness.agent.sessions[fixture.sessionId])
     await source.projector.stop()
 
-    _ = try await source.session.respond(to: Self.forkPrompt)
+    _ = try await source.session.respond(to: Self.forkAtCallPrompt)
 
     let expected = ToolForkHistoryError.callingToolCallNotRecorded(source: fixture.sessionId)
     let outputs = await Self.toolOutputTexts(of: source.session.transcript)
-    #expect(outputs.map { $0.contains(expected.description) } == [true])
-    #expect(try await Self.forks(in: fixture).isEmpty)
+    #expect(outputs.map { $0.contains(expected.description) } == [true], "\(outputs)")
+    let left = try await Self.forks(in: fixture)
+    #expect(left.isEmpty, "\(left)")
   }
 
   // MARK: - A fork that the agent cannot open
@@ -1657,6 +1769,56 @@ import Testing
     let fork = try #require(try await forks(in: fixture).first)
 
     #expect(error == RequestError.unopenedFork(SessionId(rawValue: fork.id.description)))
+  }
+
+  /// The files of the calls of one script that name their session. The id of the session exists
+  /// only while the test runs, so each call reads its arguments from a file.
+  private struct ForkCallFiles: Sendable {
+    /// The folder of the files.
+    let folder = makeResolvedDirectory(label: "\(SessionForkHandlerTests.label)-calls")
+
+    /// The file that the script writes after the call that forks ended.
+    var callEnded: URL { folder.appendingPathComponent("call-ended") }
+
+    /// The file of the arguments of a fork call with no first prompt.
+    private var fork: String { folder.appendingPathComponent("fork.json").path }
+
+    /// The file of the arguments of a fork call with ``forkFirstPrompt``.
+    private var forkWithPrompt: String {
+      folder.appendingPathComponent("fork-with-prompt.json").path
+    }
+
+    /// The step that forks the session through the `graphql` tool.
+    var forkCall: ScriptedPassStep {
+      .toolCallFromFile(name: ToolCatalog.graphQLToolName, path: fork)
+    }
+
+    /// The step that forks the session with a first prompt through the `graphql` tool.
+    var forkWithPromptCall: ScriptedPassStep {
+      .toolCallFromFile(name: ToolCatalog.graphQLToolName, path: forkWithPrompt)
+    }
+
+    /// Writes the arguments of the calls that name a session.
+    ///
+    /// - Parameter sessionId: The session.
+    /// - Throws: The error of the encode or of the write.
+    func write(for sessionId: SessionId) throws {
+      let id = "id: \"\(sessionId.rawValue)\""
+      try write(input: id, to: fork)
+      try write(input: "\(id), message: \"\(forkFirstPrompt)\"", to: forkWithPrompt)
+    }
+
+    /// Writes the arguments of one `sessions { fork }` mutation.
+    ///
+    /// - Parameters:
+    ///   - input: The fields of the input object.
+    ///   - path: The file.
+    /// - Throws: The error of the encode or of the write.
+    private func write(input: String, to path: String) throws {
+      let query = "mutation { sessions { fork(input: {\(input)}) { id } } }"
+      try JSONEncoder().encode(["query": query]).write(
+        to: URL(fileURLWithPath: path), options: .atomic)
+    }
   }
 }
 
@@ -1831,5 +1993,45 @@ private struct AnswerSignalTool: FoundationModels.Tool {
   func call(arguments: Arguments) async throws -> String {
     reached.update { $0 = true }
     return Self.toolName
+  }
+}
+
+/// A tool that forks its session at its own call (`SessionForkCut.callingToolCall`). The Router
+/// gives that cut only to a tool body of the open model call. The `graphql` tool cannot ask for
+/// it: its `fork` mutation cuts at the last completed turn.
+private struct ForkHereTool: FoundationModels.Tool {
+  /// The wire arguments; the tool reads nothing from them.
+  @Generable
+  struct Arguments {}
+
+  /// The name of the tool.
+  static let toolName = "fork_here"
+
+  let name = Self.toolName
+
+  let description = "a scripted tool that forks its session at this call"
+
+  /// The agent whose session directory forks. The test gives it after the agent exists.
+  private let forkingAgent = WatchedValue<RoutedACPAgent?>(nil)
+
+  /// Gives the tool the agent whose session directory forks.
+  ///
+  /// - Parameter agent: The agent.
+  func use(_ agent: RoutedACPAgent) {
+    forkingAgent.update { $0 = agent }
+  }
+
+  func call(arguments: Arguments) async throws -> String {
+    let agent = try #require(
+      try await forkingAgent.wait(for: "the agent of the fork") { $0 != nil })
+    let caller = try #require(ToolContext.current?.sessionID)
+    do {
+      let fork = try await agent.sessionDirectory.fork(
+        SessionForkRequest(sourceID: caller, cut: .callingToolCall, forker: .session(caller)))
+      return fork.id.description
+    } catch let error as ToolForkHistoryError {
+      // A refusal is text for the model, as the `graphql` tool gives it.
+      return error.description
+    }
   }
 }

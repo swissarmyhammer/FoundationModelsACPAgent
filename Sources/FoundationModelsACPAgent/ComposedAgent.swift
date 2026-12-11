@@ -222,7 +222,7 @@ public struct ComposedAgent: Sendable {
   ///   - importRoots: The folder of each source agent whose sessions the host can read (D209):
   ///     `~/.claude` and `~/.codex` of the real home folder in OpenTestudo, the bookmarked
   ///     folders in Testudo. None by default. The composition gives them to the initializer of
-  ///     ``RoutedACPAgent``: the `list external sessions` operation of the `sessions` tool then
+  ///     ``RoutedACPAgent``: the `externalSessions` query of the `sessions` group then
   ///     lists the sessions of these folders, and names each source with no folder.
   ///   - modelLoader: The loader of the models of the router, or `nil` (the default) for the
   ///     loader of `modelSource`. The router keeps the metadata source of `modelSource`. A host
@@ -365,8 +365,8 @@ public struct ComposedAgent: Sendable {
   }
 
   /// Replaces all the import roots of the host (D209) on ``agent``
-  /// (``RoutedACPAgent/setImportRoots(_:)``). The next `list external sessions` or
-  /// `continue external session` reads the new roots, with no new composition: Testudo calls it
+  /// (``RoutedACPAgent/setImportRoots(_:)``). The next `externalSessions` query or
+  /// `continueExternalSession` mutation reads the new roots, with no new composition: Testudo calls it
   /// when the user gives the access to `~/.claude` or `~/.codex` through the open panel after
   /// the launch.
   ///

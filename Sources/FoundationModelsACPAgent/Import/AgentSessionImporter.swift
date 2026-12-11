@@ -36,7 +36,7 @@ enum AgentSessionImportError: Error, Equatable, CustomStringConvertible {
     case .unknownSource(let source):
       return
         "the source \(source) is not a session of the agent. "
-        + "Use the id of a session of list external sessions"
+        + "Use the sourceId of a session of the externalSessions query"
     case .noFolder(let source):
       return
         "the session \(source) names no folder. Give the folder of the new session"

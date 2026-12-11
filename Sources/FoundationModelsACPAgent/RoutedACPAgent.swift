@@ -95,7 +95,7 @@ public actor RoutedACPAgent: Agent {
   /// - Parameter roots: The folder of each source agent whose sessions the host can read now.
   ///   A source agent with no folder, or whose folder has a folder that the process has no
   ///   access to (`EPERM` or `EACCES`), is in the `unreadableSources` of
-  ///   `list external sessions`. A continue of a session of a source agent with no folder
+  ///   the `externalSessions` query. A continue of a session of a source agent with no folder
   ///   gives `ExternalSessionError.sourceUnreadable`. With no folder, the `indexState` is not
   ///   complete.
   public nonisolated func setImportRoots(_ roots: [ImportSourceAgent: URL]) async {
@@ -814,7 +814,7 @@ public actor RoutedACPAgent: Agent {
   ///   - importRoots: The folder of each source agent whose sessions the host can read (D209):
   ///     `~/.claude` for Claude Code and `~/.codex` for Codex, or the folders that an app in
   ///     the App Sandbox holds a bookmark for. None by default: each source is then in the
-  ///     `unreadableSources` of `list external sessions`. The index of the external sessions
+  ///     `unreadableSources` of the `externalSessions` query. The index of the external sessions
   ///     only reads these folders, and keeps its index files in
   ///     ``AgentHome/externalSessionIndexDirectory`` (``sessionImporter``).
   ///   - fallbackProfileName: The profile of each session load where no

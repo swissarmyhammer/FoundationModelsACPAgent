@@ -90,16 +90,15 @@ other root session. All of it is in `Sources/FoundationModelsACPAgent/Agent/`.
   handler keeps that surface and the copied history in the agent for the launcher, by a new id
   of the request (`ForkLaunchID`). It sets that id as a task local around the fork call. The
   Router calls the launcher in the task of that caller, so the launcher reads the id of the
-  request that it builds. A fork of the `sessions` tool or of the `sessions` endpoint runs in
-  another task and has no id. Before the fork call the handler records the folder of the fork in
+  request that it builds. A fork of the `sessions { fork }` mutation (of the `graphql` tool or
+  of the `sessions` endpoint) runs in another task and has no id. Before the fork call the handler records the folder of the fork in
   the project store, so a failed save makes no fork. When the handler cannot open the fork that
   the directory made, it closes the fork before it gives the error, so no live fork stays.
 - **The launcher.** The directory calls `AgentSessionLauncher.forkSession(_:)` after it mapped
   the cut, and before it registers the fork and mails its first prompt. `SessionForkLaunch`
   builds the fork there: it records the agent of the source for the fork, composes the surface
   (the surface of the `session/fork` request, else the MCP servers, the directories and the user
-  presence of the source for a fork of the `fork session` operation of the `sessions` tool or of
-  the `sessions` endpoint), calls `SessionLaunchForkRequest.makeFork(tools:additionalDirectories:)`
+  presence of the source for a fork of the `sessions { fork }` mutation), calls `SessionLaunchForkRequest.makeFork(tools:additionalDirectories:)`
   one time with the tools and the additional directories of that surface, writes the history
   file of the fork (also an empty one), and puts the fork in the session table. The Router
   writes the directories to the `index.md` record of the fork, so the record holds them from the
@@ -111,13 +110,16 @@ other root session. All of it is in `Sources/FoundationModelsACPAgent/Agent/`.
   rule of the Router: one turn for each delivered mail of a user message or of a message of
   another session, in the order of delivery. It rounds a cut to the edge of a batch, never cuts
   past the start of the answer that runs, and cuts the retained history at the same turn: a user
-  message moves to its delivery in the copy. For a fork of the `fork session` operation it finds
-  the cut from the tool calls of the fork transcript; when they do not tell the cut, the fork
-  copies no entry, never the whole source. The projector of the source records the call that
-  forked in its own step, so the launcher first waits, with a time limit, until the retained
-  history holds a call of that round: the tool calls of the settled source transcript that the
-  fork transcript does not keep. When the time limit ends, the launcher throws, and the
-  directory refuses the fork. A history file of an earlier build gets the records
+  message moves to its delivery in the copy. A fork with no `session/fork` request gives no cut
+  to the agent, so `SessionForkLaunch` reads it from the transcripts. A fork at the calling tool
+  call (`SessionForkCut.callingToolCall`) has the prompt of the running turn and not the calls
+  of the round that forked: the copy ends before the first of these calls. Each other fork (the
+  `sessions { fork }` mutation cuts at the last completed turn) copies the history up to the
+  answer that runs now, and each entry when no answer runs. The projector of the source records
+  the running answer and its calls in its own step, so the launcher first waits until the
+  projector handled each output that the source sent. The wait has no time limit, and a cancel
+  of the fork ends it. When the history then holds no call of the calling round, the launcher
+  throws, and the directory refuses the fork. A history file of an earlier build gets the records
   that that build counted when it is read.
 - **The restore.** A fork restores only by its own id (`restoreColdRoot`, and
   `AgentSessionLauncher.restoreSession(id:)` for the directory). The restore of a source restores
