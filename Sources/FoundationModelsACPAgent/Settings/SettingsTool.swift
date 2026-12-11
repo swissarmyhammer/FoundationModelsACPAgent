@@ -156,7 +156,7 @@ public struct SettingsTool: GraphQLEndpointTool, OperationDescribing {
   public func call(arguments: GraphQLArguments) async throws -> String {
     try await GraphQLTool.answer(arguments, subscriptionHint: Self.subscriptionHint) {
       query, variables, operationName in
-      if let refusal = OverlappingFields.refusal(of: query) {
+      if let refusal = OverlappingFields.refusal(of: query, on: endpoint) {
         return try refusal.responseJSON()
       }
       if let denial = await GraphQLGate.check(

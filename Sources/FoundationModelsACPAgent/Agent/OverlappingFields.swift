@@ -23,7 +23,19 @@ import GraphQL
 ///   (``RoutedACPAgent/passGate(_:on:viewer:)``).
 ///
 /// The check fails closed. It expands each fragment, whatever its type
-/// condition, because it does not read the schema.
+/// condition: two fields of one response key must be one field with the same
+/// arguments, also on two types that no object has together.
+///
+/// The name rewrite of an endpoint runs after this check, and it can move a
+/// root field into a container field under a key that it makes
+/// (`_<name>Root<number>`). So the check refuses an alias of that form, and,
+/// when the caller names the endpoint, it also reads the document as the
+/// endpoint rewrites it.
+///
+/// The time of the check grows as a polynomial of the size of the document:
+/// it compares pairs of selection sets, each pair one time, as the rule
+/// "overlapping fields can be merged" of the GraphQL specification does. A
+/// walk of each merged level would grow exponentially with the fragments.
 enum OverlappingFields {
   /// The code of a document in which one response key names two fields.
   static let overlapCode = "OVERLAPPING_FIELDS"
@@ -31,6 +43,15 @@ enum OverlappingFields {
   /// The code of a document that the check cannot read: it does not parse,
   /// or its fragments do not make a tree.
   static let unreadableCode = "UNREADABLE_DOCUMENT"
+
+  /// The code of a document with an alias of the form that the name rewrite
+  /// of an endpoint makes.
+  static let reservedAliasCode = "RESERVED_ALIAS"
+
+  /// The text of ``reservedAliasCode``. It holds no part of the document.
+  private static let reservedAliasMessage =
+    "An alias of the form _<name>Root<number> is reserved for the name rewrite of an endpoint. The "
+    + "document did not run. Give each field its own alias of a different form."
 
   /// The text of ``overlapCode``. It holds no part of the document.
   private static let overlapMessage =
@@ -49,20 +70,65 @@ enum OverlappingFields {
 
   /// The refusal of a document.
   ///
-  /// - Parameter query: The document.
-  /// - Returns: The refusal, or `nil` when each response key of each
-  ///   selection set names one field.
-  static func refusal(of query: String) -> GraphQLFieldDenial? {
-    guard let document = parsed(query), let fragments = fragments(of: document),
-      isTree(fragments, with: document)
+  /// - Parameters:
+  ///   - query: The document.
+  ///   - endpoint: The endpoint that runs the document, or `nil` when the
+  ///     caller does not have it (the composed endpoint of the `graphql`
+  ///     tool). With an endpoint, the document is also read as the name
+  ///     rewrite of the endpoint gives it.
+  ///   - onComparison: Runs before each comparison of two selection sets.
+  ///     `false` stops the check, which then refuses the document. A test
+  ///     counts the work with it. The default lets each comparison run.
+  /// - Returns: The refusal, or `nil` when the document can run.
+  static func refusal(
+    of query: String, on endpoint: (any GraphQLEndpoint)? = nil,
+    onComparison: () -> Bool = { true }
+  ) -> GraphQLFieldDenial? {
+    guard let document = parsed(query),
+      let written = reading(of: document, onComparison: onComparison)
     else {
       return unreadable
     }
-    var walk = Walk(fragments: fragments)
-    let overlaps = document.definitions
-      .compactMap { $0 as? OperationDefinition }
-      .contains { walk.overlaps([$0.selectionSet]) }
-    return overlaps ? GraphQLFieldDenial(code: overlapCode, message: overlapMessage) : nil
+    if written.overlaps {
+      return overlap
+    }
+    if written.usesReservedAlias {
+      return GraphQLFieldDenial(code: reservedAliasCode, message: reservedAliasMessage)
+    }
+    guard let endpoint else {
+      return nil
+    }
+    guard let schema = try? buildSchema(source: endpoint.schema),
+      let rewritten = try? DocumentRewriter(for: schema, rules: endpoint.nameRules)
+        .rewrittenDocument(from: query),
+      let run = try? parse(source: rewritten.text),
+      let reading = reading(of: run, onComparison: onComparison)
+    else {
+      return unreadable
+    }
+    return reading.overlaps ? overlap : nil
+  }
+
+  /// What the walk of one document finds.
+  ///
+  /// - Parameters:
+  ///   - document: The document.
+  ///   - onComparison: See ``refusal(of:on:onComparison:)``.
+  /// - Returns: The findings, or `nil` when the fragments of the document
+  ///   do not make a tree.
+  private static func reading(of document: Document, onComparison: () -> Bool)
+    -> (overlaps: Bool, usesReservedAlias: Bool)?
+  {
+    guard let fragments = fragments(of: document), isTree(fragments, with: document) else {
+      return nil
+    }
+    return withoutActuallyEscaping(onComparison) { onComparison in
+      var walk = Walk(fragments: fragments, onComparison: onComparison)
+      let overlaps = document.definitions
+        .compactMap { $0 as? OperationDefinition }
+        .contains { walk.conflicts($0.selectionSet, $0.selectionSet) }
+      return (overlaps, walk.usesReservedAlias)
+    }
   }
 
   /// The refusal of a model call of `tool`, when `tool` takes a GraphQL
@@ -75,21 +141,34 @@ enum OverlappingFields {
   /// - Returns: The refusal, or `nil` for a tool that takes no document and
   ///   for a document that can run. Arguments with no document are refused.
   static func refusal(ofCallOf tool: any Tool, argumentsJSON: String) -> GraphQLFieldDenial? {
-    takesDocument(tool) ? refusal(inArguments: argumentsJSON) : nil
+    guard takesDocument(tool) else {
+      return nil
+    }
+    let endpoint = (tool as? any GraphQLEndpointTool)?.graphQLEndpoints.first
+    return refusal(inArguments: argumentsJSON, on: endpoint)
   }
 
   /// The refusal of the document in the arguments of a GraphQL call.
   ///
-  /// - Parameter argumentsJSON: The arguments, as JSON text, with the
-  ///   document at `query`.
+  /// - Parameters:
+  ///   - argumentsJSON: The arguments, as JSON text, with the document at
+  ///     `query`.
+  ///   - endpoint: The endpoint that runs the document, or `nil`.
   /// - Returns: The refusal, or `nil` when the document can run.
-  static func refusal(inArguments argumentsJSON: String) -> GraphQLFieldDenial? {
+  static func refusal(inArguments argumentsJSON: String, on endpoint: (any GraphQLEndpoint)? = nil)
+    -> GraphQLFieldDenial?
+  {
     guard
       let arguments = try? GraphQLArguments(GeneratedContent(json: argumentsJSON))
     else {
       return unreadable
     }
-    return refusal(of: arguments.query)
+    return refusal(of: arguments.query, on: endpoint)
+  }
+
+  /// The refusal of a document with two fields under one key.
+  private static var overlap: GraphQLFieldDenial {
+    GraphQLFieldDenial(code: overlapCode, message: overlapMessage)
   }
 
   /// The refusal of a document that the check cannot read.
@@ -185,82 +264,191 @@ enum OverlappingFields {
         .allSatisfy { ends($0.selectionSet) }
   }
 
-  /// The walk of the levels of one document.
+  /// The comparison of the selection sets of one document.
+  ///
+  /// Two selection sets conflict when a field of one and a field of the
+  /// other, each with its fragments expanded, have one response key and are
+  /// not one field with the same arguments, or have selection sets that
+  /// conflict. A selection set compared with itself finds each conflict of
+  /// the level that it makes and of each level below it.
   private struct Walk {
     /// The fragments of the document, by name. Each spread names one of
     /// them, and they have no cycle (``isTree(_:with:)``).
     let fragments: [String: FragmentDefinition]
 
-    /// The levels that the walk read, each as the places of its selection
-    /// sets in the text. Fragments can lead to one level many times.
-    private var readLevels: Set<[Int]> = []
+    /// Runs before each comparison; `false` stops the walk.
+    let onComparison: () -> Bool
+
+    /// `true` when a compared selection set has an alias of the form of the
+    /// name rewrite.
+    private(set) var usesReservedAlias = false
+
+    /// The pairs of selection sets that the walk compared, or compares now.
+    private var compared: Set<Pair> = []
+
+    /// What each selection set holds, read one time.
+    private var blocks: [ObjectIdentifier: Block] = [:]
+
+    /// A number for each identity of a field (its name and its arguments),
+    /// so that a comparison does not read the texts again.
+    private var identities: [[String]: Int] = [:]
 
     /// Makes the walk of a document.
     ///
-    /// - Parameter fragments: The fragments of the document, by name.
-    init(fragments: [String: FragmentDefinition]) {
+    /// - Parameters:
+    ///   - fragments: The fragments of the document, by name.
+    ///   - onComparison: Runs before each comparison.
+    init(fragments: [String: FragmentDefinition], onComparison: @escaping () -> Bool) {
       self.fragments = fragments
+      self.onComparison = onComparison
     }
 
-    /// `true` when one response key of a level, or of a level below it,
-    /// names two fields. A level is the selections of some selection sets
-    /// that the engine merges.
+    /// `true` when two selection sets conflict, or when ``onComparison``
+    /// stops the walk. A pair that the walk compared before gives `false`:
+    /// its first comparison gives its answer.
     ///
-    /// - Parameter sets: The selection sets of the level.
-    /// - Returns: `true` for an overlap.
-    mutating func overlaps(_ sets: [SelectionSet]) -> Bool {
-      let places = sets.compactMap { $0.loc?.start }
-      if places.count == sets.count, !readLevels.insert(places.sorted()).inserted {
+    /// - Parameters:
+    ///   - first: One selection set.
+    ///   - second: The other selection set, or the same one.
+    /// - Returns: `true` for a conflict.
+    mutating func conflicts(_ first: SelectionSet, _ second: SelectionSet) -> Bool {
+      guard compared.insert(Pair(first, second)).inserted else {
         return false
       }
-      return fieldsByResponseKey(of: sets).values.contains { fields in
-        if Set(fields.map(identity(of:))).count > 1 {
+      guard onComparison() else {
+        return true
+      }
+      let one = block(of: first)
+      let other = block(of: second)
+      for (key, fields) in one.fields {
+        for field in fields {
+          for match in other.fields[key] ?? [] {
+            if field.identity != match.identity {
+              return true
+            }
+            if let below = field.below, let matchBelow = match.below,
+              conflicts(below, matchBelow)
+            {
+              return true
+            }
+          }
+        }
+      }
+      for name in one.spreads {
+        if let fragment = fragments[name], conflicts(fragment.selectionSet, second) {
           return true
         }
-        let below = fields.compactMap(\.selectionSet)
-        return !below.isEmpty && overlaps(below)
       }
+      for name in other.spreads {
+        if let fragment = fragments[name], conflicts(first, fragment.selectionSet) {
+          return true
+        }
+      }
+      return false
     }
 
-    /// The fields of a level by response key, with each fragment expanded.
+    /// The fields of a selection set, with those of its inline fragments, by
+    /// response key, and the names of the fragments that it spreads.
     ///
-    /// - Parameter sets: The selection sets of the level.
-    /// - Returns: The fields of each response key.
-    private func fieldsByResponseKey(of sets: [SelectionSet]) -> [String: [Field]] {
-      var fields: [String: [Field]] = [:]
-      var spread: Set<String> = []
-      var unread = sets
-      while let set = unread.popLast() {
-        for selection in set.selections {
+    /// - Parameter set: The selection set.
+    /// - Returns: What it holds.
+    private mutating func block(of set: SelectionSet) -> Block {
+      if let block = blocks[ObjectIdentifier(set)] {
+        return block
+      }
+      var block = Block()
+      var unread = [set]
+      while let next = unread.popLast() {
+        for selection in next.selections {
           switch selection {
           case let field as Field:
-            fields[(field.alias ?? field.name).value, default: []].append(field)
+            let key = (field.alias ?? field.name).value
+            if field.alias != nil, isReserved(key) {
+              usesReservedAlias = true
+            }
+            block.fields[key, default: []].insert(
+              Entry(identity: number(of: field), below: field.selectionSet))
           case let inline as InlineFragment:
             unread.append(inline.selectionSet)
-          case let named as FragmentSpread:
-            if spread.insert(named.name.value).inserted,
-              let fragment = fragments[named.name.value]
-            {
-              unread.append(fragment.selectionSet)
-            }
+          case let spread as FragmentSpread:
+            block.spreads.insert(spread.name.value)
           default:
             break
           }
         }
       }
-      return fields
+      blocks[ObjectIdentifier(set)] = block
+      return block
     }
 
-    /// What a field asks: its name and its arguments, in the order of their
-    /// names.
+    /// `true` for an alias of the form `_<name>Root<number>`, the form of the
+    /// key of a container field that the name rewrite adds.
+    ///
+    /// - Parameter alias: The alias.
+    /// - Returns: `true` for the reserved form.
+    private func isReserved(_ alias: String) -> Bool {
+      alias.wholeMatch(of: /_.*Root[0-9]+/) != nil
+    }
+
+    /// The number of the identity of a field: its name and its arguments, in
+    /// the order of their names.
     ///
     /// - Parameter field: The field.
-    /// - Returns: The parts of the identity.
-    private func identity(of field: Field) -> [String] {
-      [field.name.value]
+    /// - Returns: The number. Two fields have one number when they ask the
+    ///   same thing.
+    private mutating func number(of field: Field) -> Int {
+      let identity =
+        [field.name.value]
         + field.arguments
         .map { "\($0.name.value): \(GraphQL.print(ast: $0.value))" }
         .sorted()
+      if let number = identities[identity] {
+        return number
+      }
+      identities[identity] = identities.count
+      return identities.count - 1
+    }
+  }
+
+  /// What one selection set holds.
+  private struct Block {
+    /// The fields by response key. Equal fields are there one time.
+    var fields: [String: Set<Entry>] = [:]
+
+    /// The names of the fragments that it spreads.
+    var spreads: Set<String> = []
+  }
+
+  /// One field of a ``Block``.
+  private struct Entry: Hashable {
+    /// The number of the name and the arguments of the field.
+    let identity: Int
+
+    /// The selection set of the field, or `nil`.
+    let below: SelectionSet?
+
+    static func == (left: Entry, right: Entry) -> Bool {
+      left.identity == right.identity && left.below === right.below
+    }
+
+    func hash(into hasher: inout Hasher) {
+      hasher.combine(identity)
+      hasher.combine(below.map(ObjectIdentifier.init))
+    }
+  }
+
+  /// Two selection sets, in no order.
+  private struct Pair: Hashable {
+    /// The two sets.
+    let sets: Set<ObjectIdentifier>
+
+    /// Makes the pair of two selection sets.
+    ///
+    /// - Parameters:
+    ///   - first: One selection set.
+    ///   - second: The other one, or the same one.
+    init(_ first: SelectionSet, _ second: SelectionSet) {
+      sets = [ObjectIdentifier(first), ObjectIdentifier(second)]
     }
   }
 }

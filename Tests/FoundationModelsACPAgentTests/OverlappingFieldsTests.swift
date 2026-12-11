@@ -101,6 +101,87 @@ import Testing
     #expect(OverlappingFields.refusal(of: document) == nil)
   }
 
+  /// The most units of compared work for ``manyMergedSets(depth:)``: far
+  /// above the pairs of selection sets that a pairwise check compares (about
+  /// 150,000), and far below the sets of merged sets of that document (more
+  /// than 2 to the power of ``manyMergedSetsDepth``).
+  private static let mostComparisons = 1_000_000
+
+  /// The size of the document of ``manyMergedSets(depth:)``.
+  private static let manyMergedSetsDepth = 24
+
+  /// A document with no cycle whose levels merge a different set of
+  /// fragments on each path: the number of those sets grows as 2 to the power
+  /// of `depth`.
+  ///
+  /// - Parameter depth: The size of the document.
+  /// - Returns: The document.
+  private static func manyMergedSets(depth: Int) -> String {
+    let length = 2 * depth
+    let end = "on Q { x }"
+    var parts = ["query { ...S0 }", "fragment S\(length) \(end)"]
+    for i in 0..<length {
+      let next = i + 1
+      parts.append("fragment S\(i) on Q { a { ...S\(next) ...T\(next)_1 } b { ...S\(next) } }")
+      parts.append("fragment T\(i)_\(depth) \(end)")
+      for k in 0..<depth {
+        let spread = "...T\(next)_\(k + 1)"
+        parts.append("fragment T\(i)_\(k) on Q { a { \(spread) } b { \(spread) } }")
+      }
+    }
+    parts += (0...depth).map { "fragment T\(length)_\($0) \(end)" }
+    return parts.joined(separator: " ")
+  }
+
+  /// The check of a document whose fragments merge in very many ways ends,
+  /// with work that grows as a polynomial of the size of the document.
+  @Test func theCheckOfManyMergedFragmentsIsPolynomial() {
+    var comparisons = 0
+
+    let refusal = OverlappingFields.refusal(
+      of: Self.manyMergedSets(depth: Self.manyMergedSetsDepth),
+      onComparison: {
+        comparisons += 1
+        return comparisons <= Self.mostComparisons
+      })
+
+    #expect(refusal == nil)
+    #expect(comparisons <= Self.mostComparisons)
+  }
+
+  /// A conflict deep below two fragments is still found.
+  @Test func aConflictBelowManyMergedFragmentsIsRefused() {
+    let document =
+      Self.manyMergedSets(depth: 3)
+      .replacingOccurrences(of: "fragment T6_3 on Q { x }", with: "fragment T6_3 on Q { x: y }")
+
+    #expect(OverlappingFields.refusal(of: document)?.code == OverlappingFields.overlapCode)
+  }
+
+  /// A document with an alias of the form that the name rewrite of an
+  /// endpoint makes is refused: the rewrite can move a root field under such
+  /// an alias, and thus make two fields under one key after the check.
+  @Test(arguments: [
+    "{ _kanbanRoot0: board { tasks: name } tasks { nextCursor } }",
+    "{ kanban { _kanbanRoot0: board { tasks: name } tasks { nextCursor } } }",
+    "{ ...F } fragment F on Query { a { _otherRoot12: b } }",
+  ])
+  func anAliasOfTheNameRewriteIsRefused(document: String) {
+    #expect(OverlappingFields.refusal(of: document)?.code == OverlappingFields.reservedAliasCode)
+  }
+
+  /// The check reads the document also as the endpoint that runs it rewrites
+  /// it: the rewrite moves the root field `tasks` into the container `board`,
+  /// under a key that the caller also wrote.
+  @Test func aDocumentThatTheRewriteOfTheEndpointMakesOverlapIsRefused() {
+    let document = "{ moved0: board { tasks: name } tasks }"
+
+    #expect(OverlappingFields.refusal(of: document) == nil)
+    #expect(
+      OverlappingFields.refusal(of: document, on: MovingEndpoint())?.code
+        == OverlappingFields.overlapCode)
+  }
+
   /// The refusal holds no part of the document.
   @Test func theRefusalHoldsNoPartOfTheDocument() throws {
     let refusal = try #require(
@@ -373,6 +454,38 @@ private struct VaultEndpoint: GraphQLEndpoint {
   }
 
   /// The vault has no subscription.
+  func subscribe(
+    query _: String, variables _: [String: Map], operationName _: String?, viewer _: GraphQLViewer?
+  ) async throws -> AsyncThrowingStream<String, Error> {
+    AsyncThrowingStream { $0.finish() }
+  }
+}
+
+/// An endpoint whose name rewrite moves a root field that its root does not
+/// have into the container `board`, as the `kanban` endpoint does.
+private struct MovingEndpoint: GraphQLEndpoint {
+  let name = "moving"
+
+  let version = "1"
+
+  let scope = GraphQLEndpointScope.server
+
+  let schema = "type Query { board: Board } type Board { name: String tasks: String }"
+
+  var nameRules: GraphQLNameRules {
+    var rules = GraphQLNameRules.standard
+    rules.rootContainer = GraphQLRootContainer(field: "board", responseKeyPrefix: "moved")
+    return rules
+  }
+
+  /// The endpoint runs no document.
+  func execute(
+    query _: String, variables _: [String: Map], operationName _: String?, viewer _: GraphQLViewer?
+  ) async throws -> String {
+    "{}"
+  }
+
+  /// The endpoint has no subscription.
   func subscribe(
     query _: String, variables _: [String: Map], operationName _: String?, viewer _: GraphQLViewer?
   ) async throws -> AsyncThrowingStream<String, Error> {
