@@ -17,8 +17,8 @@ import Testing
 /// does not resolve; it never gets the raw words of the call, which a hint can
 /// miss. So the hint filter keeps the rule, and the judge denies the call.
 ///
-/// The judge is the flash slot of the stub profile: it says that each rule of
-/// each judge call applies. No model loads.
+/// The judge is ``ScriptedRuleJudge/always``: it says that each rule of each judge call
+/// applies. No model loads.
 @Suite(.closesHarnesses) struct RuleGateShortFormTests {
   /// The prefix of the folders of each fixture of this suite.
   private static let label = "RuleGateShortFormTests"
@@ -33,23 +33,13 @@ import Testing
   /// group of the model tool `graphql`.
   fileprivate static let remotesRuleID = "project:no-branch-push"
 
-  /// The most rules of one judge call: the built-in rules and the three
-  /// rules of the suite.
-  private static let mostJudgedRules = BuiltInRules.rules.count + 3
-
   /// The name of the file that the snippet edits.
   fileprivate static let editedFileName = "a.txt"
 
   /// The text of the file before the snippet edits it.
   fileprivate static let originalText = "before\n"
 
-  /// The steps that answer a judge prompt: the branch of the highest label of
-  /// the prompt plays.
-  private static let judgeSteps = ScriptedRuleJudge.steps(
-    matches: true, mostRules: mostJudgedRules)
-
-  /// The script: a judge prompt plays the judge; the prompt `prompt` plays
-  /// `call`.
+  /// The script: the prompt `prompt` plays `call`.
   ///
   /// - Parameters:
   ///   - prompt: The prompt of the test.
@@ -57,7 +47,6 @@ import Testing
   /// - Returns: The script.
   private static func script(prompt: String, call: ScriptedPassStep) -> [ScriptedPassStep] {
     [
-      .onPrompt(containing: ScriptedRuleJudge.marker, play: judgeSteps),
       .onPrompt(containing: prompt, play: [call, .endPass]),
       .textDelta("done"), .endPass,
     ]
@@ -209,7 +198,6 @@ import Testing
     let rootMarker = "ROOT-STARTS-A-FILE-EDITING-CHILD"
     let childMarker = "CHILD-EDITS-THE-FILE"
     let script: [ScriptedPassStep] = [
-      .onPrompt(containing: ScriptedRuleJudge.marker, play: Self.judgeSteps),
       .onPrompt(
         containing: childMarker,
         play: [try ScriptedPromptFixture.makeRunCodeCall(code: Self.editSnippet), .endPass]),
@@ -333,7 +321,7 @@ private struct ShortFormFixture {
       loader: makeHookLayeredModelLoader(script: script), label: label, workingDirectory: cwd,
       hostTools: [try NotesTestTool.make(markers: cwd)],
       sessionToolFactories: [RemotesTestGroup.sessionToolFactory(probe: probe)],
-      ruleJudgeModel: nil)
+      ruleJudgeModel: ScriptedRuleJudge.always)
     return ShortFormFixture(cwd: cwd, prompts: prompts, probe: probe)
   }
 }

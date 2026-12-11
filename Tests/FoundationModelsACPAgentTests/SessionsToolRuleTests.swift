@@ -14,7 +14,7 @@ import Testing
 /// check of the host about each read of content that the call gives, when the host gives the
 /// tool that check.
 ///
-/// The judge is the flash slot of the stub profile: it plays a script. No model loads.
+/// The judge is a ``ScriptedRuleJudge``. No model loads.
 @Suite(.closesHarnesses) struct SessionsToolRuleTests {
   /// The prefix of the folders of each fixture of this suite.
   private static let label = "SessionsToolRuleTests"
@@ -78,7 +78,7 @@ import Testing
   /// - Returns: The text of the output of the call.
   /// - Throws: Whatever a write, the session or the prompt throws.
   private static func output(
-    rule: String?, judge: ShellJudge, argumentsJSON: String
+    rule: String?, judge: ScriptedRuleJudge, argumentsJSON: String
   ) async throws -> String {
     let cwd = makeResolvedDirectory(label: "\(label)-repo")
     if let rule {
@@ -88,7 +88,6 @@ import Testing
         to: rules.appendingPathComponent("\(ruleName).md"), atomically: true, encoding: .utf8)
     }
     let script: [ScriptedPassStep] = [
-      judge.step,
       .onPrompt(
         containing: prompt,
         play: [.toolCall(name: "sessions", argumentsJSON: argumentsJSON), .endPass]),
@@ -96,7 +95,7 @@ import Testing
     ]
     let prompts = try await ScriptedPromptFixture.make(
       loader: makeHookLayeredModelLoader(script: script), label: label, workingDirectory: cwd,
-      ruleJudgeModel: nil)
+      ruleJudgeModel: judge)
     let run = try await ScriptedPromptFixture.runPrompt(on: prompts, text: prompt)
     let output = try ToolOutputText.of(run.updates, in: prompts.sessionId)
     await prompts.close()

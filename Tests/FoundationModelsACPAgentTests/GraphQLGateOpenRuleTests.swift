@@ -29,9 +29,6 @@ import Testing
   /// The prompt that makes the model call the `graphql` tool.
   private static let directPrompt = "Change the ledger with the graphql tool."
 
-  /// The number of the rules of the folder of a fixture.
-  private static let testRules = 2
-
   /// The prompt that makes the model run the snippet.
   private static let snippetPrompt = "Change the ledger in a snippet."
 
@@ -235,9 +232,7 @@ import Testing
   /// hidden value, each one gets `RULE_DENIED`.
   @Test(arguments: [
     #"mutation { settings { update(input: {id: "compaction.trigger", value: 0.5, level: USER}) { level } } }"#,
-    // `profiles.add` through `sah` gives `GATE_CANNOT_CHECK` with no rule, so the control
-    // runs `remove`, which reaches the resolver when no rule applies.
-    #"mutation { profiles { remove(input: {id: "sneak"}) { __typename } } }"#,
+    #"mutation { profiles { add(input: {id: "sneak", standard: ["owner/name"]}) { __typename } } }"#,
   ])
   func theDenyRuleAppliesToTheGroup(document: String) async throws {
     let fixture = try await Self.fixture(name: "control", probe: LedgerProbe())
@@ -317,12 +312,7 @@ import Testing
     // `settings` and `models` endpoints.
     try "Never change anything.\n".write(
       to: rules.appendingPathComponent("no-change.md"), atomically: true, encoding: .utf8)
-    var script: [ScriptedPassStep] = [
-      .onPrompt(
-        containing: ScriptedRuleJudge.marker,
-        play: ScriptedRuleJudge.steps(
-          matches: true, mostRules: BuiltInRules.rules.count + testRules))
-    ]
+    var script: [ScriptedPassStep] = []
     if let attack {
       script += try steps(of: attack)
     }
@@ -331,7 +321,7 @@ import Testing
       loader: makeHookLayeredModelLoader(script: script), label: "\(label)-\(name)",
       workingDirectory: cwd,
       sessionToolFactories: [LedgerTestGroup.sessionToolFactory(probe: probe)],
-      ruleJudgeModel: nil)
+      ruleJudgeModel: ScriptedRuleJudge.always)
   }
 
   /// The steps of the model for an attack: the call of the `graphql` tool,

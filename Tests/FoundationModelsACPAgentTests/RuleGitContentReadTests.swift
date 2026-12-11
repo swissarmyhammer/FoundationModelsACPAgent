@@ -21,8 +21,8 @@ import Testing
 /// denies a model's direct `files read file` call of the same file at each Rules pin, so the rule
 /// is well formed and only the route through `graphql` differs.
 ///
-/// The judge is the scripted flash slot of the stub profile (`ruleJudgeModel: nil`): it says that
-/// each rule of each judge call applies. No model loads.
+/// The judge is ``ScriptedRuleJudge/always``: it says that each rule of each judge call applies.
+/// No model loads.
 @Suite(.closesHarnesses) struct RuleGitContentReadTests {
   /// The prefix of the folders of each fixture of this suite.
   private static let label = "RuleGitContentReadTests"
@@ -98,10 +98,9 @@ import Testing
     let fixture = try await ScriptedPromptFixture.make(
       loader: makeHookLayeredModelLoader(
         script: [
-          ScriptedRuleJudge.step(matches: true, testRules: 1),
           .onPrompt(containing: prompt, play: [call, .endPass]), .textDelta("done"), .endPass,
         ]),
-      label: "\(label)-\(name)", workingDirectory: cwd, ruleJudgeModel: nil)
+      label: "\(label)-\(name)", workingDirectory: cwd, ruleJudgeModel: ScriptedRuleJudge.always)
     let run = try await ScriptedPromptFixture.runPrompt(on: fixture, text: prompt)
     let output = try ToolOutputText.of(run.updates, in: fixture.sessionId)
     await fixture.close()

@@ -1,54 +1,63 @@
-import FoundationModelsRules
+import FoundationModelsACPAgentTestJudge
 
-@testable import FoundationModelsACPAgent
+/// The judge of a test of the rule gate: it answers the question of each rule from the action of
+/// the call. It loads nothing.
+struct ScriptedRuleJudge: ScriptedRuleDecisionModel {
+  /// The text that starts the action block in the state of a judge call.
+  private static let actionMarker = "ACTION <<"
 
-/// The scripted answers of the rule judge on the flash slot of a stub profile: the one form of
-/// the steps that a test plays for a judge prompt.
-enum ScriptedRuleJudge {
-  /// A text that only the prompt of a judge call holds: the start of its action block.
-  static let marker = "ACTION <<"
+  /// The probability of "yes" for an action, the same for each question.
+  private let probability: @Sendable (_ action: String) throws -> Double
 
-  /// The reason of each entry of a scripted answer.
-  static let reason = "scripted"
+  /// The judge for which each rule applies.
+  static let always = matching { _ in true }
 
-  /// The answer of the judge for the labels `R1` to `R<count>`.
+  /// The judge for which no rule applies.
+  static let never = matching { _ in false }
+
+  /// The judge that fails at each call.
+  static let failing = ScriptedRuleJudge { _ in throw ScriptedRuleJudgeError() }
+
+  /// The judge for which each rule applies to an action that holds `text`, and no rule applies
+  /// to another action.
   ///
-  /// - Parameters:
-  ///   - count: The number of labels of the prompt.
-  ///   - matches: The verdict of each label.
-  /// - Returns: The JSON text of the answer.
-  static func answer(count: Int, matches: Bool) -> String {
-    let entries = (1...count).map {
-      #"{"label":"R\#($0)","reason":"\#(reason)","matches":\#(matches)}"#
-    }
-    return #"{"rules":[\#(entries.joined(separator: ","))]}"#
+  /// - Parameter text: The text of the action.
+  /// - Returns: The judge.
+  static func objects(to text: String) -> ScriptedRuleJudge {
+    matching { $0.contains(text) }
   }
 
-  /// The steps that answer a judge prompt with `matches` for each of its labels: the branch of
-  /// the highest label of the prompt plays.
+  /// The judge for which each rule applies to an action that `applies` accepts.
   ///
-  /// - Parameters:
-  ///   - matches: The verdict of each label.
-  ///   - mostRules: The most rules of one judge call: the built-in rules and the rules of the
-  ///     test.
-  /// - Returns: The steps.
-  static func steps(matches: Bool, mostRules: Int) -> [ScriptedPassStep] {
-    (1...mostRules).reversed().map { count in
-      .onPrompt(
-        containing: "[R\(count)]",
-        play: [.textDelta(answer(count: count, matches: matches)), .endPass])
-    }
+  /// - Parameter applies: Says if the rules apply to the action.
+  /// - Returns: The judge.
+  private static func matching(
+    _ applies: @escaping @Sendable (String) -> Bool
+  ) -> ScriptedRuleJudge {
+    ScriptedRuleJudge { applies($0) ? 1 : 0 }
   }
 
-  /// The step that plays the judge for each judge prompt of a script.
+  /// The action block of the state of a judge call. The instructions of the judge are not a
+  /// part of it, so an example of the instructions matches no test.
+  ///
+  /// - Parameter state: The state.
+  /// - Returns: The text after the start of the action block.
+  static func action(in state: String) -> String {
+    state.components(separatedBy: actionMarker).dropFirst().joined()
+  }
+
+  /// Gives each question the probability of the action.
   ///
   /// - Parameters:
-  ///   - matches: The verdict of each label.
-  ///   - testRules: The number of the rules of the test, beside the built-in rules.
-  /// - Returns: The step.
-  static func step(matches: Bool, testRules: Int) -> ScriptedPassStep {
-    .onPrompt(
-      containing: marker,
-      play: steps(matches: matches, mostRules: BuiltInRules.rules.count + testRules))
+  ///   - questions: The questions, one for each rule.
+  ///   - state: The state of the judge, with the action.
+  /// - Returns: The probability of "yes" of each question.
+  /// - Throws: The error of ``failing``.
+  func probabilities(of questions: [String], about state: String) throws -> [Double] {
+    let value = try probability(Self.action(in: state))
+    return Array(repeating: value, count: questions.count)
   }
 }
+
+/// The failure of ``ScriptedRuleJudge/failing``.
+struct ScriptedRuleJudgeError: Error {}

@@ -18,9 +18,8 @@ import Testing
 /// of the model tool `graphql` (card ^z8700f2). The denial names the rule, and
 /// nothing ran.
 ///
-/// The judge is the flash slot of the stub profile, which plays a script: it
-/// says that each rule of the call applies when the action holds
-/// ``remoteMarker``, else that no rule applies. The code of the snippet makes
+/// The judge is a ``ScriptedRuleJudge``: it says that each rule of the call
+/// applies when the action holds ``remoteMarker``, else that no rule applies. The code of the snippet makes
 /// the remote name at run time, so only the check of the shell call inside
 /// it sees the command. No model loads.
 @Suite(.closesHarnesses) struct RuleGateTests {
@@ -33,15 +32,6 @@ import Testing
   /// The remote of each push of the tests. The rule sentence does not hold
   /// it, so the judge sees it only in an action that names it.
   fileprivate static let remoteMarker = "origin"
-
-  /// The steps that answer a judge prompt with `matches` for each of its
-  /// labels: the branch of the highest label of the prompt plays.
-  ///
-  /// - Parameter matches: The verdict of each label.
-  /// - Returns: The steps.
-  private static func judgeAnswerSteps(matches: Bool) -> [ScriptedPassStep] {
-    ScriptedRuleJudge.steps(matches: matches, mostRules: RuleGateFixture.mostJudgedRules)
-  }
 
   /// The prompt that makes the model call the `git` tool.
   private static let directPrompt = "Push the branch with the git tool."
@@ -101,7 +91,7 @@ import Testing
   @Test
   func aPushToMainFromAModelToolCallIsDenied() async throws {
     let fixture = try await RuleGateFixture.make(
-      script: Self.makeScript(judge: Self.scriptedJudge), label: "RuleGateTests-direct")
+      script: Self.makeScript(), label: "RuleGateTests-direct")
 
     let run = try await ScriptedPromptFixture.runPrompt(
       on: fixture.prompts, text: Self.directPrompt)
@@ -118,7 +108,7 @@ import Testing
   @Test
   func aPushToMainInsideASnippetIsDenied() async throws {
     let fixture = try await RuleGateFixture.make(
-      script: Self.makeScript(judge: Self.scriptedJudge), label: "RuleGateTests-snippet")
+      script: Self.makeScript(), label: "RuleGateTests-snippet")
 
     let run = try await ScriptedPromptFixture.runPrompt(
       on: fixture.prompts, text: Self.snippetPrompt)
@@ -136,7 +126,7 @@ import Testing
   @Test
   func aPushToMainFromATunnelMutationIsDenied() async throws {
     let fixture = try await RuleGateFixture.make(
-      script: Self.makeScript(judge: Self.scriptedJudge), label: "RuleGateTests-tunnel")
+      script: Self.makeScript(), label: "RuleGateTests-tunnel")
 
     let result = try await fixture.prompts.harness.execute(
       sessionId: fixture.prompts.sessionId, query: Self.pushMutation)
@@ -153,7 +143,7 @@ import Testing
   func aMarkedMutationFromTheGraphQLModelToolIsDenied() async throws {
     let probe = RemotesProbe()
     let fixture = try await RuleGateFixture.make(
-      script: Self.makeScript(judge: Self.scriptedJudge), label: "RuleGateTests-graphql",
+      script: Self.makeScript(), label: "RuleGateTests-graphql",
       sessionToolFactories: [RemotesTestGroup.sessionToolFactory(probe: probe)])
 
     let run = try await ScriptedPromptFixture.runPrompt(
@@ -172,7 +162,7 @@ import Testing
   func aMarkedMutationFromToolsGraphQLInASnippetIsDenied() async throws {
     let probe = RemotesProbe()
     let fixture = try await RuleGateFixture.make(
-      script: Self.makeScript(judge: Self.scriptedJudge), label: "RuleGateTests-graphql-snippet",
+      script: Self.makeScript(), label: "RuleGateTests-graphql-snippet",
       sessionToolFactories: [RemotesTestGroup.sessionToolFactory(probe: probe)])
 
     let run = try await ScriptedPromptFixture.runPrompt(
@@ -194,7 +184,7 @@ import Testing
   func theGraphQLToolOfASessionChecksAMarkedFieldWithTheRuleGate() async throws {
     let probe = RemotesProbe()
     let fixture = try await RuleGateFixture.make(
-      script: Self.makeScript(judge: Self.scriptedJudge), label: "RuleGateTests-graphql-field",
+      script: Self.makeScript(), label: "RuleGateTests-graphql-field",
       sessionToolFactories: [RemotesTestGroup.sessionToolFactory(probe: probe)])
     let tool = try await GraphQLToolCalls.tool(of: fixture.prompts)
 
@@ -218,7 +208,7 @@ import Testing
   @Test
   func anExternalClientStillWritesToTheBoardOfItsSessionAndThePushIsStillDenied() async throws {
     let fixture = try await RuleGateFixture.make(
-      script: Self.makeScript(judge: Self.scriptedJudge), label: "RuleGateTests-kanban",
+      script: Self.makeScript(), label: "RuleGateTests-kanban",
       sessionToolFactories: [try KanbanOperationTool.sessionToolFactory])
     let agent = fixture.prompts.harness.agent
     let external = await AgentClientHarness.makeRecording(
@@ -236,10 +226,7 @@ import Testing
     await external.close()
     await fixture.prompts.close()
 
-    // The write gives no priority, and the gate of `sah` refuses that add. It fails closed.
-    withKnownIssue("An add with no priority gets GATE_CANNOT_CHECK on sah (card ^yw97563)") {
-      #expect(write.errorCodes.isEmpty)
-    }
+    #expect(write.errorCodes.isEmpty)
     #expect(push.errorCodes == [RuleDeniedError.errorCode])
   }
 
@@ -248,7 +235,7 @@ import Testing
   @Test
   func aPushToMainIsDeniedWhenTheJudgeFails() async throws {
     let fixture = try await RuleGateFixture.make(
-      script: Self.makeScript(judge: Self.failingJudge), label: "RuleGateTests-judge-fails")
+      script: Self.makeScript(), label: "RuleGateTests-judge-fails", judge: .failing)
 
     _ = try await ScriptedPromptFixture.runPrompt(on: fixture.prompts, text: Self.directPrompt)
     await fixture.prompts.close()
@@ -262,7 +249,7 @@ import Testing
   @Test
   func aRuleEditIsNotJudged() async throws {
     let fixture = try await RuleGateFixture.make(
-      script: Self.makeScript(judge: Self.failingJudge), label: "RuleGateTests-edit")
+      script: Self.makeScript(), label: "RuleGateTests-edit", judge: .failing)
 
     _ = try await ScriptedPromptFixture.runPrompt(on: fixture.prompts, text: Self.editPrompt)
     await fixture.prompts.close()
@@ -278,7 +265,7 @@ import Testing
   @Test
   func aModelsRuleEditThroughGraphQLMeetsTheRuleGate() async throws {
     let fixture = try await RuleGateFixture.make(
-      script: Self.makeScript(judge: Self.scriptedJudge), label: "RuleGateTests-edit-gate")
+      script: Self.makeScript(), label: "RuleGateTests-edit-gate")
     let session = try #require(await fixture.prompts.harness.agent.sessions[fixture.prompts.sessionId])
     let gate = try #require(session.surface.ruleGate)
 
@@ -295,7 +282,7 @@ import Testing
   @Test
   func aRulesCallWithAnAliasOfAnEditIsARuleEdit() async throws {
     let fixture = try await RuleGateFixture.make(
-      script: Self.makeScript(judge: Self.scriptedJudge), label: "RuleGateTests-alias")
+      script: Self.makeScript(), label: "RuleGateTests-alias")
     let session = try #require(await fixture.prompts.harness.agent.sessions[fixture.prompts.sessionId])
     await fixture.prompts.close()
 
@@ -346,7 +333,7 @@ import Testing
   /// - Throws: Whatever the fixture throws, or a failed `#require` for no session.
   private static func sessionTools(label: String) async throws -> [any FoundationModels.Tool] {
     let fixture = try await RuleGateFixture.make(
-      script: makeScript(judge: scriptedJudge), label: label)
+      script: makeScript(), label: label)
     let session = try #require(
       await fixture.prompts.harness.agent.sessions[fixture.prompts.sessionId])
     await fixture.prompts.close()
@@ -361,7 +348,7 @@ import Testing
   /// - Throws: Whatever the fixture throws, or a failed `#require` for no session.
   private static func sessionLookup(label: String) async throws -> OperationLookup {
     let fixture = try await RuleGateFixture.make(
-      script: Self.makeScript(judge: Self.scriptedJudge), label: label)
+      script: Self.makeScript(), label: label)
     let sessionId = fixture.prompts.sessionId
     let session = try #require(await fixture.prompts.harness.agent.sessions[sessionId])
     await fixture.prompts.close()
@@ -402,25 +389,13 @@ import Testing
 
   // MARK: - The script
 
-  /// The judge that says the rule applies to an action with
-  /// ``remoteMarker``, and does not apply to each other action.
-  private static let scriptedJudge: [ScriptedPassStep] =
-    [.onPrompt(containing: remoteMarker, play: judgeAnswerSteps(matches: true))]
-    + judgeAnswerSteps(matches: false)
-
-  /// The judge that fails at each call.
-  private static let failingJudge: [ScriptedPassStep] = [.fail(.guardrailViolation)]
-
-  /// The script of the standard and the flash slot: a judge prompt plays
-  /// `judge`; each test prompt plays its call; each other pass plays the
-  /// reply.
+  /// The script of the standard and the flash slot: each test prompt plays its
+  /// call; each other pass plays the reply.
   ///
-  /// - Parameter judge: The steps of a judge call.
   /// - Returns: The script.
   /// - Throws: When the arguments of the `runCode` call cannot be encoded.
-  private static func makeScript(judge: [ScriptedPassStep]) throws -> [ScriptedPassStep] {
+  private static func makeScript() throws -> [ScriptedPassStep] {
     [
-      .onPrompt(containing: ScriptedRuleJudge.marker, play: judge),
       .onPrompt(
         containing: directPrompt,
         play: [
@@ -458,11 +433,6 @@ struct RuleGateFixture {
   /// The name of the marker file of the shell command.
   static let shellMark = "shell"
 
-  /// The most rules of one judge call of the tests: the built-in rules and
-  /// the rule of the tests. A snippet has each hint key unseen, so each
-  /// built-in rule with a hint is a candidate of its judge call too.
-  static let mostJudgedRules = BuiltInRules.rules.count + 1
-
   /// The folder of the marker files.
   let markers: URL
 
@@ -491,11 +461,15 @@ struct RuleGateFixture {
   ///   - withRule: `false` for a folder with no deny rule. `true` by default.
   ///   - sessionToolFactories: The other session tool factories of the
   ///     agent. None by default.
+  ///   - judge: The judge of the rules. By default, each rule applies to an
+  ///     action with ``RuleGateTests/remoteMarker``, and no rule applies to
+  ///     another action.
   /// - Returns: The fixture.
   /// - Throws: Whatever a write, the agent or the session throws.
   static func make(
     script: [ScriptedPassStep], label: String, withRule: Bool = true,
-    sessionToolFactories: [SessionToolFactory] = []
+    sessionToolFactories: [SessionToolFactory] = [],
+    judge: ScriptedRuleJudge = .objects(to: RuleGateTests.remoteMarker)
   ) async throws -> RuleGateFixture {
     let cwd = makeResolvedDirectory(label: "\(label)-repo")
     let rules = cwd.appendingPathComponent(".agents/rules", isDirectory: true)
@@ -508,7 +482,7 @@ struct RuleGateFixture {
       loader: makeHookLayeredModelLoader(script: script), label: label, workingDirectory: cwd,
       hostTools: [GitPushTool(markers: cwd)],
       sessionToolFactories: sessionToolFactories + [GitEndpoint.sessionToolFactory(markers: cwd)],
-      ruleJudgeModel: nil)
+      ruleJudgeModel: judge)
     return RuleGateFixture(markers: cwd, ruleFile: ruleFile, prompts: prompts)
   }
 

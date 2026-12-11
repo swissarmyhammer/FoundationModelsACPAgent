@@ -16,7 +16,7 @@ import Testing
 /// A command comes through two doors: the top-level `shell` tool, which a host gives, and
 /// `tools.shell.run` inside a `runCode` snippet.
 ///
-/// The judge is the flash slot of the stub profile: it plays a script. No model loads.
+/// The judge is a ``ScriptedRuleJudge``. No model loads.
 @Suite(.closesHarnesses) struct RuleGateShellFactsTests {
   /// The prefix of the folders of each fixture of this suite.
   private static let label = "RuleGateShellFactsTests"
@@ -480,32 +480,6 @@ enum ShellDoor: CaseIterable, Sendable {
   }
 }
 
-/// What the scripted judge of a test says of each rule.
-enum ShellJudge: Sendable {
-  /// Each rule applies.
-  case always
-
-  /// No rule applies.
-  case never
-
-  /// Each rule applies to an action whose prompt holds the text, and no rule applies to
-  /// another action.
-  case objects(to: String)
-
-  /// The step that plays this judge for each judge prompt.
-  var step: ScriptedPassStep {
-    let mostRules = BuiltInRules.rules.count + 1
-    let steps = { ScriptedRuleJudge.steps(matches: $0, mostRules: mostRules) }
-    let play: [ScriptedPassStep] =
-      switch self {
-      case .always: steps(true)
-      case .never: steps(false)
-      case .objects(let text): [.onPrompt(containing: text, play: steps(true))] + steps(false)
-      }
-    return .onPrompt(containing: ScriptedRuleJudge.marker, play: play)
-  }
-}
-
 /// One session in a folder with one person's rule in its project layer, a secret file, and
 /// the top-level `shell` tool of Multitool as a host tool.
 private enum ShellFactsFixture {
@@ -532,7 +506,7 @@ private enum ShellFactsFixture {
   /// - Returns: The session.
   /// - Throws: Whatever a write, the tool or the session throws.
   private static func make(
-    rule: (URL) -> String, judge: ShellJudge, cwd: URL, label: String, calls: [ScriptedPassStep]
+    rule: (URL) -> String, judge: ScriptedRuleJudge, cwd: URL, label: String, calls: [ScriptedPassStep]
   ) async throws -> ScriptedPromptFixture {
     let secrets = cwd.appendingPathComponent(
       RuleGateShellFactsTests.secretsFolderName, isDirectory: true)
@@ -548,13 +522,12 @@ private enum ShellFactsFixture {
       store: try ShellStore(storeDirectory: makeResolvedDirectory(label: "\(label)-store")),
       defaultWorkingDirectory: cwd)
     let script: [ScriptedPassStep] = [
-      judge.step,
       .onPrompt(containing: prompt, play: calls + [.endPass]),
       .textDelta("done"), .endPass,
     ]
     return try await ScriptedPromptFixture.make(
       loader: makeHookLayeredModelLoader(script: script), label: label, workingDirectory: cwd,
-      hostTools: [shell], ruleJudgeModel: nil)
+      hostTools: [shell], ruleJudgeModel: judge)
   }
 
   /// Runs one prompt whose model makes the calls.
@@ -568,7 +541,7 @@ private enum ShellFactsFixture {
   /// - Returns: What the prompt gave.
   /// - Throws: Whatever the fixture or the prompt throws.
   static func run(
-    rule: (URL) -> String, judge: ShellJudge, cwd: URL? = nil, label: String,
+    rule: (URL) -> String, judge: ScriptedRuleJudge, cwd: URL? = nil, label: String,
     calls: [ScriptedPassStep]
   ) async throws -> Run {
     let cwd = cwd ?? makeResolvedDirectory(label: "\(label)-repo")

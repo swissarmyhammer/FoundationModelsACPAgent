@@ -527,9 +527,11 @@ The deny rules of FoundationModelsRules stop work before it runs (card ^bvb4ck3)
 `Sources/FoundationModelsACPAgent/Agent/` (`AgentRules`, `RuleGateHook`, `RuleGateWork`, the
 tunnel) and in `Tools/` (the catalog context and the surface).
 
-- **One checker, one gate for each session.** `RoutedACPAgent` holds one `RuleChecker`: its judge is
-  the `flash` slot of the resident profile through `RoutedSelectionModel`, so Router loads the judge
-  model at the first judged check and shares the slot. The composition of a session makes the rule
+- **One checker, one gate for each session.** `RoutedACPAgent` holds one `RuleChecker`: its judge
+  (`RuleJudge`) asks the `decision` slot of the resident profile one yes-or-no question for each
+  candidate rule (`profile.decision.makeSession(state:)`), with the state limit of 32,000 tokens
+  (`ruleJudgeMaximumStateTokens`) and no token budget. A test gives its own `DecisionModel` through
+  `ruleJudgeModel`. The composition of a session makes the rule
   book, the `RuleGate` and the `rules` operations (`RulesTool`) before the surface
   (`makeSessionRules`). The operations are no model tool: the registry mounts their group `rules`,
   and the tunnel reaches that group (`registryGraphQLGroups`). The gate goes into the catalog

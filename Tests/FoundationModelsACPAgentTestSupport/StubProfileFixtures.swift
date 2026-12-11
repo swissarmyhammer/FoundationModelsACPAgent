@@ -5,6 +5,7 @@ import FoundationModels
 import FoundationModelsACPAgent
 import FoundationModelsACPAgentTestJudge
 import FoundationModelsAgents
+import protocol FoundationModelsDecision.DecisionModel
 import FoundationModelsExtras
 import FoundationModelsRouter
 import Testing
@@ -89,11 +90,11 @@ import Tracing
 ///     watch. The default is `HostFolderWatcher.shared`, the watcher of the
 ///     production agent. A suite of a watch that cannot start gives a watcher
 ///     over fake folder events here.
-///   - ruleJudgeModel: The model of the judge of the rules. The default,
+///   - ruleJudgeModel: The decision model of the judge of the rules. The default,
 ///     ``NoMatchRuleJudgeModel``, says that no rule applies, so that a test
 ///     that is not about the rules does not depend on a model judge. A test
-///     of the rules gives `nil`: then the flash slot of the scripted model
-///     answers the judge.
+///     of the rules gives its own judge, or `nil`: then the decision slot of
+///     the stub profile is the judge, and it cannot decide.
 ///   - scheduleSeams: The hardware id of this Mac and the clock of the
 ///     scheduler of the process. The default is the live pair. A suite of
 ///     the schedules gives a clock that the test moves.
@@ -122,7 +123,7 @@ public func makeStubAgent(
   importRoots: [ImportSourceAgent: URL] = [:],
   agentConflictVersions: any AgentConflictVersionSource = InertConflictVersionSource(),
   folderWatcher: FolderWatcher? = HostFolderWatcher.shared,
-  ruleJudgeModel: (any LanguageModel)? = NoMatchRuleJudgeModel(),
+  ruleJudgeModel: (any DecisionModel)? = NoMatchRuleJudgeModel(),
   scheduleSeams: ScheduleSeams = .live,
   prepareRouter: @Sendable (Router) async -> Void = { _ in }
 ) async throws -> RoutedACPAgent {

@@ -87,6 +87,14 @@ private let importProduct = makeWireProduct(name: "ACPImport")
 /// conformance.
 private let routerDependencyName = "FoundationModelsRouter"
 
+/// The decision model protocol: `DecisionModel`, `DecisionState` and
+/// `DecisionSession`. The rule judge asks one yes-or-no question of a decision
+/// model for each rule, so the library names the type of a judge that a test
+/// gives, and the test judge conforms to it. Router declares it from the same
+/// URL and the same branch, so the package identity stays one and this
+/// declaration adds no checkout.
+private let decisionDependencyName = "FoundationModelsDecision"
+
 /// The dotfolder stack, the template engine, and the operation-event
 /// vocabulary (`OperationEvent`, `OperationOutcome`), which Router re-exports.
 private let extrasDependencyName = "FoundationModelsExtras"
@@ -499,6 +507,7 @@ private let multitoolTestProducts: [Target.Dependency] = [
 private let familyDependencyNames = [
     wireDependencyName,
     routerDependencyName,
+    decisionDependencyName,
     extrasDependencyName,
     multitoolDependencyName,
     hooksDependencyName,
@@ -651,6 +660,7 @@ let package = Package(
                 .target(name: kanbanAdapterTargetName),
                 makeFamilyProduct(name: wireDependencyName),
                 makeFamilyProduct(name: routerDependencyName),
+                makeFamilyProduct(name: decisionDependencyName),
                 makeFamilyProduct(name: extrasDependencyName),
                 makeFamilyProduct(name: clientDependencyName),
                 makeFamilyProduct(name: kanbanDependencyName),
@@ -692,6 +702,7 @@ let package = Package(
         // The judge that matches no rule — see `testJudgeTargetName`.
         .target(
             name: testJudgeTargetName,
+            dependencies: [makeFamilyProduct(name: decisionDependencyName)],
             path: "Tests/\(testJudgeTargetName)"
         ),
         // The shared test support: the in-process

@@ -1,7 +1,7 @@
 import ArgumentParser
 import Foundation
-import protocol FoundationModels.LanguageModel
 import FoundationModelsACPAgent
+import protocol FoundationModelsDecision.DecisionModel
 
 /// # The `acp-agent` CLI: the subcommand tree over this package.
 ///
@@ -122,10 +122,10 @@ public struct AcpAgentCommand: AsyncParsableCommand {
   ///     bound as ``AgentComposition/modelChoice``.
   ///   - stubRuleJudge: The judge of the rules of a stub run, bound as
   ///     ``AgentComposition/stubRuleJudge``, or `nil` (the default) for the
-  ///     flash slot. Only the test-only `acp-agent-stub` gives one. A live
+  ///     decision slot. Only the test-only `acp-agent-stub` gives one. A live
   ///     run ignores it.
   public static func launch(
-    modelChoice: AgentModelChoice, stubRuleJudge: (any LanguageModel)? = nil
+    modelChoice: AgentModelChoice, stubRuleJudge: (any DecisionModel)? = nil
   ) async {
     await AgentComposition.$modelChoice.withValue(modelChoice) {
       await AgentComposition.$stubRuleJudge.withValue(stubRuleJudge) {

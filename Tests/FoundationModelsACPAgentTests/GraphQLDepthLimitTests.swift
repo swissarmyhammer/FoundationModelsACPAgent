@@ -170,9 +170,6 @@ private enum DepthLimitRun {
       as: UTF8.self)
     let script: [ScriptedPassStep] = [
       .onPrompt(
-        containing: ScriptedRuleJudge.marker,
-        play: ScriptedRuleJudge.steps(matches: false, mostRules: BuiltInRules.rules.count + 1)),
-      .onPrompt(
         containing: prompt,
         play: [.toolCall(name: "graphql", argumentsJSON: arguments), .endPass]),
       .textDelta("done"), .endPass,
@@ -187,7 +184,7 @@ private enum DepthLimitRun {
         ).sessionToolFactory,
         RemotesTestGroup.sessionToolFactory(probe: RemotesProbe()),
       ],
-      ruleJudgeModel: nil)
+      ruleJudgeModel: ScriptedRuleJudge.never)
 
     let nodes = try await tunnel(DepthDocuments.nodes(levels: levels), on: fixture)
     #expect(nodes.errorCodes.isEmpty, "\(nodes.errorCodes)")

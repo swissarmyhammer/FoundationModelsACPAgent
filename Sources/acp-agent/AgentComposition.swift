@@ -1,8 +1,8 @@
 import ACPImport
 import Foundation
-import protocol FoundationModels.LanguageModel
 import FoundationModelsACPAgent
 import FoundationModelsACPAgentKanban
+import protocol FoundationModelsDecision.DecisionModel
 import FoundationModelsKanban
 import FoundationModelsRouter
 import Logging
@@ -40,12 +40,12 @@ enum AgentComposition {
   @TaskLocal static var modelChoice: AgentModelChoice = .live
 
   /// The judge of the rules that the test-only stub binary gives, or `nil`
-  /// (the default) for the flash slot of the profile.
+  /// (the default) for the decision slot of the profile.
   ///
   /// The executable binds it with ``modelChoice``. This target holds no
   /// judge of its own, and only a stub choice uses the value
   /// (``compositionRuleJudge()``).
-  @TaskLocal static var stubRuleJudge: (any LanguageModel)?
+  @TaskLocal static var stubRuleJudge: (any DecisionModel)?
 
   /// The environment variable that names the folder of the home of the
   /// CLI (task ^98a44n7). `--home` sets it too (``HomeOptions``). With no
@@ -141,8 +141,8 @@ enum AgentComposition {
   /// The judge of the rules of the composition of the current model choice.
   ///
   /// - Returns: ``stubRuleJudge`` for a stub choice. `nil` for the live
-  ///   choice, which thus always judges with the flash slot of the profile.
-  static func compositionRuleJudge() -> (any LanguageModel)? {
+  ///   choice, which thus always judges with the decision slot of the profile.
+  static func compositionRuleJudge() -> (any DecisionModel)? {
     switch modelChoice {
     case .live: nil
     case .stub: stubRuleJudge

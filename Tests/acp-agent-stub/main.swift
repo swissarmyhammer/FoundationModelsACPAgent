@@ -26,7 +26,7 @@ let chunkGateVariable = "ACP_AGENT_STUB_CHUNK_GATE"
 let scriptVariable = "ACP_AGENT_STUB_SCRIPT"
 
 /// The environment variable that takes the judge that matches no rule away,
-/// when it is not empty. The flash slot of the stub model is then the judge.
+/// when it is not empty. The decision slot of the stub profile is then the judge.
 /// It cannot judge, so the rule gate refuses each call that needs a judge,
 /// with `RULE_DENIED`.
 let noJudgeVariable = "ACP_AGENT_STUB_NO_JUDGE"

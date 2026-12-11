@@ -3,6 +3,7 @@ import Foundation
 import FoundationModels
 import FoundationModelsACP
 import FoundationModelsCluster
+import protocol FoundationModelsDecision.DecisionModel
 import FoundationModelsExtras
 import FoundationModelsHooks
 import FoundationModelsRouter
@@ -229,12 +230,12 @@ public struct ComposedAgent: Sendable {
   ///     test gives `.stub` and a scripted loader, for example
   ///     `makeScriptedModelLoader(script:templateCheck:)` of the test support, so the whole
   ///     composition runs over the scripted model.
-  ///   - ruleJudgeModel: The model of the judge of the rules, or `nil` (the default) for the
-  ///     flash slot of the resident profile, as in production. `nil` gives the flash slot for
-  ///     each model source, also ``ModelSource/stub``. Only test code gives a judge: a host test
-  ///     that is not about the rules gives `NoMatchRuleJudgeModel` of the test-support product
-  ///     `FoundationModelsACPAgentTestJudge`, so that no test depends on the scripted flash slot
-  ///     as a judge. This library holds no such judge.
+  ///   - ruleJudgeModel: The decision model of the judge of the rules, or `nil` (the default) for
+  ///     the decision slot of the resident profile, as in production. `nil` gives the decision
+  ///     slot for each model source, also ``ModelSource/stub``. Only test code gives a judge: a
+  ///     host test that is not about the rules gives `NoMatchRuleJudgeModel` of the test-support
+  ///     product `FoundationModelsACPAgentTestJudge`, so that no test depends on the decision
+  ///     slot of the stub profile as a judge. This library holds no such judge.
   /// - Returns: The composed agent, the model path it was built over, and
   ///   the configuration the load resolved.
   /// - Throws: `ToolModeError.openModeInSandbox` when `mode` is `.open` in
@@ -267,7 +268,7 @@ public struct ComposedAgent: Sendable {
     sessionShareHost: SessionShareHost? = nil,
     importRoots: [ImportSourceAgent: URL] = [:],
     modelLoader: (any ModelLoader)? = nil,
-    ruleJudgeModel: (any LanguageModel)? = nil
+    ruleJudgeModel: (any DecisionModel)? = nil
   ) async throws -> ComposedAgent {
     // The check comes first, so a wrong mode fails before the router
     // builds and before any tool registers.

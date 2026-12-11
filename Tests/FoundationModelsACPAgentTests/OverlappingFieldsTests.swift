@@ -608,10 +608,6 @@ import Testing
       as: UTF8.self)
     let script: [ScriptedPassStep] = [
       .onPrompt(
-        containing: ScriptedRuleJudge.marker,
-        play: ScriptedRuleJudge.steps(
-          matches: ruleApplies, mostRules: BuiltInRules.rules.count + 1)),
-      .onPrompt(
         containing: directPrompt,
         play: [.toolCall(name: VaultEndpoint.endpointName, argumentsJSON: arguments), .endPass]),
       .onPrompt(
@@ -631,7 +627,7 @@ import Testing
           description: "Reads the vault.", endpoint: VaultEndpoint(), checks: [], nameHints: [:])
       ],
       sessionToolFactories: [RemotesTestGroup.sessionToolFactory(probe: probe)],
-      ruleJudgeModel: nil)
+      ruleJudgeModel: ruleApplies ? ScriptedRuleJudge.always : ScriptedRuleJudge.never)
   }
 }
 

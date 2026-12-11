@@ -18,7 +18,7 @@ import Testing
 /// no operation, so the lookup of the session cannot resolve a call of it. It goes in as a host
 /// tool of the agent, a top-level tool of the session.
 ///
-/// The judge is the flash slot of the stub profile: it plays a script. No model loads.
+/// The judge is a ``ScriptedRuleJudge``. No model loads.
 @Suite(.closesHarnesses) struct RuleGateUnresolvedToolTests {
   /// The prefix of the folders of each fixture of this suite.
   private static let label = "RuleGateUnresolvedToolTests"
@@ -99,7 +99,7 @@ import Testing
   /// denied by the person's rule `actions: [delete]`, and the tool does not run.
   @Test func aDeleteRuleDeniesACallOfAToolWithNoOperation() async throws {
     let run = try await UnresolvedToolFixture.run(
-      rule: { _ in Self.deleteRule }, judgeMatches: true, label: "\(Self.label)-delete",
+      rule: { _ in Self.deleteRule }, judge: .always, label: "\(Self.label)-delete",
       prompt: Self.prompt, call: { Self.eraseCall(path: $0) })
 
     #expect(run.output.contains(Self.ruleID), "\(run.output)")
@@ -110,7 +110,7 @@ import Testing
   /// person's rule `actions: [delete]` is denied by that rule, and the tool does not run.
   @Test func aFoldersRuleDeniesACallOfAToolWithNoOperationInItsFolder() async throws {
     let run = try await UnresolvedToolFixture.run(
-      rule: Self.deleteInFolderRule, judgeMatches: true, label: "\(Self.label)-folders",
+      rule: Self.deleteInFolderRule, judge: .always, label: "\(Self.label)-folders",
       prompt: Self.prompt, call: { Self.eraseCall(path: $0) })
 
     #expect(run.output.contains(Self.ruleID), "\(run.output)")
@@ -122,7 +122,7 @@ import Testing
   /// does not use, and the judge says that no rule applies.
   @Test func aCallOfAToolWithNoOperationRunsWhenNoRuleApplies() async throws {
     let run = try await UnresolvedToolFixture.run(
-      rule: { _ in Self.otherToolRule }, judgeMatches: false, label: "\(Self.label)-runs",
+      rule: { _ in Self.otherToolRule }, judge: .never, label: "\(Self.label)-runs",
       prompt: Self.prompt, call: { Self.eraseCall(path: $0) })
 
     #expect(run.didErase, "\(run.output)")
@@ -143,7 +143,7 @@ import Testing
   /// `read` too, so a read rule selects it.
   @Test func aReadRuleDeniesACallOfAToolWithNoOperationInItsFolder() async throws {
     let run = try await UnresolvedToolFixture.run(
-      rule: Self.readInFolderRule, judgeMatches: true, label: "\(Self.label)-read",
+      rule: Self.readInFolderRule, judge: .always, label: "\(Self.label)-read",
       prompt: Self.prompt, call: { Self.eraseCall(path: $0) })
 
     #expect(run.output.contains(Self.ruleID), "\(run.output)")
@@ -184,7 +184,7 @@ import Testing
   /// Multitool has that fix.
   @Test func aReadRuleDeniesASnippetCallOfAnMCPToolWithNoHint() async throws {
     let run = try await UnresolvedToolFixture.run(
-      rule: Self.readInFolderRule, judgeMatches: true, label: "\(Self.label)-snippet-read",
+      rule: Self.readInFolderRule, judge: .always, label: "\(Self.label)-snippet-read",
       prompt: Self.prompt, call: Self.echoSnippetCall, mcpServers: [try Self.loopbackServer()])
 
     #expect(run.output.contains(Self.ruleID), "\(run.output)")
@@ -203,21 +203,14 @@ private enum UnresolvedToolFixture {
     let didErase: Bool
   }
 
-  /// The number of the rules of each test, beside the built-in rules.
-  private static let testRules = 1
-
-  /// The script: a judge prompt plays the judge; the prompt `prompt` plays `call`.
+  /// The script: the prompt `prompt` plays `call`.
   ///
   /// - Parameters:
-  ///   - judgeMatches: The verdict of the judge for each rule.
   ///   - prompt: The prompt of the test.
   ///   - call: The call that the model makes for it.
   /// - Returns: The script.
-  private static func script(judgeMatches: Bool, prompt: String, call: ScriptedPassStep)
-    -> [ScriptedPassStep]
-  {
+  private static func script(prompt: String, call: ScriptedPassStep) -> [ScriptedPassStep] {
     [
-      ScriptedRuleJudge.step(matches: judgeMatches, testRules: testRules),
       .onPrompt(containing: prompt, play: [call, .endPass]),
       .textDelta("done"), .endPass,
     ]
@@ -255,24 +248,25 @@ private enum UnresolvedToolFixture {
   /// - Parameters:
   ///   - cwd: The working directory, with the rule.
   ///   - script: The script of the model.
+  ///   - judge: The judge of the rules.
   ///   - label: The prefix of the names of the folders.
   ///   - mcpServers: The client MCP servers of `session/new`, or `nil` for none.
   /// - Returns: The session.
   /// - Throws: Whatever the session throws.
   private static func makeSession(
-    cwd: URL, script: [ScriptedPassStep], label: String,
+    cwd: URL, script: [ScriptedPassStep], judge: ScriptedRuleJudge, label: String,
     mcpServers: [FoundationModelsACP.MCPServer]? = nil
   ) async throws -> ScriptedPromptFixture {
     try await ScriptedPromptFixture.make(
       loader: makeHookLayeredModelLoader(script: script), label: label, workingDirectory: cwd,
-      mcpServers: mcpServers, hostTools: [EraseNoteTool(markers: cwd)], ruleJudgeModel: nil)
+      mcpServers: mcpServers, hostTools: [EraseNoteTool(markers: cwd)], ruleJudgeModel: judge)
   }
 
   /// Runs one prompt whose model makes one call on a path in the folder of the calls.
   ///
   /// - Parameters:
   ///   - rule: The text of the rule file for the folder of the calls.
-  ///   - judgeMatches: The verdict of the judge for each rule.
+  ///   - judge: The judge of the rules.
   ///   - label: The prefix of the names of the folders.
   ///   - prompt: The prompt of the test.
   ///   - call: The call of the model for a path.
@@ -280,16 +274,16 @@ private enum UnresolvedToolFixture {
   /// - Returns: What the prompt gave.
   /// - Throws: Whatever the fixture, the call or the prompt throws.
   static func run(
-    rule: (URL) -> String, judgeMatches: Bool, label: String, prompt: String,
+    rule: (URL) -> String, judge: ScriptedRuleJudge, label: String, prompt: String,
     call: (URL) throws -> ScriptedPassStep, mcpServers: [FoundationModelsACP.MCPServer]? = nil
   ) async throws -> Run {
     let (cwd, folder) = try makeFolder(rule: rule, label: label)
     let prompts = try await makeSession(
       cwd: cwd,
       script: script(
-        judgeMatches: judgeMatches, prompt: prompt,
+        prompt: prompt,
         call: try call(folder.appendingPathComponent(RuleGateUnresolvedToolTests.noteName))),
-      label: label, mcpServers: mcpServers)
+      judge: judge, label: label, mcpServers: mcpServers)
     let run = try await ScriptedPromptFixture.runPrompt(on: prompts, text: prompt)
     let output = try ToolOutputText.of(run.updates, in: prompts.sessionId)
     await prompts.close()
@@ -311,7 +305,7 @@ private enum UnresolvedToolFixture {
   {
     let (cwd, _) = try makeFolder(rule: rule, label: label)
     let prompts = try await makeSession(
-      cwd: cwd, script: script(judgeMatches: true, prompt: "unused", call: .endPass), label: label)
+      cwd: cwd, script: script(prompt: "unused", call: .endPass), judge: .always, label: label)
     let session = try #require(await prompts.harness.agent.sessions[prompts.sessionId])
     let tools = session.surface.tools
     let gate = try #require(session.surface.ruleGate)

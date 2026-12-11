@@ -6,7 +6,7 @@ import Testing
 
 // MARK: - The judge of the rules of the stub binary
 //
-// The rule gate checks the call that asks the user. The scripted flash slot of the stub model
+// The rule gate checks the call that asks the user. The decision slot of the stub profile
 // cannot judge, so the gate refuses the call. The `acp-agent-stub` binary thus gives the judge
 // that matches no rule. `ACP_AGENT_STUB_NO_JUDGE` takes that judge away, so a client can test
 // what it sees when the gate refuses a call.

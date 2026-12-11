@@ -4,6 +4,7 @@ import Foundation
 import FoundationModels
 import FoundationModelsACP
 import FoundationModelsAgents
+import protocol FoundationModelsDecision.DecisionModel
 import FoundationModelsExtras
 import FoundationModelsSkills
 import FoundationModelsHooks
@@ -350,7 +351,7 @@ public actor RoutedACPAgent: Agent {
   nonisolated let ruleRegistry: RuleRegistry
 
   /// The one rule checker of the agent (card ^bvb4ck3, C): its judge is the
-  /// flash slot of ``residentProfile``. The gate and the `rules` operations
+  /// decision slot of ``residentProfile``. The gate and the `rules` operations
   /// of each session use it (``makeSessionRules(workingDirectory:sessionTag:agent:)``).
   nonisolated let ruleChecker: RuleChecker
 
@@ -845,8 +846,8 @@ public actor RoutedACPAgent: Agent {
   ///     scheduler of the process (``processSchedules``). The default,
   ///     ``ScheduleSeams/live``, reads the `IOPlatformUUID` and the clock of the system. A
   ///     test gives a fixed hardware id and a clock that it moves.
-  ///   - ruleJudgeModel: The model of the judge of the rules (``ruleChecker``), or `nil` (the
-  ///     default) for the flash slot of the resident profile. A test that is not about the
+  ///   - ruleJudgeModel: The decision model of the judge of the rules (``ruleChecker``), or `nil`
+  ///     (the default) for the decision slot of the resident profile. A test that is not about the
   ///     rules gives a judge with a fixed answer, so that no test depends on a real model
   ///     judge.
   /// - Throws: `ToolModeError.openModeInSandbox` when `mode` is `open`
@@ -880,7 +881,7 @@ public actor RoutedACPAgent: Agent {
     readableFolder: @escaping @Sendable (URL) -> Bool = RoutedACPAgent.everyFolderIsReadable,
     folderWatcher: FolderWatcher? = HostFolderWatcher.shared,
     scheduleSeams: ScheduleSeams = .live,
-    ruleJudgeModel: (any LanguageModel)? = nil
+    ruleJudgeModel: (any DecisionModel)? = nil
   ) async throws {
     try mode.validate(probe: sandboxProbe)
     let settingsFolders = SettingsFolders(name: name, home: home, environment: environment)

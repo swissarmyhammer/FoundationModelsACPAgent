@@ -79,7 +79,7 @@ import Testing
 
   /// A stub composition with no judge argument judges with the judge that matches no rule: a
   /// person's MCP server add with a secret header at a network address, which the builtin rule
-  /// `secrets-out` sends to the judge, is not denied. The scripted flash slot of the stub
+  /// `secrets-out` sends to the judge, is not denied. The decision slot of the stub
   /// profile cannot judge, so with no such default the gate would deny it.
   @Test func aStubCompositionGetsTheNoMatchJudgeByDefault() async throws {
     let composed = try await composeStubAgent(

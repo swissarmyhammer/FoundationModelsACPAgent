@@ -96,7 +96,7 @@ enum TierThreeFixture {
   static let stubScriptVariable = "ACP_AGENT_STUB_SCRIPT"
 
   /// The environment variable that takes the judge of the rules away from the stub binary,
-  /// when it is not empty. The scripted flash slot is then the judge, and it cannot judge, so
+  /// when it is not empty. The decision slot of the stub profile is then the judge, and it cannot judge, so
   /// the rule gate refuses each call that needs a judge.
   static let stubNoJudgeVariable = "ACP_AGENT_STUB_NO_JUDGE"
 

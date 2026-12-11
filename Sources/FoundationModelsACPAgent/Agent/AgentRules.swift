@@ -1,7 +1,7 @@
 import Foundation
-import FoundationModels
 import FoundationModelsACP
 import FoundationModelsAgents
+import FoundationModelsDecision
 import FoundationModelsExtras
 import FoundationModelsHooks
 import FoundationModelsRouter
@@ -80,30 +80,40 @@ extension RoutedACPAgent {
   /// The session key of the process rule book (``processRuleGate``).
   static let processRuleBookKey = "process"
 
-  /// Makes the one checker of the agent (card ^bvb4ck3, C): the judge is
-  /// `judgeModel`, or the flash slot of `profile`, and the rank uses the
-  /// embedding slot of `profile`.
+  /// The most tokens of the state of one call of the rule judge: the state limit of
+  /// `h2o-lightning`, the default decision model of Router (`DECISION_H2O_MAX_STATE_TOKENS` of
+  /// `LlamaCppDecision/engine/decision-text.cpp` of llama-cpp-swift). The engine cuts a longer
+  /// state with no error, thus the judge cuts long code into parts.
+  static let ruleJudgeMaximumStateTokens = 32_000
+
+  /// Makes the one checker of the agent (card ^bvb4ck3, C): the judge asks `judgeModel`, or the
+  /// decision slot of `profile` (card ^wkqrjmr), and the rank uses the embedding slot of
+  /// `profile`.
   ///
-  /// The judge model of the flash slot loads at the first check that needs
-  /// the judge, not here: each judge call is one Router session on the flash
-  /// slot (``RoutedSelectionModel``), and Router loads the slot one time for
-  /// all its sessions. The check has no time limit (Rules has none, and the
-  /// host has no value with a source for one): a cancel of the turn
-  /// cancels the check, and the work is then denied.
+  /// The judge has no token budget: a budget needs the tokenizer of the decision model itself,
+  /// and the decision slot gives none. With no budget, Rules counts each state in UTF-8 bytes.
+  /// The check has no time limit (Rules has none, and the host has no value with a source for
+  /// one): a cancel of the turn cancels the check, and the work is then denied.
   ///
   /// - Parameters:
   ///   - profile: The resident profile of the agent.
-  ///   - judgeModel: The model of the judge, or `nil` for the flash slot of
-  ///     `profile`. A test that is not about the rules gives a judge with a
-  ///     fixed answer, so that no test depends on a real model judge.
+  ///   - judgeModel: The decision model of the judge, or `nil` for the decision slot of
+  ///     `profile`. A test that is not about the rules gives a judge with a fixed answer, so
+  ///     that no test depends on a real model judge.
   /// - Returns: The checker.
   static func makeRuleChecker(
-    profile: LanguageModelProfile, judgeModel: (any LanguageModel)? = nil
+    profile: LanguageModelProfile, judgeModel: (any DecisionModel)? = nil
   ) -> RuleChecker {
+    let decider: @Sendable (DecisionState) -> DecisionSession =
+      if let judgeModel {
+        { DecisionSession(model: judgeModel, state: $0) }
+      } else {
+        { profile.decision.makeSession(state: $0) }
+      }
     // The audit records live as long as the checker, which is one for each agent: no count is
     // named, because no source gives one (card ^eww6mv5).
-    RuleChecker(
-      judge: RuleJudge(model: judgeModel ?? RoutedSelectionModel(profile: profile)),
+    return RuleChecker(
+      judge: RuleJudge(decider: decider, maximumStateTokens: ruleJudgeMaximumStateTokens),
       embedder: ProfileEmbedding(embedder: profile.embedding), audit: .lifetimeOfChecker)
   }
 

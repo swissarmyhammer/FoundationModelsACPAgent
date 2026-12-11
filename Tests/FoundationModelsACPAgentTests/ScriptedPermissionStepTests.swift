@@ -156,7 +156,7 @@ import Testing
     await fixture.close()
   }
 
-  /// A judge that cannot judge (the scripted flash slot) makes the rule gate refuse the call
+  /// A judge that cannot judge (the decision slot of the stub profile) makes the rule gate refuse the call
   /// that asks. The call fails, so the steps after the request do not play.
   @Test func aDeniedRequestDoesNotPlayTheNextStep() async throws {
     let fixture = try await ScriptedPromptFixture.make(

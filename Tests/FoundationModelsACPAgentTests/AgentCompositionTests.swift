@@ -84,13 +84,13 @@ import Testing
     }
   }
 
-  /// With no bound judge, a stub choice judges with the flash slot.
+  /// With no bound judge, a stub choice judges with the decision slot.
   @Test func aStubChoiceWithNoBoundJudgeGivesNoRuleJudge() {
     #expect(AgentComposition.compositionRuleJudge() == nil)
   }
 
   /// The live choice gives no judge, also when one is bound, so the live
-  /// path always judges with the flash slot.
+  /// path always judges with the decision slot.
   @Test func theLiveChoiceGivesNoRuleJudge() {
     AgentComposition.$modelChoice.withValue(.live) {
       AgentComposition.$stubRuleJudge.withValue(NoMatchRuleJudgeModel()) {

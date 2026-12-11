@@ -173,17 +173,10 @@ import Testing
     try FileManager.default.createDirectory(at: rules, withIntermediateDirectories: true)
     try "Never use that trigger.\n".write(
       to: rules.appendingPathComponent("no-trigger.md"), atomically: true, encoding: .utf8)
-    let mostRules = BuiltInRules.rules.count + 1
     return try await ScriptedPromptFixture.make(
       loader: makeHookLayeredModelLoader(script: [
-        .onPrompt(
-          containing: deniedValue,
-          play: ScriptedRuleJudge.steps(matches: true, mostRules: mostRules)),
-        .onPrompt(
-          containing: ScriptedRuleJudge.marker,
-          play: ScriptedRuleJudge.steps(matches: false, mostRules: mostRules)),
         .textDelta("done"), .endPass,
       ]),
-      label: "\(label)-\(name)", workingDirectory: cwd, ruleJudgeModel: nil)
+      label: "\(label)-\(name)", workingDirectory: cwd, ruleJudgeModel: ScriptedRuleJudge.objects(to: deniedValue))
   }
 }

@@ -18,9 +18,9 @@ import Testing
 /// group. The session is a session of the stub agent with the `kanban` tool, as the `acp-agent`
 /// executable mounts it.
 ///
-/// The judge is the scripted flash slot of the stub profile (`ruleJudgeModel: nil`): it says
-/// that each rule of each judge call applies, or it gives an answer that does not decode. No
-/// model loads.
+/// The judge is ``ScriptedRuleJudge/always``, which says that each rule of each judge call
+/// applies, or the decision slot of the stub profile (`ruleJudgeModel: nil`), which cannot
+/// decide, so the check fails. No model loads.
 @Suite(.closesHarnesses) struct CatalogGroupCompositionTests {
   /// The prefix of the folders of each fixture of this suite.
   private static let label = "CatalogGroupCompositionTests"
@@ -119,11 +119,11 @@ import Testing
         decoding: try JSONSerialization.data(withJSONObject: ["query": query]), as: UTF8.self))
     let fixture = try await ScriptedPromptFixture.make(
       loader: makeHookLayeredModelLoader(
-        script: (judges ? [ScriptedRuleJudge.step(matches: true, testRules: 1)] : []) + [
+        script: [
           .onPrompt(containing: prompt, play: [call, .endPass]), .textDelta("done"), .endPass,
         ]),
       label: "\(label)-\(name)", workingDirectory: cwd,
-      sessionToolFactories: [try KanbanOperationTool.sessionToolFactory], ruleJudgeModel: nil)
+      sessionToolFactories: [try KanbanOperationTool.sessionToolFactory], ruleJudgeModel: judges ? ScriptedRuleJudge.always : nil)
     let run = try await ScriptedPromptFixture.runPrompt(on: fixture, text: prompt)
     await fixture.close()
     return (run.updates, fixture.sessionId)
@@ -196,9 +196,7 @@ import Testing
     #"mutation { schedules { trash(input: {id: "no-such-schedule"}) { __typename } } }"#,
     #"mutation { marketplaces { trash(input: {id: "no-such-marketplace"}) { __typename } } }"#,
     #"mutation { mcpServers { trash(input: {id: "no-such-server"}) { __typename } } }"#,
-    // The add gives a priority: with none, the gate refuses the call before the rule check
-    // (card ^yw97563).
-    #"mutation { kanban { add(input: {title: "a task", priority: "normal"}) { __typename } } }"#,
+    #"mutation { kanban { add(input: {title: "a task"}) { __typename } } }"#,
     #"mutation { skills { trash(input: {id: "no-such-skill"}) { __typename } } }"#,
     #"mutation { sessions { trash(input: {id: "no-such-session"}) { __typename } } }"#,
   ])
@@ -226,9 +224,7 @@ import Testing
   /// change gets the text for a person (`TunnelRuleJudgeTests`).
   @Test func aModelsChangeWithAFailedCheckKeepsTheModelText() async throws {
     let response = try await Self.response(
-      // With no priority, the gate refuses the call before the rule check (card ^yw97563).
-      to: #"mutation { kanban { add(input: "#
-        + #"{title: "a task", priority: "normal"}) { __typename } } }"#,
+      to: #"mutation { kanban { add(input: {title: "a task"}) { __typename } } }"#,
       name: "model-text", judges: false)
 
     #expect(response.contains(Self.checkFailedHead), "\(response)")

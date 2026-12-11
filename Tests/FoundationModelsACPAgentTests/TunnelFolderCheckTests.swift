@@ -68,10 +68,9 @@ import Testing
     try FileManager.default.createDirectory(at: rules, withIntermediateDirectories: true)
     try rule.write(
       to: rules.appendingPathComponent("\(ruleName).md"), atomically: true, encoding: .utf8)
-    let judge = ScriptedRuleJudge.step(matches: true, testRules: 1)
     let device = try await ScriptedPromptFixture.make(
-      loader: makeHookLayeredModelLoader(script: [judge, .endPass]), label: label,
-      workingDirectory: cwd, ruleJudgeModel: nil)
+      loader: makeHookLayeredModelLoader(script: [.endPass]), label: label,
+      workingDirectory: cwd, ruleJudgeModel: ScriptedRuleJudge.always)
     let external = await AgentClientHarness.makeRecording(
       agent: device.harness.agent,
       connectionInfo: .makeHTTP(bearerToken: TestBearerToken.other))

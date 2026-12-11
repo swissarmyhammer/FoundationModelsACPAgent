@@ -189,7 +189,7 @@ import Testing
 
   // MARK: - A call that fails
 
-  /// A judge that cannot judge (the scripted flash slot) makes the rule gate refuse the call
+  /// A judge that cannot judge (the decision slot of the stub profile) makes the rule gate refuse the call
   /// that asks. The call fails, so the steps after the question do not play.
   @Test func aDeniedQuestionDoesNotPlayTheNextStep() async throws {
     let fixture = try await ScriptedPromptFixture.make(

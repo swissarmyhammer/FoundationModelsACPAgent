@@ -2,6 +2,7 @@ import Foundation
 import FoundationModels
 import FoundationModelsACPAgent
 import FoundationModelsACPAgentTestJudge
+import protocol FoundationModelsDecision.DecisionModel
 import FoundationModelsExtras
 import FoundationModelsRouter
 import FoundationModelsRules
@@ -58,8 +59,8 @@ public let openTestudoDownloadURL = URL(string: "https://example.test/opentestud
 ///     compose over the scripted model.
 ///   - ruleJudgeModel: The judge of the rules. The default is ``NoMatchRuleJudgeModel``, a
 ///     judge that says that no rule applies, as `makeStubAgent` gives: a test that is not about
-///     the rules does not depend on the scripted flash slot as a judge. A test of the rules
-///     gives its own judge, or `nil` for the flash slot of the profile.
+///     the rules does not depend on the decision slot of the stub profile as a judge. A test of the
+///     rules gives its own judge, or `nil` for the decision slot of the profile.
 /// - Returns: The composition.
 /// - Throws: `DotfolderNameError` when `name` is refused, the write error of
 ///   the defaults layer, or whatever the composition throws.
@@ -79,7 +80,7 @@ public func composeStubAgent(
   profileFitSource: (any ProfileFitEstimating)? = nil,
   marketplaceLaunch: MarketplaceLaunchSync = MarketplaceLaunchSync(),
   modelLoader: (any ModelLoader)? = nil,
-  ruleJudgeModel: (any LanguageModel)? = NoMatchRuleJudgeModel()
+  ruleJudgeModel: (any DecisionModel)? = NoMatchRuleJudgeModel()
 ) async throws -> ComposedAgent {
   let workspace = workspace ?? makeResolvedDirectory(label: "\(label)-repo")
   let home = home ?? AgentHomeFixture.make(label: label)

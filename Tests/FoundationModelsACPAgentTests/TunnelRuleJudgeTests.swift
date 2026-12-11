@@ -4,6 +4,7 @@ import FoundationModelsACP
 import FoundationModelsACPAgentKanban
 import FoundationModelsACPAgentTestSupport
 import struct FoundationModelsCodeContext.CodeContextGraph
+import protocol FoundationModelsDecision.DecisionModel
 import FoundationModelsExtras
 import FoundationModelsKanban
 import FoundationModelsRules
@@ -135,7 +136,7 @@ import Testing
   }
 
   /// A stub composition gives its agent the judge that matches no rule, so a person's setting
-  /// edit through the tunnel is not denied by a judged rule, also when the scripted flash slot
+  /// edit through the tunnel is not denied by a judged rule, also when the decision slot
   /// of the stub profile cannot judge.
   @Test func aStubCompositionDeniesNoSettingEditThroughTheTunnel() async throws {
     let composed = try await composeStubAgent(
@@ -158,12 +159,12 @@ import Testing
   /// tunnel of a stub composition with `ruleJudgeModel`.
   ///
   /// - Parameters:
-  ///   - ruleJudgeModel: The judge that the composition gets, or `nil` for the flash slot.
+  ///   - ruleJudgeModel: The judge that the composition gets, or `nil` for the decision slot.
   ///   - name: The name of the test, for the folders.
   /// - Returns: The result of the mutation.
   /// - Throws: Whatever the composition or the wire throws.
   private static func judgedSettingEdit(
-    judgedBy ruleJudgeModel: (any LanguageModel)?, name: String
+    judgedBy ruleJudgeModel: (any DecisionModel)?, name: String
   ) async throws -> SAH.GraphQL.ExecutionResult {
     let composed = try await composeStubAgent(
       name: AgentClientHarness.dotfolderName, label: "\(label)-\(name)",
@@ -213,7 +214,7 @@ import Testing
     #expect(fixture.counter.count == 0, "\(fixture.counter.prompts)")
   }
 
-  /// A composition over the stub model source with no judge judges with the flash slot, as each
+  /// A composition over the stub model source with no judge judges with the decision slot, as each
   /// model source does. The stub model cannot judge, so the gate denies a person's setting edit
   /// that goes to the judge, with the basis `checkFailed`. No model source turns the rules off.
   @Test func aStubCompositionWithNoJudgeDeniesAJudgedSettingEdit() async throws {
@@ -468,7 +469,7 @@ import Testing
   private static let settingEditField = SettingsGraphFixture.updateField
 
   /// A session over a stub composition with no judge model and the rule ``changeRule`` in its
-  /// project layer: the flash slot of the stub profile cannot judge, so each change fails its
+  /// project layer: the decision slot of the stub profile cannot judge, so each change fails its
   /// check (`checkFailed`).
   ///
   /// - Parameter name: The name of the test, for the folders.

@@ -92,12 +92,7 @@ import Testing
   /// - Parameter call: The tool call of the model.
   /// - Returns: The script.
   private static func script(_ call: ScriptedPassStep) -> [ScriptedPassStep] {
-    let mostRules = RuleGateFixture.mostJudgedRules
-    let judge: [ScriptedPassStep] =
-      [.onPrompt(containing: remote, play: ScriptedRuleJudge.steps(matches: true, mostRules: mostRules))]
-      + ScriptedRuleJudge.steps(matches: false, mostRules: mostRules)
     return [
-      .onPrompt(containing: ScriptedRuleJudge.marker, play: judge),
       .onPrompt(containing: prompt, play: [call, .endPass]),
       .textDelta(reply), .endPass,
     ]
