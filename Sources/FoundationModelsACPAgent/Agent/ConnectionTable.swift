@@ -77,7 +77,8 @@ extension ConnectionTrust {
       self = .userDevice
       return
     }
-    let isUserDevice = info.bearerToken.map(userDeviceTokens.contains) ?? false
+    let isUserDevice =
+      info.bearerToken.map { token in userDeviceTokens.contains(where: token.hasSameBytes) } ?? false
     self = isUserDevice ? .userDevice : .external
   }
 }

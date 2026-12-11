@@ -780,7 +780,37 @@ public struct MCPServerConfiguration: Codable, Equatable, Sendable, KeyCheckedSe
   /// - Parameter other: The other entry.
   /// - Returns: `true` for the same place.
   func hasSamePlace(as other: MCPServerConfiguration) -> Bool {
-    hasSameAddress(as: other) && literalEnv == other.literalEnv
+    hasSameAddress(as: other) && Self.bytes(of: literalEnv) == Self.bytes(of: other.literalEnv)
+  }
+
+  /// Tells if the place of two servers is the same as `==` of Swift compares
+  /// texts, which counts two spellings of one text as equal. It is true more
+  /// often than ``hasSamePlace(as:)``. Only a check that a match makes
+  /// stricter uses it.
+  ///
+  /// - Parameter other: The other server.
+  /// - Returns: `true` for places that are equal as texts.
+  func hasEquivalentPlace(as other: MCPServerConfiguration) -> Bool {
+    addressParts == other.addressParts && literalEnv == other.literalEnv
+  }
+
+  /// The names and the values of an environment, as bytes.
+  ///
+  /// - Parameter environment: The environment.
+  /// - Returns: One pair for each name.
+  private static func bytes(of environment: [String: String]) -> Set<[[UInt8]]> {
+    Set(environment.map { [$0.key.exactBytes, $0.value.exactBytes] })
+  }
+
+  /// The transport and the texts of the address: the command and the
+  /// arguments of a stdio server, or the URL of an http server.
+  private var addressParts: [String] {
+    switch transport {
+    case .stdio(let command, let args, _):
+      [CodingKeys.command.stringValue, command] + args
+    case .http(let url, _):
+      [CodingKeys.url.stringValue, url]
+    }
   }
 
   /// The literal values of the `env` of a stdio server, by their names;
@@ -826,14 +856,7 @@ public struct MCPServerConfiguration: Codable, Equatable, Sendable, KeyCheckedSe
   /// - Parameter other: The other entry.
   /// - Returns: `true` for the same address.
   func hasSameAddress(as other: MCPServerConfiguration) -> Bool {
-    switch (transport, other.transport) {
-    case (.stdio(let command, let args, _), .stdio(let otherCommand, let otherArgs, _)):
-      command == otherCommand && args == otherArgs
-    case (.http(let url, _), .http(let otherURL, _)):
-      url == otherURL
-    case (.stdio, .http), (.http, .stdio):
-      false
-    }
+    addressParts.map(\.exactBytes) == other.addressParts.map(\.exactBytes)
   }
 
   /// The dotted key path of one map of this entry, such as

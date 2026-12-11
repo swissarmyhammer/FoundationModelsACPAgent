@@ -173,7 +173,7 @@ struct SecretAddressWriteRecord: Equatable {
     let trashed = removed(from: change.trashEntriesAfter, in: change.trashEntriesBefore)
       .filter { trashEntry in
         change.before.contains { old in
-          trusted.contains(old) && old.name == trashEntry.name
+          trusted.contains(old) && old.name.hasSameBytes(as: trashEntry.name)
             && !change.after.contains { $0.isSameEntry(as: old) }
         }
       }
@@ -283,15 +283,15 @@ struct SecretAddressWriteRecord: Equatable {
     }
     let namesAfter = Set(change.serversAfter.map(\.name))
     let renamed = change.serversBefore.filter { !namesAfter.contains($0.name) }
-      .filter { $0.hasSamePlace(as: server) }
+      .filter { $0.hasEquivalentPlace(as: server) }
     let idsAfter = Set(change.trashAfter.map(\.id))
     let restored = change.trashBefore.filter { !idsAfter.contains($0.id) }
-      .filter { $0.server.name == server.name && $0.server.hasSamePlace(as: server) }
+      .filter { $0.server.name == server.name && $0.server.hasEquivalentPlace(as: server) }
     guard !renamed.isEmpty || !restored.isEmpty else {
       return true
     }
     let renamedRecorded = change.before.contains { old in
-      recorded.contains(old) && renamed.contains { $0.name == old.name }
+      recorded.contains(old) && renamed.contains { $0.name.hasSameBytes(as: old.name) }
     }
     let restoredRecorded = restored.compactMap(entry(of:)).contains { recorded.contains($0) }
     return renamedRecorded || restoredRecorded

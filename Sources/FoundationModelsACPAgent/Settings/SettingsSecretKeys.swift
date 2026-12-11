@@ -69,13 +69,13 @@ enum SettingsSecretKeys {
       guard SecretItemName.modelOwnItemKeyPaths.contains(keyPath), let referenceName else {
         return false
       }
-      return referenceName != ownItem
+      return ownItem.map { !referenceName.hasSameBytes(as: $0) } ?? true
     }
 
     /// The key path and the reference name of the slot, which tell two
     /// references apart.
-    var identity: [String] {
-      [keyPath, referenceName ?? ""]
+    var identity: [[UInt8]] {
+      [keyPath.exactBytes, (referenceName ?? "").exactBytes]
     }
 
     /// The reference name of ``value``: the `<name>` part of
