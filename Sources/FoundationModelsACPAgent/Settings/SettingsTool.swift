@@ -154,11 +154,13 @@ public struct SettingsTool: GraphQLEndpointTool, OperationDescribing {
   /// - Returns: The GraphQL response (`{data, errors}`) as JSON text.
   /// - Throws: A fault of the endpoint that is not a GraphQL error.
   public func call(arguments: GraphQLArguments) async throws -> String {
-    try await GraphQLTool.answer(arguments, subscriptionHint: Self.subscriptionHint) {
+    // Before `answer`, which parses the document: the check applies the
+    // parser limits to the text first.
+    if let refusal = OverlappingFields.refusal(of: arguments.query, on: endpoint) {
+      return try refusal.responseJSON()
+    }
+    return try await GraphQLTool.answer(arguments, subscriptionHint: Self.subscriptionHint) {
       query, variables, operationName in
-      if let refusal = OverlappingFields.refusal(of: query, on: endpoint) {
-        return try refusal.responseJSON()
-      }
       if let denial = await GraphQLGate.check(
         query: query, variables: variables, operationName: operationName,
         endpoint: endpoint, viewer: nil, checks: fieldChecks)

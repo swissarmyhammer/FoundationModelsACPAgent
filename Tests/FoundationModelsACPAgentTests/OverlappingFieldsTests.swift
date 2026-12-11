@@ -45,6 +45,10 @@ import Testing
     "{ f(id: 1) { a } f(id: 2) { a } }",
     "{ f(id: 1) f }",
     "query($a: Int, $b: Int) { f(id: $a) f(id: $b) }",
+    "{ f(a: [1, 2]) f(a: [12]) }",
+    "{ f(a: \"1\") f(a: 1) }",
+    "{ f(a: [\"1\", \"2\"]) f(a: [\"1,s1:2\"]) }",
+    "{ f(a: {b: [{c: 1}]}) f(a: {b: [{c: 2}]}) }",
     "{ f { y: one } f { y: two } }",
     "{ f { g { y: one } } ... on Query { f { g { y: two } } } }",
     "{ y: one ... { y: two } }",
@@ -102,13 +106,17 @@ import Testing
   }
 
   /// The most units of compared work for ``manyMergedSets(depth:)``: far
-  /// above the pairs of selection sets that a pairwise check compares (about
-  /// 150,000), and far below the sets of merged sets of that document (more
-  /// than 2 to the power of ``manyMergedSetsDepth``).
-  private static let mostComparisons = 1_000_000
+  /// above the pairs of selection sets that a pairwise check compares (less
+  /// than 100,000), and far below the sets of merged sets of that document
+  /// (more than 2 to the power of ``manyMergedSetsDepth``).
+  private static let mostComparisons = 200_000
 
-  /// The size of the document of ``manyMergedSets(depth:)``.
-  private static let manyMergedSetsDepth = 24
+  /// The size of the document of ``manyMergedSets(depth:)``: the largest
+  /// round size that is within the parser limits.
+  private static let manyMergedSetsDepth = 18
+
+  /// A size of ``manyMergedSets(depth:)`` with more tokens than the limit.
+  private static let oversizedMergedSetsDepth = 24
 
   /// A document with no cycle whose levels merge a different set of
   /// fragments on each path: the number of those sets grows as 2 to the power
@@ -149,6 +157,14 @@ import Testing
     #expect(comparisons <= Self.mostComparisons)
   }
 
+  /// A larger document of that form is over the parser limits, and the check
+  /// refuses it before it compares anything.
+  @Test func aLargerDocumentOfManyMergedFragmentsIsOverTheLimits() {
+    let document = Self.manyMergedSets(depth: Self.oversizedMergedSetsDepth)
+
+    #expect(OverlappingFields.refusal(of: document)?.code == OverlappingFields.limitCode)
+  }
+
   /// A conflict deep below two fragments is still found.
   @Test func aConflictBelowManyMergedFragmentsIsRefused() {
     let document =
@@ -168,6 +184,96 @@ import Testing
   ])
   func anAliasOfTheNameRewriteIsRefused(document: String) {
     #expect(OverlappingFields.refusal(of: document)?.code == OverlappingFields.reservedAliasCode)
+  }
+
+  /// A value of lists inside each other, with one long string. The printer of
+  /// the parser library takes two times as long for each level of it, so a
+  /// check that prints it does not end.
+  private static func deepList(of text: String) -> String {
+    let levels = 40
+    return String(repeating: "[", count: levels) + "\"\(text)\""
+      + String(repeating: "]", count: levels)
+  }
+
+  /// A deep argument value is compared by reading each of its parts one time:
+  /// equal values merge, and different ones do not.
+  @Test func aDeepArgumentValueIsComparedOnce() {
+    let long = String(repeating: "x", count: 80)
+    let value = Self.deepList(of: long)
+    let other = Self.deepList(of: long + "y")
+
+    #expect(OverlappingFields.refusal(of: "{ a(x: \(value)) a(x: \(value)) }") == nil)
+    #expect(
+      OverlappingFields.refusal(of: "{ a(x: \(value)) a(x: \(other)) }")?.code
+        == OverlappingFields.overlapCode)
+  }
+
+  /// A document with `levels` selection sets inside each other.
+  private static func nested(levels: Int) -> String {
+    String(repeating: "{a", count: levels) + String(repeating: "}", count: levels)
+  }
+
+  /// A document with a chain of `count` fragments, each one level below the
+  /// one before it, so that the text itself is not deep.
+  private static func fragmentChain(count: Int) -> String {
+    let chain = (0..<count).map { "fragment F\($0) on Q { a { ...F\($0 + 1) } }" }
+    return (["{ ...F0 }"] + chain + ["fragment F\(count) on Q { x }"]).joined(separator: " ")
+  }
+
+  /// A document with `count` tokens: the two braces and the fields.
+  private static func document(tokens count: Int) -> String {
+    "{" + String(repeating: "a ", count: count - 2) + "}"
+  }
+
+  /// A document with as many tokens as the limit, or as deep as the limit,
+  /// is not refused.
+  @Test(arguments: [
+    document(tokens: OverlappingFields.mostTokens),
+    nested(levels: OverlappingFields.mostDepth),
+    "{ a(x: \"" + String(repeating: "{ [ ( ", count: 600) + "\") } # " + String(repeating: "{", count: 600),
+  ])
+  func aDocumentAtTheParserLimitsIsNotRefused(document: String) {
+    #expect(OverlappingFields.refusal(of: document) == nil)
+  }
+
+  /// A document with more tokens than the limit, or deeper than the limit in
+  /// its text or through its fragments, is refused.
+  @Test(arguments: [
+    document(tokens: OverlappingFields.mostTokens + 1),
+    "{" + String(repeating: "a{x} ", count: 10_000) + "}",
+    nested(levels: OverlappingFields.mostDepth + 1),
+    "{ a(x: " + String(repeating: "[", count: 100_000) + ") }",
+    "# \u{1}" + nested(levels: OverlappingFields.mostDepth + 1),
+    fragmentChain(count: OverlappingFields.mostDepth),
+  ])
+  func aDocumentOverAParserLimitIsRefused(document: String) {
+    #expect(OverlappingFields.refusal(of: document)?.code == OverlappingFields.limitCode)
+  }
+
+  /// Selection sets with the same content are compared as one, so a repeated
+  /// text costs no more comparisons than one copy.
+  @Test func repeatedTextDoesNotAddComparisons() {
+    var comparisons = 0
+    let most = 10
+
+    let refusal = OverlappingFields.refusal(
+      of: "{" + String(repeating: "a{x} ", count: 3_000) + "}",
+      onComparison: {
+        comparisons += 1
+        return comparisons <= most
+      })
+
+    #expect(refusal == nil)
+    #expect(comparisons <= most)
+  }
+
+  /// A root query that the rewrite moves into its container is allowed: the
+  /// alias that the rewrite adds is reserved only in the text of the caller.
+  @Test func aMovedRootQueryIsNotRefused() {
+    let endpoint = MovingEndpoint(keyPrefix: "_kanbanRoot")
+
+    #expect(OverlappingFields.refusal(of: "{ tasks }", on: endpoint) == nil)
+    #expect(OverlappingFields.refusal(of: "{ tasks { nextCursor } }", on: endpoint) == nil)
   }
 
   /// The check reads the document also as the endpoint that runs it rewrites
@@ -470,11 +576,16 @@ private struct MovingEndpoint: GraphQLEndpoint {
 
   let scope = GraphQLEndpointScope.server
 
-  let schema = "type Query { board: Board } type Board { name: String tasks: String }"
+  /// The start of the response key of the container that the rewrite adds.
+  var keyPrefix = "moved"
+
+  let schema =
+    "type Query { board: Board } type Board { name: String tasks: Page } "
+    + "type Page { nextCursor: String }"
 
   var nameRules: GraphQLNameRules {
     var rules = GraphQLNameRules.standard
-    rules.rootContainer = GraphQLRootContainer(field: "board", responseKeyPrefix: "moved")
+    rules.rootContainer = GraphQLRootContainer(field: "board", responseKeyPrefix: keyPrefix)
     return rules
   }
 

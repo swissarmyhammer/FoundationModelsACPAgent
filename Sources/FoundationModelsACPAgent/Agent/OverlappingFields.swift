@@ -36,6 +36,13 @@ import GraphQL
 /// it compares pairs of selection sets, each pair one time, as the rule
 /// "overlapping fields can be merged" of the GraphQL specification does. A
 /// walk of each merged level would grow exponentially with the fragments.
+/// Selection sets with the same content are one set, so a repeated text adds
+/// no comparison, and no step of the check calls itself, so a deep document
+/// does not use the stack.
+///
+/// A polynomial of a large document is still much work, so the check refuses
+/// a document over the parser limits (``mostTokens``, ``mostDepth``) before
+/// it parses it.
 enum OverlappingFields {
   /// The code of a document in which one response key names two fields.
   static let overlapCode = "OVERLAPPING_FIELDS"
@@ -43,6 +50,30 @@ enum OverlappingFields {
   /// The code of a document that the check cannot read: it does not parse,
   /// or its fragments do not make a tree.
   static let unreadableCode = "UNREADABLE_DOCUMENT"
+
+  /// The code of a document over a parser limit.
+  static let limitCode = "DOCUMENT_LIMIT"
+
+  /// The most tokens of one document. The source is graphql-java, class
+  /// `graphql.parser.ParserOptions`, the default `MAX_QUERY_TOKENS = 15_000`
+  /// (read in its source file on 2026-12-10).
+  static let mostTokens = 15_000
+
+  /// The deepest nesting of one document: of the brackets of its text, and
+  /// of its selection sets through its fields and its fragments. The parser,
+  /// the gate and the engine call themselves for each level. The source is
+  /// Protocol Buffers, `google/protobuf/io/coded_stream.h`: the default
+  /// recursion limit of `CodedInputStream` is 100 (read on 2026-12-10).
+  ///
+  /// The default of graphql-java (`ParserOptions.MAX_RULE_DEPTH = 500`) is
+  /// too deep here: the parser of this package overflows the stack of a task
+  /// between 140 and 166 levels (measured in a debug build on 2026-12-10).
+  static let mostDepth = 100
+
+  /// The text of ``limitCode``. It holds no part of the document.
+  private static let limitMessage =
+    "The document is too large to check, so it did not run: it has more than \(mostTokens) tokens, "
+    + "or it is nested more than \(mostDepth) levels deep. Send smaller documents."
 
   /// The code of a document with an alias of the form that the name rewrite
   /// of an endpoint makes.
@@ -71,7 +102,7 @@ enum OverlappingFields {
   /// The refusal of a document.
   ///
   /// - Parameters:
-  ///   - query: The document.
+  ///   - query: The document, as the caller wrote it.
   ///   - endpoint: The endpoint that runs the document, or `nil` when the
   ///     caller does not have it (the composed endpoint of the `graphql`
   ///     tool). With an endpoint, the document is also read as the name
@@ -84,16 +115,16 @@ enum OverlappingFields {
     of query: String, on endpoint: (any GraphQLEndpoint)? = nil,
     onComparison: () -> Bool = { true }
   ) -> GraphQLFieldDenial? {
-    guard let document = parsed(query),
-      let written = reading(of: document, onComparison: onComparison)
-    else {
+    guard isWithinTextLimits(query) else {
+      return overLimit
+    }
+    guard let document = parsed(query) else {
       return unreadable
     }
-    if written.overlaps {
-      return overlap
-    }
-    if written.usesReservedAlias {
-      return GraphQLFieldDenial(code: reservedAliasCode, message: reservedAliasMessage)
+    // A reserved alias is refused only in the text of the caller: the
+    // rewrite itself adds such aliases.
+    if let refusal = refusal(in: document, refusesReservedAlias: true, onComparison: onComparison) {
+      return refusal
     }
     guard let endpoint else {
       return nil
@@ -101,34 +132,39 @@ enum OverlappingFields {
     guard let schema = try? buildSchema(source: endpoint.schema),
       let rewritten = try? DocumentRewriter(for: schema, rules: endpoint.nameRules)
         .rewrittenDocument(from: query),
-      let run = try? parse(source: rewritten.text),
-      let reading = reading(of: run, onComparison: onComparison)
+      let run = try? parse(source: rewritten.text)
     else {
       return unreadable
     }
-    return reading.overlaps ? overlap : nil
+    return refusal(in: run, refusesReservedAlias: false, onComparison: onComparison)
   }
 
-  /// What the walk of one document finds.
+  /// The refusal of a parsed document.
   ///
   /// - Parameters:
   ///   - document: The document.
+  ///   - refusesReservedAlias: `true` for the text of the caller.
   ///   - onComparison: See ``refusal(of:on:onComparison:)``.
-  /// - Returns: The findings, or `nil` when the fragments of the document
-  ///   do not make a tree.
-  private static func reading(of document: Document, onComparison: () -> Bool)
-    -> (overlaps: Bool, usesReservedAlias: Bool)?
-  {
-    guard let fragments = fragments(of: document), isTree(fragments, with: document) else {
+  /// - Returns: The refusal, or `nil`.
+  private static func refusal(
+    in document: Document, refusesReservedAlias: Bool, onComparison: () -> Bool
+  ) -> GraphQLFieldDenial? {
+    let graph: SelectionGraph
+    do {
+      graph = try SelectionGraph(of: document)
+    } catch {
+      switch error {
+      case .unreadable: return unreadable
+      case .overLimit: return overLimit
+      }
+    }
+    if graph.hasConflict(onComparison: onComparison) {
+      return overlap
+    }
+    guard refusesReservedAlias, graph.usesReservedAlias else {
       return nil
     }
-    return withoutActuallyEscaping(onComparison) { onComparison in
-      var walk = Walk(fragments: fragments, onComparison: onComparison)
-      let overlaps = document.definitions
-        .compactMap { $0 as? OperationDefinition }
-        .contains { walk.conflicts($0.selectionSet, $0.selectionSet) }
-      return (overlaps, walk.usesReservedAlias)
-    }
+    return GraphQLFieldDenial(code: reservedAliasCode, message: reservedAliasMessage)
   }
 
   /// The refusal of a model call of `tool`, when `tool` takes a GraphQL
@@ -171,6 +207,11 @@ enum OverlappingFields {
     GraphQLFieldDenial(code: overlapCode, message: overlapMessage)
   }
 
+  /// The refusal of a document over a parser limit.
+  private static var overLimit: GraphQLFieldDenial {
+    GraphQLFieldDenial(code: limitCode, message: limitMessage)
+  }
+
   /// The refusal of a document that the check cannot read.
   private static var unreadable: GraphQLFieldDenial {
     GraphQLFieldDenial(code: unreadableCode, message: unreadableMessage)
@@ -202,192 +243,389 @@ enum OverlappingFields {
     return try? parse(source: repaired.text)
   }
 
-  /// The fragments of a document, by name.
+  /// `true` when the text has at most ``mostTokens`` tokens and its
+  /// brackets are at most ``mostDepth`` deep. It reads the text one time,
+  /// before the parser, which calls itself for each level.
   ///
-  /// - Parameter document: The document.
-  /// - Returns: The fragments, or `nil` when two fragments have one name.
-  private static func fragments(of document: Document) -> [String: FragmentDefinition]? {
-    var fragments: [String: FragmentDefinition] = [:]
-    for definition in document.definitions {
-      guard let fragment = definition as? FragmentDefinition else {
-        continue
+  /// A token is a name or a number, a string, `...`, or one other character.
+  /// White space, commas and comments are no tokens. A comment ends where the
+  /// lexer of the parser ends it: at a control character other than a tab. A
+  /// text that is no document can count differently, and then does not parse.
+  ///
+  /// - Parameter query: The text.
+  /// - Returns: `true` when the text is within the limits.
+  private static func isWithinTextLimits(_ query: String) -> Bool {
+    var text = TextScan(bytes: Array(query.utf8))
+    var tokens = 0
+    var depth = 0
+    while let token = text.nextToken() {
+      tokens += 1
+      switch token {
+      case .opening: depth += 1
+      case .closing: depth -= 1
+      case .other: break
       }
-      guard fragments.updateValue(fragment, forKey: fragment.name.value) == nil else {
+      if tokens > mostTokens || depth > mostDepth {
+        return false
+      }
+    }
+    return true
+  }
+
+  /// The scan of the tokens of a text.
+  private struct TextScan {
+    /// What a token does to the depth.
+    enum Token {
+      case opening
+      case closing
+      case other
+    }
+
+    /// The text, as UTF-8.
+    let bytes: [UInt8]
+
+    /// The place of the next byte.
+    private var place = 0
+
+    /// Makes the scan of a text.
+    ///
+    /// - Parameter bytes: The text, as UTF-8.
+    init(bytes: [UInt8]) {
+      self.bytes = bytes
+    }
+
+    /// The next token.
+    ///
+    /// - Returns: The token, or `nil` at the end of the text.
+    mutating func nextToken() -> Token? {
+      skipIgnored()
+      guard place < bytes.count else {
         return nil
       }
-    }
-    return fragments
-  }
-
-  /// `true` when each fragment spread of the document names a fragment, and
-  /// no fragment spreads itself, directly or through other fragments.
-  ///
-  /// - Parameters:
-  ///   - fragments: The fragments of the document, by name.
-  ///   - document: The document.
-  /// - Returns: `true` when each expansion of a spread ends.
-  private static func isTree(_ fragments: [String: FragmentDefinition], with document: Document)
-    -> Bool
-  {
-    var ended: Set<String> = []
-    var open: Set<String> = []
-    func ends(_ set: SelectionSet) -> Bool {
-      set.selections.allSatisfy { selection in
-        switch selection {
-        case let field as Field:
-          return field.selectionSet.map(ends) ?? true
-        case let inline as InlineFragment:
-          return ends(inline.selectionSet)
-        case let spread as FragmentSpread:
-          return ends(fragmentNamed: spread.name.value)
-        default:
-          return false
-        }
-      }
-    }
-    func ends(fragmentNamed name: String) -> Bool {
-      if ended.contains(name) {
-        return true
-      }
-      guard let fragment = fragments[name], open.insert(name).inserted,
-        ends(fragment.selectionSet)
-      else {
-        return false
-      }
-      open.remove(name)
-      ended.insert(name)
-      return true
-    }
-    return fragments.keys.allSatisfy(ends(fragmentNamed:))
-      && document.definitions
-        .compactMap { $0 as? OperationDefinition }
-        .allSatisfy { ends($0.selectionSet) }
-  }
-
-  /// The comparison of the selection sets of one document.
-  ///
-  /// Two selection sets conflict when a field of one and a field of the
-  /// other, each with its fragments expanded, have one response key and are
-  /// not one field with the same arguments, or have selection sets that
-  /// conflict. A selection set compared with itself finds each conflict of
-  /// the level that it makes and of each level below it.
-  private struct Walk {
-    /// The fragments of the document, by name. Each spread names one of
-    /// them, and they have no cycle (``isTree(_:with:)``).
-    let fragments: [String: FragmentDefinition]
-
-    /// Runs before each comparison; `false` stops the walk.
-    let onComparison: () -> Bool
-
-    /// `true` when a compared selection set has an alias of the form of the
-    /// name rewrite.
-    private(set) var usesReservedAlias = false
-
-    /// The pairs of selection sets that the walk compared, or compares now.
-    private var compared: Set<Pair> = []
-
-    /// What each selection set holds, read one time.
-    private var blocks: [ObjectIdentifier: Block] = [:]
-
-    /// A number for each identity of a field (its name and its arguments),
-    /// so that a comparison does not read the texts again.
-    private var identities: [[String]: Int] = [:]
-
-    /// Makes the walk of a document.
-    ///
-    /// - Parameters:
-    ///   - fragments: The fragments of the document, by name.
-    ///   - onComparison: Runs before each comparison.
-    init(fragments: [String: FragmentDefinition], onComparison: @escaping () -> Bool) {
-      self.fragments = fragments
-      self.onComparison = onComparison
-    }
-
-    /// `true` when two selection sets conflict, or when ``onComparison``
-    /// stops the walk. A pair that the walk compared before gives `false`:
-    /// its first comparison gives its answer.
-    ///
-    /// - Parameters:
-    ///   - first: One selection set.
-    ///   - second: The other selection set, or the same one.
-    /// - Returns: `true` for a conflict.
-    mutating func conflicts(_ first: SelectionSet, _ second: SelectionSet) -> Bool {
-      guard compared.insert(Pair(first, second)).inserted else {
-        return false
-      }
-      guard onComparison() else {
-        return true
-      }
-      let one = block(of: first)
-      let other = block(of: second)
-      for (key, fields) in one.fields {
-        for field in fields {
-          for match in other.fields[key] ?? [] {
-            if field.identity != match.identity {
-              return true
-            }
-            if let below = field.below, let matchBelow = match.below,
-              conflicts(below, matchBelow)
-            {
-              return true
-            }
+      let byte = bytes[place]
+      switch byte {
+      case UInt8(ascii: "{"), UInt8(ascii: "("), UInt8(ascii: "["):
+        place += 1
+        return .opening
+      case UInt8(ascii: "}"), UInt8(ascii: ")"), UInt8(ascii: "]"):
+        place += 1
+        return .closing
+      case UInt8(ascii: "\""):
+        skipString()
+      case UInt8(ascii: "."):
+        place += starts(with: "...") ? "...".utf8.count : 1
+      default:
+        place += 1
+        if isWord(byte) {
+          while place < bytes.count, isWord(bytes[place]) {
+            place += 1
           }
         }
       }
-      for name in one.spreads {
-        if let fragment = fragments[name], conflicts(fragment.selectionSet, second) {
-          return true
+      return .other
+    }
+
+    /// Moves past white space, commas and comments.
+    private mutating func skipIgnored() {
+      while place < bytes.count {
+        switch bytes[place] {
+        case UInt8(ascii: " "), UInt8(ascii: "\t"), UInt8(ascii: "\n"), UInt8(ascii: "\r"),
+          UInt8(ascii: ","):
+          place += 1
+        case UInt8(ascii: "#"):
+          place += 1
+          while place < bytes.count, bytes[place] >= UInt8(ascii: " ") || bytes[place] == UInt8(ascii: "\t")
+          {
+            place += 1
+          }
+        default:
+          return
         }
       }
-      for name in other.spreads {
-        if let fragment = fragments[name], conflicts(first, fragment.selectionSet) {
+    }
+
+    /// Moves past a quoted string or a block string.
+    private mutating func skipString() {
+      let blockQuote = "\"\"\""
+      let isBlock = starts(with: blockQuote)
+      let quote = isBlock ? blockQuote : "\""
+      place += quote.utf8.count
+      while place < bytes.count, !starts(with: quote) {
+        if isBlock, starts(with: "\\" + blockQuote) {
+          place += 1 + blockQuote.utf8.count
+        } else if !isBlock, bytes[place] == UInt8(ascii: "\\") {
+          place += 2
+        } else {
+          place += 1
+        }
+      }
+      place += quote.utf8.count
+    }
+
+    /// `true` when the bytes at the place are those of `prefix`.
+    ///
+    /// - Parameter prefix: The text.
+    /// - Returns: `true` for a match.
+    private func starts(with prefix: String) -> Bool {
+      place < bytes.count && bytes[place...].starts(with: prefix.utf8)
+    }
+
+    /// `true` for a byte of a name or of a number.
+    ///
+    /// - Parameter byte: The byte.
+    /// - Returns: `true` for a letter, a digit or `_`.
+    private func isWord(_ byte: UInt8) -> Bool {
+      let scalar = Unicode.Scalar(byte)
+      return byte == UInt8(ascii: "_")
+        || (scalar.isASCII && (scalar.properties.isAlphabetic || ("0"..."9").contains(scalar)))
+    }
+  }
+
+  /// Why a document has no ``SelectionGraph``.
+  private enum Fault: Error {
+    /// A fragment that it does not define one time, a cycle of fragments, or
+    /// a part that the check does not know.
+    case unreadable
+
+    /// Selection sets deeper than ``mostDepth``.
+    case overLimit
+  }
+
+  /// What one selection set holds: the fields of it and of its inline
+  /// fragments by response key, and the sets of the fragments that it
+  /// spreads. A set is named by its number in its ``SelectionGraph``.
+  private struct Block: Hashable {
+    /// The fields by response key. Equal fields are there one time.
+    var fields: [String: Set<Entry>] = [:]
+
+    /// The sets of the spread fragments.
+    var spreads: Set<Int> = []
+  }
+
+  /// One field of a ``Block``.
+  private struct Entry: Hashable {
+    /// The number of the name and the arguments of the field.
+    let identity: Int
+
+    /// The set of the field, or `nil`.
+    let below: Int?
+  }
+
+  /// Two selection sets, in no order.
+  private struct Pair: Hashable {
+    /// The smaller number.
+    let low: Int
+
+    /// The larger number, or the same one.
+    let high: Int
+
+    /// Makes the pair of two selection sets.
+    ///
+    /// - Parameters:
+    ///   - first: One set.
+    ///   - second: The other one, or the same one.
+    init(_ first: Int, _ second: Int) {
+      low = min(first, second)
+      high = max(first, second)
+    }
+  }
+
+  /// The selection sets of a document, with equal sets as one.
+  private struct SelectionGraph {
+    /// Each different set.
+    private var blocks: [Block] = []
+
+    /// The number of each different set.
+    private var numbers: [Block: Int] = [:]
+
+    /// A number for each identity of a field (its name and its arguments).
+    private var identities: [[String]: Int] = [:]
+
+    /// The set of each operation.
+    private var roots: [Int] = []
+
+    /// `true` when a field has an alias of the form of the name rewrite.
+    private(set) var usesReservedAlias = false
+
+    /// The number and the depth of each selection set of the text that is
+    /// read.
+    private var read: [ObjectIdentifier: (number: Int, depth: Int)] = [:]
+
+    /// The fragments of the document, by name.
+    private var fragments: [String: FragmentDefinition] = [:]
+
+    /// Reads each selection set of a document, the sets inside a set before
+    /// the set itself.
+    ///
+    /// - Parameter document: The document.
+    /// - Throws: ``Fault``.
+    init(of document: Document) throws(Fault) {
+      var operations: [SelectionSet] = []
+      for definition in document.definitions {
+        if let operation = definition as? OperationDefinition {
+          operations.append(operation.selectionSet)
+        } else if let fragment = definition as? FragmentDefinition {
+          guard fragments.updateValue(fragment, forKey: fragment.name.value) == nil else {
+            throw .unreadable
+          }
+        }
+      }
+      for set in operations + fragments.values.map(\.selectionSet) {
+        try readSets(from: set)
+      }
+      roots = operations.compactMap { read[ObjectIdentifier($0)]?.number }
+    }
+
+    /// Reads a selection set and each set that it needs.
+    ///
+    /// - Parameter root: The set.
+    /// - Throws: ``Fault``.
+    private mutating func readSets(from root: SelectionSet) throws(Fault) {
+      var unread = [root]
+      var waiting: Set<ObjectIdentifier> = []
+      while let set = unread.last {
+        let id = ObjectIdentifier(set)
+        if read[id] != nil {
+          unread.removeLast()
+          continue
+        }
+        let needed = try setsInside(set).filter { read[ObjectIdentifier($0)] == nil }
+        if needed.isEmpty {
+          unread.removeLast()
+          try add(set)
+        } else if waiting.insert(id).inserted {
+          unread += needed
+        } else {
+          // The sets that it waits for wait for it: a cycle of fragments.
+          throw .unreadable
+        }
+      }
+    }
+
+    /// The selection sets that a set needs: those of its fields, of its
+    /// inline fragments and of the fragments that it spreads.
+    ///
+    /// - Parameter set: The set.
+    /// - Returns: The sets.
+    /// - Throws: ``Fault/unreadable`` for a fragment that the document does
+    ///   not have.
+    private func setsInside(_ set: SelectionSet) throws(Fault) -> [SelectionSet] {
+      var inside: [SelectionSet] = []
+      for selection in set.selections {
+        if let field = selection as? Field {
+          if let below = field.selectionSet {
+            inside.append(below)
+          }
+        } else if let inline = selection as? InlineFragment {
+          inside.append(inline.selectionSet)
+        } else if let spread = selection as? FragmentSpread,
+          let fragment = fragments[spread.name.value]
+        {
+          inside.append(fragment.selectionSet)
+        } else {
+          throw .unreadable
+        }
+      }
+      return inside
+    }
+
+    /// Adds a selection set whose inside sets are read.
+    ///
+    /// - Parameter set: The set.
+    /// - Throws: ``Fault``.
+    private mutating func add(_ set: SelectionSet) throws(Fault) {
+      var block = Block()
+      var depth = 1
+      for selection in set.selections {
+        if let field = selection as? Field {
+          let key = (field.alias ?? field.name).value
+          if field.alias != nil, key.wholeMatch(of: /_.*Root[0-9]+/) != nil {
+            usesReservedAlias = true
+          }
+          var below: Int?
+          if let inside = field.selectionSet.flatMap({ read[ObjectIdentifier($0)] }) {
+            below = inside.number
+            depth = max(depth, inside.depth + 1)
+          }
+          block.fields[key, default: []].insert(
+            Entry(identity: try number(of: field), below: below))
+        } else if let inline = selection as? InlineFragment,
+          let inside = read[ObjectIdentifier(inline.selectionSet)]
+        {
+          let other = blocks[inside.number]
+          block.fields.merge(other.fields) { $0.union($1) }
+          block.spreads.formUnion(other.spreads)
+          depth = max(depth, inside.depth + 1)
+        } else if let spread = selection as? FragmentSpread,
+          let fragment = fragments[spread.name.value],
+          let inside = read[ObjectIdentifier(fragment.selectionSet)]
+        {
+          block.spreads.insert(inside.number)
+          depth = max(depth, inside.depth + 1)
+        } else {
+          throw .unreadable
+        }
+      }
+      guard depth <= mostDepth else {
+        throw .overLimit
+      }
+      if let number = numbers[block] {
+        read[ObjectIdentifier(set)] = (number, depth)
+      } else {
+        numbers[block] = blocks.count
+        read[ObjectIdentifier(set)] = (blocks.count, depth)
+        blocks.append(block)
+      }
+    }
+
+    /// `true` when the selection set of an operation has a conflict, or when
+    /// `onComparison` stops the check.
+    ///
+    /// Two selection sets conflict when a field of one and a field of the
+    /// other, each with its fragments expanded, have one response key and are
+    /// not one field with the same arguments, or have selection sets that
+    /// conflict. A set compared with itself finds each conflict of the level
+    /// that it makes and of each level below it.
+    ///
+    /// - Parameter onComparison: Runs before each comparison.
+    /// - Returns: `true` for a conflict.
+    func hasConflict(onComparison: () -> Bool) -> Bool {
+      var seen: Set<Pair> = []
+      var unread: [Pair] = []
+      func compareLater(_ pair: Pair) {
+        if seen.insert(pair).inserted {
+          unread.append(pair)
+        }
+      }
+      for root in roots {
+        compareLater(Pair(root, root))
+      }
+      while let pair = unread.popLast() {
+        guard onComparison() else {
           return true
+        }
+        let one = blocks[pair.low]
+        let other = blocks[pair.high]
+        for (key, fields) in one.fields {
+          for field in fields {
+            for match in other.fields[key] ?? [] {
+              if field.identity != match.identity {
+                return true
+              }
+              if let below = field.below, let matchBelow = match.below {
+                compareLater(Pair(below, matchBelow))
+              }
+            }
+          }
+        }
+        for spread in one.spreads {
+          compareLater(Pair(spread, pair.high))
+        }
+        for spread in other.spreads {
+          compareLater(Pair(pair.low, spread))
         }
       }
       return false
-    }
-
-    /// The fields of a selection set, with those of its inline fragments, by
-    /// response key, and the names of the fragments that it spreads.
-    ///
-    /// - Parameter set: The selection set.
-    /// - Returns: What it holds.
-    private mutating func block(of set: SelectionSet) -> Block {
-      if let block = blocks[ObjectIdentifier(set)] {
-        return block
-      }
-      var block = Block()
-      var unread = [set]
-      while let next = unread.popLast() {
-        for selection in next.selections {
-          switch selection {
-          case let field as Field:
-            let key = (field.alias ?? field.name).value
-            if field.alias != nil, isReserved(key) {
-              usesReservedAlias = true
-            }
-            block.fields[key, default: []].insert(
-              Entry(identity: number(of: field), below: field.selectionSet))
-          case let inline as InlineFragment:
-            unread.append(inline.selectionSet)
-          case let spread as FragmentSpread:
-            block.spreads.insert(spread.name.value)
-          default:
-            break
-          }
-        }
-      }
-      blocks[ObjectIdentifier(set)] = block
-      return block
-    }
-
-    /// `true` for an alias of the form `_<name>Root<number>`, the form of the
-    /// key of a container field that the name rewrite adds.
-    ///
-    /// - Parameter alias: The alias.
-    /// - Returns: `true` for the reserved form.
-    private func isReserved(_ alias: String) -> Bool {
-      alias.wholeMatch(of: /_.*Root[0-9]+/) != nil
     }
 
     /// The number of the identity of a field: its name and its arguments, in
@@ -396,12 +634,14 @@ enum OverlappingFields {
     /// - Parameter field: The field.
     /// - Returns: The number. Two fields have one number when they ask the
     ///   same thing.
-    private mutating func number(of field: Field) -> Int {
-      let identity =
-        [field.name.value]
-        + field.arguments
-        .map { "\($0.name.value): \(GraphQL.print(ast: $0.value))" }
-        .sorted()
+    /// - Throws: ``Fault/unreadable`` for a value that the check does not
+    ///   know.
+    private mutating func number(of field: Field) throws(Fault) -> Int {
+      var arguments: [String] = []
+      for argument in field.arguments {
+        arguments.append("\(argument.name.value): \(try OverlappingFields.text(of: argument.value))")
+      }
+      let identity = [field.name.value] + arguments.sorted()
       if let number = identities[identity] {
         return number
       }
@@ -410,45 +650,63 @@ enum OverlappingFields {
     }
   }
 
-  /// What one selection set holds.
-  private struct Block {
-    /// The fields by response key. Equal fields are there one time.
-    var fields: [String: Set<Entry>] = [:]
-
-    /// The names of the fragments that it spreads.
-    var spreads: Set<String> = []
+  /// One part of the text of a value that is not written yet.
+  private enum ValuePart {
+    case value(any GraphQL.Value)
+    case literal(String)
   }
 
-  /// One field of a ``Block``.
-  private struct Entry: Hashable {
-    /// The number of the name and the arguments of the field.
-    let identity: Int
-
-    /// The selection set of the field, or `nil`.
-    let below: SelectionSet?
-
-    static func == (left: Entry, right: Entry) -> Bool {
-      left.identity == right.identity && left.below === right.below
+  /// A text that two values share only when they are equal. It visits each
+  /// node of the value one time. The printer of the parser library is not
+  /// used: it prints the items of a long list or object two times at each
+  /// level, so its time doubles with each level.
+  ///
+  /// - Parameter value: The value.
+  /// - Returns: The text. A string has its length before it, so that no text
+  ///   of a string reads as the end of it.
+  /// - Throws: ``Fault/unreadable`` for a kind of value that it does not
+  ///   know.
+  private static func text(of value: any GraphQL.Value) throws(Fault) -> String {
+    var text = ""
+    var unwritten = [ValuePart.value(value)]
+    while let part = unwritten.popLast() {
+      guard case .value(let next) = part else {
+        if case .literal(let literal) = part {
+          text += literal
+        }
+        continue
+      }
+      switch next {
+      case let variable as Variable:
+        text += "$\(variable.name.value)"
+      case let int as IntValue:
+        text += "i\(int.value)"
+      case let float as FloatValue:
+        text += "f\(float.value)"
+      case let string as StringValue:
+        text += "s\(string.value.utf8.count):\(string.value)"
+      case let boolean as BooleanValue:
+        text += "b\(boolean.value)"
+      case is NullValue:
+        text += "n"
+      case let enumeration as EnumValue:
+        text += "e\(enumeration.value)"
+      case let list as ListValue:
+        text += "["
+        unwritten.append(.literal("]"))
+        for item in list.values.reversed() {
+          unwritten += [.literal(","), .value(item)]
+        }
+      case let object as ObjectValue:
+        text += "{"
+        unwritten.append(.literal("}"))
+        for field in object.fields.reversed() {
+          unwritten += [.literal(","), .value(field.value), .literal("\(field.name.value):")]
+        }
+      default:
+        throw .unreadable
+      }
     }
-
-    func hash(into hasher: inout Hasher) {
-      hasher.combine(identity)
-      hasher.combine(below.map(ObjectIdentifier.init))
-    }
-  }
-
-  /// Two selection sets, in no order.
-  private struct Pair: Hashable {
-    /// The two sets.
-    let sets: Set<ObjectIdentifier>
-
-    /// Makes the pair of two selection sets.
-    ///
-    /// - Parameters:
-    ///   - first: One selection set.
-    ///   - second: The other one, or the same one.
-    init(_ first: SelectionSet, _ second: SelectionSet) {
-      sets = [ObjectIdentifier(first), ObjectIdentifier(second)]
-    }
+    return text
   }
 }
