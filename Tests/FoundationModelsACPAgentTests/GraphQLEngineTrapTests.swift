@@ -72,6 +72,43 @@ import Testing
     }
   }
 
+  /// Documents with one definition written more than one time. The validation
+  /// of the library keys a dictionary on a definition, so a repeated one ends
+  /// the process.
+  private static let repeatedDefinitionDocuments = [
+    "{__typename} {__typename}",
+    String(repeating: "{__typename} ", count: 10),
+    "query a {__typename} query a {__typename}",
+    "{...f} {...f} fragment f on Query {__typename}",
+    "{...f} fragment f on Query {__typename} fragment f on Query {__typename}",
+    "subscription {__typename} subscription {__typename}",
+  ]
+
+  /// A repeated definition is refused by the check of each route, before the
+  /// library validates the document: the direct tools and the tunnel
+  /// (`refusal(of:)`), the `graphql` tool and `tools.graphql`
+  /// (`refusal(ofGraphQLCall:)`), and the `settings` tool.
+  @Test(arguments: repeatedDefinitionDocuments)
+  func aRepeatedDefinitionIsRefused(document: String) async {
+    await #expect(processExitsWith: .success) { [document = document as String] in
+      try await ClosesHarnessesTrait().run {
+        #expect(OverlappingFields.refusal(of: document) != nil)
+        let query = String(decoding: try JSONEncoder().encode(document), as: UTF8.self)
+        #expect(
+          OverlappingFields.refusal(ofGraphQLCall: "{\"query\": \(query)}", on: nil) != nil)
+        let settings = try SettingsGraphFixture(label: "GraphQLEngineTrapTests-repeated")
+        let tool = SettingsTool(endpoint: settings.graph, fieldChecks: [])
+        let response = try await tool.call(
+          arguments: GraphQLArguments(query: document, variables: [:]))
+        #expect(!(try GraphQLReply(response)).codes.isEmpty)
+        let fixture = try await TrapEndpoint.fixture(label: "GraphQLEngineTrapTests-repeated-tunnel")
+        let result = try await TrapEndpoint.run(document, [:], on: fixture)
+        #expect(!result.errorCodes.isEmpty)
+        await fixture.close()
+      }
+    }
+  }
+
   /// A tunnel call with a schema definition does not reach the library.
   @Test func aTunnelCallWithASchemaDefinitionIsRefused() async {
     await #expect(processExitsWith: .success) {
