@@ -187,6 +187,38 @@ import Testing
     }
   }
 
+  /// A raw line break in a string makes the document no GraphQL text until it is repaired. The
+  /// default of a variable still reaches the rules then.
+  @Test(arguments: positions)
+  func aDefaultBesideARawLineBreakReachesTheRules(position: ChangeRuleSymlinkTests.Position)
+    async throws
+  {
+    let name = "hidden-newline-\(UUID().uuidString).txt"
+    let folder = try Fixtures.makeWorkspace(
+      file: position.realPath(of: name), folderOfFile: Fixtures.privateFolder,
+      actions: Fixtures.readActions, text: Fixtures.secret)
+    let value = try ChangeRuleSymlinkTests.Change.remove.literal(
+      position.givenPath(of: name, in: folder))
+
+    let document =
+      "query($p: ID = \(value)) { file(id: $p) { text } other: file(id: \"a\nb\") { path } }"
+
+    let output = try await Self.output(of: document, by: .tunnel, in: folder, judge: .readsThePath)
+    let open = try Fixtures.makeWorkspace(
+      file: position.realPath(of: name), folderOfFile: Fixtures.privateFolder, actions: nil,
+      text: Fixtures.secret)
+    let control = try await Self.output(of: document, by: .tunnel, in: open, judge: .noRule)
+
+    #expect(!output.contains(Fixtures.secret), "LEAK: \(output)")
+    #expect(output.contains(Fixtures.denialByTheRule), "\(output)")
+    Self.recordControl(control)
+  }
+
+  /// Tells what the same document gives with no rule.
+  private static func recordControl(_ control: String) {
+    #expect(control.contains(Fixtures.secret) || control.contains("GATE_CANNOT_CHECK"), "\(control)")
+  }
+
   /// A client's document whose fragments make a cycle is refused.
   @Test func aFragmentCycleIsRefused() async throws {
     let folder = try Fixtures.makeWorkspace(
