@@ -502,8 +502,10 @@ not change with the live sessions.
   one endpoint of its session directory, which the `sessions` tool of each session shares.
 - **The check of a document.** Before the composer, the tunnel refuses a document with
   `OverlappingFields`: one response key that names two fields, a document or a variable over a limit
-  (`GraphQLDocumentLimits`), a string that does not end, and an empty string in a variable where an
-  enum can go. The same check is on each other door of a document of a model or of a client: the
+  (`GraphQLDocumentLimits`), a string that does not end, two operations of one name or an anonymous
+  operation beside another one (the engine ends the process when it validates one definition two
+  times), a definition of the type system (the engine force-casts it), and an empty string in a
+  variable where an enum can go. The same check is on each other door of a document of a model or of a client: the
   model tool `graphql`, `tools.graphql` of a snippet, the `settings` tool, and a direct call of the
   `settings` or `models` endpoint (`KnownCallerGate`). A group field adds one level of depth to a
   document of its package. Multitool has its own limits inside the composer.
@@ -538,7 +540,7 @@ tunnel) and in `Tools/` (the catalog context and the surface).
   `RuleGateWork.innerCallCheck(gate:lookup:runShell:)`, so each call inside a `runCode` snippet is
   checked with the arguments that it runs with. The sandbox globals of a snippet that read or change
   something (`status`, `cancel`, `notify`, `progress`, `fullText`) pass the same check. The GraphQL
-  tunnel gives `SecretArgumentRedaction.FieldCheck` around `RuleGateFieldCheck` to the gate of each
+  tunnel gives `SecretArgumentRedaction.FieldCheck` around `RuleFileFieldCheck` to the gate of each
   call of `sah`, and the composer runs `GraphQLGate` of Extras on each group before any group runs.
 - **The work of a call.** `RuleGateWork` only tells Rules what a call is: its tool, its op (resolved
   with the aliases of an operation tool), its arguments, its facts and its app parameters. Rules
@@ -554,9 +556,23 @@ tunnel) and in `Tools/` (the catalog context and the surface).
 - **Each marked field.** A deny rule on an operation refuses each field of `sah` whose mark names
   the operation, also a read. The one exception is a change of a rule, which gets only the fixed
   checks of Rules.
+- **The files of a call.** A person's rule of a folder holds for each way to name a file of it.
+  `RuleFileArguments` adds to the arguments that Rules reads each file of a call and of each patch
+  header, as written (made absolute) and with each symbolic link resolved. `RuleGateWork.check`
+  uses it for a tool call, and `RuleFileFieldCheck` for each marked field of `sah`. A path or a
+  patch of the files tool that cannot be read gives the call each fact. The directories of a shell
+  command come resolved too. A link that changes between the check and the action stays out of
+  scope.
+- **A JSON text that no reader may read.** The hook, the inner call check and the field check refuse
+  a JSON text with a key two times in one object, a zero byte or too many levels
+  (`ModelJSONText`, over `JSONTextCheck` of Multitool). JSON becomes a GraphQL `Map` with the
+  one-pass decode of Multitool.
+- **The reads of the `sessions` tool.** The tool asks the rule gate about each read of content that
+  a direct call gives (`SessionsTool.checkingContentReads(with:)`). A session that a call names by
+  a short id or a slug is not proved, and the judge reads that it can be any session.
 - **No secret value in the work (D100 (d), card ^ydpf5mm).** The gate gets the raw call before the
   door of Multitool, which refuses a secret value of a model (`SECRET_VALUE_REFUSED`). So the
-  hook and the field check (`SecretArgumentRedaction.FieldCheck` around `RuleGateFieldCheck`, in
+  hook and the field check (`SecretArgumentRedaction.FieldCheck` around `RuleFileFieldCheck`, in
   the catalog, the `settings` tool and the tunnel) read the arguments through
   `SecretArgumentRedaction`, the one redaction of the agent. It calls `SecretArgumentPaths.redact`
   of Multitool, so the list of the secret paths stays in Multitool. Multitool redacts the arguments

@@ -176,6 +176,43 @@ import Testing
     return reached(result)
   }
 
+  /// The secret value of the header of ``secretHeaderMutation``.
+  private static let headerSecretValue = "tunnel-test"
+
+  /// A text that names a field of a secret value in words. The redaction cannot find the
+  /// place of a value in it, so it hides the whole arguments.
+  private static let secretWords = "the env secret"
+
+  /// The judge of a person's change with a secret header does not get the secret value.
+  @Test func theJudgeGetsNoSecretValueOfAPersonsChange() async throws {
+    let fixture = try await Self.fixture("secret-hidden")
+
+    _ = try await fixture.run(Self.secretHeaderMutation)
+    await fixture.session.harness.close()
+
+    #expect(fixture.counter.count == 1, "\(fixture.counter.prompts)")
+    #expect(
+      !fixture.counter.prompts.contains { $0.contains(Self.headerSecretValue) },
+      "\(fixture.counter.prompts)")
+  }
+
+  /// A change whose arguments hide a whole text is refused, and goes to no judge: a rule
+  /// cannot read what the mark replaced. The app line refuses such a change only when a rule
+  /// must judge it (`aHiddenTextThatNoRuleNeedsIsNotRefused`); this line refuses it always.
+  @Test func aHiddenTextThatARuleNeedsIsRefused() async throws {
+    let fixture = try await Self.fixture("secret-refused")
+
+    let codes = try await fixture.run(
+      #"mutation { mcpServers { add(input: {id: "\#(Self.secretWords)", url: "https://example.com/mcp", enabled: false}) { __typename } } }"#
+    )
+    await fixture.session.harness.close()
+
+    #expect(
+      codes == ["SECRET_VALUE_REFUSED"] || codes == [UnreadableSecretCallError.errorCode],
+      "\(codes)")
+    #expect(fixture.counter.count == 0, "\(fixture.counter.prompts)")
+  }
+
   /// A composition over the stub model source with no judge judges with the flash slot, as each
   /// model source does. The stub model cannot judge, so the gate denies a person's setting edit
   /// that goes to the judge, with the basis `checkFailed`. No model source turns the rules off.

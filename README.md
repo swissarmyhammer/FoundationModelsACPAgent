@@ -1506,8 +1506,11 @@ code gives the local detail.
   a free Keychain item (not `cluster-<key>`) has one more record, of the item
   name. Only a write that names that key, or a write of the whole section
   that changes its reference, records it. Thus a person who saves the hosts
-  does not confirm an item that a file edit or a model put in the key. A save
-  of `tools.mcp` that gives two servers one name is refused
+  does not confirm an item that a file edit or a model put in the key. A
+  write that is not a person's can name only `cluster-<key>` in a secret key
+  of the cluster (`SECRET_NOT_OWN_ITEM`). A new session of a device of the
+  user shows the notice "The cluster is off." when the section is refused. A
+  save of `tools.mcp` that gives two servers one name is refused
   (`INVALID_VALUE`), and no server of a name that two servers have gets a
   secret. A person who moves a server to the Trash keys its
   record to the Trash record, and a restore records the server only when
