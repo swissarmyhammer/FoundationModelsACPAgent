@@ -303,6 +303,56 @@ import Testing
     #expect(OverlappingFields.refusal(of: document)?.code == OverlappingFields.limitCode)
   }
 
+  /// A document of `count` bytes: one field, and spaces.
+  private static func document(bytes count: Int) -> String {
+    let field = "{a}"
+    return field + String(repeating: " ", count: count - field.utf8.count)
+  }
+
+  /// A document with as many bytes as the limit is not refused, and one byte
+  /// more is.
+  @Test func aDocumentOverTheByteLimitIsRefused() {
+    let most = GraphQLDocumentLimits.mostBytes
+
+    #expect(OverlappingFields.refusal(of: Self.document(bytes: most)) == nil)
+    #expect(
+      OverlappingFields.refusal(of: Self.document(bytes: most + 1))?.code
+        == OverlappingFields.limitCode)
+  }
+
+  /// The bytes of the variables count with the bytes of the document: the
+  /// strings and the keys, also inside a value.
+  @Test(arguments: [
+    ["v": Map.string(String(repeating: "x", count: GraphQLDocumentLimits.mostBytes))],
+    ["v": Map.array([.string(String(repeating: "x", count: GraphQLDocumentLimits.mostBytes))])],
+    [
+      "v": Map.dictionary([
+        String(repeating: "k", count: GraphQLDocumentLimits.mostBytes): .null
+      ])
+    ],
+  ])
+  func variablesOverTheByteLimitAreRefused(variables: [String: Map]) {
+    let refusal = OverlappingFields.refusal(
+      of: "query($v: String) { a(x: $v) }", variables: variables)
+
+    #expect(refusal?.code == OverlappingFields.limitCode)
+  }
+
+  /// Each fragment is a level of depth, also a fragment that only spreads the
+  /// next one.
+  @Test func eachFragmentOfAChainIsALevel() {
+    let most = GraphQLDocumentLimits.mostDepth
+    func chain(levels: Int) -> String {
+      let last = levels - 2
+      let spreads = (0..<last).map { "fragment F\($0) on Q { ...F\($0 + 1) }" }
+      return (["{ ...F0 }"] + spreads + ["fragment F\(last) on Q { x }"]).joined(separator: " ")
+    }
+
+    #expect(OverlappingFields.refusal(of: chain(levels: most)) == nil)
+    #expect(
+      OverlappingFields.refusal(of: chain(levels: most + 1))?.code == OverlappingFields.limitCode)
+  }
+
   /// A comment counts as a token: the parser keeps a token for each comment
   /// in a chain, and the release of a long chain overflows the stack.
   @Test(arguments: [GraphQLDocumentLimits.mostTokens, 100_000])

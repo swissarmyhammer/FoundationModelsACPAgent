@@ -2,6 +2,12 @@
 /// ``OverlappingFields`` applies before the document is parsed. A document
 /// over one of them does not run. Each limit has its measurement beside it.
 enum GraphQLDocumentLimits {
+  /// The most bytes of one call: the UTF-8 bytes of the document, and of the
+  /// strings and the keys of its variables.
+  ///
+  /// Source: FoundationModelsExtras' document limits, 1 MiB.
+  static let mostBytes = 1_048_576
+
   /// The most tokens of one document, with each comment as one token.
   ///
   /// Source: graphql-java, class `graphql.parser.ParserOptions`, the default

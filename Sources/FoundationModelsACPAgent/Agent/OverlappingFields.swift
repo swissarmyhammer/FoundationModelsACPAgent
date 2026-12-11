@@ -70,7 +70,8 @@ enum OverlappingFields {
 
   /// The text of ``limitCode``. It holds no part of the document.
   private static let limitMessage =
-    "The document is too large to check, so it did not run: it has more than "
+    "The document is too large to check, so it did not run: with its variables it is more than "
+    + "\(GraphQLDocumentLimits.mostBytes) bytes, it has more than "
     + "\(GraphQLDocumentLimits.mostTokens) tokens, it is nested more than "
     + "\(GraphQLDocumentLimits.mostDepth) levels deep, or a value in it or in its variables is "
     + "nested more than \(GraphQLDocumentLimits.mostValueDepth) levels deep. Send smaller "
@@ -117,11 +118,11 @@ enum OverlappingFields {
     of query: String, variables: [String: Map] = [:], on endpoint: (any GraphQLEndpoint)? = nil,
     onComparison: () -> Bool = { true }
   ) -> GraphQLFieldDenial? {
+    guard isWithinSizeLimits(variables, with: query) else {
+      return overLimit
+    }
     if let refusal = textRefusal(of: query) {
       return refusal
-    }
-    guard isWithinValueLimit(variables) else {
-      return overLimit
     }
     guard let document = parsed(query) else {
       return unreadable
@@ -306,25 +307,44 @@ enum OverlappingFields {
   }
 
   /// `true` when the value of each variable is at most ``GraphQLDocumentLimits/mostValueDepth``
-  /// deep.
+  /// deep, and the document with the strings and the keys of its variables is
+  /// at most ``GraphQLDocumentLimits/mostBytes`` bytes.
   ///
-  /// - Parameter variables: The values of the variables.
-  /// - Returns: `true` when each value is within the limit.
-  private static func isWithinValueLimit(_ variables: [String: Map]) -> Bool {
+  /// - Parameters:
+  ///   - variables: The values of the variables.
+  ///   - query: The document.
+  /// - Returns: `true` when the call is within both limits.
+  private static func isWithinSizeLimits(_ variables: [String: Map], with query: String) -> Bool {
+    var bytes = query.utf8.count + byteCount(of: variables.keys)
     var unread = variables.values.map { (value: $0, depth: 0) }
-    while let (value, depth) = unread.popLast() {
+    while bytes <= GraphQLDocumentLimits.mostBytes, let (value, depth) = unread.popLast() {
       let items: [Map]
       switch value {
-      case .array(let array): items = array
-      case .dictionary(let dictionary): items = Array(dictionary.values)
-      default: continue
+      case .array(let array):
+        items = array
+      case .dictionary(let dictionary):
+        bytes += byteCount(of: dictionary.keys)
+        items = Array(dictionary.values)
+      case .string(let text):
+        bytes += text.utf8.count
+        continue
+      default:
+        continue
       }
       guard depth < GraphQLDocumentLimits.mostValueDepth else {
         return false
       }
       unread += items.map { (value: $0, depth: depth + 1) }
     }
-    return true
+    return bytes <= GraphQLDocumentLimits.mostBytes
+  }
+
+  /// The UTF-8 bytes of some keys.
+  ///
+  /// - Parameter keys: The keys.
+  /// - Returns: The sum of their bytes.
+  private static func byteCount(of keys: some Sequence<String>) -> Int {
+    keys.reduce(0) { $0 + $1.utf8.count }
   }
 
   /// The scan of the tokens of a text.
