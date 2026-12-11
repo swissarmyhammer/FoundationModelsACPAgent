@@ -9,18 +9,14 @@ import Testing
 /// file where the field is: a default of a variable, a default of an input object, or a field
 /// inside a fragment.
 ///
-/// The tunnel gives its gate the values that the engine uses, so the rule denies the call. With no
-/// rule that denies it, the endpoint of Multitool itself refuses a default of a variable that the
-/// call does not send. The gate of the model tool `graphql` and of `tools.graphql` is inside
+/// The tunnel gives its gate the values that the engine uses, so the rule denies the call, and
+/// with no rule the call runs: the endpoint `files` gives the gate the schema that runs it, so the
+/// gate reads the default of a variable that the call does not send. The gate of the model tool `graphql` and of `tools.graphql` is inside
 /// Multitool, so the agent refuses a variable with no value there, with or without a rule. The files verbs of
 /// `tools.files` take no document, thus these forms do not apply to them.
 ///
 /// The fixtures are those of ``ChangeRuleSymlinkTests``.
 @Suite(.closesHarnesses) struct HiddenPathRuleTests {
-  /// The code of the endpoint of Multitool for a default of a variable that the call does not
-  /// send.
-  private static let endpointDefaultCode = "GATE_CANNOT_CHECK"
-
   /// The suite that gives the folders, the rule and the judge of each case.
   private typealias Fixtures = ChangeRuleSymlinkTests
 
@@ -141,15 +137,16 @@ import Testing
     }
   }
 
-  /// With no rule, each call changes the file, except a variable default, which no route runs.
+  /// With no rule, each call changes the file, except a variable default of a model, which the
+  /// agent refuses.
   @Test(arguments: Call.all, positions)
   func withNoRuleTheCallWorks(call: Call, position: ChangeRuleSymlinkTests.Position) async throws {
     let outcome = try await Self.outcome(of: call, at: position, judge: .noRule)
 
-    #expect(outcome.changedTheFile != call.form.isVariable, "\(outcome.output)")
-    if call.form.isVariable {
-      #expect(
-        outcome.output.contains(Self.defaultRefusal(route: call.route)), "\(outcome.output)")
+    let isRefused = call.form.isVariable && call.route.isModel
+    #expect(outcome.changedTheFile != isRefused, "\(outcome.output)")
+    if isRefused {
+      #expect(outcome.output.contains(Self.defaultRefusal), "\(outcome.output)")
     }
   }
 
@@ -165,13 +162,14 @@ import Testing
       "\(outcome.output)")
   }
 
-  /// With no rule, each read gives the text, except a variable default, which no route runs.
+  /// With no rule, each read gives the text, except a variable default of a model, which the
+  /// agent refuses.
   @Test(arguments: Route.allCases, Form.ofAQuery)
   func withNoRuleTheReadWorks(route: Route, form: Form) async throws {
     for position in Self.positions {
       let output = try await Self.readOutput(by: route, form: form, at: position, judge: .noRule)
 
-      #expect(output.contains(Fixtures.secret) != form.isVariable, "\(output)")
+      #expect(output.contains(Fixtures.secret) != (form.isVariable && route.isModel), "\(output)")
     }
   }
 
@@ -234,13 +232,11 @@ import Testing
 
   /// The text that the output of a refused call holds.
   private static func refusal(route: Route, form: Form) -> String {
-    route.isModel && form.isVariable ? defaultRefusal(route: route) : Fixtures.denialByTheRule
+    route.isModel && form.isVariable ? defaultRefusal : Fixtures.denialByTheRule
   }
 
-  /// The code of the refusal of a variable default that no rule denies.
-  private static func defaultRefusal(route: Route) -> String {
-    route.isModel ? GateReadableDocument.variableCode : endpointDefaultCode
-  }
+  /// The code of the refusal of a variable default of a model that no rule denies.
+  private static let defaultRefusal = GateReadableDocument.variableCode
 
   /// The field of one change, and the value of its argument.
   ///
