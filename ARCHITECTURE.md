@@ -486,7 +486,10 @@ not change with the live sessions.
 - **The store of a call.** `Agent/StartCompositionCall.swift` binds the live groups of a call in a
   task local (`CallGroups`): the groups of the agent itself, and the groups of the registry of the
   session of the call. With no session, only the server-scope groups bind, and the composer gives
-  `SESSION_REQUIRED` for a session-folder group, from the scope of the group.
+  `SESSION_REQUIRED` for a session-folder group, from the scope of the group. The groups of the
+  agent itself are `settings`, `profiles`, `snapshots`, `mcpServers` and `sessions`, so a client
+  reads and follows each one before the first session exists. For `sessions`, the agent holds the
+  one endpoint of its session directory, which the `sessions` tool of each session shares.
 - **The gate of a call.** The rule gate of the session (or of the process), the child-run test, the
   folder check (`AgentFolderCheck`) and the person mark of the viewer apply to each group. The
   composer asks the folder check first, for each call that names a session: for every group that

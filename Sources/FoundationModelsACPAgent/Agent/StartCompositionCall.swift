@@ -1,6 +1,7 @@
 import FoundationModelsACP
 import FoundationModelsExtras
 import FoundationModelsMultitool
+import FoundationModelsRouter
 import FoundationModelsRules
 import GraphQL
 
@@ -14,14 +15,27 @@ import GraphQL
 ///   of a live session. The composer refuses a selection of a session-folder group with the coded
 ///   `SESSION_REQUIRED`, from the scope of the group: the host keeps no list of names.
 extension RoutedACPAgent {
-  /// The groups of the agent itself, with the server scope: `settings`, `profiles`, `snapshots`
-  /// and `mcpServers`. The agent holds one endpoint of each for all its sessions, and a call
-  /// reaches them with or without a session.
+  /// The groups of the agent itself, with the server scope: `settings`, `profiles`, `snapshots`,
+  /// `mcpServers` and `sessions`. The agent holds one endpoint of each for all its sessions, and
+  /// a call reaches them with or without a session.
   nonisolated var agentGraphQLGroups: [GraphQLCatalogGroup] {
     [
       settingsEndpoint.catalogGroup, modelsEndpoint.catalogGroup, snapshotsEndpoint.catalogGroup,
-      mcpServersEndpoint.catalogGroup,
+      mcpServersEndpoint.catalogGroup, sessionsEndpoint.catalogGroup,
     ]
+  }
+
+  /// Gives the endpoint of `directory` the values of the host that its calls read: the exporter,
+  /// the searcher, the sharer and the host of the external sessions, the same values that the
+  /// `sessions` tool of each session gets. Thus a call with no session has them before the first
+  /// session exists.
+  ///
+  /// - Parameter directory: The session directory of the agent.
+  nonisolated func giveSources(toSessionsEndpointOf directory: RouterSessionDirectory) {
+    _ = SessionsGraph.endpoint(
+      of: directory, exporter: AgentTranscriptExporter(agent: self),
+      searcher: AgentTranscriptSearcher(agent: self), sharer: sessionSharer(),
+      externalSessionHost: sessionImporter)
   }
 
   /// Runs one query or mutation document on the start schema of `sah`, with the viewer of the

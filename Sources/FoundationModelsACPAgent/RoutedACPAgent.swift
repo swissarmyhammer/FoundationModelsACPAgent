@@ -335,6 +335,12 @@ public actor RoutedACPAgent: Agent {
   /// each gives the same cursor (EXTRAS-9 rule 1).
   nonisolated let snapshotsEndpoint: SnapshotsGraph
 
+  /// The one `sessions` endpoint of ``sessionDirectory`` (card ^jvp3wjb). It has the server
+  /// scope, and the agent holds it, so a client reads and follows the session lists before the
+  /// first session exists. The `sessions` tool of each session over the same directory gives this
+  /// same instance, thus all share one change log and one cursor.
+  nonisolated let sessionsEndpoint: SessionsGraph
+
   /// The one rule registry of the agent (FoundationModelsRules): the
   /// built-in rules and the user rules of the rules stack of
   /// ``settingsFolders`` (D63). It watches its folders. Each session makes
@@ -931,6 +937,8 @@ public actor RoutedACPAgent: Agent {
       ],
       fitEstimator: router,
       effortLevels: effortLevels)
+    sessionsEndpoint = SessionsGraph.endpoint(of: router.sessionDirectory)
+    giveSources(toSessionsEndpointOf: router.sessionDirectory)
     let directoryRoots = recordingRootsOfTheDirectory()
     await router.sessionDirectory.useRecordingRoots { await directoryRoots() }
     // The directory restores a recorded root session through the agent (ACPA-9).
