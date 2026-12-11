@@ -1,3 +1,4 @@
+import Foundation
 import FoundationModelsExtras
 import FoundationModelsMultitool
 import FoundationModelsRules
@@ -26,6 +27,11 @@ import GraphQL
 /// `InnerCall.hidesText`, card ^s8gz3tc). The built-in rules count as the rules of the user
 /// do: else a hidden text would get past them. So a model's GraphQL document with a literal
 /// secret value is refused here, before the door of Multitool.
+///
+/// The composer of `sah` redacts the arguments of a group that takes secret values before the
+/// checks of the host, also for a call of a person, and `GraphQLFieldWork` does not say that a
+/// mark hides a text. So for such a group, the field check also refuses a field with the mark
+/// in a place that is not the place of a secret value (``marksText(outsideSecretPlaces:)``).
 enum SecretArgumentRedaction {
   /// The arguments of a call with the mark of Multitool (`SecretArgumentPaths.mark`) in the
   /// place of each secret value. Arguments with no secret value stay as they are. A text that
@@ -74,6 +80,42 @@ enum SecretArgumentRedaction {
       ? UnreadableSecretCallError() : nil
   }
 
+  /// `true` when the arguments of a field have the mark of Multitool in a place that is not
+  /// the place of a secret value: a text outside each key with the name of a field of a secret
+  /// value. The mark there hides a text that a rule can need.
+  ///
+  /// - Parameter argumentsJSON: The arguments of the field, as JSON text. A text that is not
+  ///   JSON counts as one text.
+  /// - Returns: `true` when the mark hides a text.
+  static func marksText(outsideSecretPlaces argumentsJSON: String) -> Bool {
+    let arguments =
+      (try? JSONSerialization.jsonObject(
+        with: Data(argumentsJSON.utf8), options: .fragmentsAllowed)) ?? argumentsJSON
+    var unread: [Any] = [arguments]
+    while let value = unread.popLast() {
+      switch value {
+      case let fields as [String: Any]:
+        unread += fields.filter { !SecretArgumentPaths.inputFieldNames.contains($0.key) }.values
+      case let items as [Any]:
+        unread += items
+      case let text as String where text.contains(SecretArgumentPaths.mark):
+        return true
+      default:
+        continue
+      }
+    }
+    return false
+  }
+
+  /// `true` when a group takes a secret value, so the composer of `sah` redacts the arguments
+  /// of its fields before the checks of the host.
+  ///
+  /// - Parameter endpoint: The name of the endpoint of the group.
+  /// - Returns: `true` for an endpoint of a secret path of Multitool.
+  private static func takesSecretValue(_ endpoint: String) -> Bool {
+    SecretArgumentPaths.paths.contains { $0.endpoint == endpoint }
+  }
+
   /// A field check that gives another check each field of a GraphQL call with its arguments
   /// redacted (``SecretArgumentRedaction/redacted(_:)``), and refuses a field that no deny
   /// rule can check (``SecretArgumentRedaction/refusal(ofCallWith:)``). The
@@ -103,7 +145,7 @@ enum SecretArgumentRedaction {
     /// - Returns: The refusal of a field that no rule can check, else the denial of the
     ///   inner check, or `nil` when the field can run.
     func check(_ work: GraphQLFieldWork) async -> GraphQLFieldDenial? {
-      if let denial = unreadableDenial(of: work.argumentsJSON) {
+      if let denial = unreadableDenial(of: work.argumentsJSON, on: work.endpoint) {
         return denial
       }
       return await inner.check(
@@ -119,7 +161,7 @@ enum SecretArgumentRedaction {
     /// - Returns: The refusal of a field that no rule can check, else the denial of the
     ///   inner check, or `nil` when the field can run.
     func checkUnresolved(_ work: GraphQLUnresolvedFieldWork) async -> GraphQLFieldDenial? {
-      if let denial = unreadableDenial(of: work.argumentsJSON) {
+      if let denial = unreadableDenial(of: work.argumentsJSON, on: work.endpoint) {
         return denial
       }
       return await inner.checkUnresolved(
@@ -131,10 +173,22 @@ enum SecretArgumentRedaction {
 
     /// The GraphQL denial of a field whose arguments no deny rule can check.
     ///
-    /// - Parameter argumentsJSON: The arguments of the field.
+    /// - Parameters:
+    ///   - argumentsJSON: The arguments of the field.
+    ///   - endpoint: The name of the endpoint of the field.
     /// - Returns: The denial, or `nil` when the rules can check the field.
-    private func unreadableDenial(of argumentsJSON: String) -> GraphQLFieldDenial? {
-      SecretArgumentRedaction.refusal(ofCallWith: argumentsJSON)?.fieldDenial
+    private func unreadableDenial(of argumentsJSON: String, on endpoint: String)
+      -> GraphQLFieldDenial?
+    {
+      if let refusal = SecretArgumentRedaction.refusal(ofCallWith: argumentsJSON) {
+        return refusal.fieldDenial
+      }
+      guard SecretArgumentRedaction.takesSecretValue(endpoint),
+        SecretArgumentRedaction.marksText(outsideSecretPlaces: argumentsJSON)
+      else {
+        return nil
+      }
+      return UnreadableSecretCallError().fieldDenial
     }
   }
 }

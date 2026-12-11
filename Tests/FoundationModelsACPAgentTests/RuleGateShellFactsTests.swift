@@ -138,10 +138,11 @@ import Testing
   private static let sandboxGlobalsResult = "each-global-ran"
 
   /// A snippet that calls each sandbox global that passes the inner call check. The text of
-  /// the notice names a secret field, which the snippet makes at run time. `cancel` and
-  /// `fullText` name no run, so each one can fail.
+  /// the notice names a secret field, which the snippet makes at run time from its letters in
+  /// reverse: Multitool reads a name that the code spells, also in two joined texts. `cancel`
+  /// and `fullText` name no run, so each one can fail.
   private static let sandboxGlobalsSnippet = """
-    notify("header" + "Secrets");
+    notify("sterceSredaeh".split("").reverse().join(""));
     progress("half way");
     await status();
     try { await cancel("no-such-run"); } catch (error) {}
@@ -266,14 +267,18 @@ import Testing
   /// A command that appends one line to the marker file.
   private static let appendCommand = "echo x >> \(markerName)"
 
-  /// A null `workingDirectory` beside its alias `cwd`: the tool takes the null, and the gate
-  /// does not choose. The judge reads both values, and the same command with another `cwd`
-  /// is judged again.
+  /// A null `workingDirectory` beside its alias `cwd`: the tool takes the value of the alias
+  /// (a null is no value), and the gate does not choose. The judge reads both values, and the
+  /// same command with another `cwd` is judged again.
   @Test func theJudgeReadsANullFolderAndItsAlias() async throws {
     let cwd = makeResolvedDirectory(label: "\(Self.label)-null-folder-repo")
-    let plain = cwd.appendingPathComponent(Self.plainFolderName, isDirectory: true).path
-    let vault = cwd.appendingPathComponent(Self.vaultFolderName, isDirectory: true).path
-    let calls = [plain, vault].map { folder in
+    let plainFolder = cwd.appendingPathComponent(Self.plainFolderName, isDirectory: true)
+    let vaultFolder = cwd.appendingPathComponent(Self.vaultFolderName, isDirectory: true)
+    for folder in [plainFolder, vaultFolder] {
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+    let vault = vaultFolder.path
+    let calls = [plainFolder.path, vault].map { folder in
       ShellDoor.direct.call(
         argumentsJSON:
           #"{"command":"\#(Self.appendCommand)","cwd":"\#(folder)","op":"run shell","workingDirectory":null}"#
@@ -285,12 +290,20 @@ import Testing
       judge: .objects(to: #""cwd":"\#(vault)","op":"run shell","workingDirectory":null"#), cwd: cwd,
       label: "\(Self.label)-null-folder", calls: calls)
 
-    let marker = cwd.appendingPathComponent(Self.markerName)
+    let marker = plainFolder.appendingPathComponent(Self.markerName)
     #expect(try String(contentsOf: marker, encoding: .utf8) == "x\n", "\(run.output)")
+    #expect(
+      !FileManager.default.fileExists(
+        atPath: vaultFolder.appendingPathComponent(Self.markerName).path), "\(run.output)")
   }
 
-  /// Two spellings of the command with two values: the hard check reads each one, so the
-  /// denied one is refused whichever the tool takes.
+  /// The words of the refusal of a call that gives one parameter two values
+  /// (`CONFLICTING_PARAMETER` of Extras).
+  private static let conflictingParameterWords = "two times"
+
+  /// Two spellings of the command with two values never run. The hard check of the call of the
+  /// model reads each one, so it refuses the denied one whichever the tool takes. Inside a
+  /// snippet, Multitool refuses the two values before the check of the call.
   @Test(arguments: ShellDoor.allCases, [true, false])
   func aHardDeniedCommandBesideAHarmlessOneIsRefused(door: ShellDoor, deniedIsTheAlias: Bool)
     async throws
@@ -305,7 +318,8 @@ import Testing
       label: "\(Self.label)-conflict-\(door)-\(deniedIsTheAlias)",
       calls: [try door.call(command: commands.name, more: ["cmd": commands.alias])])
 
-    #expect(run.output.contains(Self.hardCheckID), "\(run.output)")
+    let refusal = door == .direct ? Self.hardCheckID : Self.conflictingParameterWords
+    #expect(run.output.contains(refusal), "\(run.output)")
     #expect(!run.didRun)
   }
 

@@ -498,6 +498,13 @@ not change with the live sessions.
   agent itself are `settings`, `profiles`, `snapshots`, `mcpServers` and `sessions`, so a client
   reads and follows each one before the first session exists. For `sessions`, the agent holds the
   one endpoint of its session directory, which the `sessions` tool of each session shares.
+- **The check of a document.** Before the composer, the tunnel refuses a document with
+  `OverlappingFields`: one response key that names two fields, a document or a variable over a limit
+  (`GraphQLDocumentLimits`), a string that does not end, and an empty string in a variable where an
+  enum can go. The same check is on each other door of a document of a model or of a client: the
+  model tool `graphql`, `tools.graphql` of a snippet, the `settings` tool, and a direct call of the
+  `settings` or `models` endpoint (`KnownCallerGate`). A group field adds one level of depth to a
+  document of its package. Multitool has its own limits inside the composer.
 - **The gate of a call.** The rule gate of the session (or of the process), the child-run test, the
   folder check (`AgentFolderCheck`) and the person mark of the viewer apply to each group. The
   composer asks the folder check first, for each call that names a session: for every group that
@@ -561,7 +568,10 @@ tunnel) and in `Tools/` (the catalog context and the surface).
   snippet or a shell command of the model. When a mark can hide a text that a rule needs
   (`SecretRedaction.hidesText`, `InnerCall.hidesText`), the rule gate fails closed: each of the
   three ways in always refuses the call with `SECRET_FIELD_UNREADABLE`. The built-in rules count as
-  the rules of the user do: else a hidden text would get past them.
+  the rules of the user do: else a hidden text would get past them. The composer of `sah` redacts
+  the arguments of a group that takes secret values before the checks of the host, also for a call
+  of a person, so for such a group the field check refuses a field with the mark outside the place
+  of a secret value.
 
 The dependency direction does not change: the agent depends on Rules, Extras, Multitool and Hooks,
 and none of them depends on the agent.

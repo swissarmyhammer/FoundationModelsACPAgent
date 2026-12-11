@@ -129,11 +129,11 @@ import Testing
   }
 
   /// The person's rule `actions: [delete]` does not stop a resolved call of an operation that
-  /// only reads (`sessions list sessions`), with the judge that says that each rule applies.
+  /// only reads (`sessions search sessions`), with the judge that says that each rule applies.
   @Test func theDeleteRuleDoesNotStopAResolvedReadOnlyCall() async throws {
     let verdict = try await UnresolvedToolFixture.verdict(
       rule: { _ in Self.deleteRule }, label: "\(Self.label)-read-only",
-      tool: "sessions", argumentsJSON: #"{"op":"list sessions"}"#)
+      tool: "sessions", argumentsJSON: #"{"op":"search sessions"}"#)
 
     #expect(verdict.denial == nil, "\(verdict)")
   }

@@ -52,10 +52,9 @@ enum MCPCompositionError: Error, CustomStringConvertible, Equatable {
 /// also gets the mode, as a second guard: Multitool refuses to spawn a
 /// sandboxed process. An http server is kept.
 ///
-/// **Elicitation.** Every composed server keeps `elicitationHandler`
-/// nil on purpose: we are a Router host, and the `ToolContext` of the
-/// calling run answers first through Router's mailbox. Router wins when
-/// present, so a Router host never sets the handler.
+/// **Elicitation.** A composed server has no elicitation handler of the
+/// host: the `ToolContext` of the calling run answers each question of a
+/// server through Router's mailbox.
 enum MCPComposition {
   /// One refused server, and why. Each refusal refuses a client-supplied
   /// server, except ``stdioInSandboxedMode(serverName:)``, which also
@@ -639,8 +638,8 @@ enum MCPComposition {
   /// subprocess. Each http entry connects through a fresh
   /// `HTTPClientTransport` per attempt, built from the entry's headers.
   /// Every server is awaited to `.ready`, so `withMCP(servers:)` can read
-  /// its catalog. `elicitationHandler` stays nil — see the type
-  /// documentation.
+  /// its catalog. A server asks its question through the `ToolContext` of
+  /// the calling run — see the type documentation.
   ///
   /// A connect failure of an entry does not throw, for a config-derived
   /// entry and for a client-supplied entry alike: the failed server is

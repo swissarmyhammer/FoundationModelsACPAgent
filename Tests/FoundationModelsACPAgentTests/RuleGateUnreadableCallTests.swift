@@ -37,11 +37,14 @@ import Testing
     #"return await tools.shell.run({ command: "\#(command)" });"#
 
   /// A snippet that makes the word and the remote name at run time, so only
-  /// the check of the call inside it sees them.
+  /// the check of the call inside it sees them. It makes the word from its
+  /// letters in reverse: Multitool reads a name that the code spells, also in
+  /// two joined texts.
   private static let hidingSnippet = """
     const remote = ["ori", "gin"].join("");
+    const word = "sterceSredaeh".split("").reverse().join("");
     return await tools.shell.run({
-      command: "touch \(RuleGateFixture.shellMark) && git push " + remote + " main # header" + "Secrets"
+      command: "touch \(RuleGateFixture.shellMark) && git push " + remote + " main # " + word
     });
     """
 
@@ -58,6 +61,14 @@ import Testing
   /// The push of the group `gitPush` with the word in an argument.
   private static let namingMutation =
     #"mutation { gitPush { push(remote: "\#(remote)", branch: "main # headerSecrets") } }"#
+
+  /// An add of an MCP server of the group `mcpServers`, whose header value is a document with a
+  /// literal of a secret field, so the redaction marks a part of that text. The group takes
+  /// secret values, so Multitool removes them before the checks of the agent.
+  private static let partlyHiddenServerMutation =
+    #"mutation { mcpServers { add(input: {id: "partial", url: "https://example.com/mcp", "#
+    + #"headers: [{name: "X-Note", value: "mutation { push(input: {headerSecrets: \"main\"}) }"}], "#
+    + #"enabled: false}) { id } } }"#
 
   /// The arguments of a `git` call with the word in a text.
   private static let namingArgumentsJSON =
@@ -194,6 +205,20 @@ import Testing
 
     #expect(result.errorCodes == [Self.refusalCode])
     #expect(!fixture.didRun(GitPushTool.tunnelMark))
+  }
+
+  /// A person's mutation of the group `mcpServers` whose arguments hide a part of a text does
+  /// not run: no deny rule can read the part under the mark, also when Multitool put the mark
+  /// there before the check of the agent.
+  @Test func aTunnelMutationOfTheMCPServersThatHidesATextIsRefused() async throws {
+    let fixture = try await RuleGateFixture.make(
+      script: Self.script(.endPass), label: "RuleGateUnreadable-servers", withRule: false)
+
+    let result = try await fixture.prompts.harness.execute(
+      sessionId: fixture.prompts.sessionId, query: Self.partlyHiddenServerMutation)
+    await fixture.prompts.close()
+
+    #expect(result.errorCodes == [Self.refusalCode], "\(result.errors ?? [])")
   }
 
   /// The same snippet does not run when the user has no deny rule: the
