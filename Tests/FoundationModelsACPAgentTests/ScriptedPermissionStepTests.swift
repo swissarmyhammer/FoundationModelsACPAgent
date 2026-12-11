@@ -155,6 +155,19 @@ import Testing
     #expect(ScriptedPromptFixture.agentText(in: updates) == ScriptedElicitation.unavailableText)
     await fixture.close()
   }
+
+  /// A judge that cannot judge (the scripted flash slot) makes the rule gate refuse the call
+  /// that asks. The call fails, so the steps after the request do not play.
+  @Test func aDeniedRequestDoesNotPlayTheNextStep() async throws {
+    let fixture = try await ScriptedPromptFixture.make(
+      script: Self.askingScript(), label: Self.label, ruleJudgeModel: nil)
+    _ = try await fixture.harness.connection.prompt(
+      AgentClientHarness.makePromptRequest(sessionId: fixture.sessionId, text: Self.askMarker))
+    let updates = try await ScriptedPromptFixture.waitForIdle(fixture.collector)
+
+    #expect(ScriptedPromptFixture.agentText(in: updates) == ScriptedElicitation.failedText)
+    await fixture.close()
+  }
 }
 
 /// The `permission` step in a child run: the request goes to the client one

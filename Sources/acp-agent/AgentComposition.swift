@@ -1,5 +1,6 @@
 import ACPImport
 import Foundation
+import protocol FoundationModels.LanguageModel
 import FoundationModelsACPAgent
 import FoundationModelsACPAgentKanban
 import FoundationModelsKanban
@@ -33,10 +34,18 @@ enum AgentComposition {
   /// the executable that started the CLI chose the stub.
   ///
   /// The executable binds it with `withValue` around the whole run
-  /// (``AcpAgentCommand/launch(modelChoice:)``), and a task that the run
-  /// starts inherits it. A unit test binds it with a test trait. The
-  /// environment never selects the model.
+  /// (``AcpAgentCommand/launch(modelChoice:stubRuleJudge:)``), and a task
+  /// that the run starts inherits it. A unit test binds it with a test
+  /// trait. The environment never selects the model.
   @TaskLocal static var modelChoice: AgentModelChoice = .live
+
+  /// The judge of the rules that the test-only stub binary gives, or `nil`
+  /// (the default) for the flash slot of the profile.
+  ///
+  /// The executable binds it with ``modelChoice``. This target holds no
+  /// judge of its own, and only a stub choice uses the value
+  /// (``compositionRuleJudge()``).
+  @TaskLocal static var stubRuleJudge: (any LanguageModel)?
 
   /// The environment variable that names the folder of the home of the
   /// CLI (task ^98a44n7). `--home` sets it too (``HomeOptions``). With no
@@ -127,6 +136,17 @@ enum AgentComposition {
       return nil
     }
     return script
+  }
+
+  /// The judge of the rules of the composition of the current model choice.
+  ///
+  /// - Returns: ``stubRuleJudge`` for a stub choice. `nil` for the live
+  ///   choice, which thus always judges with the flash slot of the profile.
+  static func compositionRuleJudge() -> (any LanguageModel)? {
+    switch modelChoice {
+    case .live: nil
+    case .stub: stubRuleJudge
+    }
   }
 
   /// Reads the home of the CLI out of `environment` (task ^98a44n7).
@@ -279,7 +299,8 @@ enum AgentComposition {
       sessionToolFactories: [KanbanOperationTool.sessionToolFactory],
       reporting: progress,
       marketplaceLaunch: MarketplaceLaunchSync(reporting: reportMarketplaceProgress),
-      importRoots: compositionImportRoots(environment: environment, homeDirectory: homeDirectory))
+      importRoots: compositionImportRoots(environment: environment, homeDirectory: homeDirectory),
+      ruleJudgeModel: compositionRuleJudge())
     // The boards of the content catalog (D214) read the folders through the one host of the
     // process (`HostKanban.shared`), the host of the `kanban` tool of each session.
     composed.useBoardContentSource(KanbanBoardContentSource())

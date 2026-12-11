@@ -1,4 +1,5 @@
 import Foundation
+import FoundationModelsACPAgentTestJudge
 import acp_agent
 
 // The entry point of the test-only `acp-agent-stub` binary: the command tree
@@ -10,6 +11,11 @@ import acp_agent
 // variable chooses the model; this binary is the choice. A child that this
 // process spawns (`run --out-of-process` starts `acp-agent-stub acp`)
 // inherits both, so a stub stands two process boundaries away too.
+//
+// The rule gate checks the calls of a stub too, and the stub model cannot
+// judge. So this binary gives the judge that matches no rule. A third
+// variable takes that judge away, so a client can test what it sees when the
+// gate refuses a call. A child inherits it too.
 
 /// The environment variable with the path of the chunk gate: a named pipe
 /// that the stub reads one byte from before each chunk of the echoed prompt.
@@ -19,18 +25,25 @@ let chunkGateVariable = "ACP_AGENT_STUB_CHUNK_GATE"
 /// stub model (`ScriptedStubScript`).
 let scriptVariable = "ACP_AGENT_STUB_SCRIPT"
 
-/// Reads the path in `name`, or `nil` for an absent or empty variable.
+/// The environment variable that takes the judge that matches no rule away,
+/// when it is not empty. The flash slot of the stub model is then the judge.
+/// It cannot judge, so the rule gate refuses each call that needs a judge,
+/// with `RULE_DENIED`.
+let noJudgeVariable = "ACP_AGENT_STUB_NO_JUDGE"
+
+/// Reads the value of `name`, or `nil` for an absent or empty variable.
 ///
 /// - Parameter name: The environment variable to read.
-/// - Returns: The path, or `nil` when the variable gates or scripts nothing.
-func pathInEnvironment(named name: String) -> String? {
-  guard let path = ProcessInfo.processInfo.environment[name], !path.isEmpty else {
+/// - Returns: The value, or `nil` when the variable sets nothing.
+func valueInEnvironment(named name: String) -> String? {
+  guard let value = ProcessInfo.processInfo.environment[name], !value.isEmpty else {
     return nil
   }
-  return path
+  return value
 }
 
 await AcpAgentCommand.launch(
   modelChoice: .stub(
-    chunkGate: pathInEnvironment(named: chunkGateVariable),
-    script: pathInEnvironment(named: scriptVariable)))
+    chunkGate: valueInEnvironment(named: chunkGateVariable),
+    script: valueInEnvironment(named: scriptVariable)),
+  stubRuleJudge: valueInEnvironment(named: noJudgeVariable) == nil ? NoMatchRuleJudgeModel() : nil)

@@ -1,5 +1,6 @@
 import ACPImport
 import Foundation
+import FoundationModelsACPAgentTestJudge
 import FoundationModelsACP
 import FoundationModelsACPAgentKanban
 import FoundationModelsACPAgentTestSupport
@@ -72,6 +73,29 @@ import Testing
   @Test func theLiveChoiceGivesNoStubFile() {
     AgentComposition.$modelChoice.withValue(.live) {
       #expect(AgentComposition.stubChunkGate() == nil && AgentComposition.stubScript() == nil)
+    }
+  }
+
+  /// A stub choice gives the judge that the stub binary bound to the
+  /// composition.
+  @Test func aStubChoiceGivesItsRuleJudge() {
+    AgentComposition.$stubRuleJudge.withValue(NoMatchRuleJudgeModel()) {
+      #expect(AgentComposition.compositionRuleJudge() is NoMatchRuleJudgeModel)
+    }
+  }
+
+  /// With no bound judge, a stub choice judges with the flash slot.
+  @Test func aStubChoiceWithNoBoundJudgeGivesNoRuleJudge() {
+    #expect(AgentComposition.compositionRuleJudge() == nil)
+  }
+
+  /// The live choice gives no judge, also when one is bound, so the live
+  /// path always judges with the flash slot.
+  @Test func theLiveChoiceGivesNoRuleJudge() {
+    AgentComposition.$modelChoice.withValue(.live) {
+      AgentComposition.$stubRuleJudge.withValue(NoMatchRuleJudgeModel()) {
+        #expect(AgentComposition.compositionRuleJudge() == nil)
+      }
     }
   }
 

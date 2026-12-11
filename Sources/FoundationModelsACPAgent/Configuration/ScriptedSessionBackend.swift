@@ -670,9 +670,9 @@ public final class ScriptedSessionBackend: LanguageModelSessionBackend {
   ///     that takes no model lock.
   ///   - yield: Receives the text that ends a pass whose question got no
   ///     answer.
-  /// - Returns: `true` when the question got no answer. The text of the
-  ///   refusal was then yielded, and the pass must end. `false` when the
-  ///   user answered.
+  /// - Returns: `true` when the question got no answer, also when the call
+  ///   failed. The text of the refusal was then yielded, and the pass must
+  ///   end. `false` when the user answered.
   /// - Throws: What ``invokeTool(named:argumentsJSON:turn:)`` throws.
   private func askUser(
     runCodeArguments: String, turn: (any ScriptedPassTurn)?, yield: (String) -> Void

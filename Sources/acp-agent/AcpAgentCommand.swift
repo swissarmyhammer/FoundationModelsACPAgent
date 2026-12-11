@@ -1,5 +1,6 @@
 import ArgumentParser
 import Foundation
+import protocol FoundationModels.LanguageModel
 import FoundationModelsACPAgent
 
 /// # The `acp-agent` CLI: the subcommand tree over this package.
@@ -23,9 +24,9 @@ import FoundationModelsACPAgent
 /// contract states.
 ///
 /// The type stands in a library target, and the executable targets start it:
-/// `acp-agent` through ``launch(modelChoice:)`` over the live loader, and the
-/// test-only `acp-agent-stub` through the same call over the stub model. So the shipped binary has no switch to a
-/// stub model.
+/// `acp-agent` through ``launch(modelChoice:stubRuleJudge:)`` over the live
+/// loader, and the test-only `acp-agent-stub` through the same call over the
+/// stub model. So the shipped binary has no switch to a stub model.
 public struct AcpAgentCommand: AsyncParsableCommand {
   /// Makes the root command, which the parser fills.
   public init() {}
@@ -116,22 +117,37 @@ public struct AcpAgentCommand: AsyncParsableCommand {
   /// only call site of the CLI, for the same reason: a test process must not
   /// change its own limit.
   ///
-  /// - Parameter modelChoice: The model path the whole run builds its agent
-  ///   over, bound as ``AgentComposition/modelChoice``.
-  public static func launch(modelChoice: AgentModelChoice) async {
+  /// - Parameters:
+  ///   - modelChoice: The model path the whole run builds its agent over,
+  ///     bound as ``AgentComposition/modelChoice``.
+  ///   - stubRuleJudge: The judge of the rules of a stub run, bound as
+  ///     ``AgentComposition/stubRuleJudge``, or `nil` (the default) for the
+  ///     flash slot. Only the test-only `acp-agent-stub` gives one. A live
+  ///     run ignores it.
+  public static func launch(
+    modelChoice: AgentModelChoice, stubRuleJudge: (any LanguageModel)? = nil
+  ) async {
     await AgentComposition.$modelChoice.withValue(modelChoice) {
-      do {
-        var command = try parseAsRoot()
-        try TelemetryBootstrap.bootstrap(telemetryFile: (command as? Acp)?.telemetryFile)
-        ProcessDescriptorLimit.adjustForAgent()
-        if var asyncCommand = command as? any AsyncParsableCommand {
-          try await asyncCommand.run()
-        } else {
-          try command.run()
-        }
-      } catch {
-        exitAfterFailure(error)
+      await AgentComposition.$stubRuleJudge.withValue(stubRuleJudge) {
+        await runCommandLine()
       }
+    }
+  }
+
+  /// The steps of ``launch(modelChoice:stubRuleJudge:)`` under its bound
+  /// values.
+  private static func runCommandLine() async {
+    do {
+      var command = try parseAsRoot()
+      try TelemetryBootstrap.bootstrap(telemetryFile: (command as? Acp)?.telemetryFile)
+      ProcessDescriptorLimit.adjustForAgent()
+      if var asyncCommand = command as? any AsyncParsableCommand {
+        try await asyncCommand.run()
+      } else {
+        try command.run()
+      }
+    } catch {
+      exitAfterFailure(error)
     }
   }
 
