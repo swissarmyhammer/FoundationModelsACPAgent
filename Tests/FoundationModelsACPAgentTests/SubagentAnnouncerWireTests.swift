@@ -671,6 +671,9 @@ extension SubagentAnnouncerTests {
 
     /// A session that the agent registers after its announcement starts
     /// with an open gate, because the client knows it already.
+    ///
+    /// The client gets the announcement before the announcer opens the gate, so the test waits
+    /// for the open of the gate (`submit` returns when the gate runs a send).
     @Test
     func aSessionRegisteredAfterItsAnnouncementStartsOpen() async throws {
       let fixture = try await Self.makeIdleFixture()
@@ -683,6 +686,7 @@ extension SubagentAnnouncerTests {
       _ = try await fixture.collector.wait(for: "the announcement") {
         !Self.announcements(of: child, in: $0).isEmpty
       }
+      await announcer.gate(for: nested.id).submit {}
 
       try await agent.registerNestedSession(nested, parent: fixture.sessionId)
 
@@ -693,6 +697,9 @@ extension SubagentAnnouncerTests {
     /// The announcement that goes out in the window of the registration
     /// opens the gate that the session holds. The registration takes the
     /// gate first, and the entry is made later with the same gate.
+    ///
+    /// The client gets the announcement before the announcer opens the gate, so the test waits
+    /// for the open of the gate (`submit` returns when the gate runs a send).
     @Test
     func anAnnouncementInTheWindowOfTheRegistrationOpensTheGateOfTheEntry() async throws {
       let fixture = try await Self.makeIdleFixture()
@@ -708,6 +715,7 @@ extension SubagentAnnouncerTests {
         !Self.announcements(of: child, in: $0).isEmpty
       }
       try await agent.registerNestedSession(nested, parent: fixture.sessionId)
+      await gate.submit {}
 
       #expect(gate.isOpen)
       #expect(await agent.sessions[child]?.announcement === gate)
