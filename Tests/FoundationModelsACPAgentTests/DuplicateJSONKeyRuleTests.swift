@@ -19,12 +19,14 @@ import Testing
   private static let code = "DUPLICATE_KEY"
 
   /// Texts with one key two times: a null first, an escaped spelling of the key, a key deep
-  /// in the text, and a key in the JSON text of `variables`.
+  /// in the text, a key in the JSON text of `variables`, and a key in the JSON text of
+  /// `arguments` inside a `variables` text with a Markdown code fence.
   private static let texts = [
     #"{"headerSecrets":null,"headerSecrets":"SECRET"}"#,
     #"{"headerSecrets":null,"headerSecrets":"SECRET"}"#,
     #"{"input":[{"id":"a","env":{"x":null,"x":"SECRET"}}]}"#,
     #"{"query":"{ a }","variables":"{\"v\":null,\"v\":\"SECRET\"}"}"#,
+    #"{"variables":"```json\n{\"arguments\":\"{\\\"v\\\":null,\\\"v\\\":1}\"}\n```"}"#,
   ]
 
   /// Runs work with the rule gate of a new session.
@@ -80,12 +82,12 @@ import Testing
   @Test(arguments: texts)
   func theDecodeRefusesADuplicateKey(text: String) {
     #expect(throws: GraphQLFieldDenial.self) {
-      try GraphQLMapJSON.map(from: Data(text.utf8))
+      try ModelJSONText.map(from: Data(text.utf8))
     }
   }
 
   /// Equal keys of two different objects are not one key two times.
   @Test func theSameKeyInTwoObjectsIsDecoded() throws {
-    _ = try GraphQLMapJSON.map(from: Data(#"{"a":{"a":1},"b":[{"a":2},{"a":3}]}"#.utf8))
+    _ = try ModelJSONText.map(from: Data(#"{"a":{"a":1},"b":[{"a":2},{"a":3}]}"#.utf8))
   }
 }

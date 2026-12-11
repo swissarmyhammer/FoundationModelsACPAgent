@@ -21,7 +21,7 @@ enum GraphQLTunnelJSON {
     guard case .object = variables else {
       throw GraphQLToolkitError.invalidVariables(received: kindName(of: variables))
     }
-    let map = try GraphQLMapJSON.map(from: JSONEncoder().encode(variables))
+    let map = try ModelJSONText.map(from: JSONEncoder().encode(variables))
     guard case .dictionary(let fields) = map else {
       throw GraphQLToolkitError.invalidVariables(received: kindName(of: variables))
     }

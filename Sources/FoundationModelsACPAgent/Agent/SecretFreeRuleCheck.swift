@@ -35,7 +35,7 @@ struct SecretFreeRuleCheck: GraphQLFieldCheck {
   /// - Parameter work: The field, its operation and its arguments.
   /// - Returns: `nil` when the field runs, or the denial.
   func check(_ work: GraphQLFieldWork) async -> GraphQLFieldDenial? {
-    if let refusal = JSONTextCheck.refusal(ofJSONText: work.argumentsJSON) {
+    if let refusal = ModelJSONText.refusal(of: work.argumentsJSON) {
       return refusal
     }
     let redaction = Self.redaction(of: work.argumentsJSON)
@@ -54,7 +54,7 @@ struct SecretFreeRuleCheck: GraphQLFieldCheck {
   /// - Parameter work: The field and its arguments.
   /// - Returns: `nil` when the field runs, or the denial.
   func checkUnresolved(_ work: GraphQLUnresolvedFieldWork) async -> GraphQLFieldDenial? {
-    if let refusal = JSONTextCheck.refusal(ofJSONText: work.argumentsJSON) {
+    if let refusal = ModelJSONText.refusal(of: work.argumentsJSON) {
       return refusal
     }
     let redaction = Self.redaction(of: work.argumentsJSON)

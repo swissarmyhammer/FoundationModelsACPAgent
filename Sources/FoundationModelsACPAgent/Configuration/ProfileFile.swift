@@ -1,5 +1,6 @@
 import Foundation
 import FoundationModelsExtras
+import FoundationModelsMultitool
 import FoundationModelsRouter
 import GraphQL
 import Marketplace
@@ -297,6 +298,6 @@ enum ProfileFile {
   /// - Returns: The tree.
   /// - Throws: The encoding error.
   static func tree(of value: some Encodable) throws -> YAMLValue {
-    YAMLValue(graphQLMap: try GraphQLMapJSON.map(from: JSONEncoder().encode(value)))
+    YAMLValue(graphQLMap: try Map.decodingJSON(JSONEncoder().encode(value)))
   }
 }

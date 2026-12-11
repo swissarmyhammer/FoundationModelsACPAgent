@@ -198,7 +198,7 @@ enum RuleGateWork {
 
   /// The inner call check of Multitool over the gate of a session: each
   /// call inside a snippet goes through the gate before it runs. A call
-  /// whose arguments ``JSONTextCheck`` refuses does not reach the gate. A
+  /// whose arguments ``ModelJSONText`` refuses does not reach the gate. A
   /// `tools.graphql` call whose document names two fields with one response
   /// key does not reach the gate and does not run (``OverlappingFields``).
   ///
@@ -220,7 +220,7 @@ enum RuleGateWork {
     gate: RuleGate, lookup: OperationLookup, runShell: OperationDescriptor?
   ) -> InnerCallCheck {
     { call in
-      if let refusal = JSONTextCheck.refusal(ofJSONText: call.argumentsJSON) {
+      if let refusal = ModelJSONText.refusal(of: call.argumentsJSON) {
         return .deny(code: refusal.code, message: refusal.message)
       }
       if call.path == ToolCatalog.graphQLToolName,
