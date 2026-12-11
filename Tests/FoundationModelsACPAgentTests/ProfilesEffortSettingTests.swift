@@ -117,7 +117,7 @@ import Testing
     variables["level"] = .string(SettingsGraphFixture.sessionLevel)
 
     let set = try GraphQLReply(
-      await tool.call(
+      await tool.callAsModel(
         arguments: GraphQLArguments(query: SettingsGraphFixture.setMutation, variables: variables)))
     let read = try await fixture.setting(Self.keyPath, cwd: fixture.firstDirectory)
 

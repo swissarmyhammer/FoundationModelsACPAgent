@@ -17,7 +17,7 @@ import Testing
 /// so that the first record of the home (trust on first use) is done before
 /// the write. A write of a person (a `userDevice` connection of the
 /// tunnel) records the address of the server, and the next load resolves
-/// the item. The same write with no viewer (a model, the agent itself)
+/// the item. The same write of a model run (no viewer, in a `ToolContext`)
 /// records nothing, and the next load does not resolve the item.
 @Suite(.closesHarnesses) struct AppWrittenMCPSecretTests {
   /// The name of the server that the app adds.
@@ -42,8 +42,8 @@ import Testing
   /// with its header reference and no header secret.
   private static let addMutation = """
     mutation {
-      addMCPServer(input: {name: "\(serverName)", url: "\(url)", \
-    headers: [{name: "\(headerName)", value: "\(reference)"}]}) { name }
+      addMCPServer(input: {id: "\(serverName)", url: "\(url)", \
+    headers: [{name: "\(headerName)", value: "\(reference)"}]}) { __typename }
     }
     """
 
@@ -104,25 +104,25 @@ import Testing
           headers: [Self.headerName: ConfiguredSecret(reference: Self.item, value: Self.token)]))
   }
 
-  // MARK: - No viewer
+  // MARK: - A model
 
-  /// The same write with no viewer (a model) records nothing.
+  /// The same write of a model run records nothing.
   @Test(arguments: Route.allCases)
-  func aWriteWithNoViewerDoesNotRecordTheAddress(route: Route) async throws {
+  func aModelWriteOfTheReferenceDoesNotRecordTheAddress(route: Route) async throws {
     let fixture = try await AppItemFixture.make()
 
-    try await fixture.writeWithNoViewer(route)
+    try await fixture.modelWrite(route)
 
     #expect(!fixture.recordedNames().contains(Self.serverName))
   }
 
-  /// After the write with no viewer, the next load does not resolve the
+  /// After the write of a model run, the next load does not resolve the
   /// item: the server does not connect.
   @Test(arguments: Route.allCases)
-  func aWriteWithNoViewerDoesNotResolveTheItemOfTheApp(route: Route) async throws {
+  func aModelWriteOfTheReferenceDoesNotResolveTheItemOfTheApp(route: Route) async throws {
     let fixture = try await AppItemFixture.make()
 
-    try await fixture.writeWithNoViewer(route)
+    try await fixture.modelWrite(route)
 
     #expect(try fixture.loadedTransport() == nil)
   }
@@ -186,14 +186,14 @@ import Testing
       try #require(result.errors == nil, "\(result.errorCodes)")
     }
 
-    /// Sends the reference to the endpoint with no viewer, as a model or
-    /// the agent itself does.
+    /// Sends the reference to the endpoint as a model does: with no
+    /// viewer, in the tool call of a model run (``ModelRun``).
     ///
     /// - Parameter route: The endpoint of the write.
     /// - Throws: Whatever the endpoint throws, or an issue for an error of
     ///   the endpoint.
-    func writeWithNoViewer(_ route: Route) async throws {
-      let text =
+    func modelWrite(_ route: Route) async throws {
+      let text = try await ModelRun.run {
         switch route {
         case .mcpServers:
           try await agent.mcpServersEndpoint.execute(
@@ -206,6 +206,7 @@ import Testing
               from: AppWrittenMCPSecretTests.settingsVariables),
             operationName: nil, viewer: nil)
         }
+      }
       try #require(!text.contains("\"errors\""), "\(text)")
     }
 

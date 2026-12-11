@@ -89,14 +89,16 @@ import Testing
     #expect(probe.current.sessions.last == fixture.sessionId.rawValue)
   }
 
-  /// The tool has no viewer, so a field that only a person can select gives
-  /// `PERSON_ONLY`, and the field gets no call.
+  /// A model run calls the tool with no viewer, so a field that only a person
+  /// can select gives `PERSON_ONLY`, and the field gets no call.
   @Test func aFieldThatOnlyAPersonCanSelectIsRefused() async throws {
     let probe = RemotesProbe()
     let fixture = try await Self.fixture(script: [.endPass], probe: probe, name: "person")
     let tool = try await GraphQLToolCalls.tool(of: fixture)
 
-    let response = try await tool.call(arguments: GraphQLArguments(query: Self.pinMutation))
+    let response = try await ModelRun.run(in: fixture.sessionId) {
+      try await tool.call(arguments: GraphQLArguments(query: Self.pinMutation))
+    }
     await fixture.close()
 
     #expect(response.contains(GraphQLFieldDenial.personOnlyCode), "\(response)")
