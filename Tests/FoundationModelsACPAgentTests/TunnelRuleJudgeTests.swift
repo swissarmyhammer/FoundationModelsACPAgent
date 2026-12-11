@@ -171,6 +171,57 @@ import Testing
     #expect(!result.errorCodes.contains(RuleDeniedError.errorCode), "\(result.errorCodes)")
   }
 
+  /// The secret value of the header of ``secretHeaderMutation``.
+  private static let headerSecretValue = "tunnel-test"
+
+  /// The code of a call whose arguments hide a text that a rule needs.
+  private static let secretValueRefused = "SECRET_VALUE_REFUSED"
+
+  /// A text that names a field of a secret value in words. The redaction cannot find the place
+  /// of a value in it, so it hides the whole arguments.
+  private static let secretWords = "the env secret"
+
+  /// The judge of a person's change with a secret header does not get the secret value.
+  @Test func theJudgeGetsNoSecretValueOfAPersonsChange() async throws {
+    let fixture = try await Self.fixture("secret-hidden")
+
+    _ = try await fixture.run(Self.mcpServersEndpoint, Self.secretHeaderMutation)
+    await fixture.session.harness.close()
+
+    #expect(fixture.counter.count == 1, "\(fixture.counter.prompts)")
+    #expect(
+      !fixture.counter.prompts.contains { $0.contains(Self.headerSecretValue) },
+      "\(fixture.counter.prompts)")
+  }
+
+  /// A change whose arguments hide a whole text, and that a rule must judge, is refused: the
+  /// rule cannot read what the mark replaced.
+  @Test func aHiddenTextThatARuleNeedsIsRefused() async throws {
+    let fixture = try await Self.fixture("secret-refused")
+
+    let codes = try await fixture.run(
+      Self.mcpServersEndpoint,
+      #"mutation { addMCPServer(input: {id: "\#(Self.secretWords)", url: "https://example.com/mcp", enabled: false}) { __typename } }"#
+    )
+    await fixture.session.harness.close()
+
+    #expect(codes.contains(Self.secretValueRefused), "\(codes)")
+    #expect(fixture.counter.count == 0, "\(fixture.counter.prompts)")
+  }
+
+  /// A change that no rule must judge needs no text, so a hidden text does not refuse it.
+  @Test func aHiddenTextThatNoRuleNeedsIsNotRefused() async throws {
+    let fixture = try await Self.fixture("secret-no-rule")
+
+    let codes = try await fixture.run(
+      SettingsGraph.endpointName, SettingsGraphFixture.setMutation,
+      Self.setVariables(SettingsGraphFixture.tavilyKeyPath, .string(Self.secretWords)))
+    await fixture.session.harness.close()
+
+    #expect(!codes.contains(Self.secretValueRefused), "\(codes)")
+    #expect(!codes.contains(RuleDeniedError.errorCode), "\(codes)")
+  }
+
   /// A setting edit of a person, the secret store reference of a web API key, and a clear of a
   /// setting are each a change with no network and no send: they go to no judge.
   @Test func aSettingEditOfAPersonGoesToNoJudge() async throws {

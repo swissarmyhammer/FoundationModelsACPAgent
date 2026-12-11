@@ -741,17 +741,30 @@ public enum ToolCatalog {
   /// `sessions` (``CatalogMounts``, card ^z45pcx5), so the model tool
   /// `graphql` reads the group `sessions` of the same endpoint.
   ///
+  /// With a ``CatalogContext/ruleGate``, the tool asks that gate about
+  /// each read of content that a direct call gives
+  /// (`SessionsTool.checkingContentReads(with:)`, card ^76zvw0j), so a rule
+  /// on `read message` also stops `read session`, `export session`,
+  /// `search sessions` and `read inbox`.
+  ///
   /// - Parameter context: The catalog context of the session.
   /// - Returns: The tool, or `nil` when the context has no directory.
   /// - Throws: The error of the operation table of `SessionsTool`.
   static func makeSessionsTool(context: CatalogContext) throws -> SessionsTool? {
-    try context.sessionDirectory.map {
-      try SessionsTool(
-        directory: $0, exporter: context.transcriptExporter,
-        searcher: context.transcriptSearcher, sharer: context.sessionSharer,
-        externalSessionHost: context.externalSessionHost,
-        accessSource: context.sessionAccessSource)
+    guard let directory = context.sessionDirectory else {
+      return nil
     }
+    let tool = try SessionsTool(
+      directory: directory, exporter: context.transcriptExporter,
+      searcher: context.transcriptSearcher, sharer: context.sessionSharer,
+      externalSessionHost: context.externalSessionHost,
+      accessSource: context.sessionAccessSource)
+    guard let gate = context.ruleGate else {
+      return tool
+    }
+    return tool.checkingContentReads(
+      with: RuleGateWork.innerCallCheck(
+        gate: gate, lookup: RuleGateWork.operationLookup(of: [tool]), runShell: nil))
   }
 
   /// The `settings` tool of a session: a ``SettingsTool`` over the one

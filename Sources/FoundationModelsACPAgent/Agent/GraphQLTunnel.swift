@@ -125,8 +125,9 @@ extension RoutedACPAgent {
   /// (``OverlappingFields``), because the gate does not see each field of
   /// such a document. Then it checks the call with `GraphQLGate`
   /// (card ^bvb4ck3, D3): the rule of an external viewer, and the
-  /// rule gate (``tunnelRuleGate(of:)``) on each marked root field. A
-  /// denied call runs no field.
+  /// rule gate (``tunnelRuleGate(of:)``) on each marked root field, with
+  /// each secret value removed from its arguments
+  /// (``SecretFreeRuleCheck``). A denied call runs no field.
   ///
   /// An endpoint with no field marks gets the gate with no viewer
   /// (``gateViewer(of:for:)``): the endpoint keeps its own rule of an
@@ -136,8 +137,8 @@ extension RoutedACPAgent {
   ///   - call: The document, its variables, its operation and its session.
   ///   - endpoint: The endpoint of the call.
   ///   - viewer: The viewer of the call.
-  /// - Throws: The `GraphQLFieldDenial` of ``OverlappingFields``, or of the
-  ///   gate, for example `RULE_DENIED` with `extensions.rules` and
+  /// - Throws: The `GraphQLFieldDenial` of ``OverlappingFields``, of
+  ///   ``SecretFreeRuleCheck``, or of the gate, for example `RULE_DENIED` with `extensions.rules` and
   ///   `extensions.checkId`.
   func passGate(_ call: TunnelCall, on endpoint: any GraphQLEndpoint, viewer: GraphQLViewer)
     async throws
@@ -146,7 +147,7 @@ extension RoutedACPAgent {
       of: call.query, variables: call.variables, on: endpoint) {
       throw refusal
     }
-    let check = RuleGateFieldCheck(gate: tunnelRuleGate(of: call.sessionId))
+    let check = SecretFreeRuleCheck(gate: tunnelRuleGate(of: call.sessionId))
     if let denial = await GraphQLGate.check(
       query: call.query, variables: call.variables, operationName: call.operationName,
       endpoint: endpoint, viewer: gateViewer(of: endpoint, for: viewer), checks: [check])

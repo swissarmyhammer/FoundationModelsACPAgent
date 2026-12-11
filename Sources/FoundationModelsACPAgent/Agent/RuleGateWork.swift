@@ -55,6 +55,22 @@ enum RuleGateWork {
   /// The key of the document in the arguments of a call of `graphql`.
   private static let queryKey = "query"
 
+  /// The name of the `sessions` tool of Multitool.
+  private static let sessionsToolName = "sessions"
+
+  /// The key that Multitool gives a check for a session that a call names by
+  /// a short id or a slug (`InnerCall.argumentsJSON`). The check then gets
+  /// no session id.
+  private static let sessionReferenceKey = "sessionReference"
+
+  /// The key of the text that tells the judge about such a session.
+  private static let unprovedSessionKey = "sessionNotProved"
+
+  /// The text that tells the judge about such a session.
+  private static let unprovedSessionText =
+    "The call names a session by a short id or a name, so its session id is not known. "
+    + "It can be any session: each rule about one session applies to this call."
+
   // MARK: - A shell command
 
   /// What one shell command can run with: each value that the arguments of
@@ -103,8 +119,9 @@ enum RuleGateWork {
   /// The work of one call inside a running snippet.
   ///
   /// - A shell command is ``RuleWork/shell(command:)``. When the command is
-  ///   not text, the whole arguments are the command. The check gives each
-  ///   shell command each fact, and each value that it can run with
+  ///   not text, the whole arguments are the command. Rules gives each
+  ///   shell command each fact, and the check gives it each value that it
+  ///   can run with
   ///   (``shellRun(of:runShell:)``, ``check(_:run:with:lookup:)``).
   /// - The nested `runCode` is a snippet (``snippet(code:)``).
   /// - Each other call is a tool call with the declared name of the
@@ -114,6 +131,9 @@ enum RuleGateWork {
   ///   call that Multitool cannot resolve (`InnerCall.isUnresolved`) has each
   ///   fact of Rules (`RuleWork.unknownFacts`), also `first-read`, which no
   ///   fact of Multitool names.
+  ///   A call of `sessions` that names a session by a short id or a slug
+  ///   also tells the judge that the session can be any session
+  ///   (``sessionArguments(of:)``).
   ///   Its tool is the first part of its path. The gate resolves the `op`
   ///   with the lookup of the session (``check(_:run:with:lookup:)``), so a
   ///   short form or a synonym in it cannot miss the `commands` hint of a
@@ -137,9 +157,37 @@ enum RuleGateWork {
     default:
       .toolCall(
         tool: tool(ofPath: call.path), op: call.operation?.opString ?? call.op,
-        argumentsJSON: call.argumentsJSON, isReadOnly: call.isReadOnly,
+        argumentsJSON: sessionArguments(of: call), isReadOnly: call.isReadOnly,
         facts: call.isUnresolved ? RuleWork.unknownFacts : facts(of: call.facts))
     }
+  }
+
+  /// The arguments of a call inside a snippet, or of a read of content of a
+  /// direct call, as the judge gets them (card ^76zvw0j).
+  ///
+  /// A call of `sessions` that names a session by a short id or a slug has
+  /// no session id. No step can prove that such a call is about another
+  /// session than the session of a rule, so the arguments also say that the
+  /// session can be any session (fail closed). Rules has no hint on a
+  /// session: only the judge reads the session of a rule.
+  ///
+  /// - Parameter call: The call, as the check of Multitool gives it.
+  /// - Returns: The arguments.
+  private static func sessionArguments(of call: InnerCall) -> String {
+    guard tool(ofPath: call.path) == sessionsToolName,
+      var arguments = jsonValue(of: call.argumentsJSON) as? [String: Any],
+      arguments[sessionReferenceKey] != nil
+    else {
+      return call.argumentsJSON
+    }
+    arguments[unprovedSessionKey] = unprovedSessionText
+    guard
+      let data = try? JSONSerialization.data(
+        withJSONObject: arguments, options: [.sortedKeys, .withoutEscapingSlashes])
+    else {
+      return call.argumentsJSON
+    }
+    return String(decoding: data, as: UTF8.self)
   }
 
   /// The inner call check of Multitool over the gate of a session: each
@@ -532,11 +580,9 @@ enum RuleGateWork {
   }
 
   /// The subject of a shell command: the subject that Rules makes from the
-  /// work, with these changes (card ^1rs9t06):
+  /// work, which has each fact (`RuleWork.unknownFacts`), with these changes
+  /// (card ^1rs9t06):
   ///
-  /// - Each fact (`RuleWork.unknownFacts`): no step can know what a command
-  ///   does, so each `actions` hint of a rule keeps the rule. Rules gives a
-  ///   shell command only `change`.
   /// - Each command that the call can run is a shell command of the action,
   ///   for the `commands` hint and the hard check: a match of one counts.
   /// - A call with no command text, or with a command that is not text,
@@ -559,7 +605,6 @@ enum RuleGateWork {
     of work: RuleWork, run: ShellRun?, with gate: RuleGate, lookup: OperationLookup
   ) -> ActionSubject {
     var subject = work.subject(home: gate.checker.home, lookup: lookup)
-    subject.facts = RuleWork.unknownFacts
     guard let run else {
       return subject
     }

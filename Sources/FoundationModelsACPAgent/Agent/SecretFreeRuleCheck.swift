@@ -1,0 +1,90 @@
+import FoundationModelsExtras
+import FoundationModelsMultitool
+import FoundationModelsRules
+import GraphQL
+
+/// The rule check of a field of the GraphQL tunnel, which gives the rule
+/// gate no secret value (card ^jnmg5gs).
+///
+/// A rule can be judged by a model, so the arguments of a field go to the
+/// rule gate with each secret value removed
+/// (`SecretArgumentPaths.redaction(of:)` of Multitool). The redaction can
+/// also hide a text that is not only a secret value (`hidesText`). A rule
+/// cannot read what the mark replaced. So when a rule must judge such a
+/// field, the check refuses it (fail closed).
+struct SecretFreeRuleCheck: GraphQLFieldCheck {
+  /// The code of a field that hides a text that a rule needs, as the doors
+  /// of Multitool give it.
+  static let refusalCode = "SECRET_VALUE_REFUSED"
+
+  /// The message of such a field.
+  private static let refusalMessage =
+    "The arguments hold a text that can be a secret value, and a rule must read that text. "
+    + "Remove the name of the secret field from the text, or give the secret value only in its field."
+
+  /// The key of the arguments that the redaction hides as a whole: a check
+  /// gets a JSON object.
+  private static let hiddenArgumentsKey = "arguments"
+
+  /// The rule gate of the call.
+  let gate: RuleGate
+
+  /// Checks one field.
+  ///
+  /// - Parameter work: The field, its operation and its arguments.
+  /// - Returns: `nil` when the field runs, or the denial.
+  func check(_ work: GraphQLFieldWork) async -> GraphQLFieldDenial? {
+    let redaction = Self.redaction(of: work.argumentsJSON)
+    if redaction.hidesText, await RuleGateFieldCheck(gate: ruleProbe).check(work) != nil {
+      return Self.refusal
+    }
+    return await RuleGateFieldCheck(gate: gate).check(
+      GraphQLFieldWork(
+        endpoint: work.endpoint, field: work.field, operation: work.operation,
+        argumentsJSON: redaction.argumentsJSON, viewer: work.viewer, groupPath: work.groupPath,
+        otherOperations: Array(work.operations.dropFirst())))
+  }
+
+  /// Checks one mutation field with no operation.
+  ///
+  /// - Parameter work: The field and its arguments.
+  /// - Returns: `nil` when the field runs, or the denial.
+  func checkUnresolved(_ work: GraphQLUnresolvedFieldWork) async -> GraphQLFieldDenial? {
+    let redaction = Self.redaction(of: work.argumentsJSON)
+    if redaction.hidesText, await RuleGateFieldCheck(gate: ruleProbe).checkUnresolved(work) != nil {
+      return Self.refusal
+    }
+    return await RuleGateFieldCheck(gate: gate).checkUnresolved(
+      GraphQLUnresolvedFieldWork(
+        endpoint: work.endpoint, field: work.field, argumentsJSON: redaction.argumentsJSON,
+        viewer: work.viewer, groupPath: work.groupPath))
+  }
+
+  /// The denial of a field that hides a text that a rule needs.
+  private static var refusal: GraphQLFieldDenial {
+    GraphQLFieldDenial(code: refusalCode, message: refusalMessage)
+  }
+
+  /// The gate that tells if a rule must read the arguments of a field: the
+  /// rules of ``gate``, with no judge and no embedder. It denies each field
+  /// that a rule must judge, or that the hard check refuses, and no text
+  /// goes to a model.
+  private var ruleProbe: RuleGate {
+    RuleGate(
+      book: gate.book,
+      checker: RuleChecker(judge: nil, embedder: nil, home: gate.checker.home))
+  }
+
+  /// The arguments of a field with no secret value.
+  ///
+  /// - Parameter argumentsJSON: The arguments, as the caller sent them.
+  /// - Returns: The arguments for the rule gate, and whether the mark hides
+  ///   a text.
+  static func redaction(of argumentsJSON: String) -> (argumentsJSON: String, hidesText: Bool) {
+    let redaction = SecretArgumentPaths.redaction(of: .string(argumentsJSON))
+    guard case .string(let text) = redaction.value, text != SecretArgumentPaths.mark else {
+      return (#"{"\#(Self.hiddenArgumentsKey)":"\#(SecretArgumentPaths.mark)"}"#, true)
+    }
+    return (text, redaction.hidesText)
+  }
+}

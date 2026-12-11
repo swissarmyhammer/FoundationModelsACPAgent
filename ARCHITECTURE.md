@@ -487,8 +487,9 @@ tunnel) and in `Tools/` (the catalog context and the surface).
 - **Three ways in, one gate.** `RuleGateHook` is a hook visitor on the dispatcher of the agent: it
   checks each `PreToolUse` and blocks a denied call. The Multitool registry of the session gets
   `RuleGateWork.innerCallCheck(gate:)`, so each call inside a `runCode` snippet is checked with the
-  arguments that it runs with. The GraphQL tunnel calls `GraphQLGate` of Extras with
-  `RuleGateFieldCheck` before `execute` and `subscribe`.
+  arguments that it runs with. The `sessions` tool gets the same check for each read of content
+  of a direct call. The GraphQL tunnel calls `GraphQLGate` of Extras with `SecretFreeRuleCheck`
+  before `execute` and `subscribe`: it is `RuleGateFieldCheck` over arguments with no secret value.
 - **The work of a call.** `RuleGateWork` only tells Rules what a call is: its tool, its op (resolved
   with the aliases of an operation tool), its arguments, its facts and its app parameters. Rules
   decides the verdict.
