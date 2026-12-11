@@ -14,8 +14,9 @@ import Testing
 ///
 /// Each case makes its own file with a text that only that file holds, and asserts that the text
 /// does not come back, that the call has the code `RULE_DENIED`, and that the file stayed at its
-/// path. A case with no rule is the proof that the route can read the text at all, and thus that
-/// a refused case is refused by the rule.
+/// path. A case with no rule is the proof that the route moves the file, and thus that a refused
+/// case is refused by the rule. Since Multitool 5f32c1c2 the `File` of `trash` gives no text and
+/// no size (`null`) with a rule or with none, so the control does not look for the text.
 ///
 /// The judge (``PersonRuleJudgeModel``) does what the rule says: for the folder rule it matches
 /// only a question that names a file of the folder, and no other rule matches. No model loads.
@@ -89,12 +90,12 @@ import Testing
     }
   }
 
-  /// With no rule, the model gets the text of the file through each route: the route works.
+  /// With no rule, the file moves to the Trash through each route: the route works.
   @Test(arguments: Route.allCases)
-  func withNoRuleTheTextComesBack(route: Route) async throws {
+  func withNoRuleTheFileMovesToTheTrash(route: Route) async throws {
     let outcome = try await Self.modelOutcome(rule: nil) { try route.call(trashing: $0) }
 
-    #expect(outcome.output.contains(Self.secret), "\(outcome.output)")
+    #expect(!outcome.fileStayed, "\(outcome.output)")
   }
 
   /// The control of each rule: it denies the model's direct read of the file.
@@ -134,11 +135,12 @@ import Testing
   }
 
   /// With no rule, a client's `files.trash` call of the endpoint `files` through the ACP tunnel
-  /// gives the text: the route works.
-  @Test func withNoRuleTheTunnelGivesTheText() async throws {
-    let (result, _) = try await Self.tunnelOutcome(rule: nil)
+  /// moves the file, and the `File` that it gives has no text: the route works.
+  @Test func withNoRuleTheTunnelMovesTheFile() async throws {
+    let (result, fileStayed) = try await Self.tunnelOutcome(rule: nil)
 
-    #expect(String(describing: result.data).contains(Self.secret), "\(result)")
+    #expect(!fileStayed, "\(result)")
+    #expect(result.errorCodes.isEmpty, "\(result)")
   }
 
   /// A client's `files.trash` call of a protected file through the tunnel is denied: no text

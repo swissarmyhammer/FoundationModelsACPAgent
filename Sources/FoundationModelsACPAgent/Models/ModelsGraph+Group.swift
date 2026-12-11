@@ -84,11 +84,10 @@ extension ModelsGraph {
   private static func schemaOnlyGroup(nameHints: [String: String]) throws -> GraphQLCatalogGroup {
     let built = try ModelsGraphAPI.builtSchema.get().schema
     let sdl = printSchema(schema: built)
-    let endpoint = SchemaOnlyEndpointWithSchema(
-      SchemaOnlyGraphQLEndpoint(
-        name: endpointName, version: schemaVersion, scope: endpointScope, schema: sdl,
-        fieldMarks: endpointFieldMarks, nameHints: endpointNameHints),
-      executableSchema: built)
+    let endpoint = SchemaOnlyGraphQLEndpoint(
+      name: endpointName, version: schemaVersion, scope: endpointScope, schema: sdl,
+      executableSchema: built, fieldMarks: endpointFieldMarks,
+      nameHints: endpointNameHints)
     return group(sdl: sdl, nameHints: nameHints, endpoint: { _ in endpoint })
   }
 

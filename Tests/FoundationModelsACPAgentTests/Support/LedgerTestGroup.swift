@@ -164,11 +164,10 @@ struct LedgerTestTool: GraphQLEndpointTool, OperationDescribing, GraphQLCatalogG
   /// - Returns: The group, whose endpoint refuses each call.
   static func schemaOnlyGroup(probe: LedgerProbe) -> GraphQLCatalogGroup {
     let live = LedgerEndpoint(probe: probe)
-    let endpoint = SchemaOnlyEndpointWithSchema(
-      SchemaOnlyGraphQLEndpoint(
-        name: live.name, version: live.version, scope: live.scope, schema: live.schema,
-        fieldMarks: live.fieldMarks, nameHints: live.nameHints),
-      executableSchema: live.executableSchema!)
+    let endpoint = SchemaOnlyGraphQLEndpoint(
+      name: live.name, version: live.version, scope: live.scope, schema: live.schema,
+      executableSchema: live.executableSchema, fieldMarks: live.fieldMarks,
+      nameHints: live.nameHints)
     return group(probe: probe) { _ in endpoint }
   }
 

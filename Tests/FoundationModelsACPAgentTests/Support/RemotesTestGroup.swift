@@ -144,7 +144,8 @@ struct RemotesTestTool: GraphQLEndpointTool, OperationDescribing, GraphQLCatalog
     let live = RemotesEndpoint(probe: probe, session: nil)
     let endpoint = SchemaOnlyGraphQLEndpoint(
       name: live.name, version: live.version, scope: live.scope, schema: live.schema,
-      fieldMarks: live.fieldMarks, nameHints: live.nameHints)
+      executableSchema: live.executableSchema, fieldMarks: live.fieldMarks,
+      nameHints: live.nameHints)
     return group(probe: probe) { _ in endpoint }
   }
 

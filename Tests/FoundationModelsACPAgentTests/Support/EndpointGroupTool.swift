@@ -44,7 +44,8 @@ struct EndpointGroupTool: GraphQLEndpointTool, OperationDescribing, GraphQLCatal
   var sessionToolFactory: SessionToolFactory {
     let schemaOnly = SchemaOnlyGraphQLEndpoint(
       name: endpoint.name, version: endpoint.version, scope: endpoint.scope,
-      schema: endpoint.schema, fieldMarks: endpoint.fieldMarks, nameHints: endpoint.nameHints)
+      schema: endpoint.schema, executableSchema: endpoint.executableSchema,
+      fieldMarks: endpoint.fieldMarks, nameHints: endpoint.nameHints)
     return SessionToolFactory(schemaOnlyGroup: group { _ in schemaOnly }) { _ in
       [SessionOperationMount(noun: name, tool: self)]
     }

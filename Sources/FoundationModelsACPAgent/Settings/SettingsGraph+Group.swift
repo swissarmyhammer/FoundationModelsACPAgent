@@ -82,11 +82,10 @@ extension SettingsGraph {
   /// - Throws: An error of the schema builder.
   private static func schemaOnlyGroup(nameHints: [String: String]) throws -> GraphQLCatalogGroup {
     let sdl = try SettingsGraphAPI.schemaText()
-    let endpoint = SchemaOnlyEndpointWithSchema(
-      SchemaOnlyGraphQLEndpoint(
-        name: endpointName, version: schemaVersion, scope: endpointScope, schema: sdl,
-        fieldMarks: endpointFieldMarks, nameHints: endpointNameHints),
-      executableSchema: try SettingsGraphAPI.makeSchema().schema)
+    let endpoint = SchemaOnlyGraphQLEndpoint(
+      name: endpointName, version: schemaVersion, scope: endpointScope, schema: sdl,
+      executableSchema: try SettingsGraphAPI.makeSchema().schema, fieldMarks: endpointFieldMarks,
+      nameHints: endpointNameHints)
     return group(sdl: sdl, nameHints: nameHints, endpoint: { _ in endpoint })
   }
 

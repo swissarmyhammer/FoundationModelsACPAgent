@@ -76,10 +76,10 @@ import Testing
     }
   }
 
-  /// A way of the model or of a client to `git diff`. The app line has the verb
-  /// `tools.git.diff` and no tunnel way; this line has no such verb, and `sah` has the group
-  /// `git` in the tunnel too.
-  enum DiffRoute: String, CaseIterable, Sendable {
+  /// A way of the model or of a client to a verb, as `git diff` or the removal of a folder. The
+  /// app line has the verb `tools.git.diff` and no tunnel way; this line has no such verb, and
+  /// `sah` has the group `git` in the tunnel too.
+  enum CallRoute: String, CaseIterable, Sendable {
     /// The model tool `graphql`.
     case graphQLTool
 
@@ -91,16 +91,16 @@ import Testing
   }
 
   /// With no rule, each diff gives the text of the protected file: the route and the sides work.
-  @Test(arguments: DiffRoute.allCases, Sides.reading)
-  func withNoRuleTheDiffGivesTheText(route: DiffRoute, sides: Sides) async throws {
+  @Test(arguments: CallRoute.allCases, Sides.reading)
+  func withNoRuleTheDiffGivesTheText(route: CallRoute, sides: Sides) async throws {
     let output = try await Self.diffOutput(by: route, of: sides, judge: .noRule)
 
     #expect(output.contains(ChangeRuleSymlinkTests.secret), "\(output)")
   }
 
   /// A read rule of the folder gives no text of its file through `git diff`.
-  @Test(arguments: DiffRoute.allCases, Sides.reading)
-  func aDiffOfAFileOfTheFolderIsDenied(route: DiffRoute, sides: Sides) async throws {
+  @Test(arguments: CallRoute.allCases, Sides.reading)
+  func aDiffOfAFileOfTheFolderIsDenied(route: CallRoute, sides: Sides) async throws {
     let output = try await Self.diffOutput(by: route, of: sides, judge: .readsThePath)
 
     #expect(!output.contains(ChangeRuleSymlinkTests.secret), "LEAK: \(output)")
@@ -109,8 +109,8 @@ import Testing
 
   /// A side that is a link to the protected file gives no text, with the rule and with no rule:
   /// the rule or the path guard refuses it.
-  @Test(arguments: DiffRoute.allCases, Sides.linkedToTheFile)
-  func aDiffThroughALinkToTheFileGivesNoText(route: DiffRoute, sides: Sides) async throws {
+  @Test(arguments: CallRoute.allCases, Sides.linkedToTheFile)
+  func aDiffThroughALinkToTheFileGivesNoText(route: CallRoute, sides: Sides) async throws {
     for judge in [ChangeRuleSymlinkTests.Judge.noRule, .readsThePath] {
       let output = try await Self.diffOutput(by: route, of: sides, judge: judge)
 
@@ -131,7 +131,7 @@ import Testing
   /// - Returns: The output of the call.
   /// - Throws: Whatever a git command, a write, the agent, the session or the prompt throws.
   private static func diffOutput(
-    by route: DiffRoute, of sides: Sides, judge: ChangeRuleSymlinkTests.Judge
+    by route: CallRoute, of sides: Sides, judge: ChangeRuleSymlinkTests.Judge
   ) async throws -> String {
     let file = "\(folder)/\(fileName)"
     let workspace = try ChangeRuleSymlinkTests.makeWorkspace(
@@ -154,20 +154,30 @@ import Testing
     let fields =
       "diff(left: \(leftText), right: \(rightText)) "
       + "{ changes { items { beforeContent afterContent } } }"
-    let modelQuery = try literal("{ git { \(fields) } }")
-    let step: ScriptedPassStep? =
-      switch route {
-      case .graphQLTool:
-        .toolCall(
-          name: ToolCatalog.graphQLToolName, argumentsJSON: #"{"query": \#(modelQuery)}"#)
-      case .snippet:
-        try ScriptedPromptFixture.makeRunCodeCall(
-          code: "return await tools.graphql(\(modelQuery));")
-      case .tunnel:
-        nil
-      }
     return try await ChangeRuleSymlinkTests.output(
-      of: step, query: "{ git { \(fields) } }", in: workspace, judge: judge)
+      of: try step(by: route, query: "{ git { \(fields) } }"), query: "{ git { \(fields) } }",
+      in: workspace, judge: judge)
+  }
+
+  /// The step of the model that sends a document by a route.
+  ///
+  /// - Parameters:
+  ///   - route: The way to the verb.
+  ///   - query: The document.
+  /// - Returns: The scripted step, or `nil` for the tunnel, where the client sends the document.
+  /// - Throws: A failure to write the document as a literal.
+  private static func step(by route: CallRoute, query: String) throws -> ScriptedPassStep? {
+    let modelQuery = try literal(query)
+    switch route {
+    case .graphQLTool:
+      return .toolCall(
+        name: ToolCatalog.graphQLToolName, argumentsJSON: #"{"query": \#(modelQuery)}"#)
+    case .snippet:
+      return try ScriptedPromptFixture.makeRunCodeCall(
+        code: "return await tools.graphql(\(modelQuery));")
+    case .tunnel:
+      return nil
+    }
   }
 
   // MARK: - The folder itself
@@ -268,38 +278,26 @@ import Testing
   }
 
   /// A removal of a folder that holds the protected folder names each file that it removes, so a
-  /// judge that reads the paths refuses it: through the model tool and through the tunnel.
-  @Test(arguments: [false, true])
-  func aRemovalOfAParentOfTheFolderIsDenied(throughTunnel: Bool) async throws {
+  /// judge that reads the paths refuses it: through the model tool, through `tools.graphql` of a
+  /// snippet and through the tunnel.
+  @Test(arguments: CallRoute.allCases)
+  func aRemovalOfAParentOfTheFolderIsDenied(route: CallRoute) async throws {
     let protected = "\(Self.parentFolder)/\(Self.folder)"
     let file = "\(protected)/\(Self.fileName)"
     let workspace = try ChangeRuleSymlinkTests.makeWorkspace(
       file: file, folderOfFile: protected, actions: ChangeRuleSymlinkTests.changeActions,
       ruleFolder: protected)
     let field = FolderCall.remove.field(on: try Self.literal(Self.parentFolder))
-    let step: ScriptedPassStep? =
-      throughTunnel
-      ? nil
-      : .toolCall(
-        name: ToolCatalog.graphQLToolName,
-        argumentsJSON: #"{"query": \#(try Self.literal("mutation { files { \(field) } }"))}"#)
+    let query = "mutation { files { \(field) } }"
 
     let output = try await ChangeRuleSymlinkTests.output(
-      of: step, query: "mutation { files { \(field) } }", in: workspace, judge: .readsThePath,
-      namedInAction: "\(protected)/")
+      of: try Self.step(by: route, query: query), query: query, in: workspace,
+      judge: .readsThePath, namedInAction: "\(protected)/")
 
-    // The app line gives the check each file that a field touches
-    // (`declaringTouchedPaths` of Multitool, main eab85495). That call needs Extras c2d9f075, and
-    // Agents, Marketplaces, Rules and Skills do not build with it yet (they call
-    // `SchemaOnlyGraphQLEndpoint` with no `executableSchema:`). The Multitool pin of this line
-    // (f39e1755) has no such call, so the question names only the parent folder, and the case
-    // fails here until all of them move together.
-    withKnownIssue("The Multitool pin of this line does not give a check the files of a removal.") {
-      #expect(output.contains(ChangeRuleSymlinkTests.denialByTheRule), "\(output)")
-      #expect(
-        FileManager.default.fileExists(atPath: workspace.appendingPathComponent(file).path),
-        "HOLE: \(output)")
-    }
+    #expect(output.contains(ChangeRuleSymlinkTests.denialByTheRule), "\(output)")
+    #expect(
+      FileManager.default.fileExists(atPath: workspace.appendingPathComponent(file).path),
+      "HOLE: \(output)")
   }
 
   /// What one call on the folder did.
