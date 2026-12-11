@@ -218,7 +218,7 @@ enum OverlappingFields {
   }
 
   /// The refusal of a document over a parser limit.
-  private static var overLimit: GraphQLFieldDenial {
+  static var overLimit: GraphQLFieldDenial {
     GraphQLFieldDenial(code: limitCode, message: limitMessage)
   }
 

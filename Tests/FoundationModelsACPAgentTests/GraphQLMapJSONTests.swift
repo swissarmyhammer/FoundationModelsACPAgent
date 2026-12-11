@@ -1,4 +1,5 @@
 import Foundation
+import FoundationModelsExtras
 import GraphQL
 import Testing
 
@@ -31,6 +32,35 @@ import Testing
     _ = try GraphQLMapJSON.map(from: Self.nestedObjects(depth), counting: visits)
 
     #expect(visits.count == depth + 1)
+  }
+
+  /// A text at the depth limit is decoded, and a text one level deeper is refused: the
+  /// decode calls itself for each level.
+  @Test func aTextDeeperThanTheLimitIsRefused() throws {
+    _ = try GraphQLMapJSON.map(from: Self.nestedObjects(GraphQLDocumentLimits.mostDepth))
+
+    #expect(throws: GraphQLFieldDenial.self) {
+      try GraphQLMapJSON.map(from: Self.nestedObjects(GraphQLDocumentLimits.mostDepth + 1))
+    }
+  }
+
+  /// A text with a zero byte is refused: the decoder of Foundation reads it as UTF-16, so the
+  /// depth of its bytes is not the depth that the decoder reads.
+  @Test func aTextWithAZeroByteIsRefused() throws {
+    let utf16 = try #require(#"{"a":1}"#.data(using: .utf16LittleEndian))
+
+    #expect(throws: GraphQLFieldDenial.self) {
+      try GraphQLMapJSON.map(from: utf16)
+    }
+  }
+
+  /// A bracket in a string is no level.
+  @Test func aBracketInAStringIsNoLevel() throws {
+    let brackets = String(repeating: "[{", count: GraphQLDocumentLimits.mostDepth)
+
+    let map = try GraphQLMapJSON.map(from: Data(#"["\"\#(brackets)"]"#.utf8))
+
+    #expect(map == .array([.string("\"" + brackets)]))
   }
 
   /// Each kind of JSON value becomes its `Map` value, with the keys of an object in sorted

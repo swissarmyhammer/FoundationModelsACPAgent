@@ -1,3 +1,4 @@
+import Foundation
 import FoundationModelsExtras
 import FoundationModelsMultitool
 import FoundationModelsRules
@@ -34,6 +35,9 @@ struct SecretFreeRuleCheck: GraphQLFieldCheck {
   /// - Parameter work: The field, its operation and its arguments.
   /// - Returns: `nil` when the field runs, or the denial.
   func check(_ work: GraphQLFieldWork) async -> GraphQLFieldDenial? {
+    if let refusal = JSONTextCheck.refusal(ofJSONText: work.argumentsJSON) {
+      return refusal
+    }
     let redaction = Self.redaction(of: work.argumentsJSON)
     if redaction.hidesText, await RuleGateFieldCheck(gate: ruleProbe).check(work) != nil {
       return Self.refusal
@@ -50,6 +54,9 @@ struct SecretFreeRuleCheck: GraphQLFieldCheck {
   /// - Parameter work: The field and its arguments.
   /// - Returns: `nil` when the field runs, or the denial.
   func checkUnresolved(_ work: GraphQLUnresolvedFieldWork) async -> GraphQLFieldDenial? {
+    if let refusal = JSONTextCheck.refusal(ofJSONText: work.argumentsJSON) {
+      return refusal
+    }
     let redaction = Self.redaction(of: work.argumentsJSON)
     if redaction.hidesText, await RuleGateFieldCheck(gate: ruleProbe).checkUnresolved(work) != nil {
       return Self.refusal
@@ -75,15 +82,23 @@ struct SecretFreeRuleCheck: GraphQLFieldCheck {
       checker: RuleChecker(judge: nil, embedder: nil, home: gate.checker.home))
   }
 
-  /// The arguments of a field with no secret value.
+  /// The arguments of a field with no secret value. A text with a zero byte,
+  /// or that is not JSON, cannot be searched for a secret value, so it counts
+  /// as a text that hides one (fail closed).
   ///
   /// - Parameter argumentsJSON: The arguments, as the caller sent them.
   /// - Returns: The arguments for the rule gate, and whether the mark hides
   ///   a text.
   static func redaction(of argumentsJSON: String) -> (argumentsJSON: String, hidesText: Bool) {
+    let hidden = (#"{"\#(hiddenArgumentsKey)":"\#(SecretArgumentPaths.mark)"}"#, true)
+    guard !argumentsJSON.utf8.contains(0),
+      (try? JSONSerialization.jsonObject(with: Data(argumentsJSON.utf8))) != nil
+    else {
+      return hidden
+    }
     let redaction = SecretArgumentPaths.redaction(of: .string(argumentsJSON))
     guard case .string(let text) = redaction.value, text != SecretArgumentPaths.mark else {
-      return (#"{"\#(Self.hiddenArgumentsKey)":"\#(SecretArgumentPaths.mark)"}"#, true)
+      return hidden
     }
     return (text, redaction.hidesText)
   }

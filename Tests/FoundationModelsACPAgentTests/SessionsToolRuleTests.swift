@@ -1,5 +1,6 @@
 import Foundation
 import FoundationModelsACPAgentTestSupport
+import FoundationModelsMultitool
 import FoundationModelsRules
 import Testing
 
@@ -133,6 +134,18 @@ import Testing
 
     #expect(output.contains(RuleDeniedError.errorCode), "\(output)")
     #expect(output.contains(Self.ruleID), "\(output)")
+  }
+
+  /// Arguments that cannot be read prove no session, so the judge reads that the session can
+  /// be any session.
+  @Test func aSessionsCallWithUnreadableArgumentsProvesNoSession() {
+    let call = InnerCall(
+      path: "sessions.read", op: "read message", argumentsJSON: #"{"sessionReference":"#,
+      facts: [.read])
+
+    let code = RuleGateWork.work(of: call).subject(home: URL(filePath: "/")).code
+
+    #expect(code.contains(Self.unprovedSessionWords), "\(code)")
   }
 
   /// A full session id is proved, so the judge gets no such text.

@@ -171,13 +171,19 @@ enum RuleGateWork {
   /// session can be any session (fail closed). Rules has no hint on a
   /// session: only the judge reads the session of a rule.
   ///
+  /// Arguments that cannot be read prove no session too, so the judge gets
+  /// the same text after them.
+  ///
   /// - Parameter call: The call, as the check of Multitool gives it.
   /// - Returns: The arguments.
   private static func sessionArguments(of call: InnerCall) -> String {
-    guard tool(ofPath: call.path) == sessionsToolName,
-      var arguments = jsonValue(of: call.argumentsJSON) as? [String: Any],
-      arguments[sessionReferenceKey] != nil
-    else {
+    guard tool(ofPath: call.path) == sessionsToolName else {
+      return call.argumentsJSON
+    }
+    guard var arguments = jsonValue(of: call.argumentsJSON) as? [String: Any] else {
+      return "\(call.argumentsJSON) \(unprovedSessionText)"
+    }
+    guard arguments[sessionReferenceKey] != nil else {
       return call.argumentsJSON
     }
     arguments[unprovedSessionKey] = unprovedSessionText
@@ -185,13 +191,14 @@ enum RuleGateWork {
       let data = try? JSONSerialization.data(
         withJSONObject: arguments, options: [.sortedKeys, .withoutEscapingSlashes])
     else {
-      return call.argumentsJSON
+      return "\(call.argumentsJSON) \(unprovedSessionText)"
     }
     return String(decoding: data, as: UTF8.self)
   }
 
   /// The inner call check of Multitool over the gate of a session: each
-  /// call inside a snippet goes through the gate before it runs. A
+  /// call inside a snippet goes through the gate before it runs. A call
+  /// whose arguments ``JSONTextCheck`` refuses does not reach the gate. A
   /// `tools.graphql` call whose document names two fields with one response
   /// key does not reach the gate and does not run (``OverlappingFields``).
   ///
@@ -213,6 +220,9 @@ enum RuleGateWork {
     gate: RuleGate, lookup: OperationLookup, runShell: OperationDescriptor?
   ) -> InnerCallCheck {
     { call in
+      if let refusal = JSONTextCheck.refusal(ofJSONText: call.argumentsJSON) {
+        return .deny(code: refusal.code, message: refusal.message)
+      }
       if call.path == ToolCatalog.graphQLToolName,
         let refusal = OverlappingFields.refusal(inArguments: call.argumentsJSON)
       {

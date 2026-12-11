@@ -493,6 +493,9 @@ tunnel) and in `Tools/` (the catalog context and the surface).
 - **The work of a call.** `RuleGateWork` only tells Rules what a call is: its tool, its op (resolved
   with the aliases of an operation tool), its arguments, its facts and its app parameters. Rules
   decides the verdict.
+- **One check of a JSON text.** `JSONTextCheck` refuses a text with a key two times in one object,
+  with a zero byte, or too deep, before a check or a decode reads it. `GraphQLMapJSON` is the one
+  decode of JSON text to a GraphQL `Map`.
 
 The dependency direction does not change: the agent depends on Rules, Extras, Multitool and Hooks,
 and none of them depends on the agent.

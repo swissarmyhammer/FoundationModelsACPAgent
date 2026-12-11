@@ -29,14 +29,20 @@ enum GraphQLMapJSON {
   fileprivate static let visitsKey = "GraphQLMapJSON.visits"
 
   /// Decodes JSON text, and reads each value one time. The keys of each
-  /// object are in sorted order.
+  /// object are in sorted order. First it refuses a text that
+  /// ``JSONTextCheck`` refuses, for example a text that is too deep: the
+  /// decode calls itself for each level.
   ///
   /// - Parameters:
   ///   - data: The JSON text.
   ///   - visits: The counter of the visits, or `nil`.
   /// - Returns: The value.
-  /// - Throws: A `DecodingError` when the text is not JSON.
+  /// - Throws: The `GraphQLFieldDenial` of ``JSONTextCheck``; a
+  ///   `DecodingError` when the text is not JSON.
   static func map(from data: Data, counting visits: DecodeVisits? = nil) throws -> Map {
+    if let refusal = JSONTextCheck.refusal(ofJSONText: String(decoding: data, as: UTF8.self)) {
+      throw refusal
+    }
     let decoder = JSONDecoder()
     if let visits, let key = CodingUserInfoKey(rawValue: visitsKey) {
       decoder.userInfo[key] = visits
