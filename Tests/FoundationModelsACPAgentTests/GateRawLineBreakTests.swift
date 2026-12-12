@@ -46,12 +46,11 @@ import Testing
       query: Self.deepDocument(lineBreak))
     await fixture.harness.close()
 
-    #expect(result.errorCodes == [OverlappingFields.limitCode], "\(result.errorCodes)")
+    #expect(result.errorCodes == [GraphQLDocumentGuard.limitCode], "\(result.errorCodes)")
   }
 
   /// A model call of the `graphql` tool does not run the deep document: the
-  /// hook blocks it. The redaction of the secret values does not read a
-  /// document over a limit, so its refusal can come first.
+  /// hook blocks it.
   @Test(arguments: lineBreaks)
   func theGraphQLToolRefusesTheDepthAfterARawLineBreak(lineBreak: String) async throws {
     let fixture = try await Self.session(name: "model-deep")

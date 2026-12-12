@@ -1,5 +1,5 @@
 /// The limits of a GraphQL document of a model or of a client, which
-/// ``OverlappingFields`` applies before the document is parsed. A document
+/// ``GraphQLDocumentGuard`` applies before the document is parsed. A document
 /// over one of them does not run. Each limit has its measurement beside it.
 enum GraphQLDocumentLimits {
   /// The most bytes of one call: the UTF-8 bytes of the document, and of the

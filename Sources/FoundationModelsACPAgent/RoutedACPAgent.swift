@@ -147,7 +147,7 @@ public actor RoutedACPAgent: Agent {
 
   /// The connection table (ACPA-5, D120): one row for each bound
   /// connection and one for ``ConnectionId/direct``, with the client
-  /// capabilities of the `initialize` of each and its trust, and the owner
+  /// capabilities of the `initialize` of each, and the owner
   /// and the starter of each session (D11, D120 c).
   ///
   /// The order rule reads it: a `session/*` request of a connection whose
@@ -176,13 +176,6 @@ public actor RoutedACPAgent: Agent {
   /// drops the relayed copy of such a question, so the client gets one request
   /// (``ElicitationClaims``).
   nonisolated let elicitationClaims = ElicitationClaims()
-
-  /// The bearer tokens of the devices of the user, as the host gave them
-  /// (ACPA-5b, D120 b). ``bind(connection:)`` gives `userDevice` to a
-  /// connection whose bearer token is one of them, and `external` to a
-  /// connection with any other token. The agent keeps no store of tokens:
-  /// the host owns the pairing of the devices.
-  public nonisolated let userDeviceTokens: Set<String>
 
   /// The tool mode that the host selected (ACPA-19b, D128 (d)). Each
   /// session composes its tools in this mode (``CatalogContext/toolMode``),
@@ -513,7 +506,7 @@ public actor RoutedACPAgent: Agent {
   /// opens or resumes after this call. A factory runs once for each
   /// composition of a session, with the context of that session, so a tool
   /// can be bound to the folder of its session. The composition of the
-  /// agent (``ComposedAgent/compose(name:workingDirectory:home:mode:sandboxProbe:environment:modelSource:stubChunkGate:stubScript:secretStore:userDeviceTokens:huggingFaceTokenProvider:sessionToolFactories:reporting:)``)
+  /// agent (``ComposedAgent/compose(name:workingDirectory:home:mode:sandboxProbe:environment:modelSource:stubChunkGate:stubScript:secretStore:huggingFaceTokenProvider:sessionToolFactories:reporting:)``)
   /// calls it for its host.
   ///
   /// The call composes ``startComposition`` again with the schema-only group of each factory.
@@ -648,14 +641,6 @@ public actor RoutedACPAgent: Agent {
   /// fires at the end of that loop. A host closes the sessions at its own
   /// end (``closeOpenSessions()``).
   ///
-  /// The trust of the connection comes from its credential (ACPA-5b,
-  /// D120 b), and never from the client: `initialize` does not change it.
-  /// A bearer token in ``userDeviceTokens`` gives `userDevice`; any other
-  /// token, or an HTTP connection with no token, gives `external`. Stdio
-  /// and `InMemoryTransport` carry no connection header, and they serve
-  /// the in-process UI and the local CLI, so their trust is `userDevice`
-  /// (``ConnectionTrust/init(credentialOf:userDeviceTokens:)``).
-  ///
   /// - Parameter connection: The new connection.
   /// - Returns: The `Agent` of the connection, which names the connection
   ///   on each call to this agent.
@@ -663,9 +648,7 @@ public actor RoutedACPAgent: Agent {
     let info = connection.connectionInfo
     let id = ConnectionId.make(for: info)
     hasBoundConnection.withLock { $0 = true }
-    connections.add(
-      connection, id: id,
-      trust: ConnectionTrust(credentialOf: info, userDeviceTokens: userDeviceTokens))
+    connections.add(connection, id: id)
     connectionTeardowns.add(connection, id: id)
     // Never wait for `closed` in an inbound handler: the value waits
     // for each handler to end. This task is not a handler.
@@ -832,10 +815,6 @@ public actor RoutedACPAgent: Agent {
   ///   - secretStore: The store that gives the value of each secret
   ///     reference, or `nil` (the default) for the login Keychain under
   ///     the service `name` — see ``secretStore``.
-  ///   - userDeviceTokens: The bearer tokens of the devices of the user,
-  ///     or none (the default) — see ``userDeviceTokens``. A host with no
-  ///     HTTP server gives none: its stdio and in-process connections are
-  ///     `userDevice` with no token.
   ///   - modelStorage: The reader of the model storage of the `models`
   ///     endpoint, or `nil` (the default) for a `ModelStorage` over
   ///     ``AgentHome/modelCacheDirectory`` with the token of the environment.
@@ -908,7 +887,6 @@ public actor RoutedACPAgent: Agent {
     environment: [String: String] = ProcessInfo.processInfo.environment,
     inlineSettleGrace: TimeInterval = CatalogContext.defaultInlineSettleGrace,
     secretStore: (any SecretStore)? = nil,
-    userDeviceTokens: Set<String> = [],
     modelStorage: (any ModelStorageSource)? = nil,
     sessionShareHost: SessionShareHost? = nil,
     importRoots: [ImportSourceAgent: URL] = [:],
@@ -955,7 +933,6 @@ public actor RoutedACPAgent: Agent {
       conflictVersions: agentConflictVersions, seams: scheduleSeams)
     self.sessionUseRecorder = Self.makeSessionUseRecorder(directory: router.sessionDirectory)
     self.hooks = hooks
-    self.userDeviceTokens = userDeviceTokens
     self.sessionShareHost = sessionShareHost
     self.settingsFolders = settingsFolders
     self.environment = environment

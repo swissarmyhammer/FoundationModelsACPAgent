@@ -62,21 +62,12 @@ struct SettingsMCPServerStorage: MCPServerStorage, TrashStorage {
     "trash.\(trashID)"
   }
 
-  /// The text of the refusal of a change of the Trash from a child run.
-  static let childRunRefusal =
-    "A child agent run cannot move an MCP server to the Trash, put it back or empty the Trash: "
-    + "the MCP servers are configuration of the user. Ask the user or the parent session to change them."
-
   /// The settings store of the agent.
   let store: SettingsStore
 
   /// The secret store that the save keeps in step with the list, or `nil`
   /// for a host whose store cannot write.
   var secrets: (any SecretStore & SecretWriter)? = nil
-
-  /// Tells if the call runs in a child agent run: a tool call whose session
-  /// has a parent session. A test gives its own answer.
-  var isChildRun: @Sendable () -> Bool = ChildAgentRun.isCurrent
 
   /// The servers of `tools.mcp` at the USER level, in their stored order.
   /// A section that is turned off (`tools.mcp: false`) holds no server.
@@ -99,7 +90,7 @@ struct SettingsMCPServerStorage: MCPServerStorage, TrashStorage {
   /// change.
   ///
   /// - Parameter servers: The servers, in order.
-  /// - Throws: What ``SettingsStore/set(_:level:byChildRun:)`` throws.
+  /// - Throws: What ``SettingsStore/set(_:level:)`` throws.
   func saveServers(_ servers: [MCPServerEntry]) async throws {
     try await save(servers: servers, trash: nil)
   }
@@ -179,7 +170,7 @@ struct SettingsMCPServerStorage: MCPServerStorage, TrashStorage {
   /// - Parameters:
   ///   - servers: The live servers, or `nil` to keep the live list.
   ///   - trash: The records of the Trash, or `nil` to keep the Trash.
-  /// - Throws: What ``SettingsStore/set(_:level:byChildRun:)`` throws.
+  /// - Throws: What ``SettingsStore/set(_:level:)`` throws.
   private func write(servers: [MCPServerEntry]?, trash: [TrashedItem<MCPServerEntry>]?)
     async throws
   {
@@ -190,7 +181,7 @@ struct SettingsMCPServerStorage: MCPServerStorage, TrashStorage {
     if let trash {
       values.append((Self.trashKeyPath, .array(trash.map(\.yamlValue))))
     }
-    try await store.set(values, level: .user, byChildRun: false)
+    try await store.set(values, level: .user)
   }
 }
 
@@ -216,47 +207,9 @@ extension SettingsMCPServerStorage {
   /// - Parameters:
   ///   - live: The live servers, or `nil` to keep the live list as it is.
   ///   - trash: The records of the Trash.
-  /// - Throws: ``MCPServerChangeRefusal/childRun`` in a child run, or what
-  ///   the write throws.
+  /// - Throws: What the write throws.
   func save(live: [MCPServerEntry]?, trash: [TrashedItem<MCPServerEntry>]) async throws {
-    if isChildRun() {
-      throw MCPServerChangeRefusal.childRun
-    }
     try await save(servers: live, trash: trash)
-  }
-}
-
-/// Why the agent refused a change of the Trash of the MCP servers.
-///
-/// It is a coded error, thus the `mcpServers` endpoint gives its code, and
-/// not `INTERNAL`.
-enum MCPServerChangeRefusal: CodedError, Equatable, LocalizedError, CustomStringConvertible {
-  /// The change came from a child agent run.
-  case childRun
-
-  /// The code of the refusal: the code of each refusal of a child run.
-  var code: String {
-    ChildAgentRun.refusalCode
-  }
-
-  /// The text for a person: what happened, in one sentence.
-  var message: String {
-    "A child agent run cannot change the MCP Trash."
-  }
-
-  /// The text for the model: the corrective text of the refusal.
-  var correction: String? {
-    SettingsMCPServerStorage.childRunRefusal
-  }
-
-  /// The corrective text for the model.
-  var errorDescription: String? {
-    SettingsMCPServerStorage.childRunRefusal
-  }
-
-  /// The corrective text for the model.
-  var description: String {
-    SettingsMCPServerStorage.childRunRefusal
   }
 }
 

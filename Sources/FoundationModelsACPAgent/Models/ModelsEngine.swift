@@ -74,10 +74,6 @@ struct ModelsEngine: Sendable {
   /// files through it.
   let profileStore: ProfileStore
 
-  /// Tells if the call runs in a child agent run, which cannot save or
-  /// delete a profile (D193).
-  let isChildRun: @Sendable () -> Bool
-
   /// The reader of the model storage.
   let storage: any ModelStorageSource
 
@@ -444,7 +440,6 @@ struct ModelsEngine: Sendable {
     to layer: ModelsGraphProfileLayerName, cwd: URL?,
     _ storeWrite: (SettingsLevel) async throws -> ProfileEntry
   ) async throws -> ModelsGraphProfile {
-    try refuseChildRun()
     let level = try layer.level(cwd: cwd)
     let (entry, profile) = try await ModelsGraphError.withCodedErrors {
       let entry = try await storeWrite(level)
@@ -476,21 +471,11 @@ struct ModelsEngine: Sendable {
   ///   - cwd: The working directory of the project layer, or `nil`.
   /// - Throws: ``ModelsGraphError``, or what the store throws.
   func deleteProfile(name: String, layer: ModelsGraphProfileLayerName, cwd: URL?) async throws {
-    try refuseChildRun()
     let level = try layer.level(cwd: cwd)
     try await ModelsGraphError.withCodedErrors {
       try await changeHeldFile(of: name, cwd: cwd) {
         try await profileStore.delete(name, level: level)
       }
-    }
-  }
-
-  /// Refuses a profile change from a child agent run (D193).
-  ///
-  /// - Throws: ``ModelsGraphError/childRun`` in a child run.
-  private func refuseChildRun() throws {
-    if isChildRun() {
-      throw ModelsGraphError.childRun
     }
   }
 

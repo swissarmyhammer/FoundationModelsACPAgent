@@ -67,9 +67,6 @@ import Tracing
 ///   - secretStore: The store that gives the value of each secret
 ///     reference of the configuration. The default is an empty in-memory
 ///     store, so no session load touches the real Keychain.
-///   - userDeviceTokens: The bearer tokens of the devices of the user that
-///     the host gives the agent (ACPA-5b). None by default, so a connection
-///     with any token is `external`.
 ///   - mode: The tool mode of the agent. `.open` by default, the mode of
 ///     the `acp-agent` CLI. A suite that tests the `sandboxed` mode gives it
 ///     here.
@@ -116,7 +113,6 @@ public func makeStubAgent(
   inlineSettleGrace: TimeInterval = CatalogContext.defaultInlineSettleGrace,
   environment: [String: String] = [:],
   secretStore: any SecretStore = InMemorySecretStore(),
-  userDeviceTokens: Set<String> = [],
   mode: ToolMode = .open,
   sandboxProbe: SandboxProbe = .live,
   sessionShareHost: SessionShareHost? = nil,
@@ -150,7 +146,6 @@ public func makeStubAgent(
     environment: StubAgentDefaultsLayer.makeEnvironment(name: name, base: environment),
     inlineSettleGrace: inlineSettleGrace,
     secretStore: secretStore,
-    userDeviceTokens: userDeviceTokens,
     modelStorage: offlineModelStorage(of: home),
     sessionShareHost: sessionShareHost,
     importRoots: importRoots,
@@ -172,7 +167,7 @@ public func makeStubAgent(
 
 // MARK: - The defaults layer of a stub agent
 
-/// The defaults layer that ``makeStubAgent(name:cacheDirectory:recordingsDirectory:userDirectory:loader:configuration:tracer:inlineSettleGrace:environment:secretStore:userDeviceTokens:mode:sandboxProbe:sessionShareHost:importRoots:agentConflictVersions:folderWatcher:ruleJudgeModel:scheduleSeams:prepareRouter:)``
+/// The defaults layer that ``makeStubAgent(name:cacheDirectory:recordingsDirectory:userDirectory:loader:configuration:tracer:inlineSettleGrace:environment:secretStore:mode:sandboxProbe:sessionShareHost:importRoots:agentConflictVersions:folderWatcher:ruleJudgeModel:scheduleSeams:prepareRouter:)``
 /// gives each agent: the lowest layer of the configuration stack, below the
 /// user layer and the project layer.
 ///

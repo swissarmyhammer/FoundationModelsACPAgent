@@ -55,16 +55,13 @@ enum RemotesTestGroup {
   /// of the group.
   static let pushField = "pushBranch"
 
-  /// The root field of the endpoint that only a person can select: the field
-  /// `pin` of the group.
+  /// The root field of the endpoint: the field `pin` of the group.
   static let pinField = "pinRemote"
 
-  /// The root field of the endpoint that a child run cannot select: the
-  /// standard field `add` of the group.
+  /// The root field of the endpoint: the standard field `add` of the group.
   static let addField = "addRemote"
 
-  /// The root field of the endpoint with no mark: the field `forget` of the
-  /// group.
+  /// The root field of the endpoint: the field `forget` of the group.
   static let forgetField = "forgetRemote"
 
   /// The root field of the endpoint that gives the session of the endpoint
@@ -79,16 +76,6 @@ enum RemotesTestGroup {
   static let pushDescriptor = OperationDescriptor(
     verb: "push", noun: "branch", opString: "push branch", description: "Push a branch.",
     parameters: [], isReadOnly: false, facts: [.change, .network])
-
-  /// The marks of the root fields of the endpoint. The group gives the same
-  /// marks, as the gate needs.
-  static let marks = GraphQLFieldMarks([
-    "Mutation.\(pushField)": GraphQLFieldMark(
-      operation: GraphQLFieldOperation(tool: name, descriptor: pushDescriptor), parentOnly: false,
-      personOnly: false),
-    "Mutation.\(pinField)": GraphQLFieldMark(parentOnly: false, personOnly: true),
-    "Mutation.\(addField)": GraphQLFieldMark(parentOnly: true, personOnly: false),
-  ])
 
   /// The session factory that mounts the `remotes` package in the registry
   /// of each session.
@@ -144,8 +131,7 @@ struct RemotesTestTool: GraphQLEndpointTool, OperationDescribing, GraphQLCatalog
     let live = RemotesEndpoint(probe: probe, session: nil)
     let endpoint = SchemaOnlyGraphQLEndpoint(
       name: live.name, version: live.version, scope: live.scope, schema: live.schema,
-      executableSchema: live.executableSchema, fieldMarks: live.fieldMarks,
-      nameHints: live.nameHints)
+      executableSchema: nil, fieldMarks: .none, nameHints: live.nameHints)
     return group(probe: probe) { _ in endpoint }
   }
 
@@ -170,7 +156,7 @@ struct RemotesTestTool: GraphQLEndpointTool, OperationDescribing, GraphQLCatalog
             "push": RemotesTestGroup.pushField, "pin": RemotesTestGroup.pinField,
             "forget": RemotesTestGroup.forgetField,
           ]),
-        feeds: [:], fieldMarks: RemotesTestGroup.marks, endpoint: endpoint)
+        feeds: [:], fieldMarks: .none, endpoint: endpoint)
   }
 
   /// Records the direct run of the operation.
@@ -327,8 +313,6 @@ struct RemotesEndpoint: GraphQLEndpoint {
 
   /// The session of the endpoint resolver of the group, or `nil`.
   let session: String?
-
-  var fieldMarks: GraphQLFieldMarks { RemotesTestGroup.marks }
 
   /// The test package states no name hints.
   let nameHints: [String: String] = [:]

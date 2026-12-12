@@ -71,7 +71,6 @@ import Testing
     .relativeWorkingDirectory(path: relativeDirectory),
     .missingWorkingDirectory,
     .otherSessionWorkingDirectory(path: relativeDirectory),
-    .secretNeedsReference(keyPath: ""),
     .templateNotKept(keyPath: ""),
     .invalidValue(detail: ""),
     .noLevel(detail: ""),
@@ -132,10 +131,10 @@ import Testing
     let fixture = try SettingsGraphFixture(label: "query")
     try await fixture.store.set(
       .double(Self.userTrigger), at: SettingsGraphFixture.triggerKeyPath, level: .user,
-      byChildRun: false)
+      )
     try await fixture.store.set(
       .double(Self.sessionTrigger), at: SettingsGraphFixture.triggerKeyPath,
-      level: .session(fixture.firstDirectory), byChildRun: false)
+      level: .session(fixture.firstDirectory))
 
     let session = try await fixture.setting(
       SettingsGraphFixture.triggerKeyPath, cwd: fixture.firstDirectory
@@ -536,7 +535,7 @@ import Testing
     let fixture = try SettingsGraphFixture(label: "set-session")
     try await fixture.store.set(
       .double(Self.userTrigger), at: SettingsGraphFixture.triggerKeyPath, level: .user,
-      byChildRun: false)
+      )
 
     let reply = try await fixture.set(
       .number(Number(Self.sessionTrigger)), at: SettingsGraphFixture.triggerKeyPath,
@@ -555,10 +554,10 @@ import Testing
     let fixture = try SettingsGraphFixture(label: "clear-session")
     try await fixture.store.set(
       .double(Self.userTrigger), at: SettingsGraphFixture.triggerKeyPath, level: .user,
-      byChildRun: false)
+      )
     try await fixture.store.set(
       .double(Self.sessionTrigger), at: SettingsGraphFixture.triggerKeyPath,
-      level: .session(fixture.firstDirectory), byChildRun: false)
+      level: .session(fixture.firstDirectory))
 
     let reply = try await fixture.clear(
       SettingsGraphFixture.triggerKeyPath, level: SettingsGraphFixture.sessionLevel,
@@ -680,7 +679,7 @@ import Testing
     let fixture = try SettingsGraphFixture(label: "no-cwd-user-clear")
     try await fixture.store.set(
       .double(Self.userTrigger), at: SettingsGraphFixture.triggerKeyPath, level: .user,
-      byChildRun: false)
+      )
 
     let reply = try await fixture.clear(
       SettingsGraphFixture.triggerKeyPath, level: SettingsGraphFixture.userLevel, cwd: nil)
@@ -697,10 +696,10 @@ import Testing
     let fixture = try SettingsGraphFixture(label: "no-cwd-query")
     try await fixture.store.set(
       .double(Self.userTrigger), at: SettingsGraphFixture.triggerKeyPath, level: .user,
-      byChildRun: false)
+      )
     try await fixture.store.set(
       .double(Self.sessionTrigger), at: SettingsGraphFixture.triggerKeyPath,
-      level: .session(fixture.firstDirectory), byChildRun: false)
+      level: .session(fixture.firstDirectory))
 
     let user = try await fixture.setting(SettingsGraphFixture.triggerKeyPath, cwd: nil).object(
       "setting")
@@ -712,75 +711,6 @@ import Testing
   }
 
   // MARK: - Secrets
-
-  /// A literal value for a secret key is refused with a correction that
-  /// asks for a `keychain:` reference, and the response does not hold the
-  /// value.
-  @Test func aLiteralValueForASecretKeyIsRefused() async throws {
-    let fixture = try SettingsGraphFixture(label: "secret-literal")
-
-    let reply = try await fixture.set(
-      .string(Self.literalKey), at: SettingsGraphFixture.tavilyKeyPath,
-      level: SettingsGraphFixture.userLevel, cwd: fixture.firstDirectory)
-
-    #expect(reply.codes == [SettingsGraphError.secretNeedsReference(keyPath: "").code])
-    #expect(reply.corrections.first?.contains(ConfiguredSecret.referencePrefix) == true)
-    #expect(!reply.text.contains(Self.literalKey))
-    let stored = try await fixture.store.value(
-      at: SettingsGraphFixture.tavilyKeyPath, cwd: fixture.firstDirectory)
-    #expect(stored == nil)
-  }
-
-  /// A literal secret inside the value of a whole section is refused too.
-  @Test func aLiteralSecretInsideASectionIsRefused() async throws {
-    let fixture = try SettingsGraphFixture(label: "secret-section")
-    let web: Map = ["apiKeys": ["tavily": .string(Self.literalKey)]]
-
-    let reply = try await fixture.set(
-      web, at: SettingsGraphFixture.webKeyPath, level: SettingsGraphFixture.sessionLevel,
-      cwd: fixture.firstDirectory)
-
-    #expect(reply.codes == [SettingsGraphError.secretNeedsReference(keyPath: "").code])
-    #expect(reply.corrections.first?.contains(SettingsGraphFixture.tavilyDottedKeyPath) == true)
-    #expect(!reply.text.contains(Self.literalKey))
-  }
-
-  /// A literal header of an MCP server is refused, because a header carries
-  /// a token.
-  @Test func aLiteralHeaderOfAnMCPServerIsRefused() async throws {
-    let fixture = try SettingsGraphFixture(label: "secret-header")
-    let servers: Map = [
-      [
-        "name": "remote", "url": "https://example.com/mcp",
-        "headers": ["Authorization": .string(Self.literalKey)],
-      ]
-    ]
-
-    let reply = try await fixture.set(
-      servers, at: ["tools", "mcp"], level: SettingsGraphFixture.userLevel,
-      cwd: fixture.firstDirectory)
-
-    #expect(reply.codes == [SettingsGraphError.secretNeedsReference(keyPath: "").code])
-    #expect(reply.corrections.first?.contains("tools.mcp.remote.headers.Authorization") == true)
-    #expect(!reply.text.contains(Self.literalKey))
-  }
-
-  /// A literal password of the cluster section is refused, for each of the
-  /// three secret keys of the section (``ClusterConfiguration``).
-  @Test(arguments: ClusterSecretCase.all)
-  func aLiteralClusterSecretIsRefused(secret: ClusterSecretCase) async throws {
-    let fixture = try SettingsGraphFixture(label: "secret-cluster-\(secret.key)")
-    let keyPath = ["cluster", secret.key]
-
-    let reply = try await fixture.set(
-      .string(Self.literalKey), at: keyPath, level: SettingsGraphFixture.userLevel,
-      cwd: fixture.firstDirectory)
-
-    #expect(reply.codes == [SettingsGraphError.secretNeedsReference(keyPath: "").code])
-    #expect(reply.corrections.first?.contains("cluster.\(secret.key)") == true)
-    #expect(!reply.text.contains(Self.literalKey))
-    #expect(try await fixture.store.value(at: keyPath, cwd: fixture.firstDirectory) == nil)
-  }
 
   /// A literal password of the cluster section that a file holds does not
   /// go through the endpoint: the read of the section shows the redacted
@@ -855,7 +785,7 @@ import Testing
     let fixture = try SettingsGraphFixture(label: "secret-missing")
     try await fixture.store.set(
       .string(Self.reference), at: SettingsGraphFixture.tavilyKeyPath, level: .user,
-      byChildRun: false)
+      )
 
     let reply = try await fixture.setting(
       SettingsGraphFixture.tavilyKeyPath, cwd: fixture.firstDirectory)
@@ -919,10 +849,10 @@ import Testing
       label: "read-back-clear", secretStore: FailingSecretStore())
     try await fixture.store.set(
       .string(Self.reference), at: SettingsGraphFixture.tavilyKeyPath, level: .user,
-      byChildRun: false)
+      )
     try await fixture.store.set(
       .string(Self.sessionReference), at: SettingsGraphFixture.tavilyKeyPath,
-      level: .session(fixture.firstDirectory), byChildRun: false)
+      level: .session(fixture.firstDirectory))
 
     let reply = try await fixture.clear(
       SettingsGraphFixture.tavilyKeyPath, level: SettingsGraphFixture.sessionLevel,
@@ -969,7 +899,7 @@ import Testing
     let fixture = try SettingsGraphFixture(label: "read-query", secretStore: FailingSecretStore())
     try await fixture.store.set(
       .string(Self.reference), at: SettingsGraphFixture.tavilyKeyPath, level: .user,
-      byChildRun: false)
+      )
 
     let reply = try await fixture.setting(
       SettingsGraphFixture.tavilyKeyPath, cwd: fixture.firstDirectory)

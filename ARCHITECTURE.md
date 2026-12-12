@@ -454,8 +454,7 @@ fixture) is read directly.
   `models` engine, the doctor and the CLI read through it.
 - **The writes.** `ProfileStore` adds, updates, saves and deletes the file of the user layer or of
   a project layer, after a decode checks it, and sends a change on its `changes()` stream. The
-  `models` endpoint, the `models` tool and `acp-agent profiles` write through it. A child agent run
-  cannot change or select a profile (D193, `ChildAgentRun`).
+  `models` endpoint, the `models` tool and `acp-agent profiles` write through it.
 - **The findings.** `ModelsEngine.diagnostics(cwd:)` is the one list of the findings of the profile
   files, as `CatalogDiagnostic` values of Extras. `ProfileDiagnosticCode` holds the codes
   `FAILED_READ`, `UNKNOWN_KEY`, `MISMATCHED_NAME`, `DECODE_FAILURE` and `REQUIRES_NEWER_VERSION`, and
@@ -500,12 +499,7 @@ FoundationModelsMarketplaces. This package gives them the list, the cache folder
 - **The group.** `ToolCatalog.makeMarketplacesGraph(skills:)` gives the `MarketplacesGraph` of the
   lease of a session. It has no model tool (Marketplaces step 5): `CatalogMounts` mounts its group,
   so the session and each agent run reach it with the `graphql` tool, and the tunnel reaches the
-  same group (`SessionSurface.registryGraphQLGroups`). The endpoint reads the `ToolContext` of each call,
-  thus an agent run gets `CHILD_RUN` for each change. The `skills` tool gets no marketplace list. `SettingsEngine`
-  refuses the same change from an agent run: the `SettingsStore` compares the list that the level
-  stores at `tools.marketplaces` and at the old key `tools.skills.marketplaces`, before and after
-  the change. Thus a write of `tools` or `tools.skills` cannot go around the refusal, and cannot
-  store a list that applies later.
+  same group (`SessionSurface.registryGraphQLGroups`). The `skills` tool gets no marketplace list.
 - **The profiles.** `ProfileMarketplaces` reads the cache with no session, because the model choice and
   the CLI have none. The cache has its own data for each project list, thus a read gives the folder of
   the project when the project layer holds the list. At launch the USER list syncs through a
@@ -520,7 +514,7 @@ composes it one time, before a session exists (`Agent/StartComposition.swift`), 
 not change with the live sessions.
 
 - **The groups.** Each package gives a schema-only form of its group (`schemaOnlyGroup()`): the same
-  schema, field marks and name hints as the live group, with no store. The agent's own groups
+  schema and name hints as the live group, with no store. The agent's own groups
   `settings` and `profiles` have the same form. A session tool factory (`SessionToolFactory`) is one
   value with the schema-only group of its tools and the closure that makes them, so a registered
   factory is always in the start schema. A registration after the first connection throws
@@ -532,26 +526,22 @@ not change with the live sessions.
   agent itself are `settings`, `profiles`, `snapshots`, `mcpServers` and `sessions`, so a client
   reads and follows each one before the first session exists. For `sessions`, the agent holds the
   one endpoint of its session directory, which the `sessions` tool of each session shares.
-- **The check of a document.** Before the composer, the tunnel refuses a document with
-  `OverlappingFields`: one response key that names two fields, a document or a variable over a limit
-  (`GraphQLDocumentLimits`), a string that does not end, two operations of one name or an anonymous
-  operation beside another one (the engine ends the process when it validates one definition two
-  times), a definition of the type system (the engine force-casts it), and an empty string in a
-  variable where an enum can go. The same check is on each other door of a document of a model or of a client: the
-  model tool `graphql`, `tools.graphql` of a snippet, the `settings` tool, and a direct call of the
-  `settings` or `models` endpoint (`KnownCallerGate`). A group field adds one level of depth to a
-  document of its package. Multitool has its own limits inside the composer.
-- **The gate of a call.** The rule gate of the session (or of the process), the child-run test and the
-  folder check (`AgentFolderCheck`) apply to each group. The
-  composer asks the folder check first, for each call that names a session: for every group that
-  the call selects or searches, with the server scope too, and for `sah` when the call selects no
-  group. So a viewer that cannot see the folder of the session gets `NOT_FOUND` and reads no rule
-  of that session.
+- **The guard of a document.** Before the composer, the tunnel refuses a document with
+  `GraphQLDocumentGuard`. Each refusal prevents a crash of the process: a document or a variable
+  over a limit (`GraphQLDocumentLimits`: the parser and the engine call themselves for each level),
+  a string that does not end (the lexer reads past the end), an operation that the document gives
+  two times (the engine ends the process when it validates one definition two times), a definition
+  of the type system (the engine force-casts it), and an empty string in a variable where an enum
+  can go. The same guard is on each other door of a document of a model or of a client: the model
+  tool `graphql`, `tools.graphql` of a snippet (`GraphQLDocumentGuard.documentCheck`), the
+  `settings` tool, and a direct call of the `settings` or `models` endpoint. A group field adds one
+  level of depth to a document of its package. Multitool has its own limits inside the composer.
+- **The gate of a call.** The gate of the composer has no check. The person mark of the viewer
+  (`SettingsPersonWrite`) applies to each group. A call runs no rule check.
 - **The tunnel.** The `_sah/graphql/*` methods (`Agent/GraphQLTunnel.swift`,
   `Agent/GraphQLTunnelSubscription.swift`) run each request on this one endpoint. A request names
   no endpoint, and its document selects a group. A call of a connection that is not in the
-  connection table gets `UNKNOWN_CALLER`, and a session that the call cannot reach gets
-  `NOT_FOUND`. The endpoint of a top-level tool that has no group is not in the tunnel.
+  connection table gets `NOT_FOUND`, and a session that the call cannot reach gets `NOT_FOUND`. The endpoint of a top-level tool that has no group is not in the tunnel.
 
 ## The rule gate
 
@@ -570,54 +560,19 @@ tunnel) and in `Tools/` (the catalog context and the surface).
   and the tunnel reaches that group (`registryGraphQLGroups`). The gate goes into the catalog
   context and stays on the `SessionSurface`. A nested session reads the gate of the
   surface of its parent. `processRuleGate` is the gate of a call with no session.
-- **Three ways in, one gate.** `RuleGateHook` is a hook visitor on the dispatcher of the agent: it
-  checks each `PreToolUse` and blocks a denied call. The Multitool registry of the session gets
-  `RuleGateWork.innerCallCheck(gate:lookup:runShell:)`, so each call inside a `runCode` snippet is
-  checked with the arguments that it runs with. The sandbox globals of a snippet that read or change
-  something (`status`, `cancel`, `notify`, `progress`, `fullText`) pass the same check. The GraphQL
-  tunnel gives `SecretArgumentRedaction.FieldCheck` around `RuleGateFieldCheck` to the gate of each
-  call of `sah`, and the composer runs `GraphQLGate` of Extras on each group before any group runs.
+- **One event, one check.** `RuleGateHook` is a hook visitor on the dispatcher of the agent: it
+  checks each `PreToolUse` and blocks a denied call. A tool call is one event: a `runCode` snippet,
+  a `graphql` document and a shell command are each one call, and the judge reads their text. No
+  call inside a snippet, no GraphQL field and no read of the `sessions` tool has a rule check of
+  its own, and the tunnel runs none. Each router of the agent gets `AgentHooks.routerSetup`, whose
+  view of the arguments is the arguments as the model gave them.
 - **The work of a call.** `RuleGateWork` only tells Rules what a call is: its tool, its op (resolved
   with the aliases of an operation tool), its arguments, its facts and its app parameters. Rules
   decides the verdict.
-- **What a call can do, fail closed (cards ^jnmg5gs, ^1rs9t06).** A call whose operation does not
-  resolve, at the top level or inside a snippet (`InnerCall.isUnresolved`), has each fact
-  (`RuleWork.unknownFacts`). A shell command has each fact too. The judge reads the arguments of a
-  shell call as the call gave them, and each command that the call gives, under each alias and in an
-  `arguments` wrapper, is a command of the action. A GraphQL
-  subscription, and a document that does not parse, have each fact.
-  A tool call that resolves no operation has each fact, `read` too, so no `actions` hint of a rule
-  drops it.
-- **Each marked field.** A deny rule on an operation refuses each field of `sah` whose mark names
-  the operation, also a read. The one exception is a change of a rule, which gets only the fixed
-  checks of Rules.
-- **A JSON text that no reader may read.** The hook, the inner call check and the field check refuse
-  a JSON text with a key two times in one object, a zero byte or too many levels
-  (`ModelJSONText`, over `JSONTextCheck` of Multitool). JSON becomes a GraphQL `Map` with the
-  one-pass decode of Multitool.
-- **The reads of the `sessions` tool.** The tool asks the rule gate about each read of content that
-  a direct call gives (`SessionsTool.checkingContentReads(with:)`). A session that a call names by
-  a short id or a slug is not proved, and the judge reads that it can be any session.
-- **No secret value in the work (D100 (d), card ^ydpf5mm).** The gate gets the raw call before the
-  door of Multitool, which refuses a secret value of a model (`SECRET_VALUE_REFUSED`). So the
-  hook and the field check (`SecretArgumentRedaction.FieldCheck` around `RuleGateFieldCheck`, in
-  the catalog, the `settings` tool and the tunnel) read the arguments through
-  `SecretArgumentRedaction`, the one redaction of the agent. It calls `SecretArgumentPaths.redact`
-  of Multitool, so the list of the secret paths stays in Multitool. Multitool redacts the arguments
-  of an inner call itself before the check, and keeps each text of a built-in verb, so that a rule
-  reads the whole command. No secret value goes to the judge, to the reason of a denial or to the audit. Each router of the
-  agent gets `AgentHooks.routerSetup`, so the arguments of each tool event (`PreToolUse`,
-  `PreToolResult`, `PostToolUse`) are the same redacted view; the tool itself gets the arguments of
-  the model. The transcript keeps the model's own text.
-- **A call that no rule can check (card ^s8gz3tc).** The redaction puts its mark in the place of a
-  text when the text names a field of a secret value and it cannot read the text, for example a
-  snippet or a shell command of the model. When a mark can hide a text that a rule needs
-  (`SecretRedaction.hidesText`, `InnerCall.hidesText`), the rule gate fails closed: each of the
-  three ways in always refuses the call with `SECRET_FIELD_UNREADABLE`. The built-in rules count as
-  the rules of the user do: else a hidden text would get past them. The composer of `sah` redacts
-  the arguments of a group that takes secret values before the checks of the host, also for a call
-  of a person, so for such a group the field check refuses a field with the mark outside the place
-  of a secret value.
+- **What a call can do, fail closed (card ^jnmg5gs).** A call whose operation does not resolve
+  (a snippet, a document, a shell command, a tool with no `op`) has each fact
+  (`RuleWork.unknownFacts`, `read` too), so no `actions` hint of a rule drops it and the judge
+  reads the call.
 
 The dependency direction does not change: the agent depends on Rules, Extras, Multitool and Hooks,
 and none of them depends on the agent.

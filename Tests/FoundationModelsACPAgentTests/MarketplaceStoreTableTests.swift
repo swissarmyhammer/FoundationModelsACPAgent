@@ -316,7 +316,7 @@ import Testing
     #expect(Self.ids(of: lease) == [])
 
     try await fixture.settings.store.clear(
-      at: MarketplacesSettingKey.keyPath, level: .session(folder), byChildRun: false)
+      at: MarketplacesSettingKey.keyPath, level: .session(folder))
     await Self.wait(for: lease) { Self.ids(of: $0) == ["first"] }
     try await SettingsMarketplaceSourceStorage(store: fixture.settings.store)
       .saveSources([first, second])

@@ -63,7 +63,7 @@ import Testing
     let field: String
 
     /// The values of the field in the rows of the answer, in a catalog of
-    /// ``ModelsToolTests/readCatalog(_:isChildRun:)``.
+    /// ``ModelsToolTests/readCatalog(_:)``.
     let values: Set<String?>
 
     /// Runs the read with one of its names, and checks that the answer is the
@@ -72,7 +72,7 @@ import Testing
     /// - Parameters:
     ///   - name: The name of the operation in the call.
     ///   - catalog: The catalog, from
-    ///     ``ModelsToolTests/readCatalog(_:isChildRun:)``.
+    ///     ``ModelsToolTests/readCatalog(_:)``.
     func check(as name: String, in catalog: ModelsGraphProfileCatalogTests.Catalog) async throws {
       var payload = ["op": name]
       payload["id"] = id
@@ -103,11 +103,9 @@ import Testing
   ///
   /// - Parameters:
   ///   - label: The label of the folders.
-  ///   - isChildRun: Whether each call runs in a child agent run.
   /// - Returns: The catalog.
-  static func catalog(_ label: String, isChildRun: Bool = false) throws -> Catalog {
-    try Catalog(
-      "tool-\(label)", userFile: ModelsGraphProfileCatalogTests.fileText, isChildRun: isChildRun)
+  static func catalog(_ label: String) throws -> Catalog {
+    try Catalog("tool-\(label)", userFile: ModelsGraphProfileCatalogTests.fileText)
   }
 
   /// Makes a catalog with the user file of `custom`, and one profile file in
@@ -117,12 +115,11 @@ import Testing
   ///   - label: The label of the folders.
   ///   - name: The name of the profile of the project file.
   ///   - contents: The text of the project file.
-  ///   - isChildRun: Whether each call runs in a child agent run.
   /// - Returns: The catalog.
   static func catalog(
-    _ label: String, projectProfile name: String, contents: String, isChildRun: Bool = false
+    _ label: String, projectProfile name: String, contents: String
   ) throws -> Catalog {
-    let catalog = try catalog(label, isChildRun: isChildRun)
+    let catalog = try catalog(label)
     try writeProfileFile(
       named: name, contents: contents,
       in: catalog.fixture.sessionRoot(of: catalog.fixture.firstDirectory))
@@ -135,12 +132,10 @@ import Testing
   ///
   /// - Parameters:
   ///   - label: The label of the folders.
-  ///   - isChildRun: Whether each call runs in a child agent run.
   /// - Returns: The catalog.
-  private static func readCatalog(_ label: String, isChildRun: Bool = false) throws -> Catalog {
+  private static func readCatalog(_ label: String) throws -> Catalog {
     try catalog(
-      label, projectProfile: "broken", contents: ModelsGraphProfileCatalogTests.brokenText,
-      isChildRun: isChildRun)
+      label, projectProfile: "broken", contents: ModelsGraphProfileCatalogTests.brokenText)
   }
 
   /// The tool of a session in the first directory of a catalog.
@@ -569,30 +564,6 @@ import Testing
 
     #expect("\(error)" == "PROFILE_EXISTS: \(error.message)")
     #expect(!error.message.contains("updateProfile"))
-  }
-
-  // MARK: - A child agent run
-
-  /// A child agent run can read the profiles, the models and the findings
-  /// (D193).
-  @Test(arguments: reads) func aChildRunCanRead(read: Read) async throws {
-    try await read.check(as: read.operation, in: Self.readCatalog("child", isChildRun: true))
-  }
-
-  /// A child agent run cannot change a profile (D193).
-  @Test(arguments: [
-    ("add profile", "new"), ("edit profile", "custom"), ("remove profile", "custom"),
-  ])
-  func aChildRunCannotChangeAProfile(operation: String, id: String) async throws {
-    let catalog = try Self.catalog("child-change", isChildRun: true)
-    var payload: [String: Any] = ["op": operation, "id": id]
-    if operation != "remove profile" {
-      payload["standard"] = [Self.model]
-    }
-
-    #expect(try await Self.code(catalog, payload) == ChildAgentRun.refusalCode)
-    #expect(try catalog.userText() == ModelsGraphProfileCatalogTests.fileText)
-    #expect(try !FileManager.default.fileExists(atPath: catalog.userFile("new").path))
   }
 
   // MARK: - The aliases

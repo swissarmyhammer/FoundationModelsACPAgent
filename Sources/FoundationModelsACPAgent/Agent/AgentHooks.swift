@@ -13,8 +13,7 @@ import Synchronization
 /// makes the shared objects and gives them to their clients:
 ///
 /// - The composition gives ``routerSetup`` to `Router.init(hooks:)`, so each
-///   session of the router sends its hook events to ``dispatcher``, with the
-///   tool arguments of each event redacted. The router does not
+///   session of the router sends its hook events to ``dispatcher``. The router does not
 ///   publish its dispatcher, thus the agent gets the same value
 ///   (`RoutedACPAgent.init(...hooks:)`): `RoutedACPAgent.registerHookVisitors(_:)`
 ///   adds visitors to it, and the close of the connection drains it.
@@ -30,11 +29,10 @@ public struct AgentHooks: Sendable {
 
   /// The hooks that each router of the agent gets: ``dispatcher``, and the
   /// view of the arguments that each tool event (`PreToolUse`, `PreToolResult`
-  /// and `PostToolUse`) carries. The view is ``SecretArgumentRedaction``, so no
-  /// secret value that a model types is in a hook payload (D100 (d), card
-  /// ^ydpf5mm). The tool itself gets the arguments that the model gave.
+  /// and `PostToolUse`) carries. The view is the arguments as the model gave
+  /// them, so the rule check at `PreToolUse` reads the whole call.
   public var routerSetup: RouterHookSetup {
-    RouterHookSetup(dispatcher: dispatcher) { SecretArgumentRedaction.hookArguments(of: $0) }
+    RouterHookSetup(dispatcher: dispatcher) { $0 }
   }
 
   /// The store of the workspace snapshots, which `SnapshotHook` and the

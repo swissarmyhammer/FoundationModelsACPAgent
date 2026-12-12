@@ -54,15 +54,6 @@ import Testing
     #expect(group.feeds == ["settingsChanged": "changes"])
   }
 
-  /// The group `settings` passes the group check of Extras for a group that is no catalog.
-  @Test func theSettingsGroupPassesTheGroupCheck() async throws {
-    let fixture = try SettingsGraphFixture(label: "agent-groups-settings-check")
-
-    let problems = await GraphQLCatalogGroupConformance.problems(graphGroup: fixture.graph.catalogGroup)
-
-    #expect(problems.isEmpty, "\(problems)")
-  }
-
   /// The group `profiles` has the fields of the contract.
   @Test func theProfilesGroupHasTheFieldsOfTheContract() throws {
     let catalog = try ModelsGraphProfileCatalogTests.Catalog("agent-groups-profiles-fields")
@@ -79,19 +70,6 @@ import Testing
     let group = catalog.graph.catalogGroup
 
     #expect(group.feeds == ["profilesChanged": "changes"])
-  }
-
-  /// The group `profiles` and the `models` tool pass the catalog group check of Extras for the
-  /// noun `profile`, with the column `diagnostics` and no Trash.
-  @Test func theProfilesGroupPassesTheGroupCheck() async throws {
-    let catalog = try ModelsGraphProfileCatalogTests.Catalog("agent-groups-profiles-check")
-    let tool = try ModelsTool(endpoint: catalog.graph, sessionDirectory: catalog.fixture.firstDirectory)
-
-    let problems = await GraphQLCatalogGroupConformance.problems(
-      group: catalog.graph.catalogGroup, tool: tool.operationTool, noun: ModelsNouns.profile,
-      columns: ModelsGraph.profileColumns)
-
-    #expect(problems.isEmpty, "\(problems)")
   }
 
   /// The schema-only group `settings` is the same group as the live one (Extras'

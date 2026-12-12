@@ -103,8 +103,7 @@ struct SessionSkillsTool: Sendable {
 /// of the run applied to its capabilities, by the rule of the root session
 /// (``makeRunTools(registry:mcpServerNames:selection:embedder:mounted:)``).
 /// It also gets the `skills` tool. A run reaches the marketplaces through the
-/// group `marketplaces` of its `graphql` tool (Marketplaces step 5), and the
-/// endpoint refuses each change from a run with `CHILD_RUN`.
+/// group `marketplaces` of its `graphql` tool (Marketplaces step 5).
 ///
 /// The `FoundationModelsAgents::` module selector names the tool catalog of
 /// FoundationModelsAgents. This module has a ``ToolCatalog`` of its own.

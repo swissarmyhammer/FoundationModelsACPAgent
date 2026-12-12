@@ -24,11 +24,8 @@ import FoundationModelsRules
 /// `rulesChanged` subscription of the tunnel.
 ///
 /// The gate of a session checks each tool call of the model
-/// (``RuleGateHook``), each call inside a `runCode` snippet (the inner call
-/// check of Multitool, ``RuleGateWork/innerCallCheck(gate:lookup:runShell:)``) and each
-/// marked GraphQL field of the tunnel (`RuleGateFieldCheck`). The tool and
-/// the gate share the checker of the agent, so the audit of the tool and
-/// the `checks` query of the endpoint give the checks of the gate.
+/// (``RuleGateHook``). The tool and the gate share the checker of the agent, so the audit of
+/// the tool and the `checks` query of the endpoint give the checks of the gate.
 extension RoutedACPAgent {
   /// Makes the rule registry of the process over the rules stack of
   /// `settingsFolders` (D63). The registry watches its folders. The init of
@@ -216,16 +213,6 @@ extension RoutedACPAgent {
       .compactMap { self.sessions[SessionId(rawValue: $0)] }.first
     return RuleGateScope(
       gate: active?.surface.ruleGate ?? processRuleGate, tools: active?.surface.tools ?? [])
-  }
-
-  /// The rule gate of a call of the GraphQL tunnel: the gate of its
-  /// session, or ``processRuleGate`` for a call with no session or with a
-  /// session that has no gate.
-  ///
-  /// - Parameter sessionId: The session of the call, or `nil`.
-  /// - Returns: The gate.
-  func tunnelRuleGate(of sessionId: SessionId?) -> RuleGate {
-    sessionId.flatMap { sessions[$0]?.surface.ruleGate } ?? processRuleGate
   }
 }
 

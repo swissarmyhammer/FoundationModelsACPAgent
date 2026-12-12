@@ -193,7 +193,7 @@ extension ModelsToolProfileFields {
       guard text.drop(while: \.isWhitespace).first == "{" else {
         return .string(text)
       }
-      guard let object = try? ModelJSONText.map(from: Data(text.utf8)) else {
+      guard let object = try? Map.decodingJSON(Data(text.utf8)) else {
         throw ModelsGraphError.invalidProfile(detail: "the model \(text) is not a JSON object")
       }
       return object

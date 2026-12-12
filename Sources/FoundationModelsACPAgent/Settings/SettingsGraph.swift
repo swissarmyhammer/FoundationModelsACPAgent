@@ -56,9 +56,8 @@ import GraphQL
 /// Each client can read and change the settings: a device of the user, and a
 /// call with no viewer (the agent, and the ``SettingsTool`` of a session).
 ///
-/// A secret key holds only a `keychain:<name>` reference to a Keychain item,
-/// and no secret value goes through the endpoint
-/// (``SettingsSecretKeys``). ``SettingsTool`` runs each call of the model on
+/// A secret key holds a `keychain:<name>` reference to a Keychain item.
+/// ``SettingsTool`` runs each call of the model on
 /// this same endpoint.
 public final class SettingsGraph: GraphQLEndpoint, Sendable {
   /// The name of the endpoint.
@@ -93,23 +92,12 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
   ///   does not agree with the schema.
   public init(store: SettingsStore) throws {
     api = try SettingsGraphAPI(engine: SettingsEngine(store: store))
-    gateSchema = GraphQLGateSchema(schema: api.schema.schema)
     nameHints = try Self.oldNameHints(schema: api.sdl)
   }
-
-  /// The schema of the endpoint for `GraphQLGate`, built one time from the built schema of the
-  /// endpoint. The gate of the endpoint and of each ``SettingsTool`` over it read it.
-  let gateSchema: GraphQLGateSchema
 
   /// The schema of the endpoint in SDL.
   public var schema: String {
     api.sdl
-  }
-
-  /// The built schema that runs the documents, so that a gate that is built from the endpoint
-  /// (the composed endpoint, the tunnel) reads the arguments that a resolver gets.
-  public var executableSchema: GraphQLSchema? {
-    api.schema.schema
   }
 
   /// The name hints of the correction of a wrong name on this endpoint (`GraphQLNameHints` of
@@ -171,7 +159,7 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
   ) async throws -> String {
     try await execute(
       query: query, variables: variables, operationName: operationName, sessionDirectory: nil,
-      caller: GraphQLCaller(viewer: viewer))
+      viewer: viewer)
   }
 
   /// Runs one GraphQL document for the folder of one session, or for no
@@ -189,22 +177,17 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
   ///   - sessionDirectory: The absolute path of the session folder, or
   ///     `nil` for a call of the endpoint, where a field with no `cwd`
   ///     works on the user level only.
-  ///   - caller: Who makes the call: a person with a viewer, or a model run (for
-  ///     example the ``SettingsTool`` of a session), which calls inside its
-  ///     `ToolContext`. A mutation of a model run outside its `ToolContext` gets
-  ///     `UNKNOWN_CALLER` (``KnownCallerGate``).
+  ///   - viewer: The client that makes the call: a person gives a viewer, and
+  ///     a model run (for example the ``SettingsTool`` of a session) gives
+  ///     `nil`.
   /// - Returns: The GraphQL response as JSON text.
   /// - Throws: A fault that is not a GraphQL error.
   func execute(
     query: String, variables: [String: Map], operationName: String?, sessionDirectory: String?,
-    caller: GraphQLCaller
+    viewer: GraphQLViewer?
   ) async throws -> String {
-    let viewer = caller.viewer
-    if let denial = try await KnownCallerGate.denial(
-      of: query, variables: variables, operationName: operationName, on: self,
-      schema: gateSchema, viewer: viewer, isChildRun: ChildAgentRun.isCurrent())
-    {
-      return denial
+    if let refusal = GraphQLDocumentGuard.refusal(of: query, variables: variables, on: self) {
+      return try refusal.responseJSON()
     }
     return try await api.respond(
       to: query, variables: variables, operationName: operationName, nameHints: nameHints,

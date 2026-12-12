@@ -177,17 +177,6 @@ import Testing
     #expect(try await user.storedSources() == [Self.full])
   }
 
-  /// The storage port refuses a save from a child agent run, and it still gives
-  /// the list.
-  @Test func theStoragePortRefusesAChangeFromAChildRun() async throws {
-    let fixture = try SettingsGraphFixture(label: "marketplace-storage-child")
-    try await SettingsMarketplaceSourceStorage(store: fixture.store).saveSources([Self.plain])
-    let child = SettingsMarketplaceSourceStorage(store: fixture.store, isChildRun: { true })
-
-    await #expect(throws: MarketplaceChangeRefusal.childRun) { try await child.saveSources([]) }
-    #expect(try await child.loadSources() == [Self.plain])
-  }
-
   // MARK: - The layers of a session
 
   /// A store of a test: it records its sources, its start and its stop,

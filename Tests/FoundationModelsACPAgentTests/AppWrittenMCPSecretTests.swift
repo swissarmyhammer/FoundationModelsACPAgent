@@ -141,10 +141,9 @@ import Testing
         cacheDirectory: makeResolvedDirectory(label: "AppWrittenMCPSecretTests-cache"),
         secretStore: InMemoryWritableSecretStore([
           AppWrittenMCPSecretTests.item: AppWrittenMCPSecretTests.token
-        ]),
-        userDeviceTokens: Set([TestBearerToken.userDevice]))
+        ]))
       let device = await AgentClientHarness.makeRecording(
-        agent: agent, connectionInfo: .makeHTTP(bearerToken: TestBearerToken.userDevice))
+        agent: agent, connectionInfo: .makeHTTP(bearerToken: TestBearerToken.client))
       _ = try await device.connection.initialize(AgentClientHarness.makeInitializeRequest())
       return AppItemFixture(
         agent: agent, device: device,

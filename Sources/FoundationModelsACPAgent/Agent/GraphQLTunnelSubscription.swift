@@ -87,15 +87,14 @@ extension RoutedACPAgent {
   /// - Parameters:
   ///   - request: The params of the call.
   ///   - caller: The connection of the call.
-  /// - Throws: ``closedConnectionDenial``; `NOT_FOUND` for a session that the
-  ///   call cannot reach; an error of the endpoint or of its stream; an error
-  ///   of the wire. A denial of the gate is no error here: it is the one
-  ///   response of the stream.
+  /// - Throws: `NOT_FOUND` for a connection that is closed and for a session
+  ///   that the call cannot reach; an error of the endpoint or of its stream;
+  ///   an error of the wire.
   private func forwardEvents(of request: SAH.GraphQL.SubscribeRequest, from caller: ConnectionId)
     async throws
   {
     guard let viewer = connections.viewer(of: caller) else {
-      throw Self.closedConnectionDenial
+      throw GraphQLTunnelError.connectionNotFound(caller)
     }
     let call = TunnelCall(
       query: request.query, variables: try GraphQLTunnelJSON.variables(from: request.variables),

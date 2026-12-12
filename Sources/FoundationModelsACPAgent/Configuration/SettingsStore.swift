@@ -105,15 +105,6 @@ public enum SettingsStoreError: Error, Equatable, Sendable, CustomStringConverti
   /// dotted key path of the retired key or section.
   case retiredKey(keyPath: String)
 
-  /// The change is a change of the marketplace list, and the caller does not
-  /// permit it. `keyPath` is the dotted key path of the change.
-  case marketplacesChange(keyPath: String)
-
-  /// The change adds, changes or removes template syntax in the file of the
-  /// level, and the caller does not permit it. `keyPath` is the dotted key path
-  /// of the change.
-  case templateChange(keyPath: String)
-
   /// A human-readable reason that names the level or the key.
   public var description: String {
     switch self {
@@ -124,11 +115,6 @@ public enum SettingsStoreError: Error, Equatable, Sendable, CustomStringConverti
     case .retiredKey(let keyPath):
       return "the key \"\(keyPath)\" is no longer used; each session records its full transcript "
         + "in its project"
-    case .marketplacesChange(let keyPath):
-      return "the change of \"\(keyPath)\" changes the marketplace list, and the caller cannot change that list"
-    case .templateChange(let keyPath):
-      return
-        "the change of \"\(keyPath)\" changes the template syntax of the file, and the caller cannot change it"
     case .noLayer(.user):
       return "the settings folders give no folder for the user level"
     case .noLayer(.session(let workingDirectory)):
@@ -150,7 +136,7 @@ public enum SettingsStoreError: Error, Equatable, Sendable, CustomStringConverti
 /// templates, and the rendered tree of that text. It renders only to merge,
 /// check and decode.
 ///
-/// A ``set(_:at:level:byChildRun:)`` or a ``clear(at:level:byChildRun:)`` changes the source tree
+/// A ``set(_:at:level:)`` or a ``clear(at:level:)`` changes the source tree
 /// of its level (``SettingsSourceText``), renders the changed text, checks
 /// the merged result as ``ConfigurationLoader/load()`` checks it, and refuses
 /// a change that does not decode. When the file of the level or the changed
@@ -730,19 +716,6 @@ public actor SettingsStore {
   ///   - value: The new value.
   ///   - keyPath: The keys from the root. It must name a key.
   ///   - level: The level that gets the value.
-  ///   - byChildRun: `true` for a change from a child agent run (D193). Then
-  ///     the store refuses a change that adds, changes or removes template
-  ///     syntax (`{{`, `{%`, `{#`) in the file of the level, in a key or in a
-  ///     value, also through a parent of the key, and also in a part of the
-  ///     file that the tree does not hold, such as a comment. The result of a
-  ///     template can change after the write (the render of the full stack,
-  ///     the date, the environment), thus no render at the write can show
-  ///     that the change is safe. The store also refuses a change that adds,
-  ///     changes or removes a marketplace list of the level, at the new or the
-  ///     old key, also through a parent of the key, and also when the list
-  ///     does not apply. A change of the source text of a list that gives the
-  ///     same rendered list is also a change. The parameter has no default,
-  ///     thus each caller states it.
   /// - Throws: ``SettingsTreeError`` for a key path that the tree cannot
   ///   take; ``SettingsTemplateError/unkeptTemplate(keyPath:)`` for a
   ///   change that a write cannot make with each template construct of
@@ -758,30 +731,22 @@ public actor SettingsStore {
   ///   `profile` name whose file no layer has or does not decode. A set of
   ///   `profile` to a name that no layer has is refused, although a load
   ///   of such a name only gives a warning and uses the fallback profile.
-  ///   ``SettingsStoreError/templateChange(keyPath:)`` or
-  ///   ``SettingsStoreError/marketplacesChange(keyPath:)`` for a change that
-  ///   `byChildRun` refuses.
   ///   After an error, the level and its file do not change.
-  public func set(
-    _ value: YAMLValue, at keyPath: [String], level: SettingsLevel, byChildRun: Bool
-  ) async throws {
+  public func set(_ value: YAMLValue, at keyPath: [String], level: SettingsLevel) async throws {
     if let retired = Self.retiredKeyPath(of: keyPath) {
       throw SettingsStoreError.retiredKey(keyPath: retired)
     }
     let keyPath = MarketplacesSettingKey.canonical(keyPath)
     let id = SettingsTreeDifference.id(of: keyPath)
     let selectsProfile = keyPath.first == AgentConfiguration.CodingKeys.profile.stringValue
-    try await change(
-      at: keyPath, level: level, requiresKnownProfile: selectsProfile,
-      byChildRun: byChildRun
-    ) { tree in
+    try await change(at: keyPath, level: level, requiresKnownProfile: selectsProfile) { tree in
       let ids = tree.value(at: keyPath) == nil ? ChangedIDs(added: [id]) : ChangedIDs(changed: [id])
       return (tree: try tree.setting(value, at: keyPath), ids: ids)
     }
   }
 
   /// Sets the values of some keys on one level in one write, as
-  /// ``set(_:at:level:byChildRun:)`` sets one key. The checks and the write
+  /// ``set(_:at:level:)`` sets one key. The checks and the write
   /// are those of one set; the change has the key path of the first value,
   /// and its ids name each key. The marketplace settings Trash writes its
   /// live list and its Trash list with it (`TrashStorage.save(live:trash:)`).
@@ -790,11 +755,8 @@ public actor SettingsStore {
   ///   - values: The key paths and their new values, in the order of the
   ///     write. It must hold at least one value.
   ///   - level: The level that gets the values.
-  ///   - byChildRun: As in ``set(_:at:level:byChildRun:)``.
-  /// - Throws: What ``set(_:at:level:byChildRun:)`` throws.
-  func set(
-    _ values: [(keyPath: [String], value: YAMLValue)], level: SettingsLevel, byChildRun: Bool
-  ) async throws {
+  /// - Throws: What ``set(_:at:level:)`` throws.
+  func set(_ values: [(keyPath: [String], value: YAMLValue)], level: SettingsLevel) async throws {
     let values = values.map {
       (keyPath: MarketplacesSettingKey.canonical($0.keyPath), value: $0.value)
     }
@@ -804,9 +766,7 @@ public actor SettingsStore {
     if let retired = values.lazy.compactMap({ Self.retiredKeyPath(of: $0.keyPath) }).first {
       throw SettingsStoreError.retiredKey(keyPath: retired)
     }
-    try await change(
-      at: first.keyPath, level: level, requiresKnownProfile: false, byChildRun: byChildRun
-    ) { tree in
+    try await change(at: first.keyPath, level: level, requiresKnownProfile: false) { tree in
       var changed = tree
       var added: [String] = []
       var updated: [String] = []
@@ -851,17 +811,12 @@ public actor SettingsStore {
   /// - Parameters:
   ///   - keyPath: The keys from the root. It must name a key.
   ///   - level: The level that loses the key.
-  ///   - byChildRun: As in ``set(_:at:level:byChildRun:)``.
-  /// - Throws: What ``set(_:at:level:byChildRun:)`` throws. The message
+  /// - Throws: What ``set(_:at:level:)`` throws. The message
   ///   of a parse error also holds no line of the parsed text.
-  public func clear(
-    at keyPath: [String], level: SettingsLevel, byChildRun: Bool
-  ) async throws {
+  public func clear(at keyPath: [String], level: SettingsLevel) async throws {
     let keyPath = MarketplacesSettingKey.canonical(keyPath)
     let ids = ChangedIDs(removed: [SettingsTreeDifference.id(of: keyPath)])
-    try await change(
-      at: keyPath, level: level, requiresKnownProfile: false, byChildRun: byChildRun
-    ) { tree in
+    try await change(at: keyPath, level: level, requiresKnownProfile: false) { tree in
       (tree: try tree.removingValue(at: keyPath), ids: ids)
     }
   }
@@ -879,14 +834,11 @@ public actor SettingsStore {
   ///   - level: The level to change.
   ///   - requiresKnownProfile: `true` when the change selects the
   ///     profile: then a `profile` that no layer has refuses the change.
-  ///   - byChildRun: `true` to refuse a change of template syntax and a
-  ///     change of a marketplace list that the level stores.
   ///   - transform: Gives the changed source tree of the level, and the
   ///     ids of the change.
-  /// - Throws: What ``set(_:at:level:byChildRun:)`` throws.
+  /// - Throws: What ``set(_:at:level:)`` throws.
   private func change(
     at keyPath: [String], level: SettingsLevel, requiresKnownProfile: Bool,
-    byChildRun: Bool,
     transform: (YAMLValue) throws -> (tree: YAMLValue, ids: ChangedIDs)
   ) async throws {
     var state = try levelState(of: level)
@@ -902,27 +854,10 @@ public actor SettingsStore {
       return
     }
     if source.addsTokens(changed) {
-      let dotted = SettingsTreeDifference.id(of: keyPath)
-      if byChildRun {
-        throw SettingsStoreError.templateChange(keyPath: dotted)
-      }
-      throw SettingsTemplateError.unkeptTemplate(keyPath: dotted)
+      throw SettingsTemplateError.unkeptTemplate(keyPath: SettingsTreeDifference.id(of: keyPath))
     }
     let text = try source.text(of: changed)
-    if byChildRun {
-      try Self.requireSameTemplates(
-        of: source, from: (state.text ?? "", source.tree), to: (text, changed), keyPath: keyPath)
-    }
     let root = try Self.renderedTree(of: text, layer: state.layer)
-    let trees = [(before: source.tree, after: changed), (before: state.root, after: root)]
-    if byChildRun,
-      trees.contains(where: {
-        MarketplacesSettingKey.storedLists(in: $0.before)
-          != MarketplacesSettingKey.storedLists(in: $0.after)
-      })
-    {
-      throw SettingsStoreError.marketplacesChange(keyPath: SettingsTreeDifference.id(of: keyPath))
-    }
     try check(root, of: level, requiresKnownProfile: requiresKnownProfile)
     try Self.write(text, to: state.file)
     let clearsLoadError = state.loadError != nil
@@ -935,29 +870,6 @@ public actor SettingsStore {
     if clearsLoadError {
       await record(
         SettingsLoggedChange(change: SettingsChange(level: level, keyPath: nil), ids: ChangedIDs()))
-    }
-  }
-
-  /// Refuses a change that adds, changes or removes template syntax: each
-  /// key and each value that holds a template stays at its place with the same
-  /// text, and the text of the file keeps the same template tags. The second
-  /// check also finds a tag in a comment, which the write drops, and a tag
-  /// with no end, which a later text can end.
-  ///
-  /// - Parameters:
-  ///   - source: The source of the level before the change.
-  ///   - before: The text of the file and the source tree before the change.
-  ///   - after: The text and the source tree after the change.
-  ///   - keyPath: The key path of the change, for the error.
-  /// - Throws: ``SettingsStoreError/templateChange(keyPath:)``.
-  private static func requireSameTemplates(
-    of source: SettingsSourceText, from before: (text: String, tree: YAMLValue),
-    to after: (text: String, tree: YAMLValue), keyPath: [String]
-  ) throws {
-    guard source.templateSites(of: before.tree) == source.templateSites(of: after.tree),
-      TemplateSyntax.tags(in: before.text).sorted() == TemplateSyntax.tags(in: after.text).sorted()
-    else {
-      throw SettingsStoreError.templateChange(keyPath: SettingsTreeDifference.id(of: keyPath))
     }
   }
 
@@ -1452,7 +1364,6 @@ extension SettingsStoreError: CodedError {
   public var code: String {
     switch self {
     case .noLayer, .retiredKey: Self.noLevelCode
-    case .marketplacesChange, .templateChange: ChildAgentRun.refusalCode
     }
   }
 

@@ -35,27 +35,18 @@ import Testing
       && ModelsGraphProfileCatalogTests.layerName(removed) == "USER"
   }
 
-  /// An endpoint over a settings fixture, whose calls run in a child agent
-  /// run or not.
+  /// An endpoint over a settings fixture.
   ///
-  /// - Parameters:
-  ///   - fixture: The settings fixture.
-  ///   - isChildRun: Whether each call runs in a child agent run.
+  /// - Parameter fixture: The settings fixture.
   /// - Returns: The endpoint.
-  private static func graph(_ fixture: SettingsGraphFixture, isChildRun: Bool = false) -> ModelsGraph {
+  private static func graph(_ fixture: SettingsGraphFixture) -> ModelsGraph {
     ModelsGraph(
       store: fixture.store, storage: ModelsGraphTests.builtinStorage(),
-      profiles: ProfileStore(settingsFolders: fixture.store.settingsFolders),
-      isChildRun: { isChildRun })
+      profiles: ProfileStore(settingsFolders: fixture.store.settingsFolders))
   }
 
-  /// A viewer with a given trust.
-  ///
-  /// - Parameter trust: The trust of the client.
-  /// - Returns: The viewer.
-  private static func viewer(_ trust: GraphQLViewer.Trust) -> GraphQLViewer {
-    GraphQLViewer(clientId: "client-\(trust.rawValue)", trust: trust)
-  }
+  /// A viewer of a client.
+  private static let viewer = GraphQLViewer(clientId: "client")
 
   /// The profile files of the fixture.
   ///
@@ -199,23 +190,12 @@ import Testing
     #expect(reply.codes == ["MISSING_CWD"])
   }
 
-  /// A save in a child agent run is refused, and writes no file.
-  @Test func aChildRunCannotSaveAProfile() async throws {
-    let fixture = try SettingsGraphFixture(label: "models-files-child-save")
-
-    let reply = try await ModelsGraphTests.run(
-      Self.graph(fixture, isChildRun: true), Self.saveUserDocument)
-
-    #expect(reply.codes == [ChildAgentRun.refusalCode])
-    #expect(!Self.layers(fixture).names(cwd: nil).contains("custom"))
-  }
-
   /// A save of a device of the user writes the user file.
   @Test func aUserDeviceCanSaveAProfile() async throws {
     let fixture = try SettingsGraphFixture(label: "models-files-device-save")
 
     let reply = try await ModelsGraphTests.run(
-      Self.graph(fixture), Self.saveUserDocument, viewer: Self.viewer(.userDevice))
+      Self.graph(fixture), Self.saveUserDocument, viewer: Self.viewer)
 
     #expect(reply.codes.isEmpty, "\(reply.text)")
     #expect(Self.layers(fixture).names(cwd: nil).contains("custom"))
@@ -242,23 +222,12 @@ import Testing
     #expect(reply.codes == ["NOT_FOUND"])
   }
 
-  /// A remove in a child agent run is refused, and the file stays.
-  @Test func aChildRunCannotDeleteAProfile() async throws {
-    let fixture = try await Self.savedProfileFixture(label: "models-files-child-delete")
-
-    let reply = try await ModelsGraphTests.run(
-      Self.graph(fixture, isChildRun: true), Self.removeUserDocument)
-
-    #expect(reply.codes == [ChildAgentRun.refusalCode])
-    #expect(Self.layers(fixture).names(cwd: nil).contains("custom"))
-  }
-
   /// A delete of a device of the user removes the user file.
   @Test func aUserDeviceCanDeleteAProfile() async throws {
     let fixture = try await Self.savedProfileFixture(label: "models-files-device-delete")
 
     let reply = try await ModelsGraphTests.run(
-      Self.graph(fixture), Self.removeUserDocument, viewer: Self.viewer(.userDevice))
+      Self.graph(fixture), Self.removeUserDocument, viewer: Self.viewer)
 
     #expect(Self.removedTheUserProfile(reply), "\(reply.text)")
     #expect(!Self.layers(fixture).names(cwd: nil).contains("custom"))

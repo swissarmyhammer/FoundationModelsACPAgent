@@ -105,16 +105,6 @@ public struct SettingsTool: GraphQLEndpointTool, OperationDescribing {
   /// `nil` for a tool of no session.
   private let sessionDirectory: String?
 
-  /// The field checks of the gate that each document passes before it runs
-  /// (card ^jf5nj5y): the rule field check of the session, the same check
-  /// that the tunnel runs (`RoutedACPAgent.startEndpoint(of:)`). A model's change of a
-  /// setting in `runCode` (`tools.settings.query`) is then checked by the
-  /// deny rules of the user and by `secrets-out`, by the marks of the
-  /// field, and not only as the read that the one operation `query
-  /// settings` names. An empty list runs no rule check: only for a tool of
-  /// no session, which has no rule gate.
-  private let fieldChecks: [any GraphQLFieldCheck]
-
   /// Makes the tool over the one `settings` endpoint of a store.
   ///
   /// The session composition gives each session its own tool with the
@@ -131,15 +121,9 @@ public struct SettingsTool: GraphQLEndpointTool, OperationDescribing {
   ///     the tool, or `nil` (the default) for a tool of no session, where a
   ///     call with no `cwd` works on the user level only, the same as the
   ///     endpoint.
-  ///   - fieldChecks: The field checks that each document passes before it
-  ///     runs: the rule field check of the session. There is no default, so
-  ///     each caller states it; `[]` only for a tool of no session.
-  public init(
-    endpoint: SettingsGraph, sessionDirectory: URL? = nil, fieldChecks: [any GraphQLFieldCheck]
-  ) {
+  public init(endpoint: SettingsGraph, sessionDirectory: URL? = nil) {
     self.endpoint = endpoint
     self.sessionDirectory = sessionDirectory?.path
-    self.fieldChecks = fieldChecks
   }
 
   /// The endpoint of the tool: a list of one, the `settings` endpoint.
@@ -148,32 +132,24 @@ public struct SettingsTool: GraphQLEndpointTool, OperationDescribing {
   }
 
   /// Runs the document of the arguments on the endpoint, with no viewer and
-  /// for the session folder of the tool. A document in which one response
-  /// key names two fields does not run (``OverlappingFields``).
+  /// for the session folder of the tool. A document that the guard refuses
+  /// does not run (``GraphQLDocumentGuard``).
   ///
   /// - Parameter arguments: The decoded arguments of the call.
   /// - Returns: The GraphQL response (`{data, errors}`) as JSON text.
   /// - Throws: A fault of the endpoint that is not a GraphQL error.
   public func call(arguments: GraphQLArguments) async throws -> String {
-    // Before `answer`, which parses the document: the check applies the
+    // Before `answer`, which parses the document: the guard applies the
     // parser limits to the text first.
-    if let refusal = OverlappingFields.refusal(
+    if let refusal = GraphQLDocumentGuard.refusal(
       of: arguments.query, variables: arguments.variables, on: endpoint) {
       return try refusal.responseJSON()
     }
     return try await GraphQLTool.answer(arguments, subscriptionHint: Self.subscriptionHint) {
       query, variables, operationName in
-      if let denial = await GraphQLGate.check(
-        query: query, variables: variables, operationName: operationName,
-        endpoint: endpoint, schema: endpoint.gateSchema, viewer: nil, checks: fieldChecks,
-        isChildRun: ChildAgentRun.isCurrent(), refusesUnknownCaller: true,
-        nameHints: endpoint.nameHints)
-      {
-        return try denial.responseJSON()
-      }
       return try await endpoint.execute(
         query: query, variables: variables, operationName: operationName,
-        sessionDirectory: sessionDirectory, caller: .modelRun)
+        sessionDirectory: sessionDirectory, viewer: nil)
     }
   }
 

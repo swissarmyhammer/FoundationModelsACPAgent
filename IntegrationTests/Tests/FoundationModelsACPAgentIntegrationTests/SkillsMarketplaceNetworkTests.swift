@@ -37,7 +37,7 @@ struct SkillsMarketplaceNetworkTests {
   /// (``ComposedClientWire/withSession(of:in:_:)``). The session start
   /// fetches the marketplaces. Then the wire comes down.
   ///
-  /// The composition stays here and does not use ``composeStubAgent(name:label:workspace:home:secretStore:userDeviceTokens:environment:)``:
+  /// The composition stays here and does not use ``composeStubAgent(name:label:workspace:home:secretStore:environment:)``:
   /// that function always writes the offline defaults layer, and this suite
   /// must read the shipped list without it.
   ///

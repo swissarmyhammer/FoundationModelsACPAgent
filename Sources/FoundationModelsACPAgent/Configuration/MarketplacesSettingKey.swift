@@ -44,16 +44,6 @@ enum MarketplacesSettingKey {
       ? keyPath + requested.dropFirst(oldKeyPath.count) : requested
   }
 
-  /// The marketplace list that one layer stores at each key, also a list that
-  /// does not apply because the layer has the two keys.
-  ///
-  /// - Parameter root: The tree of the layer.
-  /// - Returns: The list of the new key and the list of the old key. A list is
-  ///   `nil` when the layer does not have its key.
-  static func storedLists(in root: YAMLValue) -> [YAMLValue?] {
-    [keyPath, oldKeyPath].map { root.value(at: $0) }
-  }
-
   /// Tells if a change of a key path can change the list: the key of the list,
   /// its old key, a key below them, or a parent of them.
   ///

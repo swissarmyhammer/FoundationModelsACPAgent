@@ -14,64 +14,33 @@ import Testing
 @testable import FoundationModelsACPAgent
 
 /// The group of each catalog package is in the one GraphQL endpoint `sah` of a real session
-/// (card ^hc9q8th): a model's `graphql` reads each group, and a rule denies a mutation of each
-/// group. The session is a session of the stub agent with the `kanban` tool, as the `acp-agent`
-/// executable mounts it.
-///
-/// The judge is ``ScriptedRuleJudge/always``, which says that each rule of each judge call
-/// applies, or the decision slot of the stub profile (`ruleJudgeModel: nil`), which cannot
-/// decide, so the check fails. No model loads.
+/// (card ^hc9q8th): a model's `graphql` reads each group. The session is a session of the stub
+/// agent with the `kanban` tool, as the `acp-agent` executable mounts it. No model loads.
 @Suite(.closesHarnesses) struct CatalogGroupCompositionTests {
   /// The prefix of the folders of each fixture of this suite.
   private static let label = "CatalogGroupCompositionTests"
 
-  /// The project rule of the suite: its `commands` hint names the declared operation of each
-  /// mutation of the tests, so each is a candidate of the judge.
-  private static let ruleText = """
-    ---
-    commands:
-      - agents trash agent
-      - schedules trash schedule
-      - marketplaces trash marketplace
-      - mcpServers trash mcp server
-      - kanban add task
-      - skills trash skill
-      - sessions trash session
-      - code stop lsp
-    ---
-    Never change a catalog.
-
-    """
-
   /// The prompt that makes the model call `graphql`.
   private static let prompt = "Run the document with the graphql tool."
 
-  /// The first line of the text for a model of a check whose judge failed: each error type
-  /// other than `RuleChecker.judgeNotAvailable` gives it.
-  private static let checkFailedHead = String(
-    RuleDenial.checkFailed(errorType: "DecodingError", candidates: []).message
-      .prefix { $0 != "\n" })
-
-  /// Runs one document through the model tool `graphql` of a new session in a folder with the
-  /// rule of the suite: the model of the session calls the tool, so the call has the session.
+  /// Runs one document through the model tool `graphql` of a new session: the model of the
+  /// session calls the tool, so the call has the session.
   ///
   /// - Parameters:
   ///   - query: The document.
   ///   - name: The name of the test, for the folders.
-  ///   - judges: `true` for a judge that says that each rule applies, `false` for a judge whose
-  ///     answer does not decode, so that each check fails (`checkFailed`).
   ///   - projectYAML: The project `config.yaml` of the folder, or `nil` (the default) for no
   ///     file.
   /// - Returns: The output text of the call.
   /// - Throws: Whatever a write, the agent, the session or the prompt throws.
   private static func response(
-    to query: String, name: String, judges: Bool = true, projectYAML: String? = nil
+    to query: String, name: String, projectYAML: String? = nil
   ) async throws -> String {
-    let run = try await updates(to: query, name: name, judges: judges, projectYAML: projectYAML)
+    let run = try await updates(to: query, name: name, projectYAML: projectYAML)
     return try ToolOutputText.of(run.updates, in: run.sessionId)
   }
 
-  /// Runs one document as ``response(to:name:judges:projectYAML:)`` does, and gives the GraphQL
+  /// Runs one document as ``response(to:name:projectYAML:)`` does, and gives the GraphQL
   /// response of the call, decoded.
   ///
   /// - Parameters:
@@ -84,24 +53,22 @@ import Testing
   private static func graphQLResponse(
     to query: String, name: String, projectYAML: String? = nil
   ) async throws -> GraphQLReply {
-    let run = try await updates(to: query, name: name, judges: true, projectYAML: projectYAML)
+    let run = try await updates(to: query, name: name, projectYAML: projectYAML)
     let outputs = ToolOutputText.rawOutputStrings(of: run.updates, in: run.sessionId)
     return try GraphQLReply(try #require(outputs.first))
   }
 
   /// Runs one document through the model tool `graphql` of a new session, as
-  /// ``response(to:name:judges:projectYAML:)`` says.
+  /// ``response(to:name:projectYAML:)`` says.
   ///
   /// - Parameters:
   ///   - query: The document.
   ///   - name: The name of the test, for the folders.
-  ///   - judges: `true` for a judge that says that each rule applies, `false` for a judge whose
-  ///     answer does not decode.
   ///   - projectYAML: The project `config.yaml` of the folder, or `nil` for no file.
   /// - Returns: The notifications of the prompt, and the session.
   /// - Throws: Whatever a write, the agent, the session or the prompt throws.
   private static func updates(
-    to query: String, name: String, judges: Bool, projectYAML: String?
+    to query: String, name: String, projectYAML: String?
   ) async throws -> (updates: [UpdateSessionNotification], sessionId: SessionId) {
     let cwd = makeResolvedDirectory(label: "\(label)-\(name)-repo")
     if let projectYAML {
@@ -109,10 +76,6 @@ import Testing
         projectYAML,
         in: cwd.appendingPathComponent(".\(AgentClientHarness.dotfolderName)", isDirectory: true))
     }
-    let rules = cwd.appendingPathComponent(".agents/rules", isDirectory: true)
-    try FileManager.default.createDirectory(at: rules, withIntermediateDirectories: true)
-    try ruleText.write(
-      to: rules.appendingPathComponent("no-catalog-change.md"), atomically: true, encoding: .utf8)
     let call = ScriptedPassStep.toolCall(
       name: ToolCatalog.graphQLToolName,
       argumentsJSON: String(
@@ -123,7 +86,7 @@ import Testing
           .onPrompt(containing: prompt, play: [call, .endPass]), .textDelta("done"), .endPass,
         ]),
       label: "\(label)-\(name)", workingDirectory: cwd,
-      sessionToolFactories: [try KanbanOperationTool.sessionToolFactory], ruleJudgeModel: judges ? ScriptedRuleJudge.always : nil)
+      sessionToolFactories: [try KanbanOperationTool.sessionToolFactory])
     let run = try await ScriptedPromptFixture.runPrompt(on: fixture, text: prompt)
     await fixture.close()
     return (run.updates, fixture.sessionId)
@@ -172,42 +135,7 @@ import Testing
     #expect(fields.contains { $0["name"] as? String == "code" }, "\(reply.text)")
   }
 
-  /// A project rule denies a mutation of the `code` group: the judged project rule of the suite
-  /// names the operation `stop lsp` of the tool `code`, the tool that each field mark of the
-  /// group names (CodeContext step 5). The `code` group composes, and the call comes to the rule
-  /// check: no composition failure, no `UNKNOWN_CALLER` and no validation error. Rules matches
-  /// the rule on the tool of the declared operation of the field (`RuleWork.mutation`'s
-  /// `operations`, Rules 1244aa5, card ^vs3cfmz), so the rule denies the mutation.
-  @Test func aRuleDeniesAMutationOfTheCodeGroup() async throws {
-    let response = try await Self.response(
-      to: "mutation { code { stopLanguageServers { __typename } } }", name: "deny-code",
-      projectYAML: CodeContextEndpointTests.codeContextOnYAML)
-
-    #expect(!response.contains("GRAPHQL_COMPOSITION_FAILED"), "\(response)")
-    #expect(!response.contains(GraphQLFieldDenial.unknownCallerCode), "\(response)")
-    #expect(!response.contains(GraphQLReply.validationFailedCode), "\(response)")
-    #expect(response.contains(RuleDeniedError.errorCode), "\(response)")
-  }
-
-  /// A rule denies a mutation of each catalog group of a package: the judged project rule of
-  /// the suite.
-  @Test(arguments: [
-    #"mutation { agents { trash(input: {id: "no-such-agent"}) { __typename } } }"#,
-    #"mutation { schedules { trash(input: {id: "no-such-schedule"}) { __typename } } }"#,
-    #"mutation { marketplaces { trash(input: {id: "no-such-marketplace"}) { __typename } } }"#,
-    #"mutation { mcpServers { trash(input: {id: "no-such-server"}) { __typename } } }"#,
-    #"mutation { kanban { add(input: {title: "a task"}) { __typename } } }"#,
-    #"mutation { skills { trash(input: {id: "no-such-skill"}) { __typename } } }"#,
-    #"mutation { sessions { trash(input: {id: "no-such-session"}) { __typename } } }"#,
-  ])
-  func aRuleDeniesAMutationOfEachGroup(mutation: String) async throws {
-    let response = try await Self.response(
-      to: mutation, name: "deny-\(mutation.split(separator: " ")[2])")
-
-    #expect(response.contains(RuleDeniedError.errorCode), "\(response)")
-  }
-
-  /// A change of a rule gets only the fixed checks of Rules, so no rule of the book denies a
+  /// The group `rules` is no gate: no rule of the book denies a
   /// mutation of the group `rules` (Rules, card ^z8700f2): the group keeps each locked built-in
   /// rule, and refuses its change with `RULE_READ_ONLY`.
   @Test func theGroupRulesRefusesAChangeOfALockedRule() async throws {
@@ -217,17 +145,6 @@ import Testing
       to: "mutation { rules { \(update) } }", name: "deny-rules")
 
     #expect(response.contains("RULE_READ_ONLY"), "\(response)")
-  }
-
-  /// A model's change whose rule check fails keeps the text for a model (Rules 7eda8b9, card
-  /// ^rb9pb1x): the head of a `checkFailed` denial, with each rule that may apply. A person's
-  /// change gets the text for a person (`TunnelRuleJudgeTests`).
-  @Test func aModelsChangeWithAFailedCheckKeepsTheModelText() async throws {
-    let response = try await Self.response(
-      to: #"mutation { kanban { add(input: {title: "a task"}) { __typename } } }"#,
-      name: "model-text", judges: false)
-
-    #expect(response.contains(Self.checkFailedHead), "\(response)")
   }
 
   /// The group of a noun tool of the catalog in the registry of the root `runCode` gives the

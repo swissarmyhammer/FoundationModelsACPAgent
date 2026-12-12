@@ -151,8 +151,7 @@ import Testing
   ///   - graph: The endpoint.
   ///   - document: The GraphQL document.
   ///   - viewer: The client that makes the call. The default is a person
-  ///     (``PersonViewer/device``): a call with no viewer outside a model run
-  ///     cannot change the models (`UNKNOWN_CALLER`).
+  ///     (``PersonViewer/device``).
   /// - Returns: The parsed reply.
   static func run(
     _ graph: ModelsGraph, _ document: String, viewer: GraphQLViewer? = PersonViewer.device
@@ -199,7 +198,7 @@ import Testing
   /// Selects a profile at the user level.
   static func select(_ name: String, in fixture: SettingsGraphFixture) async throws {
     try await fixture.store.set(
-      .string(name), at: ["profile"], level: .user, byChildRun: false)
+      .string(name), at: ["profile"], level: .user)
   }
 
   /// The next event of a subscription, as an object.

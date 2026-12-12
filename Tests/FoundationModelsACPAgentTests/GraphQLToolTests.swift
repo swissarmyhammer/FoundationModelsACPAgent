@@ -9,9 +9,7 @@ import Testing
 
 /// The model tool `graphql` of Multitool in each session (card ^z8700f2): it
 /// runs one document on the groups of the registry of the session, with the
-/// session of the tool call and with no viewer. Thus a field that only a
-/// person can select is refused, and a child run cannot select a field that
-/// only a root session can select.
+/// session of the tool call and with no viewer.
 ///
 /// Each test mounts the test package `remotes` (``RemotesTestGroup``) in the
 /// registry of the session, because no package of the agent gives a group to
@@ -23,23 +21,8 @@ import Testing
   /// The query of the session of the endpoint resolver.
   private static let sessionQuery = "{ remotes { session } }"
 
-  /// The mutation that only a person can select.
-  private static let pinMutation = #"mutation { remotes { pin(name: "origin") { name } } }"#
-
-  /// The mutation that a child run cannot select.
-  private static let addMutation = #"mutation { remotes { add(name: "upstream") { name } } }"#
-
   /// The prompt that makes the model read the session.
   private static let sessionPrompt = "Read the session with the graphql tool."
-
-  /// The agent that the root session starts.
-  private static let childAgent = "remote-adder"
-
-  /// The marker of the prompt of the root session that starts the child.
-  private static let rootMarker = "ROOT-STARTS-A-REMOTE-ADDING-CHILD"
-
-  /// The marker of the prompt of the child.
-  private static let childMarker = "CHILD-ADDS-A-REMOTE"
 
   /// Makes a session with the `remotes` package in its registry.
   ///
@@ -75,58 +58,5 @@ import Testing
     await fixture.close()
 
     #expect(probe.current.sessions.last == fixture.sessionId.rawValue)
-  }
-
-  /// A model run calls the tool with no viewer, so a field that only a person
-  /// can select gives `PERSON_ONLY`, and the field gets no call.
-  @Test func aFieldThatOnlyAPersonCanSelectIsRefused() async throws {
-    let probe = RemotesProbe()
-    let fixture = try await Self.fixture(script: [.endPass], probe: probe, name: "person")
-    let tool = try await GraphQLToolCalls.tool(of: fixture)
-
-    let response = try await ModelRun.run(in: fixture.sessionId) {
-      try await tool.call(arguments: GraphQLArguments(query: Self.pinMutation))
-    }
-    await fixture.close()
-
-    #expect(response.contains(GraphQLFieldDenial.personOnlyCode), "\(response)")
-    #expect(!probe.current.ranFields.contains(RemotesTestGroup.pinField))
-  }
-
-  /// A child agent run that selects a field that only a root session can
-  /// select gets `CHILD_RUN`, and the field gets no call.
-  @Test func aChildRunIsRefusedAFieldOfTheRootSession() async throws {
-    let probe = RemotesProbe()
-    let cwd = makeResolvedDirectory(label: "\(Self.label)-child-repo")
-    try AgentsToolTests.writeAgent(named: Self.childAgent, in: cwd)
-    let fixture = try await Self.fixture(
-      script: [
-        .onPrompt(
-          containing: Self.childMarker, play: [try GraphQLCall.step(Self.addMutation), .endPass]),
-        .onPrompt(
-          containing: Self.rootMarker,
-          play: [
-            AgentsToolTests.startAgentCall(agent: Self.childAgent, prompt: Self.childMarker),
-            .endPass,
-          ]),
-        .endPass,
-      ],
-      probe: probe, name: "child", workingDirectory: cwd)
-    let root = fixture.sessionId
-    let prompt = Task {
-      try await fixture.harness.connection.prompt(
-        AgentClientHarness.makePromptRequest(sessionId: root, text: Self.rootMarker))
-    }
-
-    let updates = try await fixture.collector.wait(for: "the call of the child ends") {
-      ChildRunMarketplaceTests.endedCalls(in: $0, otherThan: root) >= 1
-    }
-    let child = try #require(updates.first { $0.sessionId != root }?.sessionId)
-    let output = try ToolOutputText.of(updates, in: child)
-    prompt.cancel()
-    await fixture.close()
-
-    #expect(output.contains(GraphQLFieldDenial.childRunCode), "\(output)")
-    #expect(!probe.current.ranFields.contains(RemotesTestGroup.addField))
   }
 }

@@ -5,12 +5,10 @@ import FoundationModelsMultitool
 /// The keys of the configuration whose value is a secret, and the rules of
 /// the `settings` engine for them (ACPA-17, ACPA-18, D101).
 ///
-/// A secret key holds only a `keychain:<name>` reference
+/// A secret key holds a `keychain:<name>` reference
 /// (``ConfiguredSecret/referencePrefix``), or a `null` that clears it. The
-/// value of the reference stays in the ``SecretStore`` of the agent. Thus no
-/// value goes through the `settings` endpoint or ``SettingsTool``: a change
-/// that gives a literal value for a secret key is refused, and a read shows
-/// a literal that a file holds as ``ConfiguredSecret/redactedForm``.
+/// value of the reference stays in the ``SecretStore`` of the agent. A read
+/// shows a literal that a file holds as ``ConfiguredSecret/redactedForm``.
 ///
 /// The secret keys are each key of `tools.web.apiKeys`, each key of the
 /// `headers` and of the `env` of each MCP server in the `tools.mcp` list and
@@ -142,8 +140,7 @@ enum SettingsSecretKeys {
 
   /// Gives a value with each secret key that holds a literal replaced by
   /// ``ConfiguredSecret/redactedForm``. A reference and a `null` stay
-  /// (``Slot/holdsNoSecretValue``), the same rule as
-  /// ``requireReferences(in:at:)``. Each argument of an MCP server is
+  /// (``Slot/holdsNoSecretValue``). Each argument of an MCP server is
   /// replaced too, because it can hold a token.
   ///
   /// - Parameters:
@@ -156,24 +153,6 @@ enum SettingsSecretKeys {
     }
     return mapping(secretsRedacted, at: keyPath, over: argumentPaths) { _ in
       .string(ConfiguredSecret.redactedForm)
-    }
-  }
-
-  /// Checks that each secret key inside a value is a `keychain:<name>`
-  /// reference or a `null` (``Slot/holdsNoSecretValue``), the same rule as
-  /// ``redacted(_:at:)``. A `null` clears the key and holds no secret
-  /// value, thus a change can write it.
-  ///
-  /// - Parameters:
-  ///   - value: The value that a change writes.
-  ///   - keyPath: The key path of `value` from the root.
-  /// - Throws: ``SettingsGraphError/secretNeedsReference(keyPath:)`` for the
-  ///   first secret key that holds a literal. The error names the key, and
-  ///   not the value.
-  static func requireReferences(in value: YAMLValue, at keyPath: [String]) throws {
-    let literal = slots(in: value, at: keyPath).first { slot in !slot.holdsNoSecretValue }
-    if let literal {
-      throw SettingsGraphError.secretNeedsReference(keyPath: literal.keyPath)
     }
   }
 

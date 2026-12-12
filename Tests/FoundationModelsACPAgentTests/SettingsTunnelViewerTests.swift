@@ -7,13 +7,10 @@ import Testing
 
 @testable import FoundationModelsACPAgent
 
-/// The group `settings` through the GraphQL tunnel: a connection of a
-/// device of the user reads and changes the settings, and a call with no
-/// viewer outside a model run has no known caller.
+/// The group `settings` through the GraphQL tunnel: a connection reads and changes the
+/// settings.
 ///
-/// Each test binds a connection to one agent over the in-memory wire. The
-/// agent lists ``TestBearerToken/userDevice`` as the token of a device of the
-/// user.
+/// Each test binds a connection to one agent over the in-memory wire.
 @Suite(.closesHarnesses) struct SettingsTunnelViewerTests {
   /// An update on the user level: the key path in the `id` variable gets the
   /// value in the `value` variable.
@@ -36,14 +33,6 @@ import Testing
     query($id: ID!) { settings { show(id: $id) { level } } }
     """
 
-  /// The user-level update as a document of the `settings` package endpoint,
-  /// for the call that goes to the endpoint with no tunnel.
-  private static let packageUserUpdateMutation = """
-    mutation($id: ID!, $value: JSON!) {
-      updateSetting(input: {id: $id, value: $value, level: USER}) { level }
-    }
-    """
-
   /// A document of each field of the group that reads the settings, with no
   /// variable and no working directory.
   static let readDocuments = [
@@ -54,7 +43,7 @@ import Testing
     "query { settings { reasoningEffort { level } } }",
   ]
 
-  /// The documents of ``readDocuments`` that a `userDevice` connection with
+  /// The documents of ``readDocuments`` that a connection with
   /// no session gets an answer for: `reasoningEffort` is a fact of a
   /// session, and a call with no session gets `NO_SESSION`.
   static let deviceReadDocuments = readDocuments.filter { !$0.contains("reasoningEffort") }
@@ -80,7 +69,7 @@ import Testing
     ])
   ])
 
-  /// A `userDevice` connection sets the MCP servers of the user.
+  /// A connection sets the MCP servers of the user.
   @Test
   func aUserDeviceUpdateOfTheMCPServersIsSaved() async throws {
     let fixture = try await ViewerFixture.make()
@@ -95,7 +84,7 @@ import Testing
     #expect(try await Self.level(of: Self.mcpKeyPath, on: fixture.device) == Self.userLevel)
   }
 
-  /// A `userDevice` connection keeps each read of the settings.
+  /// A connection keeps each read of the settings.
   @Test(arguments: deviceReadDocuments)
   func aUserDeviceReadOfEachFieldIsAnswered(document: String) async throws {
     let fixture = try await ViewerFixture.make()
@@ -106,7 +95,7 @@ import Testing
     #expect(result.errors == nil)
   }
 
-  /// A `userDevice` connection clears a key of the user.
+  /// A connection clears a key of the user.
   @Test
   func aUserDeviceClearIsSaved() async throws {
     let fixture = try await ViewerFixture.make()
@@ -118,22 +107,6 @@ import Testing
 
     #expect(result.errors == nil)
     #expect(try await Self.level(of: Self.triggerKeyPath, on: fixture.device) != Self.userLevel)
-  }
-
-  /// A call with no viewer outside a model run has no known caller: the
-  /// endpoint refuses its change with `UNKNOWN_CALLER` (card `^xh0zmsz`).
-  @Test
-  func aCallWithNoViewerAndNoToolContextIsRefused() async throws {
-    let fixture = try await ViewerFixture.make()
-    let variables = try GraphQLTunnelJSON.variables(
-      from: .object([
-        "id": Self.idValue(Self.mcpKeyPath), "value": Self.mcpServers,
-      ]))
-
-    let text = try await fixture.agent.settingsEndpoint.execute(
-      query: Self.packageUserUpdateMutation, variables: variables, operationName: nil, viewer: nil)
-
-    #expect(try GraphQLReply(text).codes == [GraphQLFieldDenial.unknownCallerCode], "\(text)")
   }
 
   // MARK: - Helpers
@@ -182,13 +155,12 @@ import Testing
   }
 }
 
-/// One agent with one bound and initialized connection of a device of the
-/// user.
+/// One agent with one bound and initialized connection.
 private struct ViewerFixture {
   /// The agent.
   let agent: RoutedACPAgent
 
-  /// The connection of the device of the user.
+  /// The connection.
   let device: AgentClientHarness
 
   /// Makes the agent and binds and initializes the connection.
@@ -198,10 +170,9 @@ private struct ViewerFixture {
   static func make() async throws -> ViewerFixture {
     let agent = try await makeStubAgent(
       name: AgentClientHarness.dotfolderName,
-      cacheDirectory: makeResolvedDirectory(label: "SettingsTunnelViewerTests-cache"),
-      userDeviceTokens: Set([TestBearerToken.userDevice]))
+      cacheDirectory: makeResolvedDirectory(label: "SettingsTunnelViewerTests-cache"))
     let device = await AgentClientHarness.makeRecording(
-      agent: agent, connectionInfo: .makeHTTP(bearerToken: TestBearerToken.userDevice))
+      agent: agent, connectionInfo: .makeHTTP(bearerToken: TestBearerToken.client))
     _ = try await device.connection.initialize(AgentClientHarness.makeInitializeRequest())
     return ViewerFixture(agent: agent, device: device)
   }

@@ -47,8 +47,7 @@ struct SettingsReading: Equatable, Sendable {
 ///
 /// The engine adds the rules of the endpoint to the store: a key path starts
 /// with a section of ``AgentConfiguration``, a working directory is an
-/// absolute path, a secret key takes only a `keychain:<name>` reference
-/// (``SettingsSecretKeys``), and a read shows no secret value. It gives each
+/// absolute path, and a read shows no secret value (``SettingsSecretKeys``). It gives each
 /// known store error as a ``SettingsGraphError``.
 ///
 /// The device settings of a host (the Sharing switch, the login item, the
@@ -61,12 +60,6 @@ struct SettingsEngine: Sendable {
 
   /// The store of the settings.
   let store: SettingsStore
-
-  /// Tells if the call runs in a child agent run. A child run cannot
-  /// select the profile, cannot change the marketplace list, and cannot add,
-  /// change or remove template syntax in a settings file (D193). A test gives
-  /// its own answer.
-  var isChildRun: @Sendable () -> Bool = ChildAgentRun.isCurrent
 
   // MARK: - Reads
 
@@ -215,8 +208,7 @@ struct SettingsEngine: Sendable {
   /// Sets the value of one key on one level.
   ///
   /// - Parameters:
-  ///   - value: The new value. Each secret key inside it is a
-  ///     `keychain:<name>` reference.
+  ///   - value: The new value.
   ///   - keyPath: The key path. Its first key is a section.
   ///   - level: The level that gets the value.
   ///   - cwd: The absolute path of the working directory of the session,
@@ -232,11 +224,9 @@ struct SettingsEngine: Sendable {
     async throws
   {
     let storeLevel = try Self.checkedLevel(level, cwd: cwd, keyPath: keyPath)
-    try refuseChildRunProfileChange(at: keyPath)
     try Self.refuseMCPTrashChange(at: keyPath, writing: value)
-    try SettingsSecretKeys.requireReferences(in: value, at: keyPath)
     try await SettingsGraphError.withCodedErrors {
-      try await store.set(value, at: keyPath, level: storeLevel, byChildRun: isChildRun())
+      try await store.set(value, at: keyPath, level: storeLevel)
     }
   }
 
@@ -252,14 +242,13 @@ struct SettingsEngine: Sendable {
   /// - Throws: What ``set(_:at:level:cwd:)`` throws.
   func clear(at keyPath: [String], level: SettingsGraphLevel, cwd: String?) async throws {
     let storeLevel = try Self.checkedLevel(level, cwd: cwd, keyPath: keyPath)
-    try refuseChildRunProfileChange(at: keyPath)
     try await SettingsGraphError.withCodedErrors {
       if try await store.storedValue(at: SettingsMCPServerStorage.trashKeyPath, level: storeLevel)
         != nil
       {
         try Self.refuseMCPTrashChange(at: keyPath, writing: nil)
       }
-      try await store.clear(at: keyPath, level: storeLevel, byChildRun: isChildRun())
+      try await store.clear(at: keyPath, level: storeLevel)
     }
   }
 
@@ -290,19 +279,6 @@ struct SettingsEngine: Sendable {
     if writesTrash {
       throw SettingsGraphError.mcpTrashWrite(
         keyPath: keyPath.joined(separator: LoadedConfiguration.keyPathSeparator))
-    }
-  }
-
-  /// Refuses a change of `profile` from a child agent run (D193). The
-  /// selected profile is configuration of the user, as the marketplaces
-  /// are. A read still works.
-  ///
-  /// - Parameter keyPath: The key path of the change.
-  /// - Throws: ``SettingsGraphError/childRunProfile`` for a change of
-  ///   `profile` in a child run.
-  private func refuseChildRunProfileChange(at keyPath: [String]) throws {
-    if keyPath.first == AgentConfiguration.CodingKeys.profile.stringValue, isChildRun() {
-      throw SettingsGraphError.childRunProfile
     }
   }
 

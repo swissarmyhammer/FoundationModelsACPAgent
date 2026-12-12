@@ -38,15 +38,10 @@ public struct CredentialTransport: ACPTransport {
   }
 }
 
-/// The bearer tokens that the suites give their connections (ACPA-5b).
+/// The bearer token that the suites give their connections.
 public enum TestBearerToken {
-  /// A token of a device of the user: a suite lists it in the
-  /// `userDeviceTokens` of its agent.
-  public static let userDevice = "token-of-a-device-of-the-user"
-
-  /// A token that no agent of the suites lists, so it names no device of
-  /// the user.
-  public static let other = "token-of-another-client"
+  /// The token of a test connection.
+  public static let client = "token-of-a-test-client"
 }
 
 extension ACPConnectionInfo {

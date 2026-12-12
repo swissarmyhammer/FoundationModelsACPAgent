@@ -53,42 +53,9 @@ public struct ConnectionId: RawRepresentable, Hashable, Sendable, CustomStringCo
   }
 }
 
-/// The trust of one connection (D120 b): `userDevice` for the in-process UI
-/// and a token of a device of the user, `external` for any other token. The
-/// credential of the connection gives it, never the client.
-public typealias ConnectionTrust = GraphQLViewer.Trust
-
-extension ConnectionTrust {
-  /// The trust that the credential of a connection gives (ACPA-5b,
-  /// D120 b), never what the client says.
-  ///
-  /// A transport with no connection header (stdio, `InMemoryTransport`)
-  /// serves the in-process UI or the local CLI, so it is `userDevice`. A
-  /// transport with a connection header (HTTP) is `userDevice` only when
-  /// its bearer token is one of the tokens of a device of the user that
-  /// the host gave; any other token, or no token, is `external`.
-  ///
-  /// - Parameters:
-  ///   - info: The connection information of the transport, or `nil` when
-  ///     it has none.
-  ///   - userDeviceTokens: The bearer tokens of the devices of the user.
-  init(credentialOf info: ACPConnectionInfo?, userDeviceTokens: Set<String>) {
-    guard let info else {
-      self = .userDevice
-      return
-    }
-    let isUserDevice =
-      info.bearerToken.map(userDeviceTokens.contains) ?? false
-    self = isUserDevice ? .userDevice : .external
-  }
-}
-
 /// One row of the ``ConnectionTable``: what the agent knows of one
 /// connection.
 struct ConnectionRow: Sendable {
-  /// The trust of the connection.
-  let trust: ConnectionTrust
-
   /// The outbound path of the connection: the requests and the
   /// notifications of the agent to the client go through it. `nil` for
   /// ``ConnectionId/direct`` and after the release of the connection.
@@ -110,8 +77,8 @@ struct ConnectionRow: Sendable {
   var actor: GraphQLActor?
 }
 
-/// The local user of the agent process: the person of a `userDevice`
-/// connection that claims no identity.
+/// The local user of the agent process: the person of a connection that
+/// claims no identity.
 ///
 /// The in-process UI and stdio are the same OS user as the agent, so this
 /// person is correct for them, and an old client that sends no claim keeps
@@ -185,7 +152,7 @@ final class ConnectionTable: SessionAccessSource {
   /// The table, under its lock.
   private let state: Mutex<State>
 
-  /// The person of a `userDevice` connection with no valid claim.
+  /// The person of a connection with no valid claim.
   private let localUser: LocalUser
 
   /// The parent links of the sessions. A nested session has no owner
@@ -194,16 +161,15 @@ final class ConnectionTable: SessionAccessSource {
   /// step. The table reads the links here and keeps no copy of them.
   let tree: SessionTree
 
-  /// Makes the table with the row of ``ConnectionId/direct`` only. The
-  /// direct caller is in process, thus `userDevice`.
+  /// Makes the table with the row of ``ConnectionId/direct`` only.
   ///
   /// - Parameter tree: The parent links that the owner lookup reads.
-  /// - Parameter localUser: The person of a `userDevice` connection that
-  ///   claims no identity.
+  /// - Parameter localUser: The person of a connection that claims no
+  ///   identity.
   init(tree: SessionTree = SessionTree(), localUser: LocalUser = .current) {
     self.tree = tree
     self.localUser = localUser
-    let direct = ConnectionRow(trust: .userDevice, connection: nil)
+    let direct = ConnectionRow(connection: nil)
     state = Mutex(State(rows: [.direct: direct]))
   }
 
@@ -213,9 +179,8 @@ final class ConnectionTable: SessionAccessSource {
   ///   - connection: The outbound path of the connection, or `nil` for a
   ///     row that has none (a test of the table).
   ///   - id: The id of the connection.
-  ///   - trust: The trust of the connection.
-  func add(_ connection: AgentSideConnection?, id: ConnectionId, trust: ConnectionTrust) {
-    let row = ConnectionRow(trust: trust, connection: connection)
+  func add(_ connection: AgentSideConnection?, id: ConnectionId) {
+    let row = ConnectionRow(connection: connection)
     state.withLock { $0.rows[id] = row }
   }
 
@@ -396,14 +361,13 @@ final class ConnectionTable: SessionAccessSource {
   }
 
   /// The viewer of one GraphQL call of a connection (ACPA-13, EXTRAS-5):
-  /// the id and the trust of the connection, the sessions that it owns,
+  /// the id of the connection, the sessions that it owns,
   /// the sessions that any connection owns, and the sessions that it
   /// started. One locked read gives all of them, so the sets agree.
   ///
   /// A connection with no row (it closed, or the table does not know it)
-  /// has no viewer: its caller is not known, and the tunnel refuses its call
-  /// with `UNKNOWN_CALLER` before the endpoint (the user's rule "the gate
-  /// fails closed"; card `^xh0zmsz`).
+  /// has no viewer, and the tunnel answers its call with an error before the
+  /// endpoint.
   ///
   /// - Parameter id: The id of the connection of the call.
   /// - Returns: The viewer, or `nil` for a connection with no row.
@@ -414,7 +378,6 @@ final class ConnectionTable: SessionAccessSource {
       }
       return GraphQLViewer(
         clientId: id.rawValue,
-        trust: row.trust,
         ownedSessions: Self.sessions(in: state.owners, of: id),
         clientOwnedSessions: Set(state.owners.keys.map(\.rawValue)),
         startedSessions: Self.sessions(in: state.starters, of: id),

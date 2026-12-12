@@ -235,8 +235,7 @@ of the marketplace
 profile), give the id of the marketplace of the profile (`marketplaceId`, null
 for a profile file of the user or the project), give a finding for each profile
 file that does not load (`diagnostics`), and change a profile file; the
-`settings` tool selects one with the key path `["profile"]`. A child agent run
-and an external client cannot change a profile.
+`settings` tool selects one with the key path `["profile"]`.
 
 The `models` tool has these operations. It takes no GraphQL document.
 
@@ -315,8 +314,6 @@ A refused change has one of these codes in `extensions.code`:
 | `PROFILE_EXISTS` | An add of an id that the layer has. |
 | `PROFILE_READ_ONLY` | A change of `MARKETPLACE`, or of an id that only `MARKETPLACE` has. |
 | `INVALID_PROFILE` | The profile does not decode, or the id is not a plain file name. |
-| `EXTERNAL_CLIENT_READ_ONLY` | An external client sent the change. |
-| `CHILD_RUN` | A child agent run sent the change. |
 | `MISSING_CWD` | A change of `PROJECT` has no `cwd`. |
 | `INVALID_CWD` | `cwd` is not an absolute path. |
 | `NO_LEVEL` | The settings folders give no folder for the layer. |
@@ -619,12 +616,7 @@ A write with no `layer` changes the list in force. A write with the layer
 `project` in a folder with no project list first copies the list in force. The
 skills and the agents of each running session follow the change and each sync.
 
-An agent run can only read the marketplaces: each other operation gives
-`CHILD_RUN`. The `settings` tool gives the same refusal to an agent run for a
-change that adds, changes or removes a list at `tools.marketplaces` or at its old
-name, also through a parent of them, and also when that list does not apply. An
-external client can only read them: each mutation of the endpoint gives
-`EXTERNAL_CLIENT_READ_ONLY`. An MCP server cannot have the name `marketplaces`.
+An MCP server cannot have the name `marketplaces`.
 
 #### The agents tool
 
@@ -691,22 +683,12 @@ are files in the folders of the table in "The home", in
 The group `rules` of the `graphql` tool and the `rules` endpoint of each
 session edit them. A session has no `rules` model tool.
 
-Each session has one rule gate. The gate checks:
-
-- each tool call of the model, before the tool runs. A denial is the output of
-  the call, with the id, the sentence and the reason of each rule;
-- the code of each `runCode` snippet with the hard check, and then each call
-  inside it with its real values, also a shell command that the code makes at
-  run time, and the globals `status`, `cancel`, `notify`, `progress` and
-  `fullText`. A denied call gives the snippet the error `RULE_DENIED`;
-- each GraphQL field of the `_sah/graphql/*` tunnel whose group marks it as
-  an operation of a tool. A denied call gives `RULE_DENIED`, with the rule ids
-  in `extensions.rules`, and no field runs. A call with no session uses the
-  rules of the working folder of the agent process.
-
-A change of a rule (a mutation of the `rules` group of the `graphql` tool: add,
-edit, enable, disable or remove a rule) gets only the hard check, so that a wrong rule cannot stop its
-own fix.
+Each session has one rule gate. The gate checks each tool call of the model, before the tool
+runs: one call is one event. A denial is the output of the call, with the id, the sentence and
+the reason of each rule. The gate reads the tool, its operation and its arguments as the model
+gave them. The code of a `runCode` snippet and the document of a `graphql` call are part of
+these arguments, and the judge reads them. A call with no session uses the rules of the working
+folder of the agent process.
 
 The judge is the `flash` slot of the profile. It loads at the first check that
 needs it, not at the start of the agent. In the Rules measurement, that first
@@ -719,13 +701,9 @@ action that changes something: 30 new command texts are 30 judge calls. A
 person writes a hint (`commands: [git push]`, `apps:`)
 to make a check faster. The judge never writes one.
 
-A shell command, and a call whose operation the agent cannot know, can do
-each thing. Each `actions` hint of a rule keeps its rule for such a call, so
-the judge checks it.
-
-Know the `tools` hint. A command in a shell is the tool `shell`, so a rule with
-`tools: [git]` is dropped for each shell command, also `git push`. Use
-`commands: [git push]` for a command.
+A call whose operation the agent cannot know, for example a `runCode` snippet, a `graphql`
+document or a shell command, can do each thing. Each `actions` hint of a rule keeps its rule for
+such a call, so the judge checks it.
 
 ## Shutdown and restart
 
@@ -1505,31 +1483,11 @@ code gives the local detail.
   `tools.mcpTrash` through the `settings` endpoint or tool is refused for each
   caller (`MCP_TRASH_READ_ONLY`). A save of the `mcpServers` endpoint moves a
   Keychain item with its server at a rename, a move to the Trash or a restore.
-- **An external client reads and changes no setting.** A client with the
-  trust `external` gets `UNTRUSTED_CLIENT` for each read of the `settings`
-  endpoint (`setting`, `sections`, `problems`, `cursor`, `reasoningEffort` and
-  the `changes` subscription), the same code as the `mcpServers` endpoint, and
-  `EXTERNAL_CLIENT_READ_ONLY` for each change. A setting can hold the `env` of
-  an MCP server and the settings of a project folder that the client does not
-  own. A device of the user reads and changes each setting. This refusal
-  protects the direct read only. A client that knows a session can prompt it,
-  and the `settings` tool of that session reads the settings for the model
-  with no viewer, as the shell of that session can read a file. The boundary
-  for the model is the gate of the deny rules of the user, not this endpoint
-  (see "The deny rules"). Through the
-  endpoint and through the tool, a secret key never shows a literal value: a
-  read gives its `keychain:<name>` reference, or `<redacted>` for a literal
-  of a file, and a change refuses a literal with `SECRET_NEEDS_REFERENCE`. The
-  secret keys are `tools.web.apiKeys.<provider>`, the `headers` of each
-  `tools.mcp` server, `cluster.password`, `cluster.adminPassword` and
-  `cluster.sshKeyPassphrase`. An `env` value of an MCP server is not a secret
-  key.
-- **An external client changes only the board of its own sessions.** A client
-  with the trust `external` can read and change the `kanban` board of the
-  folder of a session that it owns or started, and no other board: the tunnel
-  checks the folder of the call (`requireVisibleFolder`), and Kanban gives each
-  other board `unreachableBoard`. This is a decision of the user (2026-12-07,
-  "Keep it as today"), so no `kanban` mutation refuses such a client.
+- **A secret key holds a reference.** Through the endpoint and through the tool, a read of a
+  secret key gives its `keychain:<name>` reference, or `<redacted>` for a literal of a file. The
+  secret keys are `tools.web.apiKeys.<provider>`, the `headers` of each `tools.mcp` server,
+  `cluster.password`, `cluster.adminPassword` and `cluster.sshKeyPassphrase`. An `env` value of
+  an MCP server is not a secret key.
 - **Each connection that knows a session id can call each method on that
   session.** This is a decision of the user (2026-12-07, "Keep it as today").
   The owner of a session is a rule for the traffic that goes OUT to the
@@ -1537,8 +1495,8 @@ code gives the local detail.
   - Who can call: each connection that sends the session id. The agent does
     not compare the connection of an inbound request with the owner. This is
     true for `session/prompt`, `session/cancel`, `session/close`,
-    `session/delete`, `session/set_config_option` and `session/fork`, for a
-    connection with the trust `external` too, and for a nested session too.
+    `session/delete`, `session/set_config_option` and `session/fork`, and for a nested
+    session too.
     The only check of an inbound request on a session is the set of permitted
     methods of that session (see
     [What a client can do with a session](#what-a-client-can-do-with-a-session)).
@@ -1561,9 +1519,7 @@ code gives the local detail.
   copy an expression of the user to a new key or value: a change whose key or
   value holds the internal text of a kept expression
   (`acp_settings_template_<n>_end`) is refused with `TEMPLATE_NOT_KEPT`, for
-  each caller. A child agent run cannot add, change, move or remove template
-  syntax at all (`CHILD_RUN`), because a template can give a different value
-  at a later load. A key or a string that starts with U+FEFF is refused with
+  each caller. A key or a string that starts with U+FEFF is refused with
   `INVALID_VALUE`, because a load drops that character and would read a
   different key. Each other key that is not a simple word is written
   double-quoted, so one key stays one key.

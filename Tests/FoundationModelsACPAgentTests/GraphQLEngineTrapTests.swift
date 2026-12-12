@@ -33,7 +33,7 @@ import Testing
   @Test(arguments: brokenStringDocuments)
   func aDocumentThatEndsInsideAStringIsRefused(document: String) async {
     await #expect(processExitsWith: .success) { [document = document as String] in
-      #expect(OverlappingFields.refusal(of: document)?.code == OverlappingFields.parseFailureCode)
+      #expect(GraphQLDocumentGuard.refusal(of: document)?.code == GraphQLDocumentGuard.parseFailureCode)
     }
   }
 
@@ -45,7 +45,7 @@ import Testing
     #"{ a(s: """""") }"#,
   ])
   func aDocumentWithWholeStringsIsNotRefused(document: String) {
-    #expect(OverlappingFields.refusal(of: document) == nil)
+    #expect(GraphQLDocumentGuard.refusal(of: document) == nil)
   }
 
   /// Documents with a definition of the type system, or an extension of one. The library
@@ -68,7 +68,7 @@ import Testing
   @Test(arguments: typeSystemDocuments)
   func aDocumentWithATypeSystemDefinitionIsRefused(document: String) async {
     await #expect(processExitsWith: .success) { [document = document as String] in
-      #expect(OverlappingFields.refusal(of: document)?.code == OverlappingFields.unreadableCode)
+      #expect(GraphQLDocumentGuard.refusal(of: document)?.code == GraphQLDocumentGuard.unreadableCode)
     }
   }
 
@@ -76,8 +76,8 @@ import Testing
   /// it is refused too.
   @Test func aSchemaDefinitionAfterARawLineBreakIsRefused() {
     #expect(
-      OverlappingFields.refusal(of: "{ a(s: \"x\ny\") } schema{query:A}")?.code
-        == OverlappingFields.parseFailureCode)
+      GraphQLDocumentGuard.refusal(of: "{ a(s: \"x\ny\") } schema{query:A}")?.code
+        == GraphQLDocumentGuard.parseFailureCode)
   }
 
   /// Documents with one definition written more than one time. The validation
@@ -101,7 +101,7 @@ import Testing
     await #expect(processExitsWith: .success) { [document = document as String] in
       try await ClosesHarnessesTrait().run {
         let settings = try SettingsGraphFixture(label: "GraphQLEngineTrapTests-repeated")
-        let tool = SettingsTool(endpoint: settings.graph, fieldChecks: [])
+        let tool = SettingsTool(endpoint: settings.graph)
         let response = try await tool.call(
           arguments: GraphQLArguments(query: document, variables: [:]))
         #expect(!(try GraphQLReply(response)).codes.isEmpty)
@@ -118,14 +118,10 @@ import Testing
           Issue.record("the model call runs: \(decision)")
           return
         }
-        let surface = try #require(
-          await fixture.harness.agent.sessions[fixture.sessionId]?.surface)
-        let verdict = await RuleGateWork.innerCallCheck(
-          gate: try #require(surface.ruleGate),
-          lookup: RuleGateWork.operationLookup(of: surface.tools), runShell: nil)(
-            InnerCall(
-              path: ToolCatalog.graphQLToolName, op: ToolCatalog.graphQLToolName,
-              argumentsJSON: arguments, facts: [.change]))
+        let verdict = await GraphQLDocumentGuard.documentCheck(
+          InnerCall(
+            path: ToolCatalog.graphQLToolName, op: ToolCatalog.graphQLToolName,
+            argumentsJSON: arguments, facts: [.change]))
         guard case .deny = verdict else {
           Issue.record("the snippet call was allowed")
           return
@@ -141,7 +137,7 @@ import Testing
       try await ClosesHarnessesTrait().run {
         let fixture = try await TrapEndpoint.fixture(label: "GraphQLEngineTrapTests-schema")
         let result = try await TrapEndpoint.run("schema{query:A}", [:], on: fixture)
-        #expect(result.errorCodes == [OverlappingFields.unreadableCode])
+        #expect(result.errorCodes == [GraphQLDocumentGuard.unreadableCode])
         await fixture.close()
       }
     }
@@ -157,7 +153,7 @@ import Testing
         let fixture = try await TrapEndpoint.fixture(label: "GraphQLEngineTrapTests-child")
         for (document, variables) in TrapEndpoint.emptyEnumCalls {
           let result = try await TrapEndpoint.run(document, variables, on: fixture)
-          #expect(result.errorCodes == [OverlappingFields.emptyValueCode], "\(document)")
+          #expect(result.errorCodes == [GraphQLDocumentGuard.emptyValueCode], "\(document)")
         }
         await fixture.close()
       }
@@ -181,7 +177,7 @@ import Testing
   /// is: a built-in scalar takes it.
   @Test(arguments: ["String", "ID!", "[String!]"])
   func withNoSchemaAnEmptyBuiltInScalarVariableIsNotRefused(type: String) {
-    let refusal = OverlappingFields.refusal(
+    let refusal = GraphQLDocumentGuard.refusal(
       of: "query($v: \(type)) { a(x: $v) }", variables: ["v": .string("")])
 
     #expect(refusal == nil)
@@ -195,10 +191,10 @@ import Testing
     ("Filter", Map.dictionary(["text": .string("")])),
   ])
   func withNoSchemaAnEmptyStringOfAnotherTypeIsRefused(type: String, value: Map) {
-    let refusal = OverlappingFields.refusal(
+    let refusal = GraphQLDocumentGuard.refusal(
       of: "query($v: \(type)) { a(x: $v) }", variables: ["v": value])
 
-    #expect(refusal?.code == OverlappingFields.emptyValueCode)
+    #expect(refusal?.code == GraphQLDocumentGuard.emptyValueCode)
   }
 }
 

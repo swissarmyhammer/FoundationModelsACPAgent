@@ -831,9 +831,7 @@ import Testing
 
   /// A call of the `settings` verb through the registry with no `cwd`
   /// writes the session level of the working directory of the session. The
-  /// call runs as the tool call of a model run (``ModelRun``): a mutation with
-  /// no tool context and no viewer gets `UNKNOWN_CALLER` (``KnownCallerGate``,
-  /// Extras 190a058).
+  /// call runs as the tool call of a model run (``ModelRun``).
   @Test func aSettingsCallThroughTheRegistryWritesTheSessionLevelOfTheSession() async throws {
     let context = try await Self.makeContext(hasSettingsStore: true)
     let endpoint = try #require(context.settingsEndpoint)

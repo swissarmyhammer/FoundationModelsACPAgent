@@ -14,9 +14,6 @@ import FoundationModelsSkills
 /// template constructs of the file, and the store logs one change of the
 /// list.
 ///
-/// A child agent run cannot change the list: a save from it throws
-/// ``MarketplaceChangeRefusal/childRun`` (D193).
-///
 /// With no list in the settings, a load of the USER level gives
 /// ``ToolsConfiguration/defaultMarketplaces``, the list that a session reads, and
 /// a load of a project level gives no source. ``storedSources()`` tells a level
@@ -31,21 +28,11 @@ struct SettingsMarketplaceSourceStorage: MarketplaceSourceStorage, TrashStorage 
   /// The key path of the list.
   static let keyPath = MarketplacesSettingKey.keyPath
 
-  /// The text of the refusal of a change from a child agent run.
-  static let childRunRefusal =
-    "A child agent run cannot change the marketplace list: it is configuration of the user. "
-    + "Use `list marketplaces` or `show marketplace` to read it, and ask the user or the parent "
-    + "session to change it."
-
   /// The settings store of the agent.
   let store: SettingsStore
 
   /// The level of the list.
   var level: SettingsLevel = .user
-
-  /// Tells if the call runs in a child agent run: a tool call whose session
-  /// has a parent session. A test gives its own answer.
-  var isChildRun: @Sendable () -> Bool = ChildAgentRun.isCurrent
 
   /// The sources of the list in the file of ``level``, with no merge.
   ///
@@ -77,11 +64,9 @@ struct SettingsMarketplaceSourceStorage: MarketplaceSourceStorage, TrashStorage 
   /// Writes the sources to `tools.marketplaces` at ``level``.
   ///
   /// - Parameter sources: The sources, in order.
-  /// - Throws: What ``SettingsStore/set(_:at:level:byChildRun:)`` throws.
+  /// - Throws: What ``SettingsStore/set(_:at:level:)`` throws.
   func saveSources(_ sources: [MarketplaceSource]) async throws {
-    try refuseChildRun()
-    try await store.set(
-      .array(sources.map(\.yamlValue)), at: Self.keyPath, level: level, byChildRun: false)
+    try await store.set(.array(sources.map(\.yamlValue)), at: Self.keyPath, level: level)
   }
 }
 
@@ -104,46 +89,14 @@ extension SettingsMarketplaceSourceStorage {
   /// - Parameters:
   ///   - live: The live sources, or `nil` to keep the live list as it is.
   ///   - trash: The records of the Trash.
-  /// - Throws: ``MarketplaceChangeRefusal/childRun`` in a child run, or what
-  ///   the set of the settings store throws.
+  /// - Throws: What the set of the settings store throws.
   func save(live: [MarketplaceSource]?, trash: [TrashedItem<MarketplaceSource>]) async throws {
-    try refuseChildRun()
     var values: [(keyPath: [String], value: YAMLValue)] = []
     if let live {
       values.append((Self.keyPath, .array(live.map(\.yamlValue))))
     }
     values.append((MarketplacesSettingKey.trashKeyPath, .array(trash.map(\.yamlValue))))
-    try await store.set(values, level: level, byChildRun: false)
-  }
-
-  /// Refuses a change from a child agent run (D193). The marketplace list
-  /// is configuration of the user, as the MCP servers are, and a child run
-  /// has no `mcpServers` tool either. The read operations still work.
-  ///
-  /// The `marketplaces` endpoint refuses such a change before it calls this
-  /// port. This check is for each other caller of the registry.
-  ///
-  /// - Throws: ``MarketplaceChangeRefusal/childRun`` in a child run.
-  func refuseChildRun() throws {
-    if isChildRun() {
-      throw MarketplaceChangeRefusal.childRun
-    }
-  }
-}
-
-/// Why the agent refused a change of the marketplace list.
-enum MarketplaceChangeRefusal: Error, Equatable, LocalizedError, CustomStringConvertible {
-  /// The change came from a child agent run.
-  case childRun
-
-  /// The corrective text for the model.
-  var errorDescription: String? {
-    SettingsMarketplaceSourceStorage.childRunRefusal
-  }
-
-  /// The corrective text for the model.
-  var description: String {
-    SettingsMarketplaceSourceStorage.childRunRefusal
+    try await store.set(values, level: level)
   }
 }
 

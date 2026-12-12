@@ -17,7 +17,7 @@ import Marketplace
 ///
 /// The work has two steps, and only the first one is slow or can fail:
 ///
-/// 1. ``compose(name:workingDirectory:home:mode:sandboxProbe:openTestudoDownloadURL:agentName:environment:modelSource:stubChunkGate:stubScript:secretStore:userDeviceTokens:huggingFaceTokenProvider:modelStorage:sessionToolFactories:reporting:marketplaceLaunch:profileFitSource:readableFolder:sessionShareHost:importRoots:modelLoader:)``
+/// 1. ``compose(name:workingDirectory:home:mode:sandboxProbe:openTestudoDownloadURL:agentName:environment:modelSource:stubChunkGate:stubScript:secretStore:huggingFaceTokenProvider:modelStorage:sessionToolFactories:reporting:marketplaceLaunch:profileFitSource:readableFolder:sessionShareHost:importRoots:modelLoader:)``
 ///    builds the router, chooses the default profile with the fit of the
 ///    router, loads the configuration and resolves the profile.
 ///    It is `async` and `throws`. A host calls it one time, before it opens
@@ -169,13 +169,6 @@ public struct ComposedAgent: Sendable {
   ///     gives the synchronizable items of iCloud Keychain here
   ///     (`KeychainSecretStore(service:synchronizable:)` with
   ///     `synchronizable: true`).
-  ///   - userDeviceTokens: The bearer tokens of the devices of the user, or
-  ///     none (the default). A host that serves ACP over HTTP gives the
-  ///     token of each paired device here; a connection with one of them
-  ///     is `userDevice`, and a connection with any other token is
-  ///     `external` (``RoutedACPAgent/userDeviceTokens``). The `acp-agent`
-  ///     CLI gives no value: its stdio and in-process connections carry no
-  ///     token and are `userDevice`.
   ///   - huggingFaceTokenProvider: The provider of the Hugging Face token
   ///     of the host (task ^4avf24e), a `TokenProvider` of swift-huggingface.
   ///     The live router sends its token on each download of a model and on
@@ -261,7 +254,6 @@ public struct ComposedAgent: Sendable {
     stubChunkGate: String? = nil,
     stubScript: String? = nil,
     secretStore: (any SecretStore)? = nil,
-    userDeviceTokens: Set<String> = [],
     huggingFaceTokenProvider: TokenProvider = .environment,
     modelStorage: (any ModelStorageSource)? = nil,
     sessionToolFactories: [SessionToolFactory] = [],
@@ -321,7 +313,6 @@ public struct ComposedAgent: Sendable {
       agentName: agentName,
       environment: environment,
       secretStore: secretStore,
-      userDeviceTokens: userDeviceTokens,
       modelStorage: modelStorage
         ?? ModelStorage(
           cacheDirectory: home.modelCacheDirectory, tokenProvider: huggingFaceTokenProvider),
@@ -546,7 +537,7 @@ public struct ComposedAgent: Sendable {
 
   /// Makes the router of one model path with the `cluster:` section of the
   /// user level that `loader` reads (``ConfigurationLoader/loadUserCluster()``):
-  /// the router of ``compose(name:workingDirectory:home:mode:sandboxProbe:openTestudoDownloadURL:agentName:environment:modelSource:stubChunkGate:stubScript:secretStore:userDeviceTokens:huggingFaceTokenProvider:modelStorage:sessionToolFactories:reporting:marketplaceLaunch:profileFitSource:readableFolder:sessionShareHost:importRoots:modelLoader:)``.
+  /// the router of ``compose(name:workingDirectory:home:mode:sandboxProbe:openTestudoDownloadURL:agentName:environment:modelSource:stubChunkGate:stubScript:secretStore:huggingFaceTokenProvider:modelStorage:sessionToolFactories:reporting:marketplaceLaunch:profileFitSource:readableFolder:sessionShareHost:importRoots:modelLoader:)``.
   ///
   /// There is one router for each process, and the composition builds it
   /// before the load of the configuration, thus it reads the section of the
@@ -636,7 +627,7 @@ public struct ComposedAgent: Sendable {
   /// Makes the fit source of the choice of the default profile for a host
   /// that has no agent, such as the `config show` and `doctor` commands of
   /// the `acp-agent` CLI. It gives the same fit as the router of
-  /// ``compose(name:workingDirectory:home:mode:sandboxProbe:openTestudoDownloadURL:agentName:environment:modelSource:stubChunkGate:stubScript:secretStore:userDeviceTokens:huggingFaceTokenProvider:modelStorage:sessionToolFactories:reporting:marketplaceLaunch:profileFitSource:readableFolder:sessionShareHost:importRoots:modelLoader:)``:
+  /// ``compose(name:workingDirectory:home:mode:sandboxProbe:openTestudoDownloadURL:agentName:environment:modelSource:stubChunkGate:stubScript:secretStore:huggingFaceTokenProvider:modelStorage:sessionToolFactories:reporting:marketplaceLaunch:profileFitSource:readableFolder:sessionShareHost:importRoots:modelLoader:)``:
   /// its router is the router of
   /// ``makeRouter(for:gatedBy:scriptedBy:recordingInto:hooks:home:huggingFaceTokenProvider:userLevelOf:modelLoader:)``,
   /// with the cluster mode of the `cluster:` section of the user level, and

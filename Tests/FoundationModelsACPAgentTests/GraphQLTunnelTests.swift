@@ -82,11 +82,9 @@ import Testing
     subscription($after: String, $cwd: String) { settingsChanged(after: $after, cwd: $cwd) { cursor cwd keyPath } }
     """
 
-  /// Two connections on one agent, one with the token of a device of the
-  /// user and one with another token, each make a session and a `_sah/graphql/execute` call on it. The
-  /// resolver gets a viewer with the id and the trust of the calling
-  /// connection, the session that it owns and started, and both sessions
-  /// as owned by a client.
+  /// Two connections on one agent each make a session and a `_sah/graphql/execute` call on it.
+  /// The resolver gets a viewer with the id of the calling connection, the session that it owns
+  /// and started, and both sessions as owned by a client.
   @Test
   func eachTunnelCallGetsTheViewerOfItsOwnConnection() async throws {
     let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-viewers")
@@ -100,11 +98,11 @@ import Testing
       fixture.deviceSession.rawValue, fixture.otherSession.rawValue,
     ]
     let deviceViewer = GraphQLViewer(
-      clientId: fixture.device.routedConnection.id.rawValue, trust: .userDevice,
+      clientId: fixture.device.routedConnection.id.rawValue,
       ownedSessions: [fixture.deviceSession.rawValue], clientOwnedSessions: bothSessions,
       startedSessions: [fixture.deviceSession.rawValue], actor: LocalUser.current.actor)
     let otherViewer = GraphQLViewer(
-      clientId: fixture.other.routedConnection.id.rawValue, trust: .external,
+      clientId: fixture.other.routedConnection.id.rawValue,
       ownedSessions: [fixture.otherSession.rawValue], clientOwnedSessions: bothSessions,
       startedSessions: [fixture.otherSession.rawValue],
       actor: LocalUser.current.actor)
@@ -113,45 +111,13 @@ import Testing
     #expect(otherResult == ProbeEndpoint.answer(ofGroup: Self.folderProbeName))
   }
 
-  /// The viewer of a tunnel call carries the trust that the credential of
-  /// its connection maps to (ACPA-5b, D120 b): a connection with a token of
-  /// a device of the user gets a `userDevice` viewer, and a connection with
-  /// another token gets an `external` viewer.
-  @Test
-  func theViewerOfATunnelCallCarriesTheTrustOfItsCredential() async throws {
-    let agent = try await makeStubAgent(
-      name: AgentClientHarness.dotfolderName,
-      cacheDirectory: makeResolvedDirectory(label: "GraphQLTunnelTests-credential-cache"),
-      userDeviceTokens: Set([TestBearerToken.userDevice]))
-    let log = ProbeLog()
-    try await agent.registerSessionToolFactories(ProbeGroups.factories(log: log, holdsStreams: false))
-    let device = await AgentClientHarness.makeRecording(
-      agent: agent, connectionInfo: .makeHTTP(bearerToken: TestBearerToken.userDevice))
-    let other = await AgentClientHarness.makeRecording(
-      agent: agent, connectionInfo: .makeHTTP(bearerToken: TestBearerToken.other))
-    for harness in [device, other] {
-      _ = try await harness.connection.initialize(AgentClientHarness.makeInitializeRequest())
-      _ = try await harness.connection.newSession(
-        AgentClientHarness.makeNewSessionRequest(
-          cwd: makeResolvedDirectory(label: "GraphQLTunnelTests-credential")))
-    }
-
-    _ = try await device.execute(
-      sessionId: nil, query: Self.serverQuery)
-    _ = try await other.execute(sessionId: nil, query: Self.serverQuery)
-
-    #expect(log.viewers.value.map { $0?.trust } == [.userDevice, .external])
-  }
-
-  /// Two clients claim an identity in the `_meta` of `initialize`: one with
-  /// the token of a device of the user, and one with another token. The
-  /// resolver of a tunnel call of each gets the claim.
+  /// Two clients claim an identity in the `_meta` of `initialize`. The resolver of a tunnel
+  /// call of each gets the claim.
   @Test
   func aTunnelCallReachesTheEndpointWithTheActorOfItsConnection() async throws {
     let agent = try await makeStubAgent(
       name: AgentClientHarness.dotfolderName,
-      cacheDirectory: makeResolvedDirectory(label: "GraphQLTunnelTests-actor-cache"),
-      userDeviceTokens: Set([TestBearerToken.userDevice]))
+      cacheDirectory: makeResolvedDirectory(label: "GraphQLTunnelTests-actor-cache"))
     let log = ProbeLog()
     try await agent.registerSessionToolFactories(ProbeGroups.factories(log: log, holdsStreams: false))
     let claimed = GraphQLActor(id: "icloud/ABC", name: "Pat Person", aliases: ["local/pat"])
@@ -162,9 +128,9 @@ import Testing
         GraphQLActor.initializeMetaKey: try claimed.metaValue(as: JSONValue.self)
       ]))
     let device = await AgentClientHarness.makeRecording(
-      agent: agent, connectionInfo: .makeHTTP(bearerToken: TestBearerToken.userDevice))
+      agent: agent, connectionInfo: .makeHTTP(bearerToken: TestBearerToken.client))
     let other = await AgentClientHarness.makeRecording(
-      agent: agent, connectionInfo: .makeHTTP(bearerToken: TestBearerToken.other))
+      agent: agent, connectionInfo: .makeHTTP(bearerToken: TestBearerToken.client))
     for harness in [device, other] {
       _ = try await harness.connection.initialize(claiming)
       _ = try await harness.connection.newSession(
@@ -195,39 +161,23 @@ import Testing
   }
 
   /// A call of a connection that has no row in the connection table (it
-  /// closed) has no known caller: the tunnel gives `UNKNOWN_CALLER`, and no
-  /// endpoint runs (card `^xh0zmsz`).
+  /// closed) gives `NOT_FOUND`, and no endpoint runs.
   @Test
-  func aCallOfAConnectionWithNoRowGivesUnknownCaller() async throws {
+  func aCallOfAConnectionWithNoRowGivesNotFound() async throws {
     let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-closed")
 
     let result = await fixture.device.agent.executeGraphQL(
       SAH.GraphQL.ExecuteRequest(sessionId: fixture.deviceSession, query: Self.folderQuery),
       from: ConnectionId(rawValue: "GraphQLTunnelTests-closed-connection"))
 
-    #expect(result.errorCodes == [GraphQLFieldDenial.unknownCallerCode])
-    #expect(fixture.log.viewers.value.isEmpty)
-  }
-
-  /// An `external` connection that names the session of another
-  /// connection, in a folder that it cannot see, on a session-folder
-  /// group, gets `NOT_FOUND` (EXTRAS-9 rule 4). The resolver never
-  /// runs.
-  @Test
-  func anExternalCallOnTheFolderOfAnotherConnectionGivesNotFound() async throws {
-    let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-folder")
-
-    let result = try await fixture.other.execute(
-      sessionId: fixture.deviceSession, query: Self.folderQuery)
-
     #expect(result.errorCodes == ["NOT_FOUND"])
     #expect(fixture.log.viewers.value.isEmpty)
   }
 
-  /// A `userDevice` connection sees each folder: its call on the session of
-  /// another connection reaches the resolver (EXTRAS-9 rule 4).
+  /// A connection sees each folder: its call on the session of another connection reaches the
+  /// resolver.
   @Test
-  func aUserDeviceCallOnTheFolderOfAnotherConnectionReachesTheResolver() async throws {
+  func aCallOnTheFolderOfAnotherConnectionReachesTheResolver() async throws {
     let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-device-folder")
 
     let result = try await fixture.device.execute(
@@ -268,7 +218,6 @@ import Testing
       sessionId: nil, query: Self.profilesCursorQuery)
 
     #expect(probe == ProbeEndpoint.answer(ofGroup: Self.serverProbeName))
-    #expect(fixture.log.viewers.value.map { $0?.trust } == [.external])
     #expect([settings, snapshots, profiles].compactMap(\.errors).isEmpty)
     #expect(settings.cursor(ofGroup: SettingsGraph.endpointName) != nil)
     #expect(snapshots.cursor(ofGroup: SnapshotsGraph.endpointName) != nil)
@@ -354,20 +303,6 @@ import Testing
       Self.unknownFeedSubscription, on: fixture.device, sessionId: fixture.deviceSession)
 
     #expect(codes == [Self.validationFailedCode])
-    #expect(fixture.log.viewers.value.isEmpty)
-  }
-
-  /// A subscription of an `external` connection on the session of another
-  /// connection, in a folder that it cannot see, gives `NOT_FOUND` (EXTRAS-9
-  /// rule 4), and the feed never starts.
-  @Test
-  func anExternalSubscriptionOnTheFolderOfAnotherConnectionGivesNotFound() async throws {
-    let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-subscribe-folder")
-
-    let codes = try await Self.errorCodesOfSubscription(
-      Self.folderSubscription, on: fixture.other, sessionId: fixture.deviceSession)
-
-    #expect(codes == ["NOT_FOUND"])
     #expect(fixture.log.viewers.value.isEmpty)
   }
 
@@ -610,14 +545,13 @@ import Testing
 }
 
 /// One agent with two bound connections, each with one session in its own
-/// folder: a connection with no token (a device of the user) and a
-/// connection with another token. Two session tool factories give each
-/// session the two probe groups.
+/// folder: a connection with no token and a connection with a token. Two
+/// session tool factories give each session the two probe groups.
 private struct TunnelFixture {
   /// The connection with no token.
   let device: AgentClientHarness
 
-  /// The connection with another token.
+  /// The connection with a token.
   let other: AgentClientHarness
 
   /// The session that ``device`` started.
@@ -652,7 +586,7 @@ private struct TunnelFixture {
       ProbeGroups.factories(log: log, holdsStreams: holdsStreams))
     let device = await AgentClientHarness.makeRecording(agent: agent)
     let other = await AgentClientHarness.makeRecording(
-      agent: agent, connectionInfo: .makeHTTP(bearerToken: TestBearerToken.other))
+      agent: agent, connectionInfo: .makeHTTP(bearerToken: TestBearerToken.client))
     let deviceFolder = makeResolvedDirectory(label: "\(label)-device")
     let otherFolder = makeResolvedDirectory(label: "\(label)-other")
     let deviceSession = try await openSession(on: device, in: deviceFolder)
@@ -663,7 +597,7 @@ private struct TunnelFixture {
       deviceFolder: deviceFolder, otherFolder: otherFolder, log: log)
   }
 
-  /// Binds a second `userDevice` connection to the agent of ``device``,
+  /// Binds a second connection to the agent of ``device``,
   /// and opens one session on it in a folder of its own.
   ///
   /// - Parameter label: The prefix of the name of the session folder.

@@ -31,8 +31,6 @@ public let openTestudoDownloadURL = URL(string: "https://example.test/opentestud
 ///     here.
 ///   - secretStore: The store to give to the composition, or `nil` (the
 ///     default) for the default store of the library.
-///   - userDeviceTokens: The bearer tokens of the devices of the user to give
-///     to the composition (ACPA-5b). None by default.
 ///   - environment: The environment of the composition, below the key of the
 ///     defaults layer. Empty by default.
 ///   - mode: The tool mode to give to the composition. `.open` by default,
@@ -70,7 +68,6 @@ public func composeStubAgent(
   workspace: URL? = nil,
   home: AgentHome? = nil,
   secretStore: (any SecretStore)? = nil,
-  userDeviceTokens: Set<String> = [],
   environment: [String: String] = [:],
   mode: ToolMode = .open,
   sandboxProbe: SandboxProbe = .live,
@@ -95,7 +92,6 @@ public func composeStubAgent(
     environment: try StubAgentDefaultsLayer.makeEnvironment(name: name, base: environment),
     modelSource: .stub,
     secretStore: secretStore,
-    userDeviceTokens: userDeviceTokens,
     modelStorage: modelStorage ?? offlineModelStorage(of: home),
     defaultProfileListing: FakeDefaultProfileListing.fixture,
     marketplaceLaunch: marketplaceLaunch,

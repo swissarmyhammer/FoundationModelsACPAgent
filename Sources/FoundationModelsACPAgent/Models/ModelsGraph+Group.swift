@@ -56,15 +56,15 @@ extension ModelsGraph {
     return hints.table
   }
 
-  /// The group of this endpoint, with its marks (``fieldMarks``).
+  /// The group of this endpoint.
   ///
   /// The group gives this endpoint for each session: the profiles have the server scope.
   public var catalogGroup: GraphQLCatalogGroup {
     Self.group(sdl: schema, nameHints: Self.groupNameHints, endpoint: { [self] _ in self })
   }
 
-  /// The group of the endpoint with no store (step 5, card ^4gj3a0j): the same schema, field
-  /// marks, fields, feeds and name hints as ``catalogGroup``. The agent composes the start schema
+  /// The group of the endpoint with no store (step 5, card ^4gj3a0j): the same schema,
+  /// fields, feeds and name hints as ``catalogGroup``. The agent composes the start schema
   /// of `sah` from it before a session exists. It opens no store, starts no task and reads no
   /// file. Its endpoint answers the schema and refuses each call with `STORE_NOT_BOUND`: the agent
   /// binds its own endpoint at the call (``StartComposition``).
@@ -82,12 +82,10 @@ extension ModelsGraph {
   /// - Returns: The group.
   /// - Throws: The error of the schema builder.
   private static func schemaOnlyGroup(nameHints: [String: String]) throws -> GraphQLCatalogGroup {
-    let built = try ModelsGraphAPI.builtSchema.get().schema
-    let sdl = printSchema(schema: built)
+    let sdl = printSchema(schema: try ModelsGraphAPI.builtSchema.get().schema)
     let endpoint = SchemaOnlyGraphQLEndpoint(
       name: endpointName, version: schemaVersion, scope: endpointScope, schema: sdl,
-      executableSchema: built, fieldMarks: endpointFieldMarks,
-      nameHints: endpointNameHints)
+      executableSchema: nil, fieldMarks: .none, nameHints: endpointNameHints)
     return group(sdl: sdl, nameHints: nameHints, endpoint: { _ in endpoint })
   }
 
@@ -114,7 +112,7 @@ extension ModelsGraph {
       declaredExtraFields: declaredExtraGroupFields,
       nameHints: nameHints,
       feeds: GraphQLCatalogGroup.feeds(ofGroup: groupName),
-      fieldMarks: endpointFieldMarks,
+      fieldMarks: .none,
       endpoint: endpoint)
   }
 }

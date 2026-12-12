@@ -3,15 +3,13 @@ import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
 import FoundationModelsMultitool
-import FoundationModelsRules
 import Testing
 
 @testable import FoundationModelsACPAgent
 
 /// The group `sessions` of `sah` with no session (card ^jvp3wjb): it has the server scope, and the
 /// agent holds its endpoint, so a client follows the session lists before the first session of the
-/// server exists. The gate of such a call is the same as for a call with a session: the rules of
-/// the process, and the refusal of a caller that is not known.
+/// server exists.
 @Suite(.closesHarnesses) struct TunnelSessionsTests {
   /// The prefix of the folders of each test.
   private static let label = "TunnelSessionsTests"
@@ -23,20 +21,7 @@ import Testing
   private static let changesSubscription =
     "subscription($after: String) { sessionsChanged(after: $after) { added changed removed } }"
 
-  /// A mutation of the group that changes a session.
-  private static let trashMutation =
-    #"mutation { sessions { trash(input: {id: "no-such-session"}) { __typename } } }"#
-
-  /// The rule of the rule test: no hint, so each change is a candidate of the judge.
-  private static let rule = """
-    ---
-    actions: [change, delete]
-    ---
-    Never change a session.
-
-    """
-
-  /// An agent with no session, and one initialized `userDevice` connection.
+  /// An agent with no session, and one initialized connection.
   ///
   /// - Returns: The connection.
   /// - Throws: Whatever the agent start or the wire throws.
@@ -79,44 +64,6 @@ import Testing
     await harness.close()
 
     #expect(notifications.contains { Self.addedIds(of: $0).contains(added) }, "\(notifications)")
-  }
-
-  /// A rule of the process denies a change of a session with no session, as it does with one.
-  /// The rule is a user rule: the gate of a call with no session reads the user layer.
-  @Test func aRuleOfTheProcessDeniesAChangeWithNoSession() async throws {
-    let synced = makeResolvedDirectory(label: "\(Self.label)-rule-home")
-      .appendingPathComponent("synced", isDirectory: true)
-    let rules = synced.deletingLastPathComponent()
-      .appendingPathComponent(SettingsFolders.rulesUserFolderName, isDirectory: true)
-    try FileManager.default.createDirectory(at: rules, withIntermediateDirectories: true)
-    try Self.rule.write(
-      to: rules.appendingPathComponent("no-session-change.md"), atomically: true, encoding: .utf8)
-    let composed = try await composeStubAgent(
-      name: AgentClientHarness.dotfolderName, label: "\(Self.label)-rule",
-      home: AgentHomeFixture.make(label: "\(Self.label)-rule", synced: synced),
-      ruleJudgeModel: nil)
-    let harness = await AgentClientHarness.makeRecording(agent: composed.agent)
-    _ = try await harness.connection.initialize(AgentClientHarness.makeInitializeRequest())
-
-    let result = try await harness.execute(sessionId: nil, query: Self.trashMutation)
-    await harness.close()
-
-    #expect(result.errorCodes == [RuleDeniedError.errorCode])
-  }
-
-  /// A change with no session from a caller that is not known (no viewer, and no model run) is
-  /// refused.
-  @Test func aChangeWithNoSessionFromAnUnknownCallerIsRefused() async throws {
-    let agent = try await AgentClientHarness.makeAgent()
-    let groups = CallGroups(groups: try await agent.callGroups(of: nil))
-    let endpoint = await agent.startEndpoint(of: nil)
-
-    let text = try await CallGroups.$current.withValue(groups) {
-      try await endpoint.execute(
-        query: Self.trashMutation, variables: [:], operationName: nil, viewer: nil)
-    }
-
-    #expect(try GraphQLReply(text).codes == [GraphQLFieldDenial.unknownCallerCode], "\(text)")
   }
 
   /// The ids in `added` of one `_sah/graphql/next` of the subscription.

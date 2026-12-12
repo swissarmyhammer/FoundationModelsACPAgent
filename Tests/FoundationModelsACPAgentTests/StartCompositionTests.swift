@@ -113,20 +113,6 @@ import Testing
     #expect(try Self.firstErrorCode(of: response) == ComposedGraphQLRefusal.sessionRequiredCode, "\(response)")
   }
 
-  /// An `external` viewer that does not own the session of the call cannot read a session-folder
-  /// group of it: the folder check gives `NOT_FOUND`.
-  @Test func anExternalViewerCannotReadTheFolderOfASessionThatItDoesNotOwn() async throws {
-    let fixture = try await Fixture.make(label: "StartCompositionTests-folder")
-
-    let response = try await fixture.agent.executeOnStartComposition(
-      TunnelCall(
-        query: Self.gitQuery, variables: [:], operationName: nil, sessionId: fixture.session.sessionId),
-      viewer: GraphQLViewer(clientId: "StartCompositionTests-external", trust: .external))
-    await fixture.session.harness.close()
-
-    #expect(try Self.firstErrorCode(of: response) == GraphQLTunnelError.sessionNotFound(fixture.session.sessionId).code, "\(response)")
-  }
-
   /// A factory that comes after the first connection is refused: the schema of `sah` does not
   /// change after a client saw it.
   @Test func aFactoryAfterTheFirstConnectionIsRefused() async throws {

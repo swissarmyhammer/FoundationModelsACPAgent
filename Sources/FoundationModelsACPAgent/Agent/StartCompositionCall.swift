@@ -6,8 +6,8 @@ import FoundationModelsRules
 import GraphQL
 
 /// One call on the start schema of the one endpoint `sah` (step 5, card ^4gj3a0j): the agent
-/// binds the store of each group at the call, and gives the gate and the folder check
-/// of the call to each group.
+/// binds the store of each group at the call, and gives the person mark of the call to each
+/// group.
 ///
 /// - A call WITH a session reaches each group: the groups of the agent itself, then the groups
 ///   of the registry of that session.
@@ -39,7 +39,8 @@ extension RoutedACPAgent {
   }
 
   /// Runs one query or mutation document on the start schema of `sah`, with the viewer of the
-  /// call, after the check of the document (``requireRunnableDocument(of:)``).
+  /// call, after the guard of the document (``requireRunnableDocument(of:)``). The person mark
+  /// of the viewer (``SettingsPersonWrite``) applies to each group of the document.
   ///
   /// - Parameters:
   ///   - call: The document, its variables, its operation and its session.
@@ -59,14 +60,14 @@ extension RoutedACPAgent {
   }
 
   /// Starts one subscription document on the start schema of `sah`, with the viewer of the
-  /// call, after the check of the document (``requireRunnableDocument(of:)``). The composer resolves the group of the feed before this method returns, so the
-  /// stream holds the store of the call.
+  /// call, after the guard of the document (``requireRunnableDocument(of:)``). The composer
+  /// resolves the group of the feed before this method returns, so the stream holds the store of
+  /// the call.
   ///
   /// - Parameters:
   ///   - call: The document, its variables, its operation and its session.
   ///   - viewer: The viewer of the call.
-  /// - Returns: The response of each event, as JSON text. A denial of the gate is the one
-  ///   response of the stream.
+  /// - Returns: The response of each event, as JSON text.
   /// - Throws: `NOT_FOUND` for a session that the agent does not have, that is closed, or that
   ///   does not own its surface; the refusal of the document; a fault that is not a GraphQL error.
   func subscribeOnStartComposition(_ call: TunnelCall, viewer: GraphQLViewer) async throws
@@ -83,34 +84,27 @@ extension RoutedACPAgent {
   }
 
   /// Refuses a document that the tunnel must not run, before the composer reads it
-  /// (``OverlappingFields``): a document in which one response key names two fields, a document
-  /// or a variable over a limit (``GraphQLDocumentLimits``), and the inputs that end the process
-  /// inside the GraphQL library.
+  /// (``GraphQLDocumentGuard``): a document or a variable over a limit (``GraphQLDocumentLimits``),
+  /// and the inputs that end the process inside the GraphQL library.
   ///
   /// - Parameter call: The document and its variables.
-  /// - Throws: The `GraphQLFieldDenial` of ``OverlappingFields``.
+  /// - Throws: The `GraphQLFieldDenial` of ``GraphQLDocumentGuard``.
   private func requireRunnableDocument(of call: TunnelCall) throws {
-    if let refusal = OverlappingFields.refusal(
+    if let refusal = GraphQLDocumentGuard.refusal(
       of: call.query, variables: call.variables, on: startComposition.endpoint)
     {
       throw refusal
     }
   }
 
-  /// The endpoint `sah` of one call: the start schema with the session and the gate of the call.
-  ///
-  /// The gate has the rule gate of the session of the call, or of the process for a call with no
-  /// session (``tunnelRuleGate(of:)``), the child-run test, each group of the schema, and the
-  /// folder check of the agent (``AgentFolderCheck``). The rule gate reads each field through
-  /// the redaction of the secret values (``SecretArgumentRedaction/FieldCheck``).
+  /// The endpoint `sah` of one call: the start schema with the session of the call. The gate of
+  /// the call has no check, and each group of the schema is open.
   ///
   /// - Parameter sessionId: The session of the call, or `nil`.
   /// - Returns: The endpoint.
   func startEndpoint(of sessionId: SessionId?) -> ComposedGraphQLEndpoint {
     let gate = ComposedGraphQLGate(
-      checks: [SecretArgumentRedaction.FieldCheck(gate: tunnelRuleGate(of: sessionId))],
-      isChildRun: ChildAgentRun.isCurrent(), sessionGroups: nil,
-      folderCheck: AgentFolderCheck(agent: self))
+      checks: [], isChildRun: false, sessionGroups: nil, folderCheck: nil)
     return startComposition.endpoint.with(session: sessionId?.rawValue, gate: gate)
   }
 
@@ -136,55 +130,6 @@ extension RoutedACPAgent {
       throw GraphQLTunnelError.sessionNotFound(sessionId)
     }
     return agentGraphQLGroups + session.surface.registryGraphQLGroups
-  }
-
-  /// The denial of the folder of the session of a call for the viewer of the call (EXTRAS-9
-  /// rule 4), or `nil` when the call can go on.
-  ///
-  /// - Parameters:
-  ///   - rawSessionId: The session of the call.
-  ///   - viewer: The viewer of the call, or `nil` for the agent of the session itself, which
-  ///     reads its own folder.
-  /// - Returns: `NOT_FOUND` for a session that the agent does not have, or whose folder the
-  ///   viewer cannot see; else `nil`.
-  func folderDenial(ofSession rawSessionId: String, viewer: GraphQLViewer?) -> GraphQLFieldDenial? {
-    guard let viewer else {
-      return nil
-    }
-    let sessionId = SessionId(rawValue: rawSessionId)
-    guard let session = sessions[sessionId],
-      (try? requireVisibleFolder(of: session, named: sessionId, for: viewer)) != nil
-    else {
-      let notFound = GraphQLTunnelError.sessionNotFound(sessionId)
-      return GraphQLFieldDenial(code: notFound.code, message: notFound.message)
-    }
-    return nil
-  }
-}
-
-/// The folder check of the gate of each call on `sah` (`GroupFolderCheck`): an `external` viewer
-/// sees only the folders of the sessions that it owns or started (EXTRAS-9 rule 4).
-///
-/// The composer asks it for each call that names a session, before it reads a rule of that
-/// session: one time for every group that the call selects or searches, with the server scope
-/// too, and one time for the endpoint `sah` when the call selects no group. The answer depends
-/// only on the session and the viewer, so each name gets the same answer.
-struct AgentFolderCheck: GroupFolderCheck {
-  /// The agent whose sessions the check reads.
-  let agent: RoutedACPAgent
-
-  /// Checks the folder of the session of a call, for one group of the call.
-  ///
-  /// - Parameters:
-  ///   - group: The name of a group, or `sah` when the call selects no group. The check does
-  ///     not read it.
-  ///   - session: The session of the call.
-  ///   - viewer: The viewer of the call, or `nil` for the agent of the session itself.
-  /// - Returns: `NOT_FOUND` when the viewer cannot see the folder of the session, else `nil`.
-  func checkFolder(group _: String, session: String, viewer: GraphQLViewer?) async
-    -> GraphQLFieldDenial?
-  {
-    await agent.folderDenial(ofSession: session, viewer: viewer)
   }
 }
 

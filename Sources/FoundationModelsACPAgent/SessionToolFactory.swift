@@ -168,7 +168,7 @@ public struct SessionOperationMount: Sendable {
 /// composition throws, the composition closes each mount that it got before.
 public struct SessionToolFactory: Sendable {
   /// The schema-only form of the group that the tools of ``make`` give, or `nil` for tools with
-  /// no GraphQL group. It has the same name, schema, field marks and name hints as the live
+  /// no GraphQL group. It has the same name, schema and name hints as the live
   /// group, and its endpoint refuses each call (`SchemaOnlyGraphQLEndpoint`): the agent binds the
   /// live group of the session at the call.
   public let schemaOnlyGroup: GraphQLCatalogGroup?

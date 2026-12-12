@@ -45,14 +45,12 @@ import Testing
     ///
     /// - Parameters:
     ///   - label: The label of the folders.
-    ///   - isChildRun: Tells the storage if a call runs in a child agent run.
-    /// - Throws: The error of the add.
-    init(_ label: String, isChildRun: @escaping @Sendable () -> Bool = { false }) async throws {
+      /// - Throws: The error of the add.
+    init(_ label: String) async throws {
       settings = try SettingsGraphFixture(label: "mcp-trash-\(label)")
       secrets = InMemoryWritableSecretStore()
       registry = MCPServerRegistry(
-        storage: SettingsMCPServerStorage(
-          store: settings.store, secrets: secrets, isChildRun: isChildRun),
+        storage: SettingsMCPServerStorage(store: settings.store, secrets: secrets),
         reservedNames: [], secrets: AgentMCPServerSecrets(writer: secrets))
       _ = try await registry.add(
         MCPServerEntry(
@@ -154,13 +152,4 @@ import Testing
     #expect(records.map(\.trashID) == [record.trashID])
   }
 
-  /// A child agent run cannot move a server to the Trash: the MCP servers are configuration
-  /// of the user.
-  @Test func aChildRunCannotTrashAServer() async throws {
-    let fixture = try await Fixture("child", isChildRun: { true })
-
-    await #expect(throws: MCPServerChangeRefusal.childRun) {
-      try await fixture.trash()
-    }
-  }
 }

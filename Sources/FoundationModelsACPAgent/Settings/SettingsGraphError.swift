@@ -34,11 +34,6 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
   /// is the path that the call gave.
   case otherSessionWorkingDirectory(path: String)
 
-  /// `SECRET_NEEDS_REFERENCE`: the call gave a value that is not a
-  /// `keychain:<name>` reference for a secret key. The value is the dotted
-  /// key path of the secret key.
-  case secretNeedsReference(keyPath: String)
-
   /// `TEMPLATE_NOT_KEPT`: the file of the level holds a template construct
   /// that a write cannot keep, thus the change would lose it. The value is
   /// the dotted key path of the change.
@@ -55,21 +50,6 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
   /// `SECRET_UNREADABLE`: the secret store cannot tell if it has an item
   /// for a reference. The value is the reference name.
   case unreadableSecret(reference: String)
-
-  /// `CHILD_RUN`: a child agent run tried to select a profile, or to
-  /// clear the selected profile (D193). The profile is configuration of the
-  /// user.
-  case childRunProfile
-
-  /// `CHILD_RUN`: a child agent run tried to change the marketplace list, with
-  /// its key path or with a parent of it (D193). The list is configuration of
-  /// the user.
-  case childRunMarketplaces
-
-  /// `CHILD_RUN`: a child agent run tried to add, change or remove template
-  /// syntax in a settings file (D193). The result of a template can change
-  /// after the write.
-  case childRunTemplate
 
   /// `NULL_VALUE`: an `updateSetting` call gave `null` as the value. A
   /// change removes a key with `clearSetting`, not with `null`. The value
@@ -111,7 +91,6 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
     case .relativeWorkingDirectory: "INVALID_CWD"
     case .missingWorkingDirectory: "MISSING_CWD"
     case .otherSessionWorkingDirectory: "NOT_SESSION_CWD"
-    case .secretNeedsReference: "SECRET_NEEDS_REFERENCE"
     case .templateNotKept: "TEMPLATE_NOT_KEPT"
     case .invalidValue: "INVALID_VALUE"
     case .noLevel: SettingsStoreError.noLevelCode
@@ -121,7 +100,6 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
     case .unknownReasoningEffort: "UNKNOWN_EFFORT"
     case .mcpTrashWrite: "MCP_TRASH_READ_ONLY"
     case .levelNotLoaded: Self.levelNotLoadedCode
-    case .childRunProfile, .childRunMarketplaces, .childRunTemplate: ChildAgentRun.refusalCode
     }
   }
 
@@ -144,8 +122,6 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
     case .otherSessionWorkingDirectory(let path):
       "The working directory \"\(path)\" is not the folder of this session. Give no cwd: the folder of this "
         + "session applies."
-    case .secretNeedsReference:
-      "This secret must be a reference to a Keychain item."
     case .templateNotKept(let keyPath):
       "The change of \(keyPath) is refused: the config.yaml of the level holds a template construct that a "
         + "write cannot keep. Edit the file by hand."
@@ -155,12 +131,6 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
       "The level has no folder: \(detail)."
     case .unreadableSecret(let reference):
       "The secret store cannot tell if it has an item for the reference \"\(reference)\"."
-    case .childRunProfile:
-      ChildAgentRun.profileRefusal
-    case .childRunMarketplaces:
-      SettingsMarketplaceSourceStorage.childRunRefusal
-    case .childRunTemplate:
-      ChildAgentRun.templateRefusal
     case .nullValue(let keyPath):
       "The value of \(keyPath) is null, and updateSetting does not take null. To remove the key from the "
         + "level, call clearSetting with the same id and level."
@@ -185,9 +155,6 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
   /// ``message`` tells it.
   public var correction: String? {
     switch self {
-    case .secretNeedsReference(let keyPath):
-      "\(keyPath) is a secret key. Give a \(ConfiguredSecret.referencePrefix)<name> reference, and put the "
-        + "value in the Keychain under <name>. A literal value is refused."
     case .mcpTrashWrite(let keyPath):
       "The change of \(keyPath) writes the Trash of the MCP servers, which the settings cannot change. "
         + "Move an MCP server to the Trash and restore it with the mcpServers endpoint or tool."
@@ -197,8 +164,7 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
         + "Correct the file, then read the setting again. The problems query lists this error."
     case .unknownSection, .invalidKeyPath, .relativeWorkingDirectory, .missingWorkingDirectory,
       .otherSessionWorkingDirectory, .templateNotKept, .invalidValue, .noLevel, .unreadableSecret,
-      .childRunProfile, .childRunMarketplaces, .childRunTemplate, .nullValue,
-      .noSessionReasoningEffort, .unknownReasoningEffort:
+      .nullValue, .noSessionReasoningEffort, .unknownReasoningEffort:
       nil
     }
   }
@@ -225,10 +191,6 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
       SettingsGraphError.invalidValue(detail: error.description)
     case let error as SettingsLoadError:
       SettingsGraphError.levelNotLoaded(error)
-    case SettingsStoreError.marketplacesChange:
-      SettingsGraphError.childRunMarketplaces
-    case SettingsStoreError.templateChange:
-      SettingsGraphError.childRunTemplate
     case let error as SettingsStoreError:
       SettingsGraphError.noLevel(detail: error.description)
     default:

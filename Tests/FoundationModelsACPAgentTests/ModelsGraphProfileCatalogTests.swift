@@ -78,18 +78,15 @@ import Testing
     ///   - label: The label of the folders.
     ///   - userFile: The text of the user file of the profile `custom`, or
     ///     `nil` for no file.
-    ///   - isChildRun: Whether each call runs in a child agent run.
     ///   - fit: The fit estimate, or `nil` for none.
     init(
-      _ label: String, userFile: String? = nil, isChildRun: Bool = false,
-      fit: ModelsGraphTests.StubFit? = nil
+      _ label: String, userFile: String? = nil, fit: ModelsGraphTests.StubFit? = nil
     ) throws {
       fixture = try SettingsGraphFixture(
         label: "models-catalog-\(label)", secretStore: InMemorySecretStore(), profiles: .marketplace
       )
       graph = ModelsGraph(
-        store: fixture.store, storage: ModelsGraphTests.builtinStorage(), fitEstimator: fit,
-        isChildRun: { isChildRun })
+        store: fixture.store, storage: ModelsGraphTests.builtinStorage(), fitEstimator: fit)
       if let userFile {
         try writeProfileFile(named: "custom", contents: userFile, in: fixture.userRoot)
       }
@@ -517,26 +514,6 @@ import Testing
       notes.data?["profileNotes"] as? [[String: String]]
         == [["name": "newer", "requires": "999.0.0"]], "\(notes.text)")
     #expect(notes.codes.isEmpty)
-  }
-
-  // MARK: - The callers that cannot write
-
-  /// One document of each new mutation.
-  static let mutations = [
-    #"mutation { addProfile(input: {id: "other", standard: ["a/b"]}) { id } }"#,
-    #"mutation { updateProfile(input: {id: "custom", description: "x"}) { id } }"#,
-    #"mutation { removeProfile(input: {id: "custom"}) { id } }"#,
-  ]
-
-  /// A child agent run cannot call a new mutation (D193).
-  @Test(arguments: mutations) func aChildRunCannotChangeAProfile(document: String) async throws {
-    let catalog = try Catalog("child", userFile: Self.fileText, isChildRun: true)
-
-    let reply = try await catalog.run(document)
-
-    #expect(reply.codes == [ChildAgentRun.refusalCode])
-    #expect(try catalog.userText() == Self.fileText)
-    #expect(try !FileManager.default.fileExists(atPath: catalog.userFile("other").path))
   }
 
   // MARK: - The old names

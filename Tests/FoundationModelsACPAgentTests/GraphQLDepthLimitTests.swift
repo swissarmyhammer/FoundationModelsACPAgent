@@ -69,7 +69,7 @@ import Testing
 
     let result = try await Self.settingsResult(of: document)
 
-    #expect(result.errorCodes == [OverlappingFields.limitCode])
+    #expect(result.errorCodes == [GraphQLDocumentGuard.limitCode])
     #expect(result.data == nil)
   }
 
@@ -195,7 +195,7 @@ private enum DepthLimitRun {
       DepthDocuments.manyFields,
     ] {
       let result = try await tunnel(document, on: fixture)
-      #expect(!result.errorCodes.contains(OverlappingFields.limitCode), "\(result.errorCodes)")
+      #expect(!result.errorCodes.contains(GraphQLDocumentGuard.limitCode), "\(result.errorCodes)")
     }
 
     let run = try await ScriptedPromptFixture.runPrompt(on: fixture, text: prompt)
@@ -203,7 +203,7 @@ private enum DepthLimitRun {
     await fixture.close()
     // The engine read the document to its first level.
     #expect(output.contains("zz"), "\(output)")
-    #expect(!output.contains(OverlappingFields.limitCode), "\(output)")
+    #expect(!output.contains(GraphQLDocumentGuard.limitCode), "\(output)")
   }
 
   /// Runs one document on `sah`, through the tunnel.

@@ -785,12 +785,7 @@ public enum ToolCatalog {
       searcher: context.transcriptSearcher, sharer: context.sessionSharer,
       externalSessionHost: context.externalSessionHost,
       accessSource: context.sessionAccessSource)
-    guard let gate = context.ruleGate else {
-      return tool
-    }
-    return tool.checkingContentReads(
-      with: RuleGateWork.innerCallCheck(
-        gate: gate, lookup: RuleGateWork.operationLookup(of: [tool]), runShell: nil))
+    return tool
   }
 
   /// The `settings` tool of a session: a ``SettingsTool`` over the one
@@ -803,11 +798,7 @@ public enum ToolCatalog {
   /// - Returns: The tool, or `nil` when the context has no endpoint.
   static func settingsTool(in context: CatalogGroupContext) -> SettingsTool? {
     context.settingsEndpoint.map { endpoint in
-      SettingsTool(
-        endpoint: endpoint, sessionDirectory: context.workingDirectory,
-        fieldChecks: context.ruleGate.map { gate in
-          [SecretArgumentRedaction.FieldCheck(gate: gate)]
-        } ?? [])
+      SettingsTool(endpoint: endpoint, sessionDirectory: context.workingDirectory)
     }
   }
 
@@ -836,9 +827,8 @@ public enum ToolCatalog {
   /// With a ``CatalogContext/snapshotStore``, `snapshots` mounts the
   /// `tools.snapshots` verbs (`take` and `rollback`; the list is the GraphQL group) over the
   /// snapshot store of the agent. It has no config section.
-  /// With a ``CatalogContext/ruleGate``, the registry checks each call
-  /// inside a `runCode` snippet with that gate before the call runs
-  /// (``RuleGateWork/innerCallCheck(gate:lookup:runShell:)``).
+  /// The registry guards the document of each `tools.graphql` call inside a `runCode` snippet
+  /// before the call runs (``GraphQLDocumentGuard/documentCheck``).
   /// With a ``CatalogContext/settingsEndpoint``, the session gets its own
   /// ``SettingsTool`` over that one endpoint and its working directory,
   /// under the noun `settings` (`tools.settings.query`, ACPA-17,
@@ -904,14 +894,6 @@ public enum ToolCatalog {
   ) async throws -> BuiltRegistry {
     let builder = MultiTool.Builder(mode: context.toolMode, sandboxProbe: context.sandboxProbe)
     let ask = try makeAskTool(context: context)
-    // The checks go in before the build reads `registrySource`, so a
-    // refresh of the registry keeps them (card ^bvb4ck3, D2). The field
-    // check holds the rule gate for each marked field of the model tool
-    // `graphql` and of `tools.graphql`, as the inner-call check holds it for
-    // a tool (card ^z8700f2).
-    if let gate = context.ruleGate {
-      builder.withGraphQLFieldChecks([SecretArgumentRedaction.FieldCheck(gate: gate)])
-    }
     if case .enabled(let options) = context.configuration.tools.files {
       // The change feed of `files` watches the session folder with the one
       // folder watcher of the host, so the process has one FSEvents stream.
@@ -935,20 +917,9 @@ public enum ToolCatalog {
     var started = StartedSessionParts(
       shellStoreLease: shell?.storeLease, serverPool: builder.serverPool)
     do {
-      // The inner call check goes in after the shell, because it reads the
-      // declaration of `run shell` over the store of the shell (card
-      // ^1rs9t06), and before the build, as the field check does.
-      if let gate = context.ruleGate {
-        builder.withInnerCallCheck(
-          RuleGateWork.innerCallCheck(
-            gate: gate, lookup: registryOperationLookup(of: context, catalog: catalog, ask: ask),
-            runShell: try shell.flatMap {
-              RuleGateWork.runShellDeclaration(of: try ShellTool(store: $0.storeLease.store))
-            },
-            onRefusedAsk: { [sink = context.personNoticeSink] in
-              (sink as? SessionPersonNoticeSink)?.showAskRefusal(ofGate: gate)
-            }))
-      }
+      // The guard of a `tools.graphql` document goes in before the build, so a refresh of the
+      // registry keeps it.
+      builder.withInnerCallCheck(GraphQLDocumentGuard.documentCheck)
       return try await composeRest(
         into: builder, context: context, catalog: catalog, shell: shell, ask: ask,
         codeContext: codeContext, started: &started)
@@ -1126,30 +1097,6 @@ public enum ToolCatalog {
       codeContextLease: codeContextLease,
       shellStoreLease: shell?.storeLease,
       askTool: ask)
-  }
-
-  /// The lookup of the operations of the operation tools that the registry
-  /// of a session mounts under their nouns: the `settings` tool, the `ask`
-  /// tool, the session operation tools
-  /// (``CatalogContext/sessionOperationTools``), and the noun tools of the
-  /// catalog (``CatalogMounts/operationTools``). A capability of Multitool
-  /// (`files`, `shell`, `web`) is not an operation tool, so the lookup gives
-  /// `notAnOperationTool` for its calls, and the gate fails closed on them.
-  ///
-  /// - Parameters:
-  ///   - context: The context of the session.
-  ///   - catalog: The catalog nouns of the session, whose noun tools the
-  ///     registry mounts too. The default has none.
-  ///   - ask: The `ask` tool that the registry mounts, or `nil` for none
-  ///     (``makeAskTool(context:)``). The default has none.
-  /// - Returns: The lookup.
-  static func registryOperationLookup(
-    of context: CatalogGroupContext, catalog: CatalogMounts = CatalogMounts(), ask: AskTool? = nil
-  ) -> OperationLookup {
-    let hostTools: [(any FoundationModels.Tool)?] = [settingsTool(in: context), ask]
-    return RuleGateWork.operationLookup(
-      of: hostTools.compactMap { $0 }
-        + context.sessionOperationTools.map(\.tool) + catalog.operationTools.map(\.tool))
   }
 
   /// Leases the shared code context of the session working directory from

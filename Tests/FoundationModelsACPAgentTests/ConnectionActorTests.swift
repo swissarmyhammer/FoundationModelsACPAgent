@@ -19,22 +19,22 @@ import Testing
   /// The connection of the tests.
   private static let connection = ConnectionId(rawValue: "connection-1")
 
-  /// A `userDevice` connection with a valid claim acts as the claimed
+  /// A connection with a valid claim acts as the claimed
   /// actor.
   @Test
-  func aUserDeviceClaimIsAccepted() {
-    let table = Self.makeTable(trust: .userDevice)
+  func aClaimIsAccepted() {
+    let table = Self.makeTable()
 
     table.recordActorClaim(Self.claimed, of: Self.connection)
 
     #expect(table.viewer(of: Self.connection)?.actor == Self.claimed)
   }
 
-  /// A `userDevice` connection with no claim acts as the local user of the
+  /// A connection with no claim acts as the local user of the
   /// agent process.
   @Test
-  func aUserDeviceWithNoClaimGetsTheLocalUser() {
-    let table = Self.makeTable(trust: .userDevice)
+  func aConnectionWithNoClaimGetsTheLocalUser() {
+    let table = Self.makeTable()
 
     table.recordActorClaim(nil, of: Self.connection)
 
@@ -47,7 +47,7 @@ import Testing
   /// `nil` for it), so the connection gets the local user.
   @Test
   func aBadClaimGetsTheLocalUser() {
-    let table = Self.makeTable(trust: .userDevice)
+    let table = Self.makeTable()
     let bad: JSONValue = .object([GraphQLActor.initializeMetaKey: .string("not an actor")])
 
     table.recordActorClaim(GraphQLActor.fromMeta(bad), of: Self.connection)
@@ -58,7 +58,7 @@ import Testing
   /// The direct caller has no actor, and a connection with no row has none.
   @Test
   func theDirectCallerAndAClosedConnectionHaveNoActor() {
-    let table = Self.makeTable(trust: .userDevice)
+    let table = Self.makeTable()
 
     table.recordActorClaim(Self.claimed, of: .direct)
     table.recordActorClaim(Self.claimed, of: ConnectionId(rawValue: "unknown"))
@@ -70,7 +70,7 @@ import Testing
   /// A second `initialize` replaces the actor: the last claim wins.
   @Test
   func theLastClaimWins() {
-    let table = Self.makeTable(trust: .userDevice)
+    let table = Self.makeTable()
     let other = GraphQLActor(id: "icloud/XYZ", name: "Sam Second")
 
     table.recordActorClaim(Self.claimed, of: Self.connection)
@@ -79,10 +79,10 @@ import Testing
     #expect(table.viewer(of: Self.connection)?.actor == other)
   }
 
-  /// Makes a table with one row of `trust` and the fixed local user.
-  private static func makeTable(trust: ConnectionTrust) -> ConnectionTable {
+  /// Makes a table with one row and the fixed local user.
+  private static func makeTable() -> ConnectionTable {
     let table = ConnectionTable(localUser: localUser)
-    table.add(nil, id: connection, trust: trust)
+    table.add(nil, id: connection)
     return table
   }
 }

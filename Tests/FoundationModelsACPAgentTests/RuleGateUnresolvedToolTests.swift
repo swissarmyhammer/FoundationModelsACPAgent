@@ -3,7 +3,6 @@ import FoundationModels
 import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsRules
-import MCPTestServer
 import Testing
 
 @testable import FoundationModelsACPAgent
@@ -115,46 +114,6 @@ import Testing
 
     #expect(run.output.contains(Self.ruleID), "\(run.output)")
     #expect(!run.didErase)
-  }
-
-  /// The name of the loopback `mcp-test-server` of the client: the noun of its tools in
-  /// `runCode`.
-  private static let serverName = "unresolvedLoopback"
-
-  /// The client stdio server that runs the loopback `mcp-test-server`. Its `echo` tool states
-  /// no hint.
-  ///
-  /// - Returns: The server.
-  /// - Throws: When the built `mcp-test-server` product is not found.
-  private static func loopbackServer() throws -> FoundationModelsACP.MCPServer {
-    .stdio(
-      MCPServerStdio(
-        command: AbsolutePath(rawValue: try BuiltProductLocator.mcpTestServerURL().path),
-        name: serverName, args: [ServerMode.flagName, ServerMode.loopback.rawValue]))
-  }
-
-  /// A `runCode` call of the `echo` tool of an MCP server with no hint, on `path`.
-  ///
-  /// - Parameter path: The path in the text of the call.
-  /// - Returns: The step of the model.
-  /// - Throws: The arguments-encoding error.
-  private static func echoSnippetCall(path: URL) throws -> ScriptedPassStep {
-    let echo = "tools.\(serverName).\(ScriptedServer.echoToolName)"
-    let arguments = #"{ \#(ScriptedServer.echoTextArgument): "\#(path.path)" }"#
-    return try ScriptedPromptFixture.makeRunCodeCall(code: "return await \(echo)(\(arguments));")
-  }
-
-  /// Inside `runCode`, a call of an MCP tool that states no hint is denied by the person's rule
-  /// `actions: [read]`: a call
-  /// whose facts nothing declares gets each fact, `read` too. Multitool gives the facts of a
-  /// call inside a snippet (its card 7m8teby): this test stays red until the pin of
-  /// Multitool has that fix.
-  @Test func aReadRuleDeniesASnippetCallOfAnMCPToolWithNoHint() async throws {
-    let run = try await UnresolvedToolFixture.run(
-      rule: Self.readRule, judge: .always, label: "\(Self.label)-snippet-read",
-      prompt: Self.prompt, call: Self.echoSnippetCall, mcpServers: [try Self.loopbackServer()])
-
-    #expect(run.output.contains(Self.ruleID), "\(run.output)")
   }
 }
 

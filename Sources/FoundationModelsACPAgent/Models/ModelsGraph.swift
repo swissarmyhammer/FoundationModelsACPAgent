@@ -91,9 +91,6 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
   /// The change feed.
   private let feed: ModelsGraphChangeFeed
 
-  /// Tells if a call runs in a child agent run, for the gate of each call (``KnownCallerGate``).
-  private let isChildRun: @Sendable () -> Bool
-
   /// Stops the watches of the endpoint: the watch of the `profiles` folder of the user level, and
   /// the tasks of the change feed. The call returns after each watch of a folder stopped. The
   /// shutdown of the agent calls it, because the process has one folder watcher, and a watch
@@ -124,48 +121,19 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
   ///     before the agent exists.
   ///   - diskPollInterval: The time between two reads of the disk while a
   ///     subscriber is open.
-  public convenience init(
+  public init(
     store: SettingsStore, storage: any ModelStorageSource, profiles: ProfileStore? = nil,
     launched: ProfileConfiguration? = nil, active: [ModelSlot: ModelRef] = [:],
     fitEstimator: (any ProfileFitEstimating)? = nil,
     effortLevels: ReasoningEffortLevelsRecord? = nil,
     diskPollInterval: Duration = ModelsGraph.defaultDiskPollInterval
   ) {
-    self.init(
-      store: store, storage: storage, profiles: profiles, launched: launched, active: active,
-      fitEstimator: fitEstimator, effortLevels: effortLevels, diskPollInterval: diskPollInterval,
-      isChildRun: ChildAgentRun.isCurrent)
-  }
-
-  /// Makes the endpoint with a given test of a child agent run.
-  ///
-  /// - Parameters:
-  ///   - store: The settings store.
-  ///   - storage: The reader of the model storage.
-  ///   - profiles: The profile store, or `nil` for a store over the
-  ///     settings folders of `store`.
-  ///   - launched: The profile section of the launch, or `nil`.
-  ///   - active: The model that runs in each slot.
-  ///   - fitEstimator: The source of the fit estimate, or `nil`.
-  ///   - effortLevels: The record of the reasoning effort levels, or `nil`.
-  ///   - diskPollInterval: The time between two reads of the disk.
-  ///   - isChildRun: Tells if a call runs in a child agent run. A test gives
-  ///     its own answer.
-  init(
-    store: SettingsStore, storage: any ModelStorageSource, profiles: ProfileStore? = nil,
-    launched: ProfileConfiguration? = nil, active: [ModelSlot: ModelRef] = [:],
-    fitEstimator: (any ProfileFitEstimating)? = nil,
-    effortLevels: ReasoningEffortLevelsRecord? = nil,
-    diskPollInterval: Duration = ModelsGraph.defaultDiskPollInterval,
-    isChildRun: @escaping @Sendable () -> Bool
-  ) {
-    self.isChildRun = isChildRun
     engine = ModelsEngine(
       store: store,
       profileStore: profiles
         ?? ProfileStore(settingsFolders: store.settingsFolders, watchService: store.watchService),
-      isChildRun: isChildRun, storage: storage, launched: launched, active: active,
-      fitEstimator: fitEstimator, effortLevels: effortLevels)
+      storage: storage, launched: launched, active: active, fitEstimator: fitEstimator,
+      effortLevels: effortLevels)
     feed = ModelsGraphChangeFeed(engine: engine, diskPollInterval: diskPollInterval)
   }
 
@@ -175,13 +143,6 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
     case .success(let built): printSchema(schema: built.schema)
     case .failure: ""
     }
-  }
-
-  /// The built schema that runs the documents, so that a gate that is built from the endpoint
-  /// (the composed endpoint, the tunnel) reads the arguments that a resolver gets. `nil` when the
-  /// schema did not build: then a gate has the SDL, which is empty, and refuses each call.
-  public var executableSchema: GraphQLSchema? {
-    (try? ModelsGraphAPI.builtSchema.get())?.schema
   }
 
   /// The name hints of the correction of a wrong name on this endpoint (`GraphQLNameHints` of
@@ -233,13 +194,6 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
     return hints.table
   }
 
-  /// The schema of the endpoint for `GraphQLGate`: the one built schema of each `models` endpoint,
-  /// or, when that schema did not build, a gate schema of this endpoint, which refuses each call
-  /// with `GATE_CANNOT_CHECK`.
-  private var gateSchema: GraphQLGateSchema {
-    ModelsGraphAPI.gateSchema ?? GraphQLGateSchema(endpoint: self)
-  }
-
   /// Runs one GraphQL document.
   ///
   /// - Parameters:
@@ -247,20 +201,14 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
   ///   - variables: The values of the variables of the document.
   ///   - operationName: The operation of the document to run, or `nil`.
   ///   - viewer: The client that makes the call: a person gives a viewer, and
-  ///     a model run gives `nil` and calls inside its `ToolContext`. A
-  ///     mutation with neither gets `UNKNOWN_CALLER` (``KnownCallerGate``).
-  ///     Each client sees the same models. A client with the trust
-  ///     `external` cannot change a profile.
+  ///     a model run gives `nil`. Each client sees the same models.
   /// - Returns: The GraphQL response as JSON text.
   /// - Throws: A fault that is not a GraphQL error.
   public func execute(
     query: String, variables: [String: Map], operationName: String?, viewer: GraphQLViewer?
   ) async throws -> String {
-    if let denial = try await KnownCallerGate.denial(
-      of: query, variables: variables, operationName: operationName, on: self,
-      schema: gateSchema, viewer: viewer, isChildRun: isChildRun())
-    {
-      return denial
+    if let refusal = GraphQLDocumentGuard.refusal(of: query, variables: variables, on: self) {
+      return try refusal.responseJSON()
     }
     return try await ModelsGraphAPI(schema: try ModelsGraphAPI.builtSchema.get()).respond(
       to: query, variables: variables, operationName: operationName, nameHints: nameHints,
@@ -410,10 +358,6 @@ struct ModelsGraphResolver: Sendable {
 struct ModelsGraphAPI: API {
   /// The schema, built one time.
   static let builtSchema = Result { try makeSchema() }
-
-  /// The schema of each `models` endpoint for `GraphQLGate`, built one time from ``builtSchema``,
-  /// or `nil` when the schema did not build.
-  static let gateSchema = (try? builtSchema.get()).map { GraphQLGateSchema(schema: $0.schema) }
 
   /// The root resolver.
   let resolver = ModelsGraphResolver()

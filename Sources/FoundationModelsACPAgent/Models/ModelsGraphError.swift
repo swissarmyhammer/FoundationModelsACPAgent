@@ -41,9 +41,6 @@ public enum ModelsGraphError: StoreCodedError, Equatable, CustomStringConvertibl
   /// detail is the reason of the store.
   case noLevel(detail: String)
 
-  /// `CHILD_RUN`: a child agent run tried to change a profile (D193).
-  case childRun
-
   /// The code of the error, for example `PROFILE_READ_ONLY`.
   public var code: String {
     switch self {
@@ -54,7 +51,6 @@ public enum ModelsGraphError: StoreCodedError, Equatable, CustomStringConvertibl
     case .noProfileFile, .unknownProfile: "NOT_FOUND"
     case .profileExists: "PROFILE_EXISTS"
     case .noLevel: "NO_LEVEL"
-    case .childRun: ChildAgentRun.refusalCode
     }
   }
 
@@ -81,8 +77,6 @@ public enum ModelsGraphError: StoreCodedError, Equatable, CustomStringConvertibl
       "The layer has a file of the profile \"\(name)\". Edit that profile, or add the profile with an other id."
     case .noLevel(let detail):
       "The layer has no folder: \(detail)."
-    case .childRun:
-      ChildAgentRun.profileRefusal
     }
   }
 

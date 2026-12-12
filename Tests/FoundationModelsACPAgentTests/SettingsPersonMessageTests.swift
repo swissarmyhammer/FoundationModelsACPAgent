@@ -52,41 +52,6 @@ import Testing
         viewer: person))
   }
 
-  // MARK: - SECRET_NEEDS_REFERENCE
-
-  /// A person writes a literal value to a secret key.
-  ///
-  /// - Returns: The response.
-  /// - Throws: What ``personSet(_:_:at:)`` throws.
-  private static func literalSecretReply() async throws -> GraphQLReply {
-    let fixture = try SettingsGraphFixture(label: "person-message-literal")
-    return try await personSet(
-      fixture, .string("literal-tavily-key-3c8e"), at: SettingsGraphFixture.tavilyKeyPath)
-  }
-
-  /// A literal value of a secret key gives `SECRET_NEEDS_REFERENCE`.
-  @Test func aLiteralSecretGivesItsCode() async throws {
-    #expect(try await Self.literalSecretReply().codes.first == "SECRET_NEEDS_REFERENCE")
-  }
-
-  /// A literal value of a secret key gives the message for a person.
-  @Test func aLiteralSecretGivesThePersonMessage() async throws {
-    #expect(
-      try await Self.literalSecretReply().messages.first
-        == "This secret must be a reference to a Keychain item.")
-  }
-
-  /// The message of a literal secret names no key path and no Keychain item.
-  @Test func aLiteralSecretMessageNamesNoKeyOrItem() async throws {
-    #expect(Self.messageNamesNoKeyOrItem(try await Self.literalSecretReply()))
-  }
-
-  /// The correction of a literal secret names the key path.
-  @Test func aLiteralSecretCorrectionNamesTheKeyPath() async throws {
-    #expect(
-      try await Self.literalSecretReply().corrections.first?.contains(Self.tavilyKeyPath) == true)
-  }
-
   // MARK: - MCP_TRASH_READ_ONLY
 
   /// A person writes the Trash of the MCP servers through the settings.

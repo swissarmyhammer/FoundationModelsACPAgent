@@ -11,8 +11,7 @@ import Testing
 @testable import FoundationModelsMultitool
 
 /// The resolution of each tool that a session binds, as the rule gate sees it: the top-level
-/// tools of the session (``RuleGateWork/work(ofToolCall:argumentsJSON:among:lookup:)``) and each
-/// path of the `runCode` registry (the facts of Multitool for a call inside a snippet), with
+/// tools of the session (``RuleGateWork/work(ofToolCall:argumentsJSON:among:lookup:)``), with
 /// the tools of a connected MCP server. The test reads the tools from the session at run time.
 ///
 /// It prints one line for each tool and operation, with the prefix ``linePrefix``: `resolved`
@@ -47,7 +46,7 @@ import Testing
     await prompts.close()
 
     let topLevel = TopLevelResolution(tools: tools)
-    let lines = topLevel.lines() + RegistryResolution.lines(of: tools)
+    let lines = topLevel.lines()
     print(lines.map { "\(Self.linePrefix) \($0)" }.joined(separator: "\n"))
 
     #expect(!topLevel.unresolvedWorks.isEmpty)
@@ -106,22 +105,11 @@ private struct TopLevelResolution {
       ?? []
   }
 
-  /// `true` when the host reads a call of `tool` by its kind, not by a declared operation:
-  /// `runCode` is a snippet, `searchTools` only reads the catalog, and `graphql` reads or
-  /// changes as its document says, with a check of each mutation field.
-  ///
-  /// - Parameter tool: The tool.
-  /// - Returns: `true` for such a tool.
-  private static func isReadByKind(_ tool: any FoundationModels.Tool) -> Bool {
-    tool is MultiTool || tool is SearchToolsTool || tool is UnifiedGraphQLTool
-  }
-
   /// The work of one call of each top-level tool that does not resolve: a call with an op that
-  /// the tool does not declare, by tool name. A tool that the host reads by its kind
-  /// (``isReadByKind(_:)``) has no such call.
+  /// the tool does not declare, by tool name.
   var unresolvedWorks: [(String, RuleWork)] {
     let arguments = Self.arguments(op: Self.unknownOp)
-    return tools.filter { !Self.isReadByKind($0) }.compactMap { tool in
+    return tools.compactMap { tool in
       let declared = (try? GeneratedContent(json: arguments)).flatMap {
         RuleGateWork.declaredOperation(of: tool.name, arguments: $0, in: lookup)
       }
@@ -146,9 +134,6 @@ private struct TopLevelResolution {
   /// - Returns: The lines.
   func lines() -> [String] {
     tools.flatMap { tool in
-      guard !Self.isReadByKind(tool) else {
-        return ["top-level \(tool.name): resolved by kind"]
-      }
       let operations = Self.operations(of: tool)
       guard !operations.isEmpty else {
         return ["top-level \(tool.name): \(Self.describe(work(tool.name, Self.noArgumentsJSON)))"]
@@ -173,59 +158,6 @@ private struct TopLevelResolution {
         : "resolved facts [\(names)] readOnly \(isReadOnly)"
     case .snippet, .shell, .mutation:
       return "resolved by kind"
-    }
-  }
-}
-
-/// The resolution of each path of the `runCode` registry by Multitool: the facts of a call
-/// inside a snippet.
-private enum RegistryResolution {
-  /// One line for each path of the registry of the `runCode` tool among `tools`.
-  ///
-  /// - Parameter tools: The top-level tools of a session.
-  /// - Returns: The lines.
-  static func lines(of tools: [any FoundationModels.Tool]) -> [String] {
-    guard let runCode = tools.compactMap({ $0 as? MultiTool }).first else {
-      return ["registry: no runCode tool"]
-    }
-    return runCode.currentRegistry.tools.sorted { $0.key < $1.key }.map { path, tool in
-      "registry \(path): \(describe(tool, path: path))"
-    }
-  }
-
-  /// The text of one path of the registry for the report.
-  ///
-  /// - Parameters:
-  ///   - tool: The tool of the path.
-  ///   - path: The path.
-  /// - Returns: The text.
-  private static func describe(_ tool: any FoundationModels.Tool, path: String) -> String {
-    let facts = InnerCallFacts.facts(of: tool, argumentsJSON: TopLevelResolution.noArgumentsJSON)
-      .map(\.rawValue).sorted().joined(separator: ",")
-    return "\(kind(of: tool, path: path)) facts [\(facts)]"
-  }
-
-  /// The kind of the facts of one path: where Multitool or the host reads them from.
-  ///
-  /// - Parameters:
-  ///   - tool: The tool of the path.
-  ///   - path: The path.
-  /// - Returns: The kind.
-  private static func kind(of tool: any FoundationModels.Tool, path: String) -> String {
-    if [RuleGateWork.shellRunPath, RuleGateWork.runCodePath, ToolCatalog.graphQLToolName]
-      .contains(path)
-    {
-      return "resolved by the host by its path"
-    }
-    if InnerCallFacts.builtInFacts(of: tool) != nil {
-      return "resolved built-in verb"
-    }
-    switch tool {
-    case let single as any SingleOperationTool:
-      return "resolved operation \(single.operation.opString)"
-    case is MCPTool: return "resolved from the hints of the MCP server"
-    case is GraphQLTool, is UnifiedGraphQLTool: return "resolved by the kind of its document"
-    default: return "unresolved"
     }
   }
 }

@@ -60,8 +60,8 @@ import Testing
   /// - Returns: The table.
   private static func table() -> ConnectionTable {
     let table = ConnectionTable()
-    table.add(nil, id: starter, trust: .userDevice)
-    table.add(nil, id: taker, trust: .userDevice)
+    table.add(nil, id: starter)
+    table.add(nil, id: taker)
     table.recordStart(of: started, by: starter)
     table.take(resumed, by: starter)
     return table
