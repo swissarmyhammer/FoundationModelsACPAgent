@@ -135,7 +135,7 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
       "The value of \(keyPath) is null, and updateSetting does not take null. To remove the key from the "
         + "level, call clearSetting with the same id and level."
     case .noSessionReasoningEffort:
-      "The reasoning effort is a fact of a live session. Only the settings tool of that session reads and "
+      "The reasoning effort is a fact of a live session. Only a call of that session reads and "
         + "sets it. A client sets it with session/set_config_option."
     case .unknownReasoningEffort(let level, let levels) where levels.isEmpty:
       "\"\(level)\" is not a reasoning effort level: the model of this session has no levels."

@@ -370,7 +370,7 @@ Extras.
 The agent settings live in memory in one `SettingsStore` (in
 `Sources/FoundationModelsACPAgent/Configuration/`). The store keeps one tree for each level: the
 user level and the session level of each working directory. Each level has its own
-`config.yaml`. The `settings` GraphQL endpoint and the `settings` tool (in
+`config.yaml`. The `settings` GraphQL endpoint and its session mount `SettingsTool` (in
 `Sources/FoundationModelsACPAgent/Settings/`) read and write the store through `SettingsEngine`.
 The endpoint does not read the files. The store does.
 
@@ -470,7 +470,7 @@ fixture) is read directly.
   `models` engine, the doctor and the CLI read through it.
 - **The writes.** `ProfileStore` adds, updates, saves and deletes the file of the user layer or of
   a project layer, after a decode checks it, and sends a change on its `changes()` stream. The
-  `models` endpoint, the `models` tool and `acp-agent profiles` write through it.
+  `models` endpoint and `acp-agent profiles` write through it.
 - **The findings.** `ModelsEngine.diagnostics(cwd:)` is the one list of the findings of the profile
   files, as `CatalogDiagnostic` values of Extras. `ProfileDiagnosticCode` holds the codes
   `FAILED_READ`, `UNKNOWN_KEY`, `MISMATCHED_NAME`, `DECODE_FAILURE` and `REQUIRES_NEWER_VERSION`, and
@@ -478,15 +478,11 @@ fixture) is read directly.
   `diagnostics` field of a profile read that list. A file that needs a higher agent version is one of
   its findings.
 - **The names.** `ModelsNouns` holds the one alias table of the noun `profile` and of the noun
-  `model` (`NounAliasTable` of Extras, D251). The `models` endpoint reads its name rules from it,
-  and the `models` tool reads the aliases of its operations and parameters from it. A profile has
-  only the core operations, so there is no `saveProfile` and no `profileNotes`.
-- **The tool.** `ModelsTool` is an operation tool of the `Operations` product of Extras, and gives
-  the `models` endpoint of the agent as a `GraphQLEndpointTool`. Its operations do not run a GraphQL
-  document: they call the `ModelsEngine` of the endpoint, with the same input types as the
-  mutations. The project layer of an operation is the folder of the session.
+  `model` (`NounAliasTable` of Extras, D251). The `models` endpoint reads its name rules from it. A
+  profile has only the core operations, so there is no `saveProfile` and no `profileNotes`.
+- **The group.** A session has no `models` tool (card ^hz0xypm). The registry of each session mounts the group `profiles` of the `models` endpoint of the agent (`CatalogMounts`), and a model reads and changes the profile files with the `graphql` tool.
 
-The dependency direction is one way: the `models` tool depends on the endpoint and its engine, the
+The dependency direction is one way: the endpoint depends on its engine, the
 engine and the CLI depend on the store, and the store depends on the settings folders. The store does
 not depend on an endpoint.
 

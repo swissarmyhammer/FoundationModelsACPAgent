@@ -22,17 +22,18 @@ public enum SettingsToolError: Error, Equatable, Sendable, CustomStringConvertib
   }
 }
 
-/// The `settings` model tool of the agent (ACPA-17, D75): one GraphQL
+/// The session mount of the `settings` group (ACPA-17, D75): one GraphQL
 /// document goes in, and one `{data, errors}` response comes out, over the
 /// same engine as the `settings` endpoint (``SettingsGraph``).
 ///
-/// The tool gives its endpoint through `GraphQLEndpointTool`, so a host
-/// registers the same engine for its clients. It gives one operation through
-/// `OperationDescribing`, so that Multitool mounts it as
-/// `tools.<noun>.query` (`MultiTool.Builder.withOperationTool`). A
-/// call through the tool has no viewer, and the tool does not run a
-/// subscription.
-public struct SettingsTool: GraphQLEndpointTool, OperationDescribing {
+/// It is no model tool and no verb of `runCode` (card ^hz0xypm): its one operation has the
+/// exposure `.graphQL`, as each operation of the kanban tool has. A model reads and changes the
+/// settings with the `graphql` tool and the group `settings`. The tool gives its endpoint through
+/// `GraphQLEndpointTool`, so a host registers the same engine for its clients, and it gives its
+/// one operation through `OperationDescribing`, so that Multitool mounts the group of the noun
+/// (`MultiTool.Builder.withOperationTool`). A call through the tool has no viewer, and the tool
+/// does not run a subscription.
+public struct SettingsTool: GraphQLEndpointTool, GraphQLCatalogGroupProviding, OperationDescribing {
   /// The op string of the one operation of the tool.
   public static let queryOperation = "query settings"
 
@@ -131,6 +132,13 @@ public struct SettingsTool: GraphQLEndpointTool, OperationDescribing {
     [endpoint]
   }
 
+  /// The group `settings` of the one endpoint `sah`: the mount of the tool gives it to the
+  /// registry, so a model reaches the settings with the `graphql` tool. The tool has no verb, so
+  /// the group is the one way of a model to the settings.
+  public var graphQLGroups: [GraphQLCatalogGroup] {
+    [endpoint.catalogGroup]
+  }
+
   /// Runs the document of the arguments on the endpoint, with no viewer and
   /// for the session folder of the tool. A document that the door of Extras refuses
   /// does not run (``GraphQLToolDoor``).
@@ -173,7 +181,8 @@ public struct SettingsTool: GraphQLEndpointTool, OperationDescribing {
             description:
               "The operation of the document to run, when the document has more than one.",
             aliases: [], allowedValues: nil),
-        ])
+        ],
+        exposure: .graphQL, statesExposure: true)
     ]
   }
 

@@ -5,10 +5,9 @@ import Testing
 
 @testable import FoundationModelsACPAgent
 
-/// The `settings` tool in a session (ACPA-17, D100 (f)): the session gives
-/// its `SettingsTool` to the Multitool registry under the noun `settings`,
-/// thus the model calls it in `runCode` as `tools.settings.query`,
-/// on the same path as a built-in verb.
+/// The `settings` group in a session (ACPA-17, D100 (f), card ^hz0xypm): the session mounts its
+/// `SettingsTool` under the noun `settings` as a group only, with no verb, thus the model reaches
+/// the settings with `tools.graphql` and the group `settings`, as it reaches each other group.
 ///
 /// The proof reads the file system: the `config.yaml` of the session level
 /// of the cwd holds the value that the mutation wrote.
@@ -28,34 +27,33 @@ import Testing
   /// The `SettingLevel` and `SettingLayer` name of the session level.
   private static let sessionLevel = SettingsGraphFixture.sessionLevel
 
-  /// The snippet: an `updateSetting` mutation on the session level and a `setting`
-  /// query, both with no `cwd`. Each call reports the level and the value
-  /// of its response on one labeled line, or the whole response when the
-  /// response has no setting.
-  private static var settingsCode: String {
+  /// The snippet for the session folder `cwd`: an `update` mutation on the session level and a
+  /// `show` query of the group `settings`. In a snippet, `tools.graphql` gives the data of the
+  /// response. Each call reports the level and the value of its response on one labeled line.
+  private static func settingsCode(cwd: String) -> String {
     """
-    const json = (answer) => typeof answer === "string" ? JSON.parse(answer) : answer;
-    const set = json(await tools.settings.query({
-        query: "mutation { updateSetting(input: {id: \\"compaction.trigger\\", value: \(sessionTrigger), level: \(sessionLevel)}) { level } }"
-    }));
-    const read = json(await tools.settings.query({
-        query: "{ setting(id: \\"compaction.trigger\\") { value level } }"
-    }));
-    const setLine = set.data && set.data.updateSetting ? set.data.updateSetting.level : JSON.stringify(set);
-    const readLine = read.data && read.data.setting
-        ? read.data.setting.level + " " + read.data.setting.value : JSON.stringify(read);
-    return ["\(setLabel)=" + setLine, "\(readLabel)=" + readLine].join("\\n");
+    let set;
+    let read;
+    try {
+      set = await tools.graphql(
+        'mutation { settings { update(input: {id: "compaction.trigger", value: \(sessionTrigger), level: \(sessionLevel), cwd: "\(cwd)"}) { level } } }');
+      read = await tools.graphql(
+        '{ settings { show(id: "compaction.trigger", cwd: "\(cwd)") { value level } } }');
+    } catch (error) { return String(error && error.message ? error.message : error); }
+    return ["\(setLabel)=" + set.settings.update.level,
+            "\(readLabel)=" + read.settings.show.level + " " + read.settings.show.value].join("\\n");
     """
   }
 
   /// A `runCode` call of the session sets a value on the session level
-  /// and reads it back with `tools.settings`: the `config.yaml` of the
+  /// and reads it back with the group `settings` of `tools.graphql`: the `config.yaml` of the
   /// session level of the cwd holds the value, and the query gives the
   /// value and the session level.
   @Test func aRunCodeCallChangesTheSessionLevelOfTheCwd() async throws {
+    let cwd = makeResolvedDirectory(label: "SettingsToolSessionTests-run-code-cwd")
     let fixture = try await ScriptedPromptFixture.make(
-      script: try ScriptedPromptFixture.makeToolPromptScript(code: Self.settingsCode),
-      label: "SettingsToolSessionTests-run-code")
+      script: try ScriptedPromptFixture.makeToolPromptScript(code: Self.settingsCode(cwd: cwd.path)),
+      label: "SettingsToolSessionTests-run-code", workingDirectory: cwd)
 
     let run = try await ScriptedPromptFixture.runPrompt(on: fixture, text: Self.promptText)
     await fixture.close()

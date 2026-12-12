@@ -192,7 +192,7 @@ input UpdateSettingInput {
   level: SettingLevel
 
   """
-  The absolute path of the working directory of the session. It names the session level. A call of the settings endpoint can omit it: then a read gives the USER level over the builtin layers, a USER change needs no cwd, and a SESSION change is refused. The settings tool of a session can omit it: the folder of that session applies, and a different folder is refused.
+  The absolute path of the working directory of the session. It names the session level. A call of the settings endpoint can omit it: then a read gives the USER level over the builtin layers, a USER change needs no cwd, and a SESSION change is refused. A model gives the working directory of its session.
   """
   cwd: String
 }
@@ -208,7 +208,7 @@ input ClearSettingInput {
   level: SettingLevel!
 
   """
-  The absolute path of the working directory of the session. It names the session level. A call of the settings endpoint can omit it: then a read gives the USER level over the builtin layers, a USER change needs no cwd, and a SESSION change is refused. The settings tool of a session can omit it: the folder of that session applies, and a different folder is refused.
+  The absolute path of the working directory of the session. It names the session level. A call of the settings endpoint can omit it: then a read gives the USER level over the builtin layers, a USER change needs no cwd, and a SESSION change is refused. A model gives the working directory of its session.
   """
   cwd: String
 }
@@ -220,7 +220,7 @@ input SetReasoningEffortInput {
 }
 
 """
-The reasoning effort of this session: how much the model reasons before it answers. Only the settings tool of a session reads and sets it.
+The reasoning effort of this session: how much the model reasons before it answers. Only a call of a live session reads and sets it.
 """
 type ReasoningEffort {
   """
@@ -257,7 +257,7 @@ type Query {
     id: ID!
 
     """
-    The absolute path of the working directory of the session. It names the session level. A call of the settings endpoint can omit it: then a read gives the USER level over the builtin layers, a USER change needs no cwd, and a SESSION change is refused. The settings tool of a session can omit it: the folder of that session applies, and a different folder is refused.
+    The absolute path of the working directory of the session. It names the session level. A call of the settings endpoint can omit it: then a read gives the USER level over the builtin layers, a USER change needs no cwd, and a SESSION change is refused. A model gives the working directory of its session.
     """
     cwd: String
   ): Setting
@@ -267,7 +267,7 @@ type Query {
   """
   problems(
     """
-    The absolute path of the working directory of the session. It names the session level. A call of the settings endpoint can omit it: then a read gives the USER level over the builtin layers, a USER change needs no cwd, and a SESSION change is refused. The settings tool of a session can omit it: the folder of that session applies, and a different folder is refused.
+    The absolute path of the working directory of the session. It names the session level. A call of the settings endpoint can omit it: then a read gives the USER level over the builtin layers, a USER change needs no cwd, and a SESSION change is refused. A model gives the working directory of its session.
     """
     cwd: String
 
@@ -283,13 +283,13 @@ type Query {
   """
   cursor(
     """
-    The working directory whose session level the read reads, thus an outside write of its file after the read is in the changes after the cursor. The absolute path of the working directory of the session. It names the session level. A call of the settings endpoint can omit it: then a read gives the USER level over the builtin layers, a USER change needs no cwd, and a SESSION change is refused. The settings tool of a session can omit it: the folder of that session applies, and a different folder is refused.
+    The working directory whose session level the read reads, thus an outside write of its file after the read is in the changes after the cursor. The absolute path of the working directory of the session. It names the session level. A call of the settings endpoint can omit it: then a read gives the USER level over the builtin layers, a USER change needs no cwd, and a SESSION change is refused. A model gives the working directory of its session.
     """
     cwd: String
   ): String!
 
   """
-  The reasoning effort level of this session and the levels of its model. Only the settings tool of a session reads it; a call of the endpoint gives NO_SESSION.
+  The reasoning effort level of this session and the levels of its model. Only a call of a live session reads it; a call of the endpoint or of the graphql tool gives NO_SESSION.
   """
   reasoningEffort: ReasoningEffort!
 }
@@ -312,7 +312,7 @@ type Mutation {
   ): Setting
 
   """
-  Sets the reasoning effort level of this session. It applies from the next turn. Only the settings tool of a session sets it; a call of the endpoint gives NO_SESSION. A level that is not a level of the model gives UNKNOWN_EFFORT.
+  Sets the reasoning effort level of this session. It applies from the next turn. Only a call of a live session sets it; a call of the endpoint or of the graphql tool gives NO_SESSION. A level that is not a level of the model gives UNKNOWN_EFFORT.
   """
   setReasoningEffort(
     """The new level."""

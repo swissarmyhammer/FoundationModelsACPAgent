@@ -125,9 +125,7 @@ struct ModelsGraphRemoveProfileInput: Codable, Sendable {
   let cwd: String?
 }
 
-/// What a remove of a profile did: the answer of the `remove profile`
-/// operation of the `models` tool, and the removed profile that
-/// `removeProfile` gives.
+/// What a remove of a profile did: the removed profile that `removeProfile` gives.
 struct ModelsGraphRemoveProfilePayload: Sendable {
   /// The id of the removed profile.
   let id: ToolkitID
@@ -146,8 +144,7 @@ struct ModelsGraphRemoveProfilePayload: Sendable {
 
 // MARK: - The changes
 
-/// The changes of the input objects. The mutations of the endpoint and the
-/// operations of the `models` tool (``ModelsTool``) both use them.
+/// The changes of the input objects. The mutations of the endpoint use them.
 extension ModelsEngine {
   /// Adds the profile of an input. An add with no layer writes the user layer.
   ///

@@ -750,10 +750,10 @@ import Testing
     #expect(profiles.allSatisfy { $0["budgetBytes"] is Double })
   }
 
-  /// Each session of the agent has the top-level `models` tool, which gives
-  /// the one `models` endpoint of the agent, and reads the project layer of the
-  /// session folder.
-  @Test func aSessionHasTheModelsToolAndTheEndpointOfTheAgent() async throws {
+  /// Each session of the agent mounts the `profiles` group over the one `models` endpoint of the
+  /// agent, and no model tool of its own (card ^hz0xypm). The group reads the project layer of
+  /// the folder that the call names.
+  @Test func aSessionHasTheEndpointOfTheAgentAndNoModelsTool() async throws {
     let composed = try await composeStubAgent(name: "ModelsGraphTests", label: "ModelsGraphTests-agent")
     _ = try await composed.agent.initialize(AgentClientHarness.makeInitializeRequest())
     let folder = makeResolvedDirectory(label: "ModelsGraphTests-agent-cwd")
@@ -764,13 +764,14 @@ import Testing
     let surface = await composed.agent.sessions[id]?.surface
     await composed.closeOpenSessions()
 
-    let tool = try #require(surface?.tools.compactMap { $0 as? ModelsTool }.first)
+    #expect(surface?.tools.contains { $0.name == ModelsGraph.endpointName } == false)
     let endpoint = surface?.graphQLEndpoints.first { $0.name == ModelsGraph.endpointName }
     #expect((endpoint as AnyObject?) === composed.agent.modelsEndpoint)
-    let added = try await tool.call(
-      arguments: GeneratedContent(
-        json: #"{"op": "add profile", "id": "here", "layer": "project", "standard": ["a/b"]}"#))
-    #expect(added.contains(#""layer":"project""#), "\(added)")
+    let added = try await Self.run(
+      composed.agent.modelsEndpoint,
+      #"mutation { addProfile(input: {id: "here", layer: PROJECT, cwd: "\#(folder.path)", standard: ["a/b"]}) { layer { name } } }"#
+    )
+    #expect(try ModelsGraphProfileCatalogTests.layerName(added.object("addProfile")) == "PROJECT")
     let reply = try await Self.run(
       composed.agent.modelsEndpoint,
       #"{ profile(id: "here", cwd: "\#(folder.path)") { layer { name } } }"#)

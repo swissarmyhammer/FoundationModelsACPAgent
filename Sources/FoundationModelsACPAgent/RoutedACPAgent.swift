@@ -273,7 +273,7 @@ public actor RoutedACPAgent: Agent {
   /// each slot, its choices, and their storage, over ``settingsStore``. The
   /// initializer makes it after the profile resolves, with the profile of
   /// this launch and the model that runs in each slot. Each session gives
-  /// it through its top-level `models` tool (``CatalogContext/modelsEndpoint``).
+  /// it through the group `profiles` of its registry (``CatalogContext/modelsEndpoint``).
   public nonisolated let modelsEndpoint: ModelsGraph
 
   /// The one MCP server registry of the agent (Multitool `MCPServerRegistry`):

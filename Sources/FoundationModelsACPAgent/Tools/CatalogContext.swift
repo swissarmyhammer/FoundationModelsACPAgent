@@ -58,10 +58,8 @@ public struct CatalogContext: Sendable {
   /// (``AgentRunHost``), or `nil` for a catalog that has no agent.
   public let agentRunHost: AgentRunHost?
 
-  /// The `models` endpoint of the agent (``RoutedACPAgent/modelsEndpoint``),
-  /// or `nil` for a catalog that has no agent. With an endpoint, the session
-  /// gets a top-level `models` tool over it.
-  public let modelsEndpoint: ModelsGraph?
+  /// The ``CatalogGroupContext/modelsEndpoint`` of ``groups``.
+  public var modelsEndpoint: ModelsGraph? { groups.modelsEndpoint }
 
   /// The parts of the session that the catalog groups need, with no model
   /// (``CatalogGroupContext``).
@@ -206,7 +204,7 @@ public struct CatalogContext: Sendable {
   ///   - folderWatcher: The one folder watcher of the host, or `nil` (the default) for no
   ///     watch (``folderWatcher``).
   ///   - modelsEndpoint: The `models` endpoint of the agent, or `nil` (the
-  ///     default) for no `models` tool (``modelsEndpoint``).
+  ///     default) for no `profiles` group (``modelsEndpoint``).
   ///   - mcpServerRegistry: The MCP server registry of the agent, or `nil`
   ///     (the default) for no `mcpServers` tool (``mcpServerRegistry``).
   ///   - marketplaceStores: The marketplace stores of the agent, or `nil` (the
@@ -258,6 +256,7 @@ public struct CatalogContext: Sendable {
       userPresence: userPresence,
       snapshotStore: snapshotStore,
       settingsEndpoint: settingsEndpoint,
+      modelsEndpoint: modelsEndpoint,
       sessionOperationTools: sessionOperationTools,
       sessionDirectory: sessionDirectory,
       transcriptExporter: transcriptExporter,
@@ -273,6 +272,5 @@ public struct CatalogContext: Sendable {
     self.personNoticeSink = personNoticeSink
     self.inlineSettleGrace = inlineSettleGrace
     self.agentRunHost = agentRunHost
-    self.modelsEndpoint = modelsEndpoint
   }
 }

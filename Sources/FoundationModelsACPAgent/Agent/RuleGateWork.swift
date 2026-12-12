@@ -65,7 +65,7 @@ enum RuleGateWork {
   /// ^z8700f2), the shared `OperationLookup` of Extras.
   ///
   /// A tool that wraps an operation tool and is not `OperationDescribing`
-  /// itself (`models`), or that gives only the exact match of the default
+  /// itself, or that gives only the exact match of the default
   /// (`skills`), goes in as its operation tool, so the lookup
   /// resolves with the resolver of that tool: the model form, the long form,
   /// and the aliases of the verbs and the nouns. A tool that resolves its own
@@ -87,7 +87,6 @@ enum RuleGateWork {
   {
     switch tool {
     case let skills as SkillsCatalogTool: skills.operationTool
-    case let models as ModelsTool: models.operationTool
     default: tool
     }
   }

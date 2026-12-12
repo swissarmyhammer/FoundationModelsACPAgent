@@ -1,13 +1,12 @@
 import FoundationModelsExtras
 
-/// The names and the aliases of the nouns of the `models` tool (D250, D251),
+/// The names and the aliases of the nouns of the `models` endpoint (D250, D251),
 /// each written one time.
 ///
 /// Each table has the names of the catalog contract
-/// (`NounAliasTable.makeCatalog(singular:plural:)`): the verbs and the
-/// parameters that the resolver of the tool reads. The `models` endpoint does
-/// not read them: a GraphQL document is strict, thus an old name of a field
-/// fails with a correction (``ModelsGraph/nameHints``).
+/// (`NounAliasTable.makeCatalog(singular:plural:)`). The group `profiles` reads the names of its
+/// fields from them (``ModelsGraph/groupName``). A GraphQL document is strict, thus an old name of
+/// a field fails with a correction (``ModelsGraph/nameHints``).
 enum ModelsNouns {
   /// The noun `profile`: one profile file of a layer.
   static let profile = NounAliasTable.makeCatalog(singular: "profile", plural: "profiles")

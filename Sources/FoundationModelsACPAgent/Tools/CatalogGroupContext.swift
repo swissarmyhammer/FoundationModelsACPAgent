@@ -101,6 +101,11 @@ public struct CatalogGroupContext: Sendable {
   /// (``ToolCatalog/settingsTool(in:)``).
   public let settingsEndpoint: SettingsGraph?
 
+  /// The `models` endpoint of the agent (``RoutedACPAgent/modelsEndpoint``), or `nil` for a
+  /// catalog that has no agent. With an endpoint, the registry mounts its group `profiles` and
+  /// no tool (``CatalogMounts``): a model reads the group with `graphql`.
+  public let modelsEndpoint: ModelsGraph?
+
   /// The tools that the host made for this session, which the Multitool
   /// registry mounts each under its noun (``SessionOperationMount``), after
   /// the `settings` tool. Empty for a catalog that has no such tool.
@@ -222,6 +227,8 @@ public struct CatalogGroupContext: Sendable {
   ///     default) for no `snapshots` capability (``snapshotStore``).
   ///   - settingsEndpoint: The one `settings` endpoint of the agent, or
   ///     `nil` (the default) for no `settings` tool (``settingsEndpoint``).
+  ///   - modelsEndpoint: The one `models` endpoint of the agent, or `nil` (the default) for no
+  ///     `profiles` group (``modelsEndpoint``).
   ///   - sessionOperationTools: The tools of the host for this session, by
   ///     noun. Empty by default (``sessionOperationTools``).
   ///   - sessionDirectory: The session directory of the agent, or `nil`
@@ -255,6 +262,7 @@ public struct CatalogGroupContext: Sendable {
     userPresence: UserPresence = .interactive,
     snapshotStore: SnapshotStore? = nil,
     settingsEndpoint: SettingsGraph? = nil,
+    modelsEndpoint: ModelsGraph? = nil,
     sessionOperationTools: [SessionOperationMount] = [],
     sessionDirectory: (any SessionDirectory)? = nil,
     transcriptExporter: (any SessionTranscriptExporter)? = nil,
@@ -278,6 +286,7 @@ public struct CatalogGroupContext: Sendable {
     self.userPresence = userPresence
     self.snapshotStore = snapshotStore
     self.settingsEndpoint = settingsEndpoint
+    self.modelsEndpoint = modelsEndpoint
     self.sessionOperationTools = sessionOperationTools
     self.sessionDirectory = sessionDirectory
     self.transcriptExporter = transcriptExporter

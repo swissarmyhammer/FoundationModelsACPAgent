@@ -721,8 +721,7 @@ struct SettingsGraphAPI: API {
   private static let cwdDescription =
     "The absolute path of the working directory of the session. It names the session level. A call of the "
     + "settings endpoint can omit it: then a read gives the USER level over the builtin layers, a USER change "
-    + "needs no cwd, and a SESSION change is refused. The settings tool of a session can omit it: the folder "
-    + "of that session applies, and a different folder is refused."
+    + "needs no cwd, and a SESSION change is refused. A model gives the working directory of its session."
 
   /// The text of the description of a `level` argument.
   private static let levelDescription = "The level that the mutation changes."
@@ -891,8 +890,8 @@ struct SettingsGraphAPI: API {
             .description("The default level of the model, or null when the model has no levels.")
         }
         .description(
-          "The reasoning effort of this session: how much the model reasons before it answers. Only the "
-            + "settings tool of a session reads and sets it.")
+          "The reasoning effort of this session: how much the model reasons before it answers. Only a call "
+            + "of a live session reads and sets it.")
       }
       .addQuery {
         Field("sections", at: SettingsGraphResolver.sections) {
@@ -929,8 +928,8 @@ struct SettingsGraphAPI: API {
         .description(GraphQLChangeFeedText.cursor)
         Field("reasoningEffort", at: SettingsGraphResolver.reasoningEffort)
           .description(
-            "The reasoning effort level of this session and the levels of its model. Only the settings tool "
-              + "of a session reads it; a call of the endpoint gives NO_SESSION.")
+            "The reasoning effort level of this session and the levels of its model. Only a call of a "
+              + "live session reads it; a call of the endpoint or of the graphql tool gives NO_SESSION.")
       }
       .addMutation {
         Field("updateSetting", at: SettingsGraphResolver.updateSetting) {
@@ -947,8 +946,8 @@ struct SettingsGraphAPI: API {
           Argument("input", at: \.input).description("The new level.")
         }
         .description(
-          "Sets the reasoning effort level of this session. It applies from the next turn. Only the settings "
-            + "tool of a session sets it; a call of the endpoint gives NO_SESSION. A level that is not a level "
+          "Sets the reasoning effort level of this session. It applies from the next turn. Only a call "
+            + "of a live session sets it; a call of the endpoint or of the graphql tool gives NO_SESSION. A level that is not a level "
             + "of the model gives UNKNOWN_EFFORT.")
       }
       .addSubscription {

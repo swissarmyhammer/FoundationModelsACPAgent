@@ -216,7 +216,7 @@ available name, and the agent uses the profile that it uses when no layer
 sets `profile`: the first default profile that fits. The agent
 writes the warning to its log, `acp-agent config show` writes it to stderr,
 and `acp-agent doctor` shows it. A write of a name that no layer has through
-the `settings` tool or the `settings` GraphQL endpoint is refused, and the
+the `settings` group or the `settings` GraphQL endpoint is refused, and the
 error lists every available name. An old `config.yaml` with the map form of
 `profile` loads: `preset` gives the name, and each other key (`name`,
 `description`, `standard`, `flash`, `embedding`, `decision`,
@@ -224,7 +224,7 @@ error lists every available name. An old `config.yaml` with the map form of
 
 A change of a profile, or of the selected profile, applies at the next launch
 of the agent. `acp-agent profiles` lists, shows, saves and deletes the
-profile files. The `models` tool and the `models` GraphQL endpoint list each
+profile files. The `profiles` group of the `graphql` tool and the `models` GraphQL endpoint list each
 profile with its layer, its fit, the memory that it needs (`requiredBytes`,
 also when it does not fit: then the smallest budget from which it fits; null
 when the estimate cannot compute it, and `unknownNeedReason` then says why:
@@ -235,29 +235,11 @@ of the marketplace
 profile), give the id of the marketplace of the profile (`marketplaceId`, null
 for a profile file of the user or the project), give a finding for each profile
 file that does not load (`diagnostics`), and change a profile file; the
-`settings` tool selects one with the key path `["profile"]`.
+`settings` group selects one with the key path `["profile"]`.
 
-The `models` tool has these operations. It takes no GraphQL document.
-
-| Operation | Other verbs | Parameters | Answer |
-|---|---|---|---|
-| `list profiles` | `all` | `limit`, `cursor`, `filter` | One page of the profiles: 10 by default. The answer has `nextCursor` while more follow. |
-| `show profile` | `get` | `id` | One profile with its `path`, `content`, `models`, fit, reasoning effort levels and `diagnostics`. With no `id`, the list. |
-| `add profile` | `create`, `new` | `id`, `layer`, the keys of the file, `content` | The new profile. |
-| `edit profile` | `update`, `change` | `id`, `layer`, the keys of the file, `content` | The changed profile. |
-| `remove profile` | `delete`, `rm`, `del` | `id`, `layer` | `id`, `layer`, and the `profile` that applies after it. |
-| `list models` | `all` | `limit`, `cursor` | One page of the models of the slots of the selected profile: 10 by default, `nextCursor` while more follow. |
-| `list diagnostics` | `all` | `limit`, `cursor` | One page of the findings, one for each profile file that does not load: 10 by default, `nextCursor` while more follow. |
-
-The keys of the file are `description`, `standard`, `flash`, `embedding`,
-`decision`, `context`, `decisionContext`, `kvBits`, `cluster` and `requires`. A
-model of a slot is the text of its reference, or the JSON text of an object for a
-model with a drafter: `{"repo": "owner/name", "drafter": "owner/name"}`. `layer`
-is `user` or `project` in lower case. The tool also accepts the upper case, and
-`everywhere` for `user`. The project layer is the folder of the session: the tool
-has no `cwd`. The tool has the rules, the codes and the parameter names of the
-endpoint below. A refused change gives the code and the message of the error. A
-field with no value is absent from an answer.
+A session has no `models` tool: the group `profiles` of the `graphql` tool reads and changes
+the profile files, over the one `models` endpoint of the agent. The input of a mutation takes
+`layer` as `USER` or `PROJECT`, and `cwd` for the project layer.
 
 The catalog fields of the `models` endpoint:
 
@@ -415,7 +397,7 @@ and `kanban` groups have no switch: they are always on.
 | `environment` | The read-only GraphQL group `environment` of the `graphql` tool — `variables` (the environment variables of the agent process), `os` (the platform, the host and the user) and `now` (the date and the time). It has no `tools.environment` verb | `tools.environment` |
 | `kanban` | The `kanban` group of the `graphql` tool: the task board of the session working directory, the same schema as the `kanban` endpoint. The tool has no verb of its own: each kanban operation is GraphQL only. Each session has its own actor, so `undoChange` of one session does not reverse the change of another session. The `acp-agent` executable has this tool. A host that composes the agent in its process gives `KanbanOperationTool.sessionToolFactory` of the product `FoundationModelsACPAgentKanban` to `ComposedAgent.compose(..., sessionToolFactories:)` | none: always on |
 | `snapshots` | The `tools.snapshots.*` verbs — `take` and `rollback` — and the GraphQL group `snapshots`, which lists them, over the workspace snapshots of the session. Each tool call that changes a file of a git work tree makes one checkpoint. A rollback returns the work tree to a checkpoint and adds a new checkpoint, so the history is append only. The snapshots are in the `snapshot` folder of the hook data of the home: `<local>/hooks/snapshot` of a custom home, and `$XDG_DATA_HOME/<name>/hooks/snapshot` (default `~/.local/share/acp-agent/hooks/snapshot`) of the XDG home of the CLI. The folder of a session stays after the session ends, and the agent removes no folder at start, because another process can run the session of a folder. Empty Trash (`_sah/session/emptyTrash`) removes the folder of a deleted session when no other session of its working directory is left. `acp-agent snapshots list` shows the folders, and `acp-agent snapshots remove` removes the ones that you name, or each `unrecorded` one with `--unrecorded`. A folder is `recorded` when the recording root of a registered project has the session folder, with its `index.md`, of its session. Always on | none |
-| `settings` | The `tools.settings.querySettings` verb: one GraphQL document over the agent settings, the same schema as the `settings` endpoint. A query gives the merged value of a key for the session folder and the level that set it. A mutation sets or clears a key on the `USER` level or on the `SESSION` level of the session folder. The verb takes no `cwd`: the session folder applies, and a `cwd` of a different folder is refused. It is only in the registry, not a top-level tool. Always on | none |
+| `settings` | The `settings` group of the `graphql` tool, over the agent settings, the same schema as the `settings` endpoint. The group has no verb of `runCode` (each operation of its session mount is GraphQL only). A query gives the merged value of a key for the session folder and the level that set it. A mutation sets or clears a key on the `USER` level or on the `SESSION` level of the session folder. The verb takes no `cwd`: the session folder applies, and a `cwd` of a different folder is refused. It is only in the registry, not a top-level tool. Always on | none |
 | `skills` | The standalone `skills` tool, over the `skills` dotfolder stack and the `marketplaces` list. Always on | none |
 | `marketplaces` | The `marketplaces` group of the `graphql` tool and the `marketplaces` GraphQL endpoint of `FoundationModelsMarketplaces`, over the marketplace list of the folder of the session. A session has no `marketplaces` model tool. See [The marketplaces group](#the-marketplaces-group). An empty list sets the marketplaces off, and the group stays on | `tools.marketplaces` |
 | `marketplacesTrash` | Not a tool: the Trash of the marketplace list of the level. `trash marketplace` moves a marketplace from `tools.marketplaces` to this list, `restore marketplace` puts it back, and `empty trash` removes it for good. A session reads no marketplace of the Trash | `tools.marketplacesTrash` |

@@ -57,7 +57,7 @@ struct ModelsReport: Sendable {
   var state: ModelDiskState { summary?.state ?? .missing }
 }
 
-/// The reads and the changes of the `models` endpoint and the `models` tool:
+/// The reads and the changes of the `models` endpoint:
 /// the profile that `profile` selects at the user level, the profile that the agent launched with, the model that
 /// runs in each slot, the storage of each model, the reasoning effort levels
 /// of each model that a load probed, and the fit of each profile of the user

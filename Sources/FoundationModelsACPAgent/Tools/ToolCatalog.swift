@@ -636,7 +636,7 @@ public enum ToolCatalog {
   ///   - started: The parts that the surface composition started.
   /// - Returns: The surface.
   /// - Throws: Whatever the session tools, the agents composition, the
-  ///   `sessions` tool, the `models` tool or the schema build of the
+  ///   `sessions` tool or the schema build of the
   ///   `codeContext` endpoint throws.
   private static func composeSurface(
     context: CatalogContext, built: BuiltRegistry, parts: CatalogParts,
@@ -666,8 +666,7 @@ public enum ToolCatalog {
     let tools =
       mounted.tools
       + makeStandaloneTools(
-        agents: agents, sessions: parts.sessions,
-        models: try makeModelsTool(context: context), mcpServers: parts.mcpServers,
+        agents: agents, sessions: parts.sessions, mcpServers: parts.mcpServers,
         ask: built.askTool)
     // Nothing after this call throws, so a failed composition leaves no connect that runs.
     await startMCPConnect(of: built, staging: staging)
@@ -720,37 +719,22 @@ public enum ToolCatalog {
 
   /// The standalone tools that follow the Multitool session tools, in
   /// mount order: the `skills` tool of the agent environment, the `agents`
-  /// tool, then the `sessions` tool, the `models` tool, the `mcpServers`
+  /// tool, then the `sessions` tool, the `mcpServers`
   /// tool and the `ask` tool when the session has them.
   ///
   /// - Parameters:
   ///   - agents: The `agents` mount of the session.
   ///   - sessions: The `sessions` tool of the session, or `nil` for none.
-  ///   - models: The `models` tool of the session, or `nil` for none.
   ///   - mcpServers: The `mcpServers` tool of the session, or `nil` for none.
   ///   - ask: The `ask` tool that the registry of the session mounts, or
   ///     `nil` for none (a headless session).
   /// - Returns: The standalone tools, in mount order.
   static func makeStandaloneTools(
-    agents: AgentsMount, sessions: SessionsTool? = nil, models: ModelsTool? = nil,
+    agents: AgentsMount, sessions: SessionsTool? = nil,
     mcpServers: MCPServersTool? = nil, ask: AskTool? = nil
   ) -> [any FoundationModels.Tool] {
-    let optional: [(any FoundationModels.Tool)?] = [sessions, models, mcpServers, ask]
+    let optional: [(any FoundationModels.Tool)?] = [sessions, mcpServers, ask]
     return [agents.environment.skillsTool, agents.tool] + optional.compactMap { $0 }
-  }
-
-  /// The `models` tool of a session: a ``ModelsTool`` over the one `models`
-  /// endpoint of the agent (``CatalogContext/modelsEndpoint``) and the working
-  /// directory of the session. It is a top-level tool, thus the session gives
-  /// the `models` endpoint to its clients.
-  ///
-  /// - Parameter context: The catalog context of the session.
-  /// - Returns: The tool, or `nil` when the context has no endpoint.
-  /// - Throws: The error of the operation table of ``ModelsTool``.
-  static func makeModelsTool(context: CatalogContext) throws -> ModelsTool? {
-    try context.modelsEndpoint.map {
-      try ModelsTool(endpoint: $0, sessionDirectory: context.workingDirectory)
-    }
   }
 
   /// The `marketplaces` endpoint of a session, the endpoint of the marketplaces
@@ -803,7 +787,7 @@ public enum ToolCatalog {
   ///
   /// The registry mounts the tool under its noun
   /// (`MultiTool.Builder.withAsk(_:)`), and the session gives the same
-  /// instance as a direct tool (``makeStandaloneTools(agents:sessions:models:marketplaces:mcpServers:ask:)``).
+  /// instance as a direct tool (``makeStandaloneTools(agents:sessions:mcpServers:ask:)``).
   ///
   /// - Parameter context: The parts of the session that the registry needs.
   /// - Returns: The tool, or `nil` in a headless session.
@@ -850,7 +834,7 @@ public enum ToolCatalog {
     return tool
   }
 
-  /// The `settings` tool of a session: a ``SettingsTool`` over the one
+  /// The `settings` mount of a session: a ``SettingsTool`` over the one
   /// endpoint of the agent (``CatalogContext/settingsEndpoint``) and the
   /// working directory of the session. The tool builds no schema of its
   /// own, thus each session of an agent runs on one endpoint instance and
@@ -894,9 +878,9 @@ public enum ToolCatalog {
   /// (``GraphQLDocumentDoor``) before it runs.
   /// With a ``CatalogContext/settingsEndpoint``, the session gets its own
   /// ``SettingsTool`` over that one endpoint and its working directory,
-  /// under the noun `settings` (`tools.settings.query`, ACPA-17,
-  /// D100 (f); ``settingsTool(in:)``). The tool is only in the registry,
-  /// thus a call goes through `runCode` as a call of a built-in verb does.
+  /// under the noun `settings` (ACPA-17, D100 (f); ``settingsTool(in:)``).
+  /// The operation of the tool is GraphQL only (card ^hz0xypm): the mount gives the group
+  /// `settings` and no verb, and a model uses the `graphql` tool.
   /// It has no config section.
   ///
   /// When a person is present (``CatalogContext/userPresence`` is not

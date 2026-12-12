@@ -1,11 +1,10 @@
 import Foundation
 import FoundationModelsExtras
 
-/// A call that the `models` endpoint or the `models` tool refuses.
+/// A call that the `models` endpoint refuses.
 ///
 /// The endpoint gives each case in the `errors` list of a response, with its
-/// ``code`` in `extensions.code`. The tool throws the case, and the host gives
-/// its ``description`` to the model. The ``message`` tells how to correct the
+/// ``code`` in `extensions.code`. The ``message`` tells how to correct the
 /// call.
 public enum ModelsGraphError: StoreCodedError, Equatable, CustomStringConvertible {
   /// `PROFILE_READ_ONLY`: the call names the marketplace layer, which no call

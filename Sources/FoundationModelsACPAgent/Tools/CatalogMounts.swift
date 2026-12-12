@@ -14,7 +14,7 @@ import FoundationModelsRules
 ///   tool gives its group. Each package declares the exposure of each operation, so an operation
 ///   that is GraphQL only gets no verb.
 /// - A group with no noun tool in the registry goes in as a group only (``groups``,
-///   ``CatalogGroupCapability``).
+///   ``CatalogGroupCapability``): `rules`, `profiles`, `marketplaces`, `agents` and `schedules`.
 ///
 /// The same instances are the top-level tools of the session, so the model, a snippet, the
 /// group and the tunnel read one endpoint of each noun.
@@ -26,8 +26,8 @@ struct CatalogMounts: Sendable {
   /// The noun tools with tool operations: `mcpServers`, `skills` and `sessions`.
   var operationTools: [SessionOperationMount] = []
 
-  /// The groups with no noun tool in the registry: `rules`, `marketplaces`, `agents` and
-  /// `schedules`.
+  /// The groups with no noun tool in the registry: `rules`, `profiles`, `marketplaces`, `agents`
+  /// and `schedules`.
   var groups: [GraphQLCatalogGroup] = []
 
   /// The mounts of a session.
@@ -77,6 +77,9 @@ struct CatalogMounts: Sendable {
     var groups = context.rulesTool?.graphQLGroups ?? []
     if let marketplaces {
       groups.append(marketplaces.catalogGroup)
+    }
+    if let models = context.modelsEndpoint {
+      groups.append(models.catalogGroup)
     }
     groups.append(agents.catalogGroup.with(endpoint: { _ in agents }))
     if let schedules = context.schedulesGraph {

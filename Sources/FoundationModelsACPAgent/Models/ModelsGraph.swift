@@ -81,8 +81,7 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
   /// The scope of the endpoint: ``endpointScope``.
   public let scope = endpointScope
 
-  /// The reads and the changes of the endpoint. The `models` tool
-  /// (``ModelsTool``) uses the same engine.
+  /// The reads and the changes of the endpoint.
   let engine: ModelsEngine
 
   /// The change feed.
@@ -374,8 +373,7 @@ struct ModelsGraphAPI: API {
     + "and each session of the running agent keeps the models of that launch."
 
   /// The text that tells which default a key of a profile file takes when
-  /// the file leaves it out. The
-  /// `AddProfileInput` object and the `models` tool use this one text.
+  /// the file leaves it out. The `AddProfileInput` object uses this text.
   static let profileDefaultsText =
     "The standard key is required, because the agent has no default standard model. Each other "
     + "key is optional; a key left out takes the default of Router's profile definition "

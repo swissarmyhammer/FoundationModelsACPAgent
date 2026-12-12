@@ -79,21 +79,6 @@ import Testing
   /// `SelectionTier` decodes, so the search completes.
   private static let flashSelectionJSON = #"{"ids":["\#(readVerbPath)"]}"#
 
-  /// The surface path of the one verb of the `settings` tool: the model form
-  /// of its op `query settings` under the noun `settings`, the verb alone.
-  private static let settingsVerbPath = "settings.query"
-
-  /// The key path of `compaction.trigger`.
-  private static let triggerKeyPath = SettingsGraphFixture.triggerKeyPath
-
-  /// The value of `compaction.trigger` that the session level gets.
-  private static let sessionTrigger = 0.9
-
-  /// An `updateSetting` mutation of ``triggerKeyPath`` on the session level,
-  /// with no `cwd`: the session folder of the tool applies.
-  private static let sessionTriggerMutation =
-    "mutation { updateSetting(input: {id: \"compaction.trigger\", value: \(sessionTrigger), level: SESSION}) { level } }"
-
   /// The id of the skill that the skills watch test writes after the build.
   private static let lateSkillID = "late-skill"
 
@@ -785,39 +770,18 @@ import Testing
     #expect(date.range(of: Self.nowDatePattern, options: .regularExpression) != nil, "\(reply.text)")
   }
 
-  // MARK: The settings tool
+  // MARK: The settings mount
 
-  /// The slice of the wire result of an `updateSetting` mutation through the
-  /// `settings` verb that these tests assert on: the level of the merged
-  /// setting after the change.
-  private struct SettingsSetResult: Decodable {
-    /// The `data` object of the GraphQL response.
-    struct ResponseData: Decodable {
-      /// The result of the `updateSetting` mutation, or `nil` when it
-      /// failed.
-      let updateSetting: SetResult?
-    }
-
-    /// The fields of the `Setting` that the mutation selects.
-    struct SetResult: Decodable {
-      /// The layer that set the merged value.
-      let level: String
-    }
-
-    /// The `data` object, or `nil` when the response has none.
-    let data: ResponseData?
-  }
-
-  /// A context with a settings store mounts the one verb of the
-  /// `settings` tool in the registry, under the noun `settings`.
-  @Test func aContextWithASettingsStoreMountsTheSettingsVerb() async throws {
+  /// A context with a settings store mounts the group `settings` and no verb: the one operation
+  /// of the `settings` mount is GraphQL only (card ^hz0xypm), so a model reaches the settings
+  /// with the `graphql` tool.
+  @Test func aContextWithASettingsStoreMountsTheSettingsGroupAndNoVerb() async throws {
     let context = try await Self.makeContext(hasSettingsStore: true)
 
     let registry = try await ToolCatalog.makeRegistry(context: context).registry
 
-    let paths = registry.surface.entries.filter { $0.group == SettingsGraph.endpointName }.map(
-      \.path)
-    #expect(paths == [Self.settingsVerbPath])
+    #expect(!registry.surface.entries.contains { $0.group == SettingsGraph.endpointName })
+    #expect(registry.graphQLGroups.contains { $0.name == SettingsGraph.endpointName })
   }
 
   /// A context with no settings store mounts no `settings` noun.
@@ -826,12 +790,12 @@ import Testing
 
     let registry = try await ToolCatalog.makeRegistry(context: context).registry
 
-    #expect(!registry.surface.entries.contains { $0.group == SettingsGraph.endpointName })
+    #expect(!registry.graphQLGroups.contains { $0.name == SettingsGraph.endpointName })
   }
 
-  /// The `settings` tool is only in the registry: the top-level tools of
+  /// The `settings` mount is no top-level tool: the top-level tools of
   /// the session do not change.
-  @Test func theSettingsToolIsNotATopLevelTool() async throws {
+  @Test func theSettingsMountIsNotATopLevelTool() async throws {
     let context = try await Self.makeContext(hasSettingsStore: true)
 
     let surface = try await ToolCatalog.sessionSurface(context: context)
@@ -840,31 +804,6 @@ import Testing
     #expect(names == MountOrder.defaultToolNames)
     #expect(!names.contains(SettingsGraph.endpointName))
     await surface.shutdown()
-  }
-
-  /// A call of the `settings` verb through the registry with no `cwd`
-  /// writes the session level of the working directory of the session. The
-  /// call runs as the tool call of a model run (``ModelRun``).
-  @Test func aSettingsCallThroughTheRegistryWritesTheSessionLevelOfTheSession() async throws {
-    let context = try await Self.makeContext(hasSettingsStore: true)
-    let endpoint = try #require(context.settingsEndpoint)
-    let registry = try await ToolCatalog.makeRegistry(context: context).registry
-    let verb = try #require(registry.tools[Self.settingsVerbPath])
-
-    let answer: SettingsSetResult = try await ModelRun.run {
-      try await FilesVerbSupport.invoke(verb, arguments: ["query": Self.sessionTriggerMutation])
-    }
-
-    #expect(answer.data?.updateSetting?.level == SettingsGraphFixture.sessionLevel)
-    let stored = try GraphQLReply(
-      await endpoint.execute(
-        query: SettingsGraphFixture.settingQuery,
-        variables: SettingsGraphFixture.variables(
-          keyPath: Self.triggerKeyPath, cwd: context.workingDirectory),
-        operationName: nil, viewer: nil)
-    ).object("setting")
-    #expect(stored["value"] as? Double == Self.sessionTrigger)
-    #expect(stored["level"] as? String == SettingsGraphFixture.sessionLevel)
   }
 
   // MARK: The kanban mount
