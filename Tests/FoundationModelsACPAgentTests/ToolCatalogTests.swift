@@ -1011,6 +1011,21 @@ import Testing
     #expect(firstSchema === secondSchema)
   }
 
+  /// The groups of the second session have the same SDL, group by group, as the groups of the
+  /// first one: the schema of each family (models, settings, agents, schedules, elicitations,
+  /// rules, skills, marketplaces and the multitool groups) does not change with the session. The
+  /// counts of the builds are in `OwnSchemaBuildTests`: this test opens no agent, so a count here
+  /// would race with the agents that other tests start. The package schemas have no public count.
+  /// A hand measure of the live `GraphQLObjectType` count in one process (5 more sessions of one
+  /// agent, then a second agent with 3 more sessions) gave no growth with Agents bfb4fec4. With
+  /// Agents d48168de it grew by 20 types for each session and by 3 schemas for each new agent.
+  @Test func theGroupsOfTwoSessionsHaveTheSameSDL() async throws {
+    let first = try await ToolCatalog.makeRegistry(context: try await Self.makeContext())
+    let second = try await ToolCatalog.makeRegistry(context: try await Self.makeContext())
+
+    #expect(first.registry.graphQLGroups.map(\.sdl) == second.registry.graphQLGroups.map(\.sdl))
+  }
+
   /// Many sessions compose one schema, not one schema for each session. The count of the builds
   /// of the schemas of the agent itself is in `OwnSchemaBuildTests`: this test opens no agent, so
   /// a count here would race with the agents that other tests start.
