@@ -980,6 +980,57 @@ import Testing
       ])
   }
 
+  /// The outcomes keep the order of the roster when the servers end their connects in another
+  /// order (card ^fa9fpa1). The test holds the connect of the config server until the client
+  /// server that comes after it is connected, and until the failed client server is recorded,
+  /// so the config server ends last by force and not by chance.
+  @Test func theOutcomesKeepTheRosterOrderWhenTheConfigServerConnectsLast() async throws {
+    let command = try BuiltProductLocator.mcpTestServerURL().path
+    let roster = MCPComposition.composeRoster(
+      mode: .open,
+      section: .enabled(servers: [
+        Self.configServer(named: Self.alphaName, command: command, mode: Self.echoMode)
+      ]),
+      clientServers: [
+        try Self.clientStdioServer(named: Self.gammaName, command: Self.relativeCommand),
+        try Self.clientStdioServer(named: Self.deltaName, command: command),
+      ])
+    let connect = MCPBackgroundConnect(
+      roster: roster, mode: .open, userPresence: .interactive, httpConfiguration: { $0 })
+    let configMayEnd = WatchedValue(false)
+    let alphaName = Self.alphaName
+    let updates = connect.updates(includingCurrent: false)
+
+    connect.start { server, _ in
+      if await server.name == alphaName {
+        try await configMayEnd.wait(for: "the end of the other connects") { $0 }
+      }
+    }
+    var recorded: Set<String> = []
+    for await outcome in updates {
+      recorded.insert(outcome.name)
+      if recorded == [Self.gammaName, Self.deltaName] {
+        break
+      }
+    }
+    #expect(connect.outcomes.first?.result == .connecting)
+    configMayEnd.update { $0 = true }
+    try await connect.waitUntilSettled()
+    let connected = connect.connected
+    await connect.stop()
+    await MCPComposition.shutDown(servers: connected.servers, processes: connected.processes)
+
+    #expect(
+      connect.outcomes == [
+        MCPComposition.ServerOutcome(
+          name: Self.alphaName, transport: .stdio, origin: .config, result: .connected),
+        Self.failedOutcome(
+          named: Self.gammaName, transport: .stdio, reason: .commandNotAbsolute),
+        MCPComposition.ServerOutcome(
+          name: Self.deltaName, transport: .stdio, origin: .client, result: .connected),
+      ])
+  }
+
   /// A client name that collides with an earlier server gives one
   /// `.failed` outcome for the refused server.
   @Test func aNameCollisionGivesAFailedOutcomeForTheRefusedServer() async throws {

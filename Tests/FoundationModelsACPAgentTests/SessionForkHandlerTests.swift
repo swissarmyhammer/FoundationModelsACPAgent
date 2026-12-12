@@ -801,6 +801,32 @@ import Testing
     try #require(folderCameFirst, "the launcher or the call ended before the fork folder came")
   }
 
+  /// Waits until the session directory removed the fork node of a build that threw.
+  ///
+  /// The launcher ends its build (``ForkLaunchWatch/hasEnded``) before the session directory
+  /// removes the recording node of the refused fork, and a cancel does not make the answer wait
+  /// for its tool bodies. So the end of the prompt and the end of the build are no sign that the
+  /// node is gone (card ^fa9fpa1). The wait watches the recording folder with a kernel event
+  /// source and ends when no fork folder is in it. A build that returned a fork never gets its
+  /// node removed, so the wait does not start: the test then reads the fork that stays and fails.
+  ///
+  /// - Parameters:
+  ///   - source: The source.
+  ///   - launcher: The launcher of the directory, whose build ended.
+  /// - Throws: ``ConditionWaitCancelled`` when the test is cancelled first, or `CocoaError` when
+  ///   the folder cannot be opened.
+  private static func waitForForkNodeRemoval(
+    of source: HeldRecordSource, after launcher: ForkLaunchWatch
+  ) async throws {
+    guard !launcher.hasReturned.value else {
+      return
+    }
+    let folder = source.recordingFolder
+    try await FileWriteWatch.wait(on: folder, for: "the removal of the fork folder") {
+      forkFolderNames(in: folder).isEmpty
+    }
+  }
+
   /// Stops the work of the source with `session/cancel`, and waits until the stop took effect: the
   /// task of each tool call of the stopped answer, and so the task of a tool fork, is cancelled.
   ///
@@ -1567,6 +1593,7 @@ import Testing
       await held.projector.handleSentOutputs()
       start.update { $0 = true }
       _ = try await launcher.hasEnded.wait(for: "the end of the fork launch") { $0 }
+      try await Self.waitForForkNodeRemoval(of: source, after: launcher)
     }
 
     let left = try await Self.forks(in: source.fixture)
@@ -1601,6 +1628,7 @@ import Testing
       try await cancelWork(of: source)
       source.holder.release()
       _ = try await launcher.hasEnded.wait(for: "the end of the fork launch") { $0 }
+      try await waitForForkNodeRemoval(of: source, after: launcher)
     }
 
     let left = try await forks(in: source.fixture)
@@ -1917,6 +1945,10 @@ private final class ForkLaunchWatch: SessionLauncher, Sendable {
   /// Whether the session directory called the build.
   let hasBegun = WatchedValue(false)
 
+  /// Whether the build returned a fork. It stays `false` for a build that threw. The value is
+  /// set before ``hasEnded``.
+  let hasReturned = WatchedValue(false)
+
   /// The gate that the build waits for before it builds, or `nil` for none. The wait is a task
   /// of its own, so a cancel of the task of the build does not end it.
   private let startingWhen: WatchedValue<Bool>?
@@ -1969,7 +2001,9 @@ private final class ForkLaunchWatch: SessionLauncher, Sendable {
     guard let agent else {
       throw SessionDirectoryError.noLauncher
     }
-    return try await agent.launchFork(request, for: ForkLaunchID.current)
+    let fork = try await agent.launchFork(request, for: ForkLaunchID.current)
+    hasReturned.update { $0 = true }
+    return fork
   }
 }
 
