@@ -57,6 +57,36 @@ import Testing
     #expect(agent.clientCapabilities(of: .direct) == nil)
   }
 
+  /// Sessions that open and close on one connection leave no owner row and no starter row, and a
+  /// resume of a closed id gives the caller of the request as owner again (card ^cds52e0).
+  @Test
+  func closedSessionsLeaveNoOwnerAndNoStarterAndAResumeSetsTheOwnerAgain() async throws {
+    let composed = try await composeStubAgent(name: "ConnectionTableTests", label: "close-rows")
+    let agent = composed.agent
+    _ = try await agent.initialize(AgentClientHarness.makeInitializeRequest())
+    let start = agent.connections.recordCount
+    var opened: [(id: SessionId, cwd: URL)] = []
+    for index in 0..<3 {
+      let cwd = makeResolvedDirectory(label: "ConnectionTableTests-close-\(index)")
+      let response = try await agent.newSession(AgentClientHarness.makeNewSessionRequest(cwd: cwd))
+      opened.append((response.sessionId, cwd))
+    }
+    let open = agent.connections.recordCount
+    for session in opened {
+      _ = try await agent.closeSession(CloseSessionRequest(sessionId: session.id))
+    }
+    let closed = agent.connections.recordCount
+
+    _ = try await agent.resumeSession(
+      ResumeSessionRequest(cwd: AbsolutePath(rawValue: opened[0].cwd.path), sessionId: opened[0].id))
+    let owner = agent.connections.owner(of: opened[0].id)
+    await composed.closeOpenSessions()
+
+    #expect(open.owners == start.owners + 3 && open.starters == start.starters + 3)
+    #expect(closed.owners == start.owners && closed.starters == start.starters)
+    #expect(owner == .direct)
+  }
+
   /// Initializes the client of `harness` and opens one session over its
   /// wire, in a new folder.
   ///

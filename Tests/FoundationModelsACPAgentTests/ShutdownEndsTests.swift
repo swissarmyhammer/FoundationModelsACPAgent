@@ -23,8 +23,9 @@ import Testing
 /// alone on the serial queue (``returnsAtTheCancel(of:)``): a step that does not end at the cancel
 /// then fails the test, and does not hang it. A test that holds a step inside the whole shutdown
 /// can only wait for the end of the shutdown, because no other event tells that a shutdown does
-/// not end. The request test (``aCancelledShutdownEndsTheRequestThatWaitsForTheClient()``) is the
-/// one that does.
+/// not end. The request test (``aCancelledShutdownEndsTheRequestThatWaitsForTheClient()``) is
+/// such a test: it ends at the first of the end of the request and the end of the shutdown, so a
+/// product that does not close the connection fails it.
 @Suite(.closesHarnesses) struct ShutdownEndsTests {
   /// The prefix of the folders of each fixture of this suite.
   private static let label = "ShutdownEndsTests"
@@ -246,6 +247,20 @@ import Testing
     _ = try await visitor.outcome.wait(for: "the request waits for the client") { $0 == .waiting }
 
     Self.cancel(shutdown)
+    // Two events end the wait, so a product that does not close the connection fails the test
+    // and does not hang it: the request ended, or the shutdown ended. A shutdown that ended
+    // with an open agent side did not reject the request, and the wait for its outcome would
+    // have no end, so the test does not make it.
+    let ends = OneShot()
+    Task {
+      _ = try? await visitor.outcome.wait(for: "the request ended") { $0 != .waiting }
+      ends.fire(true)
+    }
+    Task {
+      await shutdown.value
+      ends.fire(await Self.isAgentSideClosed(fixture.harness))
+    }
+    try #require(await withCheckedContinuation { ends.arm($0) })
     let outcome = try await visitor.outcome.wait(for: "the request ended") { $0 != .waiting }
     await shutdown.value
 

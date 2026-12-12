@@ -201,6 +201,26 @@ final class ConnectionTable: Sendable {
     }
   }
 
+  /// Removes the records of a root session that closed or was deleted: its owner, its starter
+  /// and its hold (card ^cds52e0). The connection stays open, so without this each session that
+  /// it opened and closed would leave two rows. A later resume of the id sets the owner again
+  /// (``take(_:by:holding:)``).
+  ///
+  /// - Parameter sessionId: The session.
+  func forget(_ sessionId: SessionId) {
+    let ended = state.withLock { state -> SessionResumeHold? in
+      state.owners.removeValue(forKey: sessionId)
+      state.starters.removeValue(forKey: sessionId)
+      return state.holds.removeValue(forKey: sessionId)
+    }
+    ended?.discard()
+  }
+
+  /// The number of owner records and starter records that the table keeps.
+  var recordCount: (owners: Int, starters: Int) {
+    state.withLock { ($0.owners.count, $0.starters.count) }
+  }
+
   /// Records the client capabilities of the `initialize` of a connection.
   /// A connection with no row (it closed) records nothing.
   ///

@@ -154,6 +154,7 @@ extension RoutedACPAgent {
         timelineKeys.insert(key)
       }
       sessions.removeValue(forKey: sessionId)
+      connections.forget(sessionId)
       removeSessionTree(ulidString: summary.id.ulidString, from: roots)
       removeToolOutputFolder(of: summary)
       SnapshotSessionKeys.shared.forget(sessionId)
@@ -288,6 +289,12 @@ extension RoutedACPAgent {
   /// shutdown then still pauses each session and writes its history. The waits that a cancel
   /// does not end are for the work of the agent itself: the updates of the pause, and the end of
   /// each projector. Their sends fail at once when the connection is closed.
+  ///
+  /// A shutdown that runs in a task that is already cancelled cancels each stop before it
+  /// starts. This is the rule and it stays: a stop that reads its cancel does less then. For
+  /// example, the stop of an MCP server ends without its orderly exit, and the projector
+  /// flush may drop events that were buffered. Each package stop must return at its cancel, and
+  /// the shutdown never waits on a clock (card ^b4zf9hh).
   ///
   /// From its first step on, the agent makes no session: `session/new`, `session/resume`,
   /// `session/fork` and each registration of a session (a nested session too) end with
@@ -608,6 +615,7 @@ extension RoutedACPAgent {
     let finalHistory = sessions[sessionId]?.history
     if entry.parentSessionId == nil {
       sessions.removeValue(forKey: sessionId)
+      connections.forget(sessionId)
     }
     return finalHistory
   }
