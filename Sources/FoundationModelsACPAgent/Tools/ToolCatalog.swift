@@ -1050,6 +1050,12 @@ public enum ToolCatalog {
       builder.withOperationTool(noun: SettingsGraph.endpointName, tool: settingsTool)
     }
     CatalogMounts.queue(context.sessionOperationTools, in: builder)
+    // The `elicitations` group of the session directory (card ^vh8mfsh): Router supplies it, the
+    // host only mounts it, with no tool. The directory has one endpoint, so the model, the tunnel
+    // and the app share one change log. The answer is an ordinary mutation: no caller check.
+    if let directory = context.sessionDirectory as? RouterSessionDirectory {
+      builder.withGraphQLGroup(try directory.elicitationsCatalogGroup)
+    }
     // The `ask` noun only when a person is present (card ^s5ars3s): a
     // headless registry renders no `tools.ask` namespace.
     if let ask {
@@ -1484,7 +1490,7 @@ struct ConfiguredTemplateGroups: Sendable {
   /// turns off: they are `true`. The groups `files`, `code` and `environment`
   /// follow the configuration and the tool mode.
   private static let schemaGroupNames = [
-    ToolCatalog.agentsToolName, "git", ToolsConfiguration.kanbanKey, "marketplaces",
+    ToolCatalog.agentsToolName, "elicitations", "git", ToolsConfiguration.kanbanKey, "marketplaces",
     ToolCatalog.mcpServersToolName, "profiles", "rules", "schedules", "sessions",
     SettingsGraph.endpointName, SkillOutputProtection.skillsToolName, "snapshots",
   ]

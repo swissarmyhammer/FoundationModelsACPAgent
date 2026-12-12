@@ -74,7 +74,7 @@ import Testing
     let surface = try #require(await fixture.agent.sessions[fixture.session.sessionId]?.surface)
 
     let start = await fixture.agent.startComposition.groups
-    let live = surface.registryGraphQLGroups + fixture.agent.agentGraphQLGroups
+    let live = try surface.registryGraphQLGroups + fixture.agent.agentGraphQLGroups
     await fixture.session.harness.close()
 
     let shared = start.compactMap { group in

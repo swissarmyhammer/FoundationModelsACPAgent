@@ -3,6 +3,7 @@ import FoundationModelsCodeContext
 import FoundationModelsExtras
 import FoundationModelsMarketplaces
 import FoundationModelsMultitool
+import FoundationModelsRouter
 import FoundationModelsRules
 import FoundationModelsSkills
 
@@ -50,7 +51,7 @@ struct StartComposition: Sendable {
   }
 
   /// The schema-only group of each package that the library links, and of the two groups of the
-  /// agent itself (`settings` and `profiles`).
+  /// agent itself (`settings` and `profiles`), and the `elicitations` group of the Router directory.
   ///
   /// - Parameter toolMode: The tool mode of the agent.
   /// - Returns: The groups, each with an endpoint that refuses each call.
@@ -64,6 +65,7 @@ struct StartComposition: Sendable {
       try SnapshotsGraph.schemaOnlyGroup(), try MCPServersGraph.schemaOnlyGroup(),
       try GitGraph.schemaOnlyGroup(), try EnvironmentGraph.schemaOnlyGroup(),
       try SettingsGraph.schemaOnlyGroup(), try ModelsGraph.schemaOnlyGroup(),
+      try ElicitationsGraph.schemaOnlyGroup(),
     ]
   }
 

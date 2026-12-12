@@ -523,9 +523,14 @@ not change with the live sessions.
   task local (`CallGroups`): the groups of the agent itself, and the groups of the registry of the
   session of the call. With no session, only the server-scope groups bind, and the composer gives
   `SESSION_REQUIRED` for a session-folder group, from the scope of the group. The groups of the
-  agent itself are `settings`, `profiles`, `snapshots`, `mcpServers` and `sessions`, so a client
-  reads and follows each one before the first session exists. For `sessions`, the agent holds the
-  one endpoint of its session directory, which the `sessions` tool of each session shares.
+  agent itself are `settings`, `profiles`, `snapshots`, `mcpServers`, `sessions` and
+  `elicitations`, so a client reads and follows each one before the first session exists. For
+  `sessions`, the agent holds the one endpoint of its session directory, which the `sessions` tool
+  of each session shares. The `elicitations` group (the open and ended questions of the sessions)
+  comes from Router (`RouterSessionDirectory.elicitationsCatalogGroup`, one endpoint for each
+  directory): the host only mounts it, with `MultiTool.Builder.withGraphQLGroup` in the registry
+  of each session and in the groups of the agent. `answer` is an ordinary mutation with no check of
+  the caller, so a coordinator agent may answer as well as a person.
 - **The door of a document.** The agent has no guard of its own. The one crash door is
   `GraphQLDocumentDoor` of Extras: it refuses a document that ends the process in the GraphQL
   library and a document over its ceiling. The composer of Multitool calls it for the tunnel and

@@ -144,7 +144,7 @@ import Testing
       #expect(named.count == 1)
       #expect(graph.scope == .sessionFolder)
       #expect(!surface.tools.map(\.name).contains(MarketplacesGraph.endpointName))
-      #expect(!agent.agentGraphQLEndpoints.map(\.name).contains(MarketplacesGraph.endpointName))
+      #expect(try !agent.agentGraphQLEndpoints.map(\.name).contains(MarketplacesGraph.endpointName))
 
       let answer = try await graph.execute(
         query: #"mutation { addMarketplace(input: {url: "\#(Self.plain.url)", enabled: false}) { id } }"#,

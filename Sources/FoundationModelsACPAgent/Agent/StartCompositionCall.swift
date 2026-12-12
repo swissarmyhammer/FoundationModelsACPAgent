@@ -16,13 +16,20 @@ import GraphQL
 ///   `SESSION_REQUIRED`, from the scope of the group: the host keeps no list of names.
 extension RoutedACPAgent {
   /// The groups of the agent itself, with the server scope: `settings`, `profiles`, `snapshots`,
-  /// `mcpServers` and `sessions`. The agent holds one endpoint of each for all its sessions, and
-  /// a call reaches them with or without a session.
+  /// `mcpServers`, `sessions` and `elicitations`. The agent holds one endpoint of each for all its
+  /// sessions, and a call reaches them with or without a session. The `elicitations` group is
+  /// the group of the session directory of Router (`elicitationsCatalogGroup`): the host mounts
+  /// it and adds no check of the caller.
+  ///
+  /// - Throws: An error of the schema builder of the `elicitations` group.
   nonisolated var agentGraphQLGroups: [GraphQLCatalogGroup] {
-    [
-      settingsEndpoint.catalogGroup, modelsEndpoint.catalogGroup, snapshotsEndpoint.catalogGroup,
-      mcpServersEndpoint.catalogGroup, sessionsEndpoint.catalogGroup,
-    ]
+    get throws {
+      [
+        settingsEndpoint.catalogGroup, modelsEndpoint.catalogGroup, snapshotsEndpoint.catalogGroup,
+        mcpServersEndpoint.catalogGroup, sessionsEndpoint.catalogGroup,
+        try sessionDirectory.elicitationsCatalogGroup,
+      ]
+    }
   }
 
   /// Gives the endpoint of `directory` the values of the host that its calls read: the exporter,
@@ -107,12 +114,12 @@ extension RoutedACPAgent {
         .sorted { $0.key.rawValue < $1.key.rawValue }
         .flatMap { $0.value.surface.registryGraphQLGroups }
         .filter { group in group.scope == .server }
-      return agentGraphQLGroups + serverGroups
+      return try agentGraphQLGroups + serverGroups
     }
     guard let session = sessions[sessionId], !session.isClosed, session.ownsSurface else {
       throw GraphQLTunnelError.sessionNotFound(sessionId)
     }
-    return agentGraphQLGroups + session.surface.registryGraphQLGroups
+    return try agentGraphQLGroups + session.surface.registryGraphQLGroups
   }
 }
 

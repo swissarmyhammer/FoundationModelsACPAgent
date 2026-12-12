@@ -21,6 +21,6 @@ extension SessionSurface {
 extension RoutedACPAgent {
   /// The endpoint of each group of the agent itself (``RoutedACPAgent/agentGraphQLGroups``).
   nonisolated var agentGraphQLEndpoints: [any GraphQLEndpoint] {
-    agentGraphQLGroups.map { $0.endpoint(nil) }
+    get throws { try agentGraphQLGroups.map { $0.endpoint(nil) } }
   }
 }

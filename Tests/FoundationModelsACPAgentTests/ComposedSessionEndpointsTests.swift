@@ -167,7 +167,7 @@ import Testing
     let agent = try await AgentClientHarness.makeInitializedAgent(
       label: "ComposedSessionEndpointsTests-settings")
 
-    let endpoints = agent.agentGraphQLEndpoints
+    let endpoints = try agent.agentGraphQLEndpoints
 
     let settings = try #require(
       endpoints.first { endpoint in endpoint.name == SettingsGraph.endpointName })

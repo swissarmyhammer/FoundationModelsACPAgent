@@ -156,7 +156,7 @@ import Testing
     ).sessionId
 
     let surface = await composed.agent.sessions[id]?.surface
-    let tunnel = composed.agent.agentGraphQLEndpoints
+    let tunnel = try composed.agent.agentGraphQLEndpoints
     await composed.closeOpenSessions()
 
     #expect(surface?.tools.contains { $0.name == ToolCatalog.mcpServersToolName } == true)

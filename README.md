@@ -436,9 +436,9 @@ A skill and an agent body read two families of flags (card ^v49kqhc):
   `files`, `shell`, `skills`, `agents`, `sessions`, `code`, `web`, `snapshots`, `mcp` and `ask`.
   The `tools:` and `disallowedTools:` keys of a session agent can turn a noun off.
 - `graphql.<group>.enabled` is `true` when the group is in the one schema of the session. The
-  groups are `agents`, `code`, `environment`, `files`, `git`, `kanban`, `marketplaces`,
-  `mcpServers`, `profiles`, `rules`, `schedules`, `sessions`, `settings`, `skills` and
-  `snapshots`. The `code` group is not in the schema of a `sandboxed` session, and `files` and
+  groups are `agents`, `code`, `elicitations`, `environment`, `files`, `git`, `kanban`,
+  `marketplaces`, `mcpServers`, `profiles`, `rules`, `schedules`, `sessions`, `settings`,
+  `skills` and `snapshots`. The `code` group is not in the schema of a `sandboxed` session, and `files` and
   `environment` follow their `tools` section. The keys of a session agent do not change the
   schema.
 
@@ -666,9 +666,9 @@ request names no endpoint. Its document selects a group, for example
 `{ settings { sections { items { name } } } }` or `{ rules { list { items { id } } } }`, and a
 subscription selects the feed of a group, for example
 `subscription { settingsChanged { cursor } }`. The groups are `agents`,
-`code`, `environment`, `files`, `git`, `marketplaces`, `mcpServers`,
-`profiles`, `rules`, `schedules`, `sessions`, `settings`, `skills`,
-`snapshots`, and the group of each session tool factory of the host, for
+`code`, `elicitations`, `environment`, `files`, `git`, `marketplaces`,
+`mcpServers`, `profiles`, `rules`, `schedules`, `sessions`, `settings`,
+`skills`, `snapshots`, and the group of each session tool factory of the host, for
 example `kanban`. `_sah/graphql/endpoints` and `_meta.sah.graphql` of
 `initialize` give the schema and the scope of each group.
 
