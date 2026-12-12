@@ -166,8 +166,7 @@ public struct InstructionsAssembler: Sendable {
   ///     directory. The default is ``WorkingDirectoryAgent/alias``.
   /// - Returns: The assembled text, the warnings, also logged, and the
   ///   agent sections of the text.
-  /// - Throws: `TemplateEngineError` when a document does not render,
-  ///   e.g. an untrusted file that uses a disallowed tag.
+  /// - Throws: `TemplateEngineError` when a document does not render.
   public func assemble(
     skills registry: SkillsRegistry? = nil, agent: String? = nil,
     workingDirectoryAgent: WorkingDirectoryAgent = .alias
@@ -238,7 +237,7 @@ public struct InstructionsAssembler: Sendable {
     if let agent {
       return agent.trimmingCharacters(in: .whitespacesAndNewlines)
     }
-    return try renderer.render(BuiltinInstructions.text, from: nil)
+    return try renderer.render(BuiltinInstructions.text)
   }
 
   // MARK: - Stack files
@@ -256,19 +255,8 @@ public struct InstructionsAssembler: Sendable {
       warnings.append(.fileUnreadable(path: url.path))
       return nil
     }
-    let rendered = try renderer.render(text, from: layerSource(of: url, at: relativePath))
+    let rendered = try renderer.render(text)
     return Self.divided(rendered, byHeaderFor: url.path)
-  }
-
-  /// The source of the layer that `url` resolved from — the layer whose
-  /// root joined with `relativePath` gives `url`, exactly how
-  /// `stack.nearest(_:)` built it. Falls back to `.project`, the
-  /// least-trusted source, when no layer matches.
-  private func layerSource(of url: URL, at relativePath: String) -> DotfolderStack.Source {
-    let matched = stack.layers.first { layer in
-      layer.root.appendingPathComponent(relativePath).path == url.path
-    }
-    return matched?.source ?? .project
   }
 
   // MARK: - Project documents
@@ -300,7 +288,7 @@ public struct InstructionsAssembler: Sendable {
       return []
     }
     return try documents.map { document in
-      let rendered = try renderer.render(document.text, from: .project)
+      let rendered = try renderer.render(document.text)
       return Self.divided(rendered, byHeaderFor: document.url.path)
     }
   }
@@ -370,8 +358,7 @@ public struct InstructionsAssembler: Sendable {
 
   // MARK: - Rendering
 
-  /// Renders each assembled document through one engine, and derives
-  /// trust from the layer source in one place.
+  /// Renders each assembled document through one engine.
   private struct Renderer {
     /// The engine, built over the assembler's stack so `{% include %}`
     /// resolves `_partials/` through the same layering.
@@ -380,29 +367,13 @@ public struct InstructionsAssembler: Sendable {
     /// The context every render of one assembly shares.
     let context = TemplateContext()
 
-    /// Renders `text` with the trust `source` gives.
+    /// Renders `text`.
     ///
-    /// - Parameters:
-    ///   - text: The document text to render.
-    ///   - source: The layer the text came from, or `nil` for the
-    ///     compiled-in floor.
+    /// - Parameter text: The document text to render.
     /// - Returns: The rendered text.
     /// - Throws: `TemplateEngineError` when the text does not render.
-    func render(_ text: String, from source: DotfolderStack.Source?) throws -> String {
-      try engine.render(text, context: context, trust: Self.trust(for: source))
-    }
-
-    /// The single source-to-trust derivation: the
-    /// compiled-in floor (`nil`) and the shipped-defaults layer render
-    /// trusted; each file from the user, project, or marketplace layer
-    /// renders untrusted. There is no third answer.
-    private static func trust(for source: DotfolderStack.Source?) -> TemplateEngine.Trust {
-      switch source {
-      case nil, .some(.defaults):
-        return .trusted
-      case .some(.user), .some(.project), .some(.marketplace):
-        return .untrusted
-      }
+    func render(_ text: String) throws -> String {
+      try engine.render(text, context: context)
     }
   }
 }

@@ -132,20 +132,16 @@ public struct SettingsTool: GraphQLEndpointTool, OperationDescribing {
   }
 
   /// Runs the document of the arguments on the endpoint, with no viewer and
-  /// for the session folder of the tool. A document that the guard refuses
-  /// does not run (``GraphQLDocumentGuard``).
+  /// for the session folder of the tool. A document that the door of Extras refuses
+  /// does not run (``GraphQLToolDoor``).
   ///
   /// - Parameter arguments: The decoded arguments of the call.
   /// - Returns: The GraphQL response (`{data, errors}`) as JSON text.
   /// - Throws: A fault of the endpoint that is not a GraphQL error.
   public func call(arguments: GraphQLArguments) async throws -> String {
-    // Before `answer`, which parses the document: the guard applies the
-    // parser limits to the text first.
-    if let refusal = GraphQLDocumentGuard.refusal(
-      of: arguments.query, variables: arguments.variables, on: endpoint) {
-      return try refusal.responseJSON()
-    }
-    return try await GraphQLTool.answer(arguments, subscriptionHint: Self.subscriptionHint) {
+    return try await GraphQLTool.answer(
+      arguments, admittingAgainst: endpoint.door, subscriptionHint: Self.subscriptionHint
+    ) {
       query, variables, operationName in
       return try await endpoint.execute(
         query: query, variables: variables, operationName: operationName,

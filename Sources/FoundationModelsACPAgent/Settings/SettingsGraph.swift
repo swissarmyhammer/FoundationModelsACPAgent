@@ -93,17 +93,16 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
   public init(store: SettingsStore) throws {
     api = try SettingsGraphAPI(engine: SettingsEngine(store: store))
     nameHints = try Self.oldNameHints(schema: api.sdl)
+    door = GraphQLToolDoor(schemaSource: api.sdl)
   }
+
+  /// The door of Extras for a call of ``SettingsTool``. It builds the schema one time, when the
+  /// first call needs it.
+  let door: GraphQLToolDoor
 
   /// The schema of the endpoint in SDL.
   public var schema: String {
     api.sdl
-  }
-
-  /// The built schema that runs the documents: the pinned gate of Extras reads it, to get the
-  /// arguments that a resolver gets. It goes with the pin of Extras that has no gate.
-  public var executableSchema: GraphQLSchema? {
-    api.schema.schema
   }
 
   /// The name hints of the correction of a wrong name on this endpoint (`GraphQLNameHints` of
@@ -163,7 +162,13 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
   public func execute(
     query: String, variables: [String: Map], operationName: String?, viewer: GraphQLViewer?
   ) async throws -> String {
-    try await execute(
+    if let refusal = try GraphQLCrashDoor.refusal(
+      ofDocument: query, variables: variables, operationName: operationName,
+      schema: api.schema.schema)
+    {
+      return refusal
+    }
+    return try await execute(
       query: query, variables: variables, operationName: operationName, sessionDirectory: nil,
       viewer: viewer)
   }
@@ -171,7 +176,8 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
   /// Runs one GraphQL document for the folder of one session, or for no
   /// session.
   ///
-  /// ``SettingsTool`` calls this with its session folder. Then a field with
+  /// ``SettingsTool`` calls this with its session folder, after the door of its own call
+  /// (``door``). Then a field with
   /// no `cwd` reads or writes the levels of that folder, and a field whose
   /// `cwd` names a different folder is refused
   /// (``SettingsGraphContext/workingDirectory(given:)``).
@@ -192,9 +198,6 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
     query: String, variables: [String: Map], operationName: String?, sessionDirectory: String?,
     viewer: GraphQLViewer?
   ) async throws -> String {
-    if let refusal = GraphQLDocumentGuard.refusal(of: query, variables: variables, on: self) {
-      return try refusal.responseJSON()
-    }
     return try await api.respond(
       to: query, variables: variables, operationName: operationName, nameHints: nameHints,
       formattedWith: .sortedKeys,
@@ -215,7 +218,13 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
   public func subscribe(
     query: String, variables: [String: Map], operationName: String?, viewer: GraphQLViewer?
   ) async throws -> AsyncThrowingStream<String, Error> {
-    try await api.subscribe(
+    if let refusal = try GraphQLCrashDoor.refusal(
+      ofDocument: query, variables: variables, operationName: operationName,
+      schema: api.schema.schema)
+    {
+      return GraphQLCrashDoor.stream(refusing: refusal)
+    }
+    return try await api.subscribe(
       to: query, variables: variables, operationName: operationName, nameHints: nameHints,
       formattedWith: .sortedKeys,
       context: SettingsGraphContext(viewer: viewer, sessionDirectory: nil, reasoningEffort: nil))

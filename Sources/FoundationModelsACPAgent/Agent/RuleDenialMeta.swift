@@ -10,15 +10,12 @@ import FoundationModelsExtras
 /// one. The Extras payload has no layer of the denial and no type of an error, so those wire
 /// fields stay `nil`.
 ///
-/// The layer of a rule is the `RuleLayer.prefix` of FoundationModelsRules: `builtin`,
-/// `user`, `agent` or `project`. The wire kind of the built-in layer is `builtIn`. Each other
-/// name is the same on the wire, and a name that the wire does not know stays as its raw text.
+/// The layer of a rule is the `RuleLayer.prefix` of FoundationModelsRules: `user`, `agent` or
+/// `project`. Each name is the same on the wire, and a name that the wire does not know stays as
+/// its raw text.
 /// The basis is the raw value of `RuleDenial.Basis` of FoundationModelsRules, which is the
 /// wire value, so it goes through as an open value.
 enum RuleDenialMeta {
-  /// The Extras name of the built-in layer.
-  static let builtInLayerName = "builtin"
-
   /// The text before the agent id in the full id of an agent rule: `agent:<agentId>/<name>`.
   static let agentRuleIdPrefix = "agent:"
 
@@ -54,9 +51,7 @@ enum RuleDenialMeta {
   /// - Parameter rule: The rule.
   /// - Returns: The wire layer.
   private static func layer(of rule: OperationRuleDenial.DeniedRule) -> SAH.RuleDenial.Layer {
-    let kind =
-      rule.layer == builtInLayerName
-      ? SAH.RuleDenial.Layer.Kind.builtIn : SAH.RuleDenial.Layer.Kind(rawValue: rule.layer)
+    let kind = SAH.RuleDenial.Layer.Kind(rawValue: rule.layer)
     guard kind == .agent else {
       return SAH.RuleDenial.Layer(kind: kind)
     }

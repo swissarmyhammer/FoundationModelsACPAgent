@@ -65,8 +65,8 @@ enum CommandDispatch {
 
   /// Expands a `.prompt` template through the harness template engine
   /// into the model text of the prompt. The template is
-  /// data-sourced, so it renders untrusted, with the raw argument
-  /// text under ``argumentsTemplateKey``.
+  /// data-sourced; the raw argument text goes under
+  /// ``argumentsTemplateKey``.
   ///
   /// - Parameters:
   ///   - template: The command's template text.
@@ -76,7 +76,7 @@ enum CommandDispatch {
   static func expand(template: String, command: ParsedCommand) throws -> String {
     var context = TemplateContext()
     context.set(key: argumentsTemplateKey, to: .string(command.arguments))
-    return try TemplateEngine(partials: nil).render(template, context: context, trust: .untrusted)
+    return try TemplateEngine(partials: nil).render(template, context: context)
   }
 
   /// Assembles the model prompt of an expanded command prompt: the

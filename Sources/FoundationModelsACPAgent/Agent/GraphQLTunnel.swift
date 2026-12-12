@@ -17,9 +17,8 @@ import GraphQL
 ///   server-scope group of a live session. A field of a session-folder group
 ///   gets the coded `SESSION_REQUIRED` of the composer.
 ///
-/// Before the composer reads it, each document passes the guard of
-/// ``GraphQLDocumentGuard``: the document limits and the inputs that end the
-/// process inside the GraphQL library.
+/// Before the engine reads it, each document passes the one crash door of
+/// ``GraphQLDocumentDoor``, which the composer of Multitool calls.
 ///
 /// Each call gets the `GraphQLViewer` of its connection
 /// (``ConnectionTable/viewer(of:)``), and the person mark of the viewer for

@@ -86,7 +86,7 @@ extension ModelsGraph {
     let sdl = printSchema(schema: built)
     let endpoint = SchemaOnlyGraphQLEndpoint(
       name: endpointName, version: schemaVersion, scope: endpointScope, schema: sdl,
-      executableSchema: built, fieldMarks: endpointFieldMarks, nameHints: endpointNameHints)
+      nameHints: endpointNameHints)
     return group(sdl: sdl, nameHints: nameHints, endpoint: { _ in endpoint })
   }
 
@@ -113,7 +113,6 @@ extension ModelsGraph {
       declaredExtraFields: declaredExtraGroupFields,
       nameHints: nameHints,
       feeds: GraphQLCatalogGroup.feeds(ofGroup: groupName),
-      fieldMarks: endpointFieldMarks,
       endpoint: endpoint)
   }
 }

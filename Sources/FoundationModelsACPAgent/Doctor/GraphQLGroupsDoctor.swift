@@ -176,6 +176,6 @@ extension ToolCatalog {
         agent: nil))
     started.ruleBook = book
     return try RulesTool(
-      book: book, checker: RuleChecker(judge: nil, embedder: nil, audit: .lifetimeOfChecker))
+      book: book, checker: RuleChecker(judge: nil, embedder: nil))
   }
 }

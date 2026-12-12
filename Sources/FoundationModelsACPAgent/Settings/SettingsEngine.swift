@@ -307,7 +307,7 @@ struct SettingsEngine: Sendable {
   ///   absolute, or for a level that the store cannot read.
   func cursor(cwd: String?) async throws -> String {
     let directory = try cwd.map(Self.workingDirectory)
-    let cursor = try await store.changeCursor()
+    let cursor = await store.changeCursor()
     try await SettingsGraphError.withCodedErrors {
       _ = try await store.loadErrors(cwd: directory)
     }

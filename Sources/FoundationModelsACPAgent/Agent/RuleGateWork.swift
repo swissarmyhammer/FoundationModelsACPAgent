@@ -24,9 +24,9 @@ enum RuleGateWork {
   // MARK: - A tool call of the model
 
   /// The work of one tool call of the model: a tool call with the raw `op` text of the call.
-  /// The gate resolves it with the lookup of the session (``check(_:with:lookup:)``). The facts,
-  /// the read-only mark and the app parameters come from the declared operation that the call
-  /// resolves to (``declaredOperation(of:arguments:in:)``). A call that does not resolve, for
+  /// The gate resolves it with the lookup of the session (``check(_:with:lookup:)``). The
+  /// read-only mark comes from the declared operation that the call resolves to
+  /// (``declaredOperation(of:arguments:in:)``); the facts of Rules then follow from it. A call that does not resolve, for
   /// example a call of a tool with no `op`, a `runCode` snippet or a GraphQL document, has each
   /// fact (`RuleWork.unknownFacts`, `read` too): each `actions` hint of a rule then keeps the
   /// rule, and the judge reads the call and decides (the decision of the user of 2026-12-07).
@@ -55,7 +55,7 @@ enum RuleGateWork {
     }
     return .toolCall(
       tool: name, op: op, argumentsJSON: argumentsJSON, isReadOnly: descriptor.isReadOnly,
-      facts: facts(of: descriptor.facts), appParameters: descriptor.appParameters)
+      facts: [])
   }
 
   // MARK: - The resolution of an operation
@@ -155,13 +155,5 @@ enum RuleGateWork {
   /// - Returns: The value.
   private static func jsonValue(of json: String) -> Any? {
     try? JSONSerialization.jsonObject(with: Data(json.utf8), options: [.fragmentsAllowed])
-  }
-
-  /// The facts of Rules for the facts of Extras. The names are the same.
-  ///
-  /// - Parameter facts: The facts of an operation or of a call.
-  /// - Returns: The facts.
-  private static func facts(of facts: [OperationFact]) -> Set<ActionFact> {
-    Set(facts.compactMap { ActionFact(rawValue: $0.rawValue) })
   }
 }

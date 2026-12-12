@@ -526,22 +526,18 @@ not change with the live sessions.
   agent itself are `settings`, `profiles`, `snapshots`, `mcpServers` and `sessions`, so a client
   reads and follows each one before the first session exists. For `sessions`, the agent holds the
   one endpoint of its session directory, which the `sessions` tool of each session shares.
-- **The guard of a document.** Before the composer, the tunnel refuses a document with
-  `GraphQLDocumentGuard`. Each refusal prevents a crash of the process: a document or a variable
-  over a limit (`GraphQLDocumentLimits`: the parser and the engine call themselves for each level),
-  a string that does not end (the lexer reads past the end), an operation that the document gives
-  two times (the engine ends the process when it validates one definition two times), a definition
-  of the type system (the engine force-casts it), and an empty string in a variable where an enum
-  can go. The same guard is on each other door of a document of a model or of a client: the model
-  tool `graphql`, `tools.graphql` of a snippet (`GraphQLDocumentGuard.documentCheck`), the
-  `settings` tool, and a direct call of the `settings` or `models` endpoint. A group field adds one
-  level of depth to a document of its package. Multitool has its own limits inside the composer.
-- **The gate of a call.** The gate of the composer has no check. The person mark of the viewer
-  (`SettingsPersonWrite`) applies to each group. A call runs no rule check. Each mutation field of
-  `settings` and `profiles` still has one mark with one operation (`EndpointChangeMarks`), and
-  both endpoints give `executableSchema`, only because the pinned gate of Extras refuses an
-  unmarked mutation with `UNMARKED_MUTATION`, also with no check. They go with the pin of Extras
-  that has no gate.
+- **The door of a document.** The agent has no guard of its own. The one crash door is
+  `GraphQLDocumentDoor` of Extras: it refuses a document that ends the process in the GraphQL
+  library and a document over its ceiling. The composer of Multitool calls it for the tunnel and
+  for the `graphql` tool of a session, which includes `tools.graphql` in a snippet. The agent
+  calls it in two places: a direct call of the `settings` or `models` endpoint
+  (`Agent/GraphQLCrashDoor.swift`, which also refuses a subscription), and the `settings` tool
+  (`GraphQLTool.answer(_:admittingAgainst:)` with the door of the endpoint). A cancelled task ends a
+  call as `CANCELLED`.
+- **The gate of a call.** The composer has no gate that checks a caller: `ComposedGraphQLGate`
+  only chooses the groups of a session. The person mark of the viewer (`SettingsPersonWrite`)
+  applies to each group. A call runs no rule check inside the composer, and the endpoints keep
+  no field mark.
 - **The tunnel.** The `_sah/graphql/*` methods (`Agent/GraphQLTunnel.swift`,
   `Agent/GraphQLTunnelSubscription.swift`) run each request on this one endpoint. A request names
   no endpoint, and its document selects a group. A call of a connection that is not in the
@@ -568,10 +564,9 @@ tunnel) and in `Tools/` (the catalog context and the surface).
   checks each `PreToolUse` and blocks a denied call. A tool call is one event: a `runCode` snippet,
   a `graphql` document and a shell command are each one call, and the judge reads their text. No
   call inside a snippet, no GraphQL field and no read of the `sessions` tool has a rule check of
-  its own, and the tunnel runs none. Each router of the agent gets `AgentHooks.routerSetup`, whose
-  view of the arguments is the arguments as the model gave them.
+  its own, and the tunnel runs none. Each router of the agent gets `AgentHooks.routerSetup`.
 - **The work of a call.** `RuleGateWork` only tells Rules what a call is: its tool, its op (resolved
-  with the aliases of an operation tool), its arguments, its facts and its app parameters. Rules
+  with the aliases of an operation tool), its arguments and its read-only mark. Rules
   decides the verdict.
 - **What a call can do, fail closed (card ^jnmg5gs).** A call whose operation does not resolve
   (a snippet, a document, a shell command, a tool with no `op`) has each fact

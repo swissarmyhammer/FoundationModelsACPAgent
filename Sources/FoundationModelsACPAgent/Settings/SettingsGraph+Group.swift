@@ -84,7 +84,6 @@ extension SettingsGraph {
     let sdl = try SettingsGraphAPI.schemaText()
     let endpoint = SchemaOnlyGraphQLEndpoint(
       name: endpointName, version: schemaVersion, scope: endpointScope, schema: sdl,
-      executableSchema: try SettingsGraphAPI.makeSchema().schema, fieldMarks: endpointFieldMarks,
       nameHints: endpointNameHints)
     return group(sdl: sdl, nameHints: nameHints, endpoint: { _ in endpoint })
   }
@@ -111,7 +110,6 @@ extension SettingsGraph {
         query: groupQueryFields, mutation: groupMutationFields),
       nameHints: nameHints,
       feeds: GraphQLCatalogGroup.feeds(ofGroup: endpointName),
-      fieldMarks: endpointFieldMarks,
       endpoint: endpoint)
   }
 }

@@ -31,14 +31,10 @@ struct AgentMCPServerSecrets: MCPServerSecrets {
     return key.keychainReference(server: server)
   }
 
-  /// Asks the user for a value through a sensitive elicitation of the
-  /// tool call that runs now, writes it, and gives its reference (D101).
+  /// Asks the user for a value through an elicitation of the tool call
+  /// that runs now, writes it, and gives its reference (D101).
   ///
-  /// The question is sensitive (`ElicitationRequest.sensitive`), thus
-  /// Router gives the full answer to this call only: the mail to the model
-  /// and the recording get a fixed text with no value, and the client gets
-  /// the flag in the `_meta` of the request (``ElicitationAskerMeta``). The
-  /// value goes to the store only; the model sees the reference.
+  /// The value goes to the store only; the model sees the reference.
   ///
   /// - Parameters:
   ///   - server: The name of the server.
@@ -59,7 +55,7 @@ struct AgentMCPServerSecrets: MCPServerSecrets {
     return try await store(value, server: server, key: key)
   }
 
-  /// The sensitive form that asks for one secret value.
+  /// The form that asks for one secret value.
   ///
   /// - Parameters:
   ///   - server: The name of the server.
@@ -76,7 +72,6 @@ struct AgentMCPServerSecrets: MCPServerSecrets {
           valueField: .string(
             ElicitationStringSchema(title: "\(key)", description: "The secret value.", minLength: 1))
         ],
-        required: [valueField]),
-      sensitive: true)
+        required: [valueField]))
   }
 }

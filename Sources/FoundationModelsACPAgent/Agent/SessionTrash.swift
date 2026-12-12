@@ -161,7 +161,7 @@ extension RoutedACPAgent {
       SAH.Trash.EmptyTrashError.liveSession(sessionIds: [SessionId(rawValue: id.ulidString)])
     case .unknownSession(let id):
       RequestError.sessionNotFound(SessionId(rawValue: id.ulidString))
-    case .unknownMessage, .unknownAgent, .notADirectory, .chainTooDeep, .messageTooLong,
+    case .unknownMessage, .unknownAgent, .notADirectory,
       .invalidTag, .noLauncher, .trashedSession, .forkCutOutOfRange, .forkUnsupported,
       .importUnsupported:
       error

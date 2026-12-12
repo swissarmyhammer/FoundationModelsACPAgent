@@ -37,19 +37,12 @@ final class RuleGateHook: HookVisitor, @unchecked Sendable {
   ///
   /// - Parameter context: The session and the `PreToolUse` event.
   /// - Returns: `.proceed` when the call runs, or `.block(reason:)` with the
-  ///   message of the denial, or with the refusal of a GraphQL document
-  ///   (``GraphQLDocumentGuard``).
+  ///   message of the denial.
   func pre(_ context: HookContext<PreToolUse>) async -> PreDecision<PreToolUse> {
     guard let agent else {
       return .block(reason: Self.agentGoneReason)
     }
     let scope = await agent.ruleGateScope(of: context.session)
-    if let tool = scope.tools.first(where: { $0.name == context.event.toolName }),
-      let refusal = GraphQLDocumentGuard.refusal(
-        ofCallOf: tool, argumentsJSON: context.event.argumentsJSON)
-    {
-      return .block(reason: "\(refusal.code): \(refusal.message)")
-    }
     let work = RuleGateWork.work(
       ofToolCall: context.event.toolName, argumentsJSON: context.event.argumentsJSON,
       among: scope.tools, lookup: scope.lookup)

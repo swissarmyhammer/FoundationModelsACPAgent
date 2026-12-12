@@ -826,8 +826,8 @@ public enum ToolCatalog {
   /// With a ``CatalogContext/snapshotStore``, `snapshots` mounts the
   /// `tools.snapshots` verbs (`take` and `rollback`; the list is the GraphQL group) over the
   /// snapshot store of the agent. It has no config section.
-  /// The registry guards the document of each `tools.graphql` call inside a `runCode` snippet
-  /// before the call runs (``GraphQLDocumentGuard/documentCheck``).
+  /// The `tools.graphql` call inside a `runCode` snippet passes the door of Multitool
+  /// (``GraphQLDocumentDoor``) before it runs.
   /// With a ``CatalogContext/settingsEndpoint``, the session gets its own
   /// ``SettingsTool`` over that one endpoint and its working directory,
   /// under the noun `settings` (`tools.settings.query`, ACPA-17,
@@ -911,9 +911,6 @@ public enum ToolCatalog {
     var started = StartedSessionParts(
       shellStoreLease: shell?.storeLease, serverPool: builder.serverPool)
     do {
-      // The guard of a `tools.graphql` document goes in before the build, so a refresh of the
-      // registry keeps it.
-      builder.withInnerCallCheck(GraphQLDocumentGuard.documentCheck)
       return try await composeRest(
         into: builder, context: context, catalog: catalog, shell: shell, ask: ask,
         codeContext: codeContext, started: &started)

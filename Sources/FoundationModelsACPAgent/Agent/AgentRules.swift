@@ -49,8 +49,7 @@ extension RoutedACPAgent {
       options: RuleRegistryOptions(
         watch: watchService.map(RuleRegistryOptions.Watch.service) ?? .off,
         stack: settingsFolders.stack(for: .rules, workingDirectory: processDirectory),
-        agentRulesDirectoryName: SettingsFolders.rulesFolderName,
-        hostBundleID: Bundle.main.bundleIdentifier))
+        agentRulesDirectoryName: SettingsFolders.rulesFolderName))
   }
 
   /// Makes and loads the rule registry of the process
@@ -149,7 +148,7 @@ extension RoutedACPAgent {
     // named, because no source gives one (card ^eww6mv5).
     return RuleChecker(
       judge: RuleJudge(decider: decider, stateLimit: stateLimit),
-      embedder: ProfileEmbedding(embedder: profile.embedding), audit: .lifetimeOfChecker)
+      embedder: ProfileEmbedding(embedder: profile.embedding))
   }
 
   /// Makes the gate of a call with no session (Q3): the built-in, user and

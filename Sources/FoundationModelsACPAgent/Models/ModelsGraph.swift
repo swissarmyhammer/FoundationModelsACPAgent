@@ -145,12 +145,6 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
     }
   }
 
-  /// The built schema that runs the documents: the pinned gate of Extras reads it, to get the
-  /// arguments that a resolver gets. It goes with the pin of Extras that has no gate.
-  public var executableSchema: GraphQLSchema? {
-    (try? ModelsGraphAPI.builtSchema.get())?.schema
-  }
-
   /// The name hints of the correction of a wrong name on this endpoint (`GraphQLNameHints` of
   /// Extras): the real name of each old name that the endpoint rewrote before GraphQL was strict
   /// (Extras "GraphQL is strict"). An old name still fails validation; the correction names the
@@ -213,10 +207,13 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
   public func execute(
     query: String, variables: [String: Map], operationName: String?, viewer: GraphQLViewer?
   ) async throws -> String {
-    if let refusal = GraphQLDocumentGuard.refusal(of: query, variables: variables, on: self) {
-      return try refusal.responseJSON()
+    let built = try ModelsGraphAPI.builtSchema.get()
+    if let refusal = try GraphQLCrashDoor.refusal(
+      ofDocument: query, variables: variables, operationName: operationName, schema: built.schema)
+    {
+      return refusal
     }
-    return try await ModelsGraphAPI(schema: try ModelsGraphAPI.builtSchema.get()).respond(
+    return try await ModelsGraphAPI(schema: built).respond(
       to: query, variables: variables, operationName: operationName, nameHints: nameHints,
       formattedWith: .sortedKeys, context: context(of: viewer))
   }
@@ -233,7 +230,13 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
   public func subscribe(
     query: String, variables: [String: Map], operationName: String?, viewer: GraphQLViewer?
   ) async throws -> AsyncThrowingStream<String, Error> {
-    try await ModelsGraphAPI(schema: try ModelsGraphAPI.builtSchema.get()).subscribe(
+    let built = try ModelsGraphAPI.builtSchema.get()
+    if let refusal = try GraphQLCrashDoor.refusal(
+      ofDocument: query, variables: variables, operationName: operationName, schema: built.schema)
+    {
+      return GraphQLCrashDoor.stream(refusing: refusal)
+    }
+    return try await ModelsGraphAPI(schema: built).subscribe(
       to: query, variables: variables, operationName: operationName, nameHints: nameHints,
       formattedWith: .sortedKeys, context: context(of: viewer))
   }
@@ -326,7 +329,7 @@ struct ModelsGraphResolver: Sendable {
 
   /// `Query.cursor`.
   func cursor(context: ModelsGraphContext, arguments _: NoArguments) async throws -> String {
-    try await context.feed.log.cursor(for: .trusted)
+    await context.feed.log.cursor
   }
 
   /// `Subscription.changes(after:)`. The subscription counts as a
@@ -338,7 +341,7 @@ struct ModelsGraphResolver: Sendable {
     _ = await feed.settingsWatch.value
     _ = await feed.profileWatch.value
     await feed.watch.subscribe()
-    let inner = await feed.log.changes(after: arguments.after, for: .trusted)
+    let inner = await feed.log.changes(after: arguments.after)
     return AsyncThrowingStream { continuation in
       let task = Task {
         do {

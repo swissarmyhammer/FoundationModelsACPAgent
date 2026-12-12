@@ -39,7 +39,7 @@ extension RoutedACPAgent {
   }
 
   /// Runs one query or mutation document on the start schema of `sah`, with the viewer of the
-  /// call, after the guard of the document (``requireRunnableDocument(of:)``). The person mark
+  /// call. The composer admits the document through ``GraphQLDocumentDoor``. The person mark
   /// of the viewer (``SettingsPersonWrite``) applies to each group of the document.
   ///
   /// - Parameters:
@@ -47,11 +47,10 @@ extension RoutedACPAgent {
   ///   - viewer: The viewer of the call.
   /// - Returns: The response as JSON text.
   /// - Throws: `NOT_FOUND` for a session that the agent does not have, that is closed, or that
-  ///   does not own its surface; the refusal of the document; a fault that is not a GraphQL error.
+  ///   does not own its surface; a fault that is not a GraphQL error.
   func executeOnStartComposition(_ call: TunnelCall, viewer: GraphQLViewer) async throws -> String {
     let endpoint = startEndpoint(of: call.sessionId)
     let groups = CallGroups(groups: try callGroups(of: call.sessionId))
-    try requireRunnableDocument(of: call)
     return try await CallGroups.$current.withValue(groups) {
       try await endpoint.execute(
         query: call.query, variables: call.variables, operationName: call.operationName,
@@ -60,7 +59,7 @@ extension RoutedACPAgent {
   }
 
   /// Starts one subscription document on the start schema of `sah`, with the viewer of the
-  /// call, after the guard of the document (``requireRunnableDocument(of:)``). The composer
+  /// call. The composer admits the document through ``GraphQLDocumentDoor`` and
   /// resolves the group of the feed before this method returns, so the stream holds the store of
   /// the call.
   ///
@@ -69,31 +68,16 @@ extension RoutedACPAgent {
   ///   - viewer: The viewer of the call.
   /// - Returns: The response of each event, as JSON text.
   /// - Throws: `NOT_FOUND` for a session that the agent does not have, that is closed, or that
-  ///   does not own its surface; the refusal of the document; a fault that is not a GraphQL error.
+  ///   does not own its surface; a fault that is not a GraphQL error.
   func subscribeOnStartComposition(_ call: TunnelCall, viewer: GraphQLViewer) async throws
     -> AsyncThrowingStream<String, Error>
   {
     let endpoint = startEndpoint(of: call.sessionId)
     let groups = CallGroups(groups: try callGroups(of: call.sessionId))
-    try requireRunnableDocument(of: call)
     return try await CallGroups.$current.withValue(groups) {
       try await endpoint.subscribe(
         query: call.query, variables: call.variables, operationName: call.operationName,
         viewer: viewer)
-    }
-  }
-
-  /// Refuses a document that the tunnel must not run, before the composer reads it
-  /// (``GraphQLDocumentGuard``): a document or a variable over a limit (``GraphQLDocumentLimits``),
-  /// and the inputs that end the process inside the GraphQL library.
-  ///
-  /// - Parameter call: The document and its variables.
-  /// - Throws: The `GraphQLFieldDenial` of ``GraphQLDocumentGuard``.
-  private func requireRunnableDocument(of call: TunnelCall) throws {
-    if let refusal = GraphQLDocumentGuard.refusal(
-      of: call.query, variables: call.variables, on: startComposition.endpoint)
-    {
-      throw refusal
     }
   }
 

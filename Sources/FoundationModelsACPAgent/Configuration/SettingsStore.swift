@@ -628,10 +628,9 @@ public actor SettingsStore {
   /// each change after this call.
   ///
   /// - Returns: The opaque cursor.
-  /// - Throws: The error of the cursor of the log.
-  public func changeCursor() async throws -> String {
+  public func changeCursor() async -> String {
     await lastAppend?.value
-    return try await changeLog.cursor(for: .trusted)
+    return await changeLog.cursor
   }
 
   /// Gives the changes of the change log after a cursor: first the logged
@@ -652,7 +651,7 @@ public actor SettingsStore {
     after cursor: String?, limitedTo isIncluded: @escaping @Sendable (SettingsChangeKey) -> Bool
   ) async -> KeyedChangeLog<SettingsLoggedChange, SettingsChangeKey>.Changes {
     await lastAppend?.value
-    return await changeLog.changes(after: cursor, for: .trusted, limitedTo: isIncluded)
+    return await changeLog.changes(after: cursor, limitedTo: isIncluded)
   }
 
   // MARK: - Stop
@@ -1314,10 +1313,8 @@ public actor SettingsStore {
   }
 
   /// The rendered tree of a source text of the `config.yaml` of `layer`:
-  /// the text rendered under the trust of its layer and parsed, as
-  /// `LayeredYAMLDocument` reads a layer file. The trust rule is the rule
-  /// of `LayeredYAMLDocument`: the defaults layer is trusted, and each
-  /// other layer is not.
+  /// the text rendered and parsed, as `LayeredYAMLDocument` reads a layer
+  /// file.
   ///
   /// - Parameters:
   ///   - text: The source text, or `nil` when there is no file.
@@ -1334,11 +1331,10 @@ public actor SettingsStore {
       return .null
     }
     let path = configFile(of: layer).path
-    let trust: TemplateEngine.Trust = layer.source == .defaults ? .trusted : .untrusted
     let rendered: String
     do {
       rendered = try TemplateEngine(partials: DotfolderStack(layers: [layer]))
-        .render(text, context: TemplateContext(), trust: trust)
+        .render(text, context: TemplateContext())
     } catch {
       throw LayeredYAMLDocumentError.renderingFailed(path: path, message: String(describing: error))
     }

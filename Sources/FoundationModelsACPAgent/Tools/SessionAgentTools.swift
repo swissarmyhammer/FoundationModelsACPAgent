@@ -136,9 +136,7 @@ struct RegistrySelection: Sendable {
   /// The registry with only the entries that the session agent keeps. The
   /// GraphQL groups stay those of `registry`: the endpoint list of the
   /// client does not follow the tools of the model
-  /// (D90 (c)). The inner call check stays too: the guard of the document of each
-  /// `tools.graphql` call inside a snippet (``GraphQLDocumentGuard/documentCheck``). A
-  /// filtered registry with no check would run each document unguarded.
+  /// (D90 (c)). The inner call check stays too.
   ///
   /// - Parameter registry: The full registry.
   /// - Returns: The filtered registry.
