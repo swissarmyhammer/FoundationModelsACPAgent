@@ -53,37 +53,65 @@ enum ImportedTranscript {
     "[image: \(image.mimeType.rawValue)]"
   }
 
-  /// The text of a content of a tool call in the transcript: the text of a content block, or the
-  /// unified diff of a diff. The `ACPImport` readers (FoundationModelsACP 6c676b1) give no
-  /// terminal, thus a terminal has no text.
+  /// The mark of an unknown kind of content block or of tool call content. The transcript leaves
+  /// nothing out with no mark (card ^0apddfw).
+  static let unknownContentMark = "[content: unknown]"
+
+  /// The text of a content of a tool call in the transcript: the text of a content block, the
+  /// unified diff of a diff, and a mark for a terminal. A terminal content is a reference to a
+  /// terminal and holds no output, so the mark names the terminal only.
   ///
   /// - Parameter content: The content of the tool call.
-  /// - Returns: The text, or `nil` for a content that the transcript does not hold.
-  static func text(of content: ToolCallContent) -> String? {
+  /// - Returns: The text. Each kind of content has a text or a mark.
+  static func text(of content: ToolCallContent) -> String {
     switch content {
     case .content(let block):
       text(of: block.content)
     case .diff(let diff):
       ImportedDiff.text(of: diff)
-    case .terminal, .unknown:
-      nil
+    case .terminal(let terminal):
+      "[terminal: \(terminal.terminalId.rawValue)]"
+    case .unknown:
+      unknownContentMark
     }
   }
 
-  /// The text of a content block in the transcript: the text of a text block, the line of an
-  /// image, and nothing for each other block.
+  /// The text of a content block in the transcript: the text of a text block, the text of an
+  /// embedded text resource, and one line with the type or the address for each other block:
+  /// `[image: <type>]`, `[audio: <type>]`, `[resource: <uri>]`. The text of an embedded text
+  /// resource is a text of the user or of the agent, so it is not cut: only the content of a
+  /// tool call is cut (``cut(_:)``).
   ///
   /// - Parameter block: The content block.
-  /// - Returns: The text, or `nil` for a block that the transcript does not hold.
-  static func text(of block: ContentBlock) -> String? {
+  /// - Returns: The text. Each kind of block has a text or a mark.
+  static func text(of block: ContentBlock) -> String {
     switch block {
     case .text(let text):
       text.text
     case .image(let image):
       line(of: image)
-    case .audio, .resourceLink, .resource, .unknown:
-      nil
+    case .audio(let audio):
+      "[audio: \(audio.mimeType.rawValue)]"
+    case .resourceLink(let link):
+      "[resource: \(link.uri)]"
+    case .resource(let embedded):
+      text(of: embedded)
+    case .unknown:
+      unknownContentMark
     }
+  }
+
+  /// The text of an embedded resource: its text when it is a text resource, else the line with
+  /// its address.
+  ///
+  /// - Parameter embedded: The embedded resource.
+  /// - Returns: The text, or `[resource: <uri>]`, or the mark of unknown content when the
+  ///   resource has no address.
+  private static func text(of embedded: EmbeddedResource) -> String {
+    guard case .object(let fields) = embedded.resource else { return unknownContentMark }
+    if case .string(let text)? = fields["text"] { return text }
+    guard case .string(let uri)? = fields["uri"] else { return unknownContentMark }
+    return "[resource: \(uri)]"
   }
 
   /// The start of a text, cut at ``outputLimit`` bytes of UTF-8 on the edge of a character, with
@@ -189,7 +217,7 @@ private struct ImportedTranscriptBuilder {
   ///
   /// - Parameter chunk: The chunk.
   private mutating func addUser(_ chunk: ContentChunk) {
-    guard let text = ImportedTranscript.text(of: chunk.content) else { return }
+    let text = ImportedTranscript.text(of: chunk.content)
     let id = chunk.messageId.rawValue
     guard let open = prompt, open.id == id else {
       closePrompt()
@@ -197,19 +225,19 @@ private struct ImportedTranscriptBuilder {
       prompt = (id, text)
       return
     }
-    prompt = (id, Self.joined(open.text, text, isLine: Self.isImage(chunk.content)))
+    prompt = (id, Self.joined(open.text, text, isLine: Self.isLine(chunk.content)))
   }
 
   /// Reads a chunk of an agent message: the text adds to the paragraph of its message.
   ///
   /// - Parameter chunk: The chunk.
   private mutating func addAgent(_ chunk: ContentChunk) {
-    guard let text = ImportedTranscript.text(of: chunk.content) else { return }
+    let text = ImportedTranscript.text(of: chunk.content)
     closePrompt()
     let id = chunk.messageId.rawValue
     if case .message(let openID, let openText) = paragraphs.last, openID == id {
       paragraphs[paragraphs.count - 1] = .message(
-        id: id, text: Self.joined(openText, text, isLine: Self.isImage(chunk.content)))
+        id: id, text: Self.joined(openText, text, isLine: Self.isLine(chunk.content)))
       return
     }
     paragraphs.append(.message(id: id, text: text))
@@ -227,7 +255,7 @@ private struct ImportedTranscriptBuilder {
     if case .value(let title) = update.title { call.title = title }
     if case .value(let status) = update.status { call.status = status.wireValue }
     if case .value(let content) = update.content {
-      call.content = content.compactMap(ImportedTranscript.text(of:))
+      call.content = content.map(ImportedTranscript.text(of:))
     }
     toolCalls[id] = call
   }
@@ -236,7 +264,7 @@ private struct ImportedTranscriptBuilder {
   ///
   /// - Parameter chunk: The content chunk.
   private mutating func addToolOutput(_ chunk: ToolCallContentChunk) {
-    guard let text = ImportedTranscript.text(of: chunk.content) else { return }
+    let text = ImportedTranscript.text(of: chunk.content)
     closePrompt()
     let id = chunk.toolCallId.rawValue
     var call = openCall(id)
@@ -288,13 +316,14 @@ private struct ImportedTranscriptBuilder {
     .text(Transcript.TextSegment(content: text))
   }
 
-  /// True when a content block is an image, whose text is a line of its own.
+  /// True when the text of a content block is a line of its own: each block except a text block
+  /// (an image, an audio block, a resource and an unknown block give a mark or a line).
   ///
   /// - Parameter block: The block.
-  /// - Returns: True for an image.
-  private static func isImage(_ block: ContentBlock) -> Bool {
-    guard case .image = block else { return false }
-    return true
+  /// - Returns: True for a block that is not a text block.
+  private static func isLine(_ block: ContentBlock) -> Bool {
+    guard case .text = block else { return true }
+    return false
   }
 
   /// Two texts of one message, joined. A line of its own starts on a new line.

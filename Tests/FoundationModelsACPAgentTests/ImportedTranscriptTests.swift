@@ -101,16 +101,6 @@ import Testing
     ]
   }
 
-  /// A diff of the Codex reader: the text of an `apply_patch` call.
-  ///
-  /// - Parameter patch: The text of the patch.
-  /// - Returns: The diff.
-  private static func applyPatch(_ patch: String) -> Diff {
-    Diff(
-      changes: [DiffChange(operation: .modify(DiffPathChange(path: AbsolutePath(rawValue: editedPath))))],
-      patch: DiffPatch(format: .unknown("apply_patch"), text: patch))
-  }
-
   /// The text of the transcript of a session whose one tool call is an edit with a diff.
   ///
   /// - Parameter diff: The diff of the edit.
@@ -231,64 +221,104 @@ import Testing
         + "The file was changed.")
   }
 
-  @Test("the update of a file in a Codex patch is a unified diff with its path")
-  func theUpdateOfACodexPatchIsUnified() {
-    let diff = Self.applyPatch(
-      "*** Begin Patch\n*** Update File: Sources/App.swift\n@@ struct App\n-let a = 1\n+let a = 2\n*** End Patch\n")
-
-    #expect(
-      Self.responseOfEdit(diff)
-        == Self.editHeader + "--- Sources/App.swift\n+++ Sources/App.swift\n@@ struct App\n-let a = 1\n+let a = 2\n"
-        + "The file was changed.")
-  }
-
-  @Test("the new file of a Codex patch is a unified diff from /dev/null")
-  func theNewFileOfACodexPatchIsUnified() {
-    let diff = Self.applyPatch("*** Begin Patch\n*** Add File: Sources/New.swift\n+let b = 3\n*** End Patch")
-
-    #expect(
-      Self.responseOfEdit(diff)
-        == Self.editHeader + "--- /dev/null\n+++ Sources/New.swift\n+let b = 3\nThe file was changed.")
-  }
-
-  @Test("the removed file of a Codex patch is a unified diff to /dev/null")
-  func theRemovedFileOfACodexPatchIsUnified() {
-    let diff = Self.applyPatch("*** Begin Patch\n*** Delete File: Sources/Old.swift\n*** End Patch")
-
-    #expect(
-      Self.responseOfEdit(diff)
-        == Self.editHeader + "--- Sources/Old.swift\n+++ /dev/null\nThe file was changed.")
-  }
-
-  @Test("the moved file of a Codex patch is a unified diff from the old path to the new path")
-  func theMovedFileOfACodexPatchIsUnified() {
-    let diff = Self.applyPatch(
-      "*** Begin Patch\n*** Update File: Sources/App.swift\n*** Move to: Sources/Main.swift\n@@\n-a\n+b\n*** End Patch")
-
-    #expect(
-      Self.responseOfEdit(diff)
-        == Self.editHeader + "--- Sources/App.swift\n+++ Sources/Main.swift\n@@\n-a\n+b\nThe file was changed.")
-  }
-
-  @Test("the end-of-file line of a Codex patch is not in the unified diff")
-  func theEndOfFileLineOfACodexPatchIsNotInTheDiff() {
-    let diff = Self.applyPatch(
-      "*** Begin Patch\n*** Update File: Sources/App.swift\n@@\n-a\n+b\n*** End of File\n*** End Patch")
-
-    #expect(
-      Self.responseOfEdit(diff)
-        == Self.editHeader + "--- Sources/App.swift\n+++ Sources/App.swift\n@@\n-a\n+b\nThe file was changed.")
-  }
-
   @Test("a diff and an output of a tool call are cut together at 4 KB, with the mark of the cut")
   func aDiffAndAnOutputAreCutTogether() {
     let added = "+" + String(repeating: "x", count: Self.outputLimit * 2)
-    let diff = Self.applyPatch("*** Add File: Sources/New.swift\n" + added)
-    let unified = "--- /dev/null\n+++ Sources/New.swift\n" + added + "\nThe file was changed."
+    let patch = "--- /dev/null\n+++ \(Self.editedPath)\n" + added
+    let diff = Diff(
+      changes: [DiffChange(operation: .add(DiffPathChange(path: AbsolutePath(rawValue: Self.editedPath))))],
+      patch: DiffPatch(format: .gitPatch, text: patch))
+    let content = patch + "\nThe file was changed."
 
     #expect(
       Self.responseOfEdit(diff)
-        == Self.editHeader + String(unified.prefix(Self.outputLimit))
-        + "… [truncated: \(Self.outputLimit) of \(unified.utf8.count) bytes]")
+        == Self.editHeader + String(content.prefix(Self.outputLimit))
+        + "… [truncated: \(Self.outputLimit) of \(content.utf8.count) bytes]")
+  }
+
+  @Test("a diff with no patch text is a mark with the count of its changes")
+  func aDiffWithNoPatchIsAMark() {
+    let diff = Diff(
+      changes: [DiffChange(operation: .modify(DiffPathChange(path: AbsolutePath(rawValue: Self.editedPath))))])
+
+    #expect(Self.responseOfEdit(diff) == Self.editHeader + "[diff: 1 changes]\nThe file was changed.")
+  }
+
+  @Test("a terminal of a tool call is a mark with its id")
+  func aTerminalIsAMark() {
+    let id = ToolCallId(rawValue: Self.callID)
+    let update = SessionUpdate.toolCallUpdate(
+      ToolCallUpdate(
+        toolCallId: id,
+        content: .value([.terminal(Terminal(terminalId: TerminalId(rawValue: "term-1")))]),
+        status: .value(.completed), title: .value(Self.callTitle)))
+
+    let transcript = ImportedTranscript.make(from: [Self.user(Self.question), update])
+
+    #expect(
+      ImportedTranscriptReading.texts(of: transcript).last
+        == "response: Tool \(Self.callTitle): completed\n[terminal: term-1]")
+  }
+
+  @Test("an audio block is one line with its type")
+  func anAudioBlockIsOneLineWithItsType() {
+    let audio = SessionUpdate.agentMessageChunk(
+      ContentChunk(
+        content: .audio(AudioContent(data: "AAAA", mimeType: MediaType(rawValue: "audio/wav"))),
+        messageId: MessageId(rawValue: "a-1")))
+
+    let transcript = ImportedTranscript.make(from: [Self.user(Self.question), audio])
+
+    #expect(ImportedTranscriptReading.texts(of: transcript).last == "response: [audio: audio/wav]")
+  }
+
+  @Test("a resource link is one line with its address")
+  func aResourceLinkIsOneLineWithItsAddress() {
+    let link = SessionUpdate.agentMessageChunk(
+      ContentChunk(
+        content: .resourceLink(ResourceLink(name: "doc", uri: "file:///work/doc.md")),
+        messageId: MessageId(rawValue: "a-1")))
+
+    let transcript = ImportedTranscript.make(from: [Self.user(Self.question), link])
+
+    #expect(ImportedTranscriptReading.texts(of: transcript).last == "response: [resource: file:///work/doc.md]")
+  }
+
+  @Test("an embedded text resource gives its text, and is not cut")
+  func anEmbeddedTextResourceGivesItsText() {
+    let text = String(repeating: "y", count: Self.outputLimit * 2)
+    let resource = SessionUpdate.userMessageChunk(
+      ContentChunk(
+        content: .resource(
+          EmbeddedResource(resource: .object(["uri": .string("file:///work/a.txt"), "text": .string(text)]))),
+        messageId: MessageId(rawValue: "u-1")))
+
+    let transcript = ImportedTranscript.make(from: [resource])
+
+    #expect(ImportedTranscriptReading.texts(of: transcript) == ["prompt: \(text)"])
+  }
+
+  @Test("an embedded binary resource is one line with its address")
+  func anEmbeddedBinaryResourceIsOneLineWithItsAddress() {
+    let resource = SessionUpdate.agentMessageChunk(
+      ContentChunk(
+        content: .resource(
+          EmbeddedResource(resource: .object(["uri": .string("file:///work/a.bin"), "blob": .string("AAAA")]))),
+        messageId: MessageId(rawValue: "a-1")))
+
+    let transcript = ImportedTranscript.make(from: [Self.user(Self.question), resource])
+
+    #expect(ImportedTranscriptReading.texts(of: transcript).last == "response: [resource: file:///work/a.bin]")
+  }
+
+  @Test("a block of an unknown kind is the mark of unknown content")
+  func aBlockOfAnUnknownKindIsAMark() {
+    let unknown = SessionUpdate.agentMessageChunk(
+      ContentChunk(
+        content: .unknown("hologram", .object([:])), messageId: MessageId(rawValue: "a-1")))
+
+    let transcript = ImportedTranscript.make(from: [Self.user(Self.question), unknown])
+
+    #expect(ImportedTranscriptReading.texts(of: transcript).last == "response: [content: unknown]")
   }
 }
