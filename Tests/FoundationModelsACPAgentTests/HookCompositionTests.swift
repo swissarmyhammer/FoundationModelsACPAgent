@@ -61,7 +61,7 @@ import Testing
 
   /// The snippet that rolls the session of the call back to its baseline,
   /// with the model's door: it reads the id of the baseline from `list` of
-  /// the `snapshots` group, gives that id to `rollbackSnapshot`, and answers
+  /// the `snapshots` group, gives that id to `rollback`, and answers
   /// the owner and the trigger of the rollback snapshot.
   private static let rollbackCode = """
     let rolled;
@@ -69,9 +69,9 @@ import Testing
       const listed = await tools.graphql('{ snapshots { list(filter: "kind:baseline") { items { id } } } }');
       const id = JSON.stringify(listed.snapshots.list.items[0].id);
       rolled = await tools.graphql(
-        'mutation { snapshots { rollbackSnapshot(input: { id: ' + id + ' }) { owner trigger } } }');
+        'mutation { snapshots { rollback(input: { id: ' + id + ' }) { owner trigger } } }');
     } catch (error) { return String(error && error.message ? error.message : error); }
-    const snapshot = rolled.snapshots.rollbackSnapshot;
+    const snapshot = rolled.snapshots.rollback;
     return "\(rolledBackLabel)" + snapshot.owner + "," + snapshot.trigger;
     """
 
