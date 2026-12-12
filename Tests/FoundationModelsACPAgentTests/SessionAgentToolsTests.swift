@@ -731,15 +731,6 @@ import Testing
   }
 
   /// A registry that the selection of a session agent filters keeps the
-  /// GraphQL field checks of the full registry, so the rule gate still holds
-  /// for each field of `graphql` after a staged swap (card ^z8700f2).
-  @Test func aStagedRegistryKeepsTheFieldChecks() throws {
-    let staged = try Self.stagedRegistryUnderASelection()
-
-    #expect(staged.graphQLFieldChecks.count == 1)
-  }
-
-  /// A registry that the selection of a session agent filters keeps the
   /// inner call check of the full registry, so the rule gate still holds for
   /// each call inside a snippet after a staged swap.
   @Test func aStagedRegistryKeepsTheInnerCallCheck() throws {
@@ -761,7 +752,7 @@ import Testing
   /// The name of the group of the `git` capability of Multitool.
   private static let gitGroupName = "git"
 
-  /// Stages a registry with the `remotes` group, one field check and an inner
+  /// Stages a registry with the `remotes` group and an inner
   /// call check through the staging of a surface whose session agent keeps
   /// only `git`.
   ///
@@ -774,7 +765,6 @@ import Testing
       .withGit(root: makeResolvedDirectory(label: "\(Self.label)-checks"))
       .withOperationTool(noun: RemotesTestGroup.name, tool: RemotesTestTool(probe: RemotesProbe()))
       .withInnerCallCheck { _ in .allow }
-      .withGraphQLFieldChecks([AllowingFieldCheck()])
       .buildRegistry()
     staging.select(
       RegistrySelection(
@@ -859,14 +849,6 @@ private final class RecordingStaging: RegistryStaging {
   /// - Parameter registry: The staged registry.
   func stage(_ registry: MultiTool.Registry) {
     registries.withLock { $0.append(registry) }
-  }
-}
-
-/// A GraphQL field check that allows each field.
-private struct AllowingFieldCheck: GraphQLFieldCheck {
-  /// Allows the field.
-  func check(_: GraphQLFieldWork) async -> GraphQLFieldDenial? {
-    nil
   }
 }
 

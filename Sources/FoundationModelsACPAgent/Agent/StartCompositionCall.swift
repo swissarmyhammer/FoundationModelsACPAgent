@@ -103,8 +103,7 @@ extension RoutedACPAgent {
   /// - Parameter sessionId: The session of the call, or `nil`.
   /// - Returns: The endpoint.
   func startEndpoint(of sessionId: SessionId?) -> ComposedGraphQLEndpoint {
-    let gate = ComposedGraphQLGate(
-      checks: [], isChildRun: false, sessionGroups: nil, folderCheck: nil)
+    let gate = ComposedGraphQLGate(sessionGroups: nil)
     return startComposition.endpoint.with(session: sessionId?.rawValue, gate: gate)
   }
 

@@ -99,7 +99,7 @@ import Testing
   /// The old name `problems` of the group `settings` gets a correction that names `diagnostics`.
   @Test func theOldNameProblemsGetsACorrectionToDiagnostics() async throws {
     let fixture = try SettingsGraphFixture(label: "agent-groups-problems")
-    let gate = ComposedGraphQLGate(checks: [], isChildRun: false, sessionGroups: nil, folderCheck: nil)
+    let gate = ComposedGraphQLGate(sessionGroups: nil)
     let endpoint = try ComposedGraphQLEndpoint(groups: [fixture.graph.catalogGroup], gate: gate)
 
     let response = try await endpoint.execute(
@@ -113,7 +113,7 @@ import Testing
   @Test func theTwoGroupsComposeOneSchema() throws {
     let fixture = try SettingsGraphFixture(label: "agent-groups-compose")
     let catalog = try ModelsGraphProfileCatalogTests.Catalog("agent-groups-compose")
-    let gate = ComposedGraphQLGate(checks: [], isChildRun: false, sessionGroups: nil, folderCheck: nil)
+    let gate = ComposedGraphQLGate(sessionGroups: nil)
 
     let endpoint = try ComposedGraphQLEndpoint(
       groups: [fixture.graph.catalogGroup, catalog.graph.catalogGroup], gate: gate)

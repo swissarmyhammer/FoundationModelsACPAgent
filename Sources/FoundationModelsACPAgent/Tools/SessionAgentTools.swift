@@ -152,7 +152,6 @@ struct RegistrySelection: Sendable {
       tools: registry.tools.filter { paths.contains($0.key) },
       isDirectMode: registry.isDirectMode,
       graphQLGroups: registry.graphQLGroups,
-      graphQLFieldChecks: registry.graphQLFieldChecks,
       innerCallCheck: registry.innerCallCheck)
   }
 

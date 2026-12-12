@@ -72,7 +72,7 @@ import Testing
   private static func endpoint() throws -> ComposedGraphQLEndpoint {
     try ComposedGraphQLEndpoint(
       groups: [try SettingsGraph.schemaOnlyGroup(), try ModelsGraph.schemaOnlyGroup()],
-      gate: ComposedGraphQLGate(checks: [], isChildRun: false, sessionGroups: nil, folderCheck: nil)
+      gate: ComposedGraphQLGate(sessionGroups: nil)
     )
   }
 }

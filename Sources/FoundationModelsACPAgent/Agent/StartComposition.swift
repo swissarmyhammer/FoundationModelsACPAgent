@@ -31,8 +31,7 @@ struct StartComposition: Sendable {
 
   /// The gate of the composed endpoint when no call states one: the session has no group, so
   /// each group selection gets `UNKNOWN_GROUP`. A call never runs on it (it fails closed).
-  private static let refusingGate = ComposedGraphQLGate(
-    checks: [], isChildRun: false, sessionGroups: [], folderCheck: nil)
+  private static let refusingGate = ComposedGraphQLGate(sessionGroups: [])
 
   /// Composes the start schema.
   ///
