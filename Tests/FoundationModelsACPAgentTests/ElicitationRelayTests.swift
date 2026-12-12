@@ -307,6 +307,33 @@ import Testing
     #expect(wireText.contains(Self.acceptedResultText))
   }
 
+  /// A question that opens in a call of a snippet ends the settle wait of the snippet at once:
+  /// the snippet answers with the pending envelope while the question is still open. No timer
+  /// ends the wait; the question does. `tools.settleSeconds` stays the fallback of a call that
+  /// gives no signal. No clock-free test of the fallback exists, because its only observable
+  /// effect is the elapse of the period.
+  @Test
+  func aQuestionOpenedInAnInnerCallEndsTheSettleWaitWithThePendingEnvelope() async throws {
+    let fixture = try await Self.makeLoopbackFixture(
+      code: Self.formSnippet, label: "ElicitationRelayTests-form-ends-settle-wait")
+    try await Self.prompt(fixture)
+    let pending = try await ElicitationWait.firstPendingElicitation(in: fixture.session)
+
+    // The question is open and unanswered. The pending envelope of the call comes now.
+    let atPending = try await ScriptedPromptFixture.waitForUpdates(
+      of: fixture.collector, toReach: "the background run marker of the snippet call"
+    ) { updates in
+      ((try? encodedWireText(of: updates))?.contains(ACPEventTranslator.backgroundRunText)) == true
+    }
+    #expect(!atPending.isEmpty)
+
+    await MainActor.run {
+      fixture.session.declineElicitation(pending.id)
+    }
+    _ = try await ScriptedPromptFixture.waitForIdle(fixture.collector)
+    await fixture.close()
+  }
+
   /// A declined form elicitation reaches the tool as `decline`, and the
   /// prompt still ends `end_turn`.
   @Test
