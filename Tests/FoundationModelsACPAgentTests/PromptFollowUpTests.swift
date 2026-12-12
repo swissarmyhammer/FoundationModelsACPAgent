@@ -98,7 +98,8 @@ import Tracing
   ) async throws -> ScriptedPromptFixture {
     let directory = try NamedPipe.makeDirectory(holding: releasePipeName, label: label)
     let fixture = try await ScriptedPromptFixture.make(
-      script: try makeScript(), label: label, workingDirectory: directory, tracer: tracer)
+      script: try makeScript(), label: label, workingDirectory: directory, tracer: tracer,
+      resolvesRequests: true)
     _ = try await fixture.harness.connection.prompt(
       AgentClientHarness.makePromptRequest(sessionId: fixture.sessionId, text: startRunMarker))
     _ = try await ScriptedPromptFixture.waitForUpdatesBeforeSettle(
@@ -243,7 +244,8 @@ import Tracing
 
   /// The snippet that asks the person one question. The run goes to the
   /// background when the settle period of the call ends.
-  private static let askingSnippet = #"return await tools.ask.text({ message: "Which colour do you want?" });"#
+  private static let askingSnippet =
+    #"return await tools.ask.text({ message: "Which colour do you want?" });"#
 
   /// Whether a prompt that the model got holds a run result that got the
   /// `accept` action.
@@ -294,7 +296,8 @@ import Tracing
       ],
       label: label,
       runClock: clock,
-      recorder: recorder)
+      recorder: recorder,
+      resolvesRequests: true)
     _ = try await fixture.harness.connection.prompt(
       AgentClientHarness.makePromptRequest(sessionId: fixture.sessionId, text: askMarker))
     let question = try await ElicitationWait.firstPendingElicitation(in: fixture.session)
@@ -375,7 +378,8 @@ import Tracing
   @Test
   func aPromptWithNoBackgroundRunEndsAsBefore() async throws {
     let fixture = try await ScriptedPromptFixture.make(
-      script: [.textDelta(Self.mailReply), .endPass], label: "PromptFollowUpTests-plain")
+      script: [.textDelta(Self.mailReply), .endPass], label: "PromptFollowUpTests-plain",
+      resolvesRequests: true)
     _ = try await fixture.harness.connection.prompt(
       AgentClientHarness.makePromptRequest(sessionId: fixture.sessionId, text: Self.startRunMarker))
     let updates = try await ScriptedPromptFixture.waitForIdle(fixture.collector)

@@ -195,7 +195,8 @@ import Testing
   private static let askMarker = "Ask who you are"
 
   /// The snippet that asks one question.
-  private static let askingSnippet = #"return await tools.ask.text({ message: "Which colour do you want?" });"#
+  private static let askingSnippet =
+    #"return await tools.ask.text({ message: "Which colour do you want?" });"#
 
   /// The source that the `ask` tool of Multitool gives each of its
   /// questions (Multitool 93c440b4; Multitool keeps the value internal).
@@ -211,7 +212,8 @@ import Testing
         script: try ScriptedPromptFixture.makeToolPromptScript(
           code: Self.askingSnippet, onPromptContaining: Self.askMarker)),
       label: "ElicitationAskerMetaTests-wire",
-      tapsWire: true)
+      tapsWire: true,
+      resolvesRequests: true)
     _ = try await fixture.harness.connection.prompt(
       AgentClientHarness.makePromptRequest(sessionId: fixture.sessionId, text: Self.askMarker))
     let question = try await ElicitationWait.firstPendingElicitation(in: fixture.session)

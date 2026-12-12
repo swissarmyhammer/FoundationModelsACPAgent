@@ -57,7 +57,8 @@ import Testing
   private static func run(resolving resolution: Resolution) async throws
     -> (fixture: ScriptedPromptFixture, updates: [UpdateSessionNotification])
   {
-    let fixture = try await ScriptedPromptFixture.make(script: askingScript(), label: label)
+    let fixture = try await ScriptedPromptFixture.make(
+      script: askingScript(), label: label, resolvesRequests: true)
     _ = try await fixture.harness.connection.prompt(
       AgentClientHarness.makePromptRequest(sessionId: fixture.sessionId, text: askMarker))
     let session = fixture.session
@@ -156,16 +157,22 @@ import Testing
     await fixture.close()
   }
 
-  /// A judge that cannot judge (the decision slot of the stub profile) makes the rule gate refuse the call
-  /// that asks. The call fails, so the steps after the request do not play.
-  @Test func aDeniedRequestDoesNotPlayTheNextStep() async throws {
+  /// A judge that cannot judge (the decision slot of the stub profile) makes the rule gate refuse the
+  /// top-level call that asks. The gate checks the call, and no call inside a snippet. The request does
+  /// not reach the client: the output of the call says that the check could not be made.
+  @Test func aDeniedRequestDoesNotReachTheClient() async throws {
+    let cwd = makeResolvedDirectory(label: "\(Self.label)-denied-repo")
+    try DenyingRuleFixture.write(under: cwd)
     let fixture = try await ScriptedPromptFixture.make(
-      script: Self.askingScript(), label: Self.label, ruleJudgeModel: nil)
+      loader: makeHookLayeredModelLoader(script: Self.askingScript()), label: Self.label,
+      workingDirectory: cwd, ruleJudgeModel: nil)
     _ = try await fixture.harness.connection.prompt(
       AgentClientHarness.makePromptRequest(sessionId: fixture.sessionId, text: Self.askMarker))
     let updates = try await ScriptedPromptFixture.waitForIdle(fixture.collector)
 
-    #expect(ScriptedPromptFixture.agentText(in: updates) == ScriptedElicitation.failedText)
+    #expect(await fixture.harness.elicitations?.permissions.isEmpty == true)
+    #expect(
+      try ToolOutputText.of(updates, in: fixture.sessionId).contains("could not be made"))
     await fixture.close()
   }
 }
@@ -240,7 +247,8 @@ import Testing
       .endPass,
     ]
     let fixture = try await ScriptedPromptFixture.make(
-      script: script, label: label, workingDirectory: cwd, runClock: runClock)
+      script: script, label: label, workingDirectory: cwd, runClock: runClock,
+      resolvesRequests: true)
     let root = fixture.sessionId
     let rootPrompt = Task {
       _ = try await fixture.harness.connection.prompt(

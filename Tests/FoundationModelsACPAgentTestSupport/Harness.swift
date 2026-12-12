@@ -315,13 +315,18 @@ public struct AgentClientHarness: Sendable {
   ///     default) for none, as the in-process wire. The bind takes the
   ///     trust of the connection from it: none gives `userDevice`, and a
   ///     token that the agent does not list gives `external`.
+  ///   - resolvesRequests: `true` when the test answers each
+  ///     `session/request_permission` and `elicitation/create` request. With `false` (the
+  ///     default) the client refuses such a request with an error, so a request that no test
+  ///     answers fails the call at once and does not wait for ever.
   /// - Returns: The connected harness, with a collector.
   public static func makeRecording(
     agent: RoutedACPAgent,
     tapsWire: Bool = false,
     tapsAgentWire: Bool = false,
     wire: HarnessWire = .makeInMemory(),
-    connectionInfo: ACPConnectionInfo? = nil
+    connectionInfo: ACPConnectionInfo? = nil,
+    resolvesRequests: Bool = false
   ) async -> AgentClientHarness {
     await HarnessRegistry.holdSlotOfCurrentTest()
     let agentWireTap = tapsAgentWire ? WireTap(tapping: wire.agentEnd) : nil
@@ -339,7 +344,7 @@ public struct AgentClientHarness: Sendable {
       router in
       RecordingClient(
         forwardingTo: router, collector: collector, elicitations: elicitations,
-        graphQLNotifications: graphQLNotifications)
+        graphQLNotifications: graphQLNotifications, resolvesRequests: resolvesRequests)
     }
     return registered(
       AgentClientHarness(

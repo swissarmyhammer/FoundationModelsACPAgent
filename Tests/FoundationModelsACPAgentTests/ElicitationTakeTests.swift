@@ -89,7 +89,8 @@ import Testing
   /// new owner. The relay holds after it read the path, the take comes, and the hold ends.
   @Test
   func aQuestionThatReadItsPathBeforeATakeIsAskedOnTheNewOwner() async throws {
-    let fixture = try await ScriptedPromptFixture.make(script: [], label: "\(Self.label)-race")
+    let fixture = try await ScriptedPromptFixture.make(
+      script: [], label: "\(Self.label)-race", resolvesRequests: true)
     let agent = fixture.harness.agent
     let entry = try #require(await agent.sessions[fixture.sessionId])
     let relay = try #require(entry.projector.relay)
@@ -127,7 +128,7 @@ import Testing
   private static func openSecondConnection(to agent: RoutedACPAgent) async throws
     -> AgentClientHarness
   {
-    let second = await AgentClientHarness.makeRecording(agent: agent)
+    let second = await AgentClientHarness.makeRecording(agent: agent, resolvesRequests: true)
     _ = try await second.client.initialize(AgentClientHarness.makeInitializeRequest())
     return second
   }
@@ -140,7 +141,8 @@ import Testing
   /// - Parameter harness: The harness of the first connection, with a tap on its client end.
   /// - Returns: The lines, in wire order.
   /// - Throws: What the round trip throws, or a failed requirement when the harness has no tap.
-  private static func linesAfterARoundTrip(of harness: AgentClientHarness) async throws -> [String] {
+  private static func linesAfterARoundTrip(of harness: AgentClientHarness) async throws -> [String]
+  {
     _ = try await harness.connection.listSessions(ListSessionsRequest())
     return await (try #require(harness.wireTap)).lines
   }

@@ -3,9 +3,9 @@ import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
 import Testing
 
-@testable import FoundationModelsACPAgent
-
 import struct FoundationModelsRouter.MailDeliveryPause
+
+@testable import FoundationModelsACPAgent
 
 /// A live tree of two sessions whose child has a pause of the mail delivery in force (task
 /// ^c4hafqw).
@@ -113,7 +113,8 @@ struct PausedChildTree {
   /// - Returns: The updates of the stream of the child on the second connection, in order.
   /// - Throws: Whatever the handshake, the request or the waits throw.
   func resumeOnASecondConnection() async throws -> [SessionUpdate] {
-    let second = await AgentClientHarness.makeRecording(agent: fixture.harness.agent)
+    let second = await AgentClientHarness.makeRecording(
+      agent: fixture.harness.agent, resolvesRequests: true)
     _ = try await second.client.initialize(AgentClientHarness.makeInitializeRequest())
     _ = try await second.connection.resumeSession(replayRequest)
     hold.release()

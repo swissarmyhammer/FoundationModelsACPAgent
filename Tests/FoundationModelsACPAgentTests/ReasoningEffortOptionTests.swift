@@ -71,7 +71,8 @@ import Testing
   {
     try await ScriptedPromptFixture.make(
       loader: loader, configuration: ScriptedPromptFixture.distinctFlashConfiguration,
-      label: label)
+      label: label,
+      resolvesRequests: true)
   }
 
   /// Sets the reasoning effort option of the session of `fixture`.
@@ -197,7 +198,8 @@ import Testing
     let response = try await Self.setEffort(Self.idValue(Self.lowLevel), on: fixture)
     await fixture.close()
 
-    #expect(try Self.effortSelect(in: response.configOptions).currentValue.rawValue == Self.lowLevel)
+    #expect(
+      try Self.effortSelect(in: response.configOptions).currentValue.rawValue == Self.lowLevel)
   }
 
   /// A set to `low` gives the response AND one `config_option_update`
@@ -217,7 +219,8 @@ import Testing
     let pushedCount = await fixture.collector.updates(ofKind: .configOptionUpdate).count
     await fixture.close()
 
-    #expect(try Self.effortSelect(in: response.configOptions).currentValue.rawValue == Self.lowLevel)
+    #expect(
+      try Self.effortSelect(in: response.configOptions).currentValue.rawValue == Self.lowLevel)
     let pushed = try #require(Self.pushedOptions(in: updates).first)
     #expect(try Self.effortSelect(in: pushed).currentValue.rawValue == Self.lowLevel)
     #expect(pushed == response.configOptions)

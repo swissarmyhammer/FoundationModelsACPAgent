@@ -50,7 +50,8 @@ import Testing
   private static func runAcceptedConfirm(name: String) async throws
     -> (question: String, outputs: [String])
   {
-    let fixture = try await ScriptedPromptFixture.make(script: script, label: "\(label)-\(name)")
+    let fixture = try await ScriptedPromptFixture.make(
+      script: script, label: "\(label)-\(name)", resolvesRequests: true)
     var asked = ""
     let run = try await ScriptedPromptFixture.runPrompt(on: fixture, text: promptText) {
       let pending = try await ElicitationWait.firstPendingElicitation(in: fixture.session)
@@ -87,7 +88,8 @@ import Testing
   /// has no `ask` tool.
   @Test func aSessionOfAClientWithNoElicitationHasNoAskTool() async throws {
     let fixture = try await ScriptedPromptFixture.make(
-      script: Self.script, label: "\(Self.label)-headless", capabilities: ClientCapabilities())
+      script: Self.script, label: "\(Self.label)-headless", capabilities: ClientCapabilities(),
+      resolvesRequests: true)
 
     let names = await fixture.harness.agent.sessions[fixture.sessionId]?.surface.tools.map(\.name)
     await fixture.close()
@@ -99,7 +101,8 @@ import Testing
   /// tool.
   @Test func aSessionOfAClientWithElicitationHasTheAskTool() async throws {
     let fixture = try await ScriptedPromptFixture.make(
-      script: Self.script, label: "\(Self.label)-person")
+      script: Self.script, label: "\(Self.label)-person",
+      resolvesRequests: true)
 
     let names = await fixture.harness.agent.sessions[fixture.sessionId]?.surface.tools.map(\.name)
     await fixture.close()

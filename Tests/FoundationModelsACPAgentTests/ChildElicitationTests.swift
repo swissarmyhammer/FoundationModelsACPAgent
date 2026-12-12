@@ -76,7 +76,8 @@ import Testing
       .endPass,
     ]
     let fixture = try await ScriptedPromptFixture.make(
-      script: script, label: label, workingDirectory: cwd)
+      script: script, label: label, workingDirectory: cwd,
+      resolvesRequests: true)
     let root = fixture.sessionId
     let prompt = Task {
       try await fixture.harness.connection.prompt(
@@ -256,7 +257,8 @@ import Testing
     let requestsAfterTheReplay = try await run.fixture.closeAndResume(
       makeSecond: { _ in
         try await ScriptedPromptFixture.make(
-          script: [.endPass], label: "\(Self.label)-second", workingDirectory: cwd)
+          script: [.endPass], label: "\(Self.label)-second", workingDirectory: cwd,
+          resolvesRequests: true)
       },
       read: { second, _ in await second.harness.elicitations?.creates ?? [] })
 
@@ -303,7 +305,8 @@ import Testing
   private static func withParts<Result>(
     announcement: SessionAnnouncementGate? = nil, _ body: (Parts) async throws -> Result
   ) async throws -> Result {
-    let fixture = try await ScriptedPromptFixture.make(script: [], label: label)
+    let fixture = try await ScriptedPromptFixture.make(
+      script: [], label: label, resolvesRequests: true)
     let claims = ElicitationClaims()
     let table = fixture.harness.agent.connections
     let sessionId = fixture.sessionId

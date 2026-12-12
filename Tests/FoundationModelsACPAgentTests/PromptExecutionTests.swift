@@ -36,7 +36,8 @@ import ULID
   private static func makeFixture(
     script: [ScriptedPassStep]
   ) async throws -> ScriptedPromptFixture {
-    try await ScriptedPromptFixture.make(script: script, label: "PromptExecutionTests")
+    try await ScriptedPromptFixture.make(
+      script: script, label: "PromptExecutionTests", resolvesRequests: true)
   }
 
   /// The prompt request with one text block and this suite's default
@@ -196,7 +197,8 @@ import ULID
       loader: makeScriptedModelLoader(script: [
         .onPrompt(containing: holdMarker, play: [.hold]), .textDelta("after the cancel"), .endPass,
       ]),
-      label: "PromptExecutionTests", tapsWire: true)
+      label: "PromptExecutionTests", tapsWire: true,
+      resolvesRequests: true)
     _ = try await fixture.harness.connection.prompt(
       AgentClientHarness.makePromptRequest(sessionId: fixture.sessionId, text: holdMarker))
     try await ScriptedPromptFixture.waitForRunning(fixture.collector)
@@ -861,7 +863,8 @@ import ULID
   ) {
     let fixture = try await ScriptedPromptFixture.make(
       script: repeatingReasoningScript, label: "PromptExecutionTests-repetition",
-      projectConfigYAML: repetitionConfigYAML)
+      projectConfigYAML: repetitionConfigYAML,
+      resolvesRequests: true)
     let updates = try await ScriptedPromptFixture.runPrompt(
       makePromptRequest(sessionId: fixture.sessionId), through: fixture.harness
     ).updates
@@ -1200,7 +1203,8 @@ import ULID
   // still waits.
 
   /// The snippet of the elicitation proof: one question to the person.
-  private static let elicitingSnippet = #"return await tools.ask.text({ message: "Which colour do you want?" });"#
+  private static let elicitingSnippet =
+    #"return await tools.ask.text({ message: "Which colour do you want?" });"#
 
   /// The name of the named pipe that the shell command of the tool-body
   /// proof reads. Nothing writes the pipe, thus the read waits until the
@@ -1231,7 +1235,8 @@ import ULID
     let fixture = try await QueuedScriptedFixture.make(
       script: ScriptedPromptFixture.makeToolPromptScript(
         code: Self.elicitingSnippet, onPromptContaining: Self.promptText),
-      label: "PromptExecutionTests-elicitation")
+      label: "PromptExecutionTests-elicitation",
+      resolvesRequests: true)
     try await fixture.prompt(fixture.firstSessionId, text: Self.promptText)
     _ = try await ElicitationWait.firstPendingElicitation(in: fixture.firstSession)
 
@@ -1277,7 +1282,8 @@ import ULID
       ],
       label: "PromptExecutionTests-tool-body",
       workingDirectory: try NamedPipe.makeDirectory(
-        holding: Self.pipeName, label: "PromptExecutionTests-pipe-repo"))
+        holding: Self.pipeName, label: "PromptExecutionTests-pipe-repo"),
+      resolvesRequests: true)
     try await fixture.prompt(fixture.firstSessionId, text: Self.waitingMarker)
     let counter = fixture.passCounter
     try await counter.wait(for: "the pass of session A starts") { $0.started == 1 }
@@ -1423,7 +1429,8 @@ import ULID
     try AgentFolderFixture.writeAgent(named: AgentFolderFixture.sampleAgentName, in: cwd)
     let fixture = try await ScriptedPromptFixture.make(
       script: [.textDelta("done"), .endPass], label: "PromptExecutionTests",
-      workingDirectory: cwd)
+      workingDirectory: cwd,
+      resolvesRequests: true)
     let updates = try await Self.runPrompt(on: fixture)
     await fixture.close()
 
@@ -1477,7 +1484,8 @@ import ULID
     let titles = try await first.closeAndResume(
       makeSecond: { cwd in
         try await ScriptedPromptFixture.make(
-          script: [.endPass], label: "PromptExecutionTests-resume", workingDirectory: cwd)
+          script: [.endPass], label: "PromptExecutionTests-resume", workingDirectory: cwd,
+          resolvesRequests: true)
       },
       read: { second, countBefore in
         // The second agent opens a session of its own, which sends its own

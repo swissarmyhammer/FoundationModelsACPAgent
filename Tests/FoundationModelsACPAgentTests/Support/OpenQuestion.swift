@@ -44,7 +44,7 @@ struct OpenQuestion {
     _ makeRequest: (ULID) throws -> ElicitationRequest
   ) async throws -> OpenQuestion {
     let fixture = try await ScriptedPromptFixture.make(
-      script: [], label: label, tapsWire: tapsWire)
+      script: [], label: label, tapsWire: tapsWire, resolvesRequests: true)
     let entry = try #require(await fixture.harness.agent.sessions[fixture.sessionId])
     let relay = try #require(entry.projector.relay)
     fixture.harness.agent.elicitationClaims.release(owner: fixture.sessionId)

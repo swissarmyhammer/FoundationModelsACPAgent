@@ -139,7 +139,8 @@ import Testing
 
   /// The `keychain:` reference of ``secretEnvName``, which the store holds
   /// with ``secretValue``: the own item of the env variable.
-  private static let secretEnvReferenceName = MCPSecretKey.env(secretEnvName).keychainItemName(server: elicitingServerName)
+  private static let secretEnvReferenceName = MCPSecretKey.env(secretEnvName).keychainItemName(
+    server: elicitingServerName)
 
   /// The `keychain:` reference of the Exa key, which no store holds. Its
   /// warning writes a log record.
@@ -220,7 +221,8 @@ import Testing
       commandProviders: [StubCommandProvider(commandSet: [failingCommand])],
       secretStore: InMemorySecretStore([
         secretReferenceName: secretValue, secretEnvReferenceName: secretValue,
-      ]))
+      ]),
+      resolvesRequests: true)
     try await runToolPrompt(on: fixture)
     try await runPrompt(on: fixture, text: "/\(helpCommandName) \(commandArguments)")
     try await runCancelledPrompt(on: fixture)

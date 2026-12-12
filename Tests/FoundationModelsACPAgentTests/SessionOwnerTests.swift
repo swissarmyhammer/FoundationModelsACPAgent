@@ -25,7 +25,8 @@ import Testing
     let owner = try await ScriptedPromptFixture.makeLoopback(
       code: ScriptedPromptFixture.loopbackFormSnippet, label: "SessionOwnerTests-requests",
       onPromptContaining: Self.promptText)
-    let taker = await AgentClientHarness.makeRecording(agent: owner.harness.agent)
+    let taker = await AgentClientHarness.makeRecording(
+      agent: owner.harness.agent, resolvesRequests: true)
     let ownerCreates = try #require(owner.harness.elicitations)
     let takerCreates = try #require(taker.elicitations)
 
@@ -63,7 +64,8 @@ import Testing
     let hold = ScriptedHold()
     let fixture = try await ScriptedPromptFixture.make(
       script: [.holdUntilReleased(hold), .textDelta(Self.lateAnswer), .endPass],
-      label: "SessionOwnerTests-free")
+      label: "SessionOwnerTests-free",
+      resolvesRequests: true)
     let agent = fixture.harness.agent
     _ = try await fixture.harness.connection.prompt(
       AgentClientHarness.makePromptRequest(sessionId: fixture.sessionId, text: Self.promptText))
@@ -79,7 +81,7 @@ import Testing
     #expect(await agent.sessions[fixture.sessionId]?.isClosed == false)
     #expect(agent.connections.owner(of: fixture.sessionId) == nil)
 
-    let taker = await AgentClientHarness.makeRecording(agent: agent)
+    let taker = await AgentClientHarness.makeRecording(agent: agent, resolvesRequests: true)
     _ = try await taker.connection.initialize(AgentClientHarness.makeInitializeRequest())
     _ = try await taker.connection.resumeSession(
       ResumeSessionRequest(

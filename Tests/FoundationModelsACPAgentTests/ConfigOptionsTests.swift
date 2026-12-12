@@ -47,7 +47,8 @@ import Testing
   private static func makeFixture(label: String) async throws -> ScriptedPromptFixture {
     try await ScriptedPromptFixture.make(
       loader: makeSlotLoader(),
-      configuration: ScriptedPromptFixture.distinctFlashConfiguration, label: label)
+      configuration: ScriptedPromptFixture.distinctFlashConfiguration, label: label,
+      resolvesRequests: true)
   }
 
   /// The `session/set_config_option` request for the model option.
@@ -212,7 +213,8 @@ import Testing
   func aSlotSwitchKeepsTheUserPresenceOfTheSession() async throws {
     let fixture = try await ScriptedPromptFixture.make(
       loader: Self.makeSlotLoader(), label: "ConfigOptionsTests-presence",
-      capabilities: ClientCapabilities())
+      capabilities: ClientCapabilities(),
+      resolvesRequests: true)
 
     _ = try await fixture.harness.connection.setSessionConfigOption(
       Self.makeSetRequest(sessionId: fixture.sessionId, value: Self.idValue(for: .flash)))
@@ -244,7 +246,8 @@ import Testing
     }
     let fixture = try await ScriptedPromptFixture.make(
       loader: loader, configuration: ScriptedPromptFixture.distinctFlashConfiguration,
-      label: "ConfigOptionsTests-switch-open")
+      label: "ConfigOptionsTests-switch-open",
+      resolvesRequests: true)
 
     _ = try await fixture.harness.connection.prompt(
       AgentClientHarness.makePromptRequest(sessionId: fixture.sessionId, text: "first"))

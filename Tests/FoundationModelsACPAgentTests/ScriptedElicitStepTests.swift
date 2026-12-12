@@ -55,6 +55,9 @@ import Testing
     let updates: [UpdateSessionNotification]
   }
 
+  /// The words of the refusal of a check that could not be made.
+  private static let checkCouldNotBeMade = "could not be made"
+
   /// The steps of the asking pass, with the text after the question.
   private static func askingScript() -> [ScriptedPassStep] {
     [
@@ -72,7 +75,8 @@ import Testing
   /// - Returns: The run.
   /// - Throws: Whatever the fixture or a wait throws.
   private static func run(resolving resolution: Resolution) async throws -> Run {
-    let fixture = try await ScriptedPromptFixture.make(script: askingScript(), label: label)
+    let fixture = try await ScriptedPromptFixture.make(
+      script: askingScript(), label: label, resolvesRequests: true)
     _ = try await fixture.harness.connection.prompt(
       AgentClientHarness.makePromptRequest(sessionId: fixture.sessionId, text: askMarker))
     let pending = try await ElicitationWait.firstPendingElicitation(in: fixture.session)
@@ -187,19 +191,40 @@ import Testing
     await fixture.close()
   }
 
-  // MARK: - A call that fails
+  // MARK: - A question that no test answers
 
-  /// A judge that cannot judge (the decision slot of the stub profile) makes the rule gate refuse the call
-  /// that asks. The call fails, so the steps after the question do not play.
-  @Test func aDeniedQuestionDoesNotPlayTheNextStep() async throws {
+  /// A test that does not say that it answers requests gets each question refused at once, so the
+  /// pass ends with the text of a cancel and the test cannot wait for ever for an answer that nobody
+  /// gives. The recorder still holds the question.
+  @Test func aQuestionThatNoTestAnswersIsRefusedAtOnce() async throws {
     let fixture = try await ScriptedPromptFixture.make(
-      script: Self.askingScript(), label: Self.label, ruleJudgeModel: nil)
+      script: Self.askingScript(), label: Self.label)
     _ = try await fixture.harness.connection.prompt(
       AgentClientHarness.makePromptRequest(sessionId: fixture.sessionId, text: Self.askMarker))
     let updates = try await ScriptedPromptFixture.waitForIdle(fixture.collector)
 
-    #expect(ScriptedPromptFixture.agentText(in: updates) == ScriptedElicitation.failedText)
-    #expect(try Self.toolOutputText(in: updates).contains(RuleDeniedError.errorCode))
+    #expect(ScriptedPromptFixture.agentText(in: updates) == ScriptedElicitation.cancelledText)
+    #expect(await fixture.harness.elicitations?.creates.count == 1)
+    await fixture.close()
+  }
+
+  // MARK: - A call that fails
+
+  /// A judge that cannot judge (the decision slot of the stub profile) makes the rule gate refuse the
+  /// top-level call that asks. The gate checks the call, and no call inside a snippet. The question does
+  /// not reach the client: the output of the call says that the check could not be made.
+  @Test func aDeniedQuestionDoesNotReachTheClient() async throws {
+    let cwd = makeResolvedDirectory(label: "\(Self.label)-denied-repo")
+    try DenyingRuleFixture.write(under: cwd)
+    let fixture = try await ScriptedPromptFixture.make(
+      loader: makeHookLayeredModelLoader(script: Self.askingScript()), label: Self.label,
+      workingDirectory: cwd, ruleJudgeModel: nil)
+    _ = try await fixture.harness.connection.prompt(
+      AgentClientHarness.makePromptRequest(sessionId: fixture.sessionId, text: Self.askMarker))
+    let updates = try await ScriptedPromptFixture.waitForIdle(fixture.collector)
+
+    #expect(await fixture.harness.elicitations?.creates.isEmpty == true)
+    #expect(try Self.toolOutputText(in: updates).contains(Self.checkCouldNotBeMade))
     await fixture.close()
   }
 
@@ -237,7 +262,8 @@ import Testing
       .endPass,
     ]
     let fixture = try await ScriptedPromptFixture.make(
-      script: script, label: Self.label, workingDirectory: cwd)
+      script: script, label: Self.label, workingDirectory: cwd,
+      resolvesRequests: true)
     _ = try await fixture.harness.connection.prompt(
       AgentClientHarness.makePromptRequest(sessionId: fixture.sessionId, text: Self.rootMarker))
     let recorder = try #require(fixture.harness.elicitations)

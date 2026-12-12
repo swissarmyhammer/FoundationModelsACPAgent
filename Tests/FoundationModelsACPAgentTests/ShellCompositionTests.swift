@@ -114,7 +114,8 @@ import Testing
   @Test
   func aScriptedToolPromptSendsNoPermissionRequest() async throws {
     let fixture = try await ScriptedPromptFixture.make(
-      script: try Self.makePromptScript(), label: "ShellCompositionTests-prompt")
+      script: try Self.makePromptScript(), label: "ShellCompositionTests-prompt",
+      resolvesRequests: true)
     let recorder = try #require(fixture.harness.elicitations)
 
     try await ScriptedPromptFixture.runPrompt(on: fixture, text: Self.promptMarker)

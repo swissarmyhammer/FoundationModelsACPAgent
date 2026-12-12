@@ -92,7 +92,8 @@ import Tracing
   ) async throws -> ScriptedPromptFixture {
     try await ScriptedPromptFixture.make(
       script: script, label: fixtureLabel, projectConfigYAML: projectConfigYAML,
-      mcpServers: mcpServers, tracer: context.tracer)
+      mcpServers: mcpServers, tracer: context.tracer,
+      resolvesRequests: true)
   }
 
   /// Expects one span with the name `name`.

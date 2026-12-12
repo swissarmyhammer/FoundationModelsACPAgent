@@ -255,7 +255,8 @@ import Testing
       .endPass,
     ]
     return try await ScriptedPromptFixture.make(
-      script: script, label: label, workingDirectory: cwd, tapsWire: tapsWire, wire: wire)
+      script: script, label: label, workingDirectory: cwd, tapsWire: tapsWire, wire: wire,
+      resolvesRequests: true)
   }
 
   /// Starts a root with an open prompt and a child that runs and waits on a hold.
@@ -373,7 +374,8 @@ import Testing
     ]
     let fixture = try await ScriptedPromptFixture.make(
       script: script, label: label, workingDirectory: cwd, projectConfigYAML: gatedConfigYAML,
-      secretStore: gate)
+      secretStore: gate,
+      resolvesRequests: true)
     let tree = try await openPrompt(
       of: fixture, hold: hold, settledBy: waitForTheTextOfTheChild(of:))
     return GatedTree(tree: tree, window: window, gate: gate)
@@ -465,7 +467,7 @@ import Testing
     capabilities: ClientCapabilities = ACPClient.advertisedCapabilities
   ) async throws -> AgentClientHarness {
     let second = await AgentClientHarness.makeRecording(
-      agent: tree.fixture.harness.agent, wire: wire)
+      agent: tree.fixture.harness.agent, wire: wire, resolvesRequests: true)
     _ = try await second.client.initialize(
       AgentClientHarness.makeInitializeRequest(capabilities: capabilities))
     return second
@@ -518,7 +520,8 @@ import Testing
     let wire = HarnessWire.makeInMemory()
     let holder = FrameHoldingTransport(
       wrapping: wire.agentEnd, holdingFirstFrameContaining: announcementMarker)
-    let second = try await openSecondConnection(to: tree, over: wire.replacingAgentEnd(with: holder))
+    let second = try await openSecondConnection(
+      to: tree, over: wire.replacingAgentEnd(with: holder))
     let child = tree.childId
     var observed: Observed?
     var root: SessionModel?
@@ -571,7 +574,8 @@ import Testing
     of windowTree: WindowTree
   ) async throws -> QuestionWindowWire {
     let tree = windowTree.tree
-    let relay = try #require(await tree.fixture.harness.agent.sessions[tree.childId]?.projector.relay)
+    let relay = try #require(
+      await tree.fixture.harness.agent.sessions[tree.childId]?.projector.relay)
     let window = try await resumeAcrossTheWindow(of: windowTree) { second in
       let recorder = try #require(second.elicitations)
       try await waitUntilSettled(questionOf: relay, on: recorder)
@@ -906,7 +910,8 @@ import Testing
     let child = tree.childId
 
     tree.hold.release()
-    let updates = try await #require(second.collector).wait(for: "the child ends its turn") { updates in
+    let updates = try await #require(second.collector).wait(for: "the child ends its turn") {
+      updates in
       updates.filter { $0.sessionId == child }.contains { notification in
         ScriptedPromptFixture.idleStopReason(in: [notification]) == .endTurn
       }
@@ -1066,7 +1071,8 @@ import Testing
 
     let announcedAt = try #require(trace.firstIndex { $0.isAnnouncement(of: child) })
     let recorded = Self.deliveries(of: Self.recordedBeforeTheTakeText, on: child, in: trace)
-    #expect(recorded.count == Self.deliveriesOfOneUpdate && recorded.allSatisfy { $0 > announcedAt })
+    #expect(
+      recorded.count == Self.deliveriesOfOneUpdate && recorded.allSatisfy { $0 > announcedAt })
     _ = try await Self.finish(heldTree.tree, observedBy: heldTree.tree.fixture.collector)
     await heldTree.tree.fixture.close()
   }
@@ -1100,7 +1106,8 @@ import Testing
 
     let replayStart = try #require(trace.firstIndex { $0.isAnnouncement(of: child) })
     let recorded = Self.deliveries(of: Self.recordedBeforeTheTakeText, on: root, in: trace)
-    #expect(recorded.count == Self.deliveriesOfOneUpdate && recorded.allSatisfy { $0 > replayStart })
+    #expect(
+      recorded.count == Self.deliveriesOfOneUpdate && recorded.allSatisfy { $0 > replayStart })
     _ = try await Self.finish(heldTree.tree, observedBy: heldTree.tree.fixture.collector)
     await heldTree.tree.fixture.close()
   }
@@ -1352,7 +1359,8 @@ import Testing
 
     try await Self.answerQuestion(.elicitation, of: root)
     let child = tree.childId
-    let updates = try await #require(second.collector).wait(for: "the text after the answer") { updates in
+    let updates = try await #require(second.collector).wait(for: "the text after the answer") {
+      updates in
       ScriptedPromptFixture.agentText(in: updates.filter { $0.sessionId == child })
         .contains(Self.childTextAfter)
     }

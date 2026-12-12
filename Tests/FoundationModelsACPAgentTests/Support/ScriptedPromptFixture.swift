@@ -5,11 +5,12 @@ import FoundationModelsACP
 import FoundationModelsACPAgentTestJudge
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsACPClient
-import protocol FoundationModelsDecision.DecisionModel
 import FoundationModelsExtras
 import FoundationModelsHooks
 import Testing
 import Tracing
+
+import protocol FoundationModelsDecision.DecisionModel
 
 @testable import FoundationModelsACPAgent
 @testable import FoundationModelsRouter
@@ -186,6 +187,9 @@ struct ScriptedPromptFixture {
   ///   - wire: The transport pair of the connection. The in-process pair
   ///     by default. A test that must stop a frame of the agent gives a
   ///     pair whose agent end keeps it back.
+  ///   - resolvesRequests: `true` when the test answers each permission request and each
+  ///     elicitation of the agent. With `false` the client refuses such a request at once
+  ///     (``RecordingClient``).
   /// - Returns: The fixture.
   /// - Throws: Whatever the construction or the handshake throws.
   static func make(
@@ -212,7 +216,8 @@ struct ScriptedPromptFixture {
     sessionShareHost: SessionShareHost? = nil,
     importRoots: [ImportSourceAgent: URL] = [:],
     ruleJudgeModel: (any DecisionModel)? = NoMatchRuleJudgeModel(),
-    wire: HarnessWire = .makeInMemory()
+    wire: HarnessWire = .makeInMemory(),
+    resolvesRequests: Bool = false
   ) async throws -> ScriptedPromptFixture {
     try await make(
       loader: makeScriptedModelLoader(script: script, recorder: recorder),
@@ -237,7 +242,8 @@ struct ScriptedPromptFixture {
       sessionShareHost: sessionShareHost,
       importRoots: importRoots,
       ruleJudgeModel: ruleJudgeModel,
-      wire: wire)
+      wire: wire,
+      resolvesRequests: resolvesRequests)
   }
 
   /// Wires an agent over `loader`, completes `initialize`, and opens
@@ -309,6 +315,9 @@ struct ScriptedPromptFixture {
   ///   - wire: The transport pair of the connection. The in-process pair
   ///     by default. A test that must stop a frame of the agent gives a
   ///     pair whose agent end keeps it back.
+  ///   - resolvesRequests: `true` when the test answers each permission request and each
+  ///     elicitation of the agent. With `false` the client refuses such a request at once
+  ///     (``RecordingClient``).
   /// - Returns: The fixture.
   /// - Throws: Whatever the construction or the handshake throws.
   static func make(
@@ -335,7 +344,8 @@ struct ScriptedPromptFixture {
     sessionShareHost: SessionShareHost? = nil,
     importRoots: [ImportSourceAgent: URL] = [:],
     ruleJudgeModel: (any DecisionModel)? = NoMatchRuleJudgeModel(),
-    wire: HarnessWire = .makeInMemory()
+    wire: HarnessWire = .makeInMemory(),
+    resolvesRequests: Bool = false
   ) async throws -> ScriptedPromptFixture {
     let userDirectory = makeResolvedDirectory(label: "\(label)-user")
     let cwd = workingDirectory ?? makeResolvedDirectory(label: "\(label)-repo")
@@ -376,7 +386,8 @@ struct ScriptedPromptFixture {
     // started after it, so the session had no server.
     await agent.useMCPConnectTimeLimit(nil)
     let harness = await AgentClientHarness.makeRecording(
-      agent: agent, tapsWire: tapsWire, tapsAgentWire: tapsAgentWire, wire: wire)
+      agent: agent, tapsWire: tapsWire, tapsAgentWire: tapsAgentWire, wire: wire,
+      resolvesRequests: resolvesRequests)
     // The model must send `initialize` itself: it keeps the agent
     // capabilities, and `newSession(_:)` sends MCP servers and
     // additional directories only when the agent advertises them.

@@ -46,13 +46,15 @@ struct QueuedScriptedFixture {
   /// - Returns: The fixture.
   /// - Throws: Whatever the construction or the handshake throws.
   static func make(
-    script: [ScriptedPassStep], label: String, workingDirectory: URL? = nil
+    script: [ScriptedPassStep], label: String, workingDirectory: URL? = nil,
+    resolvesRequests: Bool = false
   ) async throws -> QueuedScriptedFixture {
     let passCounter = ScriptedPassCounter()
     let base = try await ScriptedPromptFixture.make(
       loader: StubModelLoader.makeQueuedScriptedLoader(script: script, passCounter: passCounter),
       label: label,
-      workingDirectory: workingDirectory)
+      workingDirectory: workingDirectory,
+      resolvesRequests: resolvesRequests)
     let second = try await base.harness.client.newSession(
       NewSessionRequest(cwd: AbsolutePath(rawValue: base.cwd.path)))
     return QueuedScriptedFixture(

@@ -280,6 +280,12 @@ public final class GraphQLTunnelRecorder: Sendable {
 /// Wire it with the `client` closure of
 /// `ConnectionModel.connect(over:requestTimeLimit:client:)`, which gives the router.
 ///
+/// A request that no test answers must fail and not wait: a test that answers a request says so
+/// with `resolvesRequests`. A client with `resolvesRequests` false records each
+/// `session/request_permission` and each `elicitation/create` request, and then refuses it with an
+/// error, so the call of the agent ends and the test fails on its own assertion. These are the only
+/// two requests that the agent sends to a client.
+///
 /// There is no configurable permission answer. This agent sends
 /// `session/request_permission` only for the `permission` step of the stub
 /// script, and a test asserts
@@ -299,6 +305,10 @@ final class RecordingClient: Client {
   /// The router of the connection model, which gets each message.
   private let router: any Client
 
+  /// `true` when the test answers each request that the agent sends. With `false` each such
+  /// request is recorded and then refused.
+  private let resolvesRequests: Bool
+
   /// Creates a recorder in front of `router`.
   ///
   /// - Parameters:
@@ -307,12 +317,15 @@ final class RecordingClient: Client {
   ///   - elicitations: The recorder of the elicitation traffic.
   ///   - graphQLNotifications: The recorder of the `_sah/graphql/*`
   ///     notifications.
+  ///   - resolvesRequests: `true` when the test answers each request of the agent.
   init(
     forwardingTo router: any Client,
     collector: UpdateCollector,
     elicitations: ElicitationWireRecorder,
-    graphQLNotifications: GraphQLTunnelRecorder
+    graphQLNotifications: GraphQLTunnelRecorder,
+    resolvesRequests: Bool
   ) {
+    self.resolvesRequests = resolvesRequests
     self.router = router
     self.collector = collector
     self.elicitations = elicitations
@@ -352,6 +365,7 @@ final class RecordingClient: Client {
   ) async throws -> RequestPermissionResponse {
     let arrival = ClientSideConnection.currentRequestArrival
     await elicitations.recordPermission(request: params, arrival: arrival)
+    try refuseUnlessResolved(method: ElicitationWireRecorder.permissionMethod)
     return try await router.requestPermission(params)
   }
 
@@ -360,7 +374,19 @@ final class RecordingClient: Client {
   ) async throws -> CreateElicitationResponse {
     let arrival = ClientSideConnection.currentRequestArrival
     await elicitations.recordCreate(request: params, arrival: arrival)
+    try refuseUnlessResolved(method: ElicitationWireRecorder.createMethod)
     return try await router.createElicitation(params)
+  }
+
+  /// Refuses a request that no test answers.
+  ///
+  /// - Parameter method: The wire method of the request.
+  /// - Throws: An internal error that names the method, when the test does not answer requests.
+  private func refuseUnlessResolved(method: String) throws {
+    guard resolvesRequests else {
+      throw RequestError.internalError(
+        detail: "The test does not answer \(method), so the request was refused and did not wait.")
+    }
   }
 
   func elicitationComplete(_ notification: CompleteElicitationNotification) async {

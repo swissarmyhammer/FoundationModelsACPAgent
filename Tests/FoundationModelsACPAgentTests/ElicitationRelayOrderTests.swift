@@ -48,7 +48,8 @@ import Testing
   private static func withParts<Result>(
     label: String, _ body: (Parts) async throws -> Result
   ) async throws -> Result {
-    let fixture = try await ScriptedPromptFixture.make(script: [], label: label)
+    let fixture = try await ScriptedPromptFixture.make(
+      script: [], label: label, resolvesRequests: true)
     do {
       let entry = await fixture.harness.agent.sessions[fixture.sessionId]
       guard let relay = entry?.projector.relay, let session = entry?.session else {

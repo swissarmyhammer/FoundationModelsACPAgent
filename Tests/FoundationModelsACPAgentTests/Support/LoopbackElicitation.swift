@@ -42,7 +42,8 @@ extension ScriptedPromptFixture {
         ? makeHookLayeredModelLoader(script: script) : makeScriptedModelLoader(script: script),
       label: label,
       capabilities: capabilities,
-      mcpServers: [makeLoopbackServer()])
+      mcpServers: [makeLoopbackServer()],
+      resolvesRequests: true)
   }
 
   /// The client MCP server entry of the loopback `mcp-test-server`. A

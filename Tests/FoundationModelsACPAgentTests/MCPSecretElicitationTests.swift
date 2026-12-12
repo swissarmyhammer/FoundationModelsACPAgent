@@ -69,7 +69,8 @@ import Testing
   @Test func theSecretGoesToTheStoreAndTheClientUpdatesDoNotHoldIt() async throws {
     let secrets = InMemoryWritableSecretStore()
     let fixture = try await ScriptedPromptFixture.make(
-      script: Self.script(), label: Self.label, secretStore: secrets)
+      script: Self.script(), label: Self.label, secretStore: secrets,
+      resolvesRequests: true)
     _ = try await fixture.harness.connection.prompt(
       AgentClientHarness.makePromptRequest(sessionId: fixture.sessionId, text: Self.addMarker))
     let session = fixture.session
