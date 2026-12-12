@@ -1066,7 +1066,8 @@ public actor RoutedACPAgent: Agent {
     await router.sessionDirectory.useRecapPolicy { workingDirectory in
       recapSettings.isSessionRecapOnNow(for: workingDirectory)
     }
-    // Each tool call of the model goes through the rule gate of its session (card ^bvb4ck3).
+    // Each of the nine lifecycle events of a session goes through the rule gate of its session,
+    // and a tool call of the model is one of them (card ^bvb4ck3).
     hooks.dispatcher.register(RuleGateHook(agent: self))
     // The transcript search index follows each change of the directory, and reconciles the
     // folders of the project store in the background (D207, ^en1kt61).

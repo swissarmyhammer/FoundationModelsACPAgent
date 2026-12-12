@@ -138,6 +138,14 @@ enum RuleGateWork {
     return value as? String ?? text(at: codeKey, in: argumentsJSON) ?? argumentsJSON
   }
 
+  /// The raw `op` text of the arguments of a tool call, for the payload of a tool result.
+  ///
+  /// - Parameter argumentsJSON: The arguments of the call, as JSON text.
+  /// - Returns: The text, or `nil` when the arguments have no `op` text.
+  static func op(ofArguments argumentsJSON: String) -> String? {
+    text(at: opKey, in: argumentsJSON)
+  }
+
   /// The text at `key` of a JSON object.
   ///
   /// - Parameters:
