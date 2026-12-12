@@ -531,7 +531,8 @@ public struct ComposedAgent: Sendable {
         cacheDirectory: try makeStubCacheDirectory(),
         recordingsDirectory: recordingsDirectory,
         loader: try modelLoader ?? makeStubLoader(gatedBy: chunkGate, scriptedBy: stubScript),
-        hooks: hooks)
+        hooks: hooks,
+        toolOutputFolder: home.toolOutputFolder)
     }
   }
 
@@ -620,6 +621,7 @@ public struct ComposedAgent: Sendable {
       cluster: mode,
       clusterOptions: options,
       hooks: hooks,
+      toolOutputFolder: home.toolOutputFolder,
       folderWatcher: HostFolderWatcher.shared)
   }
 

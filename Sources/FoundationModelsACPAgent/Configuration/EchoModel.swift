@@ -611,13 +611,17 @@ public enum EchoModel {
   ///   - hooks: The hooks of the router, or `nil` (the default) for no
   ///     hooks. An agent gives the ``AgentHooks/routerSetup`` of its
   ///     ``AgentHooks``.
+  ///   - toolOutputFolder: The function that gives the folder of each session for the large
+  ///     outputs of its tools, or `nil` (the default) for no folder. An agent gives
+  ///     ``AgentHome/toolOutputFolder``.
   /// - Returns: The router to resolve against.
   public static func makeRouter(
     cacheDirectory: URL,
     recordingsDirectory: URL? = nil,
     loader: any ModelLoader = StubModelLoader(),
     tracer: (any Tracer)? = nil,
-    hooks: RouterHookSetup? = nil
+    hooks: RouterHookSetup? = nil,
+    toolOutputFolder: Router.ToolOutputFolder? = nil
   ) -> Router {
     Router(
       cacheDir: cacheDirectory,
@@ -628,6 +632,7 @@ public enum EchoModel {
       loader: loader,
       pool: ModelPool(),
       hooks: hooks,
+      toolOutputFolder: toolOutputFolder,
       folderWatcher: HostFolderWatcher.shared
     )
   }

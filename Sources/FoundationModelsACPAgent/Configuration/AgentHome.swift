@@ -1,7 +1,9 @@
 import CryptoKit
 import Foundation
 import FoundationModelsCodeContext
+import FoundationModelsRouter
 import Marketplace
+import ULID
 
 /// The one home of a host (task ^98a44n7): each folder outside the project
 /// that the agent reads or writes comes from it.
@@ -318,6 +320,37 @@ public struct AgentHome: Sendable, Equatable {
   public func projectStateDirectory(of workingDirectory: URL) -> URL {
     projectStatesDirectory
       .appendingPathComponent(Self.projectKey(of: workingDirectory), isDirectory: true)
+  }
+
+  /// The name of the folder of the large tool outputs in the state folder of a project.
+  static let toolOutputFolderName = "tool-output"
+
+  /// The folder of one session for the large outputs of its tools:
+  /// `<local>/projects/<key>/tool-output/<session ULID>/`, in the
+  /// ``projectStateDirectory(of:)`` of the working directory of the session.
+  ///
+  /// The folder is not in the recording root. That root is in the project folder by default,
+  /// and the project folder can be in git or in ``synced``. The tools of the session make the
+  /// folder with mode `0700` and write each file with mode `0600`
+  /// (`ToolContext.toolOutputFolder` of FoundationModelsExtras). The delete of the session removes
+  /// the folder (``RoutedACPAgent/deleteHostFiles(of:)``).
+  ///
+  /// - Parameters:
+  ///   - workingDirectory: The working directory of the session.
+  ///   - session: The id of the session. A child session has its own folder.
+  /// - Returns: The folder. The call does not make it.
+  public func toolOutputDirectory(of workingDirectory: URL, session: ULID) -> URL {
+    projectStateDirectory(of: workingDirectory)
+      .appendingPathComponent(Self.toolOutputFolderName, isDirectory: true)
+      .appendingPathComponent(session.ulidString, isDirectory: true)
+  }
+
+  /// The function that the router calls for each session that it makes, forks or restores
+  /// (`Router.ToolOutputFolder`): it gives ``toolOutputDirectory(of:session:)``.
+  public var toolOutputFolder: Router.ToolOutputFolder {
+    { session, workingDirectory in
+      toolOutputDirectory(of: workingDirectory, session: session)
+    }
   }
 
   /// The index folder of the code context of one project: the

@@ -121,6 +121,8 @@ extension RoutedACPAgent {
   /// - The host folder `<root>/<id>/` under each candidate root: a fork
   ///   records in the folder of its source, and its own folder holds only
   ///   the files of the agent.
+  /// - The folder of the large tool outputs of the session
+  ///   (``AgentHome/toolOutputDirectory(of:session:)``), and no folder of another session.
   /// - The items of the transcript search, and the content catalog record.
   /// - The snapshot timeline of the working directory of a deleted session,
   ///   when no other session uses it (``removeSnapshotTimeline(of:recorded:)``).
@@ -146,6 +148,7 @@ extension RoutedACPAgent {
       }
       sessions.removeValue(forKey: sessionId)
       removeSessionTree(ulidString: summary.id.ulidString, from: roots)
+      removeToolOutputFolder(of: summary)
       SnapshotSessionKeys.shared.forget(sessionId)
     }
     transcriptSearchUpdates.remove(Set(deleted.map { SessionId(rawValue: $0.id.ulidString) }))
@@ -698,6 +701,23 @@ extension RoutedACPAgent {
     var swept: Set<String> = []
     for root in roots where swept.insert(root.standardizedFileURL.path).inserted {
       removeSessionDirectory(ulidString: ulidString, under: root)
+    }
+  }
+
+  /// Removes the folder of the large tool outputs of a deleted session, also when the session
+  /// was not open. A removal that fails is logged with the id of the session and the type of the error, and
+  /// with no path and no content of a file.
+  ///
+  /// - Parameter summary: The summary of the deleted session.
+  private func removeToolOutputFolder(of summary: SessionSummary) {
+    let folder = home.toolOutputDirectory(of: summary.workingDirectory, session: summary.id)
+    guard FileManager.default.fileExists(atPath: folder.path) else { return }
+    do {
+      try FileManager.default.removeItem(at: folder)
+    } catch {
+      logSessionDeleteError(
+        "The delete could not remove the tool output folder of a session.",
+        ulidString: summary.id.ulidString, error: error)
     }
   }
 
