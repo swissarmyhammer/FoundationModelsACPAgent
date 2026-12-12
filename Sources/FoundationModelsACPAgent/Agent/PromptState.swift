@@ -587,11 +587,18 @@ actor PromptStateOwner {
   /// The key of the next wait of ``waitForPromptEnd()``.
   private var nextEndWaiterToken: UInt64 = 0
 
+  /// The stream that ends when the prompt must stop (``noteCancelRequested()`` or
+  /// ``noteInterrupted()``), and the continuation that ends it. A wait for other work
+  /// (``wait(for:)``) ends at the same time.
+  private let stopSignal: AsyncStream<Never>
+  private let stopSignalEnd: AsyncStream<Never>.Continuation
+
   /// Creates the owner of one prompt of the session of `ledger`.
   ///
   /// - Parameter ledger: The state ledger of the session.
   init(ledger: SessionStateLedger) {
     self.ledger = ledger
+    (stopSignal, stopSignalEnd) = AsyncStream<Never>.makeStream()
   }
 
   /// Creates the owner of the only prompt of a session that has no other
@@ -679,6 +686,28 @@ actor PromptStateOwner {
   /// completion.
   func noteCancelRequested() {
     cancelRequested = true
+    stopSignalEnd.finish()
+  }
+
+  /// Waits for `work`, until the work ends or until the prompt must stop: a `session/cancel`
+  /// (``noteCancelRequested()``) or the orderly shutdown (``noteInterrupted()``). The work
+  /// runs in a task of its own that this call cancels when the stop comes first.
+  ///
+  /// The prompt waits for its MCP servers here: a server that never answers holds the prompt, and
+  /// the cancel of the person ends the wait.
+  ///
+  /// - Parameter work: The work to wait for. It must end when its task is cancelled.
+  func wait(for work: @escaping @Sendable () async -> Void) async {
+    guard !cancelRequested, !interruptRequested else {
+      return
+    }
+    let stopSignal = stopSignal
+    await withTaskGroup(of: Void.self) { group in
+      group.addTask { await work() }
+      group.addTask { for await _ in stopSignal {} }
+      await group.next()
+      group.cancelAll()
+    }
   }
 
   /// Records that the orderly shutdown of the process stops this prompt. The prompt then ends
@@ -686,5 +715,6 @@ actor PromptStateOwner {
   /// (``PromptStop/interrupted``).
   func noteInterrupted() {
     interruptRequested = true
+    stopSignalEnd.finish()
   }
 }

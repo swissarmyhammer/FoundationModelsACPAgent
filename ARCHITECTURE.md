@@ -523,6 +523,15 @@ not change with the live sessions.
   value with the schema-only group of its tools and the closure that makes them, so a registered
   factory is always in the start schema. A registration after the first connection throws
   `START_SCHEMA_CLOSED`.
+- **The MCP servers connect in the background.** `ToolCatalog.sessionSurface` builds the registry
+  with no MCP server, and `Tools/MCPBackgroundConnect.swift` connects each server of the roster at
+  the same time (`Tools/StdioSpawnLine.swift` puts the spawns of the stdio processes in one line,
+  because the child pipe ends are not close-on-exec). A server that connected goes into the pool
+  and into the registry through `SurfaceRefresher.addServer`; its outcome is then `connected`. The
+  table of the outcomes is live: the status report (`_mcp_server_status`) sends `connecting` and
+  then each change, and the first prompt waits for the table to settle (`PromptStateOwner.wait`),
+  until a `session/cancel`. There is no connect time limit. The pool stops the connect first at its
+  shutdown. `ToolCatalog.makeRegistry` keeps the waiting form for the `doctor` probe and the tests.
 - **The store of a call.** `Agent/StartCompositionCall.swift` binds the live groups of a call in a
   task local (`CallGroups`): the groups of the agent itself, and the groups of the registry of the
   session of the call. With no session, only the server-scope groups bind, and the composer gives

@@ -9,7 +9,8 @@ import Testing
 @testable import FoundationModelsACPAgent
 
 /// What ends the connect of an MCP server: the answer of the server, also a late one, and the
-/// cancel of the caller.
+/// cancel of the caller. The servers connect at the same time in the background, a session starts
+/// at once, and the first prompt waits for the servers.
 ///
 /// No connect of this suite has a time limit, so each test waits for an event. The server is a
 /// shell that waits for a line in a named pipe before it starts the `mcp-test-server` executable
@@ -65,7 +66,7 @@ import Testing
     try gate.write(contentsOf: Data("go\n".utf8))
   }
 
-  /// Connects client servers with no time limit.
+  /// Connects client servers with no time limit, and waits for the end of each connect.
   ///
   /// - Parameter servers: The servers.
   /// - Returns: The connected composition.
@@ -73,7 +74,7 @@ import Testing
     _ servers: [FoundationModelsACP.MCPServer]
   ) async -> MCPComposition.ConnectedServers {
     await MCPComposition.connectServers(
-      mode: .open, section: .enabled(servers: []), clientServers: servers, timeLimit: nil)
+      mode: .open, section: .enabled(servers: []), clientServers: servers)
   }
 
   // MARK: - The composition
@@ -94,14 +95,45 @@ import Testing
       ])
   }
 
-  /// A cancel of the caller ends the connect of a stdio server that does not answer. The process
-  /// of the server is gone then, and the next server does not start.
+  /// The servers connect at the same time: a server that does not answer does not hold the server
+  /// after it. The server that answers is connected while the first still connects.
+  @Test func aServerThatDoesNotAnswerDoesNotHoldTheServerAfterIt() async throws {
+    let slow = try GatedServer(name: "slow")
+    let fast = try GatedServer(name: "fast")
+    let connect = MCPBackgroundConnect(
+      roster: MCPComposition.composeRoster(
+        mode: .open, section: .enabled(servers: []),
+        clientServers: [slow.clientServer, fast.clientServer]),
+      mode: .open, userPresence: .interactive, httpConfiguration: { $0 })
+    connect.start { _, _ in }
+    let slowGate = try await slow.waitUntilItWaits()
+    let fastGate = try await fast.waitUntilItWaits()
+
+    try Self.open(fastGate)
+    for await outcome in connect.updates(includingCurrent: false) where outcome.name == fast.name {
+      break
+    }
+    let whileSlowWaits = connect.outcomes.map(\.result)
+    try Self.open(slowGate)
+    try await connect.waitUntilSettled()
+    let settled = connect.outcomes.map(\.result)
+    await connect.stop()
+    await MCPComposition.shutDown(
+      servers: connect.connected.servers, processes: connect.connected.processes)
+
+    #expect(whileSlowWaits == [.connecting, .connected])
+    #expect(settled == [.connected, .connected])
+  }
+
+  /// A cancel of the caller ends the connect of each stdio server that does not answer. The
+  /// process of each server is gone then.
   @Test func aCancelEndsTheConnectOfAStdioServerThatDoesNotAnswer() async throws {
     let server = try GatedServer()
     let next = try GatedServer(name: "next")
     let composition = Task { await Self.connect([server.clientServer, next.clientServer]) }
 
     let gate = try await server.waitUntilItWaits()
+    let nextGate = try await next.waitUntilItWaits()
     composition.cancel()
     let connected = await composition.value
 
@@ -111,9 +143,13 @@ import Testing
       connected.outcomes == [
         MCPComposition.ServerOutcome(
           name: server.name, transport: .stdio, origin: .client,
-          result: .failed(reason: .connectCancelled))
+          result: .failed(reason: .connectCancelled)),
+        MCPComposition.ServerOutcome(
+          name: next.name, transport: .stdio, origin: .client,
+          result: .failed(reason: .connectCancelled)),
       ])
     #expect(throws: (any Error).self) { try Self.open(gate) }
+    #expect(throws: (any Error).self) { try Self.open(nextGate) }
   }
 
   /// A cancel of the caller ends the connect of an http server that takes the request and does
@@ -131,78 +167,133 @@ import Testing
     #expect(connected.outcomes.map(\.result) == [.failed(reason: .connectCancelled)])
   }
 
+  /// A person who turns a server off while it connects ends its connect, and the connect is not
+  /// "cancelled by the user": a disconnect replaced it.
+  @Test func aDisconnectOfAServerThatConnectsEndsItsConnectAsReplaced() async throws {
+    let server = try GatedServer()
+    let connect = MCPBackgroundConnect(
+      roster: MCPComposition.composeRoster(
+        mode: .open, section: .enabled(servers: []), clientServers: [server.clientServer]),
+      mode: .open, userPresence: .interactive, httpConfiguration: { $0 })
+    connect.start { _, _ in }
+    let gate = try await server.waitUntilItWaits()
+
+    await connect.allServers[0].disconnect()
+    try await connect.waitUntilSettled()
+    await connect.stop()
+
+    #expect(connect.outcomes.map(\.result) == [.failed(reason: .connectReplaced)])
+    #expect(throws: (any Error).self) { try Self.open(gate) }
+  }
+
   // MARK: - The session
 
-  /// A fixture whose agent has no time limit for a connect, and a `session/new` request with a
-  /// server that waits at its gate.
-  private struct WaitingRequest {
-    /// The fixture, with one open session.
+  /// A fixture with one open session whose server waits at its gate.
+  private struct GatedSession {
+    /// The fixture.
     let fixture: ScriptedPromptFixture
-
-    /// The `session/new` request that waits for the server.
-    let request: Task<NewSessionResponse, any Error>
 
     /// The gate of the server.
     let gate: FileHandle
 
-    /// Sends the request, and waits until its server runs.
+    /// Opens the session. `session/new` does not wait for the server.
     ///
-    /// - Parameter label: The directory label.
+    /// - Parameters:
+    ///   - label: The directory label.
+    ///   - script: The script of the model.
     /// - Throws: Whatever the fixture or the wait throws.
-    init(label: String) async throws {
+    init(label: String, script: [ScriptedPassStep]) async throws {
       let server = try GatedServer()
-      let fixture = try await ScriptedPromptFixture.make(
-        script: [.endPass], label: "MCPConnectEndTests-\(label)")
-      self.fixture = fixture
-      await fixture.harness.agent.useMCPConnectTimeLimit(nil)
-      var new = AgentClientHarness.makeNewSessionRequest(cwd: fixture.cwd)
-      new.mcpServers = [server.clientServer]
-      request = Task { [new] in try await fixture.harness.connection.newSession(new) }
+      fixture = try await ScriptedPromptFixture.make(
+        script: script, label: "MCPConnectEndTests-\(label)", mcpServers: [server.clientServer])
       gate = try await server.waitUntilItWaits()
+    }
+
+    /// The outcome results of the servers of the session now.
+    func results() async -> [MCPComposition.ServerOutcome.Result] {
+      await fixture.harness.agent.sessions[fixture.sessionId]?.surface.mcpServerOutcomes.map(\.result)
+        ?? []
     }
   }
 
-  /// A `session/new` waits for a server that answers late, and the session then opens.
-  @Test func aSessionWaitsForAServerThatAnswersLate() async throws {
-    let waiting = try await WaitingRequest(label: "late")
+  /// A `session/new` does not wait for a server that does not answer: the session is open, and its
+  /// server connects. The server is connected after its answer.
+  @Test func aSessionStartsAtOnceWhileAServerConnects() async throws {
+    let session = try await GatedSession(label: "start", script: [.endPass])
 
-    try Self.open(waiting.gate)
-    let response = try await waiting.request.value
+    let whileItConnects = await session.results()
+    try Self.open(session.gate)
+    let surface = try #require(
+      await session.fixture.harness.agent.sessions[session.fixture.sessionId]?.surface)
+    try await surface.waitForMCPServers()
+    let afterTheAnswer = await session.results()
+    await session.fixture.close()
 
-    #expect(await waiting.fixture.harness.agent.sessions[response.sessionId] != nil)
+    #expect(whileItConnects == [.connecting])
+    #expect(afterTheAnswer == [.connected])
   }
 
-  /// A cancel of `session/new` ends the request, stops the process of the server, and opens no
-  /// session. The next `session/new` on the same connection is successful.
-  @Test func aCancelOfSessionNewEndsItAndStopsTheServer() async throws {
-    let waiting = try await WaitingRequest(label: "cancel")
-    let agent = waiting.fixture.harness.agent
+  /// The first prompt waits for a server that answers late, and the tool of the server is in the
+  /// registry of the prompt.
+  @Test func theFirstPromptWaitsForAServerThatAnswersLate() async throws {
+    // The code builds the text from two parts, so the word of the answer is not in the code.
+    let code = "return await tools.gated.\(ScriptedServer.echoToolName)({ "
+      + "\(ScriptedServer.echoTextArgument): \"pi\" + \"ng\" });"
+    let session = try await GatedSession(
+      label: "prompt", script: try ScriptedPromptFixture.makeToolPromptScript(code: code))
 
-    waiting.request.cancel()
-    await #expect(throws: (any Error).self) { try await waiting.request.value }
-    let next = try await waiting.fixture.harness.connection.newSession(
-      AgentClientHarness.makeNewSessionRequest(cwd: waiting.fixture.cwd))
-    // The teardown of the connection waits for the end of each request.
-    await ConnectionCloseTests.dropClientEnd(of: waiting.fixture.harness)
-    await agent.waitForConnectionTeardown()
+    let run = try await ScriptedPromptFixture.runPrompt(
+      on: session.fixture, text: "Run the server tool"
+    ) {
+      try Self.open(session.gate)
+    }
+    let wire = try encodedWireText(of: run.updates)
+    await session.fixture.close()
 
-    #expect(throws: (any Error).self) { try Self.open(waiting.gate) }
-    #expect(await Set(agent.sessions.keys) == [waiting.fixture.sessionId, next.sessionId])
-    await agent.closeOpenSessions()
+    #expect(ScriptedPromptFixture.idleStopReason(in: run.updates) == .endTurn)
+    #expect(wire.contains("ping"))
   }
 
-  /// The close of the connection ends a `session/new` that waits for a server, and stops the
-  /// process of the server. So the server does not hold the end of the connection.
-  @Test func theCloseOfTheConnectionEndsSessionNewAndStopsTheServer() async throws {
-    let waiting = try await WaitingRequest(label: "close")
-    let agent = waiting.fixture.harness.agent
+  /// A cancel of the prompt ends the wait for a server that does not answer. The prompt ends
+  /// `cancelled`, and the session closes with the server stopped.
+  @Test func aCancelOfThePromptEndsTheWaitForTheServers() async throws {
+    let session = try await GatedSession(label: "cancel", script: [.endPass])
+    let fixture = session.fixture
 
-    await ConnectionCloseTests.dropClientEnd(of: waiting.fixture.harness)
+    let run = try await ScriptedPromptFixture.runPrompt(on: fixture, text: "Say something") {
+      try await ScriptedPromptFixture.waitForRunning(fixture.collector)
+      try await fixture.harness.connection.sessionCancel(
+        CancelSessionNotification(sessionId: fixture.sessionId))
+    }
+    let whileItConnects = await session.results()
+    await fixture.close()
+
+    #expect(ScriptedPromptFixture.idleStopReason(in: run.updates) == .cancelled)
+    #expect(whileItConnects == [.connecting])
+    #expect(throws: (any Error).self) { try Self.open(session.gate) }
+  }
+
+  /// The close of a session ends the connect of a server that does not answer, and stops the
+  /// process of the server. The server does not hold the close.
+  @Test func theCloseOfTheSessionStopsAServerThatConnects() async throws {
+    let session = try await GatedSession(label: "close", script: [.endPass])
+
+    await session.fixture.close()
+
+    #expect(throws: (any Error).self) { try Self.open(session.gate) }
+  }
+
+  /// The close of the connection stops the process of a server that does not answer. So the server
+  /// does not hold the end of the connection.
+  @Test func theCloseOfTheConnectionStopsAServerThatConnects() async throws {
+    let session = try await GatedSession(label: "connection", script: [.endPass])
+    let agent = session.fixture.harness.agent
+
+    await ConnectionCloseTests.dropClientEnd(of: session.fixture.harness)
     await agent.waitForConnectionTeardown()
-
-    #expect(throws: (any Error).self) { try Self.open(waiting.gate) }
-    #expect(await Set(agent.sessions.keys) == [waiting.fixture.sessionId])
     await agent.closeOpenSessions()
+
+    #expect(throws: (any Error).self) { try Self.open(session.gate) }
   }
 }
 

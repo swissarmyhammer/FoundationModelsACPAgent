@@ -371,7 +371,7 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
     ).tools
 
     let runTools = AgentsComposition.makeRunTools(
-      registry: built.registry, mcpServerNames: [], selection: counting, embedder: embedder,
+      registry: { built.registry }, mcpServerNames: [], selection: counting, embedder: embedder,
       mounted: mounted)
 
     #expect(pairs.count == 1)

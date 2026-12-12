@@ -1084,7 +1084,7 @@ extension RoutedACPAgent {
 
     startTerminalProjection(over: composition.surface, sessionId: sessionId)
 
-    reportMCPServerStatus(composition.surface.mcpServerOutcomes, of: sessionId)
+    reportMCPServerStatus(of: composition.surface, sessionId: sessionId)
 
     return SessionActivation(
       sessionId: sessionId,
@@ -1148,8 +1148,11 @@ extension RoutedACPAgent {
 
   /// Sends the status report of the MCP servers of a session.
   /// It sends the report after the response of the current `session/new` or `session/resume` request.
-  /// It sends one `_mcp_server_status` update for each outcome, in mount order
-  /// (``MCPServerStatusReport``).
+  /// It sends one `_mcp_server_status` update for each outcome now, in mount order
+  /// (``MCPServerStatusReport``): a server that connects in the background has the status
+  /// `connecting`. Then it sends one update for each later change of an outcome, until no server
+  /// connects any more or the session closes. A session does not wait for its servers, so this
+  /// report is how the client learns what the first prompt waits for.
   /// The client knows the session id only from the response, so no update goes out before it.
   /// A resume sends a full new report, and the client replaces its list.
   ///
@@ -1158,23 +1161,24 @@ extension RoutedACPAgent {
   /// A session with no MCP server sends nothing.
   /// A session whose connection has no outbound path sends nothing.
   /// The deferred work keeps the connection weakly, as the agent keeps the connection
-  /// (task `^173qn8n`).
+  /// (task `^173qn8n`). It ends the loop in a task of its own, so the response of the request
+  /// and the other work of the connection do not wait for the connects.
   ///
   /// - Parameters:
-  ///   - outcomes: The outcome of each MCP server of the session, in mount
-  ///     order.
+  ///   - surface: The surface of the session.
   ///   - sessionId: The session the updates belong to.
-  private func reportMCPServerStatus(
-    _ outcomes: [MCPComposition.ServerOutcome], of sessionId: SessionId
-  ) {
-    guard !outcomes.isEmpty, let connection = connections.path(forSession: sessionId)?.connection
+  private func reportMCPServerStatus(of surface: SessionSurface, sessionId: SessionId) {
+    guard let connect = surface.mcpConnect, !connect.outcomes.isEmpty,
+      let connection = connections.path(forSession: sessionId)?.connection
     else {
       return
     }
-    let updates = outcomes.map(MCPServerStatusReport.update(for:))
+    let outcomes = connect.updates()
     connection.afterRespondingInCurrentInstrumentationContext { [weak connection] in
-      for update in updates {
-        await connection?.post(update, in: sessionId)
+      Task {
+        for await outcome in outcomes {
+          await connection?.post(MCPServerStatusReport.update(for: outcome), in: sessionId)
+        }
       }
     }
   }
@@ -1268,7 +1272,7 @@ extension RoutedACPAgent {
       marketplaceStores: marketplaceStores,
       agentConflictVersions: agentConflictVersions,
       personNoticeSink: personNoticeSink)
-    catalog.mcpConnectTimeLimit = mcpConnectTimeLimit
+    catalog.mcpHTTPConfiguration = mcpHTTPConfiguration
     catalog.schedulesGraph = processSchedules?.graph
     return catalog
   }

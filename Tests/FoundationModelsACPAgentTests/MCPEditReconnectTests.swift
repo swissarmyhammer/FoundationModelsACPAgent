@@ -68,9 +68,12 @@ import Testing
       let registry = composed.agent.mcpServerRegistry
       _ = try await registry.add(entry)
       _ = try await composed.agent.initialize(AgentClientHarness.makeInitializeRequest())
-      _ = try await composed.agent.newSession(
+      let response = try await composed.agent.newSession(
         AgentClientHarness.makeNewSessionRequest(
           cwd: makeResolvedDirectory(label: "MCPEditReconnectTests-\(label)-cwd")))
+      // The server connects in the background: the first connect ends before the tests read its
+      // record.
+      _ = try await composed.agent.settledMCPOutcomes(of: response.sessionId)
     }
 
     /// Changes the record file of the server, and waits until the new connect is ready.

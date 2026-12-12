@@ -151,10 +151,10 @@ public struct CatalogContext: Sendable {
     set { groups.schedulesGraph = newValue }
   }
 
-  /// The ``CatalogGroupContext/mcpConnectTimeLimit`` of ``groups``.
-  var mcpConnectTimeLimit: Duration? {
-    get { groups.mcpConnectTimeLimit }
-    set { groups.mcpConnectTimeLimit = newValue }
+  /// The ``CatalogGroupContext/mcpHTTPConfiguration`` of ``groups``.
+  var mcpHTTPConfiguration: MCPComposition.HTTPConfiguration {
+    get { groups.mcpHTTPConfiguration }
+    set { groups.mcpHTTPConfiguration = newValue }
   }
 
   /// Makes a catalog context.

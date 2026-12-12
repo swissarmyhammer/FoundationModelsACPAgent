@@ -266,8 +266,7 @@ import Testing
   private static func connectUnreachableServer(on fixture: ScriptedPromptFixture) async throws {
     let response = try await fixture.harness.connection.newSession(
       NewSessionRequest(cwd: AbsolutePath(rawValue: fixture.cwd.path), mcpServers: [httpServer]))
-    let outcomes = await fixture.harness.agent.sessions[response.sessionId]?.surface
-      .mcpServerOutcomes
+    let outcomes = try await fixture.harness.agent.settledMCPOutcomes(of: response.sessionId)
     #expect(
       outcomes == [
         MCPComposition.ServerOutcome(

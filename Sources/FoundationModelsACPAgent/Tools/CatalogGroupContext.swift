@@ -187,9 +187,10 @@ public struct CatalogGroupContext: Sendable {
   /// endpoint `sah` of the session (card ^hc9q8th).
   var schedulesGraph: SchedulesGraph?
 
-  /// The time that the connect of one MCP server of the session can take, or `nil` for no limit
-  /// (``MCPComposition/connectTimeLimit``). Only a test changes it.
-  var mcpConnectTimeLimit: Duration? = MCPComposition.connectTimeLimit
+  /// Changes the session configuration of each http MCP server of the session
+  /// (``MCPComposition/HTTPConfiguration``). The host changes nothing; a test gives the
+  /// configuration of an in-process server.
+  var mcpHTTPConfiguration: MCPComposition.HTTPConfiguration = { $0 }
 
   /// Makes the context of the catalog groups.
   ///

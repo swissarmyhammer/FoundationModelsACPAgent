@@ -191,6 +191,7 @@ import Testing
     of agent: RoutedACPAgent, sessionId: SessionId
   ) async throws -> MCPReading {
     let surface = try #require(await agent.sessions[sessionId]?.surface)
+    try await surface.waitForMCPServers()
     var presences: [UserPresence] = []
     for server in surface.mcpServers {
       presences.append(await server.userPresence)

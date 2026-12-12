@@ -48,16 +48,33 @@ public struct SessionSurface: Sendable {
   /// gives the lease back.
   let shellStoreLease: ShellStoreLease?
 
-  /// The outcome of each MCP server of the session, in mount order: the
-  /// config-derived servers first, then the client-supplied servers, then
-  /// the refused client-supplied servers that have a name. The MCP server
-  /// status report of the session reads it.
-  let mcpServerOutcomes: [MCPComposition.ServerOutcome]
+  /// The background connect of the MCP servers of the session, or `nil` for a surface that the
+  /// catalog did not compose. The session does not wait for the servers: the first prompt does
+  /// (``MCPBackgroundConnect/waitUntilSettled()``).
+  let mcpConnect: MCPBackgroundConnect?
 
-  /// The connected MCP servers of the session, in mount order. Only a
-  /// read needs them, for example the check of their user presence; the
-  /// ``serverPool`` owns their shutdown.
-  let mcpServers: [FoundationModelsMultitool.MCPServer]
+  /// The outcome of each MCP server of the session now, in mount order: the
+  /// config-derived servers first, then the client-supplied servers, then
+  /// the refused client-supplied servers that have a name. A server that still
+  /// connects has the result `connecting`. The MCP server status report of the session
+  /// reads the table and its changes.
+  var mcpServerOutcomes: [MCPComposition.ServerOutcome] {
+    mcpConnect?.outcomes ?? []
+  }
+
+  /// The MCP servers of the session that connect or are connected, in mount order. A server that
+  /// failed is not one of them. Only a read needs them, for example the check of their user
+  /// presence; the ``serverPool`` owns their shutdown.
+  var mcpServers: [FoundationModelsMultitool.MCPServer] {
+    mcpConnect?.attachableServers ?? []
+  }
+
+  /// Waits until no MCP server of the session connects, or until the task is cancelled.
+  ///
+  /// - Throws: `CancellationError` after a cancel of the task.
+  func waitForMCPServers() async throws {
+    try await mcpConnect?.waitUntilSettled()
+  }
 
   /// The settle period of the root session of this surface, in seconds:
   /// the ``CatalogContext/inlineSettleGrace`` that the surface also gave
@@ -118,7 +135,7 @@ public struct SessionSurface: Sendable {
     self.init(
       tools: tools, serverPool: serverPool, filesReadVerb: filesReadVerb,
       shellOutput: shellOutput, codeContextLease: nil, shellStoreLease: nil,
-      mcpServerOutcomes: [], inlineSettleGrace: inlineSettleGrace, agents: nil,
+      mcpConnect: nil, inlineSettleGrace: inlineSettleGrace, agents: nil,
       runCallJoins: RunCallJoinTable())
   }
 
@@ -136,10 +153,7 @@ public struct SessionSurface: Sendable {
   ///     is off.
   ///   - shellStoreLease: The lease of the session on the shell store of
   ///     its store directory, or `nil` when the shell section is off.
-  ///   - mcpServerOutcomes: The outcome of each MCP server, in mount
-  ///     order.
-  ///   - mcpServers: The connected MCP servers, in mount order. Empty by
-  ///     default.
+  ///   - mcpConnect: The background connect of the MCP servers, or `nil` for none.
   ///   - inlineSettleGrace: The settle period of the root session.
   ///   - agents: The mounted `agents` tool, or `nil` for a surface that
   ///     the catalog did not compose.
@@ -158,8 +172,7 @@ public struct SessionSurface: Sendable {
     shellOutput: ShellOutputChunkStream?,
     codeContextLease: CodeContextLease?,
     shellStoreLease: ShellStoreLease?,
-    mcpServerOutcomes: [MCPComposition.ServerOutcome],
-    mcpServers: [FoundationModelsMultitool.MCPServer] = [],
+    mcpConnect: MCPBackgroundConnect?,
     inlineSettleGrace: TimeInterval,
     agents: AgentsMount?,
     runCallJoins: RunCallJoinTable,
@@ -176,8 +189,7 @@ public struct SessionSurface: Sendable {
     self.shellOutput = shellOutput
     self.codeContextLease = codeContextLease
     self.shellStoreLease = shellStoreLease
-    self.mcpServerOutcomes = mcpServerOutcomes
-    self.mcpServers = mcpServers
+    self.mcpConnect = mcpConnect
     self.inlineSettleGrace = inlineSettleGrace
     self.agents = agents
     self.runCallJoins = runCallJoins
@@ -209,8 +221,7 @@ public struct SessionSurface: Sendable {
       shellOutput: shellOutput,
       codeContextLease: codeContextLease,
       shellStoreLease: shellStoreLease,
-      mcpServerOutcomes: mcpServerOutcomes,
-      mcpServers: mcpServers,
+      mcpConnect: mcpConnect,
       inlineSettleGrace: inlineSettleGrace,
       agents: agents,
       runCallJoins: runCallJoins,
@@ -234,8 +245,7 @@ public struct SessionSurface: Sendable {
       shellOutput: shellOutput,
       codeContextLease: codeContextLease,
       shellStoreLease: shellStoreLease,
-      mcpServerOutcomes: mcpServerOutcomes,
-      mcpServers: mcpServers,
+      mcpConnect: mcpConnect,
       inlineSettleGrace: inlineSettleGrace,
       agents: agents,
       runCallJoins: runCallJoins,
@@ -393,6 +403,18 @@ public enum ToolCatalog {
   /// `searchTools` and `graphql`.
   static let alwaysOnToolNames = endpointToolNames.union([searchToolsName, graphQLToolName])
 
+  /// How a registry build treats the MCP servers.
+  enum MCPConnecting: Sendable {
+    /// The build connects the servers, waits until each one settled, and mounts the connected
+    /// ones in the registry. A caller that reads the finished registry uses this form, for example
+    /// a test or the `doctor` probe.
+    case waitForServers
+
+    /// The build mounts no MCP server and connects none. The session surface starts the connect
+    /// in the background after it made its refresher (``ToolCatalog/composeSurface(context:built:parts:started:)``).
+    case inBackground
+  }
+
   /// One built registry and the MCP composition around it: the recorded
   /// registrations for a rebuild, the pool that owns the servers, the
   /// connected servers for the refresher, and the outcome of each server.
@@ -408,13 +430,21 @@ public enum ToolCatalog {
     /// every subprocess the composition spawned.
     let pool: MCPServerPool
 
-    /// The connected MCP servers, in mount order — what the surface
-    /// refresher watches.
-    let mcpServers: [FoundationModelsMultitool.MCPServer]
+    /// The background connect of the MCP servers of the composition: the table of the outcomes
+    /// of the servers, and the servers themselves.
+    let mcpConnect: MCPBackgroundConnect
+
+    /// The MCP servers that connected, in mount order. A build that waited for the servers
+    /// (``MCPConnecting/waitForServers``) has each connected server here.
+    var mcpServers: [FoundationModelsMultitool.MCPServer] {
+      mcpConnect.connectedServers
+    }
 
     /// The outcome of each MCP server of the composition, in mount
-    /// order — what the session surface keeps for the status report.
-    let mcpServerOutcomes: [MCPComposition.ServerOutcome]
+    /// order, now.
+    var mcpServerOutcomes: [MCPComposition.ServerOutcome] {
+      mcpConnect.outcomes
+    }
 
     /// The host-owned live shell output stream the build handed to
     /// `withShell(outputChunkStream:)`, or `nil`
@@ -518,7 +548,8 @@ public enum ToolCatalog {
         context: context, skills: skills, agentRegistry: agentRegistry, started: &started)
       let built = try await makeRegistry(
         context: context,
-        catalog: try CatalogMounts.make(context: context.groups, parts: parts))
+        catalog: try CatalogMounts.make(context: context.groups, parts: parts),
+        connecting: .inBackground)
       started.add(built)
       return try await composeSurface(
         context: context, built: built, parts: parts, started: &started)
@@ -619,13 +650,17 @@ public enum ToolCatalog {
     // session of the surface (ACPA-6).
     let runCallJoins = RunCallJoinTable(
       messages: SubagentMessageProjector(directory: context.sessionDirectory))
-    let mcpServerNames = await RegistrySelection.serverNames(of: built.mcpServers)
+    // The refresher and the runs stage and read through the staging of the surface, so a refresh
+    // after the session agent is known keeps its selection, and a run that starts after a late MCP
+    // server connected has its verbs.
+    let staging = SessionRegistryStaging(wrapping: mounted.staging)
+    let mcpServerNames = await RegistrySelection.serverNames(of: built.mcpConnect.allServers)
     let agents = try await AgentsComposition.compose(
       context: context, skills: parts.skills, skillsTool: parts.skillsTool,
       agentRegistry: parts.agentRegistry,
       runTools: AgentsComposition.makeRunTools(
-        registry: built.registry, mcpServerNames: mcpServerNames, selection: selection,
-        embedder: embedder, mounted: mounted.tools),
+        registry: { staging.newest(or: built.registry) }, mcpServerNames: mcpServerNames,
+        selection: selection, embedder: embedder, mounted: mounted.tools),
       runCallJoins: runCallJoins)
     started.agentRuns = agents
     let tools =
@@ -634,11 +669,8 @@ public enum ToolCatalog {
         agents: agents, sessions: parts.sessions,
         models: try makeModelsTool(context: context), mcpServers: parts.mcpServers,
         ask: built.askTool)
-    // The refresher stages through the staging of the surface, so a
-    // refresh after the session agent is known keeps its selection.
-    let staging = SessionRegistryStaging(wrapping: mounted.staging)
-    await MCPComposition.startSurfaceRefresher(
-      source: built.source, staging: staging, servers: built.mcpServers, pool: built.pool)
+    // Nothing after this call throws, so a failed composition leaves no connect that runs.
+    await startMCPConnect(of: built, staging: staging)
     return SessionSurface(
       tools: tools,
       serverPool: built.pool,
@@ -646,14 +678,44 @@ public enum ToolCatalog {
       shellOutput: built.shellOutput,
       codeContextLease: built.codeContextLease,
       shellStoreLease: built.shellStoreLease,
-      mcpServerOutcomes: built.mcpServerOutcomes,
-      mcpServers: built.mcpServers,
+      mcpConnect: built.mcpConnect,
       inlineSettleGrace: context.inlineSettleGrace,
       agents: agents,
       runCallJoins: runCallJoins,
       registryStaging: staging,
       ruleGate: context.ruleGate,
       mountCloses: context.sessionOperationTools.compactMap(\.close))
+  }
+
+  /// Starts the background connect of the MCP servers of a built registry. Each server that
+  /// connects goes into the pool of the session and into the registry through a surface refresher
+  /// (`SurfaceRefresher.addServer(_:)`), and the staged registry applies at the next submission
+  /// boundary. A roster with no server starts nothing.
+  ///
+  /// The pool gets the connect as its attachment: a shutdown of the pool stops the connect, and
+  /// then the refresher, before it closes a server.
+  ///
+  /// - Parameters:
+  ///   - built: The built registry of the session, which holds no MCP server yet.
+  ///   - staging: The staging of the surface, where the refresher stages each new registry.
+  private static func startMCPConnect(
+    of built: BuiltRegistry, staging: SessionRegistryStaging
+  ) async {
+    let connect = built.mcpConnect
+    guard !connect.allServers.isEmpty else {
+      return
+    }
+    let refresher = SurfaceRefresher(source: built.source, staging: staging, servers: [])
+    refresher.start()
+    let pool = built.pool
+    await pool.attach(attachment: connect)
+    connect.start(owning: refresher) { server, processes in
+      await pool.add(server: server)
+      for process in processes {
+        await pool.add(process: process)
+      }
+      try await refresher.addServer(server)
+    }
   }
 
   /// The standalone tools that follow the Multitool session tools, in
@@ -863,11 +925,12 @@ public enum ToolCatalog {
   ///   started (``StartedSessionParts``): it gives its shell store lease and
   ///   its code-context lease back, and it shuts down its server pool, which
   ///   holds each MCP server that it connected and their processes.
-  static func makeRegistry(context: CatalogContext, catalog: CatalogMounts = CatalogMounts())
-    async throws -> BuiltRegistry
-  {
+  static func makeRegistry(
+    context: CatalogContext, catalog: CatalogMounts = CatalogMounts(),
+    connecting: MCPConnecting = .waitForServers
+  ) async throws -> BuiltRegistry {
     try await makeRegistry(
-      groupContext: context.groups, catalog: catalog,
+      groupContext: context.groups, catalog: catalog, connecting: connecting,
       codeContext: { builder in try await composeCodeContext(into: builder, context: context) })
   }
 
@@ -885,12 +948,13 @@ public enum ToolCatalog {
   /// - Parameters:
   ///   - context: The parts of the session that the registry needs.
   ///   - catalog: The catalog nouns of the session (``CatalogMounts``).
+  ///   - connecting: How the build treats the MCP servers.
   ///   - codeContext: The step that leases the code context, or that leases nothing.
   /// - Returns: The built registry.
-  /// - Throws: What ``makeRegistry(context:catalog:)`` throws.
+  /// - Throws: What ``makeRegistry(context:catalog:connecting:)`` throws.
   static func makeRegistry(
     groupContext context: CatalogGroupContext, catalog: CatalogMounts,
-    codeContext: CodeContextStep
+    connecting: MCPConnecting = .waitForServers, codeContext: CodeContextStep
   ) async throws -> BuiltRegistry {
     let builder = MultiTool.Builder(mode: context.toolMode, sandboxProbe: context.sandboxProbe)
     let ask = try makeAskTool(context: context)
@@ -914,7 +978,7 @@ public enum ToolCatalog {
     do {
       return try await composeRest(
         into: builder, context: context, catalog: catalog, shell: shell, ask: ask,
-        codeContext: codeContext, started: &started)
+        connecting: connecting, codeContext: codeContext, started: &started)
     } catch {
       await started.stop()
       throw error
@@ -996,8 +1060,8 @@ public enum ToolCatalog {
   }
 
   /// Queues every capability after the files and the shell in `builder`,
-  /// connects the MCP servers, leases the code context, and builds the
-  /// registry: the rest of ``makeRegistry(context:catalog:)``.
+  /// connects the MCP servers when `connecting` says so, leases the code context, and builds the
+  /// registry: the rest of ``makeRegistry(context:catalog:connecting:)``.
   ///
   /// - Parameters:
   ///   - builder: The builder that already holds the files and the shell.
@@ -1007,6 +1071,8 @@ public enum ToolCatalog {
   ///     section is off.
   ///   - ask: The `ask` tool of the session, or `nil` in a headless session
   ///     (``makeAskTool(context:)``).
+  ///   - connecting: Whether the build waits for the MCP servers, or leaves them to the
+  ///     background connect of the session surface.
   ///   - codeContext: The step that leases the code context, or that leases
   ///     nothing.
   ///   - started: The parts that the build started. The code-context lease
@@ -1019,7 +1085,7 @@ public enum ToolCatalog {
   ///   throws.
   private static func composeRest(
     into builder: MultiTool.Builder, context: CatalogGroupContext, catalog: CatalogMounts,
-    shell: ShellMount?, ask: AskTool?, codeContext: CodeContextStep,
+    shell: ShellMount?, ask: AskTool?, connecting: MCPConnecting, codeContext: CodeContextStep,
     started: inout StartedSessionParts
   ) async throws -> BuiltRegistry {
     try WebComposition.compose(into: builder, context: context)
@@ -1062,26 +1128,14 @@ public enum ToolCatalog {
       builder.withAsk(ask)
     }
     catalog.queue(in: builder)
-    let composed = await MCPComposition.connectServers(
-      mode: context.toolMode,
-      section: context.configuration.tools.mcp,
-      clientServers: context.clientMCPServers,
-      userPresence: context.userPresence,
-      timeLimit: context.mcpConnectTimeLimit)
-    // The pool takes the connected servers and their processes first, so
-    // a failure of a later step shuts them down. `withMCP(servers:)` adds
-    // each server to the pool too; the pool keeps one entry for a server.
-    for server in composed.servers {
-      await builder.serverPool.add(server: server)
-    }
-    for process in composed.processes {
-      await builder.serverPool.add(process: process)
-    }
-    // A cancel ends the connects. The client does not wait for the session
-    // now, so the build ends too.
-    try Task.checkCancellation()
-    if !composed.servers.isEmpty {
-      try await builder.withMCP(servers: composed.servers)
+    let mcpConnect = MCPBackgroundConnect(
+      roster: MCPComposition.composeRoster(
+        mode: context.toolMode, section: context.configuration.tools.mcp,
+        clientServers: context.clientMCPServers),
+      mode: context.toolMode, userPresence: context.userPresence,
+      httpConfiguration: context.mcpHTTPConfiguration)
+    if connecting == .waitForServers {
+      try await connectAndWait(for: mcpConnect, into: builder)
     }
     // The code context is the last composition step, so a failure
     // before it leaves no lease behind.
@@ -1091,12 +1145,40 @@ public enum ToolCatalog {
       registry: try builder.buildRegistry(),
       source: builder.registrySource,
       pool: builder.serverPool,
-      mcpServers: composed.servers,
-      mcpServerOutcomes: composed.outcomes,
+      mcpConnect: mcpConnect,
       shellOutput: shell?.output,
       codeContextLease: codeContextLease,
       shellStoreLease: shell?.storeLease,
       askTool: ask)
+  }
+
+  /// Connects the MCP servers of a build that waits for them, and mounts the connected ones in
+  /// `builder`.
+  ///
+  /// Each server goes into the pool of `builder` when it connected, and the pool stops the connect
+  /// before it closes a server, so a build that fails leaves no connect behind.
+  ///
+  /// - Parameters:
+  ///   - connect: The connect of the roster.
+  ///   - builder: The builder that gets the connected servers.
+  /// - Throws: `CancellationError` after a cancel during the connects, and whatever
+  ///   `withMCP(servers:)` throws.
+  private static func connectAndWait(
+    for connect: MCPBackgroundConnect, into builder: MultiTool.Builder
+  ) async throws {
+    let pool = builder.serverPool
+    await pool.attach(attachment: connect)
+    connect.start { server, processes in
+      await pool.add(server: server)
+      for process in processes {
+        await pool.add(process: process)
+      }
+    }
+    try await connect.waitUntilSettled()
+    let servers = connect.connectedServers
+    if !servers.isEmpty {
+      try await builder.withMCP(servers: servers)
+    }
   }
 
   /// Leases the shared code context of the session working directory from

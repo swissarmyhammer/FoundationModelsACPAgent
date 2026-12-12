@@ -334,9 +334,16 @@ extension RoutedACPAgent {
     registrationFeed.publish([sessionId])
     recordActiveSessions()
     // A disable of an MCP server reaches the servers of the surface that the session owns
-    // (card ^fty10wn); a nested session borrows the surface of its parent.
+    // (card ^fty10wn); a nested session borrows the surface of its parent. A server that still
+    // connects is attached too, so a person can turn it off while the prompt waits for it. The
+    // attached servers follow the background connect: a server that fails leaves them.
     if parent == nil {
-      mcpConnections.attach(build.surface.mcpServers, to: session.id)
+      let connections = mcpConnections
+      let routerSessionId = session.id
+      connections.attach(build.surface.mcpServers, to: routerSessionId)
+      build.surface.mcpConnect?.follow { servers in
+        connections.attach(servers, to: routerSessionId)
+      }
     }
     await projector.attach(
       outputs, from: SessionProjector.Source(id: session.id, session: session))

@@ -1,5 +1,6 @@
 import Foundation
 import FoundationModelsACP
+import FoundationModelsACPAgent
 
 /// How much of a `run` prompt the stderr stream carries (cli-plan.md §5.7).
 ///
@@ -59,6 +60,15 @@ enum EventVerbosity: Sendable, Equatable {
     }
   }
 
+  /// Whether the run writes the line of each MCP server that connects, is connected or failed.
+  /// A run that waits for a server must say so, also with no `--verbose`; `--quiet` says nothing.
+  var writesServerLines: Bool {
+    switch self {
+    case .quiet: false
+    case .normal, .verbose: true
+    }
+  }
+
   /// Whether the run writes one line for each session event.
   var writesEventLines: Bool {
     switch self {
@@ -85,6 +95,11 @@ enum EventVerbosity: Sendable, Equatable {
 ///     tool <toolCallId> <status> <name>
 ///     plan <completed>/<total> <the task being worked on>
 ///     stop <stop reason>
+///     mcp <server name> <status> <the reason of a failure>
+///
+/// The `mcp` line is not an event of the prompt: it tells the status of an MCP server of the
+/// session, which connects in the background while the first prompt waits for it. The line goes
+/// out at the normal verbosity too (``EventVerbosity/writesServerLines``).
 ///
 /// The status words and the stop reason are the wire words, so a line
 /// says what the protocol said. ``absentField`` stands where an event
@@ -114,6 +129,9 @@ struct EventLineWriter: Sendable {
 
   /// The first word of the stop line.
   static let stopLineKind = "stop"
+
+  /// The first word of the line of an MCP server that connects, is connected or failed.
+  static let mcpLineKind = "mcp"
 
   /// What stands where an event carried no value for a field.
   static let absentField = "-"
@@ -158,9 +176,34 @@ struct EventLineWriter: Sendable {
   ///
   /// - Parameter update: The update the prompt received.
   mutating func receive(_ update: SessionUpdate) {
+    if verbosity.writesServerLines, let line = Self.mcpLine(for: update) {
+      write(line)
+    }
     guard verbosity.writesEventLines else { return }
     guard let line = line(for: update) else { return }
     write(line)
+  }
+
+  /// The line of an `_mcp_server_status` update: the kind word, the name of the server, its
+  /// status and, for a failed server, the text of the reason last, so a space in it breaks no
+  /// parse. A session starts at once and its first prompt waits for the MCP servers that connect
+  /// in the background, so these lines tell a person why a `run` has not begun.
+  ///
+  /// - Parameter update: The update the prompt received.
+  /// - Returns: The line, or `nil` for any other update.
+  private static func mcpLine(for update: SessionUpdate) -> String? {
+    typealias Member = MCPServerStatusReport.MemberName
+    guard case .unknown(MCPServerStatusReport.updateKind, .object(let members)) = update,
+      case .string(let name)? = members[Member.name],
+      case .string(let status)? = members[Member.status]
+    else {
+      return nil
+    }
+    var fields = [name, status]
+    if case .string(let reason)? = members[Member.reason] {
+      fields.append(reason)
+    }
+    return line(of: mcpLineKind, fields: fields)
   }
 
   /// The line of one session update, or `nil` when the update is not

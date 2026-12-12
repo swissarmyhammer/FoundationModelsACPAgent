@@ -429,16 +429,18 @@ enum AgentsComposition {
   /// records it.
   ///
   /// - Parameters:
-  ///   - registry: The built Multitool registry of the root session.
-  ///   - mcpServerNames: The names of the connected MCP servers: the nouns
-  ///     of their tools in `registry`.
+  ///   - registry: Gives the Multitool registry of the root session now: the registry of the build,
+  ///     or the newest registry that a refresh staged, so a run that starts after a late MCP server
+  ///     connected has its verbs.
+  ///   - mcpServerNames: The names of the MCP servers of the session: the nouns
+  ///     of their tools in the registry.
   ///   - selection: The selection tier of `searchTools`.
   ///   - embedder: The embedder that `searchTools` and `runCode` rank with.
   ///   - mounted: The pair of session tools that the session mounted from
   ///     `registry` with the same `selection` and `embedder`.
   /// - Returns: The tool catalog of the runs.
   static func makeRunTools(
-    registry: MultiTool.Registry,
+    registry: @escaping @Sendable () -> MultiTool.Registry,
     mcpServerNames: Set<String>,
     selection: @escaping SearchToolsTool.SelectionFactory,
     embedder: any PooledEmbedding,
@@ -446,14 +448,17 @@ enum AgentsComposition {
   ) -> FoundationModelsAgents::ToolCatalog {
     var tools = FoundationModelsAgents::ToolCatalog()
     let mountedNames = mounted.map(\.name)
-    let vocabulary = RegistrySelection.capabilityNames(
-      of: registry, mcpServerNames: mcpServerNames)
     for probe in mounted {
       let name = probe.name
-      tools.registerKept(name, vocabulary: { vocabulary }) { definition in
+      tools.registerKept(
+        name,
+        vocabulary: {
+          RegistrySelection.capabilityNames(of: registry(), mcpServerNames: mcpServerNames)
+        }
+      ) { definition in
         let selected = runRegistrySelection(
           of: definition, mountedNames: mountedNames, mcpServerNames: mcpServerNames
-        ).applied(to: registry)
+        ).applied(to: registry())
         return freshSessionTool(
           named: name, registry: selected, selection: selection, embedder: embedder,
           fallback: probe)

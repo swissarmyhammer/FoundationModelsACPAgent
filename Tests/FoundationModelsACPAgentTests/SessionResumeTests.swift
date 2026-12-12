@@ -704,9 +704,10 @@ import Testing
 
     _ = try await resume.fixture.harness.connection.resumeSession(request)
 
-    let entry = await resume.fixture.harness.agent.sessions[resume.fixture.sessionId]
+    let outcomes = try await resume.fixture.harness.agent.settledMCPOutcomes(
+      of: resume.fixture.sessionId)
     #expect(
-      entry?.surface.mcpServerOutcomes == [
+      outcomes == [
         MCPComposition.ServerOutcome(
           name: Self.brokenServerName, transport: .stdio, origin: .client,
           result: .failed(reason: .commandNotAbsolute))

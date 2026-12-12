@@ -236,6 +236,10 @@ public actor SettingsStore {
   /// (``ProfileStore``) watches through the same service.
   nonisolated let watchService: DotfolderWatchService?
 
+  /// Whether a read of a level starts no watch until ``startWatching(cwd:)`` runs. The first
+  /// call ends the deferral, and starts the watch of each level that the store read before.
+  private var defersWatches: Bool
+
   /// The settings object of each level that the store holds, keyed by the
   /// path of its `config.yaml`: the user level, and the session level of
   /// each folder that has a follower (``followers``). The store holds no
@@ -323,8 +327,10 @@ public actor SettingsStore {
 
     /// The watch of the folder of ``file``, or `nil` when the store has no
     /// watch service. The state keeps it, thus it watches for as long as
-    /// the store keeps the level. ``SettingsStore/stopWatching()`` stops it.
-    let watcher: DotfolderRootWatch?
+    /// the store keeps the level. ``SettingsStore/stopWatching()`` stops it. It is also `nil`
+    /// for a level that the store read while it deferred its watches
+    /// (``SettingsStore/defersWatches``).
+    var watcher: DotfolderRootWatch?
 
     /// The `config.yaml` of the level.
     var file: URL {
@@ -380,12 +386,18 @@ public actor SettingsStore {
   ///     watches the folder of each level that it reads, or `nil` for no
   ///     watch. The default is the one service of the process,
   ///     ``HostDotfolderWatch/shared``.
+  ///   - defersWatches: `true` to start no watch of a level that a read loads until the first
+  ///     ``startWatching(cwd:)``. The launch of an agent reads the user level of the marketplace
+  ///     list before any session, and a watch that starts then costs an own stream start of the
+  ///     folder watcher (card ^khw8n3t). The default is `false`.
   public init(
     settingsFolders: SettingsFolders,
     secretStore: (any SecretStore)? = nil,
     fallbackProfileName: String? = nil,
-    watchService: DotfolderWatchService? = HostDotfolderWatch.shared
+    watchService: DotfolderWatchService? = HostDotfolderWatch.shared,
+    defersWatches: Bool = false
   ) {
+    self.defersWatches = defersWatches
     self.settingsFolders = settingsFolders
     self.fallbackChoice = Mutex(
       FallbackChoice(name: fallbackProfileName, isMade: fallbackProfileName != nil))
@@ -546,11 +558,27 @@ public actor SettingsStore {
   /// - Throws: ``SettingsStoreError/noLayer(_:)`` when the settings folders
   ///   give no folder for a level; what a read of a level file throws.
   public func startWatching(cwd: URL?) throws {
+    endDeferral()
     if let cwd {
       followers.follow(cwd)
     }
     for level in SettingsLevel.watched(cwd: cwd) {
       _ = try levelState(of: level)
+    }
+  }
+
+  /// Ends the deferral of the watches (``defersWatches``), and starts the watch of each level
+  /// that the store read while it deferred them. It does nothing when the store defers no
+  /// watch.
+  private func endDeferral() {
+    guard defersWatches else {
+      return
+    }
+    defersWatches = false
+    for (path, state) in levels where state.watcher == nil && holds(state.level) {
+      var watched = state
+      watched.watcher = makeWatch(of: state.layer, file: state.file)
+      levels[path] = watched
     }
   }
 
@@ -1038,7 +1066,7 @@ public actor SettingsStore {
     if logsUnwatchedChange {
       logUnwatchedChange(of: level, file: file, root: root)
     }
-    let watcher = holds(level) ? makeWatch(of: levelFile.layer, file: file) : nil
+    let watcher = holds(level) && !defersWatches ? makeWatch(of: levelFile.layer, file: file) : nil
     let state = LevelState(
       level: level, layer: levelFile.layer, root: root, text: text, watcher: watcher)
     keep(state)

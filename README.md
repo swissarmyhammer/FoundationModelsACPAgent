@@ -1468,13 +1468,16 @@ code gives the local detail.
   only. Their headers can hold tokens, and the session metadata is committed.
   A client server whose name is the name of an accepted server is refused.
   `tools.mcp: false` refuses the client servers too.
-- **An MCP server that does not answer gets the status `failed`.** `session/new`
-  and `session/resume` wait for each server. The time limit for one server is the
-  value of Multitool (`BackoffPolicy.defaultConnectTimeout`). At the limit, the
-  session starts without the server, and the reason in the status tells that the
-  server did not answer in time. A cancel of the request (`$/cancel_request`) and
-  the close of the connection end the wait at once and stop the process of the
-  server.
+- **The MCP servers connect in the background.** `session/new` and `session/resume` return at
+  once, and the servers connect at the same time. The status report (`_mcp_server_status`) gives
+  `connecting` for each server first, and then `connected` or `failed` (with a reason). The
+  first prompt waits for each server that still connects, and the model sees the tools of the
+  servers that connected. A server that does not answer holds the first prompt, and nothing else.
+  There is no time limit. To go on without one server, turn it off with the `mcpServers`
+  endpoint or tool: its connect ends with the status `failed`. A cancel of the prompt
+  (`session/cancel`) ends the wait, and the close of the session or of the connection stops the
+  process of the server. `acp-agent run` writes one line on stderr for each status
+  (`mcp <name> <status> [<reason>]`), and the answer stays alone on stdout; `--quiet` writes none.
 - **Configured MCP tokens can stay in the Keychain.** An `env` value or a
   `headers` value of a `tools.mcp` server can be `keychain:<name>`, for
   example `Authorization: keychain:github-mcp-token`. The agent gets the value

@@ -119,7 +119,7 @@ import Testing
     var configuration = StubProfileConfiguration.configuration
     configuration.tools.codeContext = .disabled
     configure(&configuration)
-    var context = CatalogContext(
+    let context = CatalogContext(
       workingDirectory: try makeTemporaryDirectory(label: "work"),
       configuration: configuration,
       profile: try await makeStubProfile(
@@ -128,10 +128,6 @@ import Testing
       settingsFolders: try SettingsFoldersFixture.make(label: "MCPCompositionTests"), mode: .open,
       userPresence: userPresence, agentConflictVersions: InertConflictVersionSource(),
       personNoticeSink: DroppingPersonNoticeSink())
-    // A connect time limit is a clock: a loaded machine can pass it before a stdio server
-    // answers, and the outcome is then `.failed` and not `.connected` (card ^fa9fpa1). The
-    // roster connects one server after the other, so the order of the outcomes is by design.
-    context.mcpConnectTimeLimit = nil
     return context
   }
 
@@ -279,9 +275,10 @@ import Testing
     let registry = try builder.buildRegistry()
     let mounted = try registry.makeSessionToolsAndStaging(selection: nil)
     let recording = RecordingStaging(passingTo: mounted.staging)
-    await MCPComposition.startSurfaceRefresher(
-      source: builder.registrySource, staging: recording, servers: [server],
-      pool: builder.serverPool)
+    let refresher = SurfaceRefresher(
+      source: builder.registrySource, staging: recording, servers: [server])
+    refresher.start()
+    await builder.serverPool.attach(attachment: refresher)
     return MountedSurface(builder: builder, tools: mounted.tools, recording: recording)
   }
 
@@ -800,7 +797,7 @@ import Testing
     ])
 
     let connected = await MCPComposition.connectServers(
-      mode: .open, section: section, clientServers: [], timeLimit: nil)
+      mode: .open, section: section, clientServers: [])
     await MCPComposition.shutDown(servers: connected.servers, processes: connected.processes)
 
     #expect(
@@ -864,7 +861,7 @@ import Testing
     ])
 
     let connected = await MCPComposition.connectServers(
-      mode: .open, section: section, clientServers: [], timeLimit: nil)
+      mode: .open, section: section, clientServers: [])
 
     #expect(connected.servers.isEmpty)
     #expect(
@@ -923,7 +920,7 @@ import Testing
     ])
 
     let connected = await MCPComposition.connectServers(
-      mode: .open, section: section, clientServers: [], timeLimit: nil)
+      mode: .open, section: section, clientServers: [])
     await MCPComposition.shutDown(servers: connected.servers, processes: connected.processes)
 
     #expect(
@@ -935,26 +932,6 @@ import Testing
       ])
   }
 
-  /// A config-derived stdio server that stays alive and never answers
-  /// fails at the time limit of the connect, and the reason tells it. The
-  /// time limit of the test is zero, so the test waits for no real clock: the
-  /// server never answers, thus the time limit always ends the attempt.
-  @Test
-  func aConfigStdioServerThatNeverAnswersFailsAtTheTimeLimit() async throws {
-    let section = MCPToolSection.enabled(servers: [
-      Self.shellServer(named: Self.silentName, script: "while read line; do :; done")
-    ])
-
-    let connected = await MCPComposition.connectServers(
-      mode: .open, section: section, clientServers: [], timeLimit: .zero)
-
-    #expect(
-      connected.outcomes == [
-        Self.failedOutcome(
-          named: Self.silentName, transport: .stdio, origin: .config, reason: .connectTimedOut)
-      ])
-  }
-
   /// A client-supplied server that connects gives a `.connected` outcome,
   /// and its server is in the connected list.
   @Test func aClientServerThatConnectsGivesAConnectedOutcome() async throws {
@@ -962,7 +939,7 @@ import Testing
     let client = try Self.clientStdioServer(named: Self.gammaName, command: command)
 
     let connected = await MCPComposition.connectServers(
-      mode: .open, section: .enabled(servers: []), clientServers: [client], timeLimit: nil)
+      mode: .open, section: .enabled(servers: []), clientServers: [client])
     await MCPComposition.shutDown(servers: connected.servers, processes: connected.processes)
 
     #expect(connected.servers.count == 1)
@@ -1097,8 +1074,9 @@ import Testing
     }
   }
 
-  /// The composition writes one record for each outcome, in the order of
-  /// the outcomes. The metadata of the record holds the server name, the
+  /// The composition writes one record for each outcome. The records of the servers that connect
+  /// come in the order that the connects end, because the servers connect at the same time, so
+  /// this test sorts them. The metadata of the record holds the server name, the
   /// transport, the origin, the result and the reason of a failure. A
   /// connected server gives an `info` record, and a failed server gives a
   /// `warning` record. No record holds the command argument, the `env`
@@ -1126,7 +1104,7 @@ import Testing
     ) { context in
       let connected = await MCPComposition.connectServers(
         mode: .open, section: .enabled(servers: []),
-        clientServers: [connecting, failing, colliding], timeLimit: nil)
+        clientServers: [connecting, failing, colliding])
       await MCPComposition.shutDown(servers: connected.servers, processes: connected.processes)
       return context.logRecords
     }
@@ -1137,19 +1115,29 @@ import Testing
       key.mcpFailureReason,
     ]
     let outcomeRecords = records.filter { $0.metadata[key.mcpServerResult] != nil }
+    let rows = outcomeRecords.map { record in
+      (outcomeKeys.map { record.metadata[$0] }, record.level)
+    }
     #expect(
-      outcomeRecords.map { record in outcomeKeys.map { record.metadata[$0] } } == [
-        [.string(Self.deltaName), .string("stdio"), .string("client"), .string("connected"), nil],
-        [
-          .string(Self.gammaName), .string("stdio"), .string("client"), .string("failed"),
-          .string("commandNotAbsolute"),
-        ],
-        [
-          .string(Self.deltaName), .string("http"), .string("client"), .string("failed"),
-          .string("nameCollision"),
-        ],
-      ])
-    #expect(outcomeRecords.map(\.level) == [.info, .warning, .warning])
+      rows.count == 3
+        && rows.contains {
+          $0.0 == [
+            .string(Self.deltaName), .string("stdio"), .string("client"), .string("connected"),
+            nil,
+          ] && $0.1 == .info
+        }
+        && rows.contains {
+          $0.0 == [
+            .string(Self.gammaName), .string("stdio"), .string("client"), .string("failed"),
+            .string("commandNotAbsolute"),
+          ] && $0.1 == .warning
+        }
+        && rows.contains {
+          $0.0 == [
+            .string(Self.deltaName), .string("http"), .string("client"), .string("failed"),
+            .string("nameCollision"),
+          ] && $0.1 == .warning
+        })
     for record in outcomeRecords {
       #expect(!"\(record.message)".contains(Self.gammaName))
       #expect(!"\(record.message)".contains(Self.deltaName))

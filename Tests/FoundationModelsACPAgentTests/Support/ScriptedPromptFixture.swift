@@ -318,6 +318,8 @@ struct ScriptedPromptFixture {
   ///   - resolvesRequests: `true` when the test answers each permission request and each
   ///     elicitation of the agent. With `false` the client refuses such a request at once
   ///     (``RecordingClient``).
+  ///   - mcpHTTPConfiguration: Changes the session configuration of each http MCP server, for
+  ///     example to route it to an in-process loopback. `nil` changes nothing.
   /// - Returns: The fixture.
   /// - Throws: Whatever the construction or the handshake throws.
   static func make(
@@ -345,7 +347,8 @@ struct ScriptedPromptFixture {
     importRoots: [ImportSourceAgent: URL] = [:],
     ruleJudgeModel: (any DecisionModel)? = NoMatchRuleJudgeModel(),
     wire: HarnessWire = .makeInMemory(),
-    resolvesRequests: Bool = false
+    resolvesRequests: Bool = false,
+    mcpHTTPConfiguration: MCPComposition.HTTPConfiguration? = nil
   ) async throws -> ScriptedPromptFixture {
     let userDirectory = makeResolvedDirectory(label: "\(label)-user")
     let cwd = workingDirectory ?? makeResolvedDirectory(label: "\(label)-repo")
@@ -380,11 +383,9 @@ struct ScriptedPromptFixture {
     if let mailOnlyAnswerLimit {
       await agent.useMailOnlyAnswerLimit(mailOnlyAnswerLimit)
     }
-    // No time limit for the connect of an MCP server: the session waits for
-    // the connect event. The production limit of Multitool has no
-    // measurement for a loaded computer, and in a full run the test server
-    // started after it, so the session had no server.
-    await agent.useMCPConnectTimeLimit(nil)
+    if let mcpHTTPConfiguration {
+      await agent.useMCPHTTPConfiguration(mcpHTTPConfiguration)
+    }
     let harness = await AgentClientHarness.makeRecording(
       agent: agent, tapsWire: tapsWire, tapsAgentWire: tapsAgentWire, wire: wire,
       resolvesRequests: resolvesRequests)

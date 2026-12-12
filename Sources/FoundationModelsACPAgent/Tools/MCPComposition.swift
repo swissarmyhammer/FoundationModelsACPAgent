@@ -197,9 +197,6 @@ enum MCPComposition {
       /// The connect or the wait for the ready state failed.
       case connectFailed = "The connect to the server failed."
 
-      /// The server did not answer before the time limit of the connect.
-      case connectTimedOut = "The server did not answer in the time limit of the connect."
-
       /// The transport of the server closed for good, so a retry over it
       /// cannot connect (Multitool `MCPServerError.transportClosed`).
       case transportClosed =
@@ -246,8 +243,6 @@ enum MCPComposition {
           self.init(stdioError: error)
         case MCPCompositionError.invalidServerURL:
           self = .invalidURL
-        case MCPServerError.connectAttemptTimedOut:
-          self = .connectTimedOut
         case MCPServerError.transportClosed:
           self = .transportClosed
         case MCPCompositionError.connectReplaced:
@@ -278,26 +273,31 @@ enum MCPComposition {
 
     /// If the server connected, or why it did not.
     enum Result: Equatable, Sendable {
+      /// The server connects now, in the background (``MCPBackgroundConnect``). A session
+      /// does not wait for it: the first prompt does.
+      case connecting
+
       /// The server connected and is `.ready`.
       case connected
 
       /// The server is not connected, for `reason`.
       case failed(reason: FailureReason)
 
-      /// The text of the result in a log record: `connected` or
+      /// The text of the result in a log record: `connecting`, `connected` or
       /// `failed`.
       var logName: String {
         switch self {
+        case .connecting: "connecting"
         case .connected: "connected"
         case .failed: "failed"
         }
       }
 
       /// The level of the log record of the result: `info` for a
-      /// connected server, `warning` for a failed server.
+      /// connected server and for a server that connects, `warning` for a failed server.
       var logLevel: Logger.Level {
         switch self {
-        case .connected: .info
+        case .connecting, .connected: .info
         case .failed: .warning
         }
       }
@@ -306,6 +306,7 @@ enum MCPComposition {
       /// does not hold the server name; the metadata holds it.
       var logMessage: Logger.Message {
         switch self {
+        case .connecting: "The composition connects an MCP server."
         case .connected: "The composition connected an MCP server."
         case .failed: "The composition did not connect an MCP server."
         }
@@ -643,9 +644,11 @@ enum MCPComposition {
   // MARK: - The connect step
 
   /// Composes the roster, logs each refusal, connects every accepted
-  /// entry, and logs the outcome of each server — the async step
-  /// `session/new` awaits before the registry build, because Router's
-  /// tool-instancing pipeline is synchronous.
+  /// entry at the same time, waits until each one settled, and gives the
+  /// outcome of each server. A session does not use this call: it starts
+  /// ``MCPBackgroundConnect`` and goes on at once. This call is the waiting
+  /// form, for a caller that needs the finished composition, for example the
+  /// `doctor` probe.
   ///
   /// Each stdio entry spawns a `StdioServerProcess`, whose `respawn` is
   /// the server's transport factory, so a reconnect respawns the
@@ -657,21 +660,20 @@ enum MCPComposition {
   ///
   /// A connect failure of an entry does not throw, for a config-derived
   /// entry and for a client-supplied entry alike: the failed server is
-  /// disconnected, its subprocess is shut down, the entry gets a `.failed`
-  /// outcome with the reason, and the next entry connects. Thus one broken
-  /// server does not stop `session/new` or `session/resume`, and the
-  /// status report shows the server as failed to the client.
+  /// disconnected, its subprocess is shut down, and the entry gets a `.failed`
+  /// outcome with the reason. Thus one broken server does not stop the
+  /// other servers.
   ///
-  /// Each connect makes one attempt, because `session/new` waits for it: a
-  /// server that fails gets a `.failed` outcome at once, with no retry and
-  /// no delay. Each of these events ends an attempt with no answer:
+  /// Each connect makes one attempt: a server that fails gets a `.failed`
+  /// outcome at once, with no retry and no delay. There is no time limit: a
+  /// server that does not answer holds this call until the caller cancels. Each of
+  /// these events ends an attempt with no answer:
   ///
   /// - The stdio process exits.
   /// - The caller cancels its task. This is the `$/cancel_request` of the
-  ///   client, or the close of the connection. No later entry then connects,
-  ///   and it gets no outcome. The caller ends its own work.
-  /// - The `timeLimit` ends. The reason of the outcome is then
-  ///   ``ServerOutcome/FailureReason/connectTimedOut``.
+  ///   client, or the close of the connection. Each server that did not end
+  ///   gets the outcome `.failed` with the reason
+  ///   ``ServerOutcome/FailureReason/connectCancelled``.
   ///
   /// - Parameters:
   ///   - mode: The tool mode of the session. In `sandboxed` the roster
@@ -683,106 +685,45 @@ enum MCPComposition {
   ///     servers. Each server gets it: a headless server advertises no
   ///     elicitation capability. The session surface and the `doctor`
   ///     probe give it; the default is Multitool's default.
-  ///   - timeLimit: The time that the connect of one server can take, or
-  ///     `nil` for no limit. The default is ``connectTimeLimit``.
+  ///   - httpConfiguration: Changes the session configuration of each http
+  ///     server. The default changes nothing.
   /// - Returns: The connected composition.
   static func connectServers(
     mode: ToolMode,
     section: MCPToolSection,
     clientServers: [FoundationModelsACP.MCPServer],
     userPresence: UserPresence = .interactive,
-    timeLimit: Duration? = connectTimeLimit
+    httpConfiguration: @escaping HTTPConfiguration = { $0 }
   ) async -> ConnectedServers {
-    let roster = composeRoster(mode: mode, section: section, clientServers: clientServers)
-    for refusal in roster.refusals {
-      ACPAgentTelemetry.logger(.mcpComposition).error(
-        refusal.logMessage, metadata: refusal.logMetadata)
+    let connect = MCPBackgroundConnect(
+      roster: composeRoster(mode: mode, section: section, clientServers: clientServers),
+      mode: mode, userPresence: userPresence, httpConfiguration: httpConfiguration)
+    connect.start { _, _ in }
+    await withTaskCancellationHandler {
+      try? await connect.waitUntilSettled()
+    } onCancel: {
+      Task { await connect.stop() }
     }
-    var servers: [FoundationModelsMultitool.MCPServer] = []
-    var processes: [StdioServerProcess.ShutdownHandle] = []
-    var outcomes: [ServerOutcome] = []
-    for entry in roster.entries where !Task.isCancelled {
-      let result = await connect(
-        entry: entry, mode: mode, userPresence: userPresence, timeLimit: timeLimit,
-        servers: &servers, processes: &processes)
-      outcomes.append(
-        ServerOutcome(
-          name: entry.configuration.name,
-          transport: transport(of: entry.configuration.transport),
-          origin: entry.origin,
-          result: result))
-    }
-    outcomes += roster.refusalOutcomes
-    log(outcomes: outcomes)
-    return ConnectedServers(
-      servers: servers, processes: processes, refusals: roster.refusals, outcomes: outcomes)
+    // A cancel ends each connect that runs. `stop()` waits for the end of the connects, thus the
+    // outcomes are final when it returns.
+    await connect.stop()
+    return connect.connected
   }
 
-  /// Writes one log record for each outcome, in the order of the outcomes:
-  /// an `info` record for a connected server and a `warning` record for a
-  /// failed server. The metadata of the record is
-  /// ``ServerOutcome/logMetadata``, and the message does not hold the
-  /// server name.
-  ///
-  /// - Parameter outcomes: The outcomes of the composition.
-  private static func log(outcomes: [ServerOutcome]) {
-    let logger = ACPAgentTelemetry.logger(.mcpComposition)
-    for outcome in outcomes {
-      logger.log(
-        level: outcome.result.logLevel, outcome.result.logMessage, metadata: outcome.logMetadata)
-    }
-  }
+  /// Changes the session configuration of the `HTTPClientTransport` of each http server after
+  /// the headers of the entry are in it. A test gives the configuration of an in-process server
+  /// (`LoopbackHTTPServer`); the host gives none.
+  typealias HTTPConfiguration = @Sendable (URLSessionConfiguration) -> URLSessionConfiguration
 
-  /// Connects one entry of the roster, and records the connected server
-  /// and its subprocess.
+  /// Writes one log record for an outcome: an `info` record for a connected server and for a
+  /// server that connects, and a `warning` record for a failed server. The metadata of the record
+  /// is ``ServerOutcome/logMetadata``, and the message does not hold the server name.
   ///
-  /// A failure disconnects the failed server, shuts its subprocess down,
-  /// and gives a `.failed` result. The servers in `servers` stay
-  /// connected.
-  ///
-  /// - Parameters:
-  ///   - entry: The entry to connect.
-  ///   - mode: The tool mode that a stdio process gets.
-  ///   - userPresence: The user presence that the server gets.
-  ///   - timeLimit: The time that the connect can take, or `nil`.
-  ///   - servers: The servers connected so far; a connected server is
-  ///     appended.
-  ///   - processes: The shutdown handles of the subprocesses spawned so far; the handle of the
-  ///     subprocess of a connected stdio server is appended.
-  /// - Returns: `.connected`, or `.failed` with the reason of the failure.
-  private static func connect(
-    entry: Roster.Entry,
-    mode: ToolMode,
-    userPresence: UserPresence,
-    timeLimit: Duration?,
-    servers: inout [FoundationModelsMultitool.MCPServer],
-    processes: inout [StdioServerProcess.ShutdownHandle]
-  ) async -> ServerOutcome.Result {
-    let server = FoundationModelsMultitool.MCPServer(
-      name: entry.configuration.name, userPresence: userPresence)
-    var spawned: [StdioServerProcess.ShutdownHandle] = []
-    do {
-      try await connect(
-        entry: entry.configuration, mode: mode, timeLimit: timeLimit, server: server,
-        spawnedProcesses: &spawned)
-    } catch {
-      await shutDown(servers: [server], processes: spawned)
-      return .failed(reason: ServerOutcome.FailureReason(connectError: error))
-    }
-    servers.append(server)
-    processes.append(contentsOf: spawned)
-    return .connected
+  /// - Parameter outcome: The outcome.
+  static func log(outcome: ServerOutcome) {
+    ACPAgentTelemetry.logger(.mcpComposition).log(
+      level: outcome.result.logLevel, outcome.result.logMessage, metadata: outcome.logMetadata)
   }
-
-  /// The time that the connect of one server can take: the value of
-  /// Multitool for one attempt. This package has no number of its own.
-  ///
-  /// No measurement gives this value, so a server that only starts slowly
-  /// can fail at it. The limit is here because `session/new` waits for the
-  /// connect: with no limit, a server that never answers holds the start of
-  /// the session until the client cancels. When the servers connect after
-  /// the start of the session, the limit is not necessary.
-  static let connectTimeLimit = BackoffPolicy.defaultConnectTimeout
 
   /// The ``ACPAgentTelemetry/AttributeKey/mcpServerTransport`` value of a
   /// stdio server.
@@ -810,7 +751,7 @@ enum MCPComposition {
   /// - Parameters:
   ///   - entry: The entry to connect.
   ///   - mode: The tool mode that a stdio process gets.
-  ///   - timeLimit: The time that the connect can take, or `nil`.
+  ///   - httpConfiguration: Changes the session configuration of an http server.
   ///   - server: The server to connect, named for the entry. The caller
   ///     disconnects it when the connect throws.
   ///   - spawnedProcesses: Where the shutdown handle of a spawned stdio
@@ -818,10 +759,10 @@ enum MCPComposition {
   ///     caller's failure path can shut it down.
   /// - Throws: What the process construction, the connect, or the ready
   ///   wait throws.
-  private static func connect(
+  static func connect(
     entry: MCPServerConfiguration,
     mode: ToolMode,
-    timeLimit: Duration?,
+    httpConfiguration: @escaping HTTPConfiguration,
     server: FoundationModelsMultitool.MCPServer,
     spawnedProcesses: inout [StdioServerProcess.ShutdownHandle]
   ) async throws {
@@ -837,7 +778,7 @@ enum MCPComposition {
         metadata: [ACPAgentTelemetry.LogMetadataKey.mcpServerName: "\(entry.name)"]
       ) { _ in
         try await connectToReady(
-          entry: entry, mode: mode, timeLimit: timeLimit, server: server,
+          entry: entry, mode: mode, httpConfiguration: httpConfiguration, server: server,
           spawnedProcesses: &spawnedProcesses)
       }
     } catch {
@@ -850,7 +791,7 @@ enum MCPComposition {
   ///
   /// - Parameter transport: The transport of the entry.
   /// - Returns: `.stdio` or `.http`.
-  private static func transport(
+  static func transport(
     of transport: MCPServerConfiguration.Transport
   ) -> ServerOutcome.Transport {
     switch transport {
@@ -860,18 +801,17 @@ enum MCPComposition {
   }
 
   /// Connects one entry and waits until the server is `.ready`: the work
-  /// of ``connect(entry:mode:timeLimit:server:spawnedProcesses:)`` in
+  /// of ``connect(entry:mode:httpConfiguration:server:spawnedProcesses:)`` in
   /// the connect span.
   ///
-  /// The time limit and a cancel of the caller both end the connect
-  /// (``connect(_:via:timeLimit:)``).
+  /// A cancel of the caller ends the connect (``connectUntilCancelled(_:via:)``).
   ///
   /// - Parameters:
   ///   - entry: The entry to connect.
   ///   - mode: The tool mode that a stdio process gets. In `sandboxed`
   ///     Multitool refuses to spawn the process
   ///     (`StdioServerProcessError.notAvailable(mode:)`).
-  ///   - timeLimit: The time that the connect can take, or `nil`.
+  ///   - httpConfiguration: Changes the session configuration of an http server.
   ///   - server: The server to connect.
   ///   - spawnedProcesses: Where the shutdown handle of a spawned stdio subprocess is recorded.
   /// - Throws: What the process construction, the connect, or the ready
@@ -879,7 +819,7 @@ enum MCPComposition {
   private static func connectToReady(
     entry: MCPServerConfiguration,
     mode: ToolMode,
-    timeLimit: Duration?,
+    httpConfiguration: @escaping HTTPConfiguration,
     server: FoundationModelsMultitool.MCPServer,
     spawnedProcesses: inout [StdioServerProcess.ShutdownHandle]
   ) async throws {
@@ -888,48 +828,30 @@ enum MCPComposition {
       let process = try StdioServerProcess(
         command: command, args: args, env: envVariables(env), name: entry.name, mode: mode)
       spawnedProcesses.append(process.shutdownHandle)
-      try await connect(server, via: process.respawn, timeLimit: timeLimit)
+      try await connectUntilCancelled(server, via: spawnInLine(process))
     case .http(let url, let headers):
       guard let endpoint = URL(string: url), endpoint.scheme != nil else {
         throw MCPCompositionError.invalidServerURL(serverName: entry.name, url: url)
       }
-      try await connect(
-        server, via: httpTransportFactory(endpoint: endpoint, headers: headers),
-        timeLimit: timeLimit)
+      try await connectUntilCancelled(
+        server,
+        via: httpTransportFactory(
+          endpoint: endpoint, headers: headers, httpConfiguration: httpConfiguration))
     }
   }
 
-  /// Makes one connect attempt and waits until the server is `.ready`, until
-  /// the time limit ends, or until the current task is cancelled.
+  /// The transport factory of a stdio process: each spawn waits for its turn in
+  /// ``StdioSpawnLine``, so no two spawns of the process overlap.
   ///
-  /// - Parameters:
-  ///   - server: The server.
-  ///   - factory: Makes the transport of the attempt.
-  ///   - timeLimit: The time that the attempt can take, or `nil`.
-  /// - Throws: `MCPServerError.connectAttemptTimedOut` at the time limit,
-  ///   `CancellationError` after a cancel, and what the factory, the connect
-  ///   or the ready wait throws.
-  private static func connect(
-    _ server: FoundationModelsMultitool.MCPServer, via factory: @escaping TransportFactory,
-    timeLimit: Duration?
-  ) async throws {
-    try await withThrowingTaskGroup(of: Void.self) { group in
-      group.addTask { try await connectUntilCancelled(server, via: factory) }
-      if let timeLimit {
-        group.addTask {
-          try await Task.sleep(for: timeLimit)
-          throw MCPServerError.connectAttemptTimedOut
-        }
-      }
-      // The end of the group waits for the other task, so nothing of the
-      // attempt stays after the call.
-      defer { group.cancelAll() }
-      try await group.next()
-    }
+  /// - Parameter process: The process whose `respawn` the factory calls.
+  /// - Returns: The factory.
+  static func spawnInLine(_ process: StdioServerProcess) -> TransportFactory {
+    { try await StdioSpawnLine.shared.run { try await process.respawn() } }
   }
 
   /// Makes one connect attempt and waits until the server is `.ready`. A
-  /// cancel of the current task ends the attempt.
+  /// cancel of the current task ends the attempt. The attempt has no time limit: a server that
+  /// does not answer holds it until the cancel.
   ///
   /// `MCPServer.connect(via:)` obeys the cancel of its task and throws
   /// `CancellationError` at once (Multitool, 2026-12-06). It throws the same
@@ -998,22 +920,26 @@ enum MCPComposition {
   /// - Parameters:
   ///   - entry: The entry, with each secret that it may use resolved.
   ///   - mode: The tool mode that a stdio process gets.
+  ///   - httpConfiguration: Changes the session configuration of an http server. The default
+  ///     changes nothing.
   /// - Returns: The factory.
   /// - Throws: What the process construction throws, and
   ///   ``MCPCompositionError/invalidServerURL(serverName:url:)``.
-  static func transportFactory(of entry: MCPServerConfiguration, mode: ToolMode) throws
-    -> TransportFactory
-  {
+  static func transportFactory(
+    of entry: MCPServerConfiguration, mode: ToolMode,
+    httpConfiguration: @escaping HTTPConfiguration = { $0 }
+  ) throws -> TransportFactory {
     switch entry.transport {
     case .stdio(let command, let args, let env):
       let process = try StdioServerProcess(
         command: command, args: args, env: envVariables(env), name: entry.name, mode: mode)
-      return process.respawn
+      return spawnInLine(process)
     case .http(let url, let headers):
       guard let endpoint = URL(string: url), endpoint.scheme != nil else {
         throw MCPCompositionError.invalidServerURL(serverName: entry.name, url: url)
       }
-      return httpTransportFactory(endpoint: endpoint, headers: headers)
+      return httpTransportFactory(
+        endpoint: endpoint, headers: headers, httpConfiguration: httpConfiguration)
     }
   }
 
@@ -1024,12 +950,15 @@ enum MCPComposition {
   ///   - endpoint: The server URL.
   ///   - headers: The headers of the entry — the auth carrier of an http
   ///     server. Authorization stays the job of the host.
+  ///   - httpConfiguration: Changes the session configuration after the headers are in it.
   /// - Returns: The factory a server connects and reconnects through.
   private static func httpTransportFactory(
-    endpoint: URL, headers: [String: ConfiguredSecret]
+    endpoint: URL, headers: [String: ConfiguredSecret], httpConfiguration: @escaping HTTPConfiguration
   ) -> TransportFactory {
     {
-      HTTPClientTransport(endpoint: endpoint, configuration: sessionConfiguration(headers: headers))
+      HTTPClientTransport(
+        endpoint: endpoint,
+        configuration: httpConfiguration(sessionConfiguration(headers: headers)))
     }
   }
 
@@ -1067,42 +996,5 @@ enum MCPComposition {
     for process in processes {
       await process.shutdown()
     }
-  }
-
-  // MARK: - The surface refresher
-
-  /// Makes a `SurfaceRefresher` over the connected servers, starts it,
-  /// and attaches it to `pool` — so `MCPServerPool.shutdownAll()` stops
-  /// the watch before it closes any server, and the refresher's deinit
-  /// assertion never trips.
-  ///
-  /// The refresher consumes each server's `catalogUpdates` stream, which
-  /// fires for a connect that reached `.ready`, for a reconnect, and for
-  /// a coalesced `tools/list_changed` re-list. A snapshot whose catalog
-  /// did not move stages nothing, so the rebuild is idempotent and cheap.
-  /// A staged registry applies at the next submission boundary.
-  ///
-  /// A composition with no server starts no refresher: there is nothing
-  /// to watch.
-  ///
-  /// - Parameters:
-  ///   - source: The recorded registrations of the build —
-  ///     `Builder.registrySource`.
-  ///   - staging: Where each rebuilt registry is staged — the staging
-  ///     half of `makeSessionToolsAndStaging(selection:embedder:sample:)`.
-  ///   - servers: The connected servers to watch.
-  ///   - pool: The pool that stops the refresher at shutdown.
-  static func startSurfaceRefresher(
-    source: MultiTool.RegistrySource,
-    staging: any RegistryStaging,
-    servers: [FoundationModelsMultitool.MCPServer],
-    pool: MCPServerPool
-  ) async {
-    guard !servers.isEmpty else {
-      return
-    }
-    let refresher = SurfaceRefresher(source: source, staging: staging, servers: servers)
-    refresher.start()
-    await pool.attach(attachment: refresher)
   }
 }

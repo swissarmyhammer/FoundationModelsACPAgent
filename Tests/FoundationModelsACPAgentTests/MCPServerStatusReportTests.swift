@@ -197,14 +197,14 @@ import Testing
   }
 
   /// After the `session/new` response, the client gets one status update
-  /// for each server in mount order: `connected` for the loopback server
-  /// and `failed` for the server whose command is relative. No status
-  /// update comes before the response, and the session answers a prompt.
+  /// for each server in mount order, `connecting`, and then the final status of each server:
+  /// `connected` for the loopback server and `failed` for the server whose command is relative.
+  /// No status update comes before the response, and the session answers a prompt.
   @Test
   func sessionNewReportsEachServerAfterTheResponse() async throws {
     let fixture = try await Self.makeFixture(
       mcpServers: [try Self.loopbackServer(), Self.relativeServer(named: Self.brokenServerName)])
-    let payloads = try await Self.waitForStatusPayloads(in: fixture.collector, count: 2)
+    let payloads = try await Self.waitForSettledPayloads(in: fixture.collector, count: 2)
     let wireLines = try await Self.wireLines(of: fixture)
 
     _ = try await fixture.harness.connection.prompt(
@@ -214,14 +214,16 @@ import Testing
 
     #expect(
       payloads == [
-        Self.payload(name: Self.loopbackServerName, transport: "stdio", status: "connected"),
         Self.payload(
           name: Self.brokenServerName, transport: "stdio", status: "failed",
           reason: MCPComposition.ServerOutcome.FailureReason.commandNotAbsolute.rawValue),
+        Self.payload(name: Self.loopbackServerName, transport: "stdio", status: "connected"),
       ])
     let responseIndex = try #require(Self.sessionResponseIndices(in: wireLines).first)
     let statusIndices = Self.statusLineIndices(in: wireLines)
-    #expect(statusIndices.count == 2)
+    // The report holds the final status of each server. A server that ended its connect before
+    // the report started has no `connecting` update, so the count has no fixed upper value.
+    #expect(statusIndices.count >= 2)
     #expect(statusIndices.allSatisfy { $0 > responseIndex })
     #expect(ScriptedPromptFixture.agentText(in: updates) == Self.answerText)
   }
@@ -235,11 +237,11 @@ import Testing
         Self.relativeServer(named: Self.brokenServerName),
         Self.relativeServer(named: Self.brokenServerName),
       ])
-    let payloads = try await Self.waitForStatusPayloads(in: fixture.collector, count: 2)
+    let payloads = try await Self.waitForSettledPayloads(in: fixture.collector, count: 2)
     await fixture.close()
 
     #expect(
-      payloads.map { $0[MCPServerStatusReport.MemberName.reason] } == [
+      Set(payloads.map { $0[MCPServerStatusReport.MemberName.reason] }) == [
         .string(MCPComposition.ServerOutcome.FailureReason.commandNotAbsolute.rawValue),
         .string(MCPComposition.ServerOutcome.FailureReason.nameCollision.rawValue),
       ])
@@ -285,7 +287,7 @@ import Testing
   func aConfigServerThatFailsToConnectReportsFailedAndTheSessionStarts() async throws {
     let fixture = try await Self.makeFixture(
       mcpServers: [try Self.loopbackServer()], projectConfigYAML: Self.exitingServerConfigYAML)
-    let payloads = try await Self.waitForStatusPayloads(in: fixture.collector, count: 2)
+    let payloads = try await Self.waitForSettledPayloads(in: fixture.collector, count: 2)
     await fixture.close()
 
     #expect(
@@ -348,17 +350,18 @@ import Testing
           named: Self.brokenServerName, args: [Self.argumentValue],
           env: [EnvVariable(name: "MSR_SECRET", value: Self.envValue)]),
       ])
-    let payloads = try await Self.waitForStatusPayloads(in: fixture.collector, count: 2)
+    let payloads = try await Self.waitForSettledPayloads(in: fixture.collector, count: 2)
     let wireLines = try await Self.wireLines(of: fixture)
     await fixture.close()
 
     #expect(
-      payloads.map { $0[MCPServerStatusReport.MemberName.reason] } == [
+      Set(payloads.map { $0[MCPServerStatusReport.MemberName.reason] }) == [
         .string(MCPComposition.ServerOutcome.FailureReason.connectFailed.rawValue),
         .string(MCPComposition.ServerOutcome.FailureReason.commandNotAbsolute.rawValue),
       ])
     let statusLines = Self.statusLineIndices(in: wireLines).map { wireLines[$0] }
-    #expect(statusLines.count == 2)
+    // The final status of each of the two servers, and maybe `connecting` before it.
+    #expect(statusLines.count >= 2)
     for secret in [Self.envValue, Self.argumentValue, Self.headerValue, Self.urlPath] {
       #expect(!statusLines.contains { $0.contains(secret) })
     }
@@ -375,7 +378,7 @@ import Testing
       label: "\(Self.fixtureLabel)-resume",
       mcpServers: [Self.relativeServer(named: Self.brokenServerName)],
       tapsWire: true)
-    _ = try await Self.waitForStatusPayloads(in: resume.fixture.collector, count: 1)
+    _ = try await Self.waitForSettledPayloads(in: resume.fixture.collector, count: 1)
     try await resume.runPrompt(Self.promptText)
     try await ResumeSessionFixture.waitForRecordedResponses(
       under: try resume.recordingRoot, sessionId: resume.fixture.sessionId, count: 1,
@@ -385,7 +388,7 @@ import Testing
     request.mcpServers = [Self.relativeServer(named: Self.brokenServerName)]
 
     _ = try await resume.fixture.harness.connection.resumeSession(request)
-    _ = try await Self.waitForStatusPayloads(in: resume.fixture.collector, count: 2)
+    _ = try await Self.waitForSettledPayloads(in: resume.fixture.collector, count: 2)
     let wireLines = try await Self.wireLines(of: resume.fixture)
     let history = await resume.fixture.harness.agent.sessions[resume.fixture.sessionId]?.history
     await resume.fixture.close()
@@ -394,8 +397,9 @@ import Testing
     #expect(responseIndices.count == 2)
     let resumeResponseIndex = try #require(responseIndices.last)
     let statusIndices = Self.statusLineIndices(in: wireLines)
-    #expect(statusIndices.count { $0 < resumeResponseIndex } == 1)
-    #expect(statusIndices.count { $0 > resumeResponseIndex } == 1)
+    // Each report holds the final status of the one server, and maybe `connecting` before it.
+    #expect(statusIndices.count { $0 < resumeResponseIndex } >= 1)
+    #expect(statusIndices.count { $0 > resumeResponseIndex } >= 1)
     #expect(Self.userMessageLineCount(in: wireLines) == 2)
     let retained = try #require(history)
     #expect(
@@ -488,6 +492,47 @@ import Testing
       updates.count { statusPayload(of: $0.update) != nil } >= count
     }
     return updates.compactMap { statusPayload(of: $0.update) }
+  }
+
+  /// Waits until the collector holds `count` status updates that tell a final status, and gives
+  /// them by the name of the server. The servers connect at the same time, so the final updates
+  /// come in the order of the ends of the connects, and a test cannot rely on that order. The
+  /// update `connecting` is not final.
+  ///
+  /// - Parameters:
+  ///   - collector: The collector to poll.
+  ///   - count: The number of final status updates to wait for.
+  /// - Returns: The payloads, in the order of the server names.
+  /// - Throws: `CancellationError` when the test is cancelled.
+  private static func waitForSettledPayloads(
+    in collector: UpdateCollector, count: Int
+  ) async throws -> [[String: JSONValue]] {
+    let updates = try await ScriptedPromptFixture.waitForUpdates(
+      of: collector, toReach: "\(count) final status update(s)"
+    ) { updates in
+      updates.compactMap { statusPayload(of: $0.update) }.count { !isConnecting($0) } >= count
+    }
+    return updates.compactMap { statusPayload(of: $0.update) }.filter { !isConnecting($0) }
+      .sorted { serverName(of: $0) < serverName(of: $1) }
+  }
+
+  /// The server name of a payload, or the empty text.
+  ///
+  /// - Parameter payload: The members of a status update.
+  /// - Returns: The name.
+  private static func serverName(of payload: [String: JSONValue]) -> String {
+    if case .string(let name)? = payload[MCPServerStatusReport.MemberName.name] {
+      return name
+    }
+    return ""
+  }
+
+  /// Whether a payload tells the status `connecting`.
+  ///
+  /// - Parameter payload: The members of a status update.
+  /// - Returns: `true` for `connecting`.
+  private static func isConnecting(_ payload: [String: JSONValue]) -> Bool {
+    payload[MCPServerStatusReport.MemberName.status] == .string("connecting")
   }
 
   /// The lines that the agent sent to the client, in wire order.

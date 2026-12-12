@@ -102,7 +102,7 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
   private static func resolvedRun(keys: [String], name: String) async throws -> ResolvedRun {
     let session = try await mountedRegistry(name: name)
     let runTools = AgentsComposition.makeRunTools(
-      registry: session.registry, mcpServerNames: [], selection: session.selection,
+      registry: { session.registry }, mcpServerNames: [], selection: session.selection,
       embedder: session.embedder, mounted: session.mounted)
     let definition = try SessionAgentToolsTests.definition(keys: keys)
     let resolved = try await ToolResolver(agent: definition.id, provenance: definition.provenance)

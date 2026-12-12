@@ -333,6 +333,57 @@ import Testing
     #expect(captured.isEmpty)
   }
 
+  // MARK: - The MCP server lines
+
+  /// The name of the scripted MCP server.
+  private static let serverName = "docs server"
+
+  /// The `_mcp_server_status` update of a server.
+  ///
+  /// - Parameters:
+  ///   - status: The status text.
+  ///   - reason: The reason text of a failure, or `nil`.
+  /// - Returns: The update.
+  private static func serverStatus(_ status: String, reason: String? = nil) -> SessionUpdate {
+    typealias Member = MCPServerStatusReport.MemberName
+    var members: [String: JSONValue] = [
+      Member.name: .string(serverName), Member.status: .string(status),
+    ]
+    members[Member.reason] = reason.map { .string($0) }
+    return .unknown(MCPServerStatusReport.updateKind, .object(members))
+  }
+
+  /// A run that waits for an MCP server tells it on stderr with no flag: a server that
+  /// connects in the background holds the first prompt, and a person must see why.
+  @Test func theDefaultWritesTheLineOfEachMCPServerStatus() {
+    let captured = Self.project(
+      [Self.serverStatus("connecting"), Self.serverStatus("connected")], at: .normal)
+
+    #expect(
+      Self.lines(of: captured) == [
+        "mcp \(Self.serverName) connecting", "mcp \(Self.serverName) connected",
+      ])
+  }
+
+  /// The reason of a failed server is the last field of its line, so the spaces of the text
+  /// break no parse.
+  @Test func theLineOfAFailedServerHoldsItsReasonLast() {
+    let captured = Self.project(
+      [Self.serverStatus("failed", reason: "The connect to the server failed.")], at: .verbose)
+
+    #expect(
+      Self.lines(of: captured) == [
+        "mcp \(Self.serverName) failed The connect to the server failed."
+      ])
+  }
+
+  /// `--quiet` writes no MCP server line either.
+  @Test func quietWritesNoMCPServerLine() {
+    let captured = Self.project([Self.serverStatus("connecting")], at: .quiet)
+
+    #expect(captured.isEmpty)
+  }
+
   // MARK: - `--quiet` stops the download bar (cli-plan.md §5.7)
 
   /// `--quiet` draws no download bar, in a terminal too. The renderer

@@ -206,6 +206,11 @@ struct PromptExecution: Sendable {
   /// the scheduling wiring supplies the session surface's verb.
   var contentResolver = ResourceLinkResolver(readVerb: nil)
 
+  /// Waits until each MCP server of the session settled, or `nil` for a session with none. The
+  /// prompt waits here before its mail goes into the session, until a `session/cancel` ends the
+  /// wait (``PromptStateOwner/wait(for:)``). The work must end when its task is cancelled.
+  var mcpServersSettled: (@Sendable () async -> Void)?
+
   /// Runs the prompt: `running`, the open of
   /// the prompt in the projector, and the mail of the prompt, in this
   /// order (elicitation-plan task 49). A plain prompt folds through
@@ -234,6 +239,12 @@ struct PromptExecution: Sendable {
     onEnd: @escaping @Sendable (StopReason) async -> Void
   ) async {
     await promptState.promptDidStart()
+    // The session started at once and its MCP servers connect in the background. The prompt
+    // waits for them, so the model sees each tool that connects. The status report of the session
+    // tells the client what the prompt waits for. A cancel of the prompt ends the wait.
+    if let mcpServersSettled {
+      await promptState.wait(for: mcpServersSettled)
+    }
     let prompt: String
     if let modelPrompt {
       prompt = modelPrompt
@@ -865,6 +876,10 @@ extension RoutedACPAgent {
     // level to the levels of the model, and gives no level for a model with
     // no levels.
     let model = ConfigOptions.handle(for: entry.selectedSlot, of: residentProfile).chosen
+    var mcpServersSettled: (@Sendable () async -> Void)?
+    if let connect = entry.surface.mcpConnect {
+      mcpServersSettled = { await connect.waitUntilSettledOrCancelled() }
+    }
     let execution = PromptExecution(
       promptBlocks: params.prompt,
       promptState: owner,
@@ -873,7 +888,8 @@ extension RoutedACPAgent {
         model: model.repo, slot: entry.selectedSlot.rawValue,
         effort: ConfigOptions.EffortOption(session: session)?.current),
       modelPrompt: overridePrompt,
-      contentResolver: ResourceLinkResolver(readVerb: entry.surface.filesReadVerb))
+      contentResolver: ResourceLinkResolver(readVerb: entry.surface.filesReadVerb),
+      mcpServersSettled: mcpServersSettled)
     // The prompt span context goes with the work, so each Router
     // submission span of the prompt is a child of the prompt span.
     connection.afterRespondingInCurrentInstrumentationContext(

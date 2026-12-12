@@ -17,8 +17,10 @@ import FoundationModelsACP
 /// - `transport`: `stdio` or `http`. The update has no `transport` member
 ///   when the agent does not know the transport of the server.
 /// - `origin`: `client` or `config`.
-/// - `status`: `connected` or `failed`. The shape also has `connecting` and
-///   `closed`, which a later live watch of the servers can send.
+/// - `status`: `connecting`, `connected` or `failed`. A session starts at once, and each server
+///   connects in the background: the report gives `connecting` first, and one update for the
+///   change to `connected` or `failed`. The shape also has `closed`, which a later live watch of
+///   the servers can send.
 /// - `reason`: only with `failed`, the fixed agent text of the
 ///   ``MCPComposition/ServerOutcome/FailureReason``.
 ///
@@ -26,31 +28,34 @@ import FoundationModelsACP
 /// directly, never through the history sink, so the retained history and a
 /// replay never hold it. No member holds a URL, a command argument, an `env`
 /// value, a `headers` value or the description of an error.
-enum MCPServerStatusReport {
+public enum MCPServerStatusReport {
   /// The `sessionUpdate` value of the update.
-  static let updateKind = "_mcp_server_status"
+  public static let updateKind = "_mcp_server_status"
 
   /// The names of the members of the update.
-  enum MemberName {
+  public enum MemberName {
     /// The server name.
-    static let name = "name"
+    public static let name = "name"
 
     /// The transport of the server.
-    static let transport = "transport"
+    public static let transport = "transport"
 
     /// The source of the entry of the server.
-    static let origin = "origin"
+    public static let origin = "origin"
 
     /// The status of the server.
-    static let status = "status"
+    public static let status = "status"
 
     /// Why the server is not connected.
-    static let reason = "reason"
+    public static let reason = "reason"
   }
 
   /// The status of one server, as the `status` member gives it. The raw
   /// value is the wire text.
-  enum Status: String {
+  public enum Status: String {
+    /// The server connects in the background. The first prompt waits for it.
+    case connecting
+
     /// The server connected and is ready.
     case connected
 
@@ -62,6 +67,7 @@ enum MCPServerStatusReport {
     /// - Parameter result: The result of the connect.
     init(_ result: MCPComposition.ServerOutcome.Result) {
       switch result {
+      case .connecting: self = .connecting
       case .connected: self = .connected
       case .failed: self = .failed
       }

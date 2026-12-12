@@ -397,10 +397,10 @@ public actor RoutedACPAgent: Agent {
   /// request (``whileForkRequestWaits(_:_:)``).
   var forkLaunches: [ForkLaunchID: RequestedFork] = [:]
 
-  /// The time that the connect of one MCP server of a session can take, or `nil` for no limit.
-  /// Production keeps ``MCPComposition/connectTimeLimit``. A test changes it with
-  /// ``useMCPConnectTimeLimit(_:)``.
-  var mcpConnectTimeLimit: Duration? = MCPComposition.connectTimeLimit
+  /// Changes the session configuration of each http MCP server of the sessions
+  /// (``MCPComposition/HTTPConfiguration``). Production changes nothing. A test changes it with
+  /// ``useMCPHTTPConfiguration(_:)``, to route the server to an in-process loopback.
+  var mcpHTTPConfiguration: MCPComposition.HTTPConfiguration = { $0 }
 
   /// A check that runs before each end mark of the session of an agent run, and that can throw
   /// in place of the mark (``makeAgentRunHost(recordingRoot:)``), or `nil` for none. Production
@@ -560,12 +560,12 @@ public actor RoutedACPAgent: Agent {
     mailOnlyAnswerLimit = limit
   }
 
-  /// Sets ``mcpConnectTimeLimit`` for the sessions that this agent opens after this call. Only a
+  /// Sets ``mcpHTTPConfiguration`` for the sessions that this agent opens after this call. Only a
   /// test calls it.
   ///
-  /// - Parameter limit: The time limit, or `nil` for no limit.
-  func useMCPConnectTimeLimit(_ limit: Duration?) {
-    mcpConnectTimeLimit = limit
+  /// - Parameter configuration: Changes the session configuration of each http MCP server.
+  func useMCPHTTPConfiguration(_ configuration: @escaping MCPComposition.HTTPConfiguration) {
+    mcpHTTPConfiguration = configuration
   }
 
   /// Sets ``sessionEndFault`` for each end mark of an agent run after this call. Only a test

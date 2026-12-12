@@ -588,6 +588,9 @@ extension RoutedACPAgent {
       let routerSessionID = entry.session.id
       let connections = mcpConnections
       await CancellableWait.stop(endsAtCancel: stopsEndAtCancel) {
+        // The background connect stops first: it attaches servers to the session until it ends,
+        // and it must not attach one after the detach.
+        await surface.mcpConnect?.stop()
         await connections.detach(session: routerSessionID)
         await surface.shutdown()
       }

@@ -290,8 +290,7 @@ import Tracing
     let (run, outcomes) = try await TelemetryCapture.run(forbidding: []) { context in
       let fixture = try await Self.makeTracedFixture(
         script: [.endPass], context: context, mcpServers: [brokenServer])
-      let outcomes = await fixture.harness.agent.sessions[fixture.sessionId]?.surface
-        .mcpServerOutcomes
+      let outcomes = try await fixture.harness.agent.settledMCPOutcomes(of: fixture.sessionId)
       await fixture.close()
       return (TracedRun(sessionId: fixture.sessionId.rawValue, context: context), outcomes)
     }

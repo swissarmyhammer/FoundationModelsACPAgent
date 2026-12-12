@@ -57,8 +57,12 @@ public struct LaunchStores: Sendable {
     settingsFolders: SettingsFolders, secretStore: (any SecretStore)?,
     watchService: DotfolderWatchService?, transport: any GitTransport
   ) {
+    // The launch sync reads the list of the user level before any session. No watch of that read
+    // starts until a session follows the settings: an agent start has one stream start (card
+    // ^khw8n3t).
     let settingsStore = SettingsStore(
-      settingsFolders: settingsFolders, secretStore: secretStore, watchService: watchService)
+      settingsFolders: settingsFolders, secretStore: secretStore, watchService: watchService,
+      defersWatches: true)
     let registry = MarketplaceRegistry(
       storage: SettingsMarketplaceSourceStorage(store: settingsStore))
     // The facts file of the user is in the user layer of the configuration, and the endpoint of

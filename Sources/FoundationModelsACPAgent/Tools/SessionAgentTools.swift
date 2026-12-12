@@ -268,6 +268,14 @@ final class SessionRegistryStaging: RegistryStaging {
     self.inner = inner
   }
 
+  /// The newest full registry that a caller staged, or `base` when none was staged.
+  ///
+  /// - Parameter base: The registry of the build.
+  /// - Returns: The registry that a session or a run reads now.
+  func newest(or base: MultiTool.Registry) -> MultiTool.Registry {
+    state.withLock { $0.newest ?? base }
+  }
+
   /// Sets the selection, and stages the filtered form of the newest full
   /// registry: the registry that a refresh staged last, else `current`.
   ///
