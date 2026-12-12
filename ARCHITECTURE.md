@@ -66,6 +66,18 @@ lives. All of it is in `Sources/FoundationModelsACPAgent/Agent/`.
   teardown. `SessionResumeHold` keeps the live updates and the new questions of the tree from the
   take until after the response and the snapshots of the children, in one queue for the whole
   tree. `ElicitationRelay` reads the hold of its tree when a question starts.
+- **The record of a call of a caller that is not live.** `AgentRunHost` gives the Agents runner
+  the closure `callRecording` (`AgentEnvironment.withCallRecording`), as it gives `sessionEnding`.
+  When a restored run ends and its caller session is not live, the runner records the completed
+  `agents` call in the journal of the caller through
+  `RouterSessionDirectory.recordCompletedCall`, before it mails the result. The next start reads the
+  call as completed and does not run it again. When the record fails, the person gets a notice.
+- **The tool output folder.** Each session has a local folder for the large outputs of its tools:
+  `<local>/projects/<project key>/tool-output/<session ULID>/` (`AgentHome.toolOutputDirectory`).
+  Each place that makes a `Router` gives it `AgentHome.toolOutputFolder`, and a child session gets
+  the folder of its own id. The tools make the folder with mode `0700` and write files with mode
+  `0600`. Empty Trash removes the folder of each deleted session (`deleteHostFiles`), and no
+  other folder. Nothing else removes it.
 
 The dependency direction is one way. The agent depends on the Agents package for the runs, on the
 Router for the sessions, and on the ACP wire package for the types, the trace validator and the
@@ -282,9 +294,10 @@ Extras.
   `AgentHome.local` (`AgentHome.externalSessionIndexDirectory`) after each 500 new entries and
   at the end of a build, with an atomic replace, and loads it when a root starts. The first
   line has a format number; a different number or bad bytes cause a new build, with no error.
-  One FSEvents stream for each root (latency 2 s) gives the changed files. A changed file is
+  The one folder watcher of the host (`HostFolderWatcher`, with its own grouping latency) gives
+  the changed files of each root: the index makes no stream and has no latency of its own. A changed file is
   read at most one time in 30 s, a grown file whose head the index knows gets a read of its
-  tail only, and a file that is gone loses its entry. A root with no stream gets a find when a
+  tail only, and a file that is gone loses its entry. A root with no watch gets a find when a
   client asks, at most one time in 30 s. The index gives the query (`externalSessions(_:)`)
   and the change stream (`externalSessionChanges(folder:)`) of `ExternalSessionHost`. A query
   with a folder takes the project key from the `realpath` of the folder, as Claude Code does.

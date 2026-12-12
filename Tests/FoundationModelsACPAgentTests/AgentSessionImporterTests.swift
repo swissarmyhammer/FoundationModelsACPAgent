@@ -973,8 +973,8 @@ struct UnwatchedLocalFileSystem: ExternalSessionFileSystem {
   }
 
   func watch(
-    _ folders: [URL], latency: Duration, onChange: @escaping @Sendable ([URL]) -> Void
-  ) -> (any ExternalSessionWatch)? {
+    _ folders: [URL], onChange: @escaping @Sendable ([URL]) -> Void
+  ) async -> (any ExternalSessionWatch)? {
     nil
   }
 }

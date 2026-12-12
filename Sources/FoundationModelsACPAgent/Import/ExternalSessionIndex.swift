@@ -39,9 +39,6 @@ actor ExternalSessionIndex {
   /// The number of worker tasks of Step B.
   static let workerCount = 4
 
-  /// The latency of the watch of a root.
-  static let watchLatency: Duration = .seconds(2)
-
   /// The shortest time between two reads of one file.
   static let rereadInterval: Duration = .seconds(30)
 
@@ -228,7 +225,7 @@ actor ExternalSessionIndex {
       let loaded = file.flatMap { Self.loadEntries(from: $0, of: agent, root: url, fileSystem) }
       await index.install(loaded ?? [:], of: agent, generation: generation)
       let folders = agent.layout.folders.map { url.appendingPathComponent($0, isDirectory: true) }
-      let watch = fileSystem.watch(folders, latency: Self.watchLatency) { [weak index] batch in
+      let watch = await fileSystem.watch(folders) { [weak index] batch in
         index?.receiveEvents(batch, input: input)
       }
       // A folder of the layout that does not exist now (for example the archive folder of

@@ -125,12 +125,11 @@ protocol ExternalSessionFileSystem: Sendable {
   ///
   /// - Parameters:
   ///   - folders: The folders. A folder that does not exist is not watched.
-  ///   - latency: The time that the watch joins the events of a burst into one call.
   ///   - onChange: Called with the URLs of the items that changed.
   /// - Returns: The watch, or `nil` when the file system cannot watch the folders.
   func watch(
-    _ folders: [URL], latency: Duration, onChange: @escaping @Sendable ([URL]) -> Void
-  ) -> (any ExternalSessionWatch)?
+    _ folders: [URL], onChange: @escaping @Sendable ([URL]) -> Void
+  ) async -> (any ExternalSessionWatch)?
 }
 
 /// The time seam of ``ExternalSessionIndex``: the 30 s limits of a read and of a find. The agent

@@ -1,16 +1,29 @@
 import ACPImport
-import CoreServices
+import FolderWatch
 import Foundation
 import Logging
-import Synchronization
 
-/// The file system of the agent for ``ExternalSessionIndex``: the disk of the Mac, and one
-/// FSEvents stream for each watch.
+/// The file system of the agent for ``ExternalSessionIndex``: the disk of the Mac, and the one
+/// folder watcher of the host for each watch (``HostFolderWatcher``). The index makes no
+/// FSEvents stream of its own, and it has no latency of its own: the grouping latency is the
+/// one of the host watcher (`FolderWatcher.defaultGroupingLatency`, with its measurement as its
+/// source).
 ///
 /// A directory read gets the size, the date and the kind of each item from the resource keys
 /// of the read. It opens no file. A session file is read with `pread`
 /// (`FileByteSource`), never mapped.
 struct LocalExternalSessionFileSystem: ExternalSessionFileSystem {
+  /// The folder watcher that gives the watches. The one watcher of the host.
+  private let folderWatcher: FolderWatcher
+
+  /// Makes the file system.
+  ///
+  /// - Parameter folderWatcher: The folder watcher of the watches. The one watcher of the host
+  ///   by default.
+  init(folderWatcher: FolderWatcher = HostFolderWatcher.shared) {
+    self.folderWatcher = folderWatcher
+  }
+
   /// The resource keys of a directory read.
   private static let resourceKeys: [URLResourceKey] = [
     .isRegularFileKey, .isDirectoryKey, .fileSizeKey, .contentModificationDateKey,
@@ -114,19 +127,27 @@ struct LocalExternalSessionFileSystem: ExternalSessionFileSystem {
     }
   }
 
-  /// Starts one FSEvents stream over the folders that exist, with file events.
+  /// Watches the folders that exist through the folder watcher of the host.
   ///
   /// - Parameters:
   ///   - folders: The folders.
-  ///   - latency: The latency of the stream.
   ///   - onChange: Called with the URLs of the items that changed.
-  /// - Returns: The watch, or `nil` when no folder exists or the stream does not start.
+  /// - Returns: The watch, or `nil` when no folder exists or the watcher cannot start its
+  ///   stream. The failure is logged with the path of the first folder.
   func watch(
-    _ folders: [URL], latency: Duration, onChange: @escaping @Sendable ([URL]) -> Void
-  ) -> (any ExternalSessionWatch)? {
+    _ folders: [URL], onChange: @escaping @Sendable ([URL]) -> Void
+  ) async -> (any ExternalSessionWatch)? {
     let existing = folders.filter { Self.pathState(of: $0) == .directory }
     guard !existing.isEmpty else { return nil }
-    return FSEventsExternalSessionWatch.start(existing, latency: latency, onChange: onChange)
+    do {
+      let watched = try await folderWatcher.watch(folders: existing)
+      return FolderWatchExternalSessionWatch(folders: watched, onChange: onChange)
+    } catch {
+      ACPAgentTelemetry.logger(.session).warning(
+        "The index of external sessions cannot watch its folders. A query reads the folders.",
+        metadata: ["error": "\(error)"])
+      return nil
+    }
   }
 
   /// The state of the item at one path, from `stat`. `ENOENT` and `ENOTDIR` are
@@ -203,125 +224,55 @@ struct LocalExternalSessionFileSystem: ExternalSessionFileSystem {
   }
 }
 
-/// One FSEvents stream with file events (the technique of `FSEventsFileEventSource` of
-/// FoundationModelsCodeContext).
+/// The watch of some folders through the one folder watcher of the host. It holds the watch of
+/// each folder and the task that gives their batches to the change action.
 ///
-/// The stream calls its handler on a serial queue of its own. The stop of a stream runs on a
-/// background queue, because the teardown of an FSEvents stream can block for seconds.
-// swiftlint:disable:next no_unchecked_sendable  The stream reference is set one time in init and never changes; `stop()` gives it to the FSEvents teardown calls, which any thread can call.
-final class FSEventsExternalSessionWatch: ExternalSessionWatch, @unchecked Sendable {
-  /// The label of the queue of the stream callbacks.
-  private static let queueLabel = "FoundationModelsACPAgent.external-sessions.fsevents"
+/// A batch that asks for a compare (``FolderChanges/compareReason``) holds the watched folder
+/// itself as its last path. The index reads a folder path as "find the files below it", so the
+/// batch goes on as it is.
+final class FolderWatchExternalSessionWatch: ExternalSessionWatch, Sendable {
+  /// The watches of the folders. The folder watcher stops a watch when the last reference to
+  /// it goes, and ``stop()`` stops each one.
+  private let folders: [WatchedFolder]
 
-  /// The flags of the stream: CF types in the callback, and one event for each file.
-  private static let flags = FSEventStreamCreateFlags(
-    kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagFileEvents)
+  /// The task of the batches of all folders.
+  private let task: Task<Void, Never>
 
-  /// The stream.
-  private let stream: FSEventStreamRef
-
-  /// True after the first stop. The stream is released one time only: a second stop, for
-  /// example a second shutdown of the agent, does nothing.
-  private let isStopped = Mutex(false)
-
-  /// Makes the watch of a started stream.
-  ///
-  /// - Parameter stream: The stream.
-  private init(stream: FSEventStreamRef) {
-    self.stream = stream
-  }
-
-  /// Starts a stream over some folders.
+  /// Starts the task of the batches of `folders`.
   ///
   /// - Parameters:
-  ///   - folders: The folders. Each exists.
-  ///   - latency: The latency of the stream.
+  ///   - folders: The watches of the folders.
   ///   - onChange: Called with the URLs of the items that changed.
-  /// - Returns: The watch, or `nil` when the stream does not start.
-  static func start(
-    _ folders: [URL], latency: Duration, onChange: @escaping @Sendable ([URL]) -> Void
-  ) -> FSEventsExternalSessionWatch? {
-    let box = Unmanaged.passRetained(FSEventsChangeBox(onChange: onChange))
-    var context = FSEventStreamContext(
-      version: 0, info: box.toOpaque(), retain: nil,
-      release: { info in
-        guard let info else { return }
-        Unmanaged<FSEventsChangeBox>.fromOpaque(info).release()
-      }, copyDescription: nil)
-    let seconds = Double(latency.components.seconds)
-      + Double(latency.components.attoseconds) / Double(Self.attosecondsPerSecond)
-    guard
-      let stream = FSEventStreamCreate(
-        kCFAllocatorDefault, callback, &context,
-        folders.map(\.path) as CFArray, FSEventStreamEventId(kFSEventStreamEventIdSinceNow),
-        seconds, flags)
-    else {
-      box.release()
-      ACPAgentTelemetry.logger(.session).warning(
-        "The index of external sessions cannot start an FSEvents stream. A query reads the folders.")
-      return nil
+  init(folders: [WatchedFolder], onChange: @escaping @Sendable ([URL]) -> Void) {
+    self.folders = folders
+    task = Task {
+      await withTaskGroup(of: Void.self) { group in
+        for folder in folders {
+          group.addTask {
+            for await batch in folder.changes {
+              onChange(batch.paths)
+            }
+          }
+        }
+      }
     }
-    FSEventStreamSetDispatchQueue(stream, DispatchQueue(label: queueLabel))
-    guard FSEventStreamStart(stream) else {
-      FSEventStreamInvalidate(stream)
-      FSEventStreamRelease(stream)
-      return nil
-    }
-    return FSEventsExternalSessionWatch(stream: stream)
   }
 
-  /// The number of attoseconds in one second.
-  private static let attosecondsPerSecond: Int64 = 1_000_000_000_000_000_000
-
-  /// The callback of each stream: gives the paths of the events to the change action of the
-  /// box of the context. With `kFSEventStreamCreateFlagUseCFTypes`, the paths are a `CFArray`
-  /// of `CFString`.
-  private static let callback: FSEventStreamCallback = { _, info, _, eventPaths, _, _ in
-    guard let info else { return }
-    let box = Unmanaged<FSEventsChangeBox>.fromOpaque(info).takeUnretainedValue()
-    let paths = unsafeBitCast(eventPaths, to: NSArray.self).compactMap { $0 as? String }
-    box.onChange(paths.map { URL(fileURLWithPath: $0) })
-  }
-
-  /// Stops the stream when the watch goes away with no stop, for example the index of an agent
-  /// that had no shutdown. The context of the stream holds the event input of the root, so
-  /// with no stop the stream, its queue and the task of the events of the root stay.
-  deinit {
-    stop()
-  }
-
-  /// Stops the stream on a background queue, one time only.
+  /// Ends the task of the batches, and stops each watch. A batch that is in the task now can
+  /// still reach the change action; the index drops it with the generation of its root.
   func stop() {
-    let isFirstStop = isStopped.withLock { isStopped in
-      defer { isStopped = true }
-      return !isStopped
-    }
-    guard isFirstStop else { return }
-    let box = FSEventsStreamBox(stream: stream)
-    DispatchQueue.global(qos: .utility).async {
-      FSEventStreamStop(box.stream)
-      FSEventStreamInvalidate(box.stream)
-      FSEventStreamRelease(box.stream)
+    task.cancel()
+    let folders = folders
+    Task {
+      for folder in folders {
+        await folder.stop()
+      }
     }
   }
-}
 
-/// The change action of a stream, across the C callback. The context of the stream retains it.
-private final class FSEventsChangeBox: Sendable {
-  /// The change action.
-  let onChange: @Sendable ([URL]) -> Void
-
-  /// Makes the box.
-  ///
-  /// - Parameter onChange: The change action.
-  init(onChange: @escaping @Sendable ([URL]) -> Void) {
-    self.onChange = onChange
+  /// Stops the watch when it goes away with no stop, for example the index of an agent that had
+  /// no shutdown.
+  deinit {
+    task.cancel()
   }
-}
-
-/// A stream reference that crosses into the teardown closure.
-// swiftlint:disable:next no_unchecked_sendable  The reference never changes, and the FSEvents teardown calls are safe on any thread after the last use of the stream.
-private struct FSEventsStreamBox: @unchecked Sendable {
-  /// The stream.
-  let stream: FSEventStreamRef
 }

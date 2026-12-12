@@ -211,7 +211,7 @@ final class FakeExternalSessionFileSystem: ExternalSessionFileSystem {
 
   /// Makes an empty fake.
   ///
-  /// - Parameter givesWatches: True when ``watch(_:latency:onChange:)`` gives a watch. False
+  /// - Parameter givesWatches: True when ``watch(_:onChange:)`` gives a watch. False
   ///   gives no watch, as a remote volume.
   init(givesWatches: Bool = true) {
     self.givesWatches = givesWatches
@@ -409,8 +409,8 @@ final class FakeExternalSessionFileSystem: ExternalSessionFileSystem {
   }
 
   func watch(
-    _ folders: [URL], latency: Duration, onChange: @escaping @Sendable ([URL]) -> Void
-  ) -> (any ExternalSessionWatch)? {
+    _ folders: [URL], onChange: @escaping @Sendable ([URL]) -> Void
+  ) async -> (any ExternalSessionWatch)? {
     let hook = state.withLock { state in
       defer { state.watchHook = nil }
       return state.watchHook
