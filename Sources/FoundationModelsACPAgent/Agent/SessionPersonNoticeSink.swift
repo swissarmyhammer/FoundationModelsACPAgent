@@ -46,16 +46,21 @@ struct SessionPersonNoticeSink: PersonNoticeSink {
   /// - Parameter notice: The person notice.
   /// - Returns: The notice of the session.
   static func sessionNotice(of notice: PersonNotice) -> Notice {
-    Notice(
-      severity: .info, title: notice.text,
+    let isFault = notice.isFault
+    return Notice(
+      severity: isFault ? .warning : .info, title: notice.text,
       meta: .object([
-        "kind": .string(kind), "noun": .string(notice.noun), "itemID": .string(notice.itemID),
-        "change": .string(notice.kind.rawValue),
+        "kind": .string(isFault ? faultKind : kind), "noun": .string(notice.noun),
+        "itemID": .string(notice.itemID), "change": .string(notice.kind.rawValue),
       ]))
   }
 
   /// The `kind` of the notice in its `_meta`.
   static let kind = "personNotice"
+
+  /// The `kind` in the `_meta` of a notice that is a fault for the person and no change of a
+  /// model (``PersonNotice/Kind/notSaved``).
+  static let faultKind = "personFault"
 }
 
 extension RoutedACPAgent {
@@ -67,7 +72,8 @@ extension RoutedACPAgent {
 
   /// Shows a person notice in a root session (``SessionPersonNoticeSink``): records it in the
   /// history of the session, as a notice of a model change is kept (``ModelChangeNoticeRecord``),
-  /// and posts it live when a connection holds the session.
+  /// and posts it live when a connection holds the session. A notice of a fault
+  /// (``PersonNotice/isFault``) goes out as a warning and is not kept as a model change.
   ///
   /// - Parameters:
   ///   - notice: The person notice.
@@ -75,10 +81,21 @@ extension RoutedACPAgent {
   func showPersonNotice(_ notice: PersonNotice, inSession root: ULID) async {
     let sessionId = SessionId(rawValue: root.description)
     let shown = SessionPersonNoticeSink.sessionNotice(of: notice)
-    if let record = ModelChangeNoticeRecord.record(of: shown), let entry = sessions[sessionId] {
+    // A fault is no model change: the history keeps only the notices of model changes.
+    if !notice.isFault, let record = ModelChangeNoticeRecord.record(of: shown),
+      let entry = sessions[sessionId]
+    {
       entry.retainedHistory.apply(record)
       writeHistory(of: sessionId, indexesSearch: false)
     }
     await connections.path(forSession: sessionId)?.connection.post(.notice(shown), in: sessionId)
+  }
+}
+
+extension PersonNotice {
+  /// `true` for a notice that tells a fault to the person, and no change that a model made
+  /// (``PersonNotice/Kind/notSaved``).
+  var isFault: Bool {
+    kind == .notSaved
   }
 }
