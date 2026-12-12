@@ -7,6 +7,7 @@ import FoundationModelsExtras
 import Testing
 
 @testable import FoundationModelsACPAgent
+@testable import FoundationModelsSkills
 
 /// A folder watch that cannot start does not stop the agent or a session (card `^4nkzmfx`).
 ///
@@ -85,5 +86,24 @@ import Testing
     let rows = await agent.folderWatchDoctor.runHealthChecks()
 
     #expect(rows.filter { $0.name == FolderWatchDoctor.ruleFoldersWatchName }.count == userFolders.count)
+  }
+
+  /// A skills registry whose watch cannot start still reads its skills one time: the start of the
+  /// watch gives no error, and the skills tool of a session runs. (The doctor row of a skills
+  /// watch that failed waits for the failure API of Skills: card `^4nkzmfx`.)
+  @Test
+  func theSkillsAreLoadedWhenTheWatchCannotStart() async throws {
+    let root = makeResolvedDirectory(label: "FolderWatchFailureTests-skills")
+    defer { try? FileManager.default.removeItem(at: root) }
+    try writeSkillFixture(id: "greet", markdown: greetSkillMarkdown, under: root)
+    let watcher = FolderWatcher(events: QuietFolderEvents(refusingStarts: true), clock: GivenClock())
+    let registry = SkillsRegistry(
+      roots: [root], mode: .open,
+      watch: .service(HostDotfolderWatch.service(over: watcher)))
+
+    await registry.watchStarted()
+    await registry.stopWatching()
+
+    #expect(await registry.commands(workingDirectory: root).contains { $0.name == "greet" })
   }
 }
