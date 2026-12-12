@@ -51,6 +51,9 @@ import Testing
     /// The transport. It holds each call after ``MarketplaceStoreTableTests/HangingTransport/hang()``.
     let transport = MarketplaceStoreTableTests.HangingTransport()
 
+    /// The stores of the launch. Their marketplace stores use ``transport``.
+    let stores: LaunchStores
+
     /// Makes a git marketplace with one profile, and settings that name it.
     ///
     /// - Throws: The error of the repository or of the settings.
@@ -59,6 +62,13 @@ import Testing
       folders = try SettingsProfileMarketplacesTests.makeSettingsFolders(
         configYAML: marketplace.configYAML + "\n      alias: \(MarketplaceLaunchSyncTests.marketplaceId)\n")
       marketplaces = SettingsProfileMarketplaces(settingsFolders: folders)
+      stores = SettingsProfileMarketplacesTests.makeLaunchStores(over: folders, transport: transport)
+    }
+
+    /// Stops the marketplace stores and the watch of the settings. It ends a sync that a skip
+    /// left running.
+    func stop() async {
+      await SettingsProfileMarketplacesTests.stop(stores)
     }
 
     /// Starts the first model choice of a launch in a task.
@@ -68,7 +78,7 @@ import Testing
     func choose(with launch: MarketplaceLaunchSync) -> Task<String?, Never> {
       Task {
         await marketplaces.firstModelChoice(
-          cwd: nil, using: ProfileFitStub.allFit, launch: launch, transport: transport)
+          cwd: nil, using: ProfileFitStub.allFit, launch: launch, stores: stores.marketplaceStores)
       }
     }
 
@@ -152,8 +162,6 @@ import Testing
       beforeSteps()
       steps.forEach(progress)
     }
-
-    func stop() async {}
   }
 
   /// The error of a scripted store.
@@ -176,6 +184,7 @@ import Testing
     let whileHeld = steps.all
     fixture.transport.answer()
     _ = await choice.value
+    await fixture.stop()
 
     #expect(whileHeld.first == .syncing(ids: [Self.marketplaceId]))
   }
@@ -190,6 +199,7 @@ import Testing
     await fixture.waitForTheHeldCall()
     fixture.transport.answer()
     _ = await choice.value
+    await fixture.stop()
 
     #expect(fixture.profileNames == [Self.installedProfile])
   }
@@ -214,7 +224,7 @@ import Testing
     _ = await choice.value
     let names = fixture.profileNames
     fixture.transport.answer()
-    await launch.stop()
+    await fixture.stop()
 
     #expect(steps.all.last == .sync(.skipped(ids: [Self.marketplaceId])))
     #expect(names == [Self.installedProfile])
@@ -246,7 +256,7 @@ import Testing
     launch.skip()
     _ = await fixture.choose(with: launch).value
     fixture.transport.answer()
-    await launch.stop()
+    await fixture.stop()
 
     #expect(
       steps.all == [.syncing(ids: [Self.marketplaceId]), .sync(.skipped(ids: [Self.marketplaceId]))])

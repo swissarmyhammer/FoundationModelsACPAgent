@@ -17,7 +17,7 @@ enum LiveAgent {
   ///
   /// The agent resolves its profile here, thus the real models load here.
   /// When `userConfigYAML` sets no profile, the profile is the choice of
-  /// the shipped agent: ``ProfileMarketplaces/firstModelChoice(cwd:using:reporting:)``
+  /// the shipped agent: ``SettingsProfileMarketplaces/firstModelChoice(cwd:using:launch:stores:)``
   /// with the router of the agent as the fit source. The default profiles
   /// come from the local fixture marketplace (``ProfileMarketplaceFixture``),
   /// which a defaults layer names, thus the choice needs no network. A
@@ -62,8 +62,12 @@ enum LiveAgent {
     // fits this Mac. A configuration that sets no profile thus
     // loads the same profile here as in the shipped agent. The launch sync
     // `MarketplaceLaunchSync()` is the default of `ComposedAgent`.
+    let launchStores = LaunchStores(
+      settingsFolders: settingsFolders, watchService: HostDotfolderWatch.shared)
     let fallbackProfileName = await SettingsProfileMarketplaces(settingsFolders: settingsFolders)
-      .firstModelChoice(cwd: userDirectory, using: router, launch: MarketplaceLaunchSync())
+      .firstModelChoice(
+        cwd: userDirectory, using: router, launch: MarketplaceLaunchSync(),
+        stores: launchStores.marketplaceStores)
     let configuration = try ConfigurationLoader(
       settingsFolders: settingsFolders,
       workingDirectory: userDirectory,
@@ -76,7 +80,8 @@ enum LiveAgent {
       configuration: configuration,
       home: home, mode: .open,
       environment: environment,
-      fallbackProfile: .chosen(fallbackProfileName))
+      fallbackProfile: .chosen(fallbackProfileName),
+      launchStores: launchStores)
     return await AgentClientHarness.makeRecording(agent: agent)
   }
 }

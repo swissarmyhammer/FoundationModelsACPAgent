@@ -108,6 +108,29 @@ import Marketplace
     }
   }
 
+  /// Makes the stores of a launch over settings folders, with no watch of a folder.
+  ///
+  /// - Parameters:
+  ///   - folders: The settings folders.
+  ///   - transport: The git transport of the marketplace stores. The default is the transport
+  ///     of the host.
+  /// - Returns: The stores. The caller stops them with ``stop(_:)``.
+  static func makeLaunchStores(
+    over folders: SettingsFolders,
+    transport: any GitTransport = SettingsProfileMarketplaces.makeTransport()
+  ) -> LaunchStores {
+    LaunchStores(
+      settingsFolders: folders, secretStore: nil, watchService: nil, transport: transport)
+  }
+
+  /// Stops the marketplace stores and the watch of the settings of a launch.
+  ///
+  /// - Parameter stores: The stores of the launch.
+  static func stop(_ stores: LaunchStores) async {
+    await stores.marketplaceStores.stop()
+    await stores.settingsStore.stopWatching()
+  }
+
   /// Runs the sync at launch of a list and gives each step of its store.
   ///
   /// - Parameters:
@@ -123,7 +146,9 @@ import Marketplace
         steps.withLock { $0.append(progress) }
       }
     }
-    await marketplaces.syncAtLaunch(cwd: cwd, launch: launch)
+    let stores = makeLaunchStores(over: marketplaces.settingsFolders)
+    await marketplaces.syncAtLaunch(cwd: cwd, launch: launch, stores: stores.marketplaceStores)
+    await stop(stores)
     return steps.withLock { $0 }
   }
 
@@ -341,8 +366,11 @@ import Marketplace
     try Self.makeOldFormat(profilesFolder: profilesFolder)
     try FileManager.default.removeItem(at: marketplace.repository)
 
+    let stores = Self.makeLaunchStores(over: folders)
     _ = await marketplaces.firstModelChoice(
-      cwd: nil, using: ProfileFitStub.allFit, launch: MarketplaceLaunchSync())
+      cwd: nil, using: ProfileFitStub.allFit, launch: MarketplaceLaunchSync(),
+      stores: stores.marketplaceStores)
+    await Self.stop(stores)
 
     #expect(
       FileManager.default.fileExists(

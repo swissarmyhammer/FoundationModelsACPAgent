@@ -239,6 +239,20 @@ import Testing
     #expect(try await fixture.store.merged(for: fixture.firstDirectory).configuration.profile.name == "small")
   }
 
+  /// A store that was made with no fallback profile has the choice that the host gives later, and
+  /// its loaders have it.
+  @Test func aFallbackProfileChosenAfterTheStoreIsMadeReachesItsLoaders() throws {
+    let folders = try SettingsFoldersFixture.make(label: "SettingsStoreTests-choose-fallback")
+    let store = SettingsStore(settingsFolders: folders, secretStore: InMemorySecretStore())
+
+    store.chooseFallbackProfileName("small")
+
+    #expect(
+      store.makeConfigurationLoader(
+        workingDirectory: makeResolvedDirectory(label: "SettingsStoreTests-choose-fallback-cwd")
+      ).fallbackProfileName == "small")
+  }
+
   /// A set of `profile` to a name that no layer has is refused, also when
   /// a load of that name gives a warning and the fallback profile.
   @Test func aSetOfAnUnknownProfileNameIsRefused() async throws {

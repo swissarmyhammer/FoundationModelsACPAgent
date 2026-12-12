@@ -196,11 +196,12 @@ public struct ComposedAgent: Sendable {
   ///   - marketplaceLaunch: The sync of the marketplaces at launch, which the choice of the
   ///     fallback profile waits for (D226). It gets each step, and the host shows them while
   ///     the launch waits. A person can skip the wait with ``MarketplaceLaunchSync/skip()``
-  ///     while this call runs. The agent keeps it, and its shutdown stops it. The default is
-  ///     a sync that shows no step.
+  ///     while this call runs. The sync runs over the marketplace stores of the agent, and the
+  ///     shutdown of the agent ends a sync that a skip left running. The default is a sync
+  ///     that shows no step.
   ///   - profileFitSource: The fit source of the choice of the profile of
   ///     a load where no layer sets `profile`
-  ///     (``SettingsProfileMarketplaces/firstModelChoice(cwd:using:launch:)``), or
+  ///     (``SettingsProfileMarketplaces/firstModelChoice(cwd:using:launch:stores:)``), or
   ///     `nil` (the default) for the router of `modelSource`. The start-up
   ///     load and each session load use the same choice. A test gives a
   ///     stub.
@@ -288,42 +289,58 @@ public struct ComposedAgent: Sendable {
           secretStore: secretStore),
         modelLoader: modelLoader)
     }
+    // The stores come before the choice, and the agent gets them: the launch sync of the choice and
+    // the sessions use one store for each marketplace list.
+    let launchStores = LaunchStores(
+      settingsFolders: settingsFolders, secretStore: secretStore,
+      watchService: HostDotfolderWatch.shared)
     let fallbackProfileName = await AgentTracing.withStartStage(.profileChoice) {
       await SettingsProfileMarketplaces(settingsFolders: settingsFolders)
         .firstModelChoice(
-          cwd: workingDirectory, using: profileFitSource ?? router, launch: marketplaceLaunch)
+          cwd: workingDirectory, using: profileFitSource ?? router, launch: marketplaceLaunch,
+          stores: launchStores.marketplaceStores)
     }
-    let configuration = try await AgentTracing.withStartStage(.configuration) {
-      try ConfigurationLoader(
-        settingsFolders: settingsFolders,
-        workingDirectory: workingDirectory, secretStore: secretStore,
-        fallbackProfileName: fallbackProfileName
-      ).load().configuration
+    let configuration: AgentConfiguration
+    let agent: RoutedACPAgent
+    do {
+      configuration = try await AgentTracing.withStartStage(.configuration) {
+        try ConfigurationLoader(
+          settingsFolders: settingsFolders,
+          workingDirectory: workingDirectory, secretStore: secretStore,
+          fallbackProfileName: fallbackProfileName
+        ).load().configuration
+      }
+      agent = try await RoutedACPAgent(
+        name: name,
+        router: router,
+        hooks: hooks,
+        configuration: configuration,
+        reporting: progress,
+        home: home,
+        mode: mode,
+        sandboxProbe: sandboxProbe,
+        openTestudoDownloadURL: openTestudoDownloadURL,
+        agentName: agentName,
+        environment: environment,
+        secretStore: secretStore,
+        modelStorage: modelStorage
+          ?? ModelStorage(
+            cacheDirectory: home.modelCacheDirectory, tokenProvider: huggingFaceTokenProvider),
+        sessionShareHost: sessionShareHost,
+        importRoots: importRoots,
+        fallbackProfile: .chosen(fallbackProfileName),
+        defaultProfileListing: defaultProfileListing,
+        marketplaceLaunch: marketplaceLaunch,
+        launchStores: launchStores,
+        readableFolder: readableFolder,
+        ruleJudgeModel: ruleJudgeModel,
+        sessionToolFactories: sessionToolFactories)
+    } catch {
+      // The launch sync can still run after a skip. Nothing else owns the stores yet.
+      await launchStores.marketplaceStores.stop()
+      await launchStores.settingsStore.stopWatching()
+      throw error
     }
-    let agent = try await RoutedACPAgent(
-      name: name,
-      router: router,
-      hooks: hooks,
-      configuration: configuration,
-      reporting: progress,
-      home: home,
-      mode: mode,
-      sandboxProbe: sandboxProbe,
-      openTestudoDownloadURL: openTestudoDownloadURL,
-      agentName: agentName,
-      environment: environment,
-      secretStore: secretStore,
-      modelStorage: modelStorage
-        ?? ModelStorage(
-          cacheDirectory: home.modelCacheDirectory, tokenProvider: huggingFaceTokenProvider),
-      sessionShareHost: sessionShareHost,
-      importRoots: importRoots,
-      fallbackProfile: .chosen(fallbackProfileName),
-      defaultProfileListing: defaultProfileListing,
-      marketplaceLaunch: marketplaceLaunch,
-      readableFolder: readableFolder,
-      ruleJudgeModel: ruleJudgeModel,
-      sessionToolFactories: sessionToolFactories)
     return ComposedAgent(
       agent: agent, modelSource: modelSource, configuration: configuration)
   }

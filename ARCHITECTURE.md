@@ -439,8 +439,12 @@ fixture) is read directly.
   or a list that names a profile with no file) there is no fallback profile (`nil`). The read is async and a load is not, so the host
   makes the choice one time before the load and gives the name to the loader and to the
   `SettingsStore`. `ComposedAgent.compose` and `RoutedACPAgent` make the first model choice with
-  `SettingsProfileMarketplaces.firstModelChoice(cwd:using:launch:)`: it first syncs each git
-  marketplace at launch, and gives each step to the launch sync of the host. The `config show`
+  `SettingsProfileMarketplaces.firstModelChoice(cwd:using:launch:stores:)`: it first syncs each git
+  marketplace at launch, and gives each step to the launch sync of the host. The sync runs over the
+  marketplace store of the agent (`MarketplaceStoreTable.launchStore(of:)`): the host makes
+  `LaunchStores` (the settings store, the marketplace registry and the table) first, runs the sync,
+  and then gives the choice to the settings store (`SettingsStore.chooseFallbackProfileName(_:)`),
+  so the launch and the sessions use one store for each list. The `config show`
   and `doctor` commands of the CLI call `SettingsProfileMarketplaces.fallbackName(cwd:using:)`,
   which makes no clone. When no layer has the selected or the fallback profile, the load gives the
   warning `noProfile`, or `noDefaultProfile` when there is no fallback profile; the profile has no

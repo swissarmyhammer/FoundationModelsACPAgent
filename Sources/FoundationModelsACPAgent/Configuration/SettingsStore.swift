@@ -210,7 +210,26 @@ public actor SettingsStore {
   /// the choice of ``SettingsProfileMarketplaces/fallbackName(among:using:from:)``,
   /// or `nil` when the marketplaces state no default profile. Each loader of
   /// the store (``makeConfigurationLoader(workingDirectory:)``) gets it.
-  public nonisolated let fallbackProfileName: String?
+  ///
+  /// It is `nil` until the choice is made. A host that must make the store before the choice
+  /// (the choice syncs the marketplaces, and their store reads this store) gives the name one
+  /// time with ``chooseFallbackProfileName(_:)``.
+  public nonisolated var fallbackProfileName: String? {
+    fallbackChoice.withLock { $0.name }
+  }
+
+  /// The choice of ``fallbackProfileName``, and whether it is made.
+  private struct FallbackChoice: Sendable {
+    /// The name, or `nil` for none.
+    var name: String?
+
+    /// True after the choice is made: by the initializer, with a name, or by
+    /// ``chooseFallbackProfileName(_:)``.
+    var isMade: Bool
+  }
+
+  /// The choice of ``fallbackProfileName``.
+  private let fallbackChoice: Mutex<FallbackChoice>
 
   /// The dotfolder watch service through which the store watches the folder of each level that
   /// it read, or `nil` for no watch. A store of the profiles over the same folders
@@ -368,9 +387,23 @@ public actor SettingsStore {
     watchService: DotfolderWatchService? = HostDotfolderWatch.shared
   ) {
     self.settingsFolders = settingsFolders
-    self.fallbackProfileName = fallbackProfileName
+    self.fallbackChoice = Mutex(
+      FallbackChoice(name: fallbackProfileName, isMade: fallbackProfileName != nil))
     self.watchService = watchService
     self.secretStore = secretStore ?? KeychainSecretStore.loginKeychain(for: settingsFolders.name)
+  }
+
+  /// Makes the choice of the fallback profile of a store that was made with no name. The
+  /// choice is made one time: the loaders that the store made before the call have no name,
+  /// and each loader after it has the name.
+  ///
+  /// - Parameter name: The name of the profile, or `nil` when the marketplaces state no
+  ///   default profile.
+  public nonisolated func chooseFallbackProfileName(_ name: String?) {
+    fallbackChoice.withLock { choice in
+      precondition(!choice.isMade, "The fallback profile of a settings store is chosen one time.")
+      choice = FallbackChoice(name: name, isMade: true)
+    }
   }
 
   /// Makes the configuration loader of one working directory over the

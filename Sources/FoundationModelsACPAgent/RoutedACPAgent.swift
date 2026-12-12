@@ -314,8 +314,8 @@ public actor RoutedACPAgent: Agent {
   /// gives no `marketplaces` endpoint.
   nonisolated let marketplaceStores: MarketplaceStoreTable
 
-  /// The sync of the marketplaces at the launch of the host. It holds the store of the
-  /// launch, whose pass continues after a skip; the shutdown stops it.
+  /// The sync of the marketplaces at the launch of the host. It runs over the
+  /// ``marketplaceStores``, whose shutdown ends a pass that continues after a skip.
   nonisolated let marketplaceLaunch: MarketplaceLaunchSync
 
   /// The `mcpServers` endpoint of ``mcpServerRegistry``. The agent holds it,
@@ -833,7 +833,7 @@ public actor RoutedACPAgent: Agent {
   ///     layer sets `profile`, or where the name is unknown
   ///     (``SettingsStore/fallbackProfileName``). The default,
   ///     ``FallbackProfile/chooseAtLaunch``, makes the choice of
-  ///     ``SettingsProfileMarketplaces/firstModelChoice(cwd:using:launch:)``
+  ///     ``SettingsProfileMarketplaces/firstModelChoice(cwd:using:launch:stores:)``
   ///     with `router` as the fit source: the start of the marketplace of
   ///     the default profiles at launch, then the fit. A host that loaded its
   ///     start-up configuration with a choice gives ``FallbackProfile/chosen(_:)``,
@@ -845,6 +845,12 @@ public actor RoutedACPAgent: Agent {
   ///   - marketplaceLaunch: The sync of the marketplaces at launch (``marketplaceLaunch``). The
   ///     agent runs it when it makes the choice of the fallback profile. The default is a
   ///     sync that shows no step.
+  ///   - launchStores: The settings store, the marketplace registry and the marketplace
+  ///     stores of the agent, when the host made them before the init to run the launch sync
+  ///     over them (``ComposedAgent/compose(name:workingDirectory:home:mode:sandboxProbe:openTestudoDownloadURL:agentName:environment:modelSource:stubChunkGate:stubScript:secretStore:huggingFaceTokenProvider:modelStorage:sessionToolFactories:reporting:defaultProfileListing:marketplaceLaunch:profileFitSource:readableFolder:sessionShareHost:importRoots:modelLoader:ruleJudgeModel:)``).
+  ///     They must have no fallback profile yet: the init gives it. `secretStore` is then not
+  ///     read: the agent uses the secret store of these stores. The default, `nil`, makes the
+  ///     stores in the init.
   ///   - agentConflictVersions: The source of the conflict versions of the agent registry of
   ///     each session (``CatalogContext/agentConflictVersions``) and of the scheduler of the
   ///     process (``ProcessSchedules``). The default is
@@ -898,6 +904,7 @@ public actor RoutedACPAgent: Agent {
     fallbackProfile: FallbackProfile = .chooseAtLaunch,
     defaultProfileListing: (any DefaultProfileListing)? = nil,
     marketplaceLaunch: MarketplaceLaunchSync = MarketplaceLaunchSync(),
+    launchStores: LaunchStores? = nil,
     agentConflictVersions: any AgentConflictVersionSource = FileVersionConflictSource(),
     readableFolder: @escaping @Sendable (URL) -> Bool = RoutedACPAgent.everyFolderIsReadable,
     folderWatcher: FolderWatcher? = HostFolderWatcher.shared,
@@ -909,14 +916,26 @@ public actor RoutedACPAgent: Agent {
     let settingsFolders = SettingsFolders(
       name: name, home: home, environment: environment,
       defaultProfileListing: defaultProfileListing)
+    // The one dotfolder watch service over the folder watcher of the host: the settings store,
+    // the library watches, the schedules, the rule registry and the registries of each session
+    // watch their folders through it.
+    let dotfolderWatch = folderWatcher.map(HostDotfolderWatch.service(over:))
+    // The stores come before the choice: the launch sync of the choice runs over the marketplace
+    // store of the agent, which reads the settings store.
+    let stores =
+      launchStores
+      ?? LaunchStores(
+        settingsFolders: settingsFolders, secretStore: secretStore, watchService: dotfolderWatch)
     let chosenProfileName: String?
     switch fallbackProfile {
     case .chosen(let name):
       chosenProfileName = name
     case .chooseAtLaunch:
       chosenProfileName = await SettingsProfileMarketplaces(settingsFolders: settingsFolders)
-        .firstModelChoice(cwd: nil, using: router, launch: marketplaceLaunch)
+        .firstModelChoice(
+          cwd: nil, using: router, launch: marketplaceLaunch, stores: stores.marketplaceStores)
     }
+    stores.settingsStore.chooseFallbackProfileName(chosenProfileName)
     self.marketplaceLaunch = marketplaceLaunch
     self.toolMode = mode
     self.startComposition = try StartComposition(toolMode: mode, factories: sessionToolFactories)
@@ -929,10 +948,6 @@ public actor RoutedACPAgent: Agent {
     self.sessionDirectory = router.sessionDirectory
     // The result of each firing is the full last reply of its session, from the Router directory.
     let routerDirectory = router.sessionDirectory
-    // The one dotfolder watch service over the folder watcher of the host: the settings store,
-    // the library watches, the schedules, the rule registry and the registries of each session
-    // watch their folders through it.
-    let dotfolderWatch = folderWatcher.map(HostDotfolderWatch.service(over:))
     self.libraryWatches = LibraryWatches(watchService: dotfolderWatch)
     self.processSchedules = ProcessSchedules.make(
       settingsFolders: settingsFolders, directory: routerDirectory,
@@ -945,12 +960,8 @@ public actor RoutedACPAgent: Agent {
     self.environment = environment
     self.inlineSettleGrace =
       inlineSettleGrace ?? TimeInterval(configuration.tools.settleSeconds)
-    self.secretStore = secretStore ?? KeychainSecretStore.loginKeychain(for: name)
-    self.settingsStore = SettingsStore(
-      settingsFolders: settingsFolders,
-      secretStore: self.secretStore,
-      fallbackProfileName: chosenProfileName,
-      watchService: dotfolderWatch)
+    self.secretStore = stores.settingsStore.secretStore
+    self.settingsStore = stores.settingsStore
     self.settingsEndpoint = try SettingsGraph(store: settingsStore)
     self.mcpConnections = MCPSessionConnections(
       logger: ACPAgentTelemetry.logger(.mcpComposition),
@@ -964,24 +975,8 @@ public actor RoutedACPAgent: Agent {
       },
       connections: mcpConnections)
     self.mcpServersEndpoint = MCPServersGraph.endpoint(of: mcpServerRegistry)
-    self.marketplaceRegistry = MarketplaceRegistry(
-      storage: SettingsMarketplaceSourceStorage(store: settingsStore))
-    // The facts file of the user is in the user layer of the configuration, and the endpoint of
-    // each session watches it through the dotfolder watch service of the host. An agent with no
-    // watch (a test) gives a stack with no layer: then the store keeps no facts and no endpoint
-    // watches, and the service of the process stands in only for the required argument.
-    self.marketplaceStores = MarketplaceStoreTable(
-      settings: settingsStore,
-      user: SettingsProfileMarketplaces.makeLiveStore(
-        over: marketplaceRegistry, cacheDirectory: home.skillsMarketplaceCacheDirectory,
-        environment: environment,
-        stack: dotfolderWatch == nil
-          ? DotfolderStack(layers: []) : SettingsProfileMarketplaces.factsStack(of: settingsFolders),
-        // The one store of the user list lives as long as the agent, so it
-        // takes the limit of the user level at the start.
-        fetchTimeout: SettingsProfileMarketplaces(settingsFolders: settingsFolders)
-          .list(cwd: nil).fetchTimeout),
-      watchService: dotfolderWatch ?? HostDotfolderWatch.shared)
+    self.marketplaceRegistry = stores.marketplaceRegistry
+    self.marketplaceStores = stores.marketplaceStores
     self.transcriptReader = RecordedSessionTranscriptReader(
       recordingRoots: Self.recordingRoots(known: knownRecordingRoots, store: settingsStore))
     // The sessions of one working directory share one key, so the

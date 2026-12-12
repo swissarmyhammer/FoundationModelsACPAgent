@@ -20,7 +20,8 @@ public enum MarketplaceLaunchStep: Sendable, Hashable {
 
 /// The calls of a marketplace store that the launch of the host makes.
 /// `LiveMarketplaceStore` and `FolderMarketplaceStore` conform; a test gives a store that
-/// fails.
+/// fails. The store is the store of the agent (``MarketplaceStoreTable``): the launch does not
+/// own it and does not stop it.
 protocol LaunchMarketplaceStore: Sendable {
   /// Does the work on the disk of the launch, with no network.
   ///
@@ -34,9 +35,6 @@ protocol LaunchMarketplaceStore: Sendable {
   /// - Throws: The load error of the list, or `CancellationError`.
   func updateAutomatically(
     reporting progress: @escaping @Sendable (ProfileMarketplaceProgress) -> Void) async throws
-
-  /// Ends each fetch of the store.
-  func stop() async
 }
 
 extension LiveMarketplaceStore: LaunchMarketplaceStore {}
@@ -51,7 +49,9 @@ extension FolderMarketplaceStore: LaunchMarketplaceStore {}
 /// the marketplaces before it reads the model profiles, and gives each step to the progress
 /// of the value. While the launch waits, a person can skip the wait with ``skip()``: the
 /// launch goes on at once with the installed snapshots, and the sync continues in the
-/// background. ``state`` tells the end of the sync, and `MarketplacesDoctor` shows it.
+/// background. ``state`` tells the end of the sync, and `MarketplacesDoctor` shows it. The sync
+/// runs over the marketplace store of the agent (``MarketplaceStoreTable``), and the shutdown of
+/// that store ends a sync that continues.
 ///
 /// There is no time limit: a launch with no skip waits until each server answers or its
 /// connection fails.
@@ -90,9 +90,6 @@ public final class MarketplaceLaunchSync: Sendable {
 
     /// Each error of the launch.
     var errors: [MarketplaceLaunchError] = []
-
-    /// The store of the launch, or `nil` before the launch and after ``stop()``.
-    var store: (any LaunchMarketplaceStore)?
   }
 
   /// The data of the launch.
@@ -125,16 +122,6 @@ public final class MarketplaceLaunchSync: Sendable {
     wait?.cancel()
   }
 
-  /// Stops the store of the launch: each fetch of a sync that continues after a skip ends.
-  /// The host calls it at its shutdown.
-  public func stop() async {
-    let store = run.withLock { run -> (any LaunchMarketplaceStore)? in
-      defer { run.store = nil }
-      return run.store
-    }
-    await store?.stop()
-  }
-
   /// Runs the launch over a store: the work on the disk, then the wait for the sync. An
   /// error does not stop the launch: the log and ``state`` tell it.
   ///
@@ -142,7 +129,6 @@ public final class MarketplaceLaunchSync: Sendable {
   ///   - store: The store of the list of the launch.
   ///   - ids: The id of each git marketplace that the sync reads.
   func run(over store: some LaunchMarketplaceStore, syncing ids: [String]) async {
-    run.withLock { $0.store = store }
     do {
       try await store.prepareSnapshots()
     } catch {
@@ -152,7 +138,7 @@ public final class MarketplaceLaunchSync: Sendable {
       progress(.syncing(ids: ids))
     }
     await waitForTheSync(of: store)
-    await end(over: store, syncing: ids)
+    end(syncing: ids)
   }
 
   /// Waits for the sync of the store, until its end or until a skip.
@@ -186,18 +172,17 @@ public final class MarketplaceLaunchSync: Sendable {
     run.withLock { $0.wait = nil }
   }
 
-  /// Sets the state at the end of the wait. After a skip, the store stays for the sync that
-  /// continues, until ``stop()``. Else each pass ended, thus the store stops.
+  /// Sets the state at the end of the wait. After a skip, the sync of the store continues
+  /// in the background: the store belongs to the agent (``MarketplaceStoreTable``), and its
+  /// shutdown ends the fetches. The launch stops no store.
   ///
   /// The store gives the `skipped(ids:)` step of a skip during its wait. A skip before the
   /// wait started gets no step of the store (`ProfileMarketplaceProgress.skipped(ids:)`):
   /// then no sync ended, the skipped ids are each id of the launch, and this call gives the
   /// step, so that the last step of each skip is `skipped(ids:)`.
   ///
-  /// - Parameters:
-  ///   - store: The store.
-  ///   - ids: The id of each git marketplace that the sync reads.
-  private func end(over store: some LaunchMarketplaceStore, syncing ids: [String]) async {
+  /// - Parameter ids: The id of each git marketplace that the sync reads.
+  private func end(syncing ids: [String]) {
     let skip = run.withLock { run -> (ids: [String], fromStore: Bool)? in
       if run.isSkipRequested {
         let skipped = run.skipped ?? ids
@@ -205,16 +190,12 @@ public final class MarketplaceLaunchSync: Sendable {
         return (skipped, run.skipped != nil)
       }
       run.state = run.errors.isEmpty ? .synced : .failed(errors: run.errors)
-      run.store = nil
       return nil
     }
-    guard let skip else {
-      await store.stop()
+    guard let skip, !skip.fromStore else {
       return
     }
-    if !skip.fromStore {
-      record(.skipped(ids: skip.ids))
-    }
+    record(.skipped(ids: skip.ids))
   }
 
   /// Records one step of the store, writes it to the log, and gives it to the progress. A

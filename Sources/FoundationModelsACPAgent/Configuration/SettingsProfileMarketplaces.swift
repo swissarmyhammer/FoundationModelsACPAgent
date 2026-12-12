@@ -21,7 +21,7 @@ import Marketplace
 /// A read reads the cache on the disk and makes no network request. Before
 /// the first clone there is no profile in the layer, and a snapshot that an
 /// older writer wrote has no `profiles` folder: the host calls
-/// ``firstModelChoice(cwd:using:launch:)``, which syncs the list before its profile read.
+/// ``firstModelChoice(cwd:using:launch:stores:)``, which syncs the list before its profile read.
 public struct SettingsProfileMarketplaces: Sendable {
   /// The settings folders of the host: they give the stack of the list,
   /// the cache folder and the environment of the store.
@@ -144,12 +144,11 @@ public struct SettingsProfileMarketplaces: Sendable {
   /// Then the caller reads the profiles. An error does not stop the host: the log and
   /// ``MarketplaceLaunchSync/state`` tell it, and the profiles are those that the disk has.
   ///
-  /// A project list syncs through a `FolderMarketplaceStore`, because a store of the user
-  /// list writes to the data of the USER list in the cache.
-  ///
-  /// Each store of the process reads no git config file of the user or of the system
-  /// (``gitConfigIsolation``). In the App Sandbox such a read failed each remote read, thus
-  /// no clone moved to its remote head.
+  /// The sync runs over the store of the agent (``MarketplaceStoreTable/launchStore(of:)``): the
+  /// store of the user list for no working directory, else the store of the folder, which the
+  /// sessions of the folder also use. Each store of the process reads no git config file of the
+  /// user or of the system (``gitConfigIsolation``). In the App Sandbox such a read failed each
+  /// remote read, thus no clone moved to its remote head.
   ///
   /// The skills of each session write the same cache folders. Each write of a marketplace
   /// folder holds the writer lock of the store on that folder, also across processes, thus
@@ -158,51 +157,20 @@ public struct SettingsProfileMarketplaces: Sendable {
   ///
   /// - Parameters:
   ///   - cwd: The working directory of the list, or `nil` for the list of the user level.
-  ///   - launch: The launch sync of the host. It gets each step, and it holds the store
-  ///     until ``MarketplaceLaunchSync/stop()``.
-  ///   - transport: The git transport of the store.
+  ///   - launch: The launch sync of the host. It gets each step.
+  ///   - stores: The marketplace stores of the agent. The shutdown of the table ends a sync
+  ///     that continues after a skip.
   func syncAtLaunch(
-    cwd: URL?, launch: MarketplaceLaunchSync, transport: any GitTransport = makeTransport()
+    cwd: URL?, launch: MarketplaceLaunchSync, stores: MarketplaceStoreTable
   ) async {
-    let (sources, projectRoot, fetchTimeout) = list(cwd: cwd)
+    let (sources, projectRoot, _) = list(cwd: cwd)
     guard !sources.isEmpty else {
       return
     }
     let ids = listings(of: sources.filter(\.enabled), projectRoot: projectRoot)
       .filter { $0.key != nil && !$0.isLocalFolder }
       .map(\.id)
-    let store = makeLaunchStore(
-      of: sources, projectRoot: projectRoot, fetchTimeout: fetchTimeout, transport: transport)
-    await launch.run(over: store, syncing: ids)
-  }
-
-  /// Makes the store of the launch of a list: a `LiveMarketplaceStore` for the list of the
-  /// user, or a `FolderMarketplaceStore` for a project list.
-  ///
-  /// - Parameters:
-  ///   - sources: The list.
-  ///   - projectRoot: The folder of the project when `sources` is a project list, or `nil`
-  ///     for the list of the user.
-  ///   - transport: The git transport.
-  /// - Returns: The store. The init reads nothing and does no fetch.
-  private func makeLaunchStore(
-    of sources: [MarketplaceSource], projectRoot: URL?, fetchTimeout: Duration,
-    transport: any GitTransport
-  ) -> any LaunchMarketplaceStore {
-    let cacheDirectory = settingsFolders.home.skillsMarketplaceCacheDirectory
-    let environment = settingsFolders.environment
-    guard let projectRoot else {
-      return Self.makeLiveStore(
-        over: MarketplaceRegistry(storage: InMemoryMarketplaceSourceStorage(sources: sources)),
-        cacheDirectory: cacheDirectory, environment: environment,
-        stack: DotfolderStack(layers: []), fetchTimeout: fetchTimeout, transport: transport)
-    }
-    return FolderMarketplaceStore(
-      user: Self.makeLiveStore(
-        over: MarketplaceRegistry(storage: InMemoryMarketplaceSourceStorage()),
-        cacheDirectory: cacheDirectory, environment: environment,
-        stack: DotfolderStack(layers: []), fetchTimeout: fetchTimeout, transport: transport),
-      project: InMemoryMarketplaceSourceStorage(sources: sources), projectRoot: projectRoot)
+    await launch.run(over: await stores.launchStore(of: cwd), syncing: ids)
   }
 
   /// The listing of each marketplace of a list in the cache of the home.
@@ -219,7 +187,7 @@ public struct SettingsProfileMarketplaces: Sendable {
   }
 
   /// The first model choice of a host: the sync of the marketplaces at launch
-  /// (``syncAtLaunch(cwd:launch:transport:)``), then the profile read of
+  /// (``syncAtLaunch(cwd:launch:stores:)``), then the profile read of
   /// ``fallbackName(cwd:using:)``.
   ///
   /// - Parameters:
@@ -229,28 +197,15 @@ public struct SettingsProfileMarketplaces: Sendable {
   ///     can be read.
   ///   - launch: The launch sync of the host. It gets each step of the sync, and a person
   ///     can skip the wait through it.
+  ///   - stores: The marketplace stores of the agent, which the sync runs over
+  ///     (``LaunchStores/marketplaceStores``).
   /// - Returns: The name of a default profile, or `nil` when the marketplaces
   ///   state no default profile, for example when the first clone failed.
   public func firstModelChoice(
-    cwd: URL?, using source: (any ProfileFitEstimating)?, launch: MarketplaceLaunchSync
-  ) async -> String? {
-    await firstModelChoice(cwd: cwd, using: source, launch: launch, transport: Self.makeTransport())
-  }
-
-  /// The work of ``firstModelChoice(cwd:using:launch:)`` over a git transport. A test gives
-  /// a transport that holds a call.
-  ///
-  /// - Parameters:
-  ///   - cwd: The working directory of the list, or `nil` for the list of the user level.
-  ///   - source: The source of the fit of a profile, or `nil`.
-  ///   - launch: The launch sync of the host.
-  ///   - transport: The git transport of the store of the launch.
-  /// - Returns: The name of a default profile, or `nil`.
-  func firstModelChoice(
     cwd: URL?, using source: (any ProfileFitEstimating)?, launch: MarketplaceLaunchSync,
-    transport: any GitTransport
+    stores: MarketplaceStoreTable
   ) async -> String? {
-    await syncAtLaunch(cwd: cwd, launch: launch, transport: transport)
+    await syncAtLaunch(cwd: cwd, launch: launch, stores: stores)
     return await fallbackName(cwd: cwd, using: source)
   }
 
@@ -386,7 +341,7 @@ public struct SettingsProfileMarketplaces: Sendable {
   ///   - stack: The dotfolder stack whose highest user layer holds the facts file of the
   ///     marketplaces, which keeps the tags and the `enabled` of a marketplace of a list that the
   ///     user cannot write (``factsStack(of:)``), or a stack with no layer for a store that keeps
-  ///     no facts (a store of the launch sync).
+  ///     no facts.
   ///   - transport: The git transport. The default is ``makeTransport()``. A test gives a
   ///     remote that does not answer.
   /// - Returns: The store. The init reads nothing and does no fetch.

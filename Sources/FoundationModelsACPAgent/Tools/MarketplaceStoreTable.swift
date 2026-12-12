@@ -149,6 +149,9 @@ public actor MarketplaceStoreTable {
     /// The count of the open leases.
     var leases = 0
 
+    /// True when the launch sync of the host holds one of the leases (``launchStore(of:)``).
+    var isHeldByLaunch = false
+
     /// True after the first start of ``store``.
     var isStarted = false
   }
@@ -213,6 +216,31 @@ public actor MarketplaceStoreTable {
         try await self?.start(store, of: workingDirectory, key: key)
       },
       release: { [weak self] in await self?.release(key) })
+  }
+
+  /// The store that the launch sync of the host runs over: the USER store for no working
+  /// directory, and the store of the working directory else, the same store that a session of
+  /// the folder leases (``lease(of:)``). Thus the launch and the sessions use one store for each
+  /// list.
+  ///
+  /// The launch holds one lease of the folder until ``stop()``, because a sync that a person
+  /// skipped continues in the background, and the store must stay for it.
+  ///
+  /// - Parameter workingDirectory: The working directory of the launch, or `nil` for the list
+  ///   of the user level.
+  /// - Returns: The store.
+  func launchStore(of workingDirectory: URL?) -> any LaunchMarketplaceStore {
+    guard let workingDirectory else {
+      return user
+    }
+    let key = workingDirectory.standardizedFileURL.path
+    var entry = entries[key] ?? makeEntry(of: workingDirectory, key: key)
+    if !entry.isHeldByLaunch {
+      entry.isHeldByLaunch = true
+      entry.leases += 1
+    }
+    entries[key] = entry
+    return entry.store
   }
 
   /// Starts the stores of the list in force for a new session.

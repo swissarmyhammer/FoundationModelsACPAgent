@@ -564,4 +564,45 @@ import Testing
     #expect(Self.ids(of: other) == ["second"])
     await fixture.stop()
   }
+
+  // MARK: - The launch store
+
+  /// The launch sync of a folder runs over the store that a session of the folder leases, so the
+  /// launch and the sessions use one store for the folder.
+  @Test func theLaunchStoreOfAFolderIsTheStoreOfItsSessions() async throws {
+    let fixture = try await Fixture(label: "launch-folder", user: [])
+    let folder = fixture.settings.firstDirectory
+
+    let launch = await fixture.table.launchStore(of: folder)
+    let session = await fixture.start(folder)
+
+    #expect(launch as AnyObject === session.store)
+    await fixture.stop()
+  }
+
+  /// The last lease of a session does not end the store that the launch holds: a sync that a
+  /// person skipped continues in the background, and only the stop of the table ends it.
+  @Test func theLaunchHoldsTheStoreOfItsFolderUntilTheTableStops() async throws {
+    let fixture = try await Fixture(label: "launch-held", user: [])
+    let folder = fixture.settings.firstDirectory
+    let launch = await fixture.table.launchStore(of: folder)
+    let session = await fixture.start(folder)
+
+    await session.stop()
+    let next = await fixture.start(folder)
+
+    #expect(launch as AnyObject === next.store)
+    await fixture.stop()
+  }
+
+  /// The launch sync of no folder runs over the store of the user list, which each folder with no
+  /// project list uses.
+  @Test func theLaunchStoreOfNoFolderIsTheStoreOfTheUserList() async throws {
+    let fixture = try await Fixture(label: "launch-user", user: [])
+
+    let launch = await fixture.table.launchStore(of: nil)
+
+    #expect(launch as AnyObject === fixture.table.user)
+    await fixture.stop()
+  }
 }
