@@ -68,6 +68,9 @@ public struct TranscriptSearchItem: SearchableMetadata, Codable, Hashable {
     }
   }
 
+  /// The noun of the session item, as the references of the chunk items name their parent.
+  static let sessionNoun = "session"
+
   /// The text at the start of the id of an external item.
   static let externalIDPrefix = "external:"
 
@@ -171,7 +174,7 @@ public struct TranscriptSearchItem: SearchableMetadata, Codable, Hashable {
   /// - Returns: The reference.
   static func parentReference(to session: SessionId) -> MetadataReference {
     MetadataReference(
-      noun: SessionQueryRequest.sessionNoun, id: sessionKey(of: session),
+      noun: Self.sessionNoun, id: sessionKey(of: session),
       role: MetadataReference.Role.parent)
   }
 

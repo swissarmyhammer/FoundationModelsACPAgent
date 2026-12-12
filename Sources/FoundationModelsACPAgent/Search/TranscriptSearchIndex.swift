@@ -67,7 +67,7 @@ public actor TranscriptSearchIndex {
     /// item. The chunk items take the keys of `TranscriptSearchItem.keysFromParent` from it.
     var parent: MetadataParent {
       MetadataParent(
-        noun: SessionQueryRequest.sessionNoun,
+        noun: TranscriptSearchItem.sessionNoun,
         id: TranscriptSearchItem.sessionKey(of: sessionItem.sessionId),
         metadata: sessionItem.searchMetadata)
     }
@@ -462,7 +462,7 @@ public actor TranscriptSearchIndex {
   /// - Returns: The id.
   static func parentID(of session: SessionId) -> MetadataParent.ID {
     MetadataParent.ID(
-      noun: SessionQueryRequest.sessionNoun, id: TranscriptSearchItem.sessionKey(of: session))
+      noun: TranscriptSearchItem.sessionNoun, id: TranscriptSearchItem.sessionKey(of: session))
   }
 
   /// Session ids in their order.

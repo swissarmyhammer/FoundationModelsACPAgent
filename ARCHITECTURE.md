@@ -228,8 +228,8 @@ The transcript search (D207) finds the sessions and the turns that hold a text. 
   `TranscriptIndexSearchRequest` (a `SearchQuery` of the registry, an optional filter
   `SearchQuery` that only tests, and the sessions that the caller can see) gives a
   `TranscriptIndexSearchPage` of `TranscriptIndexSearchResult` values, each with its
-  `SessionId`. The filter and the access rule go to the registry as `filter:`, `visible:` and
-  `canSeeTarget:`. With a preferred folder, each list is two searches, that folder first, with
+  `SessionId`. The filter and the access rule go to the registry as `filter:` and `visible:`;
+  `visible:` only groups and pages the items, and each reference comes back as it is. With a preferred folder, each list is two searches, that folder first, with
   one cursor (`TranscriptSearchCursor`, tied to the preferred folder and to the filter). The
   one search port of Multitool (`SessionQuerySearcher`, `SessionQueryRequest`,
   `SessionQueryPage`) uses ULIDs: its overload `search(_:shownSessions:)` searches only the
