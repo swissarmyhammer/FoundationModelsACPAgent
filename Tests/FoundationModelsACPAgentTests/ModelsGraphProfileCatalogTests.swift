@@ -673,7 +673,7 @@ import Testing
   /// Each type, field, argument and enum value of the schema has a
   /// description.
   @Test func eachPartOfTheSchemaHasADescription() throws {
-    let schema = try buildSchema(source: Catalog("descriptions").graph.schema)
+    let schema = try GraphQLSharedSchema.schema(forSource: Catalog("descriptions").graph.schema)
 
     #expect(try GraphQLSchemaDescriptions.undescribed(in: schema) == [])
   }

@@ -108,7 +108,7 @@ import Testing
     let fixture = try SettingsGraphFixture(label: "descriptions")
 
     let undescribed = try GraphQLSchemaDescriptions.undescribed(
-      in: buildSchema(source: fixture.graph.schema))
+      in: GraphQLSharedSchema.schema(forSource: fixture.graph.schema))
 
     #expect(undescribed.isEmpty)
   }
