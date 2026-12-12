@@ -464,7 +464,9 @@ extension MCPServerEntry {
       case .http(let url, let headers):
         .http(url: url, headers: headers.mapValues(\.plainForm))
       }
-    self.init(name: configuration.name, transport: transport, enabled: configuration.enabled)
+    self.init(
+      name: configuration.name, transport: transport, enabled: configuration.enabled,
+      tags: configuration.tags)
   }
 
   /// The server of the configuration that this entry is.
@@ -476,7 +478,8 @@ extension MCPServerEntry {
   }
 
   /// The entry in the YAML form of one server of `tools.mcp`. The key
-  /// `enabled` is written only for a server that is turned off.
+  /// `enabled` is written only for a server that is turned off, and the key
+  /// `tags` only for a server that has a tag.
   var yamlValue: YAMLValue {
     typealias Keys = MCPServerConfiguration.CodingKeys
     var fields: [String: YAMLValue] = [Keys.name.stringValue: .string(name)]
@@ -491,6 +494,9 @@ extension MCPServerEntry {
     }
     if !enabled {
       fields[Keys.enabled.stringValue] = .bool(false)
+    }
+    if !tags.isEmpty {
+      fields[Keys.tags.stringValue] = .array(tags.map(YAMLValue.string))
     }
     return .dictionary(fields)
   }

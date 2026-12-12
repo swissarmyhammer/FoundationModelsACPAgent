@@ -78,6 +78,6 @@ extension MCPServerConfiguration {
       case .http(let url, let headers):
         .http(url: url, headers: secrets(headers))
       }
-    self.init(name: entry.name, transport: transport, enabled: entry.enabled)
+    self.init(name: entry.name, transport: transport, enabled: entry.enabled, tags: entry.tags)
   }
 }

@@ -564,9 +564,14 @@ public struct MCPServerConfiguration: Codable, Equatable, Sendable, KeyCheckedSe
   /// is turned off stays in the file and does not connect.
   public var enabled: Bool
 
+  /// The tags of the server. They are labels for a person and a model: the
+  /// connect does not read them. The file keeps them in the order that the
+  /// registry of the servers gave (``MCPServerEntry/tags``).
+  public var tags: [String]
+
   /// The YAML spelling of each key.
   public enum CodingKeys: String, CodingKey, CaseIterable {
-    case name, command, args, env, url, headers, enabled
+    case name, command, args, env, url, headers, enabled, tags
   }
 
   /// Makes a server entry.
@@ -575,10 +580,12 @@ public struct MCPServerConfiguration: Codable, Equatable, Sendable, KeyCheckedSe
   ///   - name: The name of the server.
   ///   - transport: How the server is reached.
   ///   - enabled: True (the default) when the agent connects the server.
-  public init(name: String, transport: Transport, enabled: Bool = true) {
+  ///   - tags: The tags of the server. The default is none.
+  public init(name: String, transport: Transport, enabled: Bool = true, tags: [String] = []) {
     self.name = name
     self.transport = transport
     self.enabled = enabled
+    self.tags = tags
   }
 
   /// Decodes the entry. Exactly one of `command` and `url` picks the
@@ -587,6 +594,7 @@ public struct MCPServerConfiguration: Codable, Equatable, Sendable, KeyCheckedSe
     let container = try decoder.container(keyedBy: CodingKeys.self)
     name = try container.decode(String.self, forKey: .name)
     enabled = try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
+    tags = try container.decodeIfPresent([String].self, forKey: .tags) ?? []
     let command = try container.decodeIfPresent(String.self, forKey: .command)
     let url = try container.decodeIfPresent(String.self, forKey: .url)
     switch (command, url) {
@@ -635,6 +643,9 @@ public struct MCPServerConfiguration: Codable, Equatable, Sendable, KeyCheckedSe
     }
     if !enabled {
       try container.encode(enabled, forKey: .enabled)
+    }
+    if !tags.isEmpty {
+      try container.encode(tags, forKey: .tags)
     }
   }
 
