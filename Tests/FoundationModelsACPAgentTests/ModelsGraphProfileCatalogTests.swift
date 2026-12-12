@@ -485,35 +485,19 @@ import Testing
 
   // MARK: - The old fields
 
-  /// `saveProfile` replaces a file, and gives the profile that it wrote,
-  /// also when the project layer of `cwd` has the name.
-  @Test func aSaveGivesTheProfileThatItWrote() async throws {
-    let catalog = try Catalog("save", userFile: Self.fileText)
-    let cwd = try await catalog.addProjectProfile()
+  /// A profile has only the core operations: a call of `saveProfile` or `profileNotes` is an
+  /// unknown field, with no alias.
+  @Test(arguments: [
+    #"mutation { saveProfile(name: "custom", profile: {standard: ["a/b"]}, layer: USER) { name } }"#,
+    "{ profileNotes { name } }",
+  ])
+  func aRemovedFieldIsUnknown(document: String) async throws {
+    let catalog = try Catalog("removed-field", userFile: Self.fileText)
 
-    let reply = try await catalog.run(
-      """
-      mutation { saveProfile(name: "custom", profile: {standard: ["\(Self.model)"], description: "saved"}, \
-      layer: USER, cwd: "\(cwd)") { layer { name } description } }
-      """)
+    let reply = try await catalog.run(document)
 
-    let saved = try reply.object("saveProfile")
-    #expect(Self.layerName(saved) == "USER")
-    #expect(saved["description"] as? String == "saved")
-  }
-
-  /// `profileNotes` is not an alias: it keeps its own type.
-  @Test func profileNotesStaysItsOwnField() async throws {
-    let catalog = try Catalog("profile-notes", userFile: Self.fileText)
-    try writeProfileFile(
-      named: "newer", contents: "requires: 999.0.0\n" + Self.fileText, in: catalog.fixture.userRoot)
-
-    let notes = try await catalog.run("{ profileNotes { name requires } }")
-
-    #expect(
-      notes.data?["profileNotes"] as? [[String: String]]
-        == [["name": "newer", "requires": "999.0.0"]], "\(notes.text)")
-    #expect(notes.codes.isEmpty)
+    #expect(reply.codes == [GraphQLReply.validationFailedCode], "\(reply.text)")
+    #expect(try catalog.userText() == Self.fileText)
   }
 
   // MARK: - The old names

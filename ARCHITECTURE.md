@@ -463,12 +463,12 @@ fixture) is read directly.
   files, as `CatalogDiagnostic` values of Extras. `ProfileDiagnosticCode` holds the codes
   `FAILED_READ`, `UNKNOWN_KEY`, `MISMATCHED_NAME`, `DECODE_FAILURE` and `REQUIRES_NEWER_VERSION`, and
   gives the code of each `ProfileFileError` case. The query `diagnostics(cwd:)` and the
-  `diagnostics` field of a profile read that list. `profileNotes` gives only the files that need a
-  higher agent version, and the list has each of them.
+  `diagnostics` field of a profile read that list. A file that needs a higher agent version is one of
+  its findings.
 - **The names.** `ModelsNouns` holds the one alias table of the noun `profile` and of the noun
   `model` (`NounAliasTable` of Extras, D251). The `models` endpoint reads its name rules from it,
-  and the `models` tool reads the aliases of its operations and parameters from it. `saveProfile`
-  and `profileNotes` are their own fields, not aliases.
+  and the `models` tool reads the aliases of its operations and parameters from it. A profile has
+  only the core operations, so there is no `saveProfile` and no `profileNotes`.
 - **The tool.** `ModelsTool` is an operation tool of the `Operations` product of Extras, and gives
   the `models` endpoint of the agent as a `GraphQLEndpointTool`. Its operations do not run a GraphQL
   document: they call the `ModelsEngine` of the endpoint, with the same input types as the

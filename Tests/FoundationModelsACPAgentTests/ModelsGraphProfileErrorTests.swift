@@ -73,7 +73,6 @@ import Testing
   @Test(
     arguments: changes(of: "../custom") + [
       #"mutation { addProfile(input: {id: "../custom", standard: ["a/b"]}) { id } }"#,
-      #"mutation { saveProfile(name: "../custom", profile: {standard: ["a/b"]}, layer: USER) { id } }"#,
     ])
   func anIdThatIsNotAFileNameIsInvalid(document: String) async throws {
     let reply = try await Catalog("error-name").run(document)

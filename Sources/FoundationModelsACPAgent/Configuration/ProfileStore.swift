@@ -221,7 +221,7 @@ public struct ProfileLayers: Sendable {
 
   /// Each profile file that this agent cannot load: its `requires` is
   /// higher than ``agentVersion``. ``list(cwd:)`` does not list them. The
-  /// models endpoint gives a note for each one.
+  /// `diagnostics` of the models endpoint gives a finding for each one.
   ///
   /// These are the files of ``notLoaded(cwd:)`` that have no error: a file
   /// with an error has no `requires`.

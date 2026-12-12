@@ -7,14 +7,14 @@ import Testing
 @testable import FoundationModelsACPAgent
 
 /// The profile files on the `models` endpoint: `Query.profiles` names the
-/// layer of each profile, and `saveProfile` and `removeProfile` change the
+/// layer of each profile, and `addProfile` and `removeProfile` change the
 /// files through the profile store. A child agent run cannot change them
 /// (D193).
 @Suite struct ModelsGraphProfileFileTests {
-  /// The text of a `saveProfile` mutation of a user profile `custom`.
+  /// The text of an `addProfile` mutation of a user profile `custom`.
   private static let saveUserDocument = """
-    mutation { saveProfile(name: "custom", profile: {standard: ["mlx-community/Qwen3-4B-4bit"]}, \
-    layer: USER) { name layer { name } } }
+    mutation { addProfile(input: {id: "custom", standard: ["mlx-community/Qwen3-4B-4bit"], \
+    layer: USER}) { name layer { name } } }
     """
 
   /// The text of a `removeProfile` mutation of the user profile `custom`.
@@ -111,16 +111,18 @@ import Testing
     #expect(layers == ["large": "MARKETPLACE", "medium": "MARKETPLACE", "small": "MARKETPLACE"])
   }
 
-  /// A profile file that needs a higher agent version gives a note with
-  /// its name, and no row.
-  @Test func aProfileThatNeedsAHigherAgentGivesANote() async throws {
+  /// A profile file that needs a higher agent version gives a finding of `diagnostics` with its
+  /// name, and no row.
+  @Test func aProfileThatNeedsAHigherAgentGivesAFinding() async throws {
     let fixture = try Self.futureProfileFixture(label: "models-files-note")
 
     let reply = try await ModelsGraphTests.run(
-      Self.graph(fixture), "{ profileNotes { name requires text } }")
+      Self.graph(fixture), "{ diagnostics { items { id message } } }")
 
-    let notes = try #require(reply.data?["profileNotes"] as? [[String: Any]], "\(reply.text)")
-    #expect(notes.map { $0["name"] as? String } == ["future"])
+    let found = try #require(
+      (reply.data?["diagnostics"] as? [String: Any])?["items"] as? [[String: String]],
+      "\(reply.text)")
+    #expect(found.map { $0["id"] } == ["future"])
   }
 
   /// A profile file that needs a higher agent version is not a row.
@@ -130,10 +132,10 @@ import Testing
     #expect(try await Self.rowLayers(Self.graph(fixture))["future"] == nil)
   }
 
-  // MARK: - saveProfile
+  // MARK: - addProfile
 
-  /// A save writes the user file, and the profile has the layer USER.
-  @Test func aSaveWritesTheUserProfile() async throws {
+  /// An add writes the user file, and the profile has the layer USER.
+  @Test func anAddWritesTheUserProfile() async throws {
     let fixture = try SettingsGraphFixture(label: "models-files-save")
     let graph = Self.graph(fixture)
 
@@ -154,44 +156,31 @@ import Testing
     #expect(rows["custom"]?["defaultOrder"] is NSNull)
   }
 
-  /// A save of a profile with an unknown key is refused, and writes no
-  /// file.
-  @Test func aSaveOfAnUnknownKeyIsRefused() async throws {
-    let fixture = try SettingsGraphFixture(label: "models-files-unknown")
-
-    let reply = try await ModelsGraphTests.run(
-      Self.graph(fixture),
-      #"mutation { saveProfile(name: "custom", profile: {slots: []}, layer: USER) { name } }"#)
-
-    #expect(reply.codes == ["INVALID_PROFILE"])
-    #expect(!Self.layers(fixture).names(cwd: nil).contains("custom"))
-  }
-
-  /// A save to the marketplace layer is refused: the marketplace profiles
+  /// An add to the marketplace layer is refused: the marketplace profiles
   /// are read-only.
-  @Test func aSaveToTheMarketplaceLayerIsRefused() async throws {
+  @Test func anAddToTheMarketplaceLayerIsRefused() async throws {
     let fixture = try SettingsGraphFixture(label: "models-files-marketplace-save")
 
     let reply = try await ModelsGraphTests.run(
       Self.graph(fixture),
-      #"mutation { saveProfile(name: "large", profile: {}, layer: MARKETPLACE) { name } }"#)
+      #"mutation { addProfile(input: {id: "large", layer: MARKETPLACE}) { name } }"#)
 
     #expect(reply.codes == ["PROFILE_READ_ONLY"])
   }
 
-  /// A save to the project layer with no working directory is refused.
-  @Test func aProjectSaveWithNoWorkingDirectoryIsRefused() async throws {
+  /// An add to the project layer with no working directory is refused.
+  @Test func aProjectAddWithNoWorkingDirectoryIsRefused() async throws {
     let fixture = try SettingsGraphFixture(label: "models-files-no-cwd")
 
     let reply = try await ModelsGraphTests.run(
       Self.graph(fixture),
-      #"mutation { saveProfile(name: "custom", profile: {}, layer: PROJECT) { name } }"#)
+      #"mutation { addProfile(input: {id: "custom", layer: PROJECT}) { name } }"#)
 
     #expect(reply.codes == ["MISSING_CWD"])
   }
 
-  /// A save of a device of the user writes the user file.
-  @Test func aUserDeviceCanSaveAProfile() async throws {
+  /// An add of a device of the user writes the user file.
+  @Test func aUserDeviceCanAddAProfile() async throws {
     let fixture = try SettingsGraphFixture(label: "models-files-device-save")
 
     let reply = try await ModelsGraphTests.run(
@@ -235,15 +224,15 @@ import Testing
 
   // MARK: - Changes
 
-  /// A save gives a PROFILE change that applies at the next launch.
-  @Test func aSaveGivesAProfileChange() async throws {
+  /// An add gives a PROFILE change that applies at the next launch.
+  @Test func anAddGivesAProfileChange() async throws {
     let fixture = try SettingsGraphFixture(label: "models-files-change")
     let graph = Self.graph(fixture)
     var events = try await graph.subscribe(
       query: ModelsGraphTests.changesDocument, variables: [:], operationName: nil, viewer: nil
     ).makeAsyncIterator()
 
-    // A refused save gives no change, and the read of the change would wait for ever.
+    // A refused add gives no change, and the read of the change would wait for ever.
     let save = try await ModelsGraphTests.run(graph, Self.saveUserDocument)
     try #require(save.codes.isEmpty, "\(save.text)")
 

@@ -15,8 +15,7 @@ import Graphiti
 ///   of a name winning (``ProfileLayers``). A file whose `requires` is
 ///   higher than the version of the agent is not a row:
 ///   `Query.diagnostics(cwd:)` gives a finding for it, as for each file that
-///   does not load, and the older `Query.profileNotes(cwd:)` gives one note
-///   with its name for it only. A row shows the
+///   does not load. A row shows the
 ///   name, the layer, the description, if the profile is selected and if it
 ///   is active, the model of each slot, the download size and the bytes on
 ///   disk of its different models (each counted one time), its disk state,
@@ -24,9 +23,7 @@ import Graphiti
 /// - `Query.profile(id:cwd:)` gives one such row, or `null`.
 /// - `Mutation.addProfile(input:)`, `Mutation.updateProfile(input:)` and
 ///   `Mutation.removeProfile(input:)` change a profile file of the user layer
-///   or of a project layer through the profile store (D251). The older
-///   `Mutation.saveProfile(name:profile:layer:cwd:)`, which adds or replaces,
-///   stays as its own field, and writes through the same code. A child agent
+///   or of a project layer through the profile store (D251). A child agent
 ///   run cannot call a mutation (D193).
 /// - `Query.models` gives one row for each slot of the selected profile:
 ///   `STANDARD`, `FLASH`, `EMBEDDING` and `DECISION`. It is read-only.
@@ -300,22 +297,6 @@ struct ModelsGraphResolver: Sendable {
       named: arguments.id.text, cwd: Self.workingDirectory(arguments.cwd))
   }
 
-  /// `Query.profileNotes`.
-  func profileNotes(context: ModelsGraphContext, arguments: ModelsGraphProfilesArguments) throws
-    -> [ModelsGraphProfileNote]
-  {
-    context.engine.profileNotes(cwd: try Self.workingDirectory(arguments.cwd))
-  }
-
-  /// `Mutation.saveProfile`.
-  func saveProfile(context: ModelsGraphContext, arguments: ModelsGraphSaveProfileArguments)
-    async throws -> ModelsGraphProfile
-  {
-    try await context.engine.saveProfile(
-      name: arguments.name, keys: YAMLValue(graphQLMap: arguments.profile), layer: arguments.layer,
-      cwd: Self.workingDirectory(arguments.cwd))
-  }
-
   /// The URL of the working directory of a call.
   ///
   /// - Parameter path: The path that the call gave, or `nil`.
@@ -393,7 +374,7 @@ struct ModelsGraphAPI: API {
     + "and each session of the running agent keeps the models of that launch."
 
   /// The text that tells which default a key of a profile file takes when
-  /// the file leaves it out. The `saveProfile` argument, the
+  /// the file leaves it out. The
   /// `AddProfileInput` object and the `models` tool use this one text.
   static let profileDefaultsText =
     "The standard key is required, because the agent has no default standard model. Each other "
@@ -459,7 +440,6 @@ struct ModelsGraphAPI: API {
         profileModelType()
         profileLayerType()
         profileType()
-        profileNoteType()
         changeType()
         addProfileInput()
         updateProfileInput()
@@ -485,14 +465,6 @@ struct ModelsGraphAPI: API {
           Argument("cwd", at: \.cwd).description(cwdDescription)
         }
         .description("One row of the profiles query, or null when that query has no row of the id.")
-        Field("profileNotes", at: ModelsGraphResolver.profileNotes) {
-          Argument("cwd", at: \.cwd).description(cwdDescription)
-        }
-        .description(
-          "An older field: use diagnostics, which also gives each other file that does not load. "
-            + "One note for each profile file that this agent cannot load: its requires key names an agent "
-            + "version that is higher than this agent. The profiles query does not list such a file."
-        )
         diagnosticsField()
         Field("models", at: ModelsGraphResolver.models) {
           Argument(GraphQLPage.firstArgument, at: \.first).defaultValue(ListPaging.defaultSize)
@@ -510,20 +482,6 @@ struct ModelsGraphAPI: API {
         addProfileField()
         updateProfileField()
         removeProfileField()
-        Field("saveProfile", at: ModelsGraphResolver.saveProfile) {
-          Argument("name", at: \.name).description("The name of the profile: the name of its file.")
-          Argument("profile", at: \.profile)
-            .description(
-              "The keys of the profile file: description, standard, flash, embedding, decision, context, "
-                + "decisionContext, kvBits. " + profileDefaultsText
-                + " " + slotValueText)
-          Argument("layer", at: \.layer).description("USER or PROJECT. MARKETPLACE is read-only.")
-          Argument("cwd", at: \.cwd).description(cwdDescription)
-        }
-        .description(
-          "An older field: use addProfile for a new profile, or updateProfile for a change. Writes the whole "
-            + "file of a profile, new or in place of the old file, after a check that it decodes, and gives its "
-            + "row. " + appliesText)
       }
       .addSubscription {
         SubscriptionField(
@@ -634,22 +592,6 @@ struct ModelsGraphAPI: API {
       Field("reasoningEffort", at: \.reasoningEffort).description(reasoningEffortFieldText)
     }
     .description("The model of one slot of a profile: the first candidate of the slot.")
-  }
-
-  /// The `ProfileNote` type.
-  private static func profileNoteType() -> SchemaType {
-    Type(ModelsGraphProfileNote.self, as: "ProfileNote") {
-      Field("name", at: \.name).description("The name of the profile.")
-      Field("layer", at: \.layer).description("The layer of the file of the profile.")
-      Field("path", at: \.path).description("The path of the file of the profile.")
-      Field("requires", at: \.requires).description(
-        "The lowest agent version that can load the profile.")
-      Field("agentVersion", at: \.agentVersion).description("The version of this agent.")
-      Field("text", at: \.text).description(
-        "The note for a person: the name, the two versions, and what to do.")
-    }
-    .description(
-      "A profile file that this agent cannot load, because it needs a higher agent version.")
   }
 
   /// The `ProfileLayer` type.

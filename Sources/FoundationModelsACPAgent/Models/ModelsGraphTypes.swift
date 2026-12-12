@@ -421,8 +421,8 @@ struct ModelsGraphProfile: Sendable {
   }
 }
 
-/// The `ProfileNote` object: one profile file that this agent cannot load,
-/// because its `requires` is higher than the version of the agent (D226).
+/// One profile file that this agent cannot load, because its `requires` is higher than the
+/// version of the agent (D226). It is no GraphQL type: `diagnostics` gives its text.
 struct ModelsGraphProfileNote: Sendable, Equatable {
   /// The name of the profile.
   let name: String
@@ -447,8 +447,7 @@ struct ModelsGraphProfileNote: Sendable, Equatable {
   }
 }
 
-/// The arguments of `Query.profiles`, `Query.profileNotes` and
-/// `Query.diagnostics`.
+/// The arguments of `Query.profiles` and `Query.diagnostics`.
 struct ModelsGraphProfilesArguments: Codable, Sendable {
   /// The absolute path of the working directory whose project layer the
   /// list reads, or `nil` for the user layer and the marketplace layer.
@@ -498,21 +497,6 @@ struct ModelsGraphProfileArguments: Codable, Sendable {
 
   /// The absolute path of the working directory whose project layer
   /// applies, or `nil` for the user layer and the marketplace layer.
-  let cwd: String?
-}
-
-/// The arguments of `Mutation.saveProfile`.
-struct ModelsGraphSaveProfileArguments: Codable, Sendable {
-  /// The name of the profile: the name of its file.
-  let name: String
-
-  /// The keys of the profile file. Each key is optional.
-  let profile: Map
-
-  /// The layer of the file.
-  let layer: ModelsGraphProfileLayerName
-
-  /// The working directory of the project layer, or `nil`.
   let cwd: String?
 }
 

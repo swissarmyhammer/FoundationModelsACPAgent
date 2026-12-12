@@ -125,24 +125,20 @@ import Testing
     try await Self.expectOneError(catalog, code: "FAILED_READ")
   }
 
-  /// Each finding of `profileNotes` is also in `diagnostics`, with the same
-  /// id, path and text. `profileNotes` does not give the other findings.
-  @Test func eachProfileNoteIsAlsoADiagnostic() async throws {
+  /// A file whose `requires` is too high is a finding of `diagnostics`, as each other file
+  /// that does not load.
+  @Test func aFileThatNeedsAHigherAgentIsADiagnostic() async throws {
     let catalog = try Catalog("notes", userFile: Self.futureText)
     let userRoot = try catalog.fixture.userRoot
     try writeProfileFile(named: "future", contents: Self.futureText, in: userRoot)
     try writeProfileFile(
       named: "broken", contents: ModelsGraphProfileCatalogTests.brokenText, in: userRoot)
 
-    let reply = try await catalog.run(
-      "{ profileNotes { id: name path message: text } diagnostics { items { id path message } } }")
+    let reply = try await catalog.run("{ diagnostics { items { id path message } } }")
 
-    let notes = try #require(reply.data?["profileNotes"] as? [[String: String]], "\(reply.text)")
     let found = try #require(
       (reply.data?["diagnostics"] as? [String: Any])?["items"] as? [[String: String]], "\(reply.text)")
-    #expect(notes.map { $0["id"] } == ["custom", "future"])
-    #expect(Set(notes).isSubset(of: found))
-    #expect(Set(found).subtracting(notes).map { $0["id"] } == ["broken"])
+    #expect(found.map { $0["id"] } == ["broken", "custom", "future"])
   }
 
   /// `diagnostics(cwd:)` also gives the findings of the project layer.

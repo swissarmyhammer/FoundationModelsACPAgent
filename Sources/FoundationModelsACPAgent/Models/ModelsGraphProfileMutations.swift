@@ -5,8 +5,7 @@ import Graphiti
 
 // The catalog mutations of the noun `profile` on the `models` endpoint
 // (D251): `addProfile`, `updateProfile` and `removeProfile`, each with one
-// `input`. Each write goes to `ProfileStore`, as the write of `saveProfile`
-// does.
+// `input`. Each write goes to `ProfileStore`.
 
 // MARK: - Inputs and payload
 
@@ -323,7 +322,9 @@ extension ModelsGraphAPI {
     }
     .description(
       "Writes the file of a new profile after a check that it decodes, and gives the profile. "
-        + "PROFILE_EXISTS when the layer has a file of the id: use updateProfile. " + appliesText)
+        + "PROFILE_EXISTS when the layer has a file of the id: use updateProfile. To save the values in use "
+        + "now, read the row of the profile with the profile query, and give its keys (standard, flash, "
+        + "embedding, decision, context, decisionContext, kvBits) as the keys of the input. " + appliesText)
   }
 
   /// The `Mutation.updateProfile` field.

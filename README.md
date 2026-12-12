@@ -302,9 +302,10 @@ does not load. `diagnostics(cwd:)` gives the findings of each layer, and
 A file with more than one fault gives one finding, for the first fault that stops
 the load: an unknown key, then a wrong name, then a wrong value.
 
-The older field `profileNotes(cwd:)` stays, with its own type `ProfileNote`. It
-gives only the files that need a higher agent version. Each of its notes is also
-in `diagnostics`.
+A file that needs a higher agent version is also a finding of `diagnostics`. A profile has
+only the core operations: `list`, `show`, `add`, `update` and `remove`. There is no
+`saveProfile` and no `profileNotes`. To save the values in use now, read the profile with
+`show`, and give its keys to `add`.
 
 A refused change has one of these codes in `extensions.code`:
 
@@ -319,8 +320,7 @@ A refused change has one of these codes in `extensions.code`:
 | `NO_LEVEL` | The settings folders give no folder for the layer. |
 
 `id` is also `name`, `profileName`, `profileId` or `profileID`; `layer` is also `source` or
-`target`; `content` is also `text`. The older field `saveProfile` (adds or
-replaces) stays with its own arguments.
+`target`; `content` is also `text`.
 
 **Version 2 of the `models` schema breaks one selection, one mutation and three error codes.**
 `layer` of a profile
@@ -328,8 +328,7 @@ is now the object `ProfileLayer { name root }`, and not an enum value. Change th
 old selection `{ layer }` to `{ layer { name } }`. `root` is the folder that
 holds the `profiles` folder of the layer, or null. The enum has the new name
 `ProfileLayerName` and the same values: `PROJECT`, `USER` and `MARKETPLACE`. The
-`layer` of each input, of `saveProfile`, of a profile note
-and of the payload of `removeProfile` is still an enum value. A document that
+`layer` of each input and of the payload of `removeProfile` is still an enum value. A document that
 declares a variable of the type `ProfileLayer` must use `ProfileLayerName`.
 
 `deleteProfile` is now an alias of `removeProfile`. It has the same `input` and

@@ -21,10 +21,10 @@ import Testing
   /// The fields of the group `profiles`, by the root type, as the contract names them.
   private static let profilesFields = GraphQLCatalogGroup.Fields(
     query: [
-      "list": "profiles", "show": "profile", "profileNotes": "profileNotes", "diagnostics": "diagnostics",
+      "list": "profiles", "show": "profile", "diagnostics": "diagnostics",
       "models": "models", "cursor": "cursor",
     ],
-    mutation: ["add": "addProfile", "update": "updateProfile", "save": "saveProfile", "remove": "removeProfile"])
+    mutation: ["add": "addProfile", "update": "updateProfile", "remove": "removeProfile"])
 
   /// Each field of a group: the standard fields and the other fields.
   ///

@@ -80,7 +80,7 @@ extension CatalogDiagnostic {
 
 extension ModelsEngine {
   /// Each finding of the profile files of every layer: one for each file that
-  /// does not load. Each note of ``profileNotes(cwd:)`` is one of them.
+  /// does not load, with the findings of the files whose `requires` is too high.
   ///
   /// - Parameter cwd: The working directory of the project layer, or `nil`
   ///   for the user layer and the marketplace layer.

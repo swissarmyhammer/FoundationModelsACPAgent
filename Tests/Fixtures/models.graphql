@@ -400,29 +400,6 @@ type ModelProfile {
   reasoningEffort: ModelReasoningEffort
 }
 
-"""
-A profile file that this agent cannot load, because it needs a higher agent version.
-"""
-type ProfileNote {
-  """The name of the profile."""
-  name: String!
-
-  """The layer of the file of the profile."""
-  layer: ProfileLayerName!
-
-  """The path of the file of the profile."""
-  path: String!
-
-  """The lowest agent version that can load the profile."""
-  requires: String!
-
-  """The version of this agent."""
-  agentVersion: String!
-
-  """The note for a person: the name, the two versions, and what to do."""
-  text: String!
-}
-
 """One change of the models of the slots."""
 type ModelChange {
   """The cursor that resumes the subscription after this change."""
@@ -635,16 +612,6 @@ type Query {
   ): ModelProfile
 
   """
-  An older field: use diagnostics, which also gives each other file that does not load. One note for each profile file that this agent cannot load: its requires key names an agent version that is higher than this agent. The profiles query does not list such a file.
-  """
-  profileNotes(
-    """
-    The absolute path of the working directory whose PROJECT layer applies, or null for none.
-    """
-    cwd: String
-  ): [ProfileNote!]!
-
-  """
   One row for each slot of the profile that profile selects at the USER level: the first candidate of the slot, and its storage. Read-only. No read downloads or loads a model.
   """
   models(
@@ -663,7 +630,7 @@ type Query {
 
 type Mutation {
   """
-  Writes the file of a new profile after a check that it decodes, and gives the profile. PROFILE_EXISTS when the layer has a file of the id: use updateProfile. A profile change applies at the next launch of the agent: the agent resolves its profile when it starts, and each session of the running agent keeps the models of that launch.
+  Writes the file of a new profile after a check that it decodes, and gives the profile. PROFILE_EXISTS when the layer has a file of the id: use updateProfile. To save the values in use now, read the row of the profile with the profile query, and give its keys (standard, flash, embedding, decision, context, decisionContext, kvBits) as the keys of the input. A profile change applies at the next launch of the agent: the agent resolves its profile when it starts, and each session of the running agent keeps the models of that launch.
   """
   addProfile(
     """The new profile."""
@@ -685,27 +652,6 @@ type Mutation {
     """The profile to remove."""
     input: RemoveProfileInput!
   ): ModelProfile
-
-  """
-  An older field: use addProfile for a new profile, or updateProfile for a change. Writes the whole file of a profile, new or in place of the old file, after a check that it decodes, and gives its row. A profile change applies at the next launch of the agent: the agent resolves its profile when it starts, and each session of the running agent keeps the models of that launch.
-  """
-  saveProfile(
-    """The name of the profile: the name of its file."""
-    name: String!
-
-    """
-    The keys of the profile file: description, standard, flash, embedding, decision, context, decisionContext, kvBits. The standard key is required, because the agent has no default standard model. Each other key is optional; a key left out takes the default of Router's profile definition (flash: the standard list; kvBits: none, an unquantized KV cache). A slot is a list of models: a string owner/name[/path][@revision], or an object {repo, drafter}.
-    """
-    profile: JSON!
-
-    """USER or PROJECT. MARKETPLACE is read-only."""
-    layer: ProfileLayerName!
-
-    """
-    The absolute path of the working directory whose PROJECT layer applies, or null for none.
-    """
-    cwd: String
-  ): ModelProfile!
 }
 
 type Subscription {

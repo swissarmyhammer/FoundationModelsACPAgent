@@ -324,17 +324,6 @@ struct ModelsEngine: Sendable {
     return try await row(of: profile, in: entry, cwd: cwd)
   }
 
-  /// One note for each profile file that this agent cannot load: its
-  /// `requires` is higher than the version of the agent (D226). The list of
-  /// the profiles does not show such a file.
-  ///
-  /// - Parameter cwd: The working directory of the project layer, or `nil`
-  ///   for the user layer and the marketplace layer.
-  /// - Returns: The notes, in layer order.
-  func profileNotes(cwd: URL?) -> [ModelsGraphProfileNote] {
-    profileLayers.unsupported(cwd: cwd).compactMap(note)
-  }
-
   /// The note of a profile file that this agent cannot load.
   ///
   /// - Parameter entry: The entry of the file, whose `requires` is higher than
@@ -345,27 +334,6 @@ struct ModelsEngine: Sendable {
       ModelsGraphProfileNote(
         name: entry.name, layer: ModelsGraphProfileLayerName(entry.layer), path: entry.path,
         requires: requires.description, agentVersion: profileLayers.agentVersion.description)
-    }
-  }
-
-  /// Saves a profile file through the profile store, as a new file or in
-  /// place of the file that the layer has, and gives its row.
-  ///
-  /// - Parameters:
-  ///   - name: The name of the profile.
-  ///   - keys: The keys of the profile file.
-  ///   - layer: The layer of the file.
-  ///   - cwd: The working directory of the project layer, or `nil`.
-  /// - Returns: The row of the saved profile.
-  /// - Throws: ``ModelsGraphError``, or what the store throws.
-  func saveProfile(name: String, keys: YAMLValue, layer: ModelsGraphProfileLayerName, cwd: URL?)
-    async throws -> ModelsGraphProfile
-  {
-    try await write(to: layer, cwd: cwd) { level in
-      guard case .dictionary(let fields) = keys else {
-        throw ModelsGraphError.invalidProfile(detail: "the profile must be an object of keys")
-      }
-      return try await profileStore.save(.keys(fields), as: name, level: level)
     }
   }
 

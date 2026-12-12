@@ -199,11 +199,6 @@ struct GroupOldName: Sendable, CustomTestStringConvertible {
     + ["removeProfile", "deleteProfile"].map { name in
       GroupOldName(from: name, to: "remove", document: profilesMutation(name, input: namedInput))
     }
-    + [
-      GroupOldName(
-        from: "saveProfile", to: "save",
-        document: profilesMutation("saveProfile", input: namedInput))
-    ]
 
   /// The old names of the argument and of the `input` fields `id`, `content` and `layer` of the
   /// group `profiles`.
