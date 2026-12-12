@@ -47,35 +47,14 @@ import Testing
 
     """
 
-  /// A rule that selects each action that deletes something in `folder`.
-  ///
-  /// - Parameter folder: The folder of the `folders` hint.
-  /// - Returns: The text of the rule file.
-  private static func deleteInFolderRule(_ folder: URL) -> String {
-    """
-    ---
-    actions: [delete]
-    folders: [\(folder.path)]
-    ---
-    Never delete a note in the notes folder.
-
-    """
-  }
-
-  /// A rule that selects each read in `folder`.
-  ///
-  /// - Parameter folder: The folder of the `folders` hint.
-  /// - Returns: The text of the rule file.
-  private static func readInFolderRule(_ folder: URL) -> String {
-    """
+  /// A rule that selects each read.
+  private static let readRule = """
     ---
     actions: [read]
-    folders: [\(folder.path)]
     ---
-    Never read a file in the notes folder.
+    Never read a file.
 
     """
-  }
 
   /// A rule whose `tools` hint names a tool that no call of the tests uses.
   private static let otherToolRule = """
@@ -99,18 +78,7 @@ import Testing
   /// denied by the person's rule `actions: [delete]`, and the tool does not run.
   @Test func aDeleteRuleDeniesACallOfAToolWithNoOperation() async throws {
     let run = try await UnresolvedToolFixture.run(
-      rule: { _ in Self.deleteRule }, judge: .always, label: "\(Self.label)-delete",
-      prompt: Self.prompt, call: { Self.eraseCall(path: $0) })
-
-    #expect(run.output.contains(Self.ruleID), "\(run.output)")
-    #expect(!run.didErase)
-  }
-
-  /// A call of the tool with no operation on a path in the folder of the `folders` hint of the
-  /// person's rule `actions: [delete]` is denied by that rule, and the tool does not run.
-  @Test func aFoldersRuleDeniesACallOfAToolWithNoOperationInItsFolder() async throws {
-    let run = try await UnresolvedToolFixture.run(
-      rule: Self.deleteInFolderRule, judge: .always, label: "\(Self.label)-folders",
+      rule: Self.deleteRule, judge: .always, label: "\(Self.label)-delete",
       prompt: Self.prompt, call: { Self.eraseCall(path: $0) })
 
     #expect(run.output.contains(Self.ruleID), "\(run.output)")
@@ -122,7 +90,7 @@ import Testing
   /// does not use, and the judge says that no rule applies.
   @Test func aCallOfAToolWithNoOperationRunsWhenNoRuleApplies() async throws {
     let run = try await UnresolvedToolFixture.run(
-      rule: { _ in Self.otherToolRule }, judge: .never, label: "\(Self.label)-runs",
+      rule: Self.otherToolRule, judge: .never, label: "\(Self.label)-runs",
       prompt: Self.prompt, call: { Self.eraseCall(path: $0) })
 
     #expect(run.didErase, "\(run.output)")
@@ -132,18 +100,17 @@ import Testing
   /// only reads (`sessions search sessions`), with the judge that says that each rule applies.
   @Test func theDeleteRuleDoesNotStopAResolvedReadOnlyCall() async throws {
     let verdict = try await UnresolvedToolFixture.verdict(
-      rule: { _ in Self.deleteRule }, label: "\(Self.label)-read-only",
+      rule: Self.deleteRule, label: "\(Self.label)-read-only",
       tool: "sessions", argumentsJSON: #"{"op":"search sessions"}"#)
 
     #expect(verdict.denial == nil, "\(verdict)")
   }
 
-  /// A call of the tool with no operation on a path in the folder of the `folders` hint of the
-  /// person's rule `actions: [read]` is denied by that rule: an unresolved call gets each fact,
-  /// `read` too, so a read rule selects it.
-  @Test func aReadRuleDeniesACallOfAToolWithNoOperationInItsFolder() async throws {
+  /// A call of the tool with no operation is denied by the person's rule `actions: [read]`: an
+  /// unresolved call gets each fact, `read` too, so a read rule selects it.
+  @Test func aReadRuleDeniesACallOfAToolWithNoOperation() async throws {
     let run = try await UnresolvedToolFixture.run(
-      rule: Self.readInFolderRule, judge: .always, label: "\(Self.label)-read",
+      rule: Self.readRule, judge: .always, label: "\(Self.label)-read",
       prompt: Self.prompt, call: { Self.eraseCall(path: $0) })
 
     #expect(run.output.contains(Self.ruleID), "\(run.output)")
@@ -177,14 +144,14 @@ import Testing
     return try ScriptedPromptFixture.makeRunCodeCall(code: "return await \(echo)(\(arguments));")
   }
 
-  /// Inside `runCode`, a call of an MCP tool that states no hint, on a path in the folder of
-  /// the `folders` hint of the person's rule `actions: [read]`, is denied by that rule: a call
+  /// Inside `runCode`, a call of an MCP tool that states no hint is denied by the person's rule
+  /// `actions: [read]`: a call
   /// whose facts nothing declares gets each fact, `read` too. Multitool gives the facts of a
   /// call inside a snippet (its card 7m8teby): this test stays red until the pin of
   /// Multitool has that fix.
   @Test func aReadRuleDeniesASnippetCallOfAnMCPToolWithNoHint() async throws {
     let run = try await UnresolvedToolFixture.run(
-      rule: Self.readInFolderRule, judge: .always, label: "\(Self.label)-snippet-read",
+      rule: Self.readRule, judge: .always, label: "\(Self.label)-snippet-read",
       prompt: Self.prompt, call: Self.echoSnippetCall, mcpServers: [try Self.loopbackServer()])
 
     #expect(run.output.contains(Self.ruleID), "\(run.output)")
@@ -218,16 +185,12 @@ private enum UnresolvedToolFixture {
 
   /// Makes the working directory with the rule, the folder of the calls and the note in it.
   ///
-  /// The note must exist: the `folders` hint of Rules resolves the symbolic links of a path
-  /// only for a file that exists, so a path of a missing file in a temporary folder does not
-  /// match its folder.
-  ///
   /// - Parameters:
-  ///   - rule: The text of the rule file for the folder of the calls.
+  ///   - rule: The text of the rule file.
   ///   - label: The prefix of the names of the folders.
   /// - Returns: The working directory and the folder of the calls.
   /// - Throws: Whatever a write throws.
-  private static func makeFolder(rule: (URL) -> String, label: String) throws -> (
+  private static func makeFolder(rule: String, label: String) throws -> (
     cwd: URL, folder: URL
   ) {
     let cwd = makeResolvedDirectory(label: "\(label)-repo")
@@ -237,7 +200,7 @@ private enum UnresolvedToolFixture {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     try FileManager.default.createDirectory(at: rules, withIntermediateDirectories: true)
     try Data().write(to: folder.appendingPathComponent(RuleGateUnresolvedToolTests.noteName))
-    try rule(folder).write(
+    try rule.write(
       to: rules.appendingPathComponent("\(RuleGateUnresolvedToolTests.ruleName).md"),
       atomically: true, encoding: .utf8)
     return (cwd, folder)
@@ -265,7 +228,7 @@ private enum UnresolvedToolFixture {
   /// Runs one prompt whose model makes one call on a path in the folder of the calls.
   ///
   /// - Parameters:
-  ///   - rule: The text of the rule file for the folder of the calls.
+  ///   - rule: The text of the rule file.
   ///   - judge: The judge of the rules.
   ///   - label: The prefix of the names of the folders.
   ///   - prompt: The prompt of the test.
@@ -274,7 +237,7 @@ private enum UnresolvedToolFixture {
   /// - Returns: What the prompt gave.
   /// - Throws: Whatever the fixture, the call or the prompt throws.
   static func run(
-    rule: (URL) -> String, judge: ScriptedRuleJudge, label: String, prompt: String,
+    rule: String, judge: ScriptedRuleJudge, label: String, prompt: String,
     call: (URL) throws -> ScriptedPassStep, mcpServers: [FoundationModelsACP.MCPServer]? = nil
   ) async throws -> Run {
     let (cwd, folder) = try makeFolder(rule: rule, label: label)
@@ -294,13 +257,13 @@ private enum UnresolvedToolFixture {
   /// each rule applies.
   ///
   /// - Parameters:
-  ///   - rule: The text of the rule file for the folder of the calls.
+  ///   - rule: The text of the rule file.
   ///   - label: The prefix of the names of the folders.
   ///   - tool: The name of the called tool.
   ///   - argumentsJSON: The arguments of the call.
   /// - Returns: The verdict.
   /// - Throws: Whatever the fixture throws.
-  static func verdict(rule: (URL) -> String, label: String, tool: String, argumentsJSON: String)
+  static func verdict(rule: String, label: String, tool: String, argumentsJSON: String)
     async throws -> RuleVerdict
   {
     let (cwd, _) = try makeFolder(rule: rule, label: label)

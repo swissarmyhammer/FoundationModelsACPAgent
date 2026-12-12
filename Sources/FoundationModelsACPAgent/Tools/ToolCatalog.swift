@@ -933,6 +933,8 @@ public enum ToolCatalog {
       // folder watcher of the host, so the process has one FSEvents stream.
       // A context with no watcher gives `.none`: no watch of the disk, and a
       // change through the tools still reaches the change feed.
+      // Multitool requires `deniedPaths`. The agent denies no path: the OS protects the files.
+      // Multitool removes the parameter (card 0kth8ya).
       try builder.withFiles(
         root: context.workingDirectory,
         additionalRoots: Set(context.additionalRoots),
@@ -940,7 +942,7 @@ public enum ToolCatalog {
         allowSymlinks: options.allowSymlinks,
         recordsChanges: options.recordsChanges,
         excludePatterns: options.exclude ?? [],
-        deniedPaths: secretDeniedPaths(home: context.settingsFolders.home),
+        deniedPaths: .none,
         folderWatch: context.folderWatcher.map(FilesFolderWatch.watcher) ?? .none)
     }
     let shell = try await composeShell(into: builder, context: context)
@@ -967,21 +969,6 @@ public enum ToolCatalog {
       await started.stop()
       throw error
     }
-  }
-
-  /// The paths that the files tool and the git tool of each session refuse (card ^m9df7c5): the
-  /// secrets folder of the agent (``AgentHome/secretAddressesFile``), which holds the record of the
-  /// addresses of the secrets and its first-use mark (``SecretAddressBook/markerURL``).
-  ///
-  /// The guard of Multitool refuses the folder and each path below it, with each spelling, link
-  /// and letter case, also in an additional folder, and the search verbs skip it. The folder does
-  /// not have to exist: the guard resolves it again at each call. The shell is not under this
-  /// guard: a shell command can still read the folder (a known limit).
-  ///
-  /// - Parameter home: The home of the agent.
-  /// - Returns: The denied paths. The files tool and the git tool get the same value.
-  static func secretDeniedPaths(home: AgentHome) -> FilesDeniedPaths {
-    FilesDeniedPaths([home.secretAddressesFile.deletingLastPathComponent()])
   }
 
   /// The options of `section` when its capability may start child
@@ -1088,9 +1075,8 @@ public enum ToolCatalog {
   ) async throws -> BuiltRegistry {
     try WebComposition.compose(into: builder, context: context)
     // The `git` group is always on (card ^zrrkt8x): the rules gate each change.
-    builder.withGit(
-      root: context.workingDirectory,
-      deniedPaths: secretDeniedPaths(home: context.settingsFolders.home))
+    // Multitool requires `deniedPaths`; the agent denies no path (card 0kth8ya of Multitool).
+    builder.withGit(root: context.workingDirectory, deniedPaths: .none)
     if context.configuration.tools.environment.mountedOptions != nil {
       // The field `variables` of the group `environment` reads the environment of the
       // process, not the context environment: Multitool gives no public

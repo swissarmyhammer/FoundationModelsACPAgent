@@ -125,7 +125,7 @@ public struct LibraryContentCatalog: Sendable {
   ///   - settingsFolders: The settings folders of the agent.
   ///   - store: The settings store of the agent.
   ///   - directory: The session directory.
-  ///   - readableFolder: The folder rule of the host.
+  ///   - readableFolder: Tells whether the host can read a folder.
   ///   - watches: The watches of the agent.
   init(
     settingsFolders: SettingsFolders, store: SettingsStore, directory: any SessionDirectory,

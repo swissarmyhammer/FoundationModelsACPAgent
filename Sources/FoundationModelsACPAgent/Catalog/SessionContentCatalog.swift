@@ -100,7 +100,7 @@ public struct SessionContentCatalog: Sendable {
   ///
   /// - Parameters:
   ///   - directory: The session directory of the server.
-  ///   - readableFolder: The folder rule of the host.
+  ///   - readableFolder: Tells whether the host can read a folder.
   ///   - removals: The feed of the sessions that `session/delete` removed.
   init(
     directory: any SessionDirectory, readableFolder: @escaping @Sendable (URL) -> Bool,

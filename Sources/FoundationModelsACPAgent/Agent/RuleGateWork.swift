@@ -32,19 +32,10 @@ enum RuleGateWork {
   /// The key of the command in the arguments of a shell call.
   private static let commandKey = "command"
 
-  /// The key of the directory of a run in the arguments of a shell call.
-  private static let workingDirectoryKey = "workingDirectory"
-
   /// The key that a caller can put a whole payload into
   /// (`{"arguments": {…}}`), as `ParameterReader.payload(of:)` of Extras
   /// opens it. Compared in the normalized form of a key.
   private static let argumentsWrapperKey = "arguments"
-
-  /// The separator of the parts of a path.
-  private static let pathSeparator = "/"
-
-  /// The start of a relative path that names the current folder.
-  private static let currentFolderPrefix = "./"
 
   /// The key of the code in the arguments of a `runCode` call.
   private static let codeKey = "code"
@@ -90,9 +81,6 @@ enum RuleGateWork {
     /// `true` when a spelling of the command gives a value that is not
     /// text and not null.
     let hasCommandThatIsNotText: Bool
-
-    /// Each text that a spelling of the working directory gives.
-    let workingDirectories: [String]
 
     /// The rule work of the run: its first command, or the whole arguments
     /// when no command is text.
@@ -362,8 +350,7 @@ enum RuleGateWork {
     return shellRun(argumentsJSON: argumentsJSON, declaration: runShellDeclaration(of: tool))
   }
 
-  /// Reads each value that the arguments give for the command and for the
-  /// working directory: under the name and each alias, in each letter case,
+  /// Reads each value that the arguments give for the command: under the name and each alias, in each letter case,
   /// at the top level and in an `arguments` wrapper.
   ///
   /// - Parameters:
@@ -378,9 +365,7 @@ enum RuleGateWork {
     let commands = values(of: commandKey, declaredBy: declaration, in: payloads)
     return ShellRun(
       argumentsJSON: argumentsJSON, commands: commands.compactMap(text(of:)),
-      hasCommandThatIsNotText: commands.contains { text(of: $0) == nil && $0.kind != .null },
-      workingDirectories: values(of: workingDirectoryKey, declaredBy: declaration, in: payloads)
-        .compactMap(text(of:)))
+      hasCommandThatIsNotText: commands.contains { text(of: $0) == nil && $0.kind != .null })
   }
 
   /// The fields of a payload, and of each payload in an `arguments` wrapper
@@ -432,37 +417,6 @@ enum RuleGateWork {
       return text
     }
     return nil
-  }
-
-  /// Each folder that the working directory `value` of a shell call can
-  /// mean, as the shell runner of Multitool reads it
-  /// (`ShellRunner.effectiveWorkingDirectory` and `namesRootItself`):
-  ///
-  /// - A value that starts with `/` is that path.
-  /// - Each other value is a path inside the session folder. The runner
-  ///   expands no `~`.
-  /// - A value that is the name of the session folder, with no leading `./`
-  ///   and no trailing `/`, means the session folder when it has no folder of
-  ///   that name. The gate gives both, so that it does not read the disk
-  ///   before the runner does.
-  ///
-  /// - Parameters:
-  ///   - value: The working directory of the call.
-  ///   - sessionFolder: The folder of the session, where the runner starts.
-  /// - Returns: The folders.
-  private static func folders(named value: String, in sessionFolder: URL) -> [URL] {
-    guard !value.hasPrefix(pathSeparator) else {
-      return [URL(filePath: value)]
-    }
-    let inside = URL(filePath: (sessionFolder.path as NSString).appendingPathComponent(value))
-    var name = Substring(value)
-    while name.hasPrefix(currentFolderPrefix) {
-      name = name.dropFirst(currentFolderPrefix.count)
-    }
-    while name.hasSuffix(pathSeparator) {
-      name = name.dropLast(pathSeparator.count)
-    }
-    return name == sessionFolder.lastPathComponent ? [inside, sessionFolder] : [inside]
   }
 
   // MARK: - A GraphQL document
@@ -573,8 +527,7 @@ enum RuleGateWork {
 
   /// Checks one work with the gate of a session and the lookup of the
   /// operations of the session: the one place where the agent gives the gate
-  /// a work. A tool call gets there with its files, each symbolic link of
-  /// a path resolved (``RuleFileArguments``).
+  /// a work.
   ///
   /// Rules resolves the `op` of a call and the words of a `commands` hint
   /// with the lookup, so a short form, a verb synonym or an alias of an
@@ -594,38 +547,10 @@ enum RuleGateWork {
     _ work: RuleWork, run: ShellRun? = nil, with gate: RuleGate, lookup: OperationLookup
   ) async -> RuleVerdict {
     guard case .shell = work else {
-      return await gate.check(
-        withFiles(work, in: gate.book.context.workingFolder), lookup: lookup)
+      return await gate.check(work, lookup: lookup)
     }
     return await gate.checker.check(
       shellSubject(of: work, run: run, with: gate, lookup: lookup), in: gate.book)
-  }
-
-  /// A tool call with the files of its arguments added to them
-  /// (``RuleFileArguments``). A call of the files tool, and a call with each
-  /// fact, which is not resolved, can name a file with each of the keys. A
-  /// call whose files cannot be read has each fact (fail closed).
-  ///
-  /// - Parameters:
-  ///   - work: The work.
-  ///   - sessionFolder: The folder of the session.
-  /// - Returns: The work that Rules reads. Other work than a tool call stays
-  ///   as it is.
-  private static func withFiles(_ work: RuleWork, in sessionFolder: URL) -> RuleWork {
-    guard
-      case .toolCall(let tool, let op, let argumentsJSON, let isReadOnly, let facts, let apps) =
-        work
-    else {
-      return work
-    }
-    let reading = RuleFileArguments.reading(
-      of: argumentsJSON,
-      isFileTool: tool == RuleFileArguments.filesName,
-      isUnresolved: facts == RuleWork.unknownFacts,
-      in: sessionFolder)
-    return .toolCall(
-      tool: tool, op: op, argumentsJSON: reading.argumentsJSON, isReadOnly: isReadOnly,
-      facts: reading.isUnreadable ? RuleWork.unknownFacts : facts, appParameters: apps)
   }
 
   /// The subject of a shell command: the subject that Rules makes from the
@@ -640,10 +565,6 @@ enum RuleGateWork {
   ///   (``ShellRun/actionText``), because the directory and the variables
   ///   can change what a command does. The judge reads this text, and the
   ///   fingerprint of the check is made from it.
-  /// - Each directory that the call can run in is a path of the action, as
-  ///   the call names it and with each symbolic link resolved. The
-  ///   `folders` hint stays unseen: a command reaches paths that its
-  ///   directory does not name.
   ///
   /// - Parameters:
   ///   - work: The shell work.
@@ -668,16 +589,6 @@ enum RuleGateWork {
     }
     subject.shellCommands = run.commands
     subject.code = run.actionText
-    let directories = run.workingDirectories.flatMap {
-      folders(named: $0, in: gate.book.context.workingFolder)
-    }
-    // A directory that cannot be resolved adds no path: `folders` is unseen
-    // for each shell command, so the rule of a folder is already a candidate.
-    subject.paths +=
-      directories
-      + directories.compactMap {
-        RuleFileArguments.resolvedPath(of: $0.path).map { URL(filePath: $0) }
-      }
     return subject
   }
 

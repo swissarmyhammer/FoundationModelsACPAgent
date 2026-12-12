@@ -7,9 +7,6 @@ struct PersonRuleJudgeModel: ScriptedRuleDecisionModel {
   /// The sentence of the rule.
   let sentence: String
 
-  /// The text that the action of the question must hold, or `nil` for each action.
-  let namedInAction: String?
-
   /// Answers "yes" to the question of the rule of the test, and "no" to each other question.
   ///
   /// - Parameters:
@@ -17,10 +14,8 @@ struct PersonRuleJudgeModel: ScriptedRuleDecisionModel {
   ///   - state: The state of the judge, with the action.
   /// - Returns: The probability of "yes" of each question.
   func probabilities(of questions: [String], about state: String) -> [Double] {
-    let action = ScriptedRuleJudge.action(in: state)
-    let names = namedInAction.map(action.contains) ?? true
-    return questions.map { question in
-      names && question.hasPrefix("Rule: \(sentence)\n") ? 1 : 0
+    questions.map { question in
+      question.hasPrefix("Rule: \(sentence)\n") ? 1 : 0
     }
   }
 }

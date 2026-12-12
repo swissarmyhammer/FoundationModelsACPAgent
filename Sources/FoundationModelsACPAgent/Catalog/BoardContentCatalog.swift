@@ -235,7 +235,7 @@ public struct BoardContentCatalog: Sendable {
   ///
   /// - Parameters:
   ///   - directory: The session directory.
-  ///   - readableFolder: The folder rule of the host.
+  ///   - readableFolder: Tells whether the host can read a folder.
   ///   - source: The source of the boards, or `nil`.
   ///   - given: The stamps that the reads gave. Each part of one agent uses the same value.
   init(

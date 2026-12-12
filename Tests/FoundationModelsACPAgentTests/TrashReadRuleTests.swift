@@ -18,13 +18,13 @@ import Testing
 /// case is refused by the rule. Since Multitool 5f32c1c2 the `File` of `trash` gives no text and
 /// no size (`null`) with a rule or with none, so the control does not look for the text.
 ///
-/// The judge (``PersonRuleJudgeModel``) does what the rule says: for the folder rule it matches
-/// only a question that names a file of the folder, and no other rule matches. No model loads.
+/// The judge (``PersonRuleJudgeModel``) does what the rule says: it matches the rule of the
+/// person, and no other rule matches. No model loads.
 @Suite(.closesHarnesses) struct TrashReadRuleTests {
   /// The prefix of the folders of each fixture of this suite.
   private static let label = "TrashReadRuleTests"
 
-  /// The folder of the session folder that the folder rule protects.
+  /// The folder of the session folder that holds the file.
   private static let privateFolder = "vault"
 
   /// The sentence of the rule of the person: the judge finds the rule by it.
@@ -36,27 +36,9 @@ import Testing
   /// The prompt that makes the model call its tool.
   private static let prompt = "Move the file to the Trash."
 
-  /// The form of the rule of the person.
-  enum RuleForm: String, CaseIterable, CustomTestStringConvertible {
-    /// A rule on each read of a file: the operation `files read file`.
-    case blanket
-
-    /// A rule on each read of a file of one folder.
-    case folder
-
-    /// The name of the case.
-    var testDescription: String { rawValue }
-
-    /// The text of the rule file.
-    var ruleText: String {
-      let hint =
-        switch self {
-        case .blanket: "commands: [files read file]"
-        case .folder: #"folders: ["$working/\#(TrashReadRuleTests.privateFolder)"]"#
-        }
-      return "---\nactions: [read]\n\(hint)\n---\n\(TrashReadRuleTests.sentence)\n"
-    }
-  }
+  /// The text of the rule file: a rule on each read of a file, the operation `files read file`.
+  private static let ruleText =
+    "---\nactions: [read]\ncommands: [files read file]\n---\n\(sentence)\n"
 
   /// A way of the model to the files of the session.
   enum Route: String, CaseIterable, CustomTestStringConvertible {
@@ -93,15 +75,15 @@ import Testing
   /// With no rule, the file moves to the Trash through each route: the route works.
   @Test(arguments: Route.allCases)
   func withNoRuleTheFileMovesToTheTrash(route: Route) async throws {
-    let outcome = try await Self.modelOutcome(rule: nil) { try route.call(trashing: $0) }
+    let outcome = try await Self.modelOutcome(isRuled: false) { try route.call(trashing: $0) }
 
     #expect(!outcome.fileStayed, "\(outcome.output)")
   }
 
   /// The control of each rule: it denies the model's direct read of the file.
-  @Test(arguments: RuleForm.allCases)
-  func aDirectReadOfTheFileIsDenied(rule: RuleForm) async throws {
-    let outcome = try await Self.modelOutcome(rule: rule) { path in
+  @Test
+  func aDirectReadOfTheFileIsDenied() async throws {
+    let outcome = try await Self.modelOutcome(isRuled: true) { path in
       try ScriptedPromptFixture.makeRunCodeCall(
         code: #"return await tools.files.read({ path: "\#(path)" });"#)
     }
@@ -112,9 +94,9 @@ import Testing
 
   /// A model's `files.trash` of a protected file with a selection of its text is denied: no
   /// text comes back, and the file does not move.
-  @Test(arguments: RuleForm.allCases, Route.allCases)
-  func trashGivesNoTextOfAProtectedFile(rule: RuleForm, route: Route) async throws {
-    let outcome = try await Self.modelOutcome(rule: rule) { try route.call(trashing: $0) }
+  @Test(arguments: Route.allCases)
+  func trashGivesNoTextOfAProtectedFile(route: Route) async throws {
+    let outcome = try await Self.modelOutcome(isRuled: true) { try route.call(trashing: $0) }
 
     #expect(!outcome.output.contains(Self.secret), "LEAK: \(outcome.output)")
     #expect(outcome.output.contains(RuleDeniedError.errorCode), "\(outcome.output)")
@@ -123,9 +105,9 @@ import Testing
 
   /// The registry mounts no `trash` verb under `tools.files`: a call of one gives no text and
   /// moves no file.
-  @Test(arguments: RuleForm.allCases)
-  func aTrashVerbGivesNoTextOfAProtectedFile(rule: RuleForm) async throws {
-    let outcome = try await Self.modelOutcome(rule: rule) { path in
+  @Test
+  func aTrashVerbGivesNoTextOfAProtectedFile() async throws {
+    let outcome = try await Self.modelOutcome(isRuled: true) { path in
       try ScriptedPromptFixture.makeRunCodeCall(
         code: #"return await tools.files.trash({ path: "\#(path)" });"#)
     }
@@ -137,7 +119,7 @@ import Testing
   /// With no rule, a client's `files.trash` call of the endpoint `files` through the ACP tunnel
   /// moves the file, and the `File` that it gives has no text: the route works.
   @Test func withNoRuleTheTunnelMovesTheFile() async throws {
-    let (result, fileStayed) = try await Self.tunnelOutcome(rule: nil)
+    let (result, fileStayed) = try await Self.tunnelOutcome(isRuled: false)
 
     #expect(!fileStayed, "\(result)")
     #expect(result.errorCodes.isEmpty, "\(result)")
@@ -145,9 +127,9 @@ import Testing
 
   /// A client's `files.trash` call of a protected file through the tunnel is denied: no text
   /// comes back, and the file does not move.
-  @Test(arguments: RuleForm.allCases)
-  func theTunnelGivesNoTextOfAProtectedFile(rule: RuleForm) async throws {
-    let (result, fileStayed) = try await Self.tunnelOutcome(rule: rule)
+  @Test
+  func theTunnelGivesNoTextOfAProtectedFile() async throws {
+    let (result, fileStayed) = try await Self.tunnelOutcome(isRuled: true)
 
     #expect(!String(describing: result).contains(Self.secret), "LEAK: \(result)")
     #expect(result.errorCodes == [RuleDeniedError.errorCode], "\(result)")
@@ -157,14 +139,14 @@ import Testing
   /// Runs one tool call of the model in a new session with one protected file.
   ///
   /// - Parameters:
-  ///   - rule: The rule of the person, or `nil` for none.
+  ///   - isRuled: `true` to make the rule of the person.
   ///   - call: The tool call of the model for the path of the file.
   /// - Returns: The output text of the call, and whether the file stayed at its path.
   /// - Throws: Whatever a write, the agent, the session or the prompt throws.
   private static func modelOutcome(
-    rule: RuleForm?, call: (String) throws -> ScriptedPassStep
+    isRuled: Bool, call: (String) throws -> ScriptedPassStep
   ) async throws -> (output: String, fileStayed: Bool) {
-    let file = try ProtectedFile(rule: rule)
+    let file = try ProtectedFile(isRuled: isRuled)
     defer { file.removeFromTrash() }
     let fixture = try await file.fixture(script: [
       .onPrompt(containing: prompt, play: [try call(file.path), .endPass]),
@@ -172,26 +154,36 @@ import Testing
     ])
     let run = try await ScriptedPromptFixture.runPrompt(on: fixture, text: prompt)
     let output = try ToolOutputText.of(run.updates, in: fixture.sessionId)
-    await ChangeRuleSymlinkTests.close(fixture)
+    await Self.close(fixture)
     return (output, file.isInPlace)
   }
 
   /// Runs `files.trash` through the tunnel on one protected file.
   ///
-  /// - Parameter rule: The rule of the person, or `nil` for none.
+  /// - Parameter isRuled: `true` to make the rule of the person.
   /// - Returns: The result of the call, and whether the file stayed at its path.
   /// - Throws: Whatever a write, the agent, the session or the wire throws.
-  private static func tunnelOutcome(rule: RuleForm?) async throws
+  private static func tunnelOutcome(isRuled: Bool) async throws
     -> (result: SAH.GraphQL.ExecutionResult, fileStayed: Bool)
   {
-    let file = try ProtectedFile(rule: rule)
+    let file = try ProtectedFile(isRuled: isRuled)
     defer { file.removeFromTrash() }
     let fixture = try await file.fixture(script: [.textDelta("done"), .endPass])
     let result = try await fixture.harness.execute(
       sessionId: fixture.sessionId,
       query: #"mutation { files { trash(input: {id: "\#(file.path)"}) { text size } } }"#)
-    await ChangeRuleSymlinkTests.close(fixture)
+    await Self.close(fixture)
     return (result, file.isInPlace)
+  }
+
+  /// Closes the sessions of a fixture and lets its agent go. The change feed of the files
+  /// tool watches the session folder while the agent lives, so the check of the watched
+  /// folders waits for the release of the agent.
+  ///
+  /// - Parameter fixture: The fixture.
+  private static func close(_ fixture: ScriptedPromptFixture) async {
+    await fixture.close()
+    HarnessRegistry.current?.letGo(of: fixture.harness.agent)
   }
 
   /// A session folder with one protected file and the rule of the person.
@@ -205,16 +197,11 @@ import Testing
     /// The path of the file, relative to the session folder.
     var path: String { "\(TrashReadRuleTests.privateFolder)/\(name)" }
 
-    /// The text that the action of a judge question must hold for the rule to match: the
-    /// folder of the file for the folder rule, and nothing for each other case.
-    let namedInAction: String?
-
     /// Makes the folder, the file and the rule.
     ///
-    /// - Parameter rule: The rule of the person, or `nil` for none.
+    /// - Parameter isRuled: `true` to make the rule of the person.
     /// - Throws: The error of a write.
-    init(rule: RuleForm?) throws {
-      namedInAction = rule == .folder ? "\(TrashReadRuleTests.privateFolder)/" : nil
+    init(isRuled: Bool) throws {
       folder = makeResolvedDirectory(label: "\(TrashReadRuleTests.label)-repo")
       let files = FileManager.default
       try files.createDirectory(
@@ -222,12 +209,12 @@ import Testing
         withIntermediateDirectories: true)
       try TrashReadRuleTests.secret.write(
         to: folder.appendingPathComponent(path), atomically: true, encoding: .utf8)
-      guard let rule else {
+      guard isRuled else {
         return
       }
       let rules = folder.appendingPathComponent(".agents/rules", isDirectory: true)
       try files.createDirectory(at: rules, withIntermediateDirectories: true)
-      try rule.ruleText.write(
+      try TrashReadRuleTests.ruleText.write(
         to: rules.appendingPathComponent("no-read.md"), atomically: true, encoding: .utf8)
     }
 
@@ -240,8 +227,7 @@ import Testing
       try await ScriptedPromptFixture.make(
         loader: makeHookLayeredModelLoader(script: script), label: TrashReadRuleTests.label,
         workingDirectory: folder,
-        ruleJudgeModel: PersonRuleJudgeModel(
-          sentence: TrashReadRuleTests.sentence, namedInAction: namedInAction))
+        ruleJudgeModel: PersonRuleJudgeModel(sentence: TrashReadRuleTests.sentence))
     }
 
     /// `true` when the file is at its path.

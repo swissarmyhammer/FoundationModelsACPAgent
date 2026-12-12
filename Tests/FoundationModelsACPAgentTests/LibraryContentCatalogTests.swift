@@ -34,7 +34,7 @@ import ULID
   ///
   /// - Parameters:
   ///   - fixture: The settings fixture.
-  ///   - readable: The folder rule of the host.
+  ///   - readable: Tells whether the host can read a folder.
   /// - Returns: The catalog.
   private static func catalog(
     of fixture: SettingsGraphFixture, readable: @escaping @Sendable (URL) -> Bool = { _ in true }

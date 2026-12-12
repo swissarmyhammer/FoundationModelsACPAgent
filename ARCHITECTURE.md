@@ -557,7 +557,7 @@ tunnel) and in `Tools/` (the catalog context and the surface).
   `RuleGateWork.innerCallCheck(gate:lookup:runShell:)`, so each call inside a `runCode` snippet is
   checked with the arguments that it runs with. The sandbox globals of a snippet that read or change
   something (`status`, `cancel`, `notify`, `progress`, `fullText`) pass the same check. The GraphQL
-  tunnel gives `SecretArgumentRedaction.FieldCheck` around `RuleFileFieldCheck` to the gate of each
+  tunnel gives `SecretArgumentRedaction.FieldCheck` around `RuleGateFieldCheck` to the gate of each
   call of `sah`, and the composer runs `GraphQLGate` of Extras on each group before any group runs.
 - **The work of a call.** `RuleGateWork` only tells Rules what a call is: its tool, its op (resolved
   with the aliases of an operation tool), its arguments, its facts and its app parameters. Rules
@@ -565,21 +565,14 @@ tunnel) and in `Tools/` (the catalog context and the surface).
 - **What a call can do, fail closed (cards ^jnmg5gs, ^1rs9t06).** A call whose operation does not
   resolve, at the top level or inside a snippet (`InnerCall.isUnresolved`), has each fact
   (`RuleWork.unknownFacts`). A shell command has each fact too. The judge reads the arguments of a
-  shell call as the call gave them, and each command and each working directory that the call gives,
-  under each alias and in an `arguments` wrapper, is a command and a path of the action. A GraphQL
+  shell call as the call gave them, and each command that the call gives, under each alias and in an
+  `arguments` wrapper, is a command of the action. A GraphQL
   subscription, and a document that does not parse, have each fact.
   A tool call that resolves no operation has each fact, `read` too, so no `actions` hint of a rule
   drops it.
 - **Each marked field.** A deny rule on an operation refuses each field of `sah` whose mark names
   the operation, also a read. The one exception is a change of a rule, which gets only the fixed
   checks of Rules.
-- **The files of a call.** A person's rule of a folder holds for each way to name a file of it.
-  `RuleFileArguments` adds to the arguments that Rules reads each file of a call and of each patch
-  header, as written (made absolute) and with each symbolic link resolved. `RuleGateWork.check`
-  uses it for a tool call, and `RuleFileFieldCheck` for each marked field of `sah`. A path or a
-  patch of the files tool that cannot be read gives the call each fact. The directories of a shell
-  command come resolved too. A link that changes between the check and the action stays out of
-  scope.
 - **A JSON text that no reader may read.** The hook, the inner call check and the field check refuse
   a JSON text with a key two times in one object, a zero byte or too many levels
   (`ModelJSONText`, over `JSONTextCheck` of Multitool). JSON becomes a GraphQL `Map` with the
@@ -589,7 +582,7 @@ tunnel) and in `Tools/` (the catalog context and the surface).
   a short id or a slug is not proved, and the judge reads that it can be any session.
 - **No secret value in the work (D100 (d), card ^ydpf5mm).** The gate gets the raw call before the
   door of Multitool, which refuses a secret value of a model (`SECRET_VALUE_REFUSED`). So the
-  hook and the field check (`SecretArgumentRedaction.FieldCheck` around `RuleFileFieldCheck`, in
+  hook and the field check (`SecretArgumentRedaction.FieldCheck` around `RuleGateFieldCheck`, in
   the catalog, the `settings` tool and the tunnel) read the arguments through
   `SecretArgumentRedaction`, the one redaction of the agent. It calls `SecretArgumentPaths.redact`
   of Multitool, so the list of the secret paths stays in Multitool. Multitool redacts the arguments

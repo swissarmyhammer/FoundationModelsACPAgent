@@ -119,7 +119,7 @@ enum SecretArgumentRedaction {
   /// A field check that gives another check each field of a GraphQL call with its arguments
   /// redacted (``SecretArgumentRedaction/redacted(_:)``), and refuses a field that no deny
   /// rule can check (``SecretArgumentRedaction/refusal(ofCallWith:)``). The
-  /// agent puts it around ``RuleFileFieldCheck`` in the Multitool registry of a session, in
+  /// agent puts it around `RuleGateFieldCheck` in the Multitool registry of a session, in
   /// the `settings` tool and in the tunnel.
   struct FieldCheck: GraphQLFieldCheck {
     /// The check that gets the redacted fields.
@@ -136,7 +136,7 @@ enum SecretArgumentRedaction {
     ///
     /// - Parameter gate: The rule gate.
     init(gate: RuleGate) {
-      self.init(wrapping: RuleFileFieldCheck(gate: gate))
+      self.init(wrapping: RuleGateFieldCheck(gate: gate))
     }
 
     /// Checks one field with an operation, with its arguments redacted.

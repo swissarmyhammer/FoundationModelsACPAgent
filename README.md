@@ -699,7 +699,7 @@ work is then denied. A judge that fails denies the work; it never allows it.
 
 Know the cost of a rule with no hint. Such a rule goes to the judge for each new
 action that changes something: 30 new command texts are 30 judge calls. A
-person writes a hint (`commands: [git push]`, `apps:`, `folders:`)
+person writes a hint (`commands: [git push]`, `apps:`)
 to make a check faster. The judge never writes one.
 
 A shell command, and a call whose operation the agent cannot know, can do
