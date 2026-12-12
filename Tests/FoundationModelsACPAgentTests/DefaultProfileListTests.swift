@@ -360,6 +360,7 @@ import Testing
       for: makeResolvedDirectory(label: "DefaultProfileChoice-store-cwd"))
 
     #expect(merged.configuration.profile.definition?.name == Self.mediumName)
+    await store.stopWatching()
   }
 
   /// A store with no choice has no fallback profile.
