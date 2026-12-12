@@ -20,6 +20,10 @@ public struct AgentRunHost: Sendable {
   /// Completes a claimed `start agent` call on the caller session.
   public let claimCompletion: AgentEnvironment.ClaimCompletion
 
+  /// Records a completed call in the journal of a caller session that is not live, so a restored
+  /// run whose caller cannot claim its result is not run again at the next start.
+  public let callRecording: AgentEnvironment.CallRecording
+
   /// Makes the links of one surface.
   ///
   /// - Parameters:
@@ -27,16 +31,19 @@ public struct AgentRunHost: Sendable {
   ///   - sessionEnding: Marks the session of a run as ended.
   ///   - callerMail: Mails the result of a restored run to its caller session.
   ///   - claimCompletion: Completes a claimed call on the caller session.
+  ///   - callRecording: Records a completed call of a caller session that is not live.
   public init(
     recordingRoot: URL,
     sessionEnding: @escaping AgentEnvironment.SessionEnding,
     callerMail: @escaping AgentEnvironment.CallerMail,
-    claimCompletion: @escaping AgentEnvironment.ClaimCompletion
+    claimCompletion: @escaping AgentEnvironment.ClaimCompletion,
+    callRecording: @escaping AgentEnvironment.CallRecording
   ) {
     self.recordingRoot = recordingRoot
     self.sessionEnding = sessionEnding
     self.callerMail = callerMail
     self.claimCompletion = claimCompletion
+    self.callRecording = callRecording
   }
 
   /// Gives the links to an environment.
@@ -44,11 +51,12 @@ public struct AgentRunHost: Sendable {
   /// - Parameter environment: The environment that `AgentEnvironment.make(callerMail:)` made with
   ///   ``callerMail``.
   /// - Returns: The environment whose runs record under ``recordingRoot``, mark their sessions as
-  ///   ended and complete the claimed calls.
+  ///   ended, complete the claimed calls and record the calls of callers that are not live.
   func linking(_ environment: AgentEnvironment) -> AgentEnvironment {
     environment
       .withRecordingRoot(recordingRoot)
       .withSessionEnding(sessionEnding)
       .withClaimCompletion(claimCompletion)
+      .withCallRecording(callRecording)
   }
 }

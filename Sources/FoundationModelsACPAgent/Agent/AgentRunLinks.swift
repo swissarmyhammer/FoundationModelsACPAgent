@@ -13,7 +13,9 @@ extension RoutedACPAgent {
   /// the same directory, and the message projector of the root gives the client the views of that
   /// mail (``SubagentMessageProjector/mailed(_:from:to:text:)``). A claimed
   /// `start agent` call of a live root session ends through the session of the table, and the
-  /// end returns after the projector of the session sent the final status of the call.
+  /// end returns after the projector of the session sent the final status of the call. A caller
+  /// that is not live records the completed call in its journal through the same directory, so
+  /// the next start does not run the call again.
   ///
   /// - Parameter recordingRoot: The recording root of the session that owns the surface.
   /// - Returns: The links.
@@ -68,6 +70,11 @@ extension RoutedACPAgent {
         return await entry.projector.settlements.completing(key.correlationID) {
           await entry.session.completeClaimedRun(key, outcome: outcome, detail: detail)
         }
+      },
+      callRecording: { caller, key, outcome, detail in
+        // The Router refuses the record for a live caller. The runner then tells the person
+        // that the result was not saved.
+        try await directory.recordCompletedCall(key, of: caller, outcome: outcome, detail: detail)
       })
   }
 }
