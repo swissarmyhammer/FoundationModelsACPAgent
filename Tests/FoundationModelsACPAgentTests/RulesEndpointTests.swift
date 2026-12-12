@@ -30,9 +30,10 @@ import Testing
   private static let ruleFileExtension = "md"
 
   /// The query of the rules of the session, as the Rules view reads them: one
-  /// page, which holds the six built-in rules (a page has 10).
+  /// page, which holds the six built-in rules (a page has 10). The query has no `cursor`: a client
+  /// reads the cursor first, in its own request, and then the state.
   private static let rulesQuery =
-    "query { rules { cursor list { items { id layer { name } locked } } } }"
+    "query { rules { list { items { id layer { name } locked } } } }"
 
   /// The mutation that adds the rule ``addedRuleName``.
   private static let addMutation = """

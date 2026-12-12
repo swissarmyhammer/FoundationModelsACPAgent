@@ -262,7 +262,7 @@ The catalog fields of the `models` endpoint:
 | `addProfile(input:)` | `createProfile` | Writes a new file. `PROFILE_EXISTS` when the layer has the id. |
 | `updateProfile(input:)` | `editProfile` | Changes the given keys of a file. Each other key stays. |
 | `removeProfile(input:)` | `deleteProfile` | Removes a file. Gives `id`, `layer` and the `profile` that applies after it, or null. |
-| `changes(after:)` | `profileChanges`, `profilesChanges`, `modelChanges`, `modelsChanges`; `since` for `after` | Each change after the cursor. `RESYNC_REQUIRED` ends it when a change after the cursor is lost: read the profiles and the cursor again. |
+| `changes(after:)` | `profileChanges`, `profilesChanges`, `modelChanges`, `modelsChanges`; `since` for `after` | Each change after the cursor. `RESYNC_REQUIRED` ends it when a change after the cursor is lost: start again with the `cursor` query, then read the profiles. |
 
 A profile has `id`, `name`, `description`, `layer { name root }`,
 `marketplaceId`, `path` and `content`, `diagnostics`, and the fields of its

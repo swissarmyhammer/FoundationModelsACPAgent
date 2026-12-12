@@ -1023,9 +1023,7 @@ struct SettingsGraphAPI: API {
                 + "its file after the read is in the changes after the cursor. "
                 + Self.cwdDescription)
         }
-        .description(
-          "The cursor of the newest change of the settings. Read the state, read this cursor, then "
-            + "subscribe to changes(after:) with it for each change after the read.")
+        .description(GraphQLChangeFeedText.cursor)
         Field("reasoningEffort", at: SettingsGraphResolver.reasoningEffort)
           .description(
             "The reasoning effort level of this session and the levels of its model. Only the settings tool "
@@ -1060,8 +1058,7 @@ struct SettingsGraphAPI: API {
               "The cursor to resume after: the cursor query or the cursor of a change. Null for the "
                 + "new changes only. A cursor far behind gives the newest change of each key. A cursor "
                 + "of another run of the agent, or a cursor after the newest change, ends the "
-                + "subscription with RESYNC_REQUIRED: read the state and the cursor again, then "
-                + "subscribe again.")
+                + "subscription with RESYNC_REQUIRED: follow the steps of the cursor query again.")
           Argument("cwd", at: \.cwd)
             .description(
               "The working directory whose session level to watch, or null for the changes of USER only."

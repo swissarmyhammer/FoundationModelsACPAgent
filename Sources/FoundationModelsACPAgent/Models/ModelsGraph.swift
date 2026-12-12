@@ -540,8 +540,7 @@ struct ModelsGraphAPI: API {
               + "candidate of the slot, and its storage. Read-only. No read downloads or loads a model."
           )
         Field("cursor", at: ModelsGraphResolver.cursor)
-          .description(
-            "The cursor of the newest change. Read the models, then subscribe after this cursor.")
+          .description(GraphQLChangeFeedText.cursor)
       }
       .addMutation {
         addProfileField()
@@ -583,7 +582,7 @@ struct ModelsGraphAPI: API {
             + "appliesAt NOW). "
             + "Read the profiles and the models again. "
             + "A cursor far behind gives the newest change of each slot. RESYNC_REQUIRED ends it for a "
-            + "cursor of another run or after the newest change: read the models and the cursor again."
+            + "cursor of another run or after the newest change: follow the steps of the cursor query again."
         )
       }
       .build()
