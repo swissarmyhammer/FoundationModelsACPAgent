@@ -4,7 +4,7 @@ import Foundation
 @testable import FoundationModelsACPAgent
 
 /// The output files of a shell store, for the suites that read what Multitool stored: each regular
-/// file below `<store>/output/` (``ShellStorePermissions/outputName``). A symbolic link is not a
+/// file below `<store>/output/` (``ShellLogFigures/outputName``). A symbolic link is not a
 /// file here.
 enum ShellOutputFiles {
   /// Each regular file below the `output` folder of a store.
@@ -13,7 +13,7 @@ enum ShellOutputFiles {
   /// - Returns: The files.
   /// - Throws: When the output folder does not read.
   static func files(in store: URL) throws -> [URL] {
-    let output = store.appendingPathComponent(ShellStorePermissions.outputName)
+    let output = store.appendingPathComponent(ShellLogFigures.outputName)
     return try FileManager.default.subpathsOfDirectory(atPath: output.path)
       .map { output.appendingPathComponent($0) }
       .filter { item in

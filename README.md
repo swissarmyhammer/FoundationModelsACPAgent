@@ -660,14 +660,6 @@ the stub script in tests is the only exception). Only the deny rules (below)
 can stop a command. A shell command that no rule denies can read, write and
 delete each file that the agent process can reach, and the network is open.
 
-**Only the user can read the shell log.** The output of a command can have
-secrets. When the agent opens the shell store of a project
-(`<local>/projects/<key>/shell/`), it gives the folder the mode 0700 and each file
-in it the mode 0600, also when they exist already. In an other folder that
-`tools.shell.storeDirectory` names, the agent changes only the mode of the file
-`log`. The agent does not follow a symbolic link for a change of a mode. A change
-that fails gives a warning in the log of the agent, and the session continues.
-
 ### The GraphQL tunnel
 
 A client reads and changes the data of the agent with the `_sah/graphql/*`

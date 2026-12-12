@@ -164,9 +164,7 @@ tools:
   # The shell tools: run a command and keep its output.
   shell:
     # The directory for the command output. When the value is null, the
-    # shell tools use their own directory. Only the user can read the log of
-    # the output. In a directory that you name here, the agent does not
-    # change the permissions of the directory or of your other files.
+    # shell tools use their own directory.
     storeDirectory: null
 
   # The marketplaces: the git repositories and the folders that give skills,

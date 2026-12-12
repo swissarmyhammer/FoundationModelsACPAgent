@@ -15,6 +15,9 @@ struct HomeDoctorTests {
   /// and the shell output files.
   private static let rowCount = 3
 
+  /// The mode that gives a folder back after a test took its access.
+  private static let openFolderMode: mode_t = 0o755
+
   /// The name of a folder that is not on disk yet.
   private static let missingFolderName = "not-yet"
 
@@ -137,7 +140,7 @@ struct HomeDoctorTests {
     try Self.writeLog(bytes: 1_000, of: "/first", in: home)
     let store = try Self.writeLog(bytes: 1_000, of: "/second", in: home)
     try #require(chmod(store.path, 0) == 0)
-    defer { chmod(store.path, ShellStorePermissions.folderMode) }
+    defer { chmod(store.path, Self.openFolderMode) }
 
     let row = try await Self.shellLogsRow(of: home)
 

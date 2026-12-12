@@ -9,6 +9,14 @@ import Foundation
 /// there. So the person sees here how much disk they use. The read takes the size of each file
 /// from the file system. It reads no content and removes nothing.
 struct ShellLogFigures: Equatable {
+  /// The name of the file with the output of the commands of an earlier version of Multitool.
+  /// Nothing reads it now, and nothing removes it.
+  static let logName = "log"
+
+  /// The name of the folder with the output of each command. Multitool gives the name
+  /// (`ShellState.allOutputDirectory`), and gives no public way to read it.
+  static let outputName = "output"
+
   /// The folder that holds the store of each project.
   let directory: URL
 
@@ -31,9 +39,9 @@ struct ShellLogFigures: Equatable {
       let store = project.appendingPathComponent(AgentHome.shellFolderName, isDirectory: true)
       for item in figures.items(of: store) {
         switch item.lastPathComponent {
-        case ShellStorePermissions.logName:
+        case logName:
           figures.add(item)
-        case ShellStorePermissions.outputName:
+        case outputName:
           figures.addEachFile(in: item)
         default:
           continue

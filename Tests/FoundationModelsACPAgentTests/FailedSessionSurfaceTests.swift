@@ -49,13 +49,13 @@ import Testing
       mode: .open, sandboxProbe: sandbox.probe,
       agentConflictVersions: SandboxingConflictSource(sandbox: sandbox))
     let storeDirectory = context.settingsFolders.home.shellStoreDirectory(of: workingDirectory)
-    let held = try await ShellStores.shared.acquire(directory: storeDirectory, owner: .agent)
+    let held = try await ShellStores.shared.acquire(directory: storeDirectory)
 
     await #expect(throws: ToolModeError.openModeInSandbox) {
       _ = try await ToolCatalog.sessionSurface(context: context)
     }
     await held.release()
-    let next = try await ShellStores.shared.acquire(directory: storeDirectory, owner: .agent)
+    let next = try await ShellStores.shared.acquire(directory: storeDirectory)
     await next.release()
 
     #expect(next.store !== held.store)
