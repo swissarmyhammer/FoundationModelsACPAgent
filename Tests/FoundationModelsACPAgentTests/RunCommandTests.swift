@@ -71,11 +71,11 @@ import Testing
   /// - Returns: The composition, over the stub model path.
   /// - Throws: Whatever the agent construction throws.
   private static func resumableComposition(
-    label: String
+    label: String, roots: CLICompositionFixture.Roots? = nil
   ) async throws -> AgentComposition.Composed {
     var loader = StubModelLoader()
     loader.makeLLMContainer = { _ in ResumeRecordingContainer() }
-    return try await CLICompositionFixture.make(loader: loader, label: label)
+    return try await CLICompositionFixture.make(loader: loader, label: label, roots: roots)
   }
 
   /// Parses `acp-agent run --cwd <workspace> <prompt>` over `fixture`'s
@@ -236,7 +236,9 @@ import Testing
   @Test
   func resumeRunsTheSecondPromptInTheRecordedSession() async throws {
     let workspace = makeResolvedDirectory(label: "RunCommandTests-resume-repo")
-    let composed = try await Self.resumableComposition(label: "RunCommandTests-resume")
+    let roots = CLICompositionFixture.Roots(label: "RunCommandTests-resume")
+    let composed = try await Self.resumableComposition(
+      label: "RunCommandTests-resume", roots: roots)
     let first = try AnswerCapture(label: "RunCommandTests-resume-first")
     _ = try await RunPrompt.answer(
       of: composed,
@@ -244,15 +246,19 @@ import Testing
       prompt: Self.promptText,
       into: first.writer)
     let opened = try await Self.oneSessionId(of: composed)
+    // The first run shut its agent down, and a shut down agent makes no session. The second run
+    // is a second process: a new agent over the same roots.
+    let secondRun = try await Self.resumableComposition(
+      label: "RunCommandTests-resume-second", roots: roots)
     let capture = try AnswerCapture(label: "RunCommandTests-resume-second")
 
     let result = try await RunPrompt.answer(
-      of: composed,
+      of: secondRun,
       in: .resumed(opened),
       prompt: Self.resumedPromptText,
       into: capture.writer)
 
-    #expect(try await Self.oneSessionId(of: composed) == opened)
+    #expect(try await Self.oneSessionId(of: secondRun) == opened)
     #expect(try capture.text().contains(Self.resumedPromptText))
     #expect(result.stopReason == .endTurn)
   }

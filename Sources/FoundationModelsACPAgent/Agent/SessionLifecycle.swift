@@ -316,8 +316,8 @@ extension RoutedACPAgent {
       await self.stopStores()
       await self.settingsStore.endWatching()
     }
+    await waitUntilTheSearchIndexApplied()
     let updates = transcriptSearchUpdates
-    await CancellableWait.stop { await updates.waitUntilApplied() }
     await CancellableWait.stop { await updates.stopFollowingExternalSessions() }
     let index = transcriptSearchIndex
     await CancellableWait.stop { await index.waitForSaves() }
@@ -382,8 +382,30 @@ extension RoutedACPAgent {
       // the table when its turn comes, and its teardown returns at once.
       await tearDownSession(sessionId, isShutdown: isShutdown, stopsEndAtCancel: isShutdown)
     }
+    await drainHookEvents(endsAtCancel: isShutdown)
+  }
+
+  /// Waits until the hook dispatcher delivered each post event. The shutdown of the process ends
+  /// the wait at its cancel (``CancellableWait/stop(endsAtCancel:_:)``): a visitor of a hook can
+  /// hold the delivery for ever, and a test proves the end of the wait with no clock, as the step
+  /// that it is (card ^b4zf9hh).
+  ///
+  /// The call is `nonisolated`, so a test runs it on one serial executor and reads the order of
+  /// its end and of a cancel.
+  ///
+  /// - Parameter endsAtCancel: Whether a cancel of the calling task ends the wait.
+  nonisolated func drainHookEvents(endsAtCancel: Bool) async {
     let dispatcher = hooks.dispatcher
-    await CancellableWait.stop(endsAtCancel: isShutdown) { await dispatcher.drain() }
+    await CancellableWait.stop(endsAtCancel: endsAtCancel) { await dispatcher.drain() }
+  }
+
+  /// Waits until the transcript search index applied each change that it got, also the history of
+  /// each closed session, so the next start of the agent finds the last turn (D207). A cancel of
+  /// the shutdown ends the wait. The call is `nonisolated` for the same reason as
+  /// ``drainHookEvents(endsAtCancel:)``.
+  nonisolated func waitUntilTheSearchIndexApplied() async {
+    let updates = transcriptSearchUpdates
+    await CancellableWait.stop { await updates.waitUntilApplied() }
   }
 
   /// The name of a close reason, for the log record of a connection close.

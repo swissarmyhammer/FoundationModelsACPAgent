@@ -19,8 +19,12 @@ import Testing
 /// queue (``returnsAtTheCancel(of:)``), so a wait that does not end on a cancel fails the test. A
 /// test of a closed connection waits for the first of two events
 /// (``closesTheConnection(after:of:)``): the end of the teardown of the connection, or the end of
-/// the shutdown. A test that holds one step of the shutdown (``UncancellableHold``) waits for the
-/// end of the shutdown: no other event tells that a shutdown does not end.
+/// the shutdown. A test of a step that a package can hold (``UncancellableHold``) runs that step
+/// alone on the serial queue (``returnsAtTheCancel(of:)``): a step that does not end at the cancel
+/// then fails the test, and does not hang it. A test that holds a step inside the whole shutdown
+/// can only wait for the end of the shutdown, because no other event tells that a shutdown does
+/// not end. The request test (``aCancelledShutdownEndsTheRequestThatWaitsForTheClient()``) is the
+/// one that does.
 @Suite(.closesHarnesses) struct ShutdownEndsTests {
   /// The prefix of the folders of each fixture of this suite.
   private static let label = "ShutdownEndsTests"
@@ -146,29 +150,35 @@ import Testing
     #expect(returned)
   }
 
-  /// A cancelled shutdown ends while a stop of a package does not end: the delivery of the
-  /// `SessionEnd` to a hook visitor holds until the test releases it.
+  /// The wait for the delivery of the hook events ends at the cancel while a stop of a package does
+  /// not end: the delivery of the `SessionEnd` to a hook visitor holds until the test releases it.
+  ///
+  /// The test runs the wait of the shutdown alone, on one serial queue (``returnsAtTheCancel(of:)``),
+  /// so a wait that does not end at the cancel fails the test with `false`. A test of the whole
+  /// shutdown could only wait for its end, and it would hang when a step ignores the cancel (card
+  /// ^b4zf9hh).
   @Test
-  func aPackageStopThatDoesNotEndDoesNotHoldACancelledShutdown() async throws {
+  func theWaitForTheHookEventsEndsAtTheCancelWhileAVisitorHolds() async throws {
     let hold = UncancellableHold()
     defer { hold.release() }
     let fixture = try await ScriptedPromptFixture.make(
       script: [.endPass], label: "\(Self.label)-hook",
       hookVisitors: [HeldSessionEndVisitor(hold: hold)])
     let agent = fixture.harness.agent
-    let shutdown = Task { await agent.shutdownAfterConnectionTeardown() }
+    _ = try await fixture.harness.connection.closeSession(
+      CloseSessionRequest(sessionId: fixture.sessionId))
     try await hold.waitForArrival()
 
-    Self.cancel(shutdown)
-    await shutdown.value
+    let returned = await Self.returnsAtTheCancel { await agent.drainHookEvents(endsAtCancel: true) }
 
-    #expect(await Self.isAgentSideClosed(fixture.harness))
+    #expect(returned)
   }
 
-  /// A cancelled shutdown ends while the search index does not apply its changes: the read of
-  /// the summary of a session holds until the test releases it.
+  /// The wait for the search index ends at the cancel while the index does not apply its changes:
+  /// the read of the summary of a session holds until the test releases it. The test runs the
+  /// wait alone, as ``theWaitForTheHookEventsEndsAtTheCancelWhileAVisitorHolds()`` does.
   @Test
-  func theWaitForTheSearchIndexDoesNotHoldACancelledShutdown() async throws {
+  func theWaitForTheSearchIndexEndsAtTheCancelWhileTheIndexHolds() async throws {
     let hold = UncancellableHold()
     defer { hold.release() }
     let fixture = try await ScriptedPromptFixture.make(
@@ -179,13 +189,11 @@ import Testing
       return nil
     }
     try await ScriptedPromptFixture.runPrompt(on: fixture, text: Self.promptText)
-    let shutdown = Task { await agent.shutdownAfterConnectionTeardown() }
     try await hold.waitForArrival()
 
-    Self.cancel(shutdown)
-    await shutdown.value
+    let returned = await Self.returnsAtTheCancel { await agent.waitUntilTheSearchIndexApplied() }
 
-    #expect(await Self.isAgentSideClosed(fixture.harness))
+    #expect(returned)
   }
 
   // MARK: - A question of a session that the shutdown did not pause yet
