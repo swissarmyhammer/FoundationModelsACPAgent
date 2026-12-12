@@ -828,7 +828,7 @@ enum MCPComposition {
       let process = try StdioServerProcess(
         command: command, args: args, env: envVariables(env), name: entry.name, mode: mode)
       spawnedProcesses.append(process.shutdownHandle)
-      try await connectUntilCancelled(server, via: spawnInLine(process))
+      try await connectUntilCancelled(server, via: respawnFactory(of: process))
     case .http(let url, let headers):
       guard let endpoint = URL(string: url), endpoint.scheme != nil else {
         throw MCPCompositionError.invalidServerURL(serverName: entry.name, url: url)
@@ -840,13 +840,12 @@ enum MCPComposition {
     }
   }
 
-  /// The transport factory of a stdio process: each spawn waits for its turn in
-  /// ``StdioSpawnLine``, so no two spawns of the process overlap.
+  /// The transport factory of a stdio process: each call spawns the process again.
   ///
   /// - Parameter process: The process whose `respawn` the factory calls.
   /// - Returns: The factory.
-  static func spawnInLine(_ process: StdioServerProcess) -> TransportFactory {
-    { try await StdioSpawnLine.shared.run { try await process.respawn() } }
+  static func respawnFactory(of process: StdioServerProcess) -> TransportFactory {
+    { try await process.respawn() }
   }
 
   /// Makes one connect attempt and waits until the server is `.ready`. A
@@ -933,7 +932,7 @@ enum MCPComposition {
     case .stdio(let command, let args, let env):
       let process = try StdioServerProcess(
         command: command, args: args, env: envVariables(env), name: entry.name, mode: mode)
-      return spawnInLine(process)
+      return respawnFactory(of: process)
     case .http(let url, let headers):
       guard let endpoint = URL(string: url), endpoint.scheme != nil else {
         throw MCPCompositionError.invalidServerURL(serverName: entry.name, url: url)

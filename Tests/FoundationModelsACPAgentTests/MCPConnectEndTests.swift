@@ -26,6 +26,9 @@ import Testing
     /// The script of the server. Its arguments are the pipe and the executable.
     private static let script = #"read line < "$1"; exec "$2" "$3" "$4""#
 
+    /// The script of a server that exits at its gate and never starts the executable.
+    private static let exitingScript = #"read line < "$1"; exit 0"#
+
     /// The pipe that the shell reads.
     private let pipe: URL
 
@@ -34,9 +37,11 @@ import Testing
 
     /// Makes the pipe and the server.
     ///
-    /// - Parameter name: The name of the server.
+    /// - Parameters:
+    ///   - name: The name of the server.
+    ///   - exitsAtTheGate: Whether the process ends at the open of its gate, before it answers.
     /// - Throws: When the pipe cannot be made, or when the executable is not there.
-    init(name: String = "gated") throws {
+    init(name: String = "gated", exitsAtTheGate: Bool = false) throws {
       self.name = name
       pipe = makeResolvedDirectory(label: "MCPConnectEndTests-gate").appendingPathComponent("gate")
       try BlockingFIFO.makePipe(at: pipe)
@@ -44,7 +49,7 @@ import Testing
         MCPServerStdio(
           command: AbsolutePath(rawValue: "/bin/sh"), name: name,
           args: [
-            "-c", Self.script, "sh", pipe.path, try BuiltProductLocator.mcpTestServerURL().path,
+            "-c", exitsAtTheGate ? Self.exitingScript : Self.script, "sh", pipe.path, try BuiltProductLocator.mcpTestServerURL().path,
             ServerMode.flagName, ServerMode.echo.rawValue,
           ]))
     }
@@ -123,6 +128,40 @@ import Testing
 
     #expect(whileSlowWaits == [.connecting, .connected])
     #expect(settled == [.connected, .connected])
+  }
+
+  /// Two stdio servers spawn at the same time. The first one exits before it answers, and its
+  /// connect ends with a failure: its stream ends, although the second process is alive. The
+  /// second server is still connected after its answer. This holds Multitool 6cf2da79, which marks
+  /// the child ends of the pipes close-on-exec, so a sibling does not keep the stream open.
+  @Test func aServerThatExitsEndsItsStreamWhileASiblingStaysAlive() async throws {
+    let exiting = try GatedServer(name: "exiting", exitsAtTheGate: true)
+    let alive = try GatedServer(name: "alive")
+    let connect = MCPBackgroundConnect(
+      roster: MCPComposition.composeRoster(
+        mode: .open, section: .enabled(servers: []),
+        clientServers: [exiting.clientServer, alive.clientServer]),
+      mode: .open, userPresence: .interactive, httpConfiguration: { $0 })
+    connect.start { _, _ in }
+    let exitingGate = try await exiting.waitUntilItWaits()
+    let aliveGate = try await alive.waitUntilItWaits()
+
+    try Self.open(exitingGate)
+    for await outcome in connect.updates(includingCurrent: false)
+    where outcome.name == exiting.name {
+      if case .failed = outcome.result { break }
+    }
+    let whileTheSiblingWaits = connect.outcomes.map(\.result)
+    try Self.open(aliveGate)
+    try await connect.waitUntilSettled()
+    let settled = connect.outcomes.map(\.result)
+    await connect.stop()
+    await MCPComposition.shutDown(
+      servers: connect.connected.servers, processes: connect.connected.processes)
+
+    #expect(whileTheSiblingWaits.first.map { if case .failed = $0 { true } else { false } } == true)
+    #expect(whileTheSiblingWaits.last == .connecting)
+    #expect(settled.last == .connected)
   }
 
   /// A cancel of the caller ends the connect of each stdio server that does not answer. The
