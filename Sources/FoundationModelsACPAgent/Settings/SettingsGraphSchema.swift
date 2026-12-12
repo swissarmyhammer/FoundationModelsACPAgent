@@ -739,19 +739,24 @@ struct SettingsGraphAPI: API {
     + "could not get is null, and extensions.warnings has the code "
     + "\(SettingsGraphResolver.readBackWarningCode)."
 
+  /// The schema, built one time for the process. The GraphQL library never frees a schema that it
+  /// builds, so a schema for each endpoint would grow the memory of the process with each agent
+  /// and each session (card ^68jh0c1). The schema reads no engine, so all endpoints share it.
+  static let builtSchema = Result { try makeSchema() }
+
   /// The root resolver.
   let resolver: SettingsGraphResolver
 
   /// The schema.
   let schema: Schema<SettingsGraphResolver, SettingsGraphContext>
 
-  /// Builds the schema over an engine.
+  /// Makes the API over an engine and the schema of the process (``builtSchema``).
   ///
   /// - Parameter engine: The engine of the settings.
-  /// - Throws: An error of the schema builder.
+  /// - Throws: The error of the schema builder, when the build of ``builtSchema`` failed.
   init(engine: SettingsEngine) throws {
     resolver = SettingsGraphResolver(engine: engine)
-    schema = try Self.makeSchema()
+    schema = try Self.builtSchema.get()
   }
 
   /// The schema in SDL, with no engine: the schema-only group of the endpoint reads it
@@ -760,7 +765,7 @@ struct SettingsGraphAPI: API {
   /// - Returns: The SDL.
   /// - Throws: An error of the schema builder.
   static func schemaText() throws -> String {
-    printSchema(schema: try makeSchema().schema)
+    printSchema(schema: try builtSchema.get().schema)
   }
 
   /// Builds the schema. The schema reads no engine: each resolver gets the engine of its call.

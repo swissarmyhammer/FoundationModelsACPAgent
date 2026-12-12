@@ -507,7 +507,8 @@ public actor RoutedACPAgent: Agent {
   /// composition of a session, with the context of that session, so a tool
   /// can be bound to the folder of its session. The composition of the
   /// agent (``ComposedAgent/compose(name:workingDirectory:home:mode:sandboxProbe:environment:modelSource:stubChunkGate:stubScript:secretStore:huggingFaceTokenProvider:sessionToolFactories:reporting:)``)
-  /// calls it for its host.
+  /// does not call it: it gives its factories to the initializer, which composes the start
+  /// schema one time.
   ///
   /// The call composes ``startComposition`` again with the schema-only group of each factory.
   /// It must come before the first connection: the schema of `sah` does not change after a
@@ -866,6 +867,10 @@ public actor RoutedACPAgent: Agent {
   ///     default) for the decision slot of the resident profile. A test that is not about the
   ///     rules gives a judge with a fixed answer, so that no test depends on a real model
   ///     judge.
+  ///   - sessionToolFactories: The session tool factories of the agent. The initializer composes
+  ///     the start schema (``startComposition``) one time with the group of each factory, so a host
+  ///     that knows its factories at the start composes one schema for the agent, not two. A
+  ///     host that adds factories later uses ``registerSessionToolFactories(_:)``.
   /// - Throws: `ToolModeError.openModeInSandbox` when `mode` is `open`
   ///   and `sandboxProbe` tells that the process is sandboxed, before any
   ///   other work; `ProfileResolutionError` when the profile does not
@@ -897,7 +902,8 @@ public actor RoutedACPAgent: Agent {
     readableFolder: @escaping @Sendable (URL) -> Bool = RoutedACPAgent.everyFolderIsReadable,
     folderWatcher: FolderWatcher? = HostFolderWatcher.shared,
     scheduleSeams: ScheduleSeams = .live,
-    ruleJudgeModel: (any DecisionModel)? = nil
+    ruleJudgeModel: (any DecisionModel)? = nil,
+    sessionToolFactories: [SessionToolFactory] = []
   ) async throws {
     try mode.validate(probe: sandboxProbe)
     let settingsFolders = SettingsFolders(
@@ -913,7 +919,8 @@ public actor RoutedACPAgent: Agent {
     }
     self.marketplaceLaunch = marketplaceLaunch
     self.toolMode = mode
-    self.startComposition = try StartComposition(toolMode: mode, factories: [])
+    self.startComposition = try StartComposition(toolMode: mode, factories: sessionToolFactories)
+    self.sessionToolFactories = sessionToolFactories
     self.sandboxProbe = sandboxProbe
     self.agentConflictVersions = agentConflictVersions
     self.openTestudoDownloadURL = openTestudoDownloadURL

@@ -6,6 +6,7 @@ import FoundationModelsMultitool
 import FoundationModelsRouter
 import FoundationModelsRules
 import FoundationModelsSkills
+import Synchronization
 
 /// The start schema of the one endpoint `sah` (step 5, card ^4gj3a0j; the coordinator's decision
 /// on card ^s7rg5cv).
@@ -57,6 +58,28 @@ struct StartComposition: Sendable {
   /// - Returns: The groups, each with an endpoint that refuses each call.
   /// - Throws: An error of a schema builder.
   static func libraryGroups(toolMode: ToolMode) throws -> [GraphQLCatalogGroup] {
+    try libraryGroupCache.withLock { cache in
+      if let groups = cache[toolMode] {
+        return groups
+      }
+      let groups = try makeLibraryGroups(toolMode: toolMode)
+      cache[toolMode] = groups
+      return groups
+    }
+  }
+
+  /// The schema-only groups of ``libraryGroups(toolMode:)``, by tool mode. The GraphQL library
+  /// never frees a schema that it builds, and each group builds one. A group is a value with no
+  /// store and no session, so the agents of the process share the groups of a mode, and the
+  /// memory of the process does not grow with each agent (card ^68jh0c1).
+  private static let libraryGroupCache = Mutex<[ToolMode: [GraphQLCatalogGroup]]>([:])
+
+  /// Builds the schema-only group of each package that the library links.
+  ///
+  /// - Parameter toolMode: The tool mode of the agent.
+  /// - Returns: The groups.
+  /// - Throws: An error of a schema builder.
+  private static func makeLibraryGroups(toolMode: ToolMode) throws -> [GraphQLCatalogGroup] {
     [
       try AgentsGraph.schemaOnlyGroup(), try SchedulesGraph.schemaOnlyGroup(),
       try SkillsGraph.schemaOnlyGroup(mode: toolMode), try RulesGraph.schemaOnlyGroup(),

@@ -11,6 +11,7 @@ import FoundationModelsMarketplaces
 import FoundationModelsMultitool
 import FoundationModelsRouter
 import FoundationModelsSkills
+import GraphQL
 import Testing
 
 @testable import FoundationModelsACPAgent
@@ -991,6 +992,23 @@ import Testing
     }
 
     #expect(names.contains(Self.lateSkillID))
+  }
+
+  // MARK: The composed schema of the sessions
+
+  /// Two sessions of one agent have groups with the same schema texts, so Multitool composes
+  /// their GraphQL schema one time and gives both the same schema object. The GraphQL library
+  /// never frees a schema that it builds from SDL, so a group of a session that differs in its
+  /// schema text by folder, profile or settings would keep one more schema in memory for each
+  /// session (card ^68jh0c1). The two contexts differ in their folders, as two sessions do.
+  @Test func twoSessionsComposeOneSchema() async throws {
+    let first = try await ToolCatalog.makeRegistry(context: try await Self.makeContext())
+    let second = try await ToolCatalog.makeRegistry(context: try await Self.makeContext())
+
+    let firstSchema = try ComposedGraphQLSchema(groups: first.registry.graphQLGroups).schema
+    let secondSchema = try ComposedGraphQLSchema(groups: second.registry.graphQLGroups).schema
+
+    #expect(firstSchema === secondSchema)
   }
 
   // MARK: The language server install
