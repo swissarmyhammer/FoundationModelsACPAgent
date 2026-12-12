@@ -97,8 +97,8 @@ public func composeStubAgent(
     secretStore: secretStore,
     userDeviceTokens: userDeviceTokens,
     modelStorage: modelStorage ?? offlineModelStorage(of: home),
-    marketplaceLaunch: marketplaceLaunch,
     defaultProfileListing: FakeDefaultProfileListing.fixture,
+    marketplaceLaunch: marketplaceLaunch,
     profileFitSource: profileFitSource,
     modelLoader: modelLoader,
     ruleJudgeModel: ruleJudgeModel)
