@@ -69,8 +69,18 @@ struct ExternalSessionNoAccessError: Error, Sendable, Equatable, CustomStringCon
 
 /// A watch of some folders. The watch calls its change action until ``stop()``.
 protocol ExternalSessionWatch: Sendable {
-  /// Stops the watch. The change action gets no call after the stop.
+  /// Starts the stop of the watch. The change action gets no call after the stop. The folders are
+  /// not free when this call returns: ``waitForStop()`` waits for that.
   func stop()
+
+  /// Waits until the watch that ``stop()`` stopped has released each folder. It returns at once
+  /// for a watch that did not stop, and for a watch whose stop has no work.
+  func waitForStop() async
+}
+
+extension ExternalSessionWatch {
+  /// A watch whose ``stop()`` is complete when it returns has nothing to wait for.
+  func waitForStop() async {}
 }
 
 /// The file system seam of ``ExternalSessionIndex``: each read and each write of the index

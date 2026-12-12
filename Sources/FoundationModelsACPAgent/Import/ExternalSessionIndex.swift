@@ -284,7 +284,7 @@ actor ExternalSessionIndex {
     generation: Int
   ) {
     guard !isStopped, roots[agent]?.generation == generation else {
-      watch?.stop()
+      stopWatch(watch)
       return
     }
     roots[agent]?.watch = watch
@@ -296,7 +296,7 @@ actor ExternalSessionIndex {
   private func removeRoot(_ agent: ImportSourceAgent) {
     guard let root = roots.removeValue(forKey: agent) else { return }
     root.findCancel.cancel()
-    root.watch?.stop()
+    stopWatch(root.watch)
     root.eventInput.finish()
     eventTasks.removeValue(forKey: agent)?.cancel()
     queue.remove { $0.agent == agent }
@@ -845,7 +845,7 @@ actor ExternalSessionIndex {
     isStopped = true
     for root in roots.values {
       root.findCancel.cancel()
-      root.watch?.stop()
+      stopWatch(root.watch)
       root.eventInput.finish()
     }
     for task in eventTasks.values {
@@ -861,7 +861,23 @@ actor ExternalSessionIndex {
       save(agent)
     }
     await waitForTasks()
+    for watch in stoppedWatches {
+      await watch.waitForStop()
+    }
     resumeIdleWaiters()
+  }
+
+  /// The watches that the index stopped. The stop of a watch ends later than its call, so the
+  /// end of the index waits for each one (``stop()``).
+  private var stoppedWatches: [any ExternalSessionWatch] = []
+
+  /// Starts the stop of a watch, and keeps it for the wait of the end of the index.
+  ///
+  /// - Parameter watch: The watch, or `nil` for a root with no watch.
+  private func stopWatch(_ watch: (any ExternalSessionWatch)?) {
+    guard let watch else { return }
+    watch.stop()
+    stoppedWatches.append(watch)
   }
 
   /// Waits until no worker and no task of the index runs. A task can start an other task, thus

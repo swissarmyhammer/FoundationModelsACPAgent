@@ -1,6 +1,7 @@
 import ACPImport
 import FolderWatch
 import Foundation
+import Synchronization
 import Logging
 
 /// The file system of the agent for ``ExternalSessionIndex``: the disk of the Mac, and the one
@@ -238,6 +239,9 @@ final class FolderWatchExternalSessionWatch: ExternalSessionWatch, Sendable {
   /// The task of the batches of all folders.
   private let task: Task<Void, Never>
 
+  /// The task that stops each watch of ``folders``, after the first ``stop()``.
+  private let stopTask = Mutex<Task<Void, Never>?>(nil)
+
   /// Starts the task of the batches of `folders`.
   ///
   /// - Parameters:
@@ -263,11 +267,20 @@ final class FolderWatchExternalSessionWatch: ExternalSessionWatch, Sendable {
   func stop() {
     task.cancel()
     let folders = folders
-    Task {
-      for folder in folders {
-        await folder.stop()
+    stopTask.withLock { stopTask in
+      guard stopTask == nil else { return }
+      stopTask = Task {
+        for folder in folders {
+          await folder.stop()
+        }
       }
     }
+  }
+
+  /// Waits until the folder watcher released each folder of the watch. A host that ends the index
+  /// waits for it, so that no folder stays watched after the end (card ^68jh0c1).
+  func waitForStop() async {
+    await stopTask.withLock { $0 }?.value
   }
 
   /// Stops the watch when it goes away with no stop, for example the index of an agent that had
