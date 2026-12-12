@@ -1,0 +1,17 @@
+---
+assignees:
+- claude-code
+comments:
+- actor: claude-code
+  id: 01m9by42ygfxa0fmn4hjz83ba6
+  text: 'HELP CARD. FILES: tests only: `IndexPoll.swift:21`, `HotResumeTests.swift` (582, 682, 734, 751, 1155), `RedriveInterruptedRunsTests.swift:277`, `ResumeChildSyncTests.swift` (263, 284), `ResumeNestedSessionsTests.swift:294`, `TranscriptSearchHostReadTests.swift:144`, `TranscriptSearchUpdatesTests.swift:363`; then delete `pollUntil`. ACCEPTANCE: each wait ends on its event (a kernel watch `FileWriteWatch`, a `WatchedValue`, an awaited terminal event), as `SessionForkHandlerTests` does; no bounded poll and no time limit remain; each test FAILS (not passes) when its event does not come (show one red with a stand-in); the suites pass filtered on the remote Mac. Base: origin/main; branch `help/4kxmnax`. Note: lane K changed some test files for short op names; if a file conflicts at the merge, the lead resolves it.'
+  timestamp: 2026-12-08T22:59:21.680152+00:00
+- actor: claude-code
+  id: 01m9c4kbfg09crwj8grgynwjj7
+  text: 'Router help branch help/4kxmnax 8906e315 (2 commits on 353005ea): event waits in RedriveInterruptedRuns, TranscriptSearchHostRead, SessionImport (new seam `TranscriptSearchUpdates.externalChangesApplied()`, AppliedExternalChanges.swift; IndexPoll.swift deleted), TranscriptSearchUpdates, ResumeChildSync (list), ResumeNestedSessions:294, SessionsSkillScenario. RED: old import poll passed falsely after 3600 looks; new waits fail in 0.4 s. GREEN 80 tests / 7 suites. Lead read the product part: OK. MERGE ORDER: after 310qqc6 (pin drift), then run the integration suite (SessionsSkillScenario is compiled by no test before that). STILL CAN HANG on a wrong product: ResumeNestedSessionsTests:294 (no signal after workEnded), SessionsSkillScenario prompts(holding:) (a mail that ends with no delivery). STILL pollUntil (BoundedPoll.swift stays), each needs a PRODUCT EVENT: HotResumeTests 682, 1155 and ResumeChildSyncTests 263 (kept-send wait on SessionAnnouncementGate); HotResumeTests 582 (relay event of a withdrawn question); HotResumeTests 734, 751 (retained-history change event; session-table registration event). This card stays open for those.'
+  timestamp: 2026-12-09T00:52:33.392684+00:00
+position_column: done
+position_ordinal: ffffffff9480
+title: 'Tests with a bounded pollUntil that ends with no signal: wait for events (false passes)'
+---
+From help card ^a902gj3 (Router, 2026-12-08): the bounded `pollUntil` (2,000 × 10 ms) ENDS WITH NO ERROR when its limit runs out, so a test can pass falsely under load (and the limit has no source). Each wait must end on its event (a kernel watch, `WatchedValue`, an awaited terminal event), as `SessionForkHandlerTests` now does (`FileWriteWatch`, `ForkLaunchWatch`). Places: `IndexPoll.swift:21`, `HotResumeTests.swift:582, 682, 734, 751, 1155`, `RedriveInterruptedRunsTests.swift:277`, `ResumeChildSyncTests.swift:263, 284`, `ResumeNestedSessionsTests.swift:294`, `TranscriptSearchHostReadTests.swift:144`, `TranscriptSearchUpdatesTests.swift:363`. Then delete `pollUntil`. Acceptance: no bounded poll remains; each test fails (not passes) when its event does not come; the suites pass filtered. A good help card. #tests #no-made-up-limits

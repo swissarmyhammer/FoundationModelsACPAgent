@@ -18,6 +18,10 @@ comments:
   id: 01m96wscd5fdbnz8b0e4sdgw74
   text: 'The first part of ^4f67w8y is pushed (ac8139cf), so this card can start. State there: the typed reasons `connectTimedOut` and `connectCancelled`, and the gate tests in `MCPConnectEndTests`. The servers still connect one after the other, so each server that does not answer adds its own limit to the start of a session. This card must solve that too.'
   timestamp: 2026-12-06T23:59:50.181167+00:00
+- actor: claude-code
+  id: 01m9fva84zc6wps3f1qxy42xrf
+  text: 'TRIAGE 2026-12-10: READY — the coordinator decided the design (comment of 2026-12-06) and ^4f67w8y is pushed (ac8139cf). Not done: `MCPComposition.connectServers` (`Tools/MCPComposition.swift:667-697` on origin/main) still connects each entry one after the other, and `ToolCatalog.swift:1051` awaits it. Start after watcher/one merges: it changes the same area (`MCPSessionConnections`, ^fty10wn, ^zwscner).'
+  timestamp: 2026-12-10T11:27:15.615273+00:00
 position_column: todo
 position_ordinal: '9780'
 title: The MCP servers connect in the background, and a session starts at once

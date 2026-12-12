@@ -1,8 +1,13 @@
 ---
 assignees:
 - claude-code
-position_column: todo
-position_ordinal: be80
+comments:
+- actor: claude-code
+  id: 01m9fvac0mr13crtzqrv6bxyyn
+  text: 'TRIAGE 2026-12-10: DONE — a9282f06 (^0xrs2jj) on origin/main: the external session index uses the shared page (`ListPaging` keyset): the cursor holds `pageDate` (displayDate in ms) and `pageID` (the path), Import/ExternalSessionIndexSupport.swift:17-40, and a bad cursor throws `ExternalSessionError.invalidCursor` (ExternalSessionIndex.swift:1142).'
+  timestamp: 2026-12-10T11:27:19.572674+00:00
+position_column: done
+position_ordinal: ffffffffb980
 title: The cursor of the external sessions holds the date and the path of the last row
 ---
 ## Why

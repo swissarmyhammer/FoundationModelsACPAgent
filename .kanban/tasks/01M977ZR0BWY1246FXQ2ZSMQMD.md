@@ -1,8 +1,13 @@
 ---
 assignees:
 - claude-code
-position_column: todo
-position_ordinal: a880
+comments:
+- actor: claude-code
+  id: 01m9fvaybhw943xasn5ten04k8
+  text: 'TRIAGE 2026-12-10: DONE — a9282f06 on origin/main (^0xrs2jj): the external session index pages with `ListPaging.page` of Extras, ordered by `displayDate` then path (a keyset, not a place number); a cursor of another query gives `ExternalSessionError.invalidCursor` (`Import/ExternalSessionIndex.swift:1132-1160`); tests in `ExternalSessionIndexPageTests.swift`.'
+  timestamp: 2026-12-10T11:27:38.353646+00:00
+position_column: done
+position_ordinal: ffffffffb580
 title: The cursor of the external sessions stays correct when the list changes
 ---
 ## Why

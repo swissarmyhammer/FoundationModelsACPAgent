@@ -68,6 +68,10 @@ comments:
     - Stopped here for the pause of the user (09:00 to 10:00). Commits 1582e4b0 and a476c123 on branch `one-history-read` in wt-limits. Not pushed. No run of mine is active.
     - next: the coordinator decides if a 1.5 times launch CPU is accepted; then review.
   timestamp: 2026-12-07T14:38:13.090357+00:00
+- actor: claude-code
+  id: 01m9fvabq1k50xvyyc17mapqdt
+  text: 'TRIAGE 2026-12-10: BLOCKED ON a coordinator/user decision: is the about 1.5x launch CPU of the one history read accepted (comment of 2026-12-07T14:38)? The work (1582e4b0, a476c123) is only on origin/wip/one-history-read: origin/main has no `Agent/RecordedHistory.swift` and no commit with ^61z6qzq. After the decision it needs a rebase onto current main (based on 68582cb2), then review.'
+  timestamp: 2026-12-10T11:27:19.265701+00:00
 position_column: doing
 position_ordinal: '9280'
 title: Search, resume and export read a history with one function

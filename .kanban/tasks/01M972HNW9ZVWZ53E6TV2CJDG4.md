@@ -46,6 +46,24 @@ comments:
   id: 01m98f68d64vsy1w067nphre3b
   text: 'Step 3 (Multitool a95e3a06) keeps `swift-sdk` 0286fc26 (decision of the coordinator, 2026-12-07). Multitool has not tested a8a0126: its code expects `internalError` after `disconnect()`, but a8a0126 throws `connectionClosed` there. So the test "a cancel of the prompt ends a call to an MCP server that never answers" stays open until the later move with a8a0126 (a8a0126 makes a cancel end `Server.sendAndAwait`). The gated HTTP test is part of step 3: a95e3a06 has `LoopbackHTTPServer(beforeEventStream:)` and `ScriptedServer.addTwiceElicitingTool`.'
   timestamp: 2026-12-07T14:40:40.870732+00:00
+- actor: claude-code
+  id: 01m9fvanget5f0ctytj9epp5pd
+  text: 'TRIAGE 2026-12-10: READY — the pin moved (swift-sdk now at main 071ef766), but the two tests are not on origin/main or watcher/one: no test uses `LoopbackHTTPServer(beforeEventStream:)` or `ScriptedServer.addTwiceElicitingTool`. Both are now in the Multitool `MCPTestServer` support that our tests already import (`Tests/Support/MCPTestServer/LoopbackHTTPServer.swift`). Size: small, two tests (the gated elicitation and the cancel of a call to a server that never answers).'
+  timestamp: 2026-12-10T11:27:29.294245+00:00
+- actor: claude-code
+  id: 01m9fxpqerz58h7aeg2mt9jc79
+  text: 'Cancel through HTTP is not tested: needs a way to give the composition its HTTP session configuration. `MCPComposition.httpTransportFactory` builds its own ephemeral `URLSessionConfiguration`, so a session cannot reach the in-process `LoopbackHTTPServer` (it needs `protocolClasses`). Decision of the lead (2026-12-10): no production seam only for a test now; left open. The stdio cancel test is `MCPCallCancelTests` (lane I, branch lane/mcp-elicit-docs).'
+  timestamp: 2026-12-10T12:09:01.656405+00:00
+- actor: claude-code
+  id: 01m9g98ekqxed7m5a8v98ffvj5
+  text: |-
+    Multitool main 4ec7182a: `import MCPTestServer` gives public, documented `WrappingTransport`, `SendReportingTransport` and `ReceiveRecordingTransport`. Use them and DELETE our own copies (shared code first).
+    - `SendReportingTransport(wrapping: StatefulHTTPServerTransport, reporting method:)` has no TestGate. Use `await waitUntilSent()`: it ends on the send, a disconnect, the end of the wrapped stream (for example `LoopbackHTTPServer.stop()`), a reader stop, or a cancel. Then read `hasSent`. Thus an HTTP test FAILS and does not hang.
+    - `ReceiveRecordingTransport(wrapping:recording:)` has `messages`, and no wait.
+    - The loopback makes the double inside its start, so keep a reference to it (a small slot class).
+    - A limit: a close that is not the double's own disconnect reaches the wait only after something called `receive()` after connect.
+    Take it at the joined set's pin lane, or after it.
+  timestamp: 2026-12-10T15:30:56.759509+00:00
 position_column: todo
 position_ordinal: 9f80
 title: An elicitation in the first call to an HTTP MCP server does not hang

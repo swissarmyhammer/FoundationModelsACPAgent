@@ -1,6 +1,11 @@
 ---
 assignees:
 - claude-code
+comments:
+- actor: claude-code
+  id: 01m9fva6b1q6pvhkf1jk97bya2
+  text: 'TRIAGE 2026-12-10: READY — the upstream parts are in: Router has `toolOutputFolder` (`Router.swift:127-133`, `Router.ToolOutputFolder`), and Extras `ToolContext`/`ToolMounting` have it. origin/main has no `toolOutputFolder` and no `tool-output` folder (git grep finds none in Sources), and there is no commit with ^zdqfmvf.'
+  timestamp: 2026-12-10T11:27:13.761708+00:00
 position_column: todo
 position_ordinal: '9680'
 title: The agent gives each session a local folder for large tool outputs

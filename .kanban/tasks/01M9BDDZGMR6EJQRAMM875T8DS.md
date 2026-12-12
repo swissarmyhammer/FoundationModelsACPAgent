@@ -10,6 +10,10 @@ comments:
   id: 01m9beyaa47gybf2bmb0byqfn5
   text: 'Lead''s note: the failures came from full runs on the REMOTE Mac, where `ulimit -n` is 256 (this Mac: 1048576). Reported to the coordinator as a likely machine fault (raise the limit in /tmp/sah-build-remote). Product HOLDS (a failed connect is logged and the client gets `_mcp_server_status` failed with the reason). main = a6617426: the test prints each server outcome and reason. Remove the known-issue mark when a full run on a raised limit shows no failure, or when a failure shows its reason and that reason is fixed.'
   timestamp: 2026-12-08T18:34:03.972390+00:00
+- actor: claude-code
+  id: 01m9fva54hawx300ea7w43pack
+  text: 'TRIAGE 2026-12-10: READY — the known-issue mark stays on origin/main (UserPresenceTests.swift:225-227, a6617426); the open-file limit raise of ^2x6wdc2 is on main (ProcessDescriptorLimit.swift, f1ec7962). Next: one full run on a raised limit; remove the mark if clean, or fix the outcome reason the test now prints.'
+  timestamp: 2026-12-10T11:27:12.529394+00:00
 position_column: todo
 position_ordinal: e180
 title: 'Race: after a resume under load, the session has no MCP server (UserPresenceTests)'

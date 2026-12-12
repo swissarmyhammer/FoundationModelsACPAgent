@@ -6,8 +6,12 @@ comments:
   id: 01m971swkz3strsmxszzr04k30
   text: The card of the coordinator ^2t1ntjz ("The session search gives a page of two lists, with one cursor") has the same error for a cursor that cannot be read, that is too old, or that is of another query. Do the two cards in one step, and test the cursor of another query too.
   timestamp: 2026-12-07T01:27:29.663118+00:00
-position_column: todo
-position_ordinal: 9d80
+- actor: claude-code
+  id: 01m9fvaj6y65d43xmzd1zqe560
+  text: 'TRIAGE 2026-12-10: DONE — 533052fb on origin/main (^zjbkcwk, step 3, as the comment of 2026-12-07 planned) adds the `SessionSearchError.invalidCursor` throws: `Search/TranscriptSearchCursor.swift:35,87` and `Search/TranscriptSearchIndex+Search.swift:60`; tests `aCursorOfAnotherQueryIsInvalid` and `aCursorOfAnotherPreferredFolderIsInvalid` in `TranscriptSearchPageTests.swift:271,283`.'
+  timestamp: 2026-12-10T11:27:25.918085+00:00
+position_column: done
+position_ordinal: ffffffffb380
 title: A wrong cursor of a transcript search gives INVALID_CURSOR
 ---
 ## Why

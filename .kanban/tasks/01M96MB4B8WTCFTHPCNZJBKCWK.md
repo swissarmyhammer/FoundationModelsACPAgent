@@ -220,8 +220,12 @@ comments:
     Multitool main 1541afca (coordinator, ~14:15 CST): the MCP server noun (list, show, add, edit, remove, enable, disable, tag, untag; pages; `removeMCPServer` gives `{id item}`; `setMCPServerEnabled` is gone: `updateMCPServer` with `enabled`; `updateMCPServer` takes `addTags`/`removeTags`). One more small commit takes Extras de87148: use the head.
     OUR LINES: (1) `Tests/…/MCPSecretElicitationTests.swift:36` sends `secretHeaders`: now only `secretHeaderNames`. (2) DEFECT: `SettingsMCPServerStorage.swift` does not keep `tags`, so `tag mcp server` says it added a tag and the next read loses it: keep the tags, with a round-trip test. (3) New optional hooks (defaults, no break) that we should give: `MCPServerStorage.undecodableEntries()` (entries of `tools.mcp` that do not decode, diagnostic `DECODE_FAILURE`) and `MCPServerRegistry(canRunPrograms:)` (false in the sandboxed mode, for `STDIO_UNAVAILABLE`). (4) The `enabled` texts say "later sessions" until we apply `enabled` live (card 6fqdevg and the `connections {sessionId state reason}` port).
   timestamp: 2026-12-07T20:13:21.243426+00:00
-position_column: todo
-position_ordinal: 8d80
+- actor: claude-code
+  id: 01m9fva2kzx3thh103ma7d9rst
+  text: 'TRIAGE 2026-12-10: DONE — 533052fb on origin/main ("the transcript search uses the one search of the registry (^zjbkcwk)"), with the step 3 commits 236ba7ed, 45a2d07e, c7fea108, c03931ed, 5a8f6d6b, dcaaf8ed and 28f49a97; `Search/TranscriptSearchFilter.swift` and `TranscriptSearchSessionCollector` are gone; `AgentTranscriptSearcher` is a `SessionQuerySearcher`. One leftover from the comment of 2026-12-07T20:13 is NOT done and has no card: (2) `SettingsMCPServerStorage` drops the tags of an MCP server (`MCPServerConfiguration` in `ToolSectionCodec.swift:569` has no `tags`, and `MCPServerEntry.init(_:)` at `SettingsMCPServerStorage.swift:433` passes none), so `tag mcp server` is lost at the next read. It needs its own card before this one closes.'
+  timestamp: 2026-12-10T11:27:09.951391+00:00
+position_column: done
+position_ordinal: ffffffffb080
 title: Transcript search uses the one search of the registry
 ---
 ## Context

@@ -1,8 +1,8 @@
 ---
 assignees:
 - claude-code
-position_column: todo
-position_ordinal: b380
+position_column: done
+position_ordinal: ffffffff9580
 title: An export of a closed fork gives noHistory
 ---
 ## Why

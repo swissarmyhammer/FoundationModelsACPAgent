@@ -1,0 +1,9 @@
+---
+assignees:
+- claude-code
+position_column: done
+position_ordinal: ffffffffaa80
+title: 'The settings tool (tools.settings.query in runCode) runs a MUTATION document with no GraphQLGate: the rule gate sees only a read'
+---
+Found by the direct-door audit (2026-12-09, main 01881b34): `SettingsTool.call` (Sources/FoundationModelsACPAgent/Settings/SettingsTool.swift:139-146) executes the model's document on the settings endpoint with `viewer: nil` and NO `GraphQLGate.check`. Its one operation is `query settings` (the parameter says "a query or a mutation"), so a model can send a MUTATION (e.g. `updateSetting`) inside `runCode` (`tools.settings.query`, ToolCatalog.swift:835-839), and the only check is the inner-call rule check on the op `query settings` (RuleGateWork.swift:62-75, 91-97), which sees a READ: the field marks of the settings endpoint (change facts; secrets-out on a network write; CHILD_RUN) are not applied. That breaks the user's rule "the same checks" for a model's change. (The kanban tool path `KanbanToolContext.swift:35` has the same shape, but Kanban's model view is empty since 54dd0cf5, so it is not reachable by a model at our pin.)
+FIX (test first): before `endpoint.execute` in `SettingsTool.call`, run `GraphQLGate.check(…, checks: [RuleGateFieldCheck(gate: <the session's rule gate>)], refusesUnknownCaller: true)` with the call's ToolContext, as the tunnel does (`GraphQLTunnel.passGate`); or remove the direct settings tool and serve settings as a `sah` group (card hz0xypm, TS7: remove the old direct tools of the host). Tests: a model's `tools.settings.query` with a mutation that a project rule denies is refused (RULE_DENIED); a child run's settings mutation is refused; a read still works. #security

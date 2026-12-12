@@ -1,8 +1,13 @@
 ---
 assignees:
 - claude-code
-position_column: todo
-position_ordinal: b780
+comments:
+- actor: claude-code
+  id: 01m9fv9z348yf6nwe5npntgnw3
+  text: 'TRIAGE 2026-12-10: STALE — the user decision of 2026-12-08 on ^r8pyp20 removes the "external client" concept: the checks `requireReadAccess()` (Settings/SettingsGraphSchema.swift) and `refuseExternal` (Models/ModelsGraph.swift:284) are deleted there (step A), not moved into field marks. Extras ^7z1abeh removes `GraphQLFieldMark.externalViewer` itself.'
+  timestamp: 2026-12-10T11:27:06.340949+00:00
+position_column: done
+position_ordinal: ffffffffc480
 title: The external refusals of `settings` and `models` become field marks of Extras
 ---
 ## Why

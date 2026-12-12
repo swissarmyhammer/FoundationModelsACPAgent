@@ -14,6 +14,14 @@ comments:
   id: 01m9bdm8aq78z1zqhc66hzcbs9
   text: 'Multitool main 5c9d47c2: the external client is gone there (a valid token has full access to sessions, snapshots, files, mcpServers). No compile break: `SessionAccessSource` and the `accessSource:`/`directory:` parameters stay with no effect until Extras step B. AT THAT PIN two of our tests fail and must go in step A: `SessionAccessSourceTests.aClientThatLostASessionGetsNoMoreOfItsSessionChanges` and `...SnapshotChanges` (they expect a client that lost a session to stop getting its changes). Also: snapshots `Checkpoint.owner` and `SnapshotChange.owner` are now `ID!` (not `ID`): check our goldens/tests. Do step A together with the Multitool pin move to 5c9d47c2+.'
   timestamp: 2026-12-08T18:11:05.687785+00:00
+- actor: claude-code
+  id: 01m9e6qtbb2e8xb41tnvx8sawv
+  text: 'Extras'' card ^7z1abeh (external client step B) removes `GraphQLViewer.Trust.external`, EXTERNAL_CLIENT_READ_ONLY / EXTERNAL_CLIENT_NOT_ALLOWED, `userDeviceTokens`, `GraphQLFieldMark.externalViewer` and the gate''s external rule. OUR uses on main 01881b34: 45 lines: Sources RoutedACPAgent.swift (9), ComposedAgent.swift (7), Settings/SettingsGraphSchema.swift (4), Models/ModelsGraph.swift (3), Agent/ConnectionTable.swift (3), Settings/SettingsGraph.swift (1), Configuration/GatedStubModel.swift (1), Agent/GraphQLTunnel.swift (1), acp-agent/AgentComposition.swift (1); Tests StubProfileFixtures (4), ModelsGraphProfileFileTests (4), GraphQLTunnelTests (4), StubComposition (3), SettingsExternalViewerTests (3), ConnectionTrustTests (2), CredentialTransport, SessionSettingsStoreTests, RuleGateTests, ModelsGraphProfileCatalogTests, IntegrationTests SkillsMarketplaceNetworkTests (1 each). Remove all in this card (one connection trust; no `.external`; card xh0zmsz''s no-row refusal), after the joined watcher+strict merge; then send Extras "no use left" with the main id. Also check cards b6tjsc5 and 8zqs0tx (external refusals as marks; one gate for external viewers): likely obsolete with this removal.'
+  timestamp: 2026-12-09T20:08:25.707827+00:00
+- actor: claude-code
+  id: 01m9fva0nnhp2epwdvpbw69z4c
+  text: 'TRIAGE 2026-12-10: READY (step A) — Extras A0 25d493e and Multitool''s step A (4eb8bd06) are on their mains, but our `.external` checks remain on origin/main and watcher/one: ModelsGraph.swift:285, SettingsGraphSchema.swift:434, GraphQLTunnel.swift:284, ConnectionTable.swift:81/270/330/425 (closed-connection part is ^xh0zmsz on watcher/one). Step C stays BLOCKED ON Extras step B ^7z1abeh (Extras main still has `GraphQLViewer.Trust.external`, GraphQLViewer.swift:14).'
+  timestamp: 2026-12-10T11:27:07.957972+00:00
 position_column: todo
 position_ordinal: d680
 title: Remove the "external client" concept (step A now-after-push, step C with Extras step B)

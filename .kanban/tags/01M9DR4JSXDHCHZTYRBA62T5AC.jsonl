@@ -1,0 +1,1 @@
+{"id":"01M9DR4JSXN8885WFQES3C8JKE","timestamp":"2026-12-09T15:53:15.325718Z","op":"create","item_id":"01M9DR4JSXDHCHZTYRBA62T5AC","forward_patch":"--- original\n+++ modified\n@@ -0,0 +1,2 @@\n+color: c5def5\n+tag_name: memory\n","reverse_patch":"--- original\n+++ modified\n@@ -1,2 +0,0 @@\n-color: c5def5\n-tag_name: memory\n","transaction_id":null}

@@ -51,6 +51,10 @@ comments:
     - [ ] Our session hits for "no entry" give `null` too. Which entries can give such a hit in FoundationModelsACP cfd3791: a plan with no `planId` (`.unidentified`), and the others that step 2 lists on ^576ppjf.
     - [ ] A test: a plan with no id matches a search, and its hit has `entryID == nil`.
   timestamp: 2026-12-07T13:26:29.321686+00:00
+- actor: claude-code
+  id: 01m9fvaa10ap1nwthayf8zeehk
+  text: 'TRIAGE 2026-12-10: BLOCKED ON ^61z6qzq — the Multitool port is in our checkout (`SessionTranscriptMessageSource.swift:60`), but origin/main gives no source (no `SessionTranscriptMessageSource` or `messageSource:` in Sources; only `messageNumber` of the hits, `TranscriptSearchHits.swift:25`). The card says that `read session` uses the one history read of ^61z6qzq, and that card''s work is not on main (only on origin/wip/one-history-read).'
+  timestamp: 2026-12-10T11:27:17.536547+00:00
 position_column: todo
 position_ordinal: '9880'
 title: The sessions tool reads the messages of a transcript (read session)

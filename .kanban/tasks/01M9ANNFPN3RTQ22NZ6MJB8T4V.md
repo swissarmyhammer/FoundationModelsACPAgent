@@ -34,8 +34,24 @@ comments:
   id: 01m9bjh59qntvdmt022vd8tcb2
   text: 'Agents AGREED (2026-12-08; its card, after its current work): (1) `ScheduleSessionRequest.agent: AgentDefinition?`, nil = the built-in default agent, the host composes it as session/new does; (2) `ScheduleSessionRequest.title: String?` (the schedule''s title, else its id); (3) ONE shared check for the agent of a firing with our session rule (`SessionAgentResolution.catalogAgent`, SessionAgentResolution.swift:192–203: `default` → catalog.defaultAgent; else in the catalog AND isUserInvocable; an agent that is off is not in the catalog). When it lands: use the title, handle `agent == nil`, and call the shared check from `catalogAgent` (delete our guards). Agents adds `.newFolder` = `<local>/schedules/folders/<schedule id>/` to its doc.'
   timestamp: 2026-12-08T19:36:47.159794+00:00
-position_column: doing
-position_ordinal: '9380'
+- actor: claude-code
+  id: 01m9bme5k7qt2ysvcyq1fvtd9a
+  text: 'Agents shared check built (local main 56509ce, in review; id follows): `AgentCatalog.sessionAgent(named:) throws(SessionAgentRefusal) -> AgentDefinition?` (`default` → catalog.defaultAgent, or nil for the built-in agent, never refused; another id: in catalog, then isEnabled, then isUserInvocable; `SessionAgentRefusal { cause: unknown|off|notUserInvocable, id, reason }`, reason lists the startable agents). BREAK for our host: `ScheduleSessionRequest(schedule:title:agent:prompt:folder:)`, `title: String`, `agent: AgentDefinition?` (nil = our built-in default). AT THE AGENTS PIN: call `sessionAgent(named:)` from `SessionAgentResolution.catalogAgent` (delete our guards; map the refusal to our `invalidConfigOptionValue`), handle `agent == nil` in DirectoryScheduleSessionHost, use the title. CORRECTION of our commit 70470b15''s claim: Agents says an off agent stays IN the catalog with isEnabled false in BOTH cases (off in its own file, and off from a nearer file). So our two tests passed before the guard for another reason (perhaps the agent option''s values, or how `makeCatalog` of the test reads): find why, and make the test fail without the guard.'
+  timestamp: 2026-12-08T20:10:06.311270+00:00
+- actor: claude-code
+  id: 01m9bmmdwnnda7cmcn6khh8rx6
+  text: 'Agents PUSHED main b028b59 (holds 56509ce; 1548 tests): `AgentCatalog.sessionAgent(named:)`, `ScheduleSessionRequest(schedule:title:agent:prompt:folder:)` (agent optional, title), the `.newFolder` doc, and `ScheduleDefinition.displayTitle` (the title, else the id). Its pins: Extras 376065e, registry 7dcd617, Router 2d2fedbd. Take it at the Agents pin after lane K (with the EmptyTrash*Input renames of 018d30b and `SchedulesTool.make(...graph:)`, card ^eb385cf).'
+  timestamp: 2026-12-08T20:13:31.413261+00:00
+- actor: claude-code
+  id: 01m9fvaqrhhs06mxvj250mxfsp
+  text: 'TRIAGE 2026-12-10: DONE — on origin/main: d19cd1ae (a firing opens a root session with no client; DirectoryScheduleSessionHost; Agents'' shared ScheduleSessionStarter), 70470b15 (an agent that is off is refused), and the follow-up at the Agents pin e73dbbf9 (^hc9q8th: the request''s `title`, `agent == nil` = the default agent, `catalog.sessionAgent(named:)` in SessionAgentResolution.swift:198; DirectoryScheduleSessionHost.swift:76-77). Still open from the comments: an ARCHITECTURE.md section on the process scheduler.'
+  timestamp: 2026-12-10T11:27:31.601390+00:00
+- actor: wballard
+  id: 01m9n264svaf0f5mw9wz7xpmm0
+  text: A schedule firing opens a root session with no client; an agent that is off is refused. Commits d19cd1ae, 70470b15 and e73dbbf9; tests DirectoryScheduleSessionHostTests. Closed by the board sweep of 2026-12-12 against main 7fc77ca7.
+  timestamp: 2026-12-12T12:03:33.307377+00:00
+position_column: done
+position_ordinal: ffffffffe680
 title: The launcher of the schedule sessions (ScheduleSessionHost)
 ---
 Decision of the coordinator (2026-12-08), lane G (2c93147f), question 1: a separate card. Now `launchRootSession` throws `noLauncher`. This card is on the critical path of the schedules. It gets a lane when lane H is merged.

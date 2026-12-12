@@ -10,8 +10,12 @@ comments:
   id: 01m99s2mezyjk2qpj7mdfq209x
   text: 'Where the late recap comes from (Router da6a96f0, Directory/SessionRecapper.swift): after a turn ends, `startWait(of:)` starts a Task that sleeps on the recapper''s clock until a deadline, then queues a recap call (`runQueue`). `cancelAll()` (:418) only CANCELS the tasks (no await) and runs only at the directory shutdown (RouterSessionDirectoryLaunch.swift:32). So a test that leaves a session idle gets a recap pass seconds after it ended, on the real clock; the test observer''s `ChatTemplateCheck` then renders the template in C++ (no cancel point), and at process exit that collides with the static destructors. Fix on our side: the stub agent of the tests gives the recapper a clock that the test drives (`recapper.use(clock:)` exists in Router; check how a host gives it), so no recap fires unless a test asks; and/or the harness close shuts the directory and AWAITS the recapper''s tasks (Router would need an awaiting `cancelAll`). Plus the LlamaCpp fix (a never-destroyed jinja table).'
   timestamp: 2026-12-08T02:52:42.335256+00:00
-position_column: todo
-position_ordinal: ba80
+- actor: claude-code
+  id: 01m9fva4h1av474xw53d2n3myt
+  text: 'TRIAGE 2026-12-10: STALE — duplicate of ^30w4z4s ("The test process crashes with signal 11 at its exit in some whole runs"), which holds the current work on the same crash at exit (branch fix/exit-crash, the exit order, the watcher stops). Move the cause found here (a late recap pass that renders a jinja template while the C++ statics are destroyed, Router SessionRecapper `cancelAll()` with no await) to ^30w4z4s before this card is closed.'
+  timestamp: 2026-12-10T11:27:11.905316+00:00
+position_column: done
+position_ordinal: ffffffffb380
 title: The test process ends with SIGSEGV after the run ended
 ---
 ## What

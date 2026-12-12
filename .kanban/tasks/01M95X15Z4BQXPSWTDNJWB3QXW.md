@@ -139,10 +139,14 @@ comments:
     - commit: 1310adb9 is on main (the coordinator pushed it).
     - next: review.
   timestamp: 2026-12-07T12:41:25.731446+00:00
+- actor: claude-code
+  id: 01m9fv9wrykxcgmznckabs48ty
+  text: 'TRIAGE 2026-12-10: DONE — on origin/main: 32ffdb74 (each session has the marketplaces tool and endpoint), 1310adb9 (folder store), eaf3d468, 9f384474 (docs). The unchecked "Tests and docs" item is covered: `MarketplaceRegistryMountTests.swift`, `ChildRunMarketplaceTests.swift`, `MarketplaceStoreTableTests.swift` and the docs commit 9f384474.'
+  timestamp: 2026-12-10T11:27:03.966632+00:00
 depends_on:
 - 01M95X1572FNVVGV350CMWZ24J
-position_column: todo
-position_ordinal: 8a80
+position_column: done
+position_ordinal: ffffffffaf80
 title: Mount the `marketplaces` tool in each session
 ---
 - [x] Do this task after FoundationModelsMarketplaces has the `marketplaces` tool.

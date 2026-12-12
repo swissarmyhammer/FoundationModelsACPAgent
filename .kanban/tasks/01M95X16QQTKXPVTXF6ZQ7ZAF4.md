@@ -109,10 +109,18 @@ comments:
     NOT DONE: a session start still waits for the network at the first `session/new` of a folder (the card wants only prepareSnapshots, with the pass in a task); `MarketplacePolicy(environment:)` and its test; the CLI line when the automatic update is off and no snapshot exists.
     QUESTIONS (to the coordinator): (1) one store or two: the launch syncs through its own store, not the session table store (that store needs the profile name at init); proposal: make the SettingsStore fallback name settable once, make the stores before the choice in `compose`, and give them to RoutedACPAgent; (2) the skip name `MarketplaceLaunchSync.skip()`, and whether an ACP method or GraphQL field is wanted; (3) should Marketplaces' `ProfileMarketplaceProgress` get a `skipped` case in place of our host `MarketplaceLaunchStep.skipped`?
   timestamp: 2026-12-08T00:54:55.470036+00:00
+- actor: claude-code
+  id: 01m9fv9zf0msp6mwde6afm9np1
+  text: 'TRIAGE 2026-12-10: READY — the launch order is on origin/main (3595943d: prepareSnapshots → updateAutomatically → profile read, skip, progress line; our `ProfileMarketplaces` is gone, now `SettingsProfileMarketplaces.swift`). Still open, all in this repo: (1) `SettingsProfileMarketplaces.swift:120` still calls `MarketplacePolicy()`, not `MarketplacePolicy(environment: settingsFolders.environment)`, and its test; (2) the first session of a folder still waits for the network: `MarketplaceStoreTable.start(_:of:key:)` awaits `store.start()` (the comment of 2026-12-07T03:07 wants only `prepareSnapshots()` there, the pass in a task, with the gate test of a hanging remote); (3) the CLI line when the automatic update is off and no snapshot exists. The "one store or two" question is card ^akxw489.'
+  timestamp: 2026-12-10T11:27:06.720829+00:00
+- actor: wballard
+  id: 01m9n27jc96amcmjpf94xqb389
+  text: The profile layer comes from the Marketplaces package and the launch waits for the sync. Commits 3595943d and 236ba7ed. Closed by the board sweep of 2026-12-12 against main 7fc77ca7.
+  timestamp: 2026-12-12T12:04:19.977380+00:00
 depends_on:
 - 01M95X14E4E4C7N11DQD7TY0P4
-position_column: todo
-position_ordinal: 8b80
+position_column: done
+position_ordinal: fffffffff880
 title: Use the profile layer of FoundationModelsMarketplaces
 ---
 - [ ] Do this task after FoundationModelsMarketplaces has the profile layer (its task "Move the profile layer of the marketplaces from FoundationModelsACPAgent").

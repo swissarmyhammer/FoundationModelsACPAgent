@@ -65,8 +65,12 @@ comments:
     - evidence: one full `swift test` of 68582cb2 with the watcher: 3383 tests in 364 suites, 0 failures, 0 stops, 0 warnings, 2 planned known issues. Log: /private/tmp/claude-501/s/005059072056/scratchpad/s2-full.log.
     - next: review.
   timestamp: 2026-12-07T14:08:29.446410+00:00
-position_column: todo
-position_ordinal: 9b80
+- actor: claude-code
+  id: 01m9fvaekvmj5dg7y3n4mb9ev6
+  text: 'TRIAGE 2026-12-10: DONE — 492ef271 on origin/main ("FoundationModelsACP cfd3791, with an entry id that can have no text form (^576ppjf)"); the pins have moved again since then (step 3, the family mains).'
+  timestamp: 2026-12-10T11:27:22.235033+00:00
+position_column: done
+position_ordinal: ffffffffb180
 title: Move the FoundationModelsACP pin to 1a0aa1c or later
 ---
 ## Why

@@ -1,6 +1,11 @@
 ---
 assignees:
 - claude-code
+comments:
+- actor: claude-code
+  id: 01m9fv9t4p808vbmfrtppda22k
+  text: 'TRIAGE 2026-12-10: BLOCKED ON Multitool (a `reasoningEffort` field with `levels` on the session item of `sessions`, changed by `edit session`) and then TestudoApp moving to it — Multitool origin/main has no `reasoningEffort` in Sources; our `settings` endpoint still has it (Settings/SessionReasoningEffortControl.swift on origin/main b1f2493c).'
+  timestamp: 2026-12-10T11:27:01.270956+00:00
 position_column: todo
 position_ordinal: b480
 title: The reasoning effort is a field of the session item, not of `settings`

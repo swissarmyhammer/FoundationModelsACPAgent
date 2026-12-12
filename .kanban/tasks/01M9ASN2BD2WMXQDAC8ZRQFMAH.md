@@ -1,6 +1,11 @@
 ---
 assignees:
 - claude-code
+comments:
+- actor: claude-code
+  id: 01m9fv9qx52qym0b73d1hxmsh9
+  text: 'TRIAGE 2026-12-10: BLOCKED ON Multitool''s mount for a plain host tool (`withHostTool(_:noun:verb:exposure:)`; not on Multitool origin/main, only `withMCP(servers:)` is, MultiToolBuilder+Capabilities.swift:322) and the coordinator''s release of step 5. `registerHostTools` on main is unchanged.'
+  timestamp: 2026-12-10T11:26:58.981528+00:00
 position_column: todo
 position_ordinal: d180
 title: 'TS8: host tools and MCP servers are found, not direct (registerHostTools API)'

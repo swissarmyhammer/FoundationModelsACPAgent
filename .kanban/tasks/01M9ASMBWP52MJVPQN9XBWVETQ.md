@@ -14,6 +14,10 @@ comments:
   id: 01m9ba3ka63y4c6gyytm5e82zk
   text: 'Unified search of the app (Spotlight sections), ACCEPTED by the coordinator (registry, 2026-12-08). Our PART 2: each standard `search` field that we give (searchProfiles, the settings `search`, and the transcripts if we give one) returns a page with `rows: [SearchRow!]!` (one per item, same order) and `total: Int!`, from the registry helper `SearchHit.row(noun:)` and the page total. `SearchRow { id, noun, title, snippet, matchedKeys }` is ONE shared type of Extras (part 1). Multitool serves the one root field `search(query!, first, nouns, after): SearchResult { sections, unknownKeys }` (one section per noun, fixed order, no score, "more" with that noun''s `after`). Waits for the registry and Extras ids. Applies to TS2 ^6c6gtmb and TS3 ^n4dje4q.'
   timestamp: 2026-12-08T17:09:34.150700+00:00
+- actor: claude-code
+  id: 01m9fvax9s9k2zs9yqb25myk25
+  text: 'TRIAGE 2026-12-10: BLOCKED ON its sub-cards — this is the umbrella of the #tool-surface work. Step 4 (each operation states its exposure) is on main (01881b34, 74f4ccee ^5ja8jya); still open: TS2 ^6c6gtmb, TS3 ^n4dje4q, TS4-TS10 and ^3q2q8t8 (step 5, which waits for the coordinator''s go). Close it when they are done.'
+  timestamp: 2026-12-10T11:27:37.273577+00:00
 position_column: todo
 position_ordinal: c980
 title: The tool surface of 2026-12-08 (ACPAgent part)

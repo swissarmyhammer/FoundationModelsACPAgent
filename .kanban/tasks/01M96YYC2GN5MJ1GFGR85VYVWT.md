@@ -38,8 +38,12 @@ comments:
     - still open: the `ConnectFailureReason` item needs a newer Multitool pin.
     - next: review.
   timestamp: 2026-12-07T12:41:30.763292+00:00
-position_column: todo
-position_ordinal: 9c80
+- actor: claude-code
+  id: 01m9fvag8grkf5y1xhm5z0pyfr
+  text: 'TRIAGE 2026-12-10: DONE — 2f44b617 on origin/main (the 8 `limit: .max` became `limit: nil`), with the common move 1310adb9. The one open item (use `ConnectFailureReason` of `backoffExhausted` in `Tools/MCPComposition.swift`) is the same work as ^9pg6dpr (the MCP connect uses the new cancel and fault rules of Multitool), which stays open for it.'
+  timestamp: 2026-12-10T11:27:23.920869+00:00
+position_column: done
+position_ordinal: ffffffffb280
 title: Move the Extras and Multitool pins together after the text correction of Multitool
 ---
 ## Why

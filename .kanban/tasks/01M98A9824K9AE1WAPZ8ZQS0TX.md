@@ -14,8 +14,12 @@ comments:
     Our part: the host function calls the gate of Extras, gives it the viewer, the session, the hooks and the seam of the rule check, which stays ours.
     - [ ] Check that `run kanban` and each other document tool of ours (`query settings` of `SettingsTool`) go through the gate too, and add a test for each.
   timestamp: 2026-12-07T13:16:06.207230+00:00
-position_column: todo
-position_ordinal: b280
+- actor: claude-code
+  id: 01m9fv9rcj9gnkpjeavpe3vxqs
+  text: 'TRIAGE 2026-12-10: DONE — the one gate is on origin/main: the tunnel calls Extras `GraphQLGate.check` before execute/subscribe (Agent/GraphQLTunnel.swift:123-148), the settings document tool calls it too (Settings/SettingsTool.swift:158, a041e3ab ^jf5nj5y), marked work fields go to the rule gate (6a86f4c6 ^bvb4ck3; b5b42ca2, b2d499de, 5638d214 ^z8700f2; marks of our endpoints in Agent/EndpointChangeMarks.swift, ^014r33j). The external-viewer half is replaced by the user decision of ^r8pyp20 (the external client concept goes), so `ModelsGraph.refuseExternal` is removed there, not here.'
+  timestamp: 2026-12-10T11:26:59.474753+00:00
+position_column: done
+position_ordinal: ffffffffb780
 title: 'One gate in the GraphQL tunnel: the mark of a field decides for external viewers and for work'
 ---
 ## Why

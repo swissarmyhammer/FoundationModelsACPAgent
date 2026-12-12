@@ -42,8 +42,56 @@ comments:
   id: 01m9babqjew80y59s7btw5asj9
   text: 'FolderWatch main 33b82eb (85 tests; no API change): a restart of the shared stream KEEPS the marker error of a folder that is not live (`stateChanges()` no longer flips failure → nil → failure; the log warning is not repeated). Batches unchanged. Take it at the next pin move; our FolderWatchDoctor rows can then read a steady failure.'
   timestamp: 2026-12-08T17:14:00.654108+00:00
-position_column: todo
-position_ordinal: b680
+- actor: claude-code
+  id: 01m9bmp3hscb9aj0h5k3ykmsj6
+  text: 'FolderWatch main 564c0b9 (no API change): the start cost is bounded: an absent folder is resolved once at its watch; pauses only probe; a start does no path work for other watchers; a burst of watches shares one first pass. It unblocked TestudoApp''s root run. Pin it at the next pin move (in place of 3ffa341 / 33b82eb).'
+  timestamp: 2026-12-08T20:14:26.361197+00:00
+- actor: claude-code
+  id: 01m9bnp4nzdg8zqgv34c9zv15c
+  text: 'Multitool (coming, not on main yet): `tools.files.glob` and the files endpoint''s `Query.glob` take `first`/`after` (default 10), give one page and `nextCursor`; `capped` goes; a call with no `first` gives the first 10 paths, not up to 10,000; `search files` pages past 10,000. OUR ONLY CALLER: `FilesVerbSupport.invokeGlob` (Tests/.../Support/FilesVerbSupport.swift:95, verb path `files.glob`), used by FilesExcludeTests :103 and :121 (a `*.jsonl` glob). At that Multitool pin: if the fixture can have more than 10 matches, follow `nextCursor` (or decode the page); also check the verb path name after the short-name rename.'
+  timestamp: 2026-12-08T20:31:56.095457+00:00
+- actor: claude-code
+  id: 01m9bqbtm47kbm7vcn7fxk3km9
+  text: 'From the Marketplaces helper (2026-12-08): a FRESH resolve of our main does not build: Router main changed `RoutedSession`, so `Tests/FoundationModelsACPAgentTests/Support/CloseCountingRoutedSession.swift:23` "does not conform to protocol ''RoutedSession''" (probably `replaceTools(_:)` of Router 32a832ea, ^6fqdevg). Our pinned resolve builds. At the next Router pin: add the new requirement to each test stub of `RoutedSession` (CloseCountingRoutedSession and any other), and the `.toolsChanged` arm.'
+  timestamp: 2026-12-08T21:01:15.268055+00:00
+- actor: claude-code
+  id: 01m9br6e4ejq189wzhyv6jhv3t
+  text: 'Multitool main d9c7725e: the glob page is IN: `tools.files.glob` / `Query.glob` take `first` (default 10) and `after`, give `nextCursor` and `total`; `capped` gone; no `first` → 10 paths; equal modification times in descending path order; a bad page → INVALID_PAGE_SIZE / INVALID_CURSOR. Also gone: the 1000-character pattern limit and the 10 MiB write limit. No Swift API break. At our Multitool pin ≥ d9c7725e: FilesExcludeTests (:103, :121, via `FilesVerbSupport.invokeGlob`) must follow `nextCursor` if its fixture can match >10 files, and decode the page form.'
+  timestamp: 2026-12-08T21:15:47.214773+00:00
+- actor: claude-code
+  id: 01m9btp6555yjz1kgv3kb329fc
+  text: 'Extras main 35e50ac (Needs Input types, released): BREAK at the next Extras pin past d3aa6fd: `SessionDirectoryEvent` has three new cases `elicitationOpened(PendingElicitation)`, `elicitationStateChanged(id:sessionId:state:)`, `elicitationClosed(id:sessionId:state:reason:)`. Our exhaustive switch at `Sources/FoundationModelsACPAgent/Search/TranscriptSearchUpdates.swift:272` stops compiling: add the cases (the transcript search ignores them). `SessionContentCatalog.swift:201` has a `default` (not affected). Lane K stays on d3aa6fd, so this goes to the next Extras pin.'
+  timestamp: 2026-12-08T21:59:20.485315+00:00
+- actor: claude-code
+  id: 01m9bxqhyt52agb9tgxg074x2m
+  text: 'FolderWatch main 3256d47: new `watch(folders: [URL])` = one stream rebuild for a list (all or nothing). FolderWatch already shared one rebuild among watches that arrive together (564c0b9); the slow setups came from Rules awaiting `watch(folder)` for each folder in turn. Rules (its card r72kyz1) calls `watch(folders:)` once per book and arms the watch in the background. Our own code has no loop of `FolderWatcher.watch` (checked: only `ExternalSessionIndex.swift:231` calls its own fileSystem `watch(folders, …)`, already a list). Pin FolderWatch 3256d47 with the Rules fix id; then measure the 19 suites again.'
+  timestamp: 2026-12-08T22:52:31.066191+00:00
+- actor: claude-code
+  id: 01m9c48wwk6e45ge8npkt3sfv4
+  text: 'The remaining `stopWatching()` wait (up to 49.8 s, 10 of 124 calls, on Skills 28bf811): Skills says the stop now awaits only the close of its rebuild queue (≤27 ms) and `await watched.stop()` of each kept watch, a call on the ONE host FolderWatcher actor. Skills next: starts the watch stops in a task (a close does not wait; safe, the queue is closed and the follow flag is off) and measures each part (the close, the watch stops). Asked FolderWatch (agentviewkit-0b): does a stop rebuild the shared stream at once; can removes coalesce into one rebuild like the adds, and can a stop return when its folder is out of the set? Take both ids at the next Skills / FolderWatch pin and measure the 19 suites again.'
+  timestamp: 2026-12-09T00:46:50.771422+00:00
+- actor: claude-code
+  id: 01m9c49tcx6pqxr6n16mcnma1n
+  text: 'FolderWatch (agentviewkit-0b) answer: a `stop()` does NOT rebuild the stream; the wait is the HOP: `WatchedFolder.stop()` awaits `watcher.remove(sink)` on the one actor, behind other sessions'' rebuilds and marker passes. The router remove is lock-protected (already used without the actor by `deinit`, `removeWithoutWait`). FolderWatch''s lane: `stop()` returns without waiting for the actor (router remove at once → no more events, `changes` finished, the folder gone from states; the end of an empty stream queued on the actor later), with a test that a stop returns while the actor is busy. Take that id with Skills'' stop-in-a-task id; then measure the 19 suites again.'
+  timestamp: 2026-12-09T00:47:20.989219+00:00
+- actor: claude-code
+  id: 01m9c4fvdcxgz6znn1s93jcw14
+  text: 'Stamps (lane K, Skills 28bf811): 7 slow stopWatching() calls began within 3 s and ALL ended within 1 s after 47–50 s: ONE actor turn held the FolderWatch actor ~50 s (a real llama.cpp model was loading in the same seconds). FolderWatch (agentviewkit-0b) has its lane name each blocking synchronous call on the actor''s queue (the FSEvents stream start via fseventsd; the old stream''s FSEventStreamStop/Invalidate, which can wait for callbacks in flight; the marker chmod/stat/open/readlink) and propose moving the stream start/stop off the actor (the actor only swaps state). An ADD (a session start) waits behind the same turn, so the stop fix alone is not enough. Next measure: if a wait over 5 s shows, `sample` the test process during it (filtered run only) to name the call.'
+  timestamp: 2026-12-09T00:50:38.636964+00:00
+- actor: claude-code
+  id: 01m9c5ce1a9avwjbnmpcsbmbar
+  text: 'FolderWatch main ed8d268 (104 tests, no public API change): `WatchedFolder.stop()` no longer waits for the actor. The ~50 s turn, from the code (no sample yet): most likely the END OF THE OLD STREAM at each rebuild, on the actor: `FSEventStreamFlushSync` waits for fseventsd AND for each pending callback (`router.route` with file probes), then `FSEventStreamStop`. Other candidates on the actor: `FSEventsGetCurrentEventId()`, `FSEventStreamStart` (6 s per start measured), marker stat/chmod, absent-folder probes. FolderWatch''s next lane: the old stream''s flush/stop/invalidate/release on a separate teardown queue; the actor only swaps state; then the start. MEASURE (host side, no FolderWatch change): in the measure run, give `FolderWatcher(events: TimedFolderEvents(SystemFolderEvents()))`, a test wrapper of the public FolderEventService/FolderEventStream protocols that logs the duration of each currentEventID/startStream/writeMarker/end. Use it in the next 19-suite measure (lane hc9q8th), with FolderWatch ed8d268 (or the teardown id) and the Skills stop-in-a-task id.'
+  timestamp: 2026-12-09T01:06:15.210057+00:00
+- actor: claude-code
+  id: 01m9cq3gp2dzqy2h04770fy0f4
+  text: 'Lane hc9q8th measure (FolderWatch bffb8f4 + Skills 9aeb145, 227 tests / 23 suites, remote m3u1, 175.5 s): skills stopWatching longest <1 ms (was 49.8 s); makeSessionRules longest 71 ms; watch stops longest 35 ms. NEW hotspot: FSEvents `currentEventID`: 782 calls (one per ADD, inside the actor turn, FolderWatcher.swift:579), 39 over 1 s, longest 8.1 s, 160 s total; startStream 2, longest 1.28 s. FolderWatch card ^afd0rnm (in review): the read leaves the actor to its own queue, concurrent adds SHARE one read (N adds → at most 2 reads), and the stream start leaves the actor. Take its id at the next pin and measure again (z45pcx5''s lane).'
+  timestamp: 2026-12-09T06:15:57.378493+00:00
+- actor: claude-code
+  id: 01m9fv9xnccrsa15zpg5fdb60f
+  text: 'TRIAGE 2026-12-10: STALE — a snapshot of the state on 2026-12-07 (main f902f49c). Its branches and steps have since landed or moved on (settings-external ^89wnkyh, child-run templates ^m9778hf, step 3 ^zjbkcwk, the rule gate ^bvb4ck3, origin/main now b1f2493c), and its open items each have their own card. Nothing in it is still a work item.'
+  timestamp: 2026-12-10T11:27:04.876311+00:00
+position_column: done
+position_ordinal: ffffffffc180
 title: HANDOFF 2026-12-07
 ---
 ## Why

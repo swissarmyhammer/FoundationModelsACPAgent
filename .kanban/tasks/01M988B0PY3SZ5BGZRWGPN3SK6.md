@@ -22,6 +22,10 @@ comments:
     1. Extras pushes a page form for `list diagnostics`. `Models/ModelsGraphDiagnostics.swift:128` has its own `diagnostics(cwd:)` field that gives `[CatalogDiagnostic]`. It must give `DiagnosticPage!` with `first` and `after` (use `CatalogDiagnostic.page(of:request:)` of Extras). The golden `Tests/Fixtures/models.graphql:272` and the tests that read `{ diagnostics { … } }` change (`ModelsToolTests.swift:217`, `ModelsConformanceTests.swift:44` and others).
     2. `TranscriptStore.maximumPageSize = 100` (`TranscriptStore.swift:60`, `:224`) is a clamp. The user decided: a page size has the default 10 and NO maximum. Remove the clamp.
   timestamp: 2026-12-07T16:37:18.332232+00:00
+- actor: claude-code
+  id: 01m9fvb1ghvh1pxgrfkm94nhh9
+  text: 'TRIAGE 2026-12-10: READY — part is on origin/main: dcaaf8ed (models `profiles`/`diagnostics` are pages with first/after, the tool takes limit/cursor), a9282f06 (the external sessions keyset page), 533052fb (the search page), and `TranscriptStore.maximumPageSize` is gone. Still a plain list: settings `Query.sections` (`Settings/SettingsGraphSchema.swift:510`) and `Query.problems` (`:534-547`, its arguments are only `cwd`); check `Query.models` and the ACP `session/list` question of the audit. Size: medium. TS3 ^n4dje4q (the settings group) may take the settings rows.'
+  timestamp: 2026-12-10T11:27:41.585306+00:00
 position_column: todo
 position_ordinal: aa80
 title: Each list and search gives pages of 10 with a stable cursor

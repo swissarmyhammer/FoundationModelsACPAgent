@@ -1,8 +1,17 @@
 ---
 assignees:
 - claude-code
-position_column: todo
-position_ordinal: a780
+comments:
+- actor: claude-code
+  id: 01m9cavse7r2qt3h9cmr2jjny1
+  text: 'Coordinator decision (2026-12-08): Agents changes it: the live caller''s claim completes ALSO when the end mark fails (the mark error is its reason); the run stays unended on disk for the restore. The coordinator sends it to Agents. OUR part: when Agents gives its id, add the test with the injected mark error (the root becomes idle with no work), and a real failed save (a folder that cannot be written).'
+  timestamp: 2026-12-09T02:42:01.287091+00:00
+- actor: claude-code
+  id: 01m9ctgmkw69bncvm90wfadxnv
+  text: 'Agents c6883bf (main 8d700ad): the caller already got the END when the mark failed since Agents 5e61bfb (2026-12-07, after this card''s read at b60bdf10); what was missing was the REASON. Now the claim completes with the run''s own outcome (.succeeded for a finished run, so a later restore does not mark it failed), and its detail is the run''s report plus the two-part error `AgentRunEndError.notSaved(reason:)` (code INTERNAL; person text "The end of this run couldn’t be saved."). The run stays unended on disk; a later restore finds it and marks it finished. `SessionEndMark.failed` → `.failed(reason: String)`. OUR TEST at that pin (lane z45pcx5): an injected mark error → the root becomes idle with no work, and the person text reaches the caller; a real failed save (a folder that cannot be written).'
+  timestamp: 2026-12-09T07:15:33.116675+00:00
+position_column: done
+position_ordinal: ffffffffa680
 title: A resumed root stays `running` when the end mark of a restored child fails
 ---
 ## Why

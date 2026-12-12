@@ -1,6 +1,15 @@
 ---
 assignees:
 - claude-code
+comments:
+- actor: claude-code
+  id: 01m9fvb39tsnpy0b7n4x6mbfsn
+  text: 'TRIAGE 2026-12-10: READY — not done on origin/main: `ElicitationRelay.withdrawOpenQuestions()` (`Agent/ElicitationRelay.swift:830-837`) still skips each id in `awaitingCompletion`, so case (1) of the card remains; no commit names ^mmvyrnk. Nothing outside this repo blocks it (the card asks only to read what ACP permits first). Size: medium (three gate tests and three fixes).'
+  timestamp: 2026-12-10T11:27:43.418332+00:00
+- actor: wballard
+  id: 01m9n2qnzwa8tnk4phqkqs8bng
+  text: 'lane lifecycle: started (worktree FoundationModelsACPAgent-lifecycle, from origin/main 7fc77ca7). Order: m1wzv1c, 1xa46ze, fx2rjdq, b4zf9hh, ex3dcwd, mmvyrnk.'
+  timestamp: 2026-12-12T12:13:07.964002+00:00
 position_column: todo
 position_ordinal: ab80
 title: After a take, the old owner gets no question and no held update of the session

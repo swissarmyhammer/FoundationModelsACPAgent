@@ -33,8 +33,16 @@ comments:
   id: 01m99q3vvzdn20cadtfq2d451z
   text: 'COST found in the full run after the merge (2026-12-07), waiting for the coordinator: built-in `secrets-out` (no hint, actions [network, send]) makes EACH MCP call and each web fetch/search a judge candidate; an unreadable shell command (`$(`, backtick, `$` first word, eval) or an app driver (open, osascript, defaults, kill/killall/pkill, tccutil, sqlite3 tcc.db) makes auth-dialogs/own-approvals/privacy-settings forced candidates. The rank never drops a candidate. One judge call 3-7 s (first one + 36 s flash load) per new argument text: a snippet with 10 MCP calls waits ~30-70 s. Choices: Rules hint for secrets-out (or only `send`); apps unseen only for real drivers; or accept. In the tests (~20 failures in the full run) the stub flash slot plays the test script, so the check fails → RULE_DENIED. Proposed test seam: `RoutedACPAgent.init(ruleJudgeModel:)` (nil = flash slot); `makeStubAgent` gives a matches:false judge; RuleGateTests keep the real flash slot.'
   timestamp: 2026-12-08T02:18:25.535379+00:00
-position_column: todo
-position_ordinal: bb80
+- actor: claude-code
+  id: 01m9fva6sdm77c6vyzqqhe9c10
+  text: 'TRIAGE 2026-12-10: DONE — on origin/main: 6a86f4c6 (the rule gate on tool calls, calls in a snippet and GraphQL), 7582677a (Kanban external writes kept), 7f9fff13 (the test judge); the GraphQL tool path followed in ^z8700f2 and ^014r33j, the settings tool in a041e3ab. Not done of the design: F (the progress line "Checking the rules: <ids>") and G (the text of a failed check: card ^rb9pb1x). The lead decides whether F gets its own card.'
+  timestamp: 2026-12-10T11:27:14.221818+00:00
+- actor: wballard
+  id: 01m9n27ebtkwj1pkqyh470d8wb
+  text: The rule gate stops tool calls, snippets, shell and GraphQL. Commit 6a86f4c6 and later security commits. The progress line (item F) is card 1xkhe7j. Closed by the board sweep of 2026-12-12 against main 7fc77ca7.
+  timestamp: 2026-12-12T12:04:15.866411+00:00
+position_column: done
+position_ordinal: fffffffff680
 title: 'The rule gate stops work in each session: tool calls, snippets, shell and GraphQL'
 ---
 ## Why

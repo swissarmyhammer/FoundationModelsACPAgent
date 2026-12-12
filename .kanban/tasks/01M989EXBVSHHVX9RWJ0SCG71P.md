@@ -16,8 +16,12 @@ comments:
     - Tests: a change of the setting changes only a NEW session; a test tool of a session factory becomes direct by its name in the setting with no code change; the plain queries find the four tools; the token numbers before and after go to the coordinator.
     - No code before steps 1 to 3 are done.
   timestamp: 2026-12-07T13:08:18.897109+00:00
-position_column: todo
-position_ordinal: ae80
+- actor: claude-code
+  id: 01m9fvb8fytewqgh24hq43jkt8
+  text: 'TRIAGE 2026-12-10: STALE — superseded by the decision of the user of 2026-12-08 (TestudoApp `features/catalog-contract.md`, "Direction, decided by the user on 2026-12-08", lines 9-23): ONE mount, each operation is a direct tool AND a `runCode` function AND a `searchTools` entry; no host selects a different way. A `tools.direct` setting with a chosen direct set conflicts with that. The new work is ^xbwvetq (the tool surface of 2026-12-08) and ^3q2q8t8 (one tool mount, three doors). Nothing of this card is on main (no `tools.direct`).'
+  timestamp: 2026-12-10T11:27:48.734893+00:00
+position_column: done
+position_ordinal: ffffffffc280
 title: A session gets `sessions`, `agents` and `skills` directly, and the other catalog tools through `runCode`
 ---
 ## Why

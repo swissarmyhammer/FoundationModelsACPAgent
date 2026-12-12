@@ -1,8 +1,21 @@
 ---
 assignees:
 - claude-code
-position_column: todo
-position_ordinal: b580
+comments:
+- actor: claude-code
+  id: 01m9bk23yybv7cvhqqvt39f50m
+  text: 'Router main 32a832ea (^a3vfntc there): `replaceTools(_:)` on the session and on the directory; new event `SessionEvent.toolsChanged(names: [String])`; `LanguageModelSessionBackend.appliesReplacedTools` (default false; a backend that must take new tools returns true and implements `replacingTranscript(_:tools:)`; our stubs need nothing). This is the API for this card (enable/disable of an MCP server reaches the running sessions). AT THE NEXT ROUTER PIN: add the arm `case .toolsChanged: break` (or forward it, if ACP has a tool-list update) in the switch of `ACPEventTranslator.swift` (~:357; it has `@unknown default` at ~:573, so today it is a WARNING, not a break).'
+  timestamp: 2026-12-08T19:46:02.846630+00:00
+- actor: claude-code
+  id: 01m9fv9vz6xjms7h4bpv31e88z
+  text: 'TRIAGE 2026-12-10: DONE ON watcher/one (not main) — d8ba1749 (^fty10wn) gives Multitool''s `MCPSessionConnections` to the `MCPServerRegistry` as `connections:` and attaches/detaches each session''s servers, so a disable/trash ends the connection in running sessions and the item gets its connections (Multitool `MCPServerConnections`: connections per session, reconnect, disconnect); 3a7669dd (^zwscner) reconnects an edited server with the transport maker. Not on origin/main b1f2493c.'
+  timestamp: 2026-12-10T11:27:03.142083+00:00
+- actor: wballard
+  id: 01m9n249282zxdn0fwcmjjdxqb
+  text: 'MCPSessionConnections is given to the registry (d8ba1749): a disable or enable reaches each running session and an edit reconnects it (3a7669dd). Tests: MCPSessionDisconnectTests. Closed by the board sweep of 2026-12-12 against main 7fc77ca7.'
+  timestamp: 2026-12-12T12:02:32.136968+00:00
+position_column: done
+position_ordinal: ffffffffd680
 title: Enable and disable of an MCP server reach the sessions that run
 ---
 ## Why

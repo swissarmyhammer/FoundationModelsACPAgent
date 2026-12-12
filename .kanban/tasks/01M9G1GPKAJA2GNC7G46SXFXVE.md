@@ -1,0 +1,8 @@
+---
+assignees:
+- claude-code
+position_column: todo
+position_ordinal: ffa180
+title: Wire Agents' withCallRecording so a restored run is not run again
+---
+Agents main fa2f626 (on Router b39f5db4): new host seam `AgentEnvironment.withCallRecording(_:)`. Wire it like `withSessionEnding`: `{ caller, key, outcome, detail in try await directory.recordCompletedCall(key, of: caller, outcome: outcome, detail: detail) }`. With it, a restored run whose caller is not live records its completed call before its result goes as mail, so the next start does not run it again. Without it, or when the write fails, the person gets the notice "The result of “<agent>” couldn’t be saved. It may run again when the app starts." Do on the joined set at its next pin move (Agents ≥ fa2f626, Router ≥ b39f5db4). Test: a restored run with no live caller → the completed call is recorded, and a second start does not run it; a failing record write → the notice.

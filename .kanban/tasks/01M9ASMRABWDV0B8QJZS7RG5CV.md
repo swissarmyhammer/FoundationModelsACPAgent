@@ -34,8 +34,28 @@ comments:
   id: 01m9bdx3zvzwahfbe87xph0xn8
   text: 'Multitool main 5c1e5e7f: the one endpoint `sah` = `ComposedGraphQLEndpoint(groups:gate:)` (name `sah`, scope server, version = `GraphQLCatalogGroup.composedVersion(of:)`, `with(session:gate:)` for each call). The host builds it from its own groups plus the session groups'' static SDL. No break. The doctor function and the wire group list follow on Multitool card 01M9BDR3H9VS8RSRT0CRZVW336, after Extras gives `GraphQLCatalogGroup.owner`. TS4/TS5 still wait for the coordinator''s release of step 5.'
   timestamp: 2026-12-08T18:15:56.155795+00:00
-position_column: todo
-position_ordinal: cd80
+- actor: claude-code
+  id: 01m9bmc1pyhrydjtxhd3nmx1j1
+  text: 'Multitool main 37dca951: inside a group of the composed `sah` endpoint a field is the VERB ALONE when the rest is the group''s noun (`schedules { start }`, `agents { check }`, `marketplaces { sync }`); a long name gives GRAPHQL_VALIDATION_FAILED with `Did you mean "<short>"`. The packages'' own endpoints keep their root fields; only `sah` changes. On the model path the declared `verb noun` op (`read file`) stays accepted, with no end date. Each document that our tests, the app or the tunnel sends to `sah` uses the short names (also lane K''s graphql tests).'
+  timestamp: 2026-12-08T20:08:56.798879+00:00
+- actor: claude-code
+  id: 01m9fv9h8enjdkjekzzmnaxvew
+  text: 'TRIAGE 2026-12-10: BLOCKED ON the coordinator''s release of step 5 AND FoundationModelsACP merging branch `one-endpoint-sah` (641c9ba) into its main — `oneEndpointName` is not on ACP origin/main; our tunnel on main and watcher/one still has `serverEndpointOfTheSessions` and no `sah` endpoint (only watcher/one''s doctor uses `ComposedGraphQLEndpoint.oneEndpointName`).'
+  timestamp: 2026-12-10T11:26:52.174039+00:00
+- actor: claude-code
+  id: 01m9fx2zqmkjhsgnjmj05jyh85
+  text: 'FoundationModelsACP (foundationmodelsacp-76, branch one-endpoint-sah 641c9ba): at step 5, in ONE move, ExecuteRequest.endpoint and SubscribeRequest.endpoint are REMOVED (every call runs on `sah`), `_sah/graphql/endpoints` gives only the one `sah` entry with groups [{name, scope, owner, version}], the one-scope entry form goes. Our lines in the same window: GraphQLTunnel.swift:84 (execute: no name lookup, run on the composed endpoint), GraphQLTunnelSubscription.swift:100 (subscribe), GraphQLTunnel.swift:62 (the endpoints list → the one entry with its groups). We told ACP: no need for the optional step; no third-party sender of _sah/graphql/* known.'
+  timestamp: 2026-12-10T11:58:14.772222+00:00
+- actor: claude-code
+  id: 01m9g0v3qbdchkq98j7fep8g76
+  text: 'ACPClient (owner foundationmodelsacpclient-a6): its `step5-one-endpoint` is being built on a branch from ACPClient main f10a4d1, against ACP 8d1993f; it sends the full head and the public API changes (old → new) when its full run is green (branch only, not main). ACPClient main is now f10a4d1 (test-only changes since 07f03f2b; no API change): pin it at the joined set''s next move. Then lane E pins ACP 8d1993f + ACPClient''s branch and changes GraphQLTunnel.swift, GraphQLTunnelSubscription.swift, GraphQLTunnelCalls.swift.'
+  timestamp: 2026-12-10T13:03:51.019656+00:00
+- actor: wballard
+  id: 01m9n27acajd05gpev1q5b2467
+  text: The tunnel runs on the one sah endpoint. Commits 9068be70 and 26c629aa; tests GraphQLTunnelTests. Closed by the board sweep of 2026-12-12 against main 7fc77ca7.
+  timestamp: 2026-12-12T12:04:11.786076+00:00
+position_column: done
+position_ordinal: fffffffff480
 title: 'TS4: the tunnel addresses the one endpoint (host part of step 5)'
 ---
 Part of ^xbwvetq. Needs step 2 (Multitool host endpoint, composer, pre-pass) and the release of step 5; design in TS1. `GraphQLTunnel`: route to the one endpoint; `endpoint` optional; one entry in `_sah/graphql/endpoints` and `_meta.sah.graphql`; remove `serverEndpointOfTheSessions` ("any live session"); `requireVisibleFolder` becomes the host hook `checkFolder(group:session:viewer:)`; `passGate`/`gateViewer` per group with `groupPath`; subscriptions. Coded errors stay. Tests: GraphQLTunnelTests, the ACP extension tests, the goldens of the endpoint list. Tell testudoapp-a4 the new address. #tool-surface

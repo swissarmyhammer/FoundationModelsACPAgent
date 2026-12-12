@@ -1,6 +1,11 @@
 ---
 assignees:
 - claude-code
+comments:
+- actor: claude-code
+  id: 01m9fvas75xyx7n55w1qnvs6p1
+  text: 'TRIAGE 2026-12-10: READY — Multitool (our pin tracks its main) has the new rules: `backoffExhausted(... reason)` in `BackoffPolicy.swift:161` and the `.faulted` state in `MCPServerIdentity.swift:57`. Not done on origin/main: the false comment is still at `Tools/MCPComposition.swift:912` ("`MCPServer.connect(via:)` does not read the cancel of its task"), and no test for a replaced connect or the fault after the last timeout. Do it after watcher/one merges (its `MCPSessionConnections` work touches `MCPComposition.swift`). Also covers the open `ConnectFailureReason` item of ^85vyvwt.'
+  timestamp: 2026-12-10T11:27:33.093559+00:00
 position_column: todo
 position_ordinal: a280
 title: The MCP connect uses the new cancel and fault rules of Multitool

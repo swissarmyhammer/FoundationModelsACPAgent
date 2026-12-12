@@ -1,0 +1,1 @@
+{"id":"01M9DY25XW2A02GSV9NQ3SNJK9","timestamp":"2026-12-09T17:36:48.060666Z","op":"create","item_id":"01M9DY25XWWR866TNA6WQHHX5E","forward_patch":"--- original\n+++ modified\n@@ -0,0 +1,2 @@\n+color: 7057ff\n+tag_name: graphql\n","reverse_patch":"--- original\n+++ modified\n@@ -1,2 +0,0 @@\n-color: 7057ff\n-tag_name: graphql\n","transaction_id":null}

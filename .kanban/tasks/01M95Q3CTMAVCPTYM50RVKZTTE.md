@@ -21,8 +21,12 @@ comments:
     - evidence: one full `swift test` of 68582cb2: 3383 tests in 364 suites, 0 failures, 0 warnings. Log: /private/tmp/claude-501/s/005059072056/scratchpad/s2-full.log.
     - next: review.
   timestamp: 2026-12-07T14:08:31.829366+00:00
-position_column: todo
-position_ordinal: '8280'
+- actor: claude-code
+  id: 01m9fv9t4zh856jjh1ag1kd92n
+  text: 'TRIAGE 2026-12-10: DONE — 68582cb2 on origin/main ("the relay of a rule denial gives the id of its rule check (^rvkztte)"); `RuleDenialMeta.swift:38` fills `checkId: denial.checkID`; tests `theCheckIdOfTheDenialGoesToTheWire` and `aDenialWithNoCheckIdGivesNoCheckId`.'
+  timestamp: 2026-12-10T11:27:01.279678+00:00
+position_column: done
+position_ordinal: ffffffffae80
 title: The rule denial relay fills checkId from the RuleCheckRecord id (rest of ^f5wavj1)
 ---
 ## Why

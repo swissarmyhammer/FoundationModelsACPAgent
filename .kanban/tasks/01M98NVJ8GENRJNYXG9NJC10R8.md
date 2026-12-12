@@ -1,6 +1,11 @@
 ---
 assignees:
 - claude-code
+comments:
+- actor: claude-code
+  id: 01m9fva0gwz9zevxzp4qp2xhyg
+  text: 'TRIAGE 2026-12-10: READY — not done: `SettingsSecretKeys.paths` is still a hand list (Settings/SettingsSecretKeys.swift:123 on origin/main b1f2493c and on watcher/one); no commit names ^njc10r8. All the work is in this repository (the design goes to the coordinator before code, as the card says).'
+  timestamp: 2026-12-10T11:27:07.804647+00:00
 position_column: todo
 position_ordinal: b880
 title: A key declares that it is a secret in the one settings schema

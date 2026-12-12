@@ -1,6 +1,11 @@
 ---
 assignees:
 - claude-code
+comments:
+- actor: claude-code
+  id: 01m9fvb4x9ybh0zr38970a25c6
+  text: 'TRIAGE 2026-12-10: READY — docs only, not done: ARCHITECTURE.md and README.md on origin/main do not state the rule (each connection with the session id can call each method; the owner gets the traffic), and no commit names ^192zxwt. Size: small. Check first that the security cards ^xh0zmsz and ^m3t79d4 do not change the decision "Keep it as today".'
+  timestamp: 2026-12-10T11:27:45.065154+00:00
 position_column: todo
 position_ordinal: ac80
 title: The documents say that each connection can call each method on a session
