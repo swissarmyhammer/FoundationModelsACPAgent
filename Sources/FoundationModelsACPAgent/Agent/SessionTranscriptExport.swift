@@ -160,6 +160,20 @@ extension RoutedACPAgent {
     return ExportedTranscript(updates: history.replayedTranscriptUpdates, summary: summary)
   }
 
+  /// The history of a session for a read of its messages: the same history as an export reads.
+  ///
+  /// - Parameter id: The id of the session.
+  /// - Returns: The history.
+  /// - Throws: ``SessionTranscriptExportError/noHistory`` when this server has no history of the
+  ///   session, or the error of a read of the directory, the configuration or the history file.
+  func transcriptHistory(of id: ULID) async throws -> SessionMergeEngine {
+    let summary = try await sessionDirectory.summary(of: id)
+    guard let history = try await exportedHistory(of: id, summary: summary) else {
+      throw SessionTranscriptExportError.noHistory
+    }
+    return history
+  }
+
   /// The history of a session for an export: the history in the table when this process holds
   /// the session, else the recorded history (``RecordedHistory/read(in:sessionId:)``). The export
   /// writes no file.

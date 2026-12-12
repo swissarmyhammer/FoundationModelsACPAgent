@@ -1263,6 +1263,7 @@ extension RoutedACPAgent {
       sessionOperationTools: sessionOperationTools,
       sessionDirectory: sessionDirectory,
       transcriptExporter: AgentTranscriptExporter(agent: self),
+      transcriptMessageSource: AgentTranscriptMessageSource(agent: self),
       transcriptSearcher: AgentTranscriptSearcher(agent: self),
       sessionSharer: sessionSharer(),
       externalSessionHost: sessionImporter,

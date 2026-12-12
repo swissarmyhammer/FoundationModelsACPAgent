@@ -845,7 +845,8 @@ public enum ToolCatalog {
     let tool = try SessionsTool(
       directory: directory, exporter: context.transcriptExporter,
       searcher: context.transcriptSearcher, sharer: context.sessionSharer,
-      externalSessionHost: context.externalSessionHost)
+      externalSessionHost: context.externalSessionHost,
+      messageSource: context.transcriptMessageSource)
     return tool
   }
 

@@ -117,6 +117,12 @@ public struct CatalogGroupContext: Sendable {
   /// `export` field of the `sessions` endpoint. With no exporter, both give `MISSING_EXPORTER`.
   public let transcriptExporter: (any SessionTranscriptExporter)?
 
+  /// The source of the messages of the transcripts of the sessions of the agent, or `nil` for a
+  /// catalog that has no agent. The `sessions` tool gives it to the `read session` operation and
+  /// to the `messages` field of the `sessions` endpoint. With no source, `read session` names
+  /// `export session`.
+  public let transcriptMessageSource: (any SessionTranscriptMessageSource)?
+
   /// The searcher of the transcripts of the sessions of the agent (D207), or `nil` for a catalog
   /// that has no agent. The `sessions` tool gives it to the `search sessions` operation and to the
   /// `searchSessions` field of the `sessions` endpoint. It takes the query of the metadata
@@ -252,6 +258,7 @@ public struct CatalogGroupContext: Sendable {
     sessionOperationTools: [SessionOperationMount] = [],
     sessionDirectory: (any SessionDirectory)? = nil,
     transcriptExporter: (any SessionTranscriptExporter)? = nil,
+    transcriptMessageSource: (any SessionTranscriptMessageSource)? = nil,
     transcriptSearcher: (any SessionQuerySearcher)? = nil,
     sessionSharer: (any SessionSharer)? = nil,
     externalSessionHost: (any ExternalSessionHost)? = nil,
@@ -274,6 +281,7 @@ public struct CatalogGroupContext: Sendable {
     self.sessionOperationTools = sessionOperationTools
     self.sessionDirectory = sessionDirectory
     self.transcriptExporter = transcriptExporter
+    self.transcriptMessageSource = transcriptMessageSource
     self.transcriptSearcher = transcriptSearcher
     self.sessionSharer = sessionSharer
     self.externalSessionHost = externalSessionHost

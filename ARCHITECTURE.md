@@ -275,6 +275,12 @@ the host saves it and gives the link. This package does not know where the host 
   The export and the snapshot use one read of the retained history, and a session with no
   history gives the same `noHistory` error. `RoutedACPAgent` and `AgentTranscriptExporter`
   conform to the public `SessionSnapshotSource`.
+- **The messages (`read session`).** `AgentTranscriptMessageSource` gives the `sessions` tool and
+  the `sessions` endpoint the messages of a transcript (`SessionTranscriptMessages`). It reads the
+  same history as an export (`RoutedACPAgent.transcriptHistory(of:)`), and the text, the number
+  and the entry id of a message are those of its search chunk, so a search hit and a read name a
+  message in the same way. A compaction gives its summary. The agent cannot count the messages of
+  an external session, so `messages(ofExternal:)` gives `nil`.
 - **The sharer.** The host gives its share calls as a `SessionShareHost` to the initializer of
   `RoutedACPAgent` (or to `ComposedAgent.compose`). The agent gives each `sessions` tool a
   `HostSessionSharer` over them, through `CatalogContext.sessionSharer`. Its source is an

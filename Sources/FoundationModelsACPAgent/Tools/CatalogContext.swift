@@ -109,6 +109,11 @@ public struct CatalogContext: Sendable {
   /// The ``CatalogGroupContext/transcriptExporter`` of ``groups``.
   public var transcriptExporter: (any SessionTranscriptExporter)? { groups.transcriptExporter }
 
+  /// The ``CatalogGroupContext/transcriptMessageSource`` of ``groups``.
+  public var transcriptMessageSource: (any SessionTranscriptMessageSource)? {
+    groups.transcriptMessageSource
+  }
+
   /// The ``CatalogGroupContext/transcriptSearcher`` of ``groups``.
   public var transcriptSearcher: (any SessionQuerySearcher)? { groups.transcriptSearcher }
 
@@ -230,6 +235,7 @@ public struct CatalogContext: Sendable {
     sessionOperationTools: [SessionOperationMount] = [],
     sessionDirectory: (any SessionDirectory)? = nil,
     transcriptExporter: (any SessionTranscriptExporter)? = nil,
+    transcriptMessageSource: (any SessionTranscriptMessageSource)? = nil,
     transcriptSearcher: (any SessionQuerySearcher)? = nil,
     sessionSharer: (any SessionSharer)? = nil,
     externalSessionHost: (any ExternalSessionHost)? = nil,
@@ -255,6 +261,7 @@ public struct CatalogContext: Sendable {
       sessionOperationTools: sessionOperationTools,
       sessionDirectory: sessionDirectory,
       transcriptExporter: transcriptExporter,
+      transcriptMessageSource: transcriptMessageSource,
       transcriptSearcher: transcriptSearcher,
       sessionSharer: sessionSharer,
       externalSessionHost: externalSessionHost,
