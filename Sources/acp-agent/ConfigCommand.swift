@@ -422,7 +422,7 @@ extension AcpAgentCommand {
     /// The editor owns the terminal while it runs, so this command
     /// writes nothing to stdout: the notice is the whole report, and
     /// it goes to stderr (§5.6).
-    struct Edit: ParsableCommand {
+    struct Edit: AsyncParsableCommand {
       static let configuration = CommandConfiguration(
         commandName: "edit",
         abstract: "Open the nearest config.yaml in $EDITOR.",
@@ -468,11 +468,11 @@ extension AcpAgentCommand {
       /// The `--home` option, which roots the user layer.
       @OptionGroup var homeOptions: HomeOptions
 
-      mutating func run() throws {
+      mutating func run() async throws {
         let plan = try self.plan(
           environment: homeOptions.environment(over: ProcessInfo.processInfo.environment))
         plan.report.write()
-        try EditorLauncher.open(plan.file, with: plan.editorCommand)
+        try await EditorLauncher.open(plan.file, with: plan.editorCommand)
       }
 
       /// Resolves the file to open and the editor to open it with,

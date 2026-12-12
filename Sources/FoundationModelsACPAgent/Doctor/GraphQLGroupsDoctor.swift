@@ -11,8 +11,8 @@ import FoundationModelsRules
 /// `ComposedGraphQLDoctor`. The rows are a pass for each group, an error when the groups do not
 /// compose one schema, and a warning for each group whose part did not build.
 public struct GraphQLGroupsDoctor: Doctorable {
-  /// The parts of the working directory that the groups need, with no model.
-  let context: CatalogGroupContext
+  /// Builds the groups of the working directory and the groups that it leaves out.
+  private let buildGroups: @Sendable () async -> ToolCatalog.DoctorGroups
 
   /// What this component is called in the doctor report.
   public let doctorName = ComposedGraphQLDoctor.category
@@ -24,14 +24,22 @@ public struct GraphQLGroupsDoctor: Doctorable {
   ///
   /// - Parameter context: The parts of the working directory that the groups need, with no model.
   public init(context: CatalogGroupContext) {
-    self.context = context
+    buildGroups = { await ToolCatalog.doctorGroups(context: context) }
+  }
+
+  /// Makes the component over a build of the groups that the caller gives. A test gives groups
+  /// that clash, or groups that the build left out.
+  ///
+  /// - Parameter buildGroups: Builds the groups and the left-out groups.
+  init(buildingGroupsWith buildGroups: @escaping @Sendable () async -> ToolCatalog.DoctorGroups) {
+    self.buildGroups = buildGroups
   }
 
   /// Builds the groups and gives the rows of `ComposedGraphQLDoctor`.
   ///
   /// - Returns: The findings.
   public func runHealthChecks() async -> [HealthCheck] {
-    let built = await ToolCatalog.doctorGroups(context: context)
+    let built = await buildGroups()
     return ComposedGraphQLDoctor.healthChecks(groups: built.groups, leftOutGroups: built.leftOut)
   }
 }
@@ -45,6 +53,16 @@ extension ToolCatalog {
 
     /// Each group that the doctor left out, with the reason.
     public let leftOut: [LeftOutGraphQLGroup]
+
+    /// Makes the result of a build.
+    ///
+    /// - Parameters:
+    ///   - groups: The groups that the doctor built.
+    ///   - leftOut: Each group that the doctor left out, with the reason.
+    init(groups: [GraphQLCatalogGroup], leftOut: [LeftOutGraphQLGroup]) {
+      self.groups = groups
+      self.leftOut = leftOut
+    }
   }
 
   /// Builds the groups of the one GraphQL endpoint `sah` of a working directory, with no model,

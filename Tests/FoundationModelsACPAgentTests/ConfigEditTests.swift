@@ -187,26 +187,26 @@ struct ConfigEditTests {
   /// The editor receives the path of the file the plan chose: the
   /// injected editor writes its mark into that file, and the file
   /// holds it afterwards.
-  @Test func theEditorReceivesThePathOfTheChosenFile() throws {
+  @Test func theEditorReceivesThePathOfTheChosenFile() async throws {
     let fixture = ConfigCommandFixture(label: "ConfigEditTests-launch")
     try fixture.writeProjectConfig(Self.projectYAML)
     let editor = try Self.makeEditorCommand(in: fixture)
 
     let plan = try Self.plan(in: fixture, editor: editor)
-    try EditorLauncher.open(plan.file, with: plan.editorCommand)
+    try await EditorLauncher.open(plan.file, with: plan.editorCommand)
 
     #expect(try textOnDisk(at: plan.file) == Self.editorOutput)
   }
 
   /// An editor that ends with a failure status is reported, and the
   /// message names the command and the status.
-  @Test func anEditorThatFailsIsReported() throws {
+  @Test func anEditorThatFailsIsReported() async throws {
     let fixture = ConfigCommandFixture(label: "ConfigEditTests-failure")
     try fixture.writeProjectConfig(Self.projectYAML)
     let plan = try Self.plan(in: fixture, editor: Self.failingEditorCommand)
 
-    let error = try #require(throws: EditorFailedError.self) {
-      try EditorLauncher.open(plan.file, with: plan.editorCommand)
+    let error = try await #require(throws: EditorFailedError.self) {
+      try await EditorLauncher.open(plan.file, with: plan.editorCommand)
     }
 
     #expect(error.command == Self.failingEditorCommand)

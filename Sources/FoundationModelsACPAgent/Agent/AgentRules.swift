@@ -1,3 +1,4 @@
+import FolderWatch
 import Foundation
 import FoundationModelsACP
 import FoundationModelsAgents
@@ -75,6 +76,35 @@ extension RoutedACPAgent {
     let registry = makeRuleRegistry(settingsFolders: settingsFolders, watchService: watchService)
     try await registry.load()
     return registry
+  }
+
+  /// Watches the layer roots of the rules stack of the process in ONE call, so the agent start
+  /// makes one stream start for the rules (card ^khw8n3t).
+  ///
+  /// The load of the rule registry watches the user folders, and later the process rule book
+  /// watches the project folder of the process directory. Each of the two watches asks for its
+  /// own stream start, and the second waits behind the first. A watch of a folder that the
+  /// stream already watches makes no new stream (FolderWatch, `watch(folders:)`). So the agent
+  /// starts this watch first and keeps it until its shutdown (``ruleRootWatches``).
+  ///
+  /// A watch that cannot start gives no error here: the registry and the book make the same
+  /// watches, and they report a failure as a diagnostic.
+  ///
+  /// - Parameters:
+  ///   - settingsFolders: The settings folders of the agent.
+  ///   - folderWatcher: The folder watcher of the agent, or `nil` for no watch.
+  /// - Returns: The watches, which the agent stops at its shutdown.
+  static func watchRuleRootsTogether(
+    settingsFolders: SettingsFolders, folderWatcher: FolderWatcher?
+  ) async -> [WatchedFolder] {
+    guard let folderWatcher else {
+      return []
+    }
+    let processDirectory = URL(
+      fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+    let roots = settingsFolders.stack(for: .rules, workingDirectory: processDirectory).layers
+      .map(\.root)
+    return (try? await folderWatcher.watch(folders: roots)) ?? []
   }
 
   /// The session key of the process rule book (``processRuleGate``).

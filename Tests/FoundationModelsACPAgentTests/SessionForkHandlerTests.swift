@@ -730,12 +730,14 @@ import Testing
   /// Gives the session directory of the agent of `fixture` a launcher that builds each fork as the
   /// agent does, and tells when the build ended (``ForkLaunchWatch``).
   ///
-  /// - Parameter fixture: The fixture.
+  /// - Parameters:
+  ///   - fixture: The fixture.
+  ///   - start: A gate that the build waits for, or `nil` for a build that starts at once.
   /// - Returns: The launcher.
-  private static func useForkLaunchWatch(in fixture: ScriptedPromptFixture) async
-    -> ForkLaunchWatch
-  {
-    let launcher = ForkLaunchWatch(agent: fixture.harness.agent)
+  private static func useForkLaunchWatch(
+    in fixture: ScriptedPromptFixture, startingWhen start: WatchedValue<Bool>? = nil
+  ) async -> ForkLaunchWatch {
+    let launcher = ForkLaunchWatch(agent: fixture.harness.agent, startingWhen: start)
     await fixture.harness.agent.sessionDirectory.use(launcher: launcher)
     return launcher
   }
@@ -1547,6 +1549,30 @@ import Testing
     try await Self.expectCancelEndsTheWait("tool-cancelled-wait", prompt: Self.heldForkPrompt)
   }
 
+  /// A tool fork whose task was cancelled registers no fork, also when the record of its call is
+  /// in the history of the source when the build looks for it (card ^fa9fpa1). The launcher
+  /// waits for the record only when the history does not hold it, and the cancel ends only that
+  /// wait. So the test holds the build back until the cancel took effect and the projector
+  /// recorded the call: the build then finds the record at once, with a cancelled task.
+  @Test func aCancelledToolForkThatFindsTheRecordAtOnceRegistersNoFork() async throws {
+    let source = try await Self.makeHeldRecordSource("tool-cancelled-record-found")
+    let start = WatchedValue(false)
+    let launcher = await Self.useForkLaunchWatch(in: source.fixture, startingWhen: start)
+
+    try await Self.runHeldForkPrompt(on: source, prompt: Self.heldForkPrompt) {
+      _ = try await launcher.hasBegun.wait(for: "the begin of the fork launch") { $0 }
+      try await Self.cancelWork(of: source)
+      source.holder.release()
+      let held = try #require(await source.fixture.harness.agent.sessions[source.fixture.sessionId])
+      await held.projector.handleSentOutputs()
+      start.update { $0 = true }
+      _ = try await launcher.hasEnded.wait(for: "the end of the fork launch") { $0 }
+    }
+
+    let left = try await Self.forks(in: source.fixture)
+    #expect(left.isEmpty, "\(left)")
+  }
+
   /// A cancel of the source ends the wait of a fork at the calling tool call for the record of
   /// that call.
   @Test func aCancelEndsTheWaitOfAForkAtTheCallForItsRecord() async throws {
@@ -1888,6 +1914,13 @@ private final class ForkLaunchWatch: SessionLauncher, Sendable {
   /// Whether the build of the agent returned or threw.
   let hasEnded = WatchedValue(false)
 
+  /// Whether the session directory called the build.
+  let hasBegun = WatchedValue(false)
+
+  /// The gate that the build waits for before it builds, or `nil` for none. The wait is a task
+  /// of its own, so a cancel of the task of the build does not end it.
+  private let startingWhen: WatchedValue<Bool>?
+
   /// The agent of the session directory. Weak, to break the cycle agent → directory →
   /// launcher → agent. A `weak let` is set one time, in the initializer, and the agent is an
   /// actor. Thus the class is `Sendable` with no unchecked conformance.
@@ -1895,9 +1928,12 @@ private final class ForkLaunchWatch: SessionLauncher, Sendable {
 
   /// Makes the launcher.
   ///
-  /// - Parameter agent: The agent of the session directory.
-  init(agent: RoutedACPAgent) {
+  /// - Parameters:
+  ///   - agent: The agent of the session directory.
+  ///   - startingWhen: A gate that the build waits for, or `nil` for a build that starts at once.
+  init(agent: RoutedACPAgent, startingWhen: WatchedValue<Bool>? = nil) {
     self.agent = agent
+    self.startingWhen = startingWhen
   }
 
   /// Not available.
@@ -1926,6 +1962,10 @@ private final class ForkLaunchWatch: SessionLauncher, Sendable {
   ///   build of the agent.
   func forkSession(_ request: SessionLaunchForkRequest) async throws -> any RoutedSession {
     defer { hasEnded.update { $0 = true } }
+    hasBegun.update { $0 = true }
+    if let startingWhen {
+      _ = try? await Task { try await startingWhen.wait(for: "the start gate") { $0 } }.value
+    }
     guard let agent else {
       throw SessionDirectoryError.noLauncher
     }

@@ -359,6 +359,13 @@ public actor RoutedACPAgent: Agent {
   /// gate (``makeProcessRuleGate(registry:checker:)``).
   nonisolated let processRuleGate: RuleGate
 
+  /// The watch of the layer roots of the rules stack of the process, which the start of the agent
+  /// makes in one call (``watchRuleRootsTogether(settingsFolders:folderWatcher:)``, card
+  /// ^khw8n3t). The watches of the registry and of the process book join its stream. The
+  /// shutdown stops it (``stopAgentWatches()``). It stays until then: a stop earlier makes a
+  /// new stream, because the book starts its watch in the background.
+  nonisolated let ruleRootWatches: [WatchedFolder]
+
   /// The open `_sah/graphql/subscribe` subscriptions of each connection
   /// (ACPA-13). The close of a connection cancels its subscriptions.
   nonisolated let graphQLSubscriptions = GraphQLTunnelSubscriptions()
@@ -966,6 +973,8 @@ public actor RoutedACPAgent: Agent {
     self.snapshotsEndpoint = SnapshotSessionKeys.shared.makeEndpoint(
       over: hooks.snapshotStore, accessSource: connections, directory: sessionDirectory)
     self.hostFolderWatcher = folderWatcher
+    ruleRootWatches = await Self.watchRuleRootsTogether(
+      settingsFolders: settingsFolders, folderWatcher: folderWatcher)
     let ruleRegistry = try await AgentTracing.withStartStage(.ruleBook) {
       try await Self.loadRuleRegistry(settingsFolders: settingsFolders, watchService: dotfolderWatch)
     }

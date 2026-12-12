@@ -5,7 +5,7 @@ import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
 import Testing
 
-@testable import FoundationModelsACPAgent
+@_spi(Testing) @testable import FoundationModelsACPAgent
 
 /// The FSEvents stream starts of one `session/new` (card ^5havsyn).
 ///
@@ -46,6 +46,27 @@ import Testing
     #expect(starts.count <= Self.maximumStarts, "\(starts)")
   }
 
+  /// The most stream starts of an agent start with no session: the watchers that the agent
+  /// starts at its start share one start (card ^khw8n3t). Each start costs up to 283 ms on a
+  /// test Mac, and a second start waits behind the first.
+  private static let maximumStartsBeforeASession = 1
+
+  /// An agent start with no session starts one stream. The failure message gives the folders of
+  /// each start.
+  @Test func anAgentStartWithNoSessionStartsOneStream() async throws {
+    let events = GivenFolderEvents()
+    let agent = try await makeStubAgent(
+      name: AgentClientHarness.dotfolderName,
+      cacheDirectory: makeResolvedDirectory(label: "\(Self.label)-no-session-cache"),
+      folderWatcher: FolderWatcher(events: events, clock: GivenClock()))
+    let harness = await AgentClientHarness.makeRecording(agent: agent)
+    _ = try await harness.connection.initialize(AgentClientHarness.makeInitializeRequest())
+    let starts = events.startedPaths
+    await harness.close()
+
+    #expect(starts.count <= Self.maximumStartsBeforeASession, "\(starts)")
+  }
+
   /// The number of sessions that ``theSessionsThatCloseWatchNoFolder()`` opens and closes.
   private static let sessionCount = 3
 
@@ -54,6 +75,10 @@ import Testing
   /// watches the folders of its rule book and of its skills registry; its close stops them
   /// (`RuleBook.stopWatching()`, Rules 77842fe), also when the agent keeps the entry of the
   /// closed session.
+  ///
+  /// The close does not wait for a watch whose start is in progress: that watch stops itself
+  /// when its start ends. So the test waits for the stop events of the watches
+  /// (`waitForWatchStops()`) before it reads the watched folders (card ^gc7h255).
   @Test func theSessionsThatCloseWatchNoFolder() async throws {
     let watcher = FolderWatcher(events: GivenFolderEvents(), clock: GivenClock())
     let agent = try await makeStubAgent(
@@ -69,6 +94,7 @@ import Testing
         CloseSessionRequest(sessionId: session.sessionId))
       await session.harness.close()
     }
+    await agent.waitForWatchStops()
 
     let kept = Set(watcher.states.keys).subtracting(base)
     #expect(kept.isEmpty, "\(kept.map(\.path).sorted())")

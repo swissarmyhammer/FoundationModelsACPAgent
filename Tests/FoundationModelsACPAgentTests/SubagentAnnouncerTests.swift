@@ -138,15 +138,21 @@ extension SubagentAnnouncerTests {
       }
     }
 
-    /// Waits until the announcer holds no state of any run. The wait has a
-    /// limit, so a state that stays gives a failed test and no hang.
+    /// Waits until the outlet settled a run, then reads the count of runs with a state. The
+    /// announcer drops the state of a run before it settles the run, so the count is final at
+    /// the settlement. It is an event of the outlet, so the wait has no poll and no clock.
     ///
-    /// - Parameter announcer: The announcer.
-    /// - Returns: The number of runs with a state at the end of the wait.
-    private static func trackedRunCountAfterSettling(_ announcer: SubagentAnnouncer) async -> Int {
-      let deadline = ContinuousClock.now + .seconds(5)
-      while announcer.trackedRunCount != 0, ContinuousClock.now < deadline {
-        try? await Task.sleep(for: .milliseconds(5))
+    /// - Parameters:
+    ///   - announcer: The announcer.
+    ///   - runID: The run that ended.
+    ///   - settlements: The record of the settlements of the outlet.
+    /// - Returns: The number of runs with a state after the settlement.
+    /// - Throws: A failed wait.
+    private static func trackedRunCountAfterSettling(
+      _ announcer: SubagentAnnouncer, endOf runID: ULID, settlements: Settlements
+    ) async throws -> Int {
+      _ = try await settlements.wait(for: "the settlement of the run") { reports in
+        reports.contains { $0.runID == runID }
       }
       return announcer.trackedRunCount
     }
@@ -757,7 +763,8 @@ extension SubagentAnnouncerTests {
     func aFinalRunWhoseOutletBlocksHoldsNoState() async throws {
       let announcer = SubagentAnnouncer()
       let log = Log([])
-      announcer.bind(Self.makeOutlet(log: log, answer: { _ in .blocked }))
+      let settlements = Settlements([])
+      announcer.bind(Self.makeOutlet(log: log, settlements: settlements, answer: { _ in .blocked }))
       let running = SubagentAnnouncerTests.makeReport()
       announcer.observe(running)
       _ = try await Self.wait(log, for: running.runID)
@@ -767,7 +774,9 @@ extension SubagentAnnouncerTests {
           runID: running.runID, state: SubagentAnnouncerTests.endedState),
         isFinal: true)
 
-      #expect(await Self.trackedRunCountAfterSettling(announcer) == 0)
+      #expect(
+        try await Self.trackedRunCountAfterSettling(
+          announcer, endOf: running.runID, settlements: settlements) == 0)
       await announcer.stop()
     }
 
@@ -777,9 +786,10 @@ extension SubagentAnnouncerTests {
       let announcer = SubagentAnnouncer()
       let log = Log([])
       let links = WatchedValue(0)
+      let settlements = Settlements([])
       announcer.bind(
         Self.makeOutlet(
-          log: log,
+          log: log, settlements: settlements,
           link: { _ in
             links.update { $0 += 1 }
             return .unavailable
@@ -793,7 +803,9 @@ extension SubagentAnnouncerTests {
           runID: running.runID, state: SubagentAnnouncerTests.endedState, completionToken: "token"),
         isFinal: true)
 
-      #expect(await Self.trackedRunCountAfterSettling(announcer) == 0)
+      #expect(
+        try await Self.trackedRunCountAfterSettling(
+          announcer, endOf: running.runID, settlements: settlements) == 0)
       await announcer.stop()
     }
 
@@ -803,14 +815,17 @@ extension SubagentAnnouncerTests {
     func aFinalReportEqualToTheHandledReportEndsTheState() async throws {
       let announcer = SubagentAnnouncer()
       let log = Log([])
-      announcer.bind(Self.makeOutlet(log: log))
+      let settlements = Settlements([])
+      announcer.bind(Self.makeOutlet(log: log, settlements: settlements))
       let ended = SubagentAnnouncerTests.makeReport(state: SubagentAnnouncerTests.endedState)
       announcer.observe(ended)
       _ = try await Self.wait(log, for: ended.runID)
 
       announcer.observe(ended, isFinal: true)
 
-      #expect(await Self.trackedRunCountAfterSettling(announcer) == 0)
+      #expect(
+        try await Self.trackedRunCountAfterSettling(
+          announcer, endOf: ended.runID, settlements: settlements) == 0)
       await announcer.stop()
     }
 
@@ -820,11 +835,14 @@ extension SubagentAnnouncerTests {
     func anEventAfterTheEndOfTheRunSendsNothing() async throws {
       let announcer = SubagentAnnouncer()
       let log = Log([])
-      announcer.bind(Self.makeOutlet(log: log))
+      let settlements = Settlements([])
+      announcer.bind(Self.makeOutlet(log: log, settlements: settlements))
       let ended = SubagentAnnouncerTests.makeReport(state: SubagentAnnouncerTests.endedState)
       announcer.observe(ended, isFinal: true)
       _ = try await Self.wait(log, for: ended.runID)
-      #expect(await Self.trackedRunCountAfterSettling(announcer) == 0)
+      #expect(
+        try await Self.trackedRunCountAfterSettling(
+          announcer, endOf: ended.runID, settlements: settlements) == 0)
       let watches = Mutex(0)
 
       announcer.observe(
@@ -847,7 +865,8 @@ extension SubagentAnnouncerTests {
       let log = Log([])
       let parent = SubagentAnnouncerTests.makeReport()
       let child = SubagentAnnouncerTests.makeReport(caller: parent.runID)
-      announcer.bind(Self.makeOutlet(log: log, parents: [parent]))
+      let settlements = Settlements([])
+      announcer.bind(Self.makeOutlet(log: log, parents: [parent], settlements: settlements))
       announcer.observe(parent)
       _ = try await Self.wait(log, for: parent.runID)
       announcer.observe(
@@ -855,7 +874,9 @@ extension SubagentAnnouncerTests {
           runID: parent.runID, state: SubagentAnnouncerTests.endedState),
         isFinal: true)
       _ = try await Self.wait(log, for: parent.runID, times: 2)
-      #expect(await Self.trackedRunCountAfterSettling(announcer) == 0)
+      #expect(
+        try await Self.trackedRunCountAfterSettling(
+          announcer, endOf: parent.runID, settlements: settlements) == 0)
 
       announcer.observe(child)
       _ = try await Self.wait(log, for: child.runID)
@@ -1012,11 +1033,14 @@ extension SubagentAnnouncerTests {
     func aGateTakenAfterTheEndOfTheRunIsClosedAndKeepsNoState() async throws {
       let announcer = SubagentAnnouncer()
       let log = Log([])
-      announcer.bind(Self.makeOutlet(log: log))
+      let settlements = Settlements([])
+      announcer.bind(Self.makeOutlet(log: log, settlements: settlements))
       let ended = SubagentAnnouncerTests.makeReport(state: SubagentAnnouncerTests.endedState)
       announcer.observe(ended, isFinal: true)
       _ = try await Self.wait(log, for: ended.runID)
-      #expect(await Self.trackedRunCountAfterSettling(announcer) == 0)
+      #expect(
+        try await Self.trackedRunCountAfterSettling(
+          announcer, endOf: ended.runID, settlements: settlements) == 0)
 
       let gate = announcer.gate(for: ended.runID)
 
@@ -1063,10 +1087,9 @@ extension SubagentAnnouncerTests {
           log: log,
           answer: { _ in
             // The gate that the test controls: the delivery ends only
-            // after the stop cancelled the task of the queue.
-            while !Task.isCancelled {
-              try? await Task.sleep(for: .milliseconds(1))
-            }
+            // after the stop cancelled the task of the queue. A wait on a value that
+            // never changes ends with the cancel of its task.
+            _ = try? await WatchedValue(false).wait(for: "the cancel of the queue task") { $0 }
             return .blocked
           }))
       announcer.observe(first)

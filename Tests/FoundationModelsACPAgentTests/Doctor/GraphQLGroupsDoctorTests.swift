@@ -59,4 +59,42 @@ import Testing
     #expect(checks.filter { $0.status == .ok }.count == Self.builtGroups.count, "\(checks)")
     #expect(checks.allSatisfy { $0.status == .ok }, "\(checks)")
   }
+
+  /// Two groups with one name do not compose: the component gives one error row with the text of
+  /// the composer, and no pass.
+  @Test func twoClashingGroupsGiveOneErrorRow() async throws {
+    let built = await ToolCatalog.doctorGroups(context: try Self.context(label: "clash"))
+    let first = try #require(built.groups.first)
+    let doctor = GraphQLGroupsDoctor(buildingGroupsWith: {
+      ToolCatalog.DoctorGroups(groups: [first, first], leftOut: [])
+    })
+
+    let checks = await doctor.runHealthChecks()
+
+    #expect(
+      checks.map(\.status) == [.error], "\(checks)")
+    #expect(
+      checks.first?.message
+        == GraphQLCompositionError.duplicateGroup(name: first.name).description, "\(checks)")
+  }
+
+  /// A group that the build left out gives one warning row with its reason, after the passes.
+  @Test func eachLeftOutGroupGivesOneWarningRow() async throws {
+    let built = await ToolCatalog.doctorGroups(context: try Self.context(label: "warnings"))
+    let leftOut = [
+      LeftOutGraphQLGroup(name: "skills", reason: "the skills did not load"),
+      LeftOutGraphQLGroup(name: "kanban", reason: "the board did not open"),
+    ]
+    let doctor = GraphQLGroupsDoctor(buildingGroupsWith: {
+      ToolCatalog.DoctorGroups(groups: built.groups, leftOut: leftOut)
+    })
+
+    let checks = await doctor.runHealthChecks()
+
+    let warnings = checks.filter { $0.status == .warning }
+    #expect(warnings.count == leftOut.count, "\(checks)")
+    #expect(warnings.allSatisfy { warning in
+      leftOut.contains { warning.message.contains($0.name) && warning.message.contains($0.reason) }
+    }, "\(warnings)")
+  }
 }

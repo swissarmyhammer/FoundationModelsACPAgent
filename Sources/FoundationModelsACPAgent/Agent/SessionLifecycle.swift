@@ -311,8 +311,9 @@ extension RoutedACPAgent {
 
   /// Stops the watches that the agent holds for its whole life: the watch of the `profiles`
   /// folder of the ``modelsEndpoint``, the watch of each library domain (``libraryWatches``),
-  /// and the watches of the rules: of the book of the ``processRuleGate``, and of the user rule
-  /// folders of the ``ruleRegistry`` under it. The process has one folder watcher, so the
+  /// and the watches of the rules: of the book of the ``processRuleGate``, of the user rule
+  /// folders of the ``ruleRegistry`` under it, and the shared start watch of both
+  /// (``ruleRootWatches``). The process has one folder watcher, so the
   /// shutdown stops them and does not wait for the release of the agent (cards ^qytf60q,
   /// ^tct4078, ^30w4z4s). The models endpoint stops before the settings store: the endpoint
   /// starts the watch of the user level of the store. The book stops before its registry, which
@@ -322,6 +323,9 @@ extension RoutedACPAgent {
     await libraryWatches.stopAll()
     await processRuleGate.book.stopWatching()
     await ruleRegistry.stopWatching()
+    for watch in ruleRootWatches {
+      await watch.stop()
+    }
   }
 
   /// Closes each open session that has no owner now, as `session/close`

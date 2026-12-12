@@ -182,8 +182,8 @@ public final class HarnessRegistry: Sendable {
   /// Tells the registry that a watch of the test can end after the stop of its owner returned,
   /// so the check of the watched folders waits for that end (``waitForTheEndOfTheWatches()``).
   ///
-  /// A test that opens a code context calls it (card ^tct4078): `CodeContext.stop()` only
-  /// cancels the task of its file events, and that task stops the watch of the root later.
+  /// A test whose part stops a watch after the stop returned calls it. A code context does not:
+  /// `CodeContext.stop()` returns after the watch of its root ended (card ^sebtxkg).
   public func expectLateWatchEnds() {
     hasLateWatchEnds.withLock { $0 = true }
   }

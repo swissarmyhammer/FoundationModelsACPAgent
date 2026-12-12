@@ -257,7 +257,11 @@ enum GitVerbSupport {
       _, isolated in isolated
     }
     let exit = ProcessExitEvent(watching: process)
-    try process.run()
+    do {
+      try process.run()
+    } catch {
+      throw SpawnFailure(error)
+    }
     let data = output.fileHandleForReading.readDataToEndOfFile()
     try await exit.wait()
     try #require(process.terminationStatus == 0, "git \(arguments) exited with an error")

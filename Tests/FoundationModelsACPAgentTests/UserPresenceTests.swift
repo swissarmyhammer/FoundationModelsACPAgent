@@ -221,15 +221,20 @@ import Testing
       label: "UserPresenceTests-mcp-\(recordedPresence)",
       projectConfigYAML: try Self.mcpConfigYAML(), projection: Self.mcpReading(of:sessionId:))
 
-    // The comments name the outcome of each server: a failed connect under load gives its
-    // reason here (card ^875t8ds).
+    // The comments name the outcome of each server and the open descriptors of the process: a
+    // failed connect under load gives its reason here. A spawn of a child fails when a descriptor
+    // has the number OPEN_MAX or more (card ^875t8ds, ^7jvqgkr), and the census tells that.
+    let census = OpenDescriptorCensus.ofThisProcess().map(\.description) ?? "no census"
     withKnownIssue(
       "Under the load of a full run a session can have no MCP server (^875t8ds)",
       isIntermittent: true
     ) {
       #expect(
-        readings.recorded.presences == [recordedPresence], "\(readings.recorded.outcomes)")
-      #expect(readings.resumed.presences == [resumedPresence], "\(readings.resumed.outcomes)")
+        readings.recorded.presences == [recordedPresence],
+        "\(readings.recorded.outcomes); \(census)")
+      #expect(
+        readings.resumed.presences == [resumedPresence],
+        "\(readings.resumed.outcomes); \(census)")
     }
   }
 }

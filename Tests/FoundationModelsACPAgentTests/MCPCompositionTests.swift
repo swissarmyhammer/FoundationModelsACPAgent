@@ -119,7 +119,7 @@ import Testing
     var configuration = StubProfileConfiguration.configuration
     configuration.tools.codeContext = .disabled
     configure(&configuration)
-    return CatalogContext(
+    var context = CatalogContext(
       workingDirectory: try makeTemporaryDirectory(label: "work"),
       configuration: configuration,
       profile: try await makeStubProfile(
@@ -128,6 +128,11 @@ import Testing
       settingsFolders: try SettingsFoldersFixture.make(label: "MCPCompositionTests"), mode: .open,
       userPresence: userPresence, agentConflictVersions: InertConflictVersionSource(),
       personNoticeSink: DroppingPersonNoticeSink())
+    // A connect time limit is a clock: a loaded machine can pass it before a stdio server
+    // answers, and the outcome is then `.failed` and not `.connected` (card ^fa9fpa1). The
+    // roster connects one server after the other, so the order of the outcomes is by design.
+    context.mcpConnectTimeLimit = nil
+    return context
   }
 
   /// A config-derived stdio entry that spawns the `mcp-test-server`

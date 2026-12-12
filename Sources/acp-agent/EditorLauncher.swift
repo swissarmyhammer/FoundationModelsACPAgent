@@ -80,21 +80,36 @@ enum EditorLauncher {
 
   /// Opens `file` in `command`, and waits for the editor to end.
   ///
+  /// The wait is the termination handler of the process, so no thread blocks while the editor
+  /// runs. `Process.waitUntilExit()` runs a run loop on the thread of its caller, and on a
+  /// thread of the cooperative pool it did not return after the exit of the editor (card
+  /// ^srwb6j4).
+  ///
   /// - Parameters:
   ///   - file: The file the editor opens. Its path is the last argument,
   ///     after any argument the command itself carries.
   ///   - command: The editor command, from ``command(in:)``.
   /// - Throws: The spawn error when the command cannot be run, or
   ///   ``EditorFailedError`` when the editor ends with a failure status.
-  static func open(_ file: URL, with command: String) throws {
+  static func open(_ file: URL, with command: String) async throws {
     let process = Process()
     process.executableURL = pathResolver
     process.arguments =
       command.split(separator: argumentSeparator).map(String.init) + [file.path]
-    try process.run()
-    process.waitUntilExit()
-    guard process.terminationStatus == successStatus else {
-      throw EditorFailedError(command: command, status: process.terminationStatus)
+    let status = try await withCheckedThrowingContinuation {
+      (continuation: CheckedContinuation<Int32, any Error>) in
+      process.terminationHandler = { ended in
+        continuation.resume(returning: ended.terminationStatus)
+      }
+      do {
+        try process.run()
+      } catch {
+        process.terminationHandler = nil
+        continuation.resume(throwing: error)
+      }
+    }
+    guard status == successStatus else {
+      throw EditorFailedError(command: command, status: status)
     }
   }
 }
