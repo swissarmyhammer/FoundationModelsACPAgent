@@ -271,7 +271,7 @@ extension RoutedACPAgent {
   ) async throws -> SetSessionConfigOptionResponse {
     try requireInitialized(before: ACPMethod.sessionSetConfigOption, from: caller)
     guard let entry = sessions[params.sessionId] else {
-      throw RequestError.unknownSession(id: params.sessionId)
+      throw await refusalForMissingSession(params.sessionId)
     }
     try requirePermitted(ACPMethod.sessionSetConfigOption, on: params.sessionId)
     if entry.isClosed {

@@ -750,6 +750,14 @@ until the connections are torn down. The reverse order is wrong: the teardown of
 waits for its open prompts, and a prompt that waits for a child can end only after the run
 grace. The child would then be complete, and not restorable.
 
+From its first step on, the shutdown also ends the making of sessions. `session/new`,
+`session/resume`, `session/fork` and each registration of a session (a nested session too) end
+with the coded error `AGENT_SHUT_DOWN` (`data.code`, an internal error). The shutdown stops the
+rule watches of the agent, so a session that the agent made later would read a stale rule book.
+A host that wants a session makes a new agent. A shutdown that runs while a `session/close` still
+ends the surface of its session waits for that end, and a second `session/close` of a session in
+its teardown waits for the first one.
+
 A user `session/close` is not a shutdown. It cancels the work with `cancelRuns(caller:)`, and
 each run of the session is marked as ended with the reason cancelled. A connection that closes
 while the process lives is not a shutdown either: the sessions stay active, and nothing is
@@ -1638,7 +1646,10 @@ code gives the local detail.
   `session/set_config_option` give `-32602` for an unknown or a closed
   session; a closed session must be resumed first. `session/resume` of a
   closed session succeeds. `session/close` of a closed session succeeds.
-  `session/delete` succeeds also when the session does not exist.
+  `session/delete` succeeds also when the session does not exist. A closed root session leaves
+  the session table of the agent at the end of its close, so the table does not grow with each
+  closed session. The agent reads a closed session from the session store on disk: the folder of
+  the session is there, and no Router session of it is live.
 - **`session/delete` moves the session to the Trash.** The agent advertises
   the Trash (`_meta.sah.trash` in the `initialize` response) and serves
   `_sah/session/trash`, `_sah/session/putBack` and `_sah/session/emptyTrash`.

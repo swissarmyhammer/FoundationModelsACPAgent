@@ -41,16 +41,24 @@ import Testing
     /// The id of the root session in the Router.
     let rootID: ULID
 
+    /// The transcript folder of the root session. The history file of a closed session is
+    /// there: a closed root session leaves the table (card ^1xa46ze).
+    let transcriptDirectory: URL
+
     /// The prompt of the root session. It ends when the test releases the hold.
     let promptTask: Task<Void, any Error>
 
     /// The directory of the Router sessions of the agent.
     var directory: RouterSessionDirectory { fixture.harness.agent.sessionDirectory }
 
-    /// The history of the root session, as the agent retains it.
+    /// The history of the root session: as the agent retains it while the session is open, and as
+    /// the file of its folder holds it after the close.
     var rootHistory: SessionMergeEngine {
       get async throws {
-        try #require(await fixture.harness.agent.sessions[fixture.sessionId]).history
+        if let entry = await fixture.harness.agent.sessions[fixture.sessionId] {
+          return entry.history
+        }
+        return try #require(try SessionHistoryFile.read(from: transcriptDirectory))
       }
     }
 
@@ -121,7 +129,8 @@ import Testing
     let isOpen = await entry.stateLedger.hasOpenPrompt
     try #require(isOpen, "the prompt of the root must be open before the shutdown")
     return Working(
-      fixture: fixture, hold: hold, rootID: entry.session.id, promptTask: promptTask)
+      fixture: fixture, hold: hold, rootID: entry.session.id,
+      transcriptDirectory: entry.transcriptDirectory, promptTask: promptTask)
   }
 
   // MARK: - The shutdown
@@ -202,7 +211,7 @@ import Testing
 
     await fixture.harness.agent.shutdown()
 
-    #expect(await fixture.harness.agent.sessions.values.allSatisfy(\.isClosed))
+    #expect(await fixture.harness.agent.sessions.isEmpty)
   }
 
   // MARK: - The user close

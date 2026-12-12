@@ -427,6 +427,16 @@ public actor RoutedACPAgent: Agent {
   /// session in that time, so the agent refuses a child of a parent that closes.
   var teardownGate: (@Sendable (SessionId) async -> Void)?
 
+  /// A wait that runs when a teardown of a session joins the teardown that runs for the same
+  /// session (``tearDownSession(_:isShutdown:stopsEndAtCancel:)``), before the wait for its end, or
+  /// `nil` for none. Production has none. A test gives one with ``useTeardownJoinGate(_:)``: it
+  /// learns that the second caller waits, with no clock.
+  var teardownJoinGate: (@Sendable (SessionId) async -> Void)?
+
+  /// The teardown of each session that runs now, and the waits for its end
+  /// (``SessionTeardowns``).
+  nonisolated let sessionTeardowns = SessionTeardowns()
+
   /// A wait that runs in the follow of the folder of a session that opens, after the open of its
   /// library watches and before the follow of its settings level
   /// (``followSessionLevel(cwd:)``), or `nil` for none. Production has none. A test gives one
@@ -585,6 +595,13 @@ public actor RoutedACPAgent: Agent {
   /// - Parameter gate: The wait. It gets the id of the session that closes.
   func useTeardownGate(_ gate: @escaping @Sendable (SessionId) async -> Void) {
     teardownGate = gate
+  }
+
+  /// Sets ``teardownJoinGate`` for each join of a teardown after this call. Only a test calls it.
+  ///
+  /// - Parameter gate: The wait. It gets the id of the session whose teardown the caller joins.
+  func useTeardownJoinGate(_ gate: @escaping @Sendable (SessionId) async -> Void) {
+    teardownJoinGate = gate
   }
 
   /// Sets ``followGate`` for each follow of the folder of a session after this call. Only a test

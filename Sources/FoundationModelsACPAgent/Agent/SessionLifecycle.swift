@@ -18,9 +18,13 @@ extension RoutedACPAgent {
   ///
   /// - Parameter params: The request naming the session to close.
   /// - Returns: The empty response. Close is idempotent: a second close of
-  ///   the same session answers `{}` as well.
+  ///   the same session answers `{}` as well. The agent reads a closed root session from the
+  ///   session store (``isClosedInStore(_:)``), because the entry of a closed session leaves
+  ///   the table at the end of its teardown (card ^1xa46ze). A second close that comes while the
+  ///   first still runs waits for its end.
   /// - Throws: The order rule's invalid-request error, or
-  ///   `RequestError.unknownSession` for an id no live session holds.
+  ///   `RequestError.unknownSession` for an id that no session of the table or of the store
+  ///   holds.
   public func closeSession(_ params: CloseSessionRequest) async throws -> CloseSessionResponse {
     try await closeSession(params, from: .direct)
   }
@@ -37,11 +41,14 @@ extension RoutedACPAgent {
     -> CloseSessionResponse
   {
     try requireInitialized(before: ACPMethod.sessionClose, from: caller)
-    guard let entry = sessions[params.sessionId] else {
-      throw RequestError.unknownSession(id: params.sessionId)
+    guard sessions[params.sessionId] != nil else {
+      guard await isClosedInStore(params.sessionId) else {
+        throw RequestError.unknownSession(id: params.sessionId)
+      }
+      return CloseSessionResponse()
     }
     try requirePermitted(ACPMethod.sessionClose, on: params.sessionId)
-    await tearDownSession(params.sessionId, entry: entry)
+    await tearDownSession(params.sessionId)
     return CloseSessionResponse()
   }
 
@@ -103,8 +110,8 @@ extension RoutedACPAgent {
   /// - Throws: `SessionDirectoryError.unknownSession` when no session has
   ///   the id, or another error of the session directory.
   func moveToTrash(_ sessionId: SessionId, id: ULID, by caller: ConnectionId) async throws {
-    if let entry = sessions[sessionId] {
-      await tearDownSession(sessionId, entry: entry)
+    if sessions[sessionId] != nil {
+      await tearDownSession(sessionId)
       sessions.removeValue(forKey: sessionId)
       recordActiveSessions()
     }
@@ -130,7 +137,7 @@ extension RoutedACPAgent {
   ///   directory read before the delete, also for a session that never ran
   ///   in this process, and the key that the agent recorded for the session
   ///   (``SnapshotSessionKeys``) when it has one.
-  /// - The closed entry of a deleted session in the session table.
+  /// - The entry of a deleted session in the session table, if it still has one.
   ///
   /// The call cannot fail: each failed removal is logged.
   ///
@@ -353,7 +360,9 @@ extension RoutedACPAgent {
 
   /// Closes each open session that `isSelected` accepts, as `session/close`
   /// closes one, and then waits until the hook dispatcher delivered each
-  /// post event. A session already closed is skipped.
+  /// post event. A session already closed is skipped. A session whose teardown runs now is not
+  /// skipped: the call waits for the end of that teardown (card ^fx2rjdq), so it returns only
+  /// when the surface of each selected session ended.
   ///
   /// - Parameters:
   ///   - isSelected: Whether the session with this id is closed.
@@ -362,15 +371,16 @@ extension RoutedACPAgent {
   private func closeSessions(
     where isSelected: (SessionId) -> Bool, isShutdown: Bool = false
   ) async {
-    let open = sessions.filter { !$0.value.isClosed && isSelected($0.key) }
+    // A closed entry in the table is one whose teardown runs now: it leaves the table at the end
+    // of the teardown. The call joins that teardown.
+    let open = sessions.filter {
+      (!$0.value.isClosed || sessionTeardowns.isRunning($0.key)) && isSelected($0.key)
+    }
     let parents = open.compactMapValues(\.parentSessionId)
     for sessionId in Self.parentsFirst(Array(open.keys), parents: parents) {
-      // The teardown of a parent retires the sessions nested in it, so a nested one is closed
-      // when its turn comes.
-      if let entry = open[sessionId], !entry.isClosed {
-        await tearDownSession(
-          sessionId, entry: entry, isShutdown: isShutdown, stopsEndAtCancel: isShutdown)
-      }
+      // The teardown of a parent retires the sessions nested in it, so a nested one is gone from
+      // the table when its turn comes, and its teardown returns at once.
+      await tearDownSession(sessionId, isShutdown: isShutdown, stopsEndAtCancel: isShutdown)
     }
     let dispatcher = hooks.dispatcher
     await CancellableWait.stop(endsAtCancel: isShutdown) { await dispatcher.drain() }
@@ -436,8 +446,9 @@ extension RoutedACPAgent {
   /// stop the agent runs, run the session sweep, close every descendant,
   /// wait for the end of the cancelled prompts,
   /// finish the shell stream, shut the MCP servers down, and write the
-  /// retained history to its file — in that order. The entry stays in the
-  /// table, marked closed, so the session is still resumable.
+  /// retained history to its file — in that order. The entry is marked closed early, and a root
+  /// session leaves the table at the end, so the table grows with no closed session. A resume
+  /// of the id loads the session from the store.
   ///
   /// The close of the Router session is the only call that cancels a
   /// compaction. So no step before it waits behind a compaction.
@@ -449,22 +460,35 @@ extension RoutedACPAgent {
   /// (``ActiveSession/ownsSurface``). Each session nested in the session
   /// retires (``retireSession(_:)``) after the agent runs stop.
   ///
-  /// It is idempotent: a session already closed has released its resources,
-  /// so this returns at once.
+  /// It is idempotent, and a second caller joins the first. A session that the table does not
+  /// hold has released its resources, so this returns at once. A session whose teardown runs now
+  /// is not torn down twice: the call waits until that teardown ended, or until the task is
+  /// cancelled (``SessionTeardowns``, card ^fx2rjdq).
   ///
   /// - Parameters:
   ///   - sessionId: The session to tear down.
-  ///   - entry: The session's table entry, captured before the teardown.
   ///   - isShutdown: `true` for the shutdown of the process (``shutdown()``): the open prompts
   ///     and tool calls are interrupted and paused (``interruptOpenWork(of:entry:)``), and the
   ///     agent runs are stopped and not cancelled, so they stay restorable.
   ///   - stopsEndAtCancel: `true` in the shutdown of the process, also for a nested session
   ///     that it retires: a cancel then ends the wait for each stop
   ///     (``CancellableWait/stop(endsAtCancel:_:)``).
+  /// - Returns: The retained history of the session as the teardown left it, for a resume that
+  ///   keeps it. `nil` when this call did no teardown: the table did not hold the session, or
+  ///   it joined the teardown of another caller.
+  @discardableResult
   func tearDownSession(
-    _ sessionId: SessionId, entry: ActiveSession, isShutdown: Bool = false,
-    stopsEndAtCancel: Bool = false
-  ) async {
+    _ sessionId: SessionId, isShutdown: Bool = false, stopsEndAtCancel: Bool = false
+  ) async -> SessionMergeEngine? {
+    guard sessions[sessionId] != nil else {
+      return nil
+    }
+    guard sessionTeardowns.begin(sessionId) else {
+      await teardownJoinGate?(sessionId)
+      await sessionTeardowns.waitForEnd(of: sessionId)
+      return nil
+    }
+    defer { sessionTeardowns.end(sessionId) }
     // A close ends a switch that waits for a prompt, and it waits for a switch
     // that runs. It then closes the Router session that the switch left.
     // The mark comes before the first suspension: from here no nested session links to this one.
@@ -474,9 +498,8 @@ extension RoutedACPAgent {
     await CancellableWait.stop(endsAtCancel: stopsEndAtCancel) {
       await self.awaitSlotSwitch(of: sessionId)
     }
-    let entry = sessions[sessionId] ?? entry
-    guard !entry.isClosed else {
-      return
+    guard let entry = sessions[sessionId], !entry.isClosed else {
+      return nil
     }
     if isShutdown {
       await interruptOpenWork(of: sessionId, entry: entry)
@@ -555,6 +578,14 @@ extension RoutedACPAgent {
     // The retained history goes to its file last, with each update that
     // came after the last prompt, so a new process resumes it whole.
     writeHistory(of: sessionId)
+    // A closed root session leaves the table: a resume loads it from the store, and a second close
+    // or a config option reads the store (``isClosedInStore(_:)``). A nested session leaves
+    // with its retire (``retireSession(_:stopsEndAtCancel:)``).
+    let finalHistory = sessions[sessionId]?.history
+    if entry.parentSessionId == nil {
+      sessions.removeValue(forKey: sessionId)
+    }
+    return finalHistory
   }
 
   /// Follows the session level of the folder of a session that opens (card `^dbhyex5`): the

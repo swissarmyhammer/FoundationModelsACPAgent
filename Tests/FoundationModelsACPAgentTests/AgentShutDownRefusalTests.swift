@@ -141,7 +141,7 @@ import Testing
       return
     }
     #expect(Self.code(of: error) == Self.refusalCode)
-    #expect(await agent.sessions.count == 1, "only the session of the fixture is in the table")
+    #expect(await agent.sessions.isEmpty, "the shutdown closed the session of the fixture, and the refused session is not in the table")
   }
 
   // MARK: - Helpers

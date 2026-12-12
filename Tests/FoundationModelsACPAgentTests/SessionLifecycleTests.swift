@@ -81,7 +81,8 @@ import Testing
       CloseSessionRequest(sessionId: fixture.sessionId))
 
     #expect(second == CloseSessionResponse())
-    #expect(await fixture.harness.agent.sessions[fixture.sessionId]?.availability == .closed)
+    #expect(await fixture.harness.agent.sessions[fixture.sessionId] == nil)
+    #expect(await fixture.harness.agent.isClosedInStore(fixture.sessionId))
     await fixture.close()
   }
 

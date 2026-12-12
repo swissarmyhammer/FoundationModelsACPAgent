@@ -54,7 +54,7 @@ import Testing
     #expect(await agent.sessions[fixture.sessionId]?.openPrompts.isEmpty == true)
     #expect(await owner.stopReason == PromptExecution.stopReason(for: .cancelled))
     await agent.closeOpenSessions()
-    #expect(await agent.sessions[fixture.sessionId]?.isClosed == true)
+    #expect(await agent.isClosedInStore(fixture.sessionId))
   }
 
   @Test("a wait for the end of a prompt ends when its task is cancelled")

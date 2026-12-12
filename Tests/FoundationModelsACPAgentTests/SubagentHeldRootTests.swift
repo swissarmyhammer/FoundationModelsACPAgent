@@ -247,7 +247,7 @@ import Testing
     let expected = try await held.expectedSteps
     #expect(steps == expected)
     #expect(await agent.sessions[held.child] == nil)
-    #expect(await agent.sessions[root]?.isClosed == true)
+    #expect(await agent.isClosedInStore(root))
     _ = try await held.prompt.value
     await held.fixture.close()
   }

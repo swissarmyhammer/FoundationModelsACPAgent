@@ -117,7 +117,7 @@ extension RoutedACPAgent {
     guard let entry = sessions[params.sessionId],
       let sourceId = ULID(ulidString: params.sessionId.rawValue)
     else {
-      throw RequestError.unknownSession(id: params.sessionId)
+      throw await refusalForMissingSession(params.sessionId)
     }
     try requirePermitted(ACPMethod.sessionFork, on: params.sessionId)
     try Self.requireSourceFolder(params.cwd, of: entry, sessionId: params.sessionId)
@@ -230,8 +230,8 @@ extension RoutedACPAgent {
 
   private func discardUnopenedFork(_ forkId: ULID) async {
     let sessionId = SessionId(rawValue: forkId.description)
-    if let entry = sessions[sessionId] {
-      await tearDownSession(sessionId, entry: entry)
+    if sessions[sessionId] != nil {
+      await tearDownSession(sessionId)
       sessions.removeValue(forKey: sessionId)
       recordActiveSessions()
     }

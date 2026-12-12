@@ -206,7 +206,9 @@ struct ActiveSession: Sendable {
   /// nested session. A model slot switch gives it the new Router session.
   var builtinContext: BuiltinCommandContext?
 
-  /// Whether `session/close` released this session.
+  /// Whether the teardown of the session marked it as closed. The mark comes early in the
+  /// teardown, and a root session leaves the table at its end (card ^1xa46ze), so an entry of
+  /// the table that is closed is one whose teardown still runs.
   var isClosed = false
 
   /// Whether a teardown of this session started (``RoutedACPAgent/tearDownSession(_:entry:isShutdown:)``).

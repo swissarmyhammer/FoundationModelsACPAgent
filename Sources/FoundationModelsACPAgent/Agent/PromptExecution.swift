@@ -768,7 +768,7 @@ extension RoutedACPAgent {
     // session after the switch ended.
     await awaitSlotSwitch(of: params.sessionId)
     guard let entry = sessions[params.sessionId] else {
-      throw RequestError.unknownSession(id: params.sessionId)
+      throw await refusalForMissingSession(params.sessionId)
     }
     try requirePermitted(ACPMethod.sessionPrompt, on: params.sessionId)
     guard entry.availability != .closed else {

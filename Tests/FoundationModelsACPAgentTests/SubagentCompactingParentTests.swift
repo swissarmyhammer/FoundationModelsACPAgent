@@ -256,7 +256,7 @@ import Testing
 
     #expect(await compacting.compactionStates == [.inProgress, .cancelled])
     #expect(await agent.sessions[compacting.child] == nil)
-    #expect(await agent.sessions[compacting.fixture.sessionId]?.isClosed == true)
+    #expect(await agent.isClosedInStore(compacting.fixture.sessionId))
     await compacting.fixture.close()
   }
 
@@ -269,7 +269,7 @@ import Testing
 
     #expect(await compacting.compactionStates == [.inProgress, .cancelled])
     #expect(await agent.sessions[compacting.child] == nil)
-    #expect(await agent.sessions[compacting.fixture.sessionId]?.isClosed == true)
+    #expect(await agent.isClosedInStore(compacting.fixture.sessionId))
     await compacting.fixture.close()
   }
 
@@ -324,7 +324,7 @@ import Testing
     #expect(await compacting.openPrompt?.stopReason == .cancelled)
     try await compacting.waitForTheIdleOfTheRoot(.cancelled)
     #expect(await compacting.compactionStates == [.inProgress, .cancelled])
-    #expect(await compacting.fixture.harness.agent.sessions[root]?.openPrompts.isEmpty == true)
+    #expect(await compacting.fixture.harness.agent.sessions[root] == nil)
     await compacting.fixture.close()
   }
 

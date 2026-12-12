@@ -171,15 +171,17 @@ extension RoutedACPAgent {
     // open prompts end with `idle(cancelled)`, its Router session closes
     // and its projector stops. Thus no update of the old session comes
     // after the restore starts, and the session never has two
-    // projectors (elicitation-plan task 3; task ^he1rmw6, decision A).
+    // projectors (elicitation-plan task 3; task ^he1rmw6, decision A). The teardown takes the
+    // entry out of the table, and it gives the history of the entry as it ended.
+    var keptHistory = sessions[params.sessionId]?.history
     if let live = sessions[params.sessionId], !live.isClosed {
-      await tearDownSession(params.sessionId, entry: live)
+      keptHistory = await tearDownSession(params.sessionId) ?? keptHistory
     }
 
     let cold = try await restoreColdRoot(
       rootId, sessionId: params.sessionId, context: context, workingDirectory: workingDirectory,
       additionalRoots: additionalRoots, clientMCPServers: params.mcpServers ?? [],
-      userPresence: userPresence)
+      userPresence: userPresence, keptHistory: keptHistory)
     let restored = cold.restored
     let activation = cold.activation
     let history = cold.history
@@ -240,13 +242,15 @@ extension RoutedACPAgent {
   ///   - additionalRoots: The additional roots of the session, in order.
   ///   - clientMCPServers: The MCP servers of the client, in wire order.
   ///   - userPresence: The user presence of the session.
+  ///   - keptHistory: The retained history of the entry that the caller tore down just before, or
+  ///     `nil` to read the history from the entry that the table holds, or from the store.
   /// - Returns: The restored session, its activation, and its history.
   /// - Throws: Whatever the composition, the restore or the activation
   ///   throws.
   func restoreColdRoot(
     _ rootId: ULID, sessionId: SessionId, context: LoadedSessionContext, workingDirectory: URL,
     additionalRoots: [URL], clientMCPServers: [FoundationModelsACP.MCPServer],
-    userPresence: UserPresence
+    userPresence: UserPresence, keptHistory: SessionMergeEngine? = nil
   ) async throws -> ColdRestore {
     // The replaced entry's surface is released before the new one is
     // composed, never after: its lease on the shared code context of
@@ -255,7 +259,10 @@ extension RoutedACPAgent {
     // open, or opens it again when the replaced entry held the last
     // lease. The retained history of the entry goes over to the
     // resumed session.
-    let keptHistory = sessions[sessionId]?.history
+    let keptHistory = keptHistory ?? sessions[sessionId]?.history
+    // A close of the same id that still runs leaves the table at its end, and that end must not
+    // take the entry of the resumed session: the restore starts after it (card ^1xa46ze).
+    await sessionTeardowns.waitForEnd(of: sessionId)
     await releaseReplacedSession(sessionId)
 
     let composition = try await composeResumedSession(

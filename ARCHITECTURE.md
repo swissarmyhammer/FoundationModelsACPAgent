@@ -45,7 +45,12 @@ lives. All of it is in `Sources/FoundationModelsACPAgent/Agent/`.
   the mail (ACPA-6).
 - **The shutdown.** `SessionShutdownPause` pauses the open tool calls of a session and of the
   sessions nested in it. `SessionLifecycle` runs the order: suspend, pause, stop the runs, close.
-  A user `session/close` cancels the runs, and a shutdown only stops them. A cancel of
+  A user `session/close` cancels the runs, and a shutdown only stops them. The shutdown marks the
+  agent (`isShuttingDown`) at its first step: `session/new`, `session/resume`, `session/fork` and
+  `registerSession` then end with the coded error `AGENT_SHUT_DOWN` (`AgentShutdownRefusal`). A
+  teardown of a session runs one time: a second caller, also the shutdown, waits for its end
+  (`SessionTeardowns`). A closed root session leaves the session table at the end of its teardown,
+  and `ClosedSessionStore` answers a request that names it from the session store. A cancel of
   `shutdownAfterConnectionTeardown()` marks the sessions as interrupted first, closes the open
   connections, and ends each wait for a stop (`CancellableWait`). The stop goes on with no waiter.
 - **The end of the process.** The Kanban host (`HostKanban.shared`) and the folder watcher

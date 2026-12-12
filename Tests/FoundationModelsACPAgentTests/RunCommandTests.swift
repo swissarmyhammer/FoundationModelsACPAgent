@@ -1,6 +1,7 @@
 import Foundation
 import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
+import FoundationModelsExtras
 import FoundationModelsRouter
 import Testing
 
@@ -90,17 +91,20 @@ import Testing
         as? AcpAgentCommand.Run)
   }
 
-  /// The id of the one session `composed`'s agent holds.
+  /// The id of the one root session that `composed`'s agent made. A closed session leaves the
+  /// table of the agent, so the read goes to the session directory, which holds the live and the
+  /// recorded sessions.
   ///
   /// - Parameter composed: The composition whose agent to read.
   /// - Returns: The one session id.
-  /// - Throws: When the agent holds no session, or more than one.
+  /// - Throws: When the directory holds no root session, or more than one.
   private static func oneSessionId(of composed: AgentComposition.Composed) async throws
     -> SessionId
   {
-    let sessions = await composed.agent.sessions
-    #expect(sessions.count == 1)
-    return try #require(sessions.keys.first)
+    let roots = try await composed.agent.sessionDirectory.sessions(
+      matching: SessionQuery(kind: .root, includesRecorded: true))
+    #expect(roots.count == 1)
+    return SessionId(rawValue: try #require(roots.first).id.description)
   }
 
   /// The Swift source files directly under `directory`, in name order.
@@ -177,7 +181,7 @@ import Testing
       into: capture.writer)
 
     let sessionId = try await Self.oneSessionId(of: composed)
-    #expect(await composed.agent.sessions[sessionId]?.isClosed == true)
+    #expect(await composed.agent.isClosedInStore(sessionId))
   }
 
   /// The ending of the run gets the agent before its shutdown: after the

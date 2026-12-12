@@ -218,9 +218,10 @@ import Testing
       Self.makeSetRequest(sessionId: fixture.sessionId, value: Self.idValue(for: .flash)))
     let replacement = try #require(await fixture.harness.agent.sessions[fixture.sessionId]?.session)
     let presence = runPlanePresence(of: replacement)
+    let slot = await fixture.harness.agent.sessions[fixture.sessionId]?.selectedSlot
     await fixture.close()
 
-    #expect(await fixture.harness.agent.sessions[fixture.sessionId]?.selectedSlot == .flash)
+    #expect(slot == .flash)
     #expect(presence == .headless)
   }
 
