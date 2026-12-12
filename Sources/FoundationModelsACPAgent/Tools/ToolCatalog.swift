@@ -814,7 +814,8 @@ public enum ToolCatalog {
   /// mounts `tools.web.search` and `tools.web.read` with the providers
   /// that ``CatalogContext/environment`` and `tools.web.apiKeys` select (see
   /// ``WebComposition``), `git` mounts the read-only `tools.git` verbs
-  /// over the session working directory through `withGit(root:)`,
+  /// over the session working directory through `withGit(root:folderWatch:)`, its change feed
+  /// watching with the folder watcher of the host,
   /// `environment` mounts the read-only `tools.environment` verbs
   /// (`variables`, `os` and `now`) through `withEnvironment()`, and
   /// `mcp` composes the config-derived servers with the client's
@@ -1022,8 +1023,12 @@ public enum ToolCatalog {
     started: inout StartedSessionParts
   ) async throws -> BuiltRegistry {
     try WebComposition.compose(into: builder, context: context)
-    // The `git` group is always on (card ^zrrkt8x): the rules gate each change.
-    builder.withGit(root: context.workingDirectory)
+    // The `git` group is always on (card ^zrrkt8x): the rules gate each change. Its change feed
+    // (`cursor` and `changes`) watches the repository with the one folder watcher of the host,
+    // as `files` does; with no watcher both answer `NO_CHANGE_FEED`.
+    builder.withGit(
+      root: context.workingDirectory,
+      folderWatch: context.folderWatcher.map(FilesFolderWatch.watcher) ?? .none)
     if context.configuration.tools.environment.mountedOptions != nil {
       // The field `variables` of the group `environment` reads the environment of the
       // process, not the context environment: Multitool gives no public

@@ -662,6 +662,18 @@ import Testing
     #expect(registry.graphQLGroups.contains { $0.name == GitVerbSupport.groupName })
   }
 
+  /// With the folder watcher of the host in the context, the `git` group has a
+  /// change feed: `cursor` gives a cursor, and no `NO_CHANGE_FEED`.
+  @Test func theGitGroupHasAChangeFeedWithTheFolderWatcherOfTheHost() async throws {
+    let context = try await Self.makeContext(folderWatcher: HostFolderWatcher.shared)
+    try await GitVerbSupport.makeRepository(in: context.workingDirectory, branch: Self.repositoryBranch)
+
+    let registry = try await ToolCatalog.makeRegistry(context: context).registry
+    let reply = try await GitVerbSupport.cursor(in: registry)
+
+    #expect(reply.codes.isEmpty, "\(reply.text)")
+  }
+
   /// In a git repository, `status` of the `git` group reads the session
   /// working directory and gives the current branch.
   @Test func theGitStatusGivesTheCurrentBranch() async throws {

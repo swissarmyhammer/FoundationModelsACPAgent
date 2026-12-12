@@ -131,7 +131,7 @@ import Testing
       }
     }
 
-    /// The target reads its inbox, as the `inbox` operation of the `sessions` tool does. The read
+    /// The target marks its messages read, as `updateMessage` of the `sessions` group does. The read
     /// starts no turn.
     func readInbox() async throws {
       _ = try await directory.inbox(of: try target.ulid(), markRead: true)

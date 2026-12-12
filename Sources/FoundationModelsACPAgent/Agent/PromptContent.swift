@@ -325,7 +325,7 @@ struct ResourceLinkResolver: Sendable {
   static let fileScheme = "file"
 
   /// The read format the resolver asks for, so the folded text
-  /// carries no hashline anchor.
+  /// carries no line number.
   private static let plainFormatName = "plain"
 
   /// The mounted `tools.files.read` verb, or `nil` when the files

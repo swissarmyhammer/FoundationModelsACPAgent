@@ -48,7 +48,7 @@ import Synchronization
 ///   from the user in another session, or from a session through the `sessions` tool (ACPA-6).
 ///   The send step is the `messageDelivered` event of the directory. The receive step is the
 ///   `mailDelivered` event of the target, or the `cancelled` event of the target when the target
-///   read the message with the `inbox` operation of the `sessions` tool and its mail left the
+///   marked the message read with `updateMessage` of the `sessions` group and its mail left the
 ///   queue. Only the target gets a view: the incoming view, with `SAH.SessionMessage` in
 ///   `_meta`. The host mail route also sends through the directory, so it records each of its
 ///   mails first (``expectHostMail(_:)``), and the directory route leaves that mail to it.
@@ -176,8 +176,8 @@ final class SubagentMessageProjector: Sendable {
     await learnDirectoryMessage(of: mail, for: session) { _ in true }
   }
 
-  /// The receive step of a directory message that the session read with the `inbox` operation of
-  /// the `sessions` tool: the mail of the message left the queue of the session before a take.
+  /// The receive step of a directory message that the session marked read with `updateMessage` of
+  /// the `sessions` group: the mail of the message left the queue of the session before a take.
   /// The directory sends the `messageDelivered` event of the message at the read, and the target
   /// gets no take, so the cancel of the mail gives the incoming view. The two streams of events
   /// come in two tasks, so the cancel can come before the event. Then the object reads the

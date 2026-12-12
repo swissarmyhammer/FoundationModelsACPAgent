@@ -88,8 +88,8 @@ extension ACPEventTranslator {
     await sendAll(runCallJoins.messages.delivered(mail, to: sessionId))
   }
 
-  /// Sends the incoming view of a directory message that this session read with the `inbox`
-  /// operation of the `sessions` tool. The read takes the mail of the message out of the queue of
+  /// Sends the incoming view of a directory message that this session marked read with
+  /// `updateMessage` of the `sessions` group. The mark takes the mail of the message out of the queue of
   /// this session, so the mail starts no turn. Any other mail that leaves the queue sends nothing.
   ///
   /// - Parameter mail: The mail that left the queue of this session.

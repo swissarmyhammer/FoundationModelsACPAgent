@@ -58,9 +58,9 @@ import Tracing
 ///     captures the Router spans gives the tracer of its capture — see
 ///     ``EchoModel/makeRouter(cacheDirectory:recordingsDirectory:loader:tracer:hooks:)``.
 ///   - inlineSettleGrace: The settle period of each session of the agent,
-///     in seconds. The default is ``CatalogContext/defaultInlineSettleGrace``,
-///     the value of the production agent. A suite that proves the settle
-///     period gives a shorter value.
+///     in seconds. The default is `nil`: the value of `tools.settleSeconds` of
+///     `configuration`, as in the production agent. A suite that proves the
+///     settle period gives a shorter value.
 ///   - environment: The host environment of the agent, below the key of
 ///     the defaults layer. Empty by default. A suite that proves that the
 ///     host environment reaches the session tools gives keys here.
@@ -110,7 +110,7 @@ public func makeStubAgent(
   loader: any ModelLoader = StubModelLoader(),
   configuration: AgentConfiguration = StubProfileConfiguration.configuration,
   tracer: (any Tracer)? = nil,
-  inlineSettleGrace: TimeInterval = CatalogContext.defaultInlineSettleGrace,
+  inlineSettleGrace: TimeInterval? = nil,
   environment: [String: String] = [:],
   secretStore: any SecretStore = InMemorySecretStore(),
   mode: ToolMode = .open,

@@ -132,6 +132,16 @@ enum GitVerbSupport {
     try await read("{ status { branch { name } } }", in: registry)
   }
 
+  /// Reads the cursor of the change feed (`cursor`). A group that has no folder
+  /// watcher answers `NO_CHANGE_FEED` to it.
+  ///
+  /// - Parameter registry: The built registry that holds the group.
+  /// - Returns: The reply, with the cursor at `cursor`.
+  /// - Throws: Whatever ``read(_:in:)`` throws.
+  static func cursor(in registry: MultiTool.Registry) async throws -> GraphQLReply {
+    try await read("{ cursor }", in: registry)
+  }
+
   /// Reads the changes of a branch (`changes`): the branch and the path of
   /// each changed file.
   ///

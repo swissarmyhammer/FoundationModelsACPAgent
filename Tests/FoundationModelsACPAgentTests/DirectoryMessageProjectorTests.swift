@@ -113,7 +113,7 @@ import Testing
     return projector.delivered(message.id, to: targetId)
   }
 
-  /// The target reads its inbox, as the `inbox` operation of the `sessions` tool does. The
+  /// The target marks its messages read, as `updateMessage` of the `sessions` group does. The
   /// directory marks the message read, and the mail of the message leaves the queue of the
   /// target, as its translator sees at `cancelled`.
   ///

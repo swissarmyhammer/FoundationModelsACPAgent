@@ -14,8 +14,11 @@ import FoundationModelsMultitool
 /// order; this type only gives it the merged environment.
 ///
 /// **The web verbs are not shell commands.** They run in the agent
-/// process through `URLSession`. Multitool's address guard refuses private
-/// and local addresses.
+/// process through `URLSession`. `tools.web.read` downloads one page to a
+/// file of the session, outside the project tree, and answers with its
+/// `path`: no cursor, no window, no page handle. To read more of the page,
+/// read the file with `tools.files.read`. Multitool checks no address: a rule
+/// of the host at the lifecycle event of the call restricts a read.
 ///
 /// **No key value goes out of this type.** The configuration holds each key
 /// as `.environment(<name>)`, and its string forms show the provider names

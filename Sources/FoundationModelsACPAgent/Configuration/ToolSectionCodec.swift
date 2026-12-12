@@ -838,6 +838,23 @@ public struct ToolsConfiguration: Codable, Equatable, Sendable, KeyCheckedSectio
   /// ``marketplaceFetchTimeoutSeconds`` as a duration.
   var marketplaceFetchTimeout: Duration { .seconds(marketplaceFetchTimeoutSeconds) }
 
+  /// The default of ``settleSeconds``: the 6 s that Multitool used until
+  /// 2026-12-12. It is not measured.
+  public static let defaultSettleSeconds = 6
+
+  /// The settle period of each session, in seconds: how long a background
+  /// call, for example `start agent` or a snippet of `runCode`, waits for its
+  /// own work before it answers with the pending envelope and delivers its
+  /// result later as mail. It is a positive whole number: no value turns the
+  /// period off. The source of the default is the 6 s that Multitool used until
+  /// 2026-12-12; the number is not measured.
+  ///
+  /// ```yaml
+  /// tools:
+  ///   settleSeconds: 6
+  /// ```
+  public var settleSeconds = defaultSettleSeconds
+
   /// The code context capability's entry.
   public var codeContext = ToolSection<CodeContextToolOptions>.enabled(CodeContextToolOptions())
 
@@ -874,6 +891,7 @@ public struct ToolsConfiguration: Codable, Equatable, Sendable, KeyCheckedSectio
   /// The YAML spelling of each tool key.
   public enum CodingKeys: String, CodingKey, CaseIterable {
     case files, shell, marketplaces, marketplacesTrash, marketplaceFetchTimeoutSeconds
+    case settleSeconds
     case codeContext, web, environment
     case mcp, mcpTrash
   }
@@ -940,6 +958,13 @@ public struct ToolsConfiguration: Codable, Equatable, Sendable, KeyCheckedSectio
         forKey: .marketplaceFetchTimeoutSeconds, in: container,
         debugDescription: "The value is a positive whole number of seconds.")
     }
+    settleSeconds =
+      try container.decodeIfPresent(Int.self, forKey: .settleSeconds) ?? settleSeconds
+    guard settleSeconds > 0 else {
+      throw DecodingError.dataCorruptedError(
+        forKey: .settleSeconds, in: container,
+        debugDescription: "The value is a positive whole number of seconds.")
+    }
     codeContext =
       try container.decodeIfPresent(
         ToolSection<CodeContextToolOptions>.self, forKey: .codeContext)
@@ -961,8 +986,8 @@ extension ToolsConfiguration {
   /// tool's YAML spelling. `mcp` is not here: its body is a list of server
   /// entries, each checked against `MCPServerConfiguration.knownKeys`.
   /// `marketplaces`, `marketplacesTrash` and `mcpTrash` are not here: each
-  /// body is a list. `marketplaceFetchTimeoutSeconds` has no body: it is a
-  /// number. The sections of the tools that are always on (`skills`,
+  /// body is a list. `marketplaceFetchTimeoutSeconds` and `settleSeconds` have no
+  /// body: each is a number. The sections of the tools that are always on (`skills`,
   /// `agents`, `git` and `kanban`) are not here
   /// either, because the roster has no entry for them: ``alwaysOnBodyKeys``
   /// holds their keys. The tests of
@@ -1020,6 +1045,7 @@ extension ToolsConfiguration {
     if name == CodingKeys.marketplaces.stringValue
       || name == CodingKeys.marketplacesTrash.stringValue
       || name == CodingKeys.marketplaceFetchTimeoutSeconds.stringValue
+      || name == CodingKeys.settleSeconds.stringValue
       || name == CodingKeys.mcpTrash.stringValue
     {
       return []

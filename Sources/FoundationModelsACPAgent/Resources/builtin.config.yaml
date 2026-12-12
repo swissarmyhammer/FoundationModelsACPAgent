@@ -188,6 +188,14 @@ tools:
   # value is a positive whole number: no value turns the limit off.
   marketplaceFetchTimeoutSeconds: 60
 
+  # The settle period of each session, in seconds: how long a background call
+  # (a snippet of "runCode", "start agent") waits for its own work before it
+  # answers with the pending envelope and delivers its result later as mail.
+  # The value is a positive whole number: no value turns the period off. The
+  # source of the default is the 6 s that Multitool used until 2026-12-12; the
+  # number is not measured.
+  settleSeconds: 6
+
   # The Trash of the marketplace list of the layer. "trash marketplace" moves
   # a marketplace to this list, "restore marketplace" puts it back, and
   # "empty trash" removes it for good. A session reads no marketplace of the

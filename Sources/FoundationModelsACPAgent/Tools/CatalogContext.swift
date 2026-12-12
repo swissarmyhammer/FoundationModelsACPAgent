@@ -27,11 +27,11 @@ public struct CatalogContext: Sendable {
   /// was released before the call.
   public let profile: LanguageModelProfile
 
-  /// The settle period of each session that this agent makes, in seconds: 6. Extras states no
-  /// default since its numbers break (2ba803a), so the host states it (card `^fzesm5t`). The source
-  /// is the design of Extras c18a9aa (2026-10-08), which chose 6 s; that design has no measurement
-  /// of the number, and the number waits for the decision of the coordinator and the user.
-  public static let defaultInlineSettleGrace: TimeInterval = 6
+  /// The settle period of a session that no configuration gave, in seconds: the default of
+  /// `tools.settleSeconds` (``ToolsConfiguration/defaultSettleSeconds``). Extras states no
+  /// default, so the host states it. The agent takes the value of the configuration; this
+  /// default serves the callers that build a surface with no configuration.
+  public static let defaultInlineSettleGrace = TimeInterval(ToolsConfiguration.defaultSettleSeconds)
 
   /// The most corrective retries of a wrong call of a model: no cap. Each wrong call gets its
   /// corrective, because no measurement gives a reason for a cap (card `^kkq0vwz`). Each session,

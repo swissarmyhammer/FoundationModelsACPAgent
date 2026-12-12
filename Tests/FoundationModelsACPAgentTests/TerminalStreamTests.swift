@@ -613,10 +613,6 @@ private final class SnapshotSequence: Sendable {
   /// first send: one fills the budget, and each later one goes over it.
   private static let overBudgetChunkCount = 3
 
-  /// The capture cap of the stored output of the run in the back-pressure
-  /// test. It holds each chunk, so the gap gets its replacement in full.
-  private static let captureCap = 1_024
-
   /// The upstream budget stays in force when the client reads slowly: the
   /// terminal stream takes one event at a time, and takes the next one only
   /// after it sent the earlier one. Thus the bytes over the budget go away
@@ -638,7 +634,7 @@ private final class SnapshotSequence: Sendable {
     // offers it to the stream; the gap event reads its replacement there.
     let output = try ShellCommandOutput(
       commandID: Self.completionToken,
-      in: Self.makeResolvedDirectory(named: "budget"), maxSize: Self.captureCap)
+      in: Self.makeResolvedDirectory(named: "budget"))
     upstream.follow(output)
     let sink = HeldSink()
     let steps = WatchedValue<[TerminalStream.ForwarderStep]>([])

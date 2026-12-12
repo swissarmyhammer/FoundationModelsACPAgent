@@ -365,9 +365,9 @@ public actor RoutedACPAgent: Agent {
 
   /// The settle period of each session that this agent makes, in seconds:
   /// the ``CatalogContext/inlineSettleGrace`` of each session composition.
-  /// The initializer sets ``CatalogContext/defaultInlineSettleGrace``, the
-  /// one source of the value, when the caller gives no value. A test gives
-  /// an other value, so that it can see the value in each session.
+  /// The initializer takes `tools.settleSeconds` of its configuration when the
+  /// caller gives no value. A test gives an other value, so that it can see
+  /// the value in each session.
   nonisolated let inlineSettleGrace: TimeInterval
 
   /// The live sessions, keyed by the ACP session id. The ACP session
@@ -810,8 +810,8 @@ public actor RoutedACPAgent: Agent {
   ///     (``CatalogContext/environment``).
   ///     Defaults to the environment of the process.
   ///   - inlineSettleGrace: The settle period of each session that the
-  ///     agent makes, in seconds. Defaults to
-  ///     ``CatalogContext/defaultInlineSettleGrace``.
+  ///     agent makes, in seconds, or `nil` (the default) for `tools.settleSeconds`
+  ///     of `configuration`.
   ///   - secretStore: The store that gives the value of each secret
   ///     reference, or `nil` (the default) for the login Keychain under
   ///     the service `name` — see ``secretStore``.
@@ -885,7 +885,7 @@ public actor RoutedACPAgent: Agent {
     openTestudoDownloadURL: URL? = nil,
     agentName: String? = nil,
     environment: [String: String] = ProcessInfo.processInfo.environment,
-    inlineSettleGrace: TimeInterval = CatalogContext.defaultInlineSettleGrace,
+    inlineSettleGrace: TimeInterval? = nil,
     secretStore: (any SecretStore)? = nil,
     modelStorage: (any ModelStorageSource)? = nil,
     sessionShareHost: SessionShareHost? = nil,
@@ -936,7 +936,8 @@ public actor RoutedACPAgent: Agent {
     self.sessionShareHost = sessionShareHost
     self.settingsFolders = settingsFolders
     self.environment = environment
-    self.inlineSettleGrace = inlineSettleGrace
+    self.inlineSettleGrace =
+      inlineSettleGrace ?? TimeInterval(configuration.tools.settleSeconds)
     self.secretStore = secretStore ?? KeychainSecretStore.loginKeychain(for: name)
     self.settingsStore = SettingsStore(
       settingsFolders: settingsFolders,
