@@ -36,8 +36,9 @@ import Logging
 /// - `.completed` becomes one `TerminalUpdate` whose `exitStatus` is
 ///   present with neither an exit code nor a signal: the presence marks
 ///   exited, which agrees with a soft-deadline kill, and the exit code
-///   does not cross the module boundary on this stream. The final
-///   output replacement rides beside it.
+///   does not cross the module boundary on this stream. It carries no
+///   output (card ^a8fa6er): a client that missed a part of the stream reads
+///   it with `outputInfo` and `readOutput` of the shell store.
 ///
 /// One value consumes one stream, because the upstream stream hands
 /// each event out exactly once — run exactly one loop. The loop reads at
@@ -282,9 +283,11 @@ struct TerminalStream {
   }
 
   /// Releases a run that waited: the one announce on the id of its entry,
-  /// then one replacement built from the stored record. A run that exited
-  /// while it waited sends the exit report, which carries the replacement.
-  /// Each later event of the run goes direct.
+  /// then one replacement built from the stored record when the run had
+  /// output. This is the first delivery of those bytes, because a waiting
+  /// run keeps none. A run that exited while it waited then sends the exit
+  /// report, which carries no output. Each later event of the run goes
+  /// direct.
   ///
   /// - Parameter commandID: The run whose entry the table wrote.
   private mutating func announceWaitingRun(_ commandID: String) async {
@@ -296,10 +299,11 @@ struct TerminalStream {
       return
     }
     await announce(commandID, on: runCallJoins.toolCallId(for: RunToken(commandID)))
+    if waitingRun.hasOutput {
+      await replaceOutput(of: commandID)
+    }
     if waitingRun.hasExited {
       await reportExit(of: commandID)
-    } else if waitingRun.hasOutput {
-      await replaceOutput(of: commandID)
     }
   }
 
@@ -416,27 +420,23 @@ struct TerminalStream {
   /// Reports the run's exit: the presence of `exitStatus` marks the
   /// terminal exited, with neither an exit code nor a signal — the
   /// stream carries no code, and a soft-deadline kill has none. The
-  /// final output replacement rides beside it when the store holds a
-  /// record; without one the output honestly stays unchanged. No later
-  /// event carries the `commandID` of the run, so the run leaves the
-  /// announced set and the ledger table.
+  /// update carries no output: the client got the bytes in chunks, and a
+  /// replacement for a gap came at the gap. A client that missed a part
+  /// reads it with `outputInfo` and `readOutput` of the shell store, so
+  /// the exit does not read the stored output and its message does not
+  /// grow with the size of the output (card ^a8fa6er). No later event
+  /// carries the `commandID` of the run, so the run leaves the announced
+  /// set and the ledger table.
   ///
   /// - Parameter commandID: The run that ended.
   private mutating func reportExit(of commandID: String) async {
     announcedRuns.remove(commandID)
     byteLedgers.removeValue(forKey: commandID)
-    let output: PatchField<TerminalOutput>
-    if let stored = snapshot(commandID) {
-      output = .value(Self.output(of: stored))
-    } else {
-      output = .unchanged
-    }
     await send(
       .terminalUpdate(
         TerminalUpdate(
           terminalId: TerminalId(rawValue: commandID),
-          exitStatus: .value(TerminalExitStatus()),
-          output: output)))
+          exitStatus: .value(TerminalExitStatus()))))
     await background?(.terminalExited(TerminalId(rawValue: commandID)))
   }
 }

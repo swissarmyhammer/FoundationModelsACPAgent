@@ -537,11 +537,12 @@ private final class SnapshotSequence: Sendable {
   /// The completion marker sends one `TerminalUpdate` whose exit
   /// status is present with neither an exit code nor a signal — the
   /// presence marks exited, which is what a soft-deadline kill can
-  /// honestly say — beside the authoritative output replacement.
+  /// honestly say. It sends no output: the client got the bytes in
+  /// chunks, and a client that missed a part reads it with the tools of the
+  /// shell store (card ^a8fa6er).
   @Test func aCompletedMarkerReportsExitedWithNeitherValueKnown() async throws {
-    let stdout = Array("all".utf8)
     let snapshot = ShellOutputSnapshot(
-      stdout: Self.makeRawOutput(bytes: stdout),
+      stdout: Self.makeRawOutput(bytes: Array("all".utf8)),
       stderr: Self.makeRawOutput(bytes: []))
 
     let updates = await Self.project(
@@ -550,11 +551,21 @@ private final class SnapshotSequence: Sendable {
 
     let terminal = try #require(terminalUpdates(in: updates).first)
     #expect(terminal.exitStatus == .value(TerminalExitStatus()))
-    let output = try #require(
-      patchValue(terminal.output),
-      "expected an output replacement, got \(terminal.output)")
-    let data = try #require(Data(base64Encoded: output.data))
-    #expect(Array(data) == stdout)
+  }
+
+  /// The completion marker does not read the stored output, so the memory of the agent at the
+  /// exit does not grow with the size of the output (card ^a8fa6er).
+  @Test func aCompletedMarkerSendsNoOutput() async throws {
+    let snapshot = ShellOutputSnapshot(
+      stdout: Self.makeRawOutput(bytes: Array("all".utf8)),
+      stderr: Self.makeRawOutput(bytes: []))
+
+    let updates = await Self.project(
+      [ShellOutputEvent(commandID: Self.completionToken, kind: .completed)],
+      snapshot: Self.provider(of: snapshot))
+
+    let terminal = try #require(terminalUpdates(in: updates).first)
+    #expect(terminal.output == .unchanged)
   }
 
   /// A completion marker with no stored record still marks the
@@ -689,7 +700,7 @@ private final class SnapshotSequence: Sendable {
   /// A run that waits for its entry keeps no output bytes. At its release
   /// it sends one announce and one update with the replacement built from
   /// the stored record, and no chunk. The run ended while it waited, so the
-  /// same update also marks the exit.
+  /// exit update follows, with no output.
   @Test
   func aWaitingRunSendsOneSnapshotReplacementAtItsRelease() async throws {
     let stored = Array("one two".utf8)
@@ -728,11 +739,14 @@ private final class SnapshotSequence: Sendable {
     await reader.value
 
     let runUpdates = Self.updates(of: Self.completionToken, in: updates)
-    #expect(runUpdates.map(\.kind) == [.toolCallUpdate, .terminalUpdate])
+    #expect(runUpdates.map(\.kind) == [.toolCallUpdate, .terminalUpdate, .terminalUpdate])
     let replacement = try #require(terminalUpdates(in: runUpdates).first)
-    #expect(replacement.exitStatus == .value(TerminalExitStatus()))
+    #expect(replacement.exitStatus == .unchanged)
     let output = try #require(patchValue(replacement.output))
     #expect(Data(base64Encoded: output.data).map(Array.init) == stored)
+    let exit = try #require(terminalUpdates(in: runUpdates).last)
+    #expect(exit.exitStatus == .value(TerminalExitStatus()))
+    #expect(exit.output == .unchanged)
   }
 
   /// A chunk that the upstream queue held behind the release of a waiting
