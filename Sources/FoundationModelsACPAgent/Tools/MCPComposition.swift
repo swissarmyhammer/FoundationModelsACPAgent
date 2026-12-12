@@ -14,11 +14,19 @@ enum MCPCompositionError: Error, CustomStringConvertible, Equatable {
   /// with a scheme.
   case invalidServerURL(serverName: String, url: String)
 
+  /// A `disconnect()` or a newer connect of the same server replaced a connect, while the task of
+  /// the connect was not cancelled. Multitool ends such a connect with `CancellationError`, as it
+  /// ends a connect that its caller cancelled; the agent tells the two apart with
+  /// `Task.isCancelled`.
+  case connectReplaced
+
   /// A human-readable description of this error.
   var description: String {
     switch self {
     case .invalidServerURL(let serverName, let url):
       return "mcp server \"\(serverName)\" has a url that does not parse: \"\(url)\""
+    case .connectReplaced:
+      return "a disconnect or a newer connect replaced the connect"
     }
   }
 }
@@ -205,6 +213,10 @@ enum MCPComposition {
       /// The caller cancelled the connect, or its connection closed.
       case connectCancelled = "The connect to the server was cancelled."
 
+      /// A disconnect or a newer connect of the same server replaced the connect. The caller did
+      /// not cancel it.
+      case connectReplaced = "A disconnect or a newer connect ended the connect to the server."
+
       /// The name is the name of an earlier server.
       case nameCollision = "An earlier server has the same name."
 
@@ -238,6 +250,8 @@ enum MCPComposition {
           self = .connectTimedOut
         case MCPServerError.transportClosed:
           self = .transportClosed
+        case MCPCompositionError.connectReplaced:
+          self = .connectReplaced
         case is CancellationError:
           self = .connectCancelled
         default:
@@ -917,17 +931,22 @@ enum MCPComposition {
   /// Makes one connect attempt and waits until the server is `.ready`. A
   /// cancel of the current task ends the attempt.
   ///
-  /// `MCPServer.connect(via:)` does not read the cancel of its task, so the
-  /// cancel disconnects the server. The disconnect ends each attempt that
-  /// started before it. An attempt that starts after it calls the factory in
-  /// a cancelled task, so it makes no transport and no process.
+  /// `MCPServer.connect(via:)` obeys the cancel of its task and throws
+  /// `CancellationError` at once (Multitool, 2026-12-06). It throws the same
+  /// error for a connect that a `disconnect()` or a newer connect replaced.
+  /// The cancel handler also disconnects the server, so the wait for the
+  /// ready state ends and no attempt stays that started before the cancel. An
+  /// attempt that starts after it calls the factory in a cancelled task, so
+  /// it makes no transport and no process.
   ///
   /// - Parameters:
   ///   - server: The server.
   ///   - factory: Makes the transport of the attempt.
-  /// - Throws: `CancellationError` after a cancel, and what the factory, the
-  ///   connect or the ready wait throws.
-  private static func connectUntilCancelled(
+  /// - Throws: `CancellationError` after a cancel of the current task,
+  ///   ``MCPCompositionError/connectReplaced`` when a disconnect or a newer
+  ///   connect replaced the connect, and what the factory, the connect or the
+  ///   ready wait throws.
+  static func connectUntilCancelled(
     _ server: FoundationModelsMultitool.MCPServer, via factory: @escaping TransportFactory
   ) async throws {
     do {
@@ -942,8 +961,12 @@ enum MCPComposition {
       }
     } catch {
       // The error of a disconnected server tells of the disconnect, and not
-      // of the cancel.
+      // of the cancel. A `CancellationError` of a task that no one cancelled
+      // tells that a disconnect or a newer connect replaced the connect.
       try Task.checkCancellation()
+      if error is CancellationError {
+        throw MCPCompositionError.connectReplaced
+      }
       throw error
     }
   }
