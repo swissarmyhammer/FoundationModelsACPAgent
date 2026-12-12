@@ -55,6 +55,10 @@ import Testing
         AgentClientHarness.makeNewSessionRequest(
           cwd: makeResolvedDirectory(label: "MCPSessionDisconnectTests-\(label)-cwd"))
       ).sessionId
+      // The session starts at once and its server connects in the background. A disable of a
+      // server that still connects ends that connect and shuts its process down, so the tests
+      // start when the server is connected.
+      try await composed.agent.sessions[sessionId]?.surface.waitForMCPServers()
     }
   }
 
@@ -87,10 +91,18 @@ import Testing
 
     _ = try await fixture.composed.agent.mcpServerRegistry.setEnabled(true, named: Self.serverName)
 
+    // A change can come with no connection (the detach of the old one) or with the old state,
+    // and the connect can end before the first read. So the wait reads the state first, and it
+    // ends only with the end state of the connect: a change follows each step of the connect.
+    func hasEnded(_ states: [MCPServerState]) -> Bool {
+      states == [.ready] || states.contains(where: { if case .faulted = $0 { true } else { false } })
+    }
     var states = await fixture.connections.map(\.state)
-    for await name in changes where name == Self.serverName {
-      states = await fixture.connections.map(\.state)
-      if states != [.disconnected] && states != [.connecting] { break }
+    if !hasEnded(states) {
+      for await name in changes where name == Self.serverName {
+        states = await fixture.connections.map(\.state)
+        if hasEnded(states) { break }
+      }
     }
     await fixture.composed.closeOpenSessions()
     #expect(states == [.ready])
