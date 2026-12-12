@@ -70,7 +70,7 @@ struct ConfigurationDoctorTests {
   ) throws -> ConfigurationDoctor {
     let loader = try AgentComposition.makeConfigurationLoader(
       workingDirectory: fixture.workspace, environment: fixture.environment,
-      secretStore: secretStore)
+      secretStore: secretStore, fallbackProfileName: "small")
     return ConfigurationDoctor(
       stack: loader.stack, outcome: ConfigurationLoadOutcome(of: loader))
   }

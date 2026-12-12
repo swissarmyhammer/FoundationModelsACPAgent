@@ -164,6 +164,7 @@ import Testing
   @Test func theBuiltinConfigurationExcludesTheDotfolderFromTheFilesTools() throws {
     var expected = AgentConfiguration()
     expected.tools.files = .enabled(FilesToolOptions(exclude: [".\(Self.agentName)/"]))
+    expected.profile = ProfileConfiguration(name: "large")
 
     #expect(
       try Fixture().makeLoader(fallbackProfileName: "large")
@@ -171,14 +172,14 @@ import Testing
   }
 
   /// The in-code default values: the theme follows the system, the keymap
-  /// is the standard one, and the profile is the name of the default
-  /// profile with no definition, because no file of it was read (D226).
+  /// is the standard one, and the profile has no name and no definition: the
+  /// load gives the name of the fallback profile (D226).
   @Test func inCodeDefaultsAreTheBuiltinValues() {
     let configuration = AgentConfiguration()
 
     #expect(configuration.theme == .system)
     #expect(configuration.keymap == .cua)
-    #expect(configuration.profile.name == "large")
+    #expect(configuration.profile.name == nil)
     #expect(configuration.profile.definition == nil)
   }
 

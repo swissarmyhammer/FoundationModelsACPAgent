@@ -127,7 +127,8 @@ import Testing
     /// - Throws: `DotfolderNameError` when the dotfolder name is refused.
     init(label: String, secretStore: InMemorySecretStore = InMemorySecretStore()) throws {
       settingsFolders = try SettingsFoldersFixture.make(label: "SettingsStoreTests-\(label)")
-      store = SettingsStore(settingsFolders: settingsFolders, secretStore: secretStore)
+      store = SettingsStore(
+        settingsFolders: settingsFolders, secretStore: secretStore, fallbackProfileName: "small")
       firstDirectory = makeResolvedDirectory(label: "SettingsStoreTests-\(label)-first")
       secondDirectory = makeResolvedDirectory(label: "SettingsStoreTests-\(label)-second")
     }
