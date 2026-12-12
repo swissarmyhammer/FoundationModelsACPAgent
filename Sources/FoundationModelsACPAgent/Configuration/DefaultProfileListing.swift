@@ -35,7 +35,7 @@ public protocol DefaultProfileListing: Sendable {
 /// `ProfileMarketplaces.defaultProfiles(of:projectRoot:)`, over the skills
 /// marketplace cache of the home.
 ///
-/// The read opens no connection: before the first clone the marketplace has no
+/// The read opens no connection, so its policy has no fetch time limit (`fetchTimeout: nil`): before the first clone the marketplace has no
 /// snapshot, and the listing gives no default profile.
 public struct MarketplacesDefaultProfileListing: DefaultProfileListing {
   /// The layer of the profiles of each marketplace, over the cache of the home.
@@ -50,7 +50,7 @@ public struct MarketplacesDefaultProfileListing: DefaultProfileListing {
   public init(cacheDirectory: URL, environment: [String: String]) {
     marketplaces = ProfileMarketplaces(
       layout: SkillMarketplaceLayout.skills, cacheDirectory: cacheDirectory,
-      policy: SettingsProfileMarketplaces.policy, environment: environment)
+      policy: MarketplacePolicy(fetchTimeout: nil), environment: environment)
   }
 
   /// The default profiles of each marketplace of `sources`, in the order of
