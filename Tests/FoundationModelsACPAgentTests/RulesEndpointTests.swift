@@ -71,16 +71,6 @@ import Testing
     mutation($id: ID!) { rules { update(input: {id: $id, enabled: false}) { id enabled } } }
     """
 
-  /// The rules query gives each built-in rule, in the built-in layer.
-  @Test
-  func theRulesQueryGivesTheBuiltInRules() async throws {
-    let fixture = try await RulesFixture.make(label: "RulesEndpointTests-builtin")
-
-    let result = try await fixture.execute(Self.rulesQuery)
-
-    #expect(Self.ruleIDs(of: result) == BuiltInRules.rules.map(\.id.description))
-  }
-
   /// The tool list of the session has no `rules` model tool (step 5 of the
   /// tool plan, card ^4gj3a0j): a model reaches the rules only through the
   /// group `rules` of the `graphql` tool.
@@ -176,18 +166,6 @@ import Testing
 
     let rule = jsonObject(of: result.groupData(RulesGraph.endpointName)?["update"])
     #expect(rule?["enabled"] == .bool(false))
-  }
-
-  /// A mutation on a locked built-in rule gives `RULE_READ_ONLY`.
-  @Test
-  func aMutationOnALockedRuleGivesRuleReadOnly() async throws {
-    let fixture = try await RulesFixture.make(label: "RulesEndpointTests-locked")
-    let locked = try #require(BuiltInRules.rules.first { $0.isLocked })
-
-    let result = try await fixture.execute(
-      Self.disableMutation, variables: .object(["id": .string(locked.id.description)]))
-
-    #expect(result.errorCodes == ["RULE_READ_ONLY"])
   }
 
   /// The file of the rule that the add tests write.

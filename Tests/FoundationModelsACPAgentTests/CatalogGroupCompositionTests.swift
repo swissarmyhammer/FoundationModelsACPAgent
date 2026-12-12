@@ -135,18 +135,6 @@ import Testing
     #expect(fields.contains { $0["name"] as? String == "code" }, "\(reply.text)")
   }
 
-  /// The group `rules` is no gate: no rule of the book denies a
-  /// mutation of the group `rules` (Rules, card ^z8700f2): the group keeps each locked built-in
-  /// rule, and refuses its change with `RULE_READ_ONLY`.
-  @Test func theGroupRulesRefusesAChangeOfALockedRule() async throws {
-    let update = #"update(input: {id: "builtin:secrets-out", enabled: false}) { id }"#
-
-    let response = try await Self.response(
-      to: "mutation { rules { \(update) } }", name: "deny-rules")
-
-    #expect(response.contains("RULE_READ_ONLY"), "\(response)")
-  }
-
   /// The group of a noun tool of the catalog in the registry of the root `runCode` gives the
   /// endpoint instance of the top-level tool of that noun: the session has one endpoint, with
   /// one change log, for each noun (card ^z45pcx5).
@@ -242,12 +230,12 @@ private struct ExposureTestTool: GraphQLEndpointTool, OperationDescribing {
   /// The operation of the tool and of GraphQL.
   static let toolOperation = OperationDescriptor(
     verb: "show", noun: "exposure", opString: "show exposure", description: "Reads one exposure.",
-    parameters: [], isReadOnly: true, facts: [.read])
+    parameters: [], isReadOnly: true)
 
   /// The operation of GraphQL only.
   static let graphQLOperation = OperationDescriptor(
     verb: "trash", noun: "exposure", opString: "trash exposure",
-    description: "Moves one exposure to the Trash.", parameters: [], facts: [.change],
+    description: "Moves one exposure to the Trash.", parameters: [],
     exposure: .graphQL, statesExposure: true)
 
   /// The arguments of the tool.

@@ -304,7 +304,7 @@ struct GitPushTool: FoundationModels.Tool, OperationDescribing {
   /// network.
   static let pushDescriptor = OperationDescriptor(
     verb: "push", noun: "branch", opString: "push branch", description: "Push a branch.",
-    parameters: [], isReadOnly: false, facts: [.change, .network])
+    parameters: [], isReadOnly: false)
 
   var operationDescriptors: [OperationDescriptor] { [Self.pushDescriptor] }
 

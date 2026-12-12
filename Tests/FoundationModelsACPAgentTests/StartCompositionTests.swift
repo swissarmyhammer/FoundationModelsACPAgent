@@ -83,7 +83,6 @@ import Testing
     #expect(shared.count > 1)
     for pair in shared {
       #expect(pair.start.sdl == pair.live.sdl, "\(pair.start.name)")
-      #expect(pair.start.fieldMarks == pair.live.fieldMarks, "\(pair.start.name)")
     }
   }
 

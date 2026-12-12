@@ -480,20 +480,6 @@ import Testing
     #expect(!assembled.text.contains(Self.builtinMarker))
   }
 
-  // MARK: - Trust from the source
-
-  @Test func diskInstructionsRenderUntrusted() async throws {
-    let fixture = Fixture()
-    // `{% now %}` is not in the untrusted tag whitelist, so an
-    // untrusted render must refuse it.
-    fixture.write(
-      "PROMPT {% now %}", to: "Instructions.md", under: fixture.projectDirectory)
-
-    await #expect(throws: TemplateEngineError.self) {
-      try await fixture.assembler().assemble()
-    }
-  }
-
   // MARK: - Partials
 
   @Test func projectPartialReplacesOnePartialAndKeepsThePrompt() async throws {

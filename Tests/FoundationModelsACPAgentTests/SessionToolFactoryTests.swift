@@ -256,16 +256,16 @@ import Testing
     #expect(!watch.isHeld, "something still holds the graph of the closed session")
   }
 
-  /// The entry of a closed session stays in the table, and its surface keeps no GraphQL endpoint:
-  /// the endpoints of the registry mounts and the close of each mount hold the graph of a group.
+  /// The entry of a closed root session leaves the table (^1xa46ze), so no surface of it holds an
+  /// endpoint: ``aClosedSessionReleasesTheGraphOfAGroup(endpointName:)`` shows that the graph of a
+  /// group is released.
   @Test
-  func theSurfaceOfAClosedSessionKeepsNoEndpoint() async throws {
+  func theEntryOfAClosedRootSessionLeavesTheTable() async throws {
     let fixture = try await KanbanFixture.make(label: "closed-endpoints", sessions: 1)
     _ = try await fixture.device.connection.closeSession(
       CloseSessionRequest(sessionId: fixture.sessions[0]))
 
-    let endpoints = await fixture.agent.sessions[fixture.sessions[0]]?.surface.graphQLEndpoints
-    #expect(endpoints?.map(\.name) == [])
+    #expect(await fixture.agent.sessions[fixture.sessions[0]] == nil)
   }
 
   /// The tag of a session is recorded with it, and read back: the recorded

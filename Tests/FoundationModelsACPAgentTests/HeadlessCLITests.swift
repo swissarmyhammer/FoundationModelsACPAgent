@@ -80,11 +80,13 @@ import Testing
 
     let result = try await RunPrompt.answer(
       of: composed, in: .new(workingDirectory: workspace), prompt: Self.promptText,
-      into: capture.writer)
+      into: capture.writer, endingWith: { closeWire, _ in await closeWire() })
     let entry = try #require(await composed.agent.sessions.values.first)
+    let history = String(describing: entry.history)
+    await composed.shutdownAfterConnectionTeardown()
 
     #expect(result.stopReason == .endTurn)
-    #expect(String(describing: entry.history).contains(Self.noUserPresentText))
+    #expect(history.contains(Self.noUserPresentText))
   }
 
   // MARK: - A tool that asks through its ToolContext

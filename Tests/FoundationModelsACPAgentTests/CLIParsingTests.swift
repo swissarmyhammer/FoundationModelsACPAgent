@@ -233,7 +233,7 @@ struct CLIParsingTests {
   /// profile (D226), thus the home holds the default profiles of the
   /// fixture marketplace in its user layer: else `doctor` warns that no
   /// layer has a profile.
-  @Test func noSubcommandOfTheTreeIsAStub() async throws {
+  @Test(.fixtureDefaultProfiles) func noSubcommandOfTheTreeIsAStub() async throws {
     let home = makeResolvedDirectory(label: "CLIParsingTests-doctor-home")
     let folders = try AgentComposition.settingsFolders(
       environment: [AgentComposition.homeVariable: home.path])

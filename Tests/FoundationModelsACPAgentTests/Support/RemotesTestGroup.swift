@@ -75,7 +75,7 @@ enum RemotesTestGroup {
   /// The operation of ``pushField``: it changes a remote, over the network.
   static let pushDescriptor = OperationDescriptor(
     verb: "push", noun: "branch", opString: "push branch", description: "Push a branch.",
-    parameters: [], isReadOnly: false, facts: [.change, .network])
+    parameters: [], isReadOnly: false)
 
   /// The session factory that mounts the `remotes` package in the registry
   /// of each session.
@@ -131,7 +131,7 @@ struct RemotesTestTool: GraphQLEndpointTool, OperationDescribing, GraphQLCatalog
     let live = RemotesEndpoint(probe: probe, session: nil)
     let endpoint = SchemaOnlyGraphQLEndpoint(
       name: live.name, version: live.version, scope: live.scope, schema: live.schema,
-      executableSchema: nil, fieldMarks: .none, nameHints: live.nameHints)
+      nameHints: live.nameHints)
     return group(probe: probe) { _ in endpoint }
   }
 
@@ -156,7 +156,7 @@ struct RemotesTestTool: GraphQLEndpointTool, OperationDescribing, GraphQLCatalog
             "push": RemotesTestGroup.pushField, "pin": RemotesTestGroup.pinField,
             "forget": RemotesTestGroup.forgetField,
           ]),
-        feeds: [:], fieldMarks: .none, endpoint: endpoint)
+        feeds: [:], endpoint: endpoint)
   }
 
   /// Records the direct run of the operation.

@@ -49,9 +49,6 @@ import Testing
   /// The Extras layer name of the user layer.
   private static let userLayerName = "user"
 
-  /// The Extras layer name of the built-in layer.
-  private static let builtInLayerName = "builtin"
-
   /// The Extras layer name of the agent layer.
   private static let agentLayerName = "agent"
 
@@ -166,14 +163,6 @@ import Testing
   }
 
   // MARK: - The mapping
-
-  /// The Extras name `builtin` of the built-in layer maps to the wire kind
-  /// `builtIn`.
-  @Test func theBuiltInLayerMapsToTheWireKind() {
-    let layers = Self.mappedLayers(ofRuleId: "builtin:no-rm", layer: Self.builtInLayerName)
-
-    #expect(layers == [SAH.RuleDenial.Layer(kind: .builtIn)])
-  }
 
   /// The agent layer takes the agent id from the full id of the rule.
   @Test func theAgentLayerTakesTheAgentIdFromTheRuleId() {

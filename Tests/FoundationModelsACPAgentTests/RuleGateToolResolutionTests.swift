@@ -122,7 +122,7 @@ private struct TopLevelResolution {
   /// - Parameter work: The work.
   /// - Returns: `true` for a call that fails closed.
   static func isFailClosed(_ work: RuleWork) -> Bool {
-    guard case .toolCall(_, _, _, let isReadOnly, let facts, _) = work else {
+    guard case .toolCall(_, _, _, let isReadOnly, let facts) = work else {
       return false
     }
     return !isReadOnly && facts == RuleWork.unknownFacts
@@ -151,12 +151,12 @@ private struct TopLevelResolution {
   /// - Returns: The text.
   private static func describe(_ work: RuleWork) -> String {
     switch work {
-    case .toolCall(_, let op, _, let isReadOnly, let facts, _):
+    case .toolCall(_, let op, _, let isReadOnly, let facts):
       let names = facts.map(\.rawValue).sorted().joined(separator: ",")
       return isFailClosed(work)
         ? "unresolved (op \(op ?? "none"))"
         : "resolved facts [\(names)] readOnly \(isReadOnly)"
-    case .snippet, .shell, .mutation:
+    case .snippet, .shell, .graphql:
       return "resolved by kind"
     }
   }

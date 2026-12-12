@@ -44,7 +44,7 @@ struct EndpointGroupTool: GraphQLEndpointTool, OperationDescribing, GraphQLCatal
   var sessionToolFactory: SessionToolFactory {
     let schemaOnly = SchemaOnlyGraphQLEndpoint(
       name: endpoint.name, version: endpoint.version, scope: endpoint.scope,
-      schema: endpoint.schema, executableSchema: nil, fieldMarks: .none,
+      schema: endpoint.schema,
       nameHints: endpoint.nameHints)
     return SessionToolFactory(schemaOnlyGroup: group { _ in schemaOnly }) { _ in
       [SessionOperationMount(noun: name, tool: self)]
@@ -61,7 +61,7 @@ struct EndpointGroupTool: GraphQLEndpointTool, OperationDescribing, GraphQLCatal
     GraphQLCatalogGroup(
       name: endpoint.name, scope: endpoint.scope, hasChanges: false, sdl: endpoint.schema,
       standardFields: GraphQLCatalogGroup.Fields(query: [:]), extraFields: fields, feeds: feeds,
-      fieldMarks: .none, endpoint: resolve)
+      endpoint: resolve)
   }
 
   /// No test calls the tool.
