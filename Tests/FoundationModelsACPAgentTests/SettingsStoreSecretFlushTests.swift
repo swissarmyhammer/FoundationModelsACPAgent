@@ -215,8 +215,7 @@ import Testing
     try ConfigFileFixture.write(Self.webKeysYAML, in: try fixture.userRoot)
 
     try await fixture.store.set(
-      .double(Self.triggers[0]), at: Self.triggerKeyPath, level: .session(fixture.firstDirectory),
-      )
+      .double(Self.triggers[0]), at: Self.triggerKeyPath, level: .session(fixture.firstDirectory))
 
     let sessionText = try textOnDisk(at: sessionFile)
     for literal in Self.literalValues {

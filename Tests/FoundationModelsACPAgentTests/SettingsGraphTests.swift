@@ -130,8 +130,7 @@ import Testing
   @Test func aQueryGivesTheMergedValueAndItsLevel() async throws {
     let fixture = try SettingsGraphFixture(label: "query")
     try await fixture.store.set(
-      .double(Self.userTrigger), at: SettingsGraphFixture.triggerKeyPath, level: .user,
-      )
+      .double(Self.userTrigger), at: SettingsGraphFixture.triggerKeyPath, level: .user)
     try await fixture.store.set(
       .double(Self.sessionTrigger), at: SettingsGraphFixture.triggerKeyPath,
       level: .session(fixture.firstDirectory))
@@ -534,8 +533,7 @@ import Testing
   @Test func aSetOnTheSessionLevelWorks() async throws {
     let fixture = try SettingsGraphFixture(label: "set-session")
     try await fixture.store.set(
-      .double(Self.userTrigger), at: SettingsGraphFixture.triggerKeyPath, level: .user,
-      )
+      .double(Self.userTrigger), at: SettingsGraphFixture.triggerKeyPath, level: .user)
 
     let reply = try await fixture.set(
       .number(Number(Self.sessionTrigger)), at: SettingsGraphFixture.triggerKeyPath,
@@ -553,8 +551,7 @@ import Testing
   @Test func aClearOnTheSessionLevelRestoresTheUserValue() async throws {
     let fixture = try SettingsGraphFixture(label: "clear-session")
     try await fixture.store.set(
-      .double(Self.userTrigger), at: SettingsGraphFixture.triggerKeyPath, level: .user,
-      )
+      .double(Self.userTrigger), at: SettingsGraphFixture.triggerKeyPath, level: .user)
     try await fixture.store.set(
       .double(Self.sessionTrigger), at: SettingsGraphFixture.triggerKeyPath,
       level: .session(fixture.firstDirectory))
@@ -678,8 +675,7 @@ import Testing
   @Test func aUserClearWithNoWorkingDirectoryRemovesTheUserValue() async throws {
     let fixture = try SettingsGraphFixture(label: "no-cwd-user-clear")
     try await fixture.store.set(
-      .double(Self.userTrigger), at: SettingsGraphFixture.triggerKeyPath, level: .user,
-      )
+      .double(Self.userTrigger), at: SettingsGraphFixture.triggerKeyPath, level: .user)
 
     let reply = try await fixture.clear(
       SettingsGraphFixture.triggerKeyPath, level: SettingsGraphFixture.userLevel, cwd: nil)
@@ -695,8 +691,7 @@ import Testing
   @Test func aQueryWithNoWorkingDirectoryReadsTheUserLevel() async throws {
     let fixture = try SettingsGraphFixture(label: "no-cwd-query")
     try await fixture.store.set(
-      .double(Self.userTrigger), at: SettingsGraphFixture.triggerKeyPath, level: .user,
-      )
+      .double(Self.userTrigger), at: SettingsGraphFixture.triggerKeyPath, level: .user)
     try await fixture.store.set(
       .double(Self.sessionTrigger), at: SettingsGraphFixture.triggerKeyPath,
       level: .session(fixture.firstDirectory))
@@ -784,8 +779,7 @@ import Testing
   @Test func aReferenceWithNoItemHasNoValue() async throws {
     let fixture = try SettingsGraphFixture(label: "secret-missing")
     try await fixture.store.set(
-      .string(Self.reference), at: SettingsGraphFixture.tavilyKeyPath, level: .user,
-      )
+      .string(Self.reference), at: SettingsGraphFixture.tavilyKeyPath, level: .user)
 
     let reply = try await fixture.setting(
       SettingsGraphFixture.tavilyKeyPath, cwd: fixture.firstDirectory)
@@ -848,8 +842,7 @@ import Testing
     let fixture = try SettingsGraphFixture(
       label: "read-back-clear", secretStore: FailingSecretStore())
     try await fixture.store.set(
-      .string(Self.reference), at: SettingsGraphFixture.tavilyKeyPath, level: .user,
-      )
+      .string(Self.reference), at: SettingsGraphFixture.tavilyKeyPath, level: .user)
     try await fixture.store.set(
       .string(Self.sessionReference), at: SettingsGraphFixture.tavilyKeyPath,
       level: .session(fixture.firstDirectory))
@@ -898,8 +891,7 @@ import Testing
   @Test func aQueryFailsWhenItCannotReadASecret() async throws {
     let fixture = try SettingsGraphFixture(label: "read-query", secretStore: FailingSecretStore())
     try await fixture.store.set(
-      .string(Self.reference), at: SettingsGraphFixture.tavilyKeyPath, level: .user,
-      )
+      .string(Self.reference), at: SettingsGraphFixture.tavilyKeyPath, level: .user)
 
     let reply = try await fixture.setting(
       SettingsGraphFixture.tavilyKeyPath, cwd: fixture.firstDirectory)

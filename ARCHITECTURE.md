@@ -537,7 +537,11 @@ not change with the live sessions.
   `settings` tool, and a direct call of the `settings` or `models` endpoint. A group field adds one
   level of depth to a document of its package. Multitool has its own limits inside the composer.
 - **The gate of a call.** The gate of the composer has no check. The person mark of the viewer
-  (`SettingsPersonWrite`) applies to each group. A call runs no rule check.
+  (`SettingsPersonWrite`) applies to each group. A call runs no rule check. Each mutation field of
+  `settings` and `profiles` still has one mark with one operation (`EndpointChangeMarks`), and
+  both endpoints give `executableSchema`, only because the pinned gate of Extras refuses an
+  unmarked mutation with `UNMARKED_MUTATION`, also with no check. They go with the pin of Extras
+  that has no gate.
 - **The tunnel.** The `_sah/graphql/*` methods (`Agent/GraphQLTunnel.swift`,
   `Agent/GraphQLTunnelSubscription.swift`) run each request on this one endpoint. A request names
   no endpoint, and its document selects a group. A call of a connection that is not in the

@@ -209,8 +209,7 @@ import Testing
       throws: SettingsStoreError.retiredKey(keyPath: "profile.standard")
     ) {
       try await fixture.store.set(
-        .array([.string("org/model")]), at: ["profile", "standard"], level: .user,
-        )
+        .array([.string("org/model")]), at: ["profile", "standard"], level: .user)
     }
     try await fixture.store.clear(
       at: ["profile", "decisionContext"], level: .user)
@@ -339,8 +338,7 @@ import Testing
     try await fixture.store.set(
       .double(Self.userTrigger), at: Self.triggerKeyPath, level: .user)
     try await fixture.store.set(
-      .double(Self.sessionTrigger), at: Self.triggerKeyPath, level: session,
-      )
+      .double(Self.sessionTrigger), at: Self.triggerKeyPath, level: session)
 
     try await fixture.store.clear(at: Self.triggerKeyPath, level: session)
 
@@ -434,8 +432,7 @@ import Testing
 
     await #expect(throws: SettingsTemplateError.unkeptTemplate(keyPath: Self.triggerSourceKey)) {
       try await fixture.store.set(
-        .double(Self.sessionTrigger), at: Self.triggerKeyPath, level: .user,
-        )
+        .double(Self.sessionTrigger), at: Self.triggerKeyPath, level: .user)
     }
 
     #expect(try textOnDisk(at: ConfigCommandFixture.configURL(in: userRoot)) == Self.blockYAML)
@@ -687,8 +684,7 @@ import Testing
     _ = try await Self.writeOutside(Self.badYAML, in: fixture)
 
     try await fixture.store.set(
-      .double(Self.userTrigger), at: Self.triggerKeyPath, level: .session(fixture.firstDirectory),
-      )
+      .double(Self.userTrigger), at: Self.triggerKeyPath, level: .session(fixture.firstDirectory))
 
     #expect(try await fixture.store.loadErrors(cwd: fixture.firstDirectory).isEmpty)
   }
