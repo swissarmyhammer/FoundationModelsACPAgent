@@ -77,19 +77,20 @@ extension ShowProfile {
     "List the model of each slot of the selected profile (STANDARD, FLASH, EMBEDDING and DECISION): its size, its disk state and the model that runs now. It downloads and loads no model.",
   exposure: .both
 )
-struct ListModels {}
+struct ListModels {
+  @Guide(description: ListPaging.limitText)
+  var limit: Int?
+
+  @Guide(description: ListPaging.cursorText)
+  var cursor: String?
+}
 
 extension ListModels {
-  /// Gives the rows of the `models` query of the endpoint, as one page: a
-  /// page object has a place for the note of the ignored keys (catalog
-  /// contract of Extras). The page holds each slot, thus it has no next
-  /// cursor. A page size is at least 1 (`PageError.pageSizeBelowOne`), also
-  /// for a profile with no slot model.
+  /// Gives one page of the rows of the `models` query of the endpoint: one row for each slot.
   func execute(in context: ModelsToolContext) async throws -> Page<ModelsGraphSlotModel> {
-    let models = try await context.engine.slotModels()
-    return try ListPaging.page(
-      of: models, id: \.slot.rawValue, order: nil,
-      request: PageRequest(size: max(models.count, 1), cursor: nil), list: PageList("models"))
+    try ListPaging.page(
+      of: try await context.engine.slotModels(), id: \.slot.rawValue, order: nil,
+      request: PageRequest(size: limit, cursor: cursor), list: PageList("models"))
   }
 }
 

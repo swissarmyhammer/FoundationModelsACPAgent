@@ -272,10 +272,12 @@ struct ModelsGraphContext: GraphQLRunContext {
 /// The root resolver of the `models` endpoint.
 struct ModelsGraphResolver: Sendable {
   /// `Query.models`.
-  func models(context: ModelsGraphContext, arguments _: NoArguments) async throws
-    -> [ModelsGraphSlotModel]
+  func models(context: ModelsGraphContext, arguments: ModelsGraphModelsArguments) async throws
+    -> Page<ModelsGraphSlotModel>
   {
-    try await context.engine.slotModels()
+    try ListPaging.page(
+      of: try await context.engine.slotModels(), id: \.slot.rawValue, order: nil,
+      request: arguments.pageRequest(), list: PageList("models"))
   }
 
   /// `Query.profiles`.
@@ -408,6 +410,7 @@ struct ModelsGraphAPI: API {
       .addDiagnostics { _ in { context, _ in context.engine.diagnostics(cwd: nil) } }
       .add {
         GraphQLPage.objectType(of: ModelsGraphProfile.self, itemType: "ModelProfile")
+        GraphQLPage.objectType(of: ModelsGraphSlotModel.self, itemType: "SlotModel")
         Enum(ModelsGraphSlot.self, as: "ModelSlot") {
           Value(.standard).description("The model of the main work.")
           Value(.flash).description("The fast model.")
@@ -491,11 +494,15 @@ struct ModelsGraphAPI: API {
             + "version that is higher than this agent. The profiles query does not list such a file."
         )
         diagnosticsField()
-        Field("models", at: ModelsGraphResolver.models)
-          .description(
-            "One row for each slot of the profile that profile selects at the USER level: the first "
-              + "candidate of the slot, and its storage. Read-only. No read downloads or loads a model."
-          )
+        Field("models", at: ModelsGraphResolver.models) {
+          Argument(GraphQLPage.firstArgument, at: \.first).defaultValue(ListPaging.defaultSize)
+            .description(ListPaging.firstText)
+          Argument(GraphQLPage.afterArgument, at: \.after).description(ListPaging.afterText)
+        }
+        .description(
+          "One row for each slot of the profile that profile selects at the USER level: the first "
+            + "candidate of the slot, and its storage. Read-only. No read downloads or loads a model."
+        )
         Field("cursor", at: ModelsGraphResolver.cursor)
           .description(GraphQLChangeFeedText.cursor)
       }

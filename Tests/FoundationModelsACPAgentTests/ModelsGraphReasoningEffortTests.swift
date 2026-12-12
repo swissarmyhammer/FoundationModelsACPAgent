@@ -84,8 +84,9 @@ import Testing
   @Test func theStandardSlotGivesTheLevelsOfItsModel() async throws {
     let graph = try Self.makeGraph(label: "slot")
 
-    let reply = try await ModelsGraphTests.run(graph, "{ models { slot \(Self.effortFields) } }")
-    let rows = try #require(reply.data?["models"] as? [[String: Any]], "\(reply.text)")
+    let reply = try await ModelsGraphTests.run(graph, "{ models { items { slot \(Self.effortFields) } } }")
+    let rows = try #require(
+      (reply.data?["models"] as? [String: Any])?["items"] as? [[String: Any]], "\(reply.text)")
     let effort = try Self.effort(of: try #require(rows.first))
 
     #expect(effort["levels"] as? [String] == Self.threeLevels.levels)
@@ -98,8 +99,9 @@ import Testing
   @Test func aModelThatNoLoadProbedGivesNull() async throws {
     let graph = try Self.makeGraph(label: "slot-unknown")
 
-    let reply = try await ModelsGraphTests.run(graph, "{ models { slot \(Self.effortFields) } }")
-    let rows = try #require(reply.data?["models"] as? [[String: Any]], "\(reply.text)")
+    let reply = try await ModelsGraphTests.run(graph, "{ models { items { slot \(Self.effortFields) } } }")
+    let rows = try #require(
+      (reply.data?["models"] as? [String: Any])?["items"] as? [[String: Any]], "\(reply.text)")
     let embedding = try #require(rows.first { $0["slot"] as? String == "EMBEDDING" })
 
     #expect(embedding["reasoningEffort"] is NSNull, "\(embedding)")

@@ -164,10 +164,10 @@ import Testing
   static func rows(_ graph: ModelsGraph) async throws -> [[String: Any]] {
     let reply = try await run(
       graph,
-      "{ models { slot repo drafter file sizeBytes presentBytes state candidates active "
-        + "restartRequired storageError } }")
+      "{ models { items { slot repo drafter file sizeBytes presentBytes state candidates active "
+        + "restartRequired storageError } } }")
     #expect(reply.codes.isEmpty, "\(reply.text)")
-    return try #require(reply.data?["models"] as? [[String: Any]])
+    return try #require((reply.data?["models"] as? [String: Any])?["items"] as? [[String: Any]])
   }
 
   /// The fields of a row of `profiles` that ``profiles(_:selecting:)``

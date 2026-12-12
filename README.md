@@ -241,13 +241,13 @@ The `models` tool has these operations. It takes no GraphQL document.
 
 | Operation | Other verbs | Parameters | Answer |
 |---|---|---|---|
-| `list profiles` | `all` | none | Each profile. |
+| `list profiles` | `all` | `limit`, `cursor`, `filter` | One page of the profiles: 10 by default. The answer has `nextCursor` while more follow. |
 | `show profile` | `get` | `id` | One profile with its `path`, `content`, `models`, fit, reasoning effort levels and `diagnostics`. With no `id`, the list. |
 | `add profile` | `create`, `new` | `id`, `layer`, the keys of the file, `content` | The new profile. |
 | `edit profile` | `update`, `change` | `id`, `layer`, the keys of the file, `content` | The changed profile. |
 | `remove profile` | `delete`, `rm`, `del` | `id`, `layer` | `id`, `layer`, and the `profile` that applies after it. |
-| `list models` | `all` | none | The model of each slot of the selected profile. |
-| `list diagnostics` | `all` | none | One finding for each profile file that does not load. |
+| `list models` | `all` | `limit`, `cursor` | One page of the models of the slots of the selected profile: 10 by default, `nextCursor` while more follow. |
+| `list diagnostics` | `all` | `limit`, `cursor` | One page of the findings, one for each profile file that does not load: 10 by default, `nextCursor` while more follow. |
 
 The keys of the file are `description`, `standard`, `flash`, `embedding`,
 `decision`, `context`, `decisionContext`, `kvBits`, `cluster` and `requires`. A

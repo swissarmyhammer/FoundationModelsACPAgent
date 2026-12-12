@@ -474,6 +474,23 @@ struct ModelsGraphProfilesArguments: Codable, Sendable {
   }
 }
 
+/// The arguments of `Query.models`.
+struct ModelsGraphModelsArguments: Codable, Sendable {
+  /// The size of a page, or `nil` for the default size (`ListPaging.defaultSize`).
+  var first: Int?
+
+  /// The cursor of a page, or `nil` for the first page.
+  var after: String?
+
+  /// The page request of `first` and `after`.
+  ///
+  /// - Returns: The request.
+  /// - Throws: `PageError` for a size or a cursor that does not read.
+  func pageRequest() throws -> PageRequest {
+    try PageArguments(first: first, after: after).request()
+  }
+}
+
 /// The arguments of `Query.profile`.
 struct ModelsGraphProfileArguments: Codable, Sendable {
   /// The id of the profile: the name of its file.

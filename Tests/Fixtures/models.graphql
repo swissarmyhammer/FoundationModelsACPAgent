@@ -75,6 +75,27 @@ type ModelProfilePage {
   total: Int
 }
 
+"""One page of a list of SlotModel items."""
+type SlotModelPage {
+  """The items of the page, in the order of the list."""
+  items: [SlotModel!]!
+
+  """
+  The cursor of the next page, for the argument after. Null on the last page.
+  """
+  nextCursor: String
+
+  """
+  The filter keys that no item of the list has, sorted. Empty unless a filtered first page is empty.
+  """
+  unknownKeys: [String!]!
+
+  """
+  The count of the items that match the request, when the list can count them with no extra read. Null when it cannot.
+  """
+  total: Int
+}
+
 """A model slot of the profile."""
 enum ModelSlot {
   """The model of the main work."""
@@ -626,7 +647,13 @@ type Query {
   """
   One row for each slot of the profile that profile selects at the USER level: the first candidate of the slot, and its storage. Read-only. No read downloads or loads a model.
   """
-  models: [SlotModel!]!
+  models(
+    """The most items of the page. The default is 10."""
+    first: Int = 10
+
+    """The nextCursor of the page before. Leave it out for the first page."""
+    after: String
+  ): SlotModelPage!
 
   """
   The cursor of the newest change. To follow the changes: Query cursor first, then query the state in a second request, then subscribe to changes(after:) with that cursor. You can get a change that the state already has: read the changed object again.

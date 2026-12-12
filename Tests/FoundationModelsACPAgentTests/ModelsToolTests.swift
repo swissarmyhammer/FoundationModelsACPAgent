@@ -218,7 +218,8 @@ import Testing
     #expect(
       Dictionary(uniqueKeysWithValues: parameters) == [
         "list profiles": ["limit", "cursor", "filter"], "show profile": ["id"], "add profile": Self.writeParameters,
-        "edit profile": Self.writeParameters, "remove profile": ["id", "layer"], "list models": [],
+        "edit profile": Self.writeParameters, "remove profile": ["id", "layer"],
+        "list models": ["limit", "cursor"],
         "list diagnostics": ["limit", "cursor"],
       ])
   }
@@ -391,10 +392,50 @@ import Testing
     let rows = try await Self.list(catalog, ["op": "list models"])
 
     let reply = try await catalog.run(
-      "{ models { \(Self.modelFields) candidates active restartRequired } }")
-    let endpointRows = try #require(reply.data?["models"] as? [[String: Any]], "\(reply.text)")
+      "{ models { items { \(Self.modelFields) candidates active restartRequired } } }")
+    let endpointRows = try #require(
+      (reply.data?["models"] as? [String: Any])?["items"] as? [[String: Any]], "\(reply.text)")
     #expect(rows.map { $0["slot"] as? String } == Self.slots)
     #expect(rows as NSArray == endpointRows.map(Self.withoutNulls) as NSArray)
+  }
+
+  /// `list models` gives pages of the size of its `limit`, and the `nextCursor` of a page gives
+  /// the next one. The last page has no `nextCursor`.
+  @Test func listModelsGivesPagesWithACursor() async throws {
+    let catalog = try Self.catalog("models-pages")
+    let limit = Self.slots.count - 1
+
+    let first = try await Self.object(catalog, ["op": "list models", "limit": limit])
+    let cursor = try #require(first["nextCursor"] as? String, "\(first)")
+    let last = try await Self.object(catalog, ["op": "list models", "limit": limit, "cursor": cursor])
+
+    #expect(
+      (first["items"] as? [[String: Any]])?.map { $0["slot"] as? String }
+        == Array(Self.slots.prefix(limit)))
+    #expect(
+      (last["items"] as? [[String: Any]])?.map { $0["slot"] as? String }
+        == Array(Self.slots.suffix(from: limit)))
+    #expect(last["nextCursor"] == nil, "\(last)")
+  }
+
+  /// `Query.models` gives a page of the default size with no `nextCursor` while the rows
+  /// fit in it, and a smaller `first` gives the next page by `after`.
+  @Test func theModelsQueryGivesPagesWithACursor() async throws {
+    let catalog = try Self.catalog("models-query-pages")
+
+    let first = try await catalog.run("{ models(first: 1) { items { slot } nextCursor } }")
+    let page = try #require(first.data?["models"] as? [String: Any], "\(first.text)")
+    let cursor = try #require(page["nextCursor"] as? String, "\(first.text)")
+    let second = try await catalog.run(
+      #"{ models(first: 1, after: "\#(cursor)") { items { slot } nextCursor } }"#)
+    let next = try #require(second.data?["models"] as? [String: Any], "\(second.text)")
+    let all = try await catalog.run("{ models { items { slot } nextCursor } }")
+    let whole = try #require(all.data?["models"] as? [String: Any], "\(all.text)")
+
+    #expect((page["items"] as? [[String: Any]])?.map { $0["slot"] as? String } == ["STANDARD"])
+    #expect((next["items"] as? [[String: Any]])?.map { $0["slot"] as? String } == ["FLASH"])
+    #expect((whole["items"] as? [[String: Any]])?.count == Self.slots.count)
+    #expect(whole["nextCursor"] is NSNull, "\(all.text)")
   }
 
   /// `list diagnostics` gives the fields and the values of the endpoint, for
