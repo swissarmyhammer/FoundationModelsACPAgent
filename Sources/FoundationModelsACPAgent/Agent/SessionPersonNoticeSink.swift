@@ -18,9 +18,6 @@ struct SessionPersonNoticeSink: PersonNoticeSink {
   /// Shows one notice in a root session.
   private let show: @Sendable (PersonNotice, ULID) -> Void
 
-  /// Shows the notice of a refused question (``AskRefusalNotice``) in a root session.
-  private let showAskRefusal: @Sendable (RuleGate) -> Void
-
   /// Makes the sink of the sessions of an agent.
   ///
   /// - Parameter agent: The agent. The sink does not keep it alive.
@@ -28,20 +25,6 @@ struct SessionPersonNoticeSink: PersonNoticeSink {
     show = { [weak agent] notice, root in
       Task { await agent?.showPersonNotice(notice, inSession: root) }
     }
-    showAskRefusal = { [weak agent] gate in
-      Task { await agent?.showAskRefusal(ofGate: gate) }
-    }
-  }
-
-  /// Shows the notice of a question that a rule refused (``AskRefusalNotice``) in each root
-  /// session of the rule gate of the refused call.
-  ///
-  /// The check of a call inside a snippet runs outside the task of the tool call, so it has no
-  /// `ToolContext`: the gate names the sessions (``RoutedACPAgent/showAskRefusal(ofGate:)``).
-  ///
-  /// - Parameter gate: The rule gate that refused the question.
-  func showAskRefusal(ofGate gate: RuleGate) {
-    showAskRefusal(gate)
   }
 
   /// Shows a notice in the root session of the current call. A notice with no current call has no

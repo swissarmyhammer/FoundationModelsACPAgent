@@ -1379,7 +1379,6 @@ extension RoutedACPAgent {
         agent: resolvedAgent.definition)
       var surfaceContext = catalogContext
       surfaceContext.ruleGate = rules.gate
-      surfaceContext.groups.personNoticeSink = catalogContext.personNoticeSink
       surfaceContext.rulesTool = rules.tool
       fullSurface = try await ToolCatalog.sessionSurface(
         context: surfaceContext, skills: skills, agentRegistry: agentRegistry
