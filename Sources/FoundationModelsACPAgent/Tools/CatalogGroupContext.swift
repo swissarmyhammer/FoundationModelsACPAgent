@@ -181,6 +181,11 @@ public struct CatalogGroupContext: Sendable {
   /// it (``SessionSurface/ruleGate``). The session composition sets it.
   var ruleGate: RuleGate?
 
+  /// The receiver of the person notices of the session, which the inner call check uses to show a
+  /// question that a rule refused (``AskRefusalNotice``), or `nil` for a catalog with no person.
+  /// The session composition sets it with ``ruleGate``.
+  var personNoticeSink: (any PersonNoticeSink)?
+
   /// The `rules` operations of the session over its rule book, or `nil` for a
   /// catalog with no rules. They are no model tool (card ^4gj3a0j). The
   /// registry gives their group `rules` to the one GraphQL endpoint `sah` of

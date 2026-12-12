@@ -70,7 +70,10 @@ final class RuleGateHook: HookVisitor, @unchecked Sendable {
     guard let denial = verdict.denial else {
       return .proceed
     }
-    return .block(reason: denial.message)
+    if context.event.toolName == ToolCatalog.askToolName {
+      await agent.showAskRefusal(ofGate: scope.gate)
+    }
+    return .block(reason: RuleRefusalText.message(of: denial))
   }
 }
 

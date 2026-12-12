@@ -21,6 +21,10 @@ enum RuleGateWork {
   /// shell command, so the `commands` hint and the hard check read it.
   static let shellRunPath = "shell.run"
 
+  /// The start of the path of each call of the `ask` tool inside a snippet, as Multitool names
+  /// the verbs of a noun (`ask.text`).
+  static let askPathPrefix = "ask."
+
   /// The path of the nested `runCode` inside a snippet, and the name of the
   /// top-level `runCode` tool, as Multitool names them.
   static let runCodePath = "runCode"
@@ -205,6 +209,9 @@ enum RuleGateWork {
   ///   - runShell: The declaration of `run shell`
   ///     (``runShellDeclaration(of:)``), whose aliases the check of a shell
   ///     command reads, or `nil` when the session has no shell.
+  ///   - onRefusedAsk: Runs when a rule refuses a question to the person (a call of `ask`): the
+  ///     host shows the person a notice (``AskRefusalNotice``). The check has no `ToolContext`,
+  ///     so it cannot name the session itself.
   /// - Returns: The check. A denial of a rule has the code `RULE_DENIED`
   ///   and the message of the denial, which names each rule. A call whose
   ///   arguments hold a mark that hides a text (`InnerCall.hidesText`) is
@@ -212,7 +219,8 @@ enum RuleGateWork {
   ///   (card ^s8gz3tc). A refusal of a document has the code of
   ///   ``OverlappingFields``.
   static func innerCallCheck(
-    gate: RuleGate, lookup: OperationLookup, runShell: OperationDescriptor?
+    gate: RuleGate, lookup: OperationLookup, runShell: OperationDescriptor?,
+    onRefusedAsk: @escaping @Sendable () -> Void = {}
   ) -> InnerCallCheck {
     { call in
       if call.hidesText {
@@ -232,7 +240,10 @@ enum RuleGateWork {
       guard let denial = verdict.denial else {
         return .allow
       }
-      return .deny(code: RuleDeniedError.errorCode, message: denial.message)
+      if call.path.hasPrefix(askPathPrefix) || call.operation?.noun == ToolCatalog.askToolName {
+        onRefusedAsk()
+      }
+      return .deny(code: RuleDeniedError.errorCode, message: RuleRefusalText.message(of: denial))
     }
   }
 

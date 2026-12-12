@@ -52,6 +52,10 @@ import Testing
   /// The most sessions of a page of the date test: fewer than the new sessions.
   private static let datePageLimit = 3
 
+  /// The number of chunks of each session of the hits test, which hold ``lanternWord``: more than
+  /// the one hit of a page.
+  private static let hitsPerSession = 3
+
   /// The number of sessions of each folder in the catalog of the group tests.
   private static let sessionsOfAFolder = 3
 
@@ -135,6 +139,31 @@ import Testing
     return (await makeIndex(label: label, embedder: embedder, contents: contents), preferred)
   }
 
+  /// An index with two sessions, each with ``hitsPerSession`` chunks that hold ``lanternWord``,
+  /// so a request for the hits of one session has more than one page.
+  ///
+  /// - Parameter label: The label of the folder of the index.
+  /// - Returns: The index.
+  private static func hitsIndex(label: String) async -> TranscriptSearchIndex {
+    var contents: [SessionId: TranscriptSearchIndex.SessionContent] = [:]
+    for place in 0..<2 {
+      let chunks = (0..<hitsPerSession).map { number -> SessionSearchChunk in
+        let entry = SessionEntry.ID.agentMessage(MessageId(rawValue: "s\(place)-\(number)"))
+        let text = "Light the \(lanternWord) number \(number)."
+        return SessionSearchChunk(
+          id: entry, number: number, turn: number, kind: .agent, author: nil, date: oldDate,
+          title: "", text: text,
+          entries: [SessionSearchChunk.EntryRange(id: entry, range: 0..<text.count)])
+      }
+      contents[session(place)] = TranscriptSearchIndex.SessionContent(
+        chunks: chunks,
+        metadata: TranscriptSessionMetadata(
+          name: "", slug: "s\(place)", tags: [], folder: otherFolder, agentName: nil, recap: nil,
+          lastSummary: nil))
+    }
+    return await makeIndex(label: label, embedder: .none, contents: contents)
+  }
+
   /// An index with ``oldSessionCount`` sessions with ``oldDate`` and then ``newSessionCount``
   /// sessions with ``newDate``, each with the word ``lanternWord``.
   ///
@@ -184,15 +213,16 @@ import Testing
   ///   - limit: The most sessions of a page.
   ///   - cursor: The cursor of the page.
   ///   - filter: The text of the filter, or `nil` for no filter.
+  ///   - session: The one session whose hits the request gives, or `nil` for the sessions.
   /// - Returns: The request.
   /// - Throws: The refusal of a query or a filter that does not parse.
   private static func request(
     _ text: String, visible: Set<SessionId>? = nil, preferredFolder: URL? = nil, limit: Int,
-    cursor: String? = nil, filter: String? = nil
+    cursor: String? = nil, filter: String? = nil, session: SessionId? = nil
   ) throws -> TranscriptIndexSearchRequest {
     TranscriptIndexSearchRequest(
       query: try SearchQuery(parsing: text, timeZone: timeZone), sessions: visible,
-      preferredFolder: preferredFolder, session: nil, limit: limit, cursor: cursor,
+      preferredFolder: preferredFolder, session: session, limit: limit, cursor: cursor,
       includesExternalSessions: false,
       filter: try filter.map { try SearchQuery(parsing: $0, timeZone: timeZone) })
   }
@@ -373,6 +403,51 @@ import Testing
           Self.lanternWord, preferredFolder: Self.preferredFolder, limit: Self.sessionsOfAFolder,
           cursor: cursor, filter: "from:agent"))
     }
+  }
+
+  /// A cursor of another query is not valid at the start of the second group either: that cursor
+  /// holds no cursor of the registry, which would tie it to the query, so the cursor itself holds
+  /// the identity of the query.
+  @Test func aCursorOfAnotherQueryAtAGroupStartIsInvalid() async throws {
+    let (index, _) = await Self.groupIndex(
+      label: "other-query-start", embedder: .none, otherCount: Self.sessionsOfAFolder)
+    let first = try await index.search(
+      Self.request(
+        Self.lanternWord, preferredFolder: Self.preferredFolder, limit: Self.sessionsOfAFolder))
+    let cursor = try #require(first.nextCursor)
+
+    await #expect(throws: SessionSearchError.invalidCursor(cursor)) {
+      try await index.search(
+        Self.request(
+          "light", preferredFolder: Self.preferredFolder, limit: Self.sessionsOfAFolder,
+          cursor: cursor))
+    }
+  }
+
+  /// A cursor of the hits of one session is not valid for the hits of another session.
+  @Test func aCursorOfTheHitsOfAnotherSessionIsInvalid() async throws {
+    let index = await Self.hitsIndex(label: "other-session")
+    let first = try await index.search(
+      Self.request(Self.lanternWord, limit: 1, session: Self.session(0)))
+    let cursor = try #require(first.nextCursor)
+
+    await #expect(throws: SessionSearchError.invalidCursor(cursor)) {
+      try await index.search(
+        Self.request(Self.lanternWord, limit: 1, cursor: cursor, session: Self.session(1)))
+    }
+  }
+
+  /// The cursor of the hits of a session gives the next hits of the same request.
+  @Test func aCursorOfTheHitsOfASessionGivesTheNextHitsOfTheSameRequest() async throws {
+    let index = await Self.hitsIndex(label: "same-session")
+    let first = try await index.search(
+      Self.request(Self.lanternWord, limit: 1, session: Self.session(0)))
+    let cursor = try #require(first.nextCursor)
+
+    let second = try await index.search(
+      Self.request(Self.lanternWord, limit: 1, cursor: cursor, session: Self.session(0)))
+
+    #expect(second.sessions.map(\.session) == [Self.session(0)])
   }
 
   // MARK: - The access rule and the parent

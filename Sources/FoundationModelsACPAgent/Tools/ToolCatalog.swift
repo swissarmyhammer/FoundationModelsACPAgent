@@ -944,6 +944,9 @@ public enum ToolCatalog {
             gate: gate, lookup: registryOperationLookup(of: context, catalog: catalog, ask: ask),
             runShell: try shell.flatMap {
               RuleGateWork.runShellDeclaration(of: try ShellTool(store: $0.storeLease.store))
+            },
+            onRefusedAsk: { [sink = context.personNoticeSink] in
+              (sink as? SessionPersonNoticeSink)?.showAskRefusal(ofGate: gate)
             }))
       }
       return try await composeRest(

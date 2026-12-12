@@ -45,7 +45,8 @@ extension TranscriptSearchIndex {
     let searcher = await loadedSearcher()
     let preferredPath = request.preferredFolder.map(Self.standardPath(of:))
     let cursor = try TranscriptSearchCursor.cursor(
-      of: request.cursor, preferredFolder: preferredPath, filter: request.filter)
+      of: request.cursor, preferredFolder: preferredPath, filter: request.filter,
+      query: request.query, session: request.session?.rawValue)
     let scope = scope(of: request, preferredPath: preferredPath)
     let search = TranscriptGroupSearch(
       searcher: searcher, query: request.query, filter: request.filter,
