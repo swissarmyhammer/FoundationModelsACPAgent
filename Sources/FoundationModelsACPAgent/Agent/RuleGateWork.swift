@@ -202,7 +202,7 @@ enum RuleGateWork {
   ///
   /// - Parameter tool: The tool.
   /// - Returns: The tool for the lookup.
-  private static func resolvingTool(of tool: any FoundationModels.Tool)
+  static func resolvingTool(of tool: any FoundationModels.Tool)
     -> any FoundationModels.Tool
   {
     switch tool {
