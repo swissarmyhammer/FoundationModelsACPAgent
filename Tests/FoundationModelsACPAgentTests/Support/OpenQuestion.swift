@@ -35,14 +35,16 @@ struct OpenQuestion {
   ///   - label: The directory label of the calling test.
   ///   - answerDelivery: The delivery that the session reports for the
   ///     answer, or `nil` for the delivery of the real session.
+  ///   - tapsWire: Whether a `WireTap` stands on the client end of the fixture.
   ///   - makeRequest: Makes the question from its id.
   /// - Returns: The open question.
   /// - Throws: Whatever the wiring or the wait throws.
   static func open(
-    label: String, answerDelivery: ElicitationAnswerDelivery? = nil,
+    label: String, answerDelivery: ElicitationAnswerDelivery? = nil, tapsWire: Bool = false,
     _ makeRequest: (ULID) throws -> ElicitationRequest
   ) async throws -> OpenQuestion {
-    let fixture = try await ScriptedPromptFixture.make(script: [], label: label)
+    let fixture = try await ScriptedPromptFixture.make(
+      script: [], label: label, tapsWire: tapsWire)
     let entry = try #require(await fixture.harness.agent.sessions[fixture.sessionId])
     let relay = try #require(entry.projector.relay)
     fixture.harness.agent.elicitationClaims.release(owner: fixture.sessionId)

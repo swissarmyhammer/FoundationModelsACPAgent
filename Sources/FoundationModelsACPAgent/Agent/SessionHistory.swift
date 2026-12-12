@@ -612,11 +612,13 @@ extension RoutedACPAgent {
   /// send to the hold, which keeps it until the resume is done.
   ///
   /// A route with no hold can be older than a take. The sink reads the route of a recorded update
-  /// when it records the update, and the send can run after a later take. So the send reads the
-  /// route again (``isTakenAgain(_:of:)``). When the same connection took the tree since, it drops
-  /// the update. The client of that connection reads the update in the replay, or in the current
-  /// state that the resume sends, so the update is not lost. A live send of it would come after
-  /// the resume request and before the replay announces its session.
+  /// when it records the update, and the send can run after a later take, for example from a
+  /// gate that kept it (``SessionAnnouncementGate``). So the send reads the route again
+  /// (``isTakenSince(_:of:)``). When a take came since, it drops the update, whoever took the
+  /// session. The new owner reads the update in the replay, or in the current state that the
+  /// resume sends, so the update is not lost. The old owner gets nothing after the take (card
+  /// ^mmvyrnk), and a live send to the same connection would come after the resume request and
+  /// before the replay announces its session.
   ///
   /// - Parameters:
   ///   - update: The update.
@@ -634,7 +636,7 @@ extension RoutedACPAgent {
       await connections.path(of: route.owner)?.connection.post(update, in: sessionId)
     }
     guard let hold = route.hold else {
-      if !isTakenAgain(route, of: sessionId) {
+      if !isTakenSince(route, of: sessionId) {
         await send()
       }
       return
@@ -642,20 +644,22 @@ extension RoutedACPAgent {
     await hold.submit(send)
   }
 
-  /// Whether the owner of a route with no hold took the session again with a hot resume since the
-  /// route was read: the session now has a hold, and its owner is the same connection.
+  /// Whether a take came since the route with no hold was read: the session has another owner
+  /// now (a connection took it), or the owner took it again with a hot resume and the session
+  /// has a hold now.
   ///
   /// - Parameters:
   ///   - route: The route that the sink read, with no hold.
   ///   - sessionId: The session the update belongs to.
-  /// - Returns: `true` when the same connection took the session again.
-  private nonisolated func isTakenAgain(_ route: SessionUpdateRoute, of sessionId: SessionId)
+  /// - Returns: `true` when a take came since. A session with no owner now is not taken: the send
+  ///   finds no connection for the old owner and sends nothing.
+  private nonisolated func isTakenSince(_ route: SessionUpdateRoute, of sessionId: SessionId)
     -> Bool
   {
-    guard let current = connections.route(forSession: sessionId), current.hold != nil else {
+    guard let current = connections.route(forSession: sessionId) else {
       return false
     }
-    return current.owner == route.owner
+    return current.owner != route.owner || current.hold != nil
   }
 
   /// Inserts the prompt of `params` as the user message of its session

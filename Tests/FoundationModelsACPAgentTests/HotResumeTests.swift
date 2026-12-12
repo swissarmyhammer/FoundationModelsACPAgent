@@ -239,10 +239,11 @@ import Testing
   /// - Parameters:
   ///   - childSteps: The steps that the child plays.
   ///   - wire: The transport pair of the first connection.
+  ///   - tapsWire: Whether a `WireTap` stands on the client end of the first connection.
   /// - Returns: The fixture.
   /// - Throws: Whatever the fixture throws.
   private static func makeTreeFixture(
-    childSteps: [ScriptedPassStep], wire: HarnessWire = .makeInMemory()
+    childSteps: [ScriptedPassStep], wire: HarnessWire = .makeInMemory(), tapsWire: Bool = false
   ) async throws -> ScriptedPromptFixture {
     let cwd = makeResolvedDirectory(label: "\(label)-repo")
     try AgentsToolTests.writeAgent(named: childAgent, in: cwd)
@@ -254,7 +255,7 @@ import Testing
       .endPass,
     ]
     return try await ScriptedPromptFixture.make(
-      script: script, label: label, workingDirectory: cwd, wire: wire)
+      script: script, label: label, workingDirectory: cwd, tapsWire: tapsWire, wire: wire)
   }
 
   /// Starts a root with an open prompt and a child that runs and waits on a hold.
@@ -263,15 +264,16 @@ import Testing
   /// child does. The call returns when the first connection holds the text of the child
   /// (``waitForTheTextOfTheChild(of:)``), so the history of the child holds the text at a resume.
   ///
+  /// - Parameter tapsWire: Whether a `WireTap` stands on the client end of the first connection.
   /// - Returns: The live tree.
   /// - Throws: Whatever the fixture or a wait throws.
-  private static func startLiveTree() async throws -> LiveTree {
+  private static func startLiveTree(tapsWire: Bool = false) async throws -> LiveTree {
     let hold = ScriptedHold()
     let textHold = ScriptedHold()
     let fixture = try await makeTreeFixture(
       childSteps: [
         .holdUntilReleased(textHold), .textDelta(childText), .holdUntilReleased(hold), .endPass,
-      ])
+      ], tapsWire: tapsWire)
     return try await openPrompt(of: fixture, hold: hold) { tree in
       async let lateText: Void = release(textHold, after: childTextDelay)
       try await waitForTheTextOfTheChild(of: tree)
@@ -1173,12 +1175,14 @@ import Testing
     await windowTree.tree.fixture.close()
   }
 
-  /// An update that the agent records before the take, and that goes out after the take, goes
-  /// to the old connection. The replay of the new connection holds it already, so the new
-  /// connection does not get it live a second time. A closed gate of the test keeps the send
-  /// from the record until after the take.
-  @Test func anUpdateRecordedBeforeTheTakeGoesToTheOldConnection() async throws {
-    let tree = try await Self.startLiveTree()
+  /// An update that the agent records before the take, and that goes out after the take, goes to
+  /// no connection live (card ^mmvyrnk). The old connection is not the owner any more, and the
+  /// replay of the new connection holds the update already, so the new connection does not get
+  /// it live a second time. A closed gate of the test keeps the send from the record until after
+  /// the take. The test reads the wire of the old connection after a round trip of its client,
+  /// which comes after each frame that the agent wrote before it.
+  @Test func anUpdateRecordedBeforeTheTakeDoesNotGoToTheOldConnection() async throws {
+    let tree = try await Self.startLiveTree(tapsWire: true)
     defer { tree.prompt.cancel() }
     let agent = tree.fixture.harness.agent
     let gate = SessionAnnouncementGate(isOpen: false)
@@ -1194,10 +1198,10 @@ import Testing
 
     await gate.open()
     await recorded.value
-    let updates = try await Self.waitForText(
-      Self.recordedBeforeTheTakeText, on: tree.rootId, in: tree.fixture.collector)
+    _ = try await tree.fixture.harness.connection.listSessions(ListSessionsRequest())
+    let lines = await (try #require(tree.fixture.harness.wireTap)).lines
 
-    #expect(!updates.isEmpty)
+    #expect(!lines.contains { $0.contains(Self.recordedBeforeTheTakeText) })
     _ = try await Self.finish(tree, observedBy: try #require(second.collector))
     await tree.fixture.close()
   }
@@ -1256,6 +1260,50 @@ import Testing
     let countAtEnd = await tree.fixture.collector.updates.count
 
     #expect(countAtEnd == countAtResume)
+    await tree.fixture.close()
+  }
+
+  /// The old connection gets no update after a hot resume of a tree of depth two: the child
+  /// starts a grandchild after the take, and the grandchild runs. What the child and the
+  /// grandchild make goes to the new connection only (card ^mmvyrnk).
+  @Test func theOldConnectionGetsNoUpdateOfAGrandchildAfterAHotResume() async throws {
+    let gatedTree = try await Self.startGatedTree()
+    defer { gatedTree.tree.prompt.cancel() }
+    let tree = gatedTree.tree
+    let second = try await Self.openSecondConnection(to: tree)
+    _ = try await Self.resumeTrace(of: tree, on: second)
+    let countAtResume = await tree.fixture.collector.updates.count
+
+    gatedTree.window.release()
+    _ = try await #require(second.collector).wait(for: "the text of the grandchild") { updates in
+      ScriptedPromptFixture.agentText(in: updates).contains(Self.leafText)
+    }
+    _ = try await Self.finish(tree, observedBy: try #require(second.collector))
+    let countAtEnd = await tree.fixture.collector.updates.count
+
+    #expect(countAtEnd == countAtResume)
+    await tree.fixture.close()
+  }
+
+  /// A second take, from the second connection to a third, leaves the first two connections no
+  /// update: what the tree makes after the second take goes to the third connection only (card
+  /// ^mmvyrnk).
+  @Test func theFirstTwoOwnersGetNoUpdateAfterASecondTake() async throws {
+    let tree = try await Self.startLiveTree()
+    defer { tree.prompt.cancel() }
+    let second = try await Self.openSecondConnection(to: tree)
+    _ = try await Self.resumeTrace(of: tree, on: second)
+    let third = try await Self.openSecondConnection(to: tree)
+    _ = try await Self.resumeTrace(of: tree, on: third)
+    let firstCount = await tree.fixture.collector.updates.count
+    let secondCount = try await #require(second.collector).updates.count
+
+    _ = try await Self.finish(tree, observedBy: try #require(third.collector))
+    let firstCountAtEnd = await tree.fixture.collector.updates.count
+    let secondCountAtEnd = try await #require(second.collector).updates.count
+
+    #expect(firstCountAtEnd == firstCount)
+    #expect(secondCountAtEnd == secondCount)
     await tree.fixture.close()
   }
 

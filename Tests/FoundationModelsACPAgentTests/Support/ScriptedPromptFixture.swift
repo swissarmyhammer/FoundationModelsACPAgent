@@ -142,6 +142,9 @@ struct ScriptedPromptFixture {
   ///     `session/new`, or `nil` for none.
   ///   - additionalDirectories: The `session/new` additional roots, or
   ///     `nil` for none.
+  ///   - tapsWire: Whether the harness stands a `WireTap` on the
+  ///     client end, so a proof can read the raw line order, and what the
+  ///     client received.
   ///   - tapsAgentWire: Whether the harness stands a `WireTap` on the
   ///     agent end, so a proof can read what the client sent. Only the
   ///     cli-plan.md §5.9 cancel proof needs it.
@@ -196,6 +199,7 @@ struct ScriptedPromptFixture {
     userConfigYAML: String? = nil,
     mcpServers: [MCPServer]? = nil,
     additionalDirectories: [AbsolutePath]? = nil,
+    tapsWire: Bool = false,
     tapsAgentWire: Bool = false,
     tracer: (any Tracer)? = nil,
     commandProviders: [any SlashCommandProviding] = [],
@@ -221,6 +225,7 @@ struct ScriptedPromptFixture {
       userConfigYAML: userConfigYAML,
       mcpServers: mcpServers,
       additionalDirectories: additionalDirectories,
+      tapsWire: tapsWire,
       tapsAgentWire: tapsAgentWire,
       tracer: tracer,
       commandProviders: commandProviders,

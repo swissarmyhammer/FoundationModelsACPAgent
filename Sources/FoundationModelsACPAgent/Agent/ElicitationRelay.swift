@@ -267,6 +267,13 @@ actor ElicitationRelay {
   /// ``complete(_:)`` or at ``end(_:)``.
   private var awaitingCompletion: Set<String> = []
 
+  /// The ids of the accepted URL-mode flows that a take moved away from the connection of their
+  /// create (card ^mmvyrnk). `elicitation/complete` goes to the connection that received the
+  /// create, and that connection is not the owner any more. The new owner never got the create,
+  /// so a notification would name an id that it does not know. The flow still ends for the ledger
+  /// and for the URL ids when it completes, and ``finishURLFlow(elicitationId:)`` sends nothing.
+  private var movedFlows: Set<String> = []
+
   /// The accepted URL-mode flows whose question of this session still holds the user wait of the
   /// ledger. Router holds such a question until the flow completes or ends. So the wait ends with
   /// the flow, not at the accept. ``finishURLFlow(elicitationId:)`` and ``drainOpenRoundTrips()``
@@ -288,6 +295,19 @@ actor ElicitationRelay {
 
   /// The hold after `session.respond`, or `nil`.
   private var respondHold: RespondHold?
+
+  /// A hold of a test after the relay read the outbound path of a question and before it asks the
+  /// question, or `nil` in production (card ^mmvyrnk). While the hold waits, a take can come, so
+  /// a test proves that the question goes to the owner of the send and not to the owner that the
+  /// relay read before.
+  private var pathReadHold: RespondHold?
+
+  /// Sets the hold after the read of the outbound path. Only a test sets it.
+  ///
+  /// - Parameter hold: The hold, or `nil` for none.
+  func holdAfterReadingThePath(_ hold: RespondHold?) {
+    pathReadHold = hold
+  }
 
   /// Whether the orderly shutdown of the process interrupted the session. The projector of the
   /// session shares this value (``SessionProjector/interruption``).
@@ -430,9 +450,11 @@ actor ElicitationRelay {
     if holdsQuestion {
       await stateLedger?.userWaitStarted(elicitationId)
     }
+    if let pathReadHold {
+      await pathReadHold(elicitationId)
+    }
     let outcome = await deliverRoundTrip(
-      wireRequest, elicitationId: elicitationId, mode: request.mode, over: path?.connection,
-      on: session)
+      wireRequest, elicitationId: elicitationId, mode: request.mode, on: session)
     let resumeMark = resumedAnswerMarks.removeValue(forKey: elicitationId)
     let flowStillOpen = awaitingCompletion.contains(elicitationId)
     if holdsQuestion {
@@ -595,6 +617,7 @@ actor ElicitationRelay {
         metadata: elicitationMetadata(elicitationId))
     }
     awaitingCompletion = []
+    movedFlows = []
     let heldWaits = heldURLWaits
     heldURLWaits = []
     earlyCompletions = []
@@ -622,8 +645,6 @@ actor ElicitationRelay {
   ///   - wireRequest: The mapped request.
   ///   - elicitationId: The pending elicitation's id.
   ///   - mode: The mode of the request.
-  ///   - connection: The connection the create goes through, or `nil`
-  ///     when the session has no outbound path.
   ///   - session: The Router session the answer goes back to.
   /// - Returns: The answer that went to Router, or the response of the end
   ///   that Router sent.
@@ -631,16 +652,10 @@ actor ElicitationRelay {
     _ wireRequest: WireCall,
     elicitationId: String,
     mode: ElicitationMode,
-    over connection: AgentSideConnection?,
     on session: any RoutedSession
   ) async -> ElicitationResponse {
-    if mode == .url {
-      flowConnections[elicitationId] = FlowConnection(connection: connection)
-    }
     let answer: ElicitationResponse
-    switch await clientAnswer(
-      to: wireRequest, elicitationId: elicitationId, mode: mode, over: connection)
-    {
+    switch await clientAnswer(to: wireRequest, elicitationId: elicitationId, mode: mode) {
     case .answered(let response):
       answer = response
     case .ended(let end):
@@ -684,13 +699,9 @@ actor ElicitationRelay {
   ///   - wireRequest: The mapped request.
   ///   - elicitationId: The pending elicitation's id.
   ///   - mode: The mode of the request.
-  ///   - connection: The connection the create goes through, or `nil`
-  ///     when the session has no outbound path: then the relay delivers
-  ///     `cancel`.
   /// - Returns: The decoded answer, `cancel`, or the end from Router.
   private func clientAnswer(
-    to wireRequest: WireCall, elicitationId: String, mode: ElicitationMode,
-    over connection: AgentSideConnection?
+    to wireRequest: WireCall, elicitationId: String, mode: ElicitationMode
   ) async -> ClientAnswer {
     await withCheckedContinuation { continuation in
       if let end = earlyEnds.removeValue(forKey: elicitationId) {
@@ -707,8 +718,19 @@ actor ElicitationRelay {
         continuation.resume(returning: .answered(.cancel(reason: Self.feedEndedCancelReason)))
         return
       }
+      // The path is read here, in the step that puts the question in the table of the open
+      // questions. A take that comes later withdraws the question (``withdrawOpenQuestions()``),
+      // and a take that came before gives this read the new owner (card ^mmvyrnk).
+      let path = outboundPath()
+      if let response = unsupportedModeDecline(of: mode, elicitationId: elicitationId, on: path) {
+        continuation.resume(returning: .answered(response))
+        return
+      }
+      if mode == .url {
+        flowConnections[elicitationId] = FlowConnection(connection: path?.connection)
+      }
       pendingAnswers[elicitationId] = continuation
-      askOrHold(wireRequest, elicitationId: elicitationId, mode: mode, over: connection)
+      askOrHold(wireRequest, elicitationId: elicitationId, mode: mode, over: path?.connection)
     }
   }
 
@@ -850,6 +872,13 @@ actor ElicitationRelay {
   /// connection gets no answer slot any more, and an answer that it sends late is dropped. A
   /// hot resume calls it when the new owner takes the session. ``reaskWithdrawnQuestions()``
   /// asks the questions again on the new owner.
+  ///
+  /// An accepted URL flow has no wire request to cancel: the user works in the browser, and the
+  /// relay waits for the completion. The take moves such a flow (card ^mmvyrnk). ACP sends
+  /// `elicitation/complete` on the connection of the create, and the new owner never got that
+  /// create, so the flow sends no notification to anyone from now on (``movedFlows``). The new
+  /// owner ends the wait of the session with `session/cancel`, which ends the flow like any
+  /// other end of a question.
   func withdrawOpenQuestions() {
     for elicitationId in pendingAnswers.keys
     where answerTasks[elicitationId] != nil && !awaitingCompletion.contains(elicitationId) {
@@ -857,6 +886,7 @@ actor ElicitationRelay {
       cancelWireRequest(elicitationId, reason: Self.movedCancelReason)
       withdraw(elicitationId)
     }
+    movedFlows.formUnion(awaitingCompletion)
   }
 
   /// Asks each withdrawn question again, one time, on the connection of the session as it is now.
@@ -1011,6 +1041,12 @@ actor ElicitationRelay {
     let connection = flowConnections.removeValue(forKey: elicitationId)?.connection
     if heldURLWaits.remove(elicitationId) != nil {
       await stateLedger?.userWaitEnded(elicitationId)
+    }
+    guard movedFlows.remove(elicitationId) == nil else {
+      ACPAgentTelemetry.logger(.elicitationRelay).debug(
+        "The URL flow moved to a new owner. The relay sends no elicitation/complete.",
+        metadata: elicitationMetadata(elicitationId))
+      return
     }
     do {
       guard let connection else {
