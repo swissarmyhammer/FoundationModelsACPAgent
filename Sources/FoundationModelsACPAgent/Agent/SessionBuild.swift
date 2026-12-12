@@ -221,7 +221,10 @@ extension RoutedACPAgent {
   ///     keeps the outputs of a run from its first event
   ///     (``SubagentAnnouncer/observe(_:output:)``). So the projector of a
   ///     child misses no event that the run sent before the registration.
-  /// - Throws: `RequestError.unknownSession` when `parent` is not in the
+  /// - Throws: ``RequestError/agentShutDown(operation:)`` when the shutdown of the agent began
+  ///   (``isShuttingDown``); the check and the entry have no suspension between them, so a session
+  ///   that registers is always in the table when the shutdown marks the open sessions
+  ///   (``interruptOpenSessions()``). `RequestError.unknownSession` when `parent` is not in the
   ///   table, and ``SessionTreeError`` when the link is refused. A refused
   ///   build stops its projector and leaves no entry and no link.
   func registerSession(
@@ -288,6 +291,7 @@ extension RoutedACPAgent {
     // No `await` stands between the link and the entry, so the parent
     // cannot leave the table between them.
     do {
+      try requireRunning(for: Self.registrationOperation)
       try linkNested(sessionId, under: parent)
     } catch {
       await releaseSessionLevel(cwd: build.workingDirectory)

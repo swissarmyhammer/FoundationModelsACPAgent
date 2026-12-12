@@ -113,6 +113,7 @@ extension RoutedACPAgent {
     -> ForkSessionResponse
   {
     try requireInitialized(before: ACPMethod.sessionFork, from: caller)
+    try requireRunning(for: ACPMethod.sessionFork)
     guard let entry = sessions[params.sessionId],
       let sourceId = ULID(ulidString: params.sessionId.rawValue)
     else {

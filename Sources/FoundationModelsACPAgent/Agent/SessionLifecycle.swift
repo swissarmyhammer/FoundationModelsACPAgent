@@ -283,10 +283,19 @@ extension RoutedACPAgent {
   /// does not end are for the work of the agent itself: the updates of the pause, and the end of
   /// each projector. Their sends fail at once when the connection is closed.
   ///
+  /// From its first step on, the agent makes no session: `session/new`, `session/resume`,
+  /// `session/fork` and each registration of a session (a nested session too) end with
+  /// ``RequestError/agentShutDown(operation:)`` (card ^m1wzv1c). The shutdown stops the rule watches of
+  /// the agent, so a session that it made later would read a stale rule book. The mark never goes
+  /// back: a host that wants a session makes a new agent.
+  ///
   /// The call is for `acp-agent acp` and `acp-agent run` when the process ends: on the end of
   /// the input, on `SIGTERM`, and after a prompt of the command line. With no live session it
   /// closes nothing and returns.
   public func shutdown() async {
+    // The mark has no suspension before it. From here on the agent makes no session
+    // (``requireRunning(for:)``), so no session registers after the pause below marked the open ones.
+    beginShutdown()
     // No firing starts a session after this point.
     let schedules = processSchedules
     await CancellableWait.stop { await schedules?.stop() }

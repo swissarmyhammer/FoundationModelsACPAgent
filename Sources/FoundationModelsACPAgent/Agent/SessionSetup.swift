@@ -789,6 +789,7 @@ extension RoutedACPAgent {
     _ params: NewSessionRequest, from caller: ConnectionId
   ) async throws -> NewSessionResponse {
     try requireInitialized(before: ACPMethod.sessionNew, from: caller)
+    try requireRunning(for: ACPMethod.sessionNew)
     let workingDirectory = try SessionSetup.validatedWorkingDirectory(
       path: params.cwd.rawValue, field: .cwd)
     let additionalRoots = try SessionSetup.additionalRoots(
@@ -966,18 +967,30 @@ extension RoutedACPAgent {
   ///     session, the kept history for a resumed one.
   /// - Returns: The session id, and the command list and the
   ///   config-option list that the response announces.
-  /// - Throws: Whatever ``recordPlacement(of:placement:)`` or the mount throws.
+  /// - Throws: Whatever ``recordPlacement(of:placement:)`` or the mount throws. The session and
+  ///   the surface of the composition are closed first: a failed mount leaves the agent no owner
+  ///   of them.
   func activateSession(
     _ session: any RoutedSession,
     composition: SessionComposition,
     placement: SessionPlacement,
     history: SessionMergeEngine
   ) async throws -> SessionActivation {
-    if !composition.isReplayOnly {
-      try await recordPlacement(of: session, placement: placement)
+    do {
+      if !composition.isReplayOnly {
+        try await recordPlacement(of: session, placement: placement)
+      }
+      return try await mountSession(
+        session, composition: composition, placement: placement, history: history)
+    } catch {
+      // The agent is no owner of a session that it did not mount, for example one that the
+      // shutdown refused (``RequestError/agentShutDown(operation:)``): the Router session and the
+      // surface of the composition end here, or their watches and servers would stay.
+      await session.close()
+      composition.surface.shellOutput?.finish()
+      await composition.surface.shutdown()
+      throw error
     }
-    return try await mountSession(
-      session, composition: composition, placement: placement, history: history)
   }
 
   /// Mounts one root Router session into the agent, with no record of its placement.

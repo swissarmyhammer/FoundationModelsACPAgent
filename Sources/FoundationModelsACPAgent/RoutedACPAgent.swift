@@ -433,6 +433,12 @@ public actor RoutedACPAgent: Agent {
   /// with ``useFollowGate(_:)``: it closes a sibling session of the folder in that time.
   var followGate: (@Sendable (URL) async -> Void)?
 
+  /// Whether ``shutdown()`` or ``shutdownAfterConnectionTeardown()`` began. It starts at the first
+  /// step of the shutdown, before any suspension, and it never goes back: the process ends. From
+  /// then on the agent makes no session (``requireRunning(for:)``), because the shutdown stops its
+  /// rule watches and a new session would read a stale rule book (card ^m1wzv1c).
+  var isShuttingDown = false
+
   /// Records the number of open sessions in the `active_sessions` gauge
   /// (``AgentMetrics``).
   ///
@@ -731,6 +737,7 @@ public actor RoutedACPAgent: Agent {
   /// `endOfInput`, and each later request on it fails with `ConnectionError.closed`. A host that
   /// keeps a window open after the shutdown binds a new connection to a new agent.
   public func shutdownAfterConnectionTeardown() async {
+    beginShutdown()
     await interruptOpenSessions()
     await withTaskGroup(of: Void.self) { group in
       group.addTask { await self.shutdown() }
