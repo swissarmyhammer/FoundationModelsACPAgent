@@ -218,13 +218,39 @@ import Testing
   private static let formOnlyCapabilities = ClientCapabilities(
     elicitation: ElicitationCapabilities(form: ElicitationFormCapabilities()))
 
-  /// The state markers of the collected sequence, in arrival order.
+  /// The state markers of the collected sequence, in arrival order. A marker that repeats stays one marker: a call that answers pending makes the run continue with the result mail.
   ///
   /// - Parameter updates: The collected notifications.
   /// - Returns: The markers of the running, requires-action, and idle
   ///   state updates.
   private static func stateMarkers(in updates: [UpdateSessionNotification]) -> [String] {
-    stateNames(of: updates.map(\.update))
+    var markers: [String] = []
+    for marker in stateNames(of: updates.map(\.update)) where marker != markers.last {
+      markers.append(marker)
+    }
+    return markers
+  }
+
+  /// Waits until the prompt is idle and the updates carry `text`, the result of the call.
+  ///
+  /// A snippet that opens a question answers with the pending envelope at once, so the
+  /// first `idle` can come before the result of the call. The result comes later as mail. The
+  /// wait ends when the sequence has both.
+  ///
+  /// - Parameters:
+  ///   - collector: The collector to watch.
+  ///   - text: The text of the result of the call.
+  /// - Returns: The collected sequence.
+  /// - Throws: ``ConditionWaitCancelled`` when the test is cancelled first.
+  private static func waitForIdle(
+    _ collector: UpdateCollector, afterTheResult text: String
+  ) async throws -> [UpdateSessionNotification] {
+    try await ScriptedPromptFixture.waitForUpdates(
+      of: collector, toReach: "an idle update and the result \"\(text)\""
+    ) { updates in
+      ScriptedPromptFixture.idleCount(in: updates) >= 1
+        && ((try? encodedWireText(of: updates))?.contains(text) == true)
+    }
   }
 
   /// Wires a fixture whose session mounts the loopback `mcp-test-server`
@@ -295,7 +321,7 @@ import Testing
           ScriptedServer.elicitEchoAnswerField: .string(Self.acceptedAnswer)
         ]))
     }
-    let updates = try await ScriptedPromptFixture.waitForIdle(fixture.collector)
+    let updates = try await Self.waitForIdle(fixture.collector, afterTheResult: Self.acceptedResultText)
     let creates = await Self.recordedCreates(of: fixture)
     await fixture.close()
 
@@ -346,7 +372,7 @@ import Testing
     await MainActor.run {
       fixture.session.declineElicitation(pending.id)
     }
-    let updates = try await ScriptedPromptFixture.waitForIdle(fixture.collector)
+    let updates = try await Self.waitForIdle(fixture.collector, afterTheResult: Self.declinedResultText)
     let creates = await Self.recordedCreates(of: fixture)
     await fixture.close()
 
@@ -371,7 +397,7 @@ import Testing
         label: "ElicitationRelayTests-no-capability")
       try await Self.prompt(fixture)
 
-      let updates = try await ScriptedPromptFixture.waitForIdle(fixture.collector)
+      let updates = try await Self.waitForIdle(fixture.collector, afterTheResult: Self.cancelledResultText)
       let creates = await Self.recordedCreates(of: fixture)
       await fixture.close()
       return (updates: updates, creates: creates, records: context.logRecords)
@@ -398,7 +424,7 @@ import Testing
       label: "ElicitationRelayTests-form-only-url")
     try await Self.prompt(fixture)
 
-    let updates = try await ScriptedPromptFixture.waitForIdle(fixture.collector)
+    let updates = try await Self.waitForIdle(fixture.collector, afterTheResult: Self.declinedResultText)
     let creates = await Self.recordedCreates(of: fixture)
     await fixture.close()
 
@@ -425,7 +451,7 @@ import Testing
         capabilities: Self.formOnlyCapabilities,
         label: "ElicitationRelayTests-decline-record")
       try await Self.prompt(fixture)
-      _ = try await ScriptedPromptFixture.waitForIdle(fixture.collector)
+      _ = try await Self.waitForIdle(fixture.collector, afterTheResult: Self.declinedResultText)
       await fixture.close()
       return (sessionId: fixture.sessionId.rawValue, records: context.logRecords)
     }
@@ -639,7 +665,7 @@ import Testing
       let actor = try await Self.sessionActor(of: fixture)
       let questionId = try #require(ULID(ulidString: elicitationId.rawValue))
       let delivery = await actor.runPlane.complete(elicitationId: questionId)
-      let updates = try await ScriptedPromptFixture.waitForIdle(fixture.collector)
+      let updates = try await Self.waitForIdle(fixture.collector, afterTheResult: Self.acceptedResultText)
       let completions = try await Self.recordedCompletions(of: fixture)
       await fixture.close()
       return (
@@ -680,7 +706,7 @@ import Testing
 
       let actor = try await Self.sessionActor(of: fixture)
       _ = await actor.runPlane.cancel(completionToken: runToken)
-      let updates = try await ScriptedPromptFixture.waitForIdle(fixture.collector)
+      let updates = try await Self.waitForIdle(fixture.collector, afterTheResult: Self.cancelledRunText(of: runToken))
       let completions = try await Self.recordedCompletions(of: fixture)
       await fixture.close()
       return (
@@ -847,7 +873,7 @@ import Testing
       await Self.waitForTheEndOfTheElicitationSpan(in: context)
       try await Self.sendMarkerAndWait(through: fixture)
       let completions = try await Self.recordedCompletions(of: fixture)
-      let updates = try await ScriptedPromptFixture.waitForIdle(fixture.collector)
+      let updates = try await Self.waitForIdle(fixture.collector, afterTheResult: Self.cancelledRunText(of: runToken))
       await fixture.close()
       return (
         elicitationId: elicitationId, runToken: runToken, completionsInHold: completionsInHold,
@@ -957,7 +983,7 @@ import Testing
 
       let actor = try await Self.sessionActor(of: fixture)
       _ = await actor.runPlane.cancel(completionToken: toolCallId.rawValue)
-      let updates = try await ScriptedPromptFixture.waitForIdle(fixture.collector)
+      let updates = try await Self.waitForIdle(fixture.collector, afterTheResult: Self.cancelledRunText(of: toolCallId.rawValue))
       let endsAtIdle = Self.endRecords(in: context.logRecords)
       try #require(endsAtIdle.count == 1, "the relay did not end the client request: \(endsAtIdle)")
       try await ElicitationWait.waitUntilNoPendingElicitation(in: fixture.session)
