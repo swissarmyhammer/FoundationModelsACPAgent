@@ -13,6 +13,13 @@ public struct FakeDefaultProfileListing: DefaultProfileListing {
   public struct UnknownProfile: Error, Equatable {
     /// The id that has no file.
     public let id: String
+
+    /// Makes the error.
+    ///
+    /// - Parameter id: The id that has no file.
+    public init(id: String) {
+      self.id = id
+    }
   }
 
   /// The ids of the answer, from the largest profile to the smallest.
