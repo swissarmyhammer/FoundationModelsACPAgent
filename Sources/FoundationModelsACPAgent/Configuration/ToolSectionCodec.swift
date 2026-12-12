@@ -330,6 +330,10 @@ public struct WebToolOptions: SwitchableToolOptions, KeyCheckedSection {
     case enabled, apiKeys
   }
 
+  /// The keys whose value is a mapping of ``ConfiguredSecret`` values: each key of such a mapping
+  /// is a secret key of the `settings` engine (``SettingsSecretKeys``).
+  static let secretMapKeys: [CodingKeys] = [.apiKeys]
+
   /// Makes options.
   ///
   /// - Parameters:
@@ -573,6 +577,10 @@ public struct MCPServerConfiguration: Codable, Equatable, Sendable, KeyCheckedSe
   public enum CodingKeys: String, CodingKey, CaseIterable {
     case name, command, args, env, url, headers, enabled, tags
   }
+
+  /// The keys whose value is a mapping of ``ConfiguredSecret`` values: each key of such a mapping
+  /// is a secret key of the `settings` engine (``SettingsSecretKeys``).
+  static let secretMapKeys: [CodingKeys] = [.headers, .env]
 
   /// Makes a server entry.
   ///

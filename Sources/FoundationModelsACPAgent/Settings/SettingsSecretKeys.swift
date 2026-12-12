@@ -17,7 +17,7 @@ import FoundationModelsMultitool
 /// in the records of its Trash (`tools.mcpTrash`), and the three passwords of
 /// the `cluster` section: `cluster.password`, `cluster.adminPassword` and
 /// `cluster.sshKeyPassphrase`. Each one is a ``ConfiguredSecret`` of the
-/// configuration; ``paths`` lists them by hand. An `env` value can hold a
+/// configuration, and its section declares it next to its coding keys. An `env` value can hold a
 /// token, thus it is a secret key of the endpoint (card ^42v3rrv): a read
 /// shows a literal `env` value, such as `PATH`, as the redacted form, and a
 /// change writes only a reference. The codec of the configuration still
@@ -130,20 +130,23 @@ enum SettingsSecretKeys {
     .key(SettingsMCPServerStorage.trashRecordItemKey),
   ]
 
-  /// The paths of the secret keys from the root.
+  /// The paths of the secret keys from the root. Each section declares its own secret keys next
+  /// to its coding keys (``WebToolOptions/secretMapKeys``,
+  /// ``MCPServerConfiguration/secretMapKeys`` and ``ClusterConfiguration/secretKeys``); a test
+  /// fails when a ``ConfiguredSecret`` field of the configuration is not one of them.
   private static let paths: [Path] =
-    [
+    WebToolOptions.secretMapKeys.map { mapKey in
       Path(
         steps: [
           .key(AgentConfiguration.CodingKeys.tools.stringValue),
           .key(ToolsConfiguration.CodingKeys.web.stringValue),
-          .key(WebToolOptions.CodingKeys.apiKeys.stringValue),
+          .key(mapKey.stringValue),
           .anyKey,
         ],
         ownItem: { keys in
           keys.last.flatMap(WebAPIKeyName.init(rawValue:)).map(SecretItemName.webAPIKey)
         })
-    ]
+    }
     + mcpMaps.flatMap { map in
       [
         Path(steps: mcpListSteps + [.anyItem, .key(map.key.stringValue), .anyKey]) { keys in
@@ -161,9 +164,25 @@ enum SettingsSecretKeys {
   /// The maps of an MCP server whose values are secret keys, and the kind
   /// of the secret of each one.
   private static let mcpMaps:
-    [(key: MCPServerConfiguration.CodingKeys, secretKey: @Sendable (String) -> MCPSecretKey)] = [
-      (.headers, MCPSecretKey.header), (.env, MCPSecretKey.env),
-    ]
+    [(key: MCPServerConfiguration.CodingKeys, secretKey: @Sendable (String) -> MCPSecretKey)] =
+      MCPServerConfiguration.secretMapKeys.map { key in
+        (key, mcpSecretKind(ofMap: key))
+      }
+
+  /// The kind of the secret of each key of a secret map of an MCP server.
+  ///
+  /// - Parameter key: A key of ``MCPServerConfiguration/secretMapKeys``.
+  /// - Returns: Makes the kind of the secret from the key of the map.
+  private static func mcpSecretKind(
+    ofMap key: MCPServerConfiguration.CodingKeys
+  ) -> @Sendable (String) -> MCPSecretKey {
+    switch key {
+    case .headers: MCPSecretKey.header
+    case .env: MCPSecretKey.env
+    case .name, .command, .args, .url, .enabled, .tags:
+      preconditionFailure("The key \(key.stringValue) of an MCP server is no secret map.")
+    }
+  }
 
   /// The own item of one header or env value of a server of the `tools.mcp`
   /// list.
