@@ -38,12 +38,17 @@ import Logging
 ///   exited, which agrees with a soft-deadline kill, and the exit code
 ///   does not cross the module boundary on this stream. It carries no
 ///   output (card ^a8fa6er): a client that missed a part of the stream reads
-///   it with `outputInfo` and `readOutput` of the shell store.
+///   it with `outputInfo` and `readOutput` of the shell store. When the store lost a part of the
+///   output because a write failed, the exit update says so in `_meta.sah.outputLoss`
+///   (``outputLossMeta(of:)``); the loss is not hidden.
 ///
 /// One value consumes one stream, because the upstream stream hands
 /// each event out exactly once — run exactly one loop. The loop reads at
 /// most one event ahead of what it sent (``ShellEventGate``), so the
 /// pending-byte budget of the upstream stream stays in force.
+/// Reads the counts and flags of a run's stored output. It reads no output byte.
+typealias ShellOutputInfoProvider = @Sendable (_ commandID: String) -> ShellOutputInfo?
+
 struct TerminalStream {
   /// What a run that waits for its entry keeps: no bytes, only the facts
   /// that its release needs.
@@ -75,6 +80,10 @@ struct TerminalStream {
   /// completion replacements. The production reader is the same
   /// stream's `snapshot(for:)`.
   let snapshot: ShellSnapshotProvider
+
+  /// The reader of the counts and flags of a run's stored output, for the exit update. The
+  /// production reader is the same stream's `outputInfo(for:)`. The default finds no run.
+  var outputInfo: ShellOutputInfoProvider = { _ in nil }
 
   /// The join of each run of the session to its SDK tool call, which the
   /// translator of the session projector writes. A table that no projector
@@ -183,6 +192,7 @@ struct TerminalStream {
         send: send)
       projection.forwarderObserver = forwarderObserver
       projection.background = background
+      projection.outputInfo = { commandID in stream.outputInfo(for: commandID) }
       await projection.consume(stream)
     }
   }
@@ -417,6 +427,43 @@ struct TerminalStream {
           output: .value(Self.output(of: stored)))))
   }
 
+  /// The `_meta` of the exit update when the store lost output because a write failed, for
+  /// example on a full disk. A client then knows that the bytes it holds, and the bytes that
+  /// `readOutput` gives, are not all the bytes of the command.
+  ///
+  /// The loss of binary content is not a lost byte: the store keeps those bytes, so it gives no
+  /// meta. ACP patches `_meta` by top-level key, so this sets the `sah` key of the terminal.
+  ///
+  /// - Parameter info: The counts and flags of the stored output.
+  /// - Returns: `{"sah": {"outputLoss": {"note": text, "unstoredByteCount": n}}}`, or `nil` when
+  ///   no write failed.
+  static func outputLossMeta(of info: ShellOutputInfo) -> JSONValue? {
+    var note = "A part of the output of this command is lost, because it could not be written."
+    var unstoredByteCount = 0
+    if let loss = info.outputLoss {
+      guard case .failedWrite = loss.cause else {
+        return info.truncated ? lossMeta(note: note, unstoredByteCount: 0) : nil
+      }
+      note = loss.note
+      unstoredByteCount = loss.unstoredByteCount
+    } else if !info.truncated {
+      return nil
+    }
+    return lossMeta(note: note, unstoredByteCount: unstoredByteCount)
+  }
+
+  /// Builds the meta value of ``outputLossMeta(of:)``.
+  private static func lossMeta(note: String, unstoredByteCount: Int) -> JSONValue {
+    .object([
+      SAH.metaKey: .object([
+        "outputLoss": .object([
+          "note": .string(note),
+          "unstoredByteCount": .number(Double(unstoredByteCount)),
+        ])
+      ])
+    ])
+  }
+
   /// Reports the run's exit: the presence of `exitStatus` marks the
   /// terminal exited, with neither an exit code nor a signal — the
   /// stream carries no code, and a soft-deadline kill has none. The
@@ -432,11 +479,13 @@ struct TerminalStream {
   private mutating func reportExit(of commandID: String) async {
     announcedRuns.remove(commandID)
     byteLedgers.removeValue(forKey: commandID)
-    await send(
-      .terminalUpdate(
-        TerminalUpdate(
-          terminalId: TerminalId(rawValue: commandID),
-          exitStatus: .value(TerminalExitStatus()))))
+    var update = TerminalUpdate(
+      terminalId: TerminalId(rawValue: commandID),
+      exitStatus: .value(TerminalExitStatus()))
+    if let info = outputInfo(commandID), let meta = Self.outputLossMeta(of: info) {
+      update.meta = .value(meta)
+    }
+    await send(.terminalUpdate(update))
     await background?(.terminalExited(TerminalId(rawValue: commandID)))
   }
 }

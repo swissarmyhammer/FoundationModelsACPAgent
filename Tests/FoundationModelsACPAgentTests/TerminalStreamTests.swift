@@ -568,6 +568,55 @@ private final class SnapshotSequence: Sendable {
     #expect(terminal.output == .unchanged)
   }
 
+  /// A failed write at the store is shown at the exit, in `_meta.sah.outputLoss`, and the exit
+  /// still carries no output (card ^a8fa6er).
+  @Test func anExitAfterAFailedWriteSaysThatOutputIsLost() async throws {
+    let empty = ShellOutputInfo.Stream(storedByteCount: 0, arrivedByteCount: 0)
+    let info = ShellOutputInfo(
+      stdout: .init(storedByteCount: 3, arrivedByteCount: 9), stderr: empty,
+      binaryDetected: false, truncated: true,
+      outputLoss: ShellOutputLoss(
+        cause: .failedWrite(reason: "No space left on device (POSIX error 28)", stoppedCommand: false),
+        missingByteCount: 6, unstoredByteCount: 6))
+    let recorder = SinkRecorder()
+    var projection = TerminalStream(snapshot: { _ in nil }) { update in
+      await recorder.append(update)
+    }
+    projection.outputInfo = { _ in info }
+    await projection.project(
+      ShellOutputEvent(commandID: Self.completionToken, kind: .completed))
+
+    let terminal = try #require(terminalUpdates(in: await recorder.updates).first)
+    #expect(terminal.output == .unchanged)
+    guard case .value(.object(let top)) = terminal.meta,
+      case .object(let sah)? = top[SAH.metaKey],
+      case .object(let loss)? = sah["outputLoss"]
+    else {
+      Issue.record("the exit update has no outputLoss meta")
+      return
+    }
+    #expect(loss["unstoredByteCount"] == .number(6))
+    guard case .string(let note)? = loss["note"] else {
+      Issue.record("the note is not a string")
+      return
+    }
+    #expect(note.contains("No space left on device"))
+  }
+
+  /// A clean run, and a run whose only loss is binary content, add no loss meta to the exit.
+  @Test func anExitOfACleanRunHasNoLossMeta() async throws {
+    let clean = ShellOutputInfo.Stream(storedByteCount: 3, arrivedByteCount: 3)
+    let info = ShellOutputInfo(
+      stdout: clean, stderr: .init(storedByteCount: 0, arrivedByteCount: 0),
+      binaryDetected: true, truncated: false,
+      outputLoss: ShellOutputLoss(cause: .binaryContent, missingByteCount: 2, unstoredByteCount: 0))
+    #expect(TerminalStream.outputLossMeta(of: info) == nil)
+    let updates = await Self.project([
+      ShellOutputEvent(commandID: Self.completionToken, kind: .completed)
+    ])
+    #expect(try #require(terminalUpdates(in: updates).first).meta == .unchanged)
+  }
+
   /// A completion marker with no stored record still marks the
   /// terminal exited; the output stays unchanged rather than lying
   /// with an empty replacement.
