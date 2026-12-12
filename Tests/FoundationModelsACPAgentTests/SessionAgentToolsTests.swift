@@ -129,7 +129,7 @@ import Testing
 
   /// The template group of the code context tools. Its surface name is
   /// ``ToolCatalog/codeContextGroupName``.
-  private static let codeContextTemplateGroup = "codeContext"
+  private static let codeContextTemplateGroup = "code"
 
   /// The id of the preloaded skill that renders the shell value.
   private static let probeSkillID = "probe-tools"
@@ -550,7 +550,7 @@ import Testing
   }
 
   /// A session agent with `tools: [code]` in the `open` mode renders
-  /// `tools.codeContext.enabled` as `true`: the selection reads the surface
+  /// `tools.code.enabled` as `true`: the selection reads the surface
   /// name of the group, not its template key.
   @Test func toolsCodeContextKeepsTheCodeContextTemplateValueOn() throws {
     #expect(
@@ -559,7 +559,7 @@ import Testing
   }
 
   /// A session agent with `disallowedTools: [code]` in the `open`
-  /// mode renders `tools.codeContext.enabled` as `false`: the selection
+  /// mode renders `tools.code.enabled` as `false`: the selection
   /// removes the group by its surface name.
   @Test func disallowedCodeContextTurnsTheCodeContextTemplateValueOff() throws {
     #expect(

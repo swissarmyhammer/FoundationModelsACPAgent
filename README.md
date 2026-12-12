@@ -422,6 +422,21 @@ The `skills` tool, the `marketplaces` group and the `agents` tool are always on.
 `tools.skills: false`, `tools.agents: false` or `tools.agents.enabled: false`
 still loads: the loader gives a warning, and the tool stays on.
 
+A skill and an agent body read two families of flags (card ^v49kqhc):
+
+- `tools.<noun>.enabled` is `true` when the noun tool is in the list of the model. The nouns are
+  `files`, `shell`, `skills`, `agents`, `sessions`, `code`, `web`, `snapshots`, `mcp` and `ask`.
+  The `tools:` and `disallowedTools:` keys of a session agent can turn a noun off.
+- `graphql.<group>.enabled` is `true` when the group is in the one schema of the session. The
+  groups are `agents`, `code`, `environment`, `files`, `git`, `kanban`, `marketplaces`,
+  `mcpServers`, `profiles`, `rules`, `schedules`, `sessions`, `settings`, `skills` and
+  `snapshots`. The `code` group is not in the schema of a `sandboxed` session, and `files` and
+  `environment` follow their `tools` section. The keys of a session agent do not change the
+  schema.
+
+A noun that is a tool and a group has both flags. The three doors `searchTools`, `runCode` and
+`graphql` have no flag. There is no `tools.kanban.enabled`: use `graphql.kanban.enabled`.
+
 `tools.files` has four keys. `readOnly`, `allowSymlinks` and `recordsChanges`
 are flags, and each default is `false`. `exclude` is a list of patterns in
 gitignore syntax. The search verbs (`files.search`, `files.list` and each other
@@ -1209,7 +1224,8 @@ The base system prompt of a session is the `default` agent: an `AGENT.md`
 named `default`, resolved like any other agent (`agents/default/AGENT.md` of
 the skills marketplace, then the user layer, then the project layer, where a
 root `AGENT.md` of the agents dotfolder also counts). Its body renders with
-the tool groups of the session (`{% if tools.kanban.enabled %}`), and the
+the tools and the GraphQL groups of the session (`{% if tools.web.enabled %}`,
+`{% if graphql.kanban.enabled %}`), and the
 bodies of its `skills:` list follow it, for example the `do-task` skill. The
 `default` agent is never listed, found or started as an agent.
 

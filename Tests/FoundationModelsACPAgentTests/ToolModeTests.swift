@@ -100,7 +100,7 @@ import Testing
   private static let shellTemplateGroup = "shell"
 
   /// The tool group of the code context in the template values.
-  private static let codeContextTemplateGroup = "codeContext"
+  private static let codeContextTemplateGroup = "code"
 
   // MARK: - Harness
 

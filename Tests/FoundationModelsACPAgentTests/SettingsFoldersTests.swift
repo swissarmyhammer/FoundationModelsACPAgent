@@ -524,7 +524,7 @@ import Testing
     #expect(skill.description == Self.projectSkillDescription)
   }
 
-  /// A skill renders with the tool groups of the session config, so that a
+  /// A skill renders with the tools and the GraphQL groups of the session config, so that a
   /// skill gives its files steps only when the files tool is on. The `kanban`
   /// group is always on (card ^zrrkt8x), so its steps always render.
   @Test(arguments: [true, false])
@@ -534,7 +534,7 @@ import Testing
       id: Self.sharedSkillID,
       markdown: Self.sharedSkillMarkdown(
         description:
-          "{% if tools.kanban.enabled %}kanban{% else %}no kanban{% endif %}"
+          "{% if graphql.kanban.enabled %}kanban{% else %}no kanban{% endif %}"
           + "{% if tools.files.enabled %} files{% endif %}"),
       under: fixture.projectLayer(of: ToolCatalog.skillsDotfolderName))
     var configuration = AgentConfiguration.withoutMarketplaces

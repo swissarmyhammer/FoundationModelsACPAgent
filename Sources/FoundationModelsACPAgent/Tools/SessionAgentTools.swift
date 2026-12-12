@@ -53,11 +53,9 @@ struct SessionToolSelection: Sendable, Equatable {
   /// The skills template groups of a root session with the keys of
   /// `definition` applied (``ToolCatalog/skillsTemplateContext(_:mode:sessionAgent:)``).
   ///
-  /// The selection reads the surface name of each group as a tool name, the
-  /// match that ``SessionSurface/applying(agent:)`` uses. The surface name is
-  /// the group name, or its entry in ``ToolCatalog/templateGroupSurfaceNames``,
-  /// for example `code` for `codeContext`. Thus a group that the agent
-  /// removes is `false`, and the groups in ``ToolCatalog/alwaysOnToolNames``
+  /// The selection reads the key of each noun tool as a tool name, the
+  /// match that ``SessionSurface/applying(agent:)`` uses. Thus a noun that
+  /// the agent removes is `false`, and the groups in ``ToolCatalog/alwaysOnToolNames``
   /// and the `agents` group keep their values. The `mcp` group reads one
   /// probe name `mcp__<server>__` for each configured server, or the probe
   /// `mcp__` when the configuration names no server. It stays `true` when
@@ -87,7 +85,7 @@ struct SessionToolSelection: Sendable, Equatable {
       }
     let groupNames = groups.keys.filter {
       $0 != ToolCatalog.agentsToolName && $0 != ToolCatalog.mcpGroupName
-    }.map(surfaceName(ofTemplateGroup:))
+    }
     let names = Set(groupNames + mcpProbes + toolNames).subtracting([ToolCatalog.agentsToolName])
     let kept = SessionToolSelection(definition: definition, names: names.sorted()).keptNames
     let keepsMCP = kept.contains { $0.hasPrefix(RegistrySelection.mcpPrefix) }
@@ -99,19 +97,9 @@ struct SessionToolSelection: Sendable, Equatable {
         case ToolCatalog.mcpGroupName:
           (name, isOn && keepsMCP)
         default:
-          (name, isOn && kept.contains(surfaceName(ofTemplateGroup: name)))
+          (name, isOn && kept.contains(name))
         }
       })
-  }
-
-  /// The name of one skills template group on the surface of a root session.
-  ///
-  /// - Parameter group: The template key of the group.
-  /// - Returns: The entry of `group` in
-  ///   ``ToolCatalog/templateGroupSurfaceNames``, or `group` when it has no
-  ///   entry.
-  private static func surfaceName(ofTemplateGroup group: String) -> String {
-    ToolCatalog.templateGroupSurfaceNames[group] ?? group
   }
 
   /// The warning for the always-on tools that the agent tried to remove.

@@ -349,21 +349,6 @@ public enum ToolCatalog {
   /// of that group.
   static let codeContextGroupName = CodeTool.name
 
-  /// The group of the code context tools in the skills template values
-  /// (``skillsTemplateContext(_:mode:sessionAgent:)``). A template key is
-  /// camel case, thus it is not the surface name ``codeContextGroupName``.
-  static let codeContextTemplateGroup = "codeContext"
-
-  /// The surface name of each skills template group whose key is not its
-  /// surface name. The `tools:` and `disallowedTools:` keys of a session
-  /// agent name a group by its surface name
-  /// (``SessionToolSelection/templateGroups(_:of:mcpServerNames:toolNames:)``). Each
-  /// other template key is the noun or the tool name of its group on the
-  /// surface.
-  static let templateGroupSurfaceNames: [String: String] = [
-    codeContextTemplateGroup: codeContextGroupName
-  ]
-
   /// The name of the `agents` tool of a session.
   static let agentsToolName = "agents"
 
@@ -738,8 +723,7 @@ public enum ToolCatalog {
   /// tool groups of the agent, and the catalog groups of the registry
   /// (``CatalogMounts``), whose nouns the registry owns.
   static let reservedMCPServerNames: Set<String> = alwaysOnToolNames.union([
-    filesGroupName, "shell", "git", "web", "environment", codeContextTemplateGroup,
-    codeContextGroupName, mcpGroupName, mcpServersToolName, SchedulesGraph.endpointName,
+    filesGroupName, "shell", "git", "web", "environment", codeContextGroupName, mcpGroupName, mcpServersToolName, SchedulesGraph.endpointName,
     askToolName,
   ])
 
@@ -1387,13 +1371,28 @@ public enum ToolCatalog {
     context.dotfolderWatch.map(SkillsRegistry.Watch.service) ?? .none
   }
 
-  /// The template values that each skill render of the session gets: for
-  /// each tool group of the configuration, `tools.<group>.enabled`.
+  /// The template values that each skill render of the session gets, in two
+  /// families (card ^v49kqhc):
+  ///
+  /// - `tools.<noun>.enabled` is `true` when the noun tool is in the list of
+  ///   the model: `files`, `shell`, `skills`, `agents`, `sessions`, `code`,
+  ///   `web`, `snapshots`, `mcp` and `ask`.
+  /// - `graphql.<group>.enabled` is `true` when the group is in the one
+  ///   schema of the session: `agents`, `code`, `environment`, `files`,
+  ///   `git`, `kanban`, `marketplaces`, `mcpServers`, `profiles`, `rules`,
+  ///   `schedules`, `sessions`, `settings`, `skills` and `snapshots`.
+  ///
+  /// A noun can have both, and then it has both. The three doors `searchTools`,
+  /// `runCode` and `graphql` have no flag: each session has them.
   ///
   /// A skill thus gives the steps of a tool only when the session has that
-  /// tool, for example `{% if tools.kanban.enabled %}`, and the model does
-  /// not have to find out. The skills and agents tools and the git and kanban
-  /// groups are always on (card ^zrrkt8x).
+  /// tool, for example `{% if tools.web.enabled %}`, and the steps of a
+  /// document only when the group is in the schema, for example
+  /// `{% if graphql.kanban.enabled %}`. The model does not have to find out.
+  /// The skills and agents tools and the git and kanban groups are always on
+  /// (card ^zrrkt8x). A group of the schema that the host adds only when
+  /// the process has its store (`marketplaces`, `schedules`) is `true`: a
+  /// real session has it.
   ///
   /// The shell and the code context start child processes. In the
   /// `sandboxed` mode the session has neither of them
@@ -1405,9 +1404,11 @@ public enum ToolCatalog {
   /// `ask` tool (``makeAskTool(context:)``, card ^s5ars3s).
   ///
   /// The `tools:` and `disallowedTools:` keys of the session agent then
-  /// turn off each group that the agent removes from the root session
+  /// turn off each noun tool that the agent removes from the root session
   /// (``SessionToolSelection/templateGroups(_:of:mcpServerNames:toolNames:)``), thus a
-  /// skill sees the tools that the model has. A key never turns a group on.
+  /// skill sees the tools that the model has. A key never turns a noun on.
+  /// The keys do not change the schema (D90 (c)), so they change no
+  /// `graphql.<group>.enabled` value.
   ///
   /// - Parameters:
   ///   - tools: The tool groups of the configuration.
@@ -1416,7 +1417,7 @@ public enum ToolCatalog {
   ///     (``CatalogContext/userPresence``).
   ///   - sessionAgent: The session agent, or `nil` for the builtin floor,
   ///     which keeps the values of the configuration.
-  /// - Returns: The values, under the key `tools`.
+  /// - Returns: The values, under the keys `tools` and `graphql`.
   static func skillsTemplateContext(
     _ tools: ToolsConfiguration, mode: ToolMode, userPresence: UserPresence,
     sessionAgent: AgentDefinition? = nil
@@ -1427,7 +1428,7 @@ public enum ToolCatalog {
         SessionToolSelection.templateGroups(
           configured.groups, of: definition, mcpServerNames: configured.mcpServerNames)
       } ?? configured.groups
-    return templateContext(of: groups)
+    return templateContext(tools: groups, graphQL: configured.graphQLGroups)
   }
 
   /// The template values of the body, the `skills:` preload and the
@@ -1463,18 +1464,27 @@ public enum ToolCatalog {
     let configured = ConfiguredTemplateGroups(tools, mode: mode, userPresence: userPresence)
     return { definition, toolNames in
       templateContext(
-        of: SessionToolSelection.templateGroups(
+        tools: SessionToolSelection.templateGroups(
           configured.groups, of: definition, mcpServerNames: configured.mcpServerNames,
-          toolNames: toolNames))
+          toolNames: toolNames),
+        graphQL: configured.graphQLGroups)
     }
   }
 
-  /// The template values for the value of each tool group.
+  /// The template values for the value of each noun tool and of each GraphQL group.
   ///
-  /// - Parameter groups: The value of each group, by its name.
-  /// - Returns: The values, under the key `tools`: `tools.<group>.enabled`.
-  private static func templateContext(of groups: [String: Bool]) -> [String: TemplateValue] {
-    ["tools": .dictionary(groups.mapValues { .dictionary(["enabled": .bool($0)]) })]
+  /// - Parameters:
+  ///   - tools: The value of each noun tool, by its name.
+  ///   - graphQL: The value of each group of the schema, by its name.
+  /// - Returns: The values: `tools.<noun>.enabled` under the key `tools`, and
+  ///   `graphql.<group>.enabled` under the key `graphql`.
+  private static func templateContext(
+    tools: [String: Bool], graphQL: [String: Bool]
+  ) -> [String: TemplateValue] {
+    func flags(_ values: [String: Bool]) -> TemplateValue {
+      .dictionary(values.mapValues { .dictionary(["enabled": .bool($0)]) })
+    }
+    return ["tools": flags(tools), "graphql": flags(graphQL)]
   }
 
   /// Makes the selection tier of `searchTools`: for each catalog, a
@@ -1504,23 +1514,37 @@ public enum ToolCatalog {
   }
 }
 
-/// The value of each skills template group from the configuration and the
+/// The value of each skills template flag from the configuration and the
 /// tool mode, before a `tools:` or `disallowedTools:` key applies
 /// (``ToolCatalog/skillsTemplateContext(_:mode:sessionAgent:)``).
 ///
-/// The skills and agents groups are always on. The shell and the code
+/// The skills and agents tools are always on. The shell and the code
 /// context start child processes. In the `sandboxed` mode the session has
 /// neither of them (``ToolCatalog/childProcessOptions(of:in:)``), thus their
-/// values are `false` in that mode, whatever the configuration tells. The
-/// `ask` group is on when a person is present, and off in a headless
-/// session (``ToolCatalog/makeAskTool(context:)``).
+/// values are `false` in that mode, whatever the configuration tells; the
+/// group `code` is then not in the schema. The `ask` tool is on when a
+/// person is present, and off in a headless session
+/// (``ToolCatalog/makeAskTool(context:)``).
 struct ConfiguredTemplateGroups: Sendable {
-  /// The value of each group, by its template key.
+  /// The value of each noun tool, by its template key (`tools.<noun>`).
   let groups: [String: Bool]
+
+  /// The value of each group of the one schema of the session, by its template key
+  /// (`graphql.<group>`). A `tools:` key of an agent does not change it.
+  let graphQLGroups: [String: Bool]
 
   /// The names of the configured MCP servers. Empty when the MCP section is
   /// off.
   let mcpServerNames: [String]
+
+  /// The groups of the one schema of a session that no configuration key
+  /// turns off: they are `true`. The groups `files`, `code` and `environment`
+  /// follow the configuration and the tool mode.
+  private static let schemaGroupNames = [
+    ToolCatalog.agentsToolName, "git", ToolsConfiguration.kanbanKey, "marketplaces",
+    ToolCatalog.mcpServersToolName, "profiles", "rules", "schedules", "sessions",
+    SettingsGraph.endpointName, SkillOutputProtection.skillsToolName, "snapshots",
+  ]
 
   /// Reads the groups of `tools` in `mode`, for a session with the user
   /// presence `userPresence`.
@@ -1538,15 +1562,23 @@ struct ConfiguredTemplateGroups: Sendable {
     }
     let mcpServers: [MCPServerConfiguration]? =
       if case .enabled(let servers) = tools.mcp { servers } else { nil }
+    let isCodeOn = isChildProcessGroupOn(tools.codeContext)
     groups = [
       ToolCatalog.filesGroupName: isOn(tools.files), "shell": isChildProcessGroupOn(tools.shell),
       SkillOutputProtection.skillsToolName: true, ToolCatalog.agentsToolName: true,
-      ToolCatalog.codeContextTemplateGroup: isChildProcessGroupOn(tools.codeContext),
-      "web": isOn(tools.web), ToolsConfiguration.gitKey: true,
-      "environment": isOn(tools.environment), ToolsConfiguration.kanbanKey: true,
-      ToolCatalog.mcpGroupName: mcpServers != nil,
+      "sessions": true, ToolCatalog.codeContextGroupName: isCodeOn, "web": isOn(tools.web),
+      "snapshots": true, ToolCatalog.mcpGroupName: mcpServers != nil,
       ToolCatalog.askToolName: userPresence != .headless,
     ]
+    graphQLGroups = Self.schemaGroupNames.reduce(into: [:]) { flags, name in
+      flags[name] = true
+    }.merging(
+      [
+        ToolCatalog.filesGroupName: isOn(tools.files),
+        ToolCatalog.codeContextGroupName: isCodeOn,
+        "environment": isOn(tools.environment),
+      ]
+    ) { _, configured in configured }
     mcpServerNames = mcpServers?.map(\.name) ?? []
   }
 }
