@@ -162,6 +162,7 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
   ///
   /// - Returns: The table, or an empty table.
   private static func nameHintsOrNone() -> [String: String] {
+    OwnSchemaBuilds.record(OwnSchemaBuilds.modelsEndpointNameHints)
     do {
       return try oldNameHints()
     } catch {
@@ -366,7 +367,10 @@ struct ModelsGraphResolver: Sendable {
 /// The Graphiti API of the `models` endpoint.
 struct ModelsGraphAPI: API {
   /// The schema, built one time.
-  static let builtSchema = Result { try makeSchema() }
+  static let builtSchema = Result {
+    OwnSchemaBuilds.record(OwnSchemaBuilds.modelsSchema)
+    return try makeSchema()
+  }
 
   /// The root resolver.
   let resolver = ModelsGraphResolver()

@@ -1011,6 +1011,25 @@ import Testing
     #expect(firstSchema === secondSchema)
   }
 
+  /// Many sessions compose one schema, not one schema for each session. The count of the builds
+  /// of the schemas of the agent itself is in `OwnSchemaBuildTests`: this test opens no agent, so
+  /// a count here would race with the agents that other tests start.
+  @Test func manySessionsComposeOneSchema() async throws {
+    let first = try await ToolCatalog.makeRegistry(context: try await Self.makeContext())
+    let firstSchema = try ComposedGraphQLSchema(groups: first.registry.graphQLGroups).schema
+
+    var schemas: [GraphQLSchema] = []
+    for _ in 0..<Self.sessionCount {
+      let session = try await ToolCatalog.makeRegistry(context: try await Self.makeContext())
+      schemas.append(try ComposedGraphQLSchema(groups: session.registry.graphQLGroups).schema)
+    }
+
+    #expect(schemas.allSatisfy { $0 === firstSchema })
+  }
+
+  /// The number of sessions that ``manySessionsComposeOneSchema()`` opens after the first one.
+  private static let sessionCount = 5
+
   // MARK: The language server install
 
   /// The install settings of the language servers keep their record in the

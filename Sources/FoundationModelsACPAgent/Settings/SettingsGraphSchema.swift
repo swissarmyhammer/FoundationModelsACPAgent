@@ -742,7 +742,10 @@ struct SettingsGraphAPI: API {
   /// The schema, built one time for the process. The GraphQL library never frees a schema that it
   /// builds, so a schema for each endpoint would grow the memory of the process with each agent
   /// and each session (card ^68jh0c1). The schema reads no engine, so all endpoints share it.
-  static let builtSchema = Result { try makeSchema() }
+  static let builtSchema = Result {
+    OwnSchemaBuilds.record(OwnSchemaBuilds.settingsSchema)
+    return try makeSchema()
+  }
 
   /// The root resolver.
   let resolver: SettingsGraphResolver

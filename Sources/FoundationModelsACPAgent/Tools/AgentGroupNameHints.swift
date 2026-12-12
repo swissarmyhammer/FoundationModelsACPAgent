@@ -16,6 +16,7 @@ enum AgentGroupNameHints {
   ///   - build: Builds the table.
   /// - Returns: The table, or an empty table.
   static func orNone(group: String, _ build: () throws -> [String: String]) -> [String: String] {
+    OwnSchemaBuilds.record(OwnSchemaBuilds.nameHints(ofGroup: group))
     do {
       return try build()
     } catch {
