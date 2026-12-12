@@ -164,6 +164,32 @@ import FoundationModelsACPAgentKanban
     #expect(await Self.firstChange(of: changes) { $0 == .changed(folder, [first, second]) } != nil)
   }
 
+  /// The sequence of ^ye1dsjb: a task is made and deleted before the watch starts. The catch-up
+  /// gives it to the reader as a change, and the source then gives its removal. The reader gets
+  /// the removal of a task that it knows from a read of its own, and the test waits on a gate that
+  /// the test opens, not on an event that can be missing.
+  @Test func theRemovalOfATaskThatTheCatchUpGaveReachesTheReader() async throws {
+    let folder = makeResolvedDirectory(label: "BoardContentCatalogTests-made-deleted")
+      .standardizedFileURL
+    let source = FakeSource(gated: true)
+    let board = BoardContentRecord(folder: folder, columns: [])
+    source.content.withLock { $0 = BoardContent(board: board, tasks: []) }
+    let part = BoardContentCatalog(
+      directory: Self.directory(with: folder), readableFolder: { _ in true }, source: source)
+    #expect(try await part.records(of: folder).isEmpty)
+    let changes = part.changes()
+
+    let lion = Self.task("01BBBBBBBBBBBBBBBBBBBBBBBB", title: "Feed the lion", in: folder)
+    source.content.withLock { $0 = BoardContent(board: board, tasks: [lion]) }
+    source.openGate()
+    try #require(await Self.firstChange(of: changes) { $0 == .changed(folder, [lion]) } != nil)
+
+    source.content.withLock { $0 = BoardContent(board: board, tasks: []) }
+    source.send(.tasksRemoved([lion.id.taskID]))
+
+    #expect(await Self.firstChange(of: changes) { $0 == .removed(folder, [lion.id]) } != nil)
+  }
+
   /// A folder that the `readableFolder` rule refuses gives no record and no stamp.
   @Test func aFolderThatTheRuleRefusesGivesNoRecord() async throws {
     let folder = makeResolvedDirectory(label: "BoardContentCatalogTests-refused").standardizedFileURL
