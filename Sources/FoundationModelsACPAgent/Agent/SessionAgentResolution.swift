@@ -138,6 +138,15 @@ enum SessionAgentResolution {
   /// recorded agent is gone, the session gets the agent that a new session
   /// with no option gets, and a warning goes to the log.
   ///
+  /// A recorded catalog agent that is there but cannot be read is not gone (card ^ex3dcwd). Its
+  /// file is a placeholder of a sync engine, or it has no permission, or its coordinated read
+  /// failed. The catalog then holds no such agent and one diagnostic of the file
+  /// (``unreadableCodes``). The resume gives the coded error
+  /// (``RequestError/unreadableSessionAgent(file:in:reason:)``), as for the `AGENT.md` of the
+  /// working directory, and the session never runs with another agent that the client did not
+  /// choose. A default agent of the catalog that cannot be read gives the same error, and not the
+  /// builtin floor.
+  ///
   /// - Parameters:
   ///   - choice: The recorded choice.
   ///   - catalog: The agent catalog of the session.
@@ -147,6 +156,8 @@ enum SessionAgentResolution {
   ///     directory. The default is ``coordinatedRootAgentReader``.
   /// - Returns: The agent of the session.
   /// - Throws: The errors of ``workingDirectoryAgent(in:id:readRootAgent:)``.
+  ///   ``RequestError/unreadableSessionAgent(file:in:reason:)`` when the file of the recorded
+  ///   catalog agent cannot be read.
   static func restore(
     _ choice: SessionAgentChoice, catalog: AgentCatalog, workingDirectory: URL,
     layerRoots: [URL], readRootAgent: @escaping RootAgentReader = coordinatedRootAgentReader
@@ -155,6 +166,7 @@ enum SessionAgentResolution {
     switch choice.source {
     case .option, .defaultAgent:
       restored = catalogAgent(id: choice.id, source: choice.source, in: catalog)
+      try requireReadable(choice, found: restored, in: catalog, workingDirectory: workingDirectory)
     case .workingDirectory:
       restored = try await workingDirectoryAgent(
         in: workingDirectory, id: choice.id, readRootAgent: readRootAgent)
@@ -168,6 +180,31 @@ enum SessionAgentResolution {
     return try await resolveUnselected(
       catalog: catalog, workingDirectory: workingDirectory, layerRoots: layerRoots,
       readRootAgent: readRootAgent)
+  }
+
+  /// Refuses a recorded catalog agent whose file is there but cannot be read.
+  ///
+  /// - Parameters:
+  ///   - choice: The recorded choice.
+  ///   - found: What the catalog gave for the choice. A definition means a readable agent.
+  ///   - catalog: The agent catalog of the session.
+  ///   - workingDirectory: The working directory of the session, for the name of the file in
+  ///     the error.
+  /// - Throws: ``RequestError/unreadableSessionAgent(file:in:reason:)`` when the catalog gave no
+  ///   definition and holds a diagnostic of an unreadable file of the agent (``unreadableCodes``).
+  private static func requireReadable(
+    _ choice: SessionAgentChoice, found: ResolvedSessionAgent?, in catalog: AgentCatalog,
+    workingDirectory: URL
+  ) throws {
+    guard found?.definition == nil,
+      let unreadable = catalog.diagnostics.first(where: {
+        $0.agent == choice.id && unreadableCodes.contains($0.code)
+      })
+    else {
+      return
+    }
+    throw RequestError.unreadableSessionAgent(
+      file: unreadable.provenance.url, in: workingDirectory, reason: unreadable.message)
   }
 
   /// The agent of a session when the client gives no `agent` option: the
