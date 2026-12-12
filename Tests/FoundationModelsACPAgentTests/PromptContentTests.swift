@@ -41,7 +41,7 @@ import Testing
   /// - Throws: Whatever the registry build throws.
   private static func makeReadVerb(root: URL) throws -> any FoundationModels.Tool {
     let builder = MultiTool.Builder(mode: .open)
-    try builder.withFiles(root: root, deniedPaths: .none, folderWatch: .none)
+    try builder.withFiles(root: root, folderWatch: .none)
     let registry = try builder.buildRegistry()
     return try #require(registry.tools[ToolCatalog.filesReadVerbPath])
   }

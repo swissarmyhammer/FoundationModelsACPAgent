@@ -39,7 +39,7 @@ import Testing
       """
       tools:
         files:
-          readOnly: true
+          recordsChanges: true
       """)
 
     #expect(loaded.configuration.tools.shell == .enabled(ShellToolOptions()))
@@ -85,20 +85,16 @@ import Testing
 
   // MARK: - Option bodies
 
-  /// The files body decodes each of the three flags the capability's
-  /// builder call takes.
-  @Test func filesBodyDecodesTheThreeFlags() throws {
+  /// The files body decodes the flag the capability's builder call takes.
+  @Test func filesBodyDecodesTheChangeFlag() throws {
     let loaded = try ConfigurationLoaderTests.Fixture().loadProjectConfig(
       """
       tools:
         files:
-          readOnly: true
-          allowSymlinks: true
           recordsChanges: true
       """)
 
-    let expected = FilesToolOptions(
-      readOnly: true, allowSymlinks: true, recordsChanges: true, exclude: Self.dotfolderExclude)
+    let expected = FilesToolOptions(recordsChanges: true, exclude: Self.dotfolderExclude)
     #expect(loaded.configuration.tools.files == .enabled(expected))
   }
 
@@ -109,9 +105,9 @@ import Testing
   /// skip the transcripts of the agent.
   @Test func anAbsentFilesExcludeGivesTheDotfolderDefault() throws {
     let loaded = try ConfigurationLoaderTests.Fixture().loadProjectConfig(
-      "tools:\n  files:\n    readOnly: true\n")
+      "tools:\n  files:\n    recordsChanges: true\n")
 
-    let expected = FilesToolOptions(readOnly: true, exclude: Self.dotfolderExclude)
+    let expected = FilesToolOptions(recordsChanges: true, exclude: Self.dotfolderExclude)
     #expect(loaded.configuration.tools.files == .enabled(expected))
   }
 
@@ -492,6 +488,38 @@ import Testing
     #expect(message.contains("url"))
   }
 
+  // MARK: - The retired files keys
+
+  /// A file with a retired key of the files body loads, with one warning
+  /// that names the key, and the key changes nothing.
+  @Test(arguments: ["readOnly", "allowSymlinks"])
+  func aRetiredFilesKeyLoadsWithOneWarningThatNamesIt(key: String) throws {
+    let loaded = try ConfigurationLoaderTests.Fixture().loadProjectConfig(
+      "tools:\n  files:\n    \(key): true\n")
+
+    #expect(loaded.warnings == [.retiredKey(section: "tools.files", key: key)])
+  }
+
+  /// The retired keys do not change the options that the load gives.
+  @Test func aRetiredFilesKeyLeavesTheOptionsAtTheirDefaults() throws {
+    let loaded = try ConfigurationLoaderTests.Fixture().loadProjectConfig(
+      "tools:\n  files:\n    readOnly: true\n    allowSymlinks: true\n")
+
+    #expect(loaded.configuration.tools.files == .enabled(Self.loadedFilesDefaults))
+  }
+
+  /// A file with both retired keys gets one warning for each key.
+  @Test func eachRetiredFilesKeyGetsItsOwnWarning() throws {
+    let loaded = try ConfigurationLoaderTests.Fixture().loadProjectConfig(
+      "tools:\n  files:\n    readOnly: true\n    allowSymlinks: true\n")
+
+    #expect(
+      loaded.warnings == [
+        .retiredKey(section: "tools.files", key: "allowSymlinks"),
+        .retiredKey(section: "tools.files", key: "readOnly"),
+      ])
+  }
+
   // MARK: - Encoding
 
   /// The codec encodes what it decodes: a disabled tool, an option body
@@ -499,7 +527,7 @@ import Testing
   @Test func codecRoundTripsThroughCodable() throws {
     var tools = ToolsConfiguration()
     tools.shell = .disabled
-    tools.files = .enabled(FilesToolOptions(readOnly: true, exclude: ["build/"]))
+    tools.files = .enabled(FilesToolOptions(recordsChanges: true, exclude: ["build/"]))
     tools.mcp = .enabled(servers: [
       MCPServerConfiguration(
         name: "github",

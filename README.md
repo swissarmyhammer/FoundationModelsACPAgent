@@ -407,7 +407,7 @@ and `kanban` groups have no switch: they are always on.
 
 | Capability | What it gives the model | Config section |
 |---|---|---|
-| `files` | The `tools.files.*` verbs, confined to the session root set | `tools.files` |
+| `files` | The `tools.files.*` verbs, over the session root set | `tools.files` |
 | `shell` | The `tools.shell.*` verbs, with no sandbox, in the session working directory | `tools.shell` |
 | `mcp` | The verbs of each connected MCP server, as `tools.<server>.*` | `tools.mcp` |
 | `codeContext` | The `tools.code.*` verbs of the `code` tool — `search`, `searchSymbols` and `detectProjects` — over an index of the session working directory. Each other operation (symbol lookup, call graph, blast radius, the language server operations) is a field of the GraphQL group `code` and of the `codeContext` GraphQL endpoint over the same index. The endpoint and the verbs are only in the `open` tool mode | `tools.codeContext` |
@@ -444,8 +444,8 @@ A skill and an agent body read two families of flags (card ^v49kqhc):
 A noun that is a tool and a group has both flags. The three doors `searchTools`, `runCode` and
 `graphql` have no flag. There is no `tools.kanban.enabled`: use `graphql.kanban.enabled`.
 
-`tools.files` has four keys. `readOnly`, `allowSymlinks` and `recordsChanges`
-are flags, and each default is `false`. `exclude` is a list of patterns in
+`tools.files` has two keys. `recordsChanges` is a flag, and its default is
+`false`. `exclude` is a list of patterns in
 gitignore syntax. The search verbs (`files.search`, `files.list` and each other
 verb that walks a tree) skip a path that a pattern matches, also when a call
 sets `respectGitIgnore: false`. A read or a write of an explicit path does not
@@ -454,7 +454,9 @@ change. The default list is the dotfolder of the agent, `.<name>/`
 not give the model its own earlier output. `ConfigurationLoader` puts the
 default in from the dotfolder name. A list replaces the default; add the
 dotfolder to your list to keep it. `exclude: []` turns the exclusion off.
-`config show` and `config init` show the list in effect.
+`config show` and `config init` show the list in effect. The keys `readOnly` and
+`allowSymlinks` are gone: a file that still has one loads, with one warning for
+each such key, and the agent ignores it.
 
 ```yaml
 tools:

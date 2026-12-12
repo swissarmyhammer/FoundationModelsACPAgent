@@ -41,14 +41,11 @@ import Testing
   /// The SDK id of the first scripted tool call — the `runCode` call.
   private static let runCodeCallId = ScriptedSessionBackend.scriptedCallIdPrefix + "1"
 
-  /// The marker of the files capability's in-band out-of-root
-  /// correction (Multitool's `PathGuard` wording).
-  private static let confinementRefusalMarker = "outside workspace boundaries"
-
-  /// The whole opening of the out-of-root correction. The composition
+  /// The opening of the files capability's in-band out-of-root
+  /// correction (Multitool's `PathGuard` wording). The composition
   /// proof matches the opening, so the outcome label in front of it
   /// ties the correction to the read that answered it.
-  private static let confinementRefusalOpening = "Path is " + confinementRefusalMarker
+  private static let confinementRefusalOpening = "The path is outside the root"
 
   /// The secret the confinement proofs plant outside the root set.
   /// It must never cross the wire.
@@ -119,36 +116,12 @@ import Testing
   /// The exact content of the additional root's file.
   private static let additionalRootContent = "tier two reached the additional root"
 
-  /// The file the composition proof asks the read-only session to
-  /// write. It must never reach the disk.
-  private static let refusedWriteFileName = "composition-refused-write.txt"
-
-  /// The content the refused write would have carried.
-  private static let refusedWriteContent = "tier two must never write this line"
-
-  /// The project config of the composition proof's session: the files
-  /// section is read-only, so every mutating verb refuses in band
-  /// while the reading verbs stand.
-  private static let readOnlyFilesConfigYAML = """
-    tools:
-      files:
-        readOnly: true
-    """
-
-  /// The marker of the files capability's in-band read-only
-  /// correction (Multitool's `write file` wording).
-  private static let readOnlyRefusalMarker =
-    "The session is read-only, so write file cannot change files."
-
   /// The label of each outcome line the composition snippet reports
   /// for the read under the additional root.
   private static let insideReadLabel = "inside"
 
   /// The outcome label of the read outside the root set.
   private static let outsideReadLabel = "outside"
-
-  /// The outcome label of the write on the read-only session.
-  private static let refusedWriteLabel = "write"
 
   /// The outcome label of the `searchTools` answer.
   private static let searchLabel = "search"
@@ -226,8 +199,7 @@ import Testing
   }
 
   /// The snippet of the composition proof: a read under the session's
-  /// additional root, a read outside the root set, a write on the
-  /// read-only session, and one `searchTools` call that runs on the
+  /// additional root, a read outside the root set, and one `searchTools` call that runs on the
   /// profile's flash slot.
   ///
   /// Each step reports its own outcome on a labeled line, so one
@@ -245,12 +217,10 @@ import Testing
     """
     const inside = await tools.files.read({ path: \(try jsonStringLiteral(text: insidePath)), format: "plain" });
     const outside = await tools.files.read({ path: \(try jsonStringLiteral(text: outsidePath)), format: "plain" });
-    const written = await tools.files.write({ path: "\(refusedWriteFileName)", content: "\(refusedWriteContent)" });
     const found = await tools.searchTools({ task: "\(librarianTask)" });
     return [
         "\(insideReadLabel)=" + (inside.correction ? inside.correction : inside.lines.join("")),
         "\(outsideReadLabel)=" + (outside.correction ? outside.correction : "the read answered content"),
-        "\(refusedWriteLabel)=" + (written.correction ? written.correction : "the write changed the file"),
         "\(searchLabel)=" + found.slice(0, \(searchAnswerReportLength))
     ].join("\\n");
     """
@@ -642,16 +612,13 @@ import Testing
   /// and a configured MCP server mounts under its own name —
   /// `tools.<serverName>.<verb>`, with no `mcp` segment.
   ///
-  /// The three context facts come from the client end, through one
+  /// The two context facts come from the client end, through one
   /// scripted tool prompt:
   ///
   /// - **The root set.** The session opens with an additional root. A
   ///   read under that root answers the planted content, and a read
   ///   outside the union of the cwd and that root refuses in band, so
   ///   the built verbs confine to `cwd` plus `additionalDirectories`.
-  /// - **The decoded config section.** The project config sets
-  ///   `tools.files.readOnly`. The write refuses in band with the
-  ///   capability's read-only correction, and nothing lands on disk.
   /// - **The resolved profile.** The flash slot loads a recording stub
   ///   librarian that answers one selection. The prompt's `searchTools`
   ///   call records the selection prompt on that slot, and the answer
@@ -702,10 +669,10 @@ import Testing
   }
 
   /// Drives the wire half of proof 1: one scripted tool prompt on a
-  /// session that carries an additional root, a read-only `files`
-  /// section, and a recording librarian on the flash slot.
+  /// session that carries an additional root and a recording librarian on
+  /// the flash slot.
   ///
-  /// The three `CatalogContext` facts are read from what the built
+  /// The `CatalogContext` facts are read from what the built
   /// tools did, never from the surface names.
   ///
   /// - Throws: Whatever the wiring, the prompt or the waits throw.
@@ -722,14 +689,12 @@ import Testing
       code: try compositionCode(
         insidePath: insideFile.path, outsidePath: outsideFile.path),
       label: "TierTwoTests-composition-session",
-      projectConfigYAML: readOnlyFilesConfigYAML,
       additionalDirectories: [AbsolutePath(rawValue: additionalRoot.path)],
       flashContainer: ScriptedLLMContainer(
         script: [.textDelta(librarianSelectionJSON), .endPass],
         recorder: librarianRecorder))
     let answerText = try snippetAnswerText(in: updates)
     let librarianPrompts = await librarianRecorder.prompts
-    let refusedWrite = fixture.cwd.appendingPathComponent(refusedWriteFileName)
     await fixture.close()
 
     // The root set is the cwd plus `additionalDirectories`: the read
@@ -741,14 +706,6 @@ import Testing
     #expect(
       answerText.contains(
         outcomeLine(label: outsideReadLabel, value: confinementRefusalOpening)))
-
-    // The decoded `files` section reached the built verbs: the write
-    // answers the read-only correction, and the disk is the truth
-    // that nothing was written.
-    #expect(
-      answerText.contains(
-        outcomeLine(label: refusedWriteLabel, value: readOnlyRefusalMarker)))
-    #expect(!FileManager.default.fileExists(atPath: refusedWrite.path))
 
     // The resolved profile reached the librarian slot: the flash
     // slot's model answered the selection call for this task, and

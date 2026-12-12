@@ -89,8 +89,8 @@ public enum ToolSection<Options: ToolSectionOptions>: Codable, Equatable, Sendab
 
 // MARK: - The option bodies
 
-/// The `tools.files:` body — the three flags and the exclude list of
-/// `withFiles(root:additionalRoots:readOnly:allowSymlinks:recordsChanges:excludePatterns:folderWatch:)`
+/// The `tools.files:` body — the change flag and the exclude list of
+/// `withFiles(root:additionalRoots:recordsChanges:excludePatterns:folderWatch:)`
 /// that config may set. The root set is session state, not
 /// config, so it is not here.
 ///
@@ -102,12 +102,6 @@ public enum ToolSection<Options: ToolSectionOptions>: Codable, Equatable, Sendab
 ///       - build/
 /// ```
 public struct FilesToolOptions: ToolSectionOptions, KeyCheckedSection {
-  /// Whether the writing verbs are refused.
-  public var readOnly: Bool
-
-  /// Whether a path may traverse a symbolic link.
-  public var allowSymlinks: Bool
-
   /// Whether each change is recorded for the session.
   public var recordsChanges: Bool
 
@@ -126,34 +120,31 @@ public struct FilesToolOptions: ToolSectionOptions, KeyCheckedSection {
 
   /// The YAML spelling of each key.
   public enum CodingKeys: String, CodingKey, CaseIterable {
-    case readOnly, allowSymlinks, recordsChanges, exclude
+    case recordsChanges, exclude
   }
 
-  /// Makes options; each omitted flag keeps the builder call's default,
-  /// which is `false`, and an omitted exclude list is `nil`.
-  public init(
-    readOnly: Bool = false, allowSymlinks: Bool = false, recordsChanges: Bool = false,
-    exclude: [String]? = nil
-  ) {
-    self.readOnly = readOnly
-    self.allowSymlinks = allowSymlinks
+  /// The keys that the files tool had and no longer has: the tool has no
+  /// read-only mode and no symbolic link check. A layer that has one of them
+  /// loads, with one warning for each key (``ConfigurationWarning/retiredKey(section:key:)``),
+  /// and the agent ignores the key.
+  public static let retiredKeys: Set<String> = ["readOnly", "allowSymlinks"]
+
+  /// Makes options; an omitted flag keeps the builder call's default, which
+  /// is `false`, and an omitted exclude list is `nil`.
+  public init(recordsChanges: Bool = false, exclude: [String]? = nil) {
     self.recordsChanges = recordsChanges
     self.exclude = exclude
   }
 
-  /// The defaults: writable, no symlink traversal, no change recording,
-  /// and no exclude list set.
+  /// The defaults: no change recording, and no exclude list set.
   public init() {
-    self.init(readOnly: false)
+    self.init(recordsChanges: false)
   }
 
   /// Decodes each present key and keeps the default for each absent one.
   public init(from decoder: any Decoder) throws {
     self.init()
     let container = try decoder.container(keyedBy: CodingKeys.self)
-    readOnly = try container.decodeIfPresent(Bool.self, forKey: .readOnly) ?? readOnly
-    allowSymlinks =
-      try container.decodeIfPresent(Bool.self, forKey: .allowSymlinks) ?? allowSymlinks
     recordsChanges =
       try container.decodeIfPresent(Bool.self, forKey: .recordsChanges) ?? recordsChanges
     exclude = try container.decodeIfPresent([String].self, forKey: .exclude)
@@ -985,13 +976,19 @@ extension ToolsConfiguration {
     CodingKeys.environment.stringValue: EnvironmentToolOptions.knownKeys,
   ]
 
+  /// The keys that a mapping-bodied tool had and no longer has, by the tool's
+  /// YAML spelling. A body that has one loads with a warning.
+  static let retiredBodyKeys: [String: Set<String>] = [
+    CodingKeys.files.stringValue: FilesToolOptions.retiredKeys
+  ]
+
   /// The key checks of the `tools:` body, run by the
   /// loader before the decode.
   ///
-  /// - Returns: One warning per unknown tool key and one per entry that
-  ///   tries to turn off a tool that is always on, in key order. An
-  ///   unknown tool section is a warning only, unlike an unknown key in
-  ///   a checked section.
+  /// - Returns: One warning per unknown tool key, one per entry that
+  ///   tries to turn off a tool that is always on, and one per retired key
+  ///   of a tool body, in key order. An unknown tool section is a warning
+  ///   only, unlike an unknown key in a checked section.
   /// - Throws: `ConfigurationError.unknownKey` for a key a known tool
   ///   body does not decode, named with the dotted section, such as
   ///   `tools.shell`.
@@ -999,42 +996,66 @@ extension ToolsConfiguration {
     guard case .dictionary(let sections) = body else {
       return []
     }
-    return try sections.sorted { $0.key < $1.key }.compactMap { section in
-      try schemaWarning(forTool: section.key, body: section.value)
+    return try sections.sorted { $0.key < $1.key }.flatMap { section in
+      try schemaWarnings(forTool: section.key, body: section.value)
     }
   }
 
-  /// The warning one tool entry gives, after its body keys pass.
+  /// The warnings one tool entry gives, after its body keys pass.
   ///
   /// - Returns: The unknown-tool-section warning when no tool has this
   ///   name; the cannot-disable warning when the entry tries to turn off
-  ///   a tool that is always on; `nil` when the tool is known and its body
-  ///   keys pass.
+  ///   a tool that is always on; one retired-key warning for each retired
+  ///   key of the body (``retiredBodyKeys``); nothing when the tool is known
+  ///   and its body keys pass.
   /// - Throws: `ConfigurationError.unknownKey` for the first key, in key
   ///   order, that the tool's body does not decode.
-  private static func schemaWarning(forTool name: String, body: YAMLValue) throws
-    -> ConfigurationWarning?
+  private static func schemaWarnings(forTool name: String, body: YAMLValue) throws
+    -> [ConfigurationWarning]
   {
     if name == CodingKeys.mcp.stringValue {
       try checkServerEntryKeys(inBody: body)
-      return nil
+      return []
     }
     if name == CodingKeys.marketplaces.stringValue
       || name == CodingKeys.marketplacesTrash.stringValue
       || name == CodingKeys.marketplaceFetchTimeoutSeconds.stringValue
       || name == CodingKeys.mcpTrash.stringValue
     {
-      return nil
+      return []
     }
     guard let bodyKeys = bodyKeys(ofTool: name) else {
-      return .unknownToolSection(name: name)
+      return [.unknownToolSection(name: name)]
     }
+    let retiredKeys = retiredBodyKeys[name] ?? []
     try ConfigurationError.checkKeys(
-      of: body, against: bodyKeys, section: dottedSection(name))
+      of: body, against: bodyKeys.union(retiredKeys), section: dottedSection(name))
     if name == CodingKeys.web.stringValue {
       try checkAPIKeyNames(inBody: body)
     }
-    return turnsOffAnAlwaysOnTool(name, body: body) ? .cannotDisable(section: name) : nil
+    var warnings = retiredKeyWarnings(inBody: body, ofTool: name, retired: retiredKeys)
+    if turnsOffAnAlwaysOnTool(name, body: body) {
+      warnings.append(.cannotDisable(section: name))
+    }
+    return warnings
+  }
+
+  /// One retired-key warning for each retired key that a tool body has.
+  ///
+  /// - Parameters:
+  ///   - body: The body of the tool entry.
+  ///   - name: The key of the tool under `tools:`.
+  ///   - retired: The retired keys of the tool.
+  /// - Returns: The warnings, in key order.
+  private static func retiredKeyWarnings(
+    inBody body: YAMLValue, ofTool name: String, retired: Set<String>
+  ) -> [ConfigurationWarning] {
+    guard case .dictionary(let keys) = body else {
+      return []
+    }
+    return keys.keys.filter(retired.contains).sorted().map {
+      .retiredKey(section: dottedSection(name), key: $0)
+    }
   }
 
   /// The known body keys of one tool.

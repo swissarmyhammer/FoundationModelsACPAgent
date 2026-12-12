@@ -150,10 +150,6 @@ profiles: {}
 tools:
   # The files tools: read, write, search and edit the files of the session.
   files:
-    # When true, the tools do not write a file.
-    readOnly: false
-    # When true, a path can go through a symbolic link.
-    allowSymlinks: false
     # When true, the tools record each change of the session.
     recordsChanges: false
     # The gitignore patterns that the search tools skip. When the value is

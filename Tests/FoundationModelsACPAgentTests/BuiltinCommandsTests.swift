@@ -636,7 +636,7 @@ import Testing
     let changedTrigger = 0.7
     var configuration = StubProfileConfiguration.configuration
     configuration.tools.files = .enabled(
-      FilesToolOptions(readOnly: true, exclude: ["build/", "*.log"]))
+      FilesToolOptions(recordsChanges: true, exclude: ["build/", "*.log"]))
     configuration.tools.mcp = .enabled(servers: [
       MCPServerConfiguration(
         name: "svc",
