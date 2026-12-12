@@ -55,13 +55,15 @@ enum LiveAgent {
       recordingsDir: makeResolvedDirectory(label: "\(label)-recordings"),
       loader: LiveModelLoader(),
       samplingMode: .greedy,
-      hooks: hooks.dispatcher)
+      hooks: hooks.routerSetup,
+      folderWatcher: HostFolderWatcher.shared)
     // The shipped agent makes this choice before the load
     // (`ComposedAgent`): the largest default profile that fits the
     // memory of this Mac. A configuration that sets no profile thus
-    // loads the same profile here as in the shipped agent.
-    let fallbackProfileName = await ProfileMarketplaces(settingsFolders: settingsFolders)
-      .firstModelChoice(cwd: userDirectory, using: router)
+    // loads the same profile here as in the shipped agent. The launch sync
+    // `MarketplaceLaunchSync()` is the default of `ComposedAgent`.
+    let fallbackProfileName = await SettingsProfileMarketplaces(settingsFolders: settingsFolders)
+      .firstModelChoice(cwd: userDirectory, using: router, launch: MarketplaceLaunchSync())
     let configuration = try ConfigurationLoader(
       settingsFolders: settingsFolders,
       workingDirectory: userDirectory,

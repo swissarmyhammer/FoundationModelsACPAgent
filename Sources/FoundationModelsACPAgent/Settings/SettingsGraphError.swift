@@ -4,9 +4,12 @@ import FoundationModelsExtras
 /// A settings call that the `settings` engine refuses (ACPA-17).
 ///
 /// The `settings` endpoint and ``SettingsTool`` give each case in the
-/// `errors` list of a response, with its ``code`` in `extensions.code`. The
-/// ``message`` tells how to correct the call. No case holds a secret value:
-/// a case names a key path or a reference only.
+/// `errors` list of a response, with its ``code`` in `extensions.code`. A
+/// case with a ``correction`` has a ``message`` for a person, which tells
+/// what happened with no key path and no Keychain item name, and the
+/// correction tells a model the key paths and how to correct the call; the
+/// ``message`` of each other case tells both. No case holds a secret
+/// value: a case names a key path or a reference only.
 public enum SettingsGraphError: StoreCodedError, Equatable {
   /// `UNKNOWN_SECTION`: the first key of the key path is not a section of
   /// the configuration. The value is that key.
@@ -83,12 +86,50 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
   /// that the session can take, and is empty for a model with no levels.
   case unknownReasoningEffort(level: String, levels: [String])
 
-  /// `UNTRUSTED_CLIENT`: a client with the trust `external` called a field
-  /// of the endpoint that reads the settings. Such a client reads no
-  /// setting: a setting can hold the `env` of an MCP server, and the
-  /// session level of a folder that the client does not own. The same code
-  /// as the `mcpServers` endpoint gives.
-  case untrustedClient
+  /// `SECRET_NOT_OWN_ITEM`: a `keychain:<name>` reference of a secret key
+  /// names the Keychain item of another key (card ^42v3rrv). `keyPath` is
+  /// the dotted key path of the secret key, and `ownItem` is the one item
+  /// that it can name (``SecretItemName``), or `nil` when it can name no
+  /// item.
+  case secretNotOwnItem(keyPath: String, ownItem: String?)
+
+  /// `SECRET_SHARED_ITEM`: a `keychain:<name>` reference of a secret key
+  /// names an item that another key names already (card ^42v3rrv).
+  /// `keyPath` is the dotted key path of the secret key, and `otherKeyPath`
+  /// is the dotted key path of another key that names the item.
+  case secretSharedItem(keyPath: String, otherKeyPath: String)
+
+  /// `SECRET_NOT_OWN_ITEM`: a write that is not a person's gives a secret
+  /// key of the `cluster` section a `keychain:<name>` reference that is not
+  /// the own item of that key (``SecretItemName/modelOwnItemKeyPaths``).
+  /// `keyPath` is the dotted key path of the secret key, and `ownItem` is
+  /// the one item that the write can name.
+  case modelSecretNotOwnItem(keyPath: String, ownItem: String)
+
+  /// `MCP_TRASH_READ_ONLY`: a change of the settings writes the Trash of the
+  /// MCP servers, `tools.mcpTrash` (card ^m9df7c5). The endpoint and the
+  /// tool refuse it for each caller: a record of the Trash and a restore go
+  /// through the `mcpServers` endpoint and tool, which move each secret
+  /// with its server. The value is the dotted key path of the change.
+  case mcpTrashWrite(keyPath: String)
+
+  /// `LEVEL_NOT_LOADED`: the `config.yaml` of a level of the call does not read, render or
+  /// parse (step 5, card ^4gj3a0j). The store keeps no last good value of a level that no
+  /// subscription follows (the user's rule: no cache), so the read has no value to give. The
+  /// value is the load error of the file: its path, its line and its reason, with no text of
+  /// the file. The `problems` query lists the same error.
+  case levelNotLoaded(SettingsLoadError)
+
+  /// The code of ``levelNotLoaded(_:)``.
+  public static let levelNotLoadedCode = "LEVEL_NOT_LOADED"
+
+  /// The code of ``secretSharedItem(keyPath:otherKeyPath:)``: the code of the store
+  /// error.
+  public static let secretSharedItemCode = SettingsStoreError.secretSharedItemCode
+
+  /// The code of ``secretNotOwnItem(keyPath:ownItem:)``: the code of the
+  /// store error.
+  public static let secretNotOwnItemCode = SettingsStoreError.secretNotOwnItemCode
 
   /// The code of the error, for example `UNKNOWN_SECTION`.
   public var code: String {
@@ -100,18 +141,24 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
     case .otherSessionWorkingDirectory: "NOT_SESSION_CWD"
     case .secretNeedsReference: "SECRET_NEEDS_REFERENCE"
     case .templateNotKept: "TEMPLATE_NOT_KEPT"
-    case .invalidValue: "INVALID_VALUE"
-    case .noLevel: "NO_LEVEL"
+    case .invalidValue: SettingsStoreError.invalidValueCode
+    case .noLevel: SettingsStoreError.noLevelCode
     case .unreadableSecret: "SECRET_UNREADABLE"
     case .nullValue: "NULL_VALUE"
     case .noSessionReasoningEffort: "NO_SESSION"
     case .unknownReasoningEffort: "UNKNOWN_EFFORT"
-    case .untrustedClient: "UNTRUSTED_CLIENT"
+    case .secretNotOwnItem, .modelSecretNotOwnItem: Self.secretNotOwnItemCode
+    case .secretSharedItem: Self.secretSharedItemCode
+    case .mcpTrashWrite: "MCP_TRASH_READ_ONLY"
+    case .levelNotLoaded: Self.levelNotLoadedCode
     case .childRunProfile, .childRunMarketplaces, .childRunTemplate: ChildAgentRun.refusalCode
     }
   }
 
-  /// The message of the error: what is wrong, and how to correct the call.
+  /// The message of the error. With a ``correction``, it is the text for a
+  /// person: what happened, in one sentence, with no key path and no
+  /// Keychain item name. With no correction, it tells what is wrong, and
+  /// how to correct the call.
   public var message: String {
     switch self {
     case .unknownSection(let key):
@@ -127,9 +174,8 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
     case .otherSessionWorkingDirectory(let path):
       "The working directory \"\(path)\" is not the folder of this session. Give no cwd: the folder of this "
         + "session applies."
-    case .secretNeedsReference(let keyPath):
-      "\(keyPath) is a secret key. Give a \(ConfiguredSecret.referencePrefix)<name> reference, and put the "
-        + "value in the Keychain under <name>. A literal value is refused."
+    case .secretNeedsReference:
+      "This secret must be a reference to a Keychain item."
     case .templateNotKept(let keyPath):
       "The change of \(keyPath) is refused: the config.yaml of the level holds a template construct that a "
         + "write cannot keep. Edit the file by hand."
@@ -147,7 +193,7 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
       ChildAgentRun.templateRefusal
     case .nullValue(let keyPath):
       "The value of \(keyPath) is null, and updateSetting does not take null. To remove the key from the "
-        + "level, call clearSetting with the same keyPath and level."
+        + "level, call clearSetting with the same id and level."
     case .noSessionReasoningEffort:
       "The reasoning effort is a fact of a live session. Only the settings tool of that session reads and "
         + "sets it. A client sets it with session/set_config_option."
@@ -156,9 +202,46 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
     case .unknownReasoningEffort(let level, let levels):
       "\"\(level)\" is not a reasoning effort level of the model of this session. Give one of these levels: "
         + "\(levels.joined(separator: ", "))."
-    case .untrustedClient:
-      "An external client cannot read the settings: the settings hold the MCP servers of the user and the "
-        + "settings of each project folder. Use a device of the user."
+    case .secretNotOwnItem:
+      SecretItemName.notOwnItemMessage
+    case .secretSharedItem:
+      SecretItemName.sharedItemMessage
+    case .modelSecretNotOwnItem:
+      SecretItemName.modelNotOwnItemMessage
+    case .mcpTrashWrite:
+      "The MCP Trash changes only through the MCP servers."
+    case .levelNotLoaded:
+      "A settings file doesn\u{2019}t load, so the setting can\u{2019}t be read."
+    }
+  }
+
+  /// The text for a model of a refused secret, of a refused write of the
+  /// MCP Trash and of a level that does not load: the key paths or the file,
+  /// and how to correct the call. `nil` for each other case, whose
+  /// ``message`` tells it.
+  public var correction: String? {
+    switch self {
+    case .secretNeedsReference(let keyPath):
+      "\(keyPath) is a secret key. Give a \(ConfiguredSecret.referencePrefix)<name> reference, and put the "
+        + "value in the Keychain under <name>. A literal value is refused."
+    case .secretNotOwnItem(let keyPath, let ownItem):
+      SecretItemName.ownItemCorrection(keyPath: keyPath, ownItem: ownItem)
+    case .secretSharedItem(let keyPath, let otherKeyPath):
+      SecretItemName.sharedItemCorrection(keyPath: keyPath, otherKeyPath: otherKeyPath)
+    case .modelSecretNotOwnItem(let keyPath, let ownItem):
+      SecretItemName.modelOwnItemCorrection(keyPath: keyPath, ownItem: ownItem)
+    case .mcpTrashWrite(let keyPath):
+      "The change of \(keyPath) writes the Trash of the MCP servers, which the settings cannot change. "
+        + "Move an MCP server to the Trash and restore it with the mcpServers endpoint or tool."
+    case .levelNotLoaded(let error):
+      "The settings file \(error.path) does not load"
+        + (error.line.map { " (line \($0))" } ?? "") + ": \(error.message) "
+        + "Correct the file, then read the setting again. The problems query lists this error."
+    case .unknownSection, .invalidKeyPath, .relativeWorkingDirectory, .missingWorkingDirectory,
+      .otherSessionWorkingDirectory, .templateNotKept, .invalidValue, .noLevel, .unreadableSecret,
+      .childRunProfile, .childRunMarketplaces, .childRunTemplate, .nullValue,
+      .noSessionReasoningEffort, .unknownReasoningEffort:
+      nil
     }
   }
 
@@ -182,10 +265,20 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
       SettingsGraphError.invalidValue(detail: error.description)
     case let error as ProfileFileError:
       SettingsGraphError.invalidValue(detail: error.description)
+    case let error as SettingsLoadError:
+      SettingsGraphError.levelNotLoaded(error)
     case SettingsStoreError.marketplacesChange:
       SettingsGraphError.childRunMarketplaces
     case SettingsStoreError.templateChange:
       SettingsGraphError.childRunTemplate
+    case SettingsStoreError.secretNotOwnItem(let keyPath, _, let ownItem):
+      SettingsGraphError.secretNotOwnItem(keyPath: keyPath, ownItem: ownItem)
+    case SettingsStoreError.secretSharedItem(let keyPath, let otherKeyPath, _):
+      SettingsGraphError.secretSharedItem(keyPath: keyPath, otherKeyPath: otherKeyPath)
+    case SettingsStoreError.modelSecretNotOwnItem(let keyPath, _, let ownItem):
+      SettingsGraphError.modelSecretNotOwnItem(keyPath: keyPath, ownItem: ownItem)
+    case let error as SettingsStoreError where error.code == SettingsStoreError.invalidValueCode:
+      SettingsGraphError.invalidValue(detail: error.description)
     case let error as SettingsStoreError:
       SettingsGraphError.noLevel(detail: error.description)
     default:

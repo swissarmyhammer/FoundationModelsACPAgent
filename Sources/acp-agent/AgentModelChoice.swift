@@ -10,6 +10,9 @@ public enum AgentModelChoice: Equatable, Sendable {
 
   /// The deterministic stub model of the library (`ComposedAgent.ModelSource.stub`).
   ///
+  /// A stub process is a test child. It imports no session of the agents of the person
+  /// (``AgentComposition/compositionImportRoots(environment:homeDirectory:)``).
+  ///
   /// - Parameters:
   ///   - chunkGate: The path of a named pipe that the stub reads one byte
   ///     from before each chunk of the echoed prompt, or `nil` for the

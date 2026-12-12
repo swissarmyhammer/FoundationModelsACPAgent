@@ -66,8 +66,28 @@ struct RoutedSelectionModel: LanguageModel {
   init(profile: LanguageModelProfile) {
     self.init(tokenCounter: profile.flash.tokenCounter) { grammar, instructions in
       profile.flash.makeSession(
-        configuration: SessionConfiguration(instructions: instructions, grammar: grammar))
+        configuration: Self.sessionConfiguration(grammar: grammar, instructions: instructions))
     }
+  }
+
+  /// The configuration of the Router session of one generation call.
+  ///
+  /// The session has no working directory (`nil` on purpose): a selection
+  /// prompt gives the session no tools, so no tool reads a folder.
+  ///
+  /// - Parameters:
+  ///   - grammar: The grammar of the call, or `nil` for a call that asks for
+  ///     plain text.
+  ///   - instructions: The instructions of the call, or `nil` for none.
+  /// - Returns: The configuration of the session.
+  static func sessionConfiguration(grammar: Grammar?, instructions: String?)
+    -> SessionConfiguration
+  {
+    SessionConfiguration(
+      instructions: instructions, workingDirectory: nil, grammar: grammar,
+      inlineSettleGrace: CatalogContext.defaultInlineSettleGrace,
+      correctiveRetryCap: CatalogContext.correctiveRetryCap,
+      personNoticeSink: DroppingPersonNoticeSink())
   }
 
   /// Guided generation, thus a session can ask for a `Generable` type.

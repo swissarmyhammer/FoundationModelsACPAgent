@@ -129,22 +129,64 @@ public struct SessionOperationMount: Sendable {
   /// The tool: it describes its operations and has GraphQL endpoints.
   public let tool: any GraphQLEndpointTool & OperationDescribing
 
+  /// The end of what the mount holds outside the session, or `nil` when it holds nothing. For
+  /// example, the `kanban` mount closes its board view here: a view that is never closed keeps
+  /// its board watched. The session that owns the surface awaits it one time, at its close or at
+  /// a failed composition (``SessionSurface/shutdown()``).
+  public let close: (@Sendable () async -> Void)?
+
   /// Makes a mount.
   ///
   /// - Parameters:
   ///   - noun: The noun of the verbs.
   ///   - tool: The tool.
-  public init(noun: String, tool: any GraphQLEndpointTool & OperationDescribing) {
+  ///   - close: The end of what the mount holds outside the session, or `nil` for none. The
+  ///     default is `nil`.
+  public init(
+    noun: String, tool: any GraphQLEndpointTool & OperationDescribing,
+    close: (@Sendable () async -> Void)? = nil
+  ) {
     self.noun = noun
     self.tool = tool
+    self.close = close
   }
 }
 
-/// Makes the tools of one session from its context. The composition of each
-/// session runs each registered factory, and the Multitool registry of the
-/// session mounts each returned tool under its noun.
+/// Makes the tools of one session from its context, and gives the schema-only form of their
+/// GraphQL group for the one endpoint `sah` (step 5, card ^4gj3a0j).
 ///
-/// A factory must not keep the tools, the agent or the session: the tool
-/// value holds what it needs, and the release of the session releases it.
-public typealias SessionToolFactory =
-  @Sendable (SessionToolContext) async throws -> [SessionOperationMount]
+/// The composition of each session runs ``make`` of each registered factory, and the Multitool
+/// registry of the session mounts each returned tool under its noun. The agent composes the start
+/// schema of `sah` one time, before a session exists, from the groups of its packages and the
+/// ``schemaOnlyGroup`` of each factory. The two parts are one value, so a factory that gives a
+/// session group always gives its start group too: a call with no session then gets
+/// `SESSION_REQUIRED` for a field of that group, and never "unknown field".
+///
+/// A factory must not keep the tools, the agent or the session: the tool value holds what it
+/// needs, and the release of the session releases it. What the tool holds outside the session
+/// ends in the close of its mount (``SessionOperationMount/close``). When one factory of a
+/// composition throws, the composition closes each mount that it got before.
+public struct SessionToolFactory: Sendable {
+  /// The schema-only form of the group that the tools of ``make`` give, or `nil` for tools with
+  /// no GraphQL group. It has the same name, schema, field marks and name hints as the live
+  /// group, and its endpoint refuses each call (`SchemaOnlyGraphQLEndpoint`): the agent binds the
+  /// live group of the session at the call.
+  public let schemaOnlyGroup: GraphQLCatalogGroup?
+
+  /// Makes the tools of one session from its context.
+  public let make: @Sendable (SessionToolContext) async throws -> [SessionOperationMount]
+
+  /// Makes a factory.
+  ///
+  /// - Parameters:
+  ///   - schemaOnlyGroup: The schema-only form of the group of the tools, or `nil` for tools
+  ///     with no GraphQL group. It has no default: the host states it.
+  ///   - make: Makes the tools of one session from its context.
+  public init(
+    schemaOnlyGroup: GraphQLCatalogGroup?,
+    make: @escaping @Sendable (SessionToolContext) async throws -> [SessionOperationMount]
+  ) {
+    self.schemaOnlyGroup = schemaOnlyGroup
+    self.make = make
+  }
+}

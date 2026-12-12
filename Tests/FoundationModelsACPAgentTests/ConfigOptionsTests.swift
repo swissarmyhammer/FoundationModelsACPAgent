@@ -156,7 +156,7 @@ import Testing
   @Test
   func aClosedSessionAnswersInvalidParamsWithTheResumeHint() async throws {
     let fixture = try await Self.makeFixture(label: "ConfigOptionsTests-closed")
-    await fixture.harness.agent.markSessionClosed(fixture.sessionId)
+    try await fixture.harness.closeSession(fixture.sessionId)
 
     do {
       _ = try await fixture.harness.connection.setSessionConfigOption(

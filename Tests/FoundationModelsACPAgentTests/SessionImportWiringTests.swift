@@ -17,8 +17,8 @@ import Testing
 /// gets the access to a root after the launch, and the next call of the importer reads the new
 /// roots.
 ///
-/// Each tool test runs a scripted agent in the test process. The script calls
-/// `list external sessions` of the `sessions` tool. The other tests compose the agent over the
+/// Each tool test runs a scripted agent in the test process. The script queries
+/// `externalSessions` with the `graphql` tool. The other tests compose the agent over the
 /// stub model, and call its importer as the host of the external sessions. The list never waits
 /// for the index of external sessions, thus each test waits until the index is idle before it
 /// lists. The suite trait closes each harness of a test whose body throws.
@@ -28,14 +28,12 @@ import Testing
   /// The directory label of the suite.
   private static let label = "SessionImportWiringTests"
 
-  /// The text of the prompt that makes the scripted model call the `sessions` tool.
+  /// The text of the prompt that makes the scripted model call the `graphql` tool.
   private static let importMarker = "LIST-EXTERNAL-SESSIONS-BY-TOOL"
 
-  /// The name of the tool that the script calls.
-  private static let sessionsName = "sessions"
-
-  /// The arguments of the `list external sessions` call.
-  private static let listExternalArguments = #"{"op":"list external sessions"}"#
+  /// The query of the external sessions that the script runs.
+  private static let listExternalQuery =
+    "{ sessions { externalSessions { sessions { sourceId } unreadableSources } } }"
 
   /// The source id of the Claude Code session of the root.
   private static let claudeID = "7c1e0000-0000-4000-8000-000000000002"
@@ -61,7 +59,7 @@ import Testing
     return root
   }
 
-  /// Makes an agent whose script calls `list external sessions` at the import marker.
+  /// Makes an agent whose script queries the external sessions at the import marker.
   ///
   /// - Parameters:
   ///   - name: The label of the test.
@@ -75,7 +73,7 @@ import Testing
       script: [
         .onPrompt(
           containing: importMarker,
-          play: [.toolCall(name: sessionsName, argumentsJSON: listExternalArguments), .endPass]),
+          play: [try GraphQLCall.step(listExternalQuery), .endPass]),
         .endPass,
       ],
       label: "\(label)-\(name)",
@@ -119,7 +117,7 @@ import Testing
 
   // MARK: - Tests
 
-  @Test("list external sessions through the sessions tool lists a session of the import roots")
+  @Test("externalSessions through the graphql tool lists a session of the import roots")
   func listExternalSessionsListsASessionOfTheRoots() async throws {
     let fixture = try await Self.toolFixture(
       name: "claude", importRoots: [.claudeCode: try Self.makeClaudeRoot()])
@@ -130,17 +128,19 @@ import Testing
     #expect(output.contains(Self.claudeID), "\(output)")
   }
 
-  @Test("list external sessions with no import roots names each source with no access")
+  @Test("externalSessions with no import roots names each source with no access")
   func listExternalSessionsWithNoRootsNamesTheSources() async throws {
     let fixture = try await Self.toolFixture(name: "no-roots", importRoots: [:])
     defer { await fixture.close() }
 
     let output = try await Self.runListExternalSessions(on: fixture)
 
-    #expect(output.contains("No access to the sessions of codex"), "\(output)")
+    for source in ImportSourceAgent.allCases {
+      #expect(output.contains(source.rawValue), "\(output)")
+    }
   }
 
-  @Test("list external sessions after setImportRoots on the agent lists a session of the new root")
+  @Test("externalSessions after setImportRoots on the agent lists a session of the new root")
   func listExternalSessionsAfterSetImportRootsListsTheNewRoot() async throws {
     let fixture = try await Self.toolFixture(name: "set-roots", importRoots: [:])
     defer { await fixture.close() }

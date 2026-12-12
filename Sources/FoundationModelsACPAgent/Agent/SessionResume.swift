@@ -37,32 +37,6 @@ extension RequestError {
       ]))
   }
 
-  /// The `data.code` of ``sessionHasOwner(id:)``, for a client that tells
-  /// the refusals apart by code.
-  static let sessionHasOwnerCode = "SESSION_HAS_OWNER"
-
-  /// The reason of ``sessionHasOwner(id:)``.
-  private static let sessionHasOwnerReason =
-    "the session has an owner, and an external connection cannot take it"
-
-  /// The owner refusal (D120 c): an `external` connection asked to take a
-  /// session that another connection owns. Invalid request, with the id,
-  /// ``sessionHasOwnerCode`` and the reason in `data`. The owner does not
-  /// change, and the session goes on.
-  ///
-  /// - Parameter id: The session the connection tried to take.
-  /// - Returns: The typed invalid-request error.
-  static func sessionHasOwner(id: SessionId) -> RequestError {
-    RequestError(
-      code: .invalidRequest,
-      message: RequestError.invalidRequest.message,
-      data: .object([
-        "sessionId": .string(id.rawValue),
-        "code": .string(sessionHasOwnerCode),
-        "reason": .string(sessionHasOwnerReason),
-      ]))
-  }
-
   /// The unknown replay-cursor refusal: a cursor type
   /// this agent cannot honor must not degrade to a silent no-replay.
   /// Invalid params, with the refused type in `data`.
@@ -115,9 +89,8 @@ extension RoutedACPAgent {
   /// - Throws: The order rule's invalid-request error;
   ///   `RequestError.unknownSession` for an id no recording holds —
   ///   a deleted session included; the cwd-mismatch and
-  ///   unknown-cursor refusals; the owner refusal of an `external`
-  ///   connection (``RequestError/sessionHasOwner(id:)``); or whatever the
-  ///   composition or the restore throws.
+  ///   unknown-cursor refusals; or whatever the composition or the restore
+  ///   throws.
   public func resumeSession(_ params: ResumeSessionRequest) async throws -> ResumeSessionResponse {
     try await resumeSession(params, from: .direct)
   }
@@ -186,11 +159,10 @@ extension RoutedACPAgent {
     let additionalRoots = try requestedAdditionalRoots(of: params)
 
     // The resume takes the session for the connection of the request
-    // (D120 c) before anything else changes: an `external` connection
-    // cannot take a session that another connection owns. From here on,
-    // each update and each request for the user goes to the new owner,
-    // and the old owner gets none.
-    try takeSession(params.sessionId, for: caller)
+    // (D120 c) before anything else changes. From here on, each update and
+    // each request for the user goes to the new owner, and the old owner
+    // gets none.
+    connections.take(params.sessionId, by: caller)
 
     // A live entry gets the full teardown of `session/close` first: its
     // open prompts end with `idle(cancelled)`, its Router session closes
@@ -334,29 +306,6 @@ extension RoutedACPAgent {
   private func warnRefusedResume(_ message: Logger.Message, sessionId: SessionId) {
     ACPAgentTelemetry.logger(.sessionResume).warning(
       message, metadata: ACPAgentTelemetry.sessionMetadata(sessionId))
-  }
-
-  /// Takes a session for the connection of a resume (D120 c): the
-  /// connection becomes the owner (``ConnectionTable/take(_:by:holding:)``). A
-  /// `userDevice` connection takes each session; an `external` connection
-  /// takes only a session with no owner, or one that it owns.
-  ///
-  /// - Parameters:
-  ///   - sessionId: The session to take.
-  ///   - caller: The connection of the resume.
-  ///   - hold: The hold of the live updates of the tree, or `nil` for none
-  ///     (``ConnectionTable/take(_:by:holding:)``).
-  /// - Throws: ``RequestError/sessionHasOwner(id:)`` when the rule refuses
-  ///   the take.
-  func takeSession(
-    _ sessionId: SessionId, for caller: ConnectionId, holding hold: SessionResumeHold? = nil
-  ) throws {
-    guard connections.take(sessionId, by: caller, holding: hold) else {
-      warnRefusedResume(
-        "An external connection tried to take a session that has an owner. The agent refuses the resume.",
-        sessionId: sessionId)
-      throw RequestError.sessionHasOwner(id: sessionId)
-    }
   }
 
   /// The parsed replay cursor of the request, or `nil` for no replay.
@@ -511,7 +460,9 @@ extension RoutedACPAgent {
   ///     sessions complete.
   /// - Returns: The restored session and its reports.
   /// - Throws: `RequestError.unknownSession` when the recording is
-  ///   gone, the `RequestError` that the restore throws, or an internal
+  ///   gone, the coded refusal of a session in the Trash or of a session
+  ///   that another request restores now (``directoryRefusal(_:sessionId:)``),
+  ///   the `RequestError` that the restore throws, or an internal
   ///   `RequestError` whose message tells the cause of another failure.
   private func restoreRecordedSession(
     _ rootId: ULID, sessionId: SessionId, composition: SessionComposition,
@@ -531,7 +482,9 @@ extension RoutedACPAgent {
         hookSessionKey: hookLineage.sessionKey,
         claimingRuns: claimingRuns,
         transcriptReader: transcriptReader,
-        acceptingResidentModel: true)
+        acceptingResidentModel: true,
+        inlineSettleGrace: composition.surface.inlineSettleGrace,
+        personNoticeSink: personNoticeSink)
       logRestoreReports(of: restored, sessionId: sessionId)
       return restored
     } catch {
@@ -539,6 +492,9 @@ extension RoutedACPAgent {
       await composition.surface.shutdown()
       if case TranscriptTreeError.sessionNotFound = error {
         throw RequestError.unknownSession(id: sessionId)
+      }
+      if let refusal = Self.directoryRefusal(error, sessionId: sessionId) {
+        throw refusal
       }
       ACPAgentTelemetry.logger(.session).error(
         "The recorded session did not restore.",

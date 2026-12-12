@@ -1,6 +1,7 @@
 import Foundation
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsAgents
+import FoundationModelsExtras
 import FoundationModelsSkills
 import Testing
 
@@ -79,15 +80,15 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
   /// - Returns: The work tree of the repository.
   /// - Throws: Whatever the folder creation, the file write or a git
   ///   command throws.
-  static func makeMarketplaceRepository() throws -> URL {
+  static func makeMarketplaceRepository() async throws -> URL {
     let repository = makeResolvedDirectory(label: "SkillsMarketplaceTests-repo")
       .appendingPathComponent(repositoryFolderName, isDirectory: true)
     try FileManager.default.createDirectory(at: repository, withIntermediateDirectories: true)
-    try GitVerbSupport.makeRepository(in: repository, branch: marketplaceBranch)
-    try GitVerbSupport.commitFile(
+    try await GitVerbSupport.makeRepository(in: repository, branch: marketplaceBranch)
+    try await GitVerbSupport.commitFile(
       named: skillDocumentPath, text: document(named: skillName), message: "add the skill",
       in: repository)
-    try GitVerbSupport.commitFile(
+    try await GitVerbSupport.commitFile(
       named: agentDocumentPath, text: document(named: agentName), message: "add the agent",
       in: repository)
     return repository
@@ -170,7 +171,8 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
         cacheDirectory: makeResolvedDirectory(label: "SkillsMarketplaceTests-models")),
       settingsFolders: SettingsFolders(
         name: try DotfolderName(dotfolderName), home: home, environment: [:]), mode: .open,
-      environment: environment, agentConflictVersions: InertConflictVersionSource())
+      environment: environment, agentConflictVersions: InertConflictVersionSource(),
+      personNoticeSink: DroppingPersonNoticeSink())
   }
 
   /// Makes the skills source of `context`, and reads the entry names of
@@ -213,7 +215,7 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
   /// names.
   @Test
   func aMarketplaceOnMainGivesItsSkillAndItsAgentToTheSession() async throws {
-    let repository = try Self.makeMarketplaceRepository()
+    let repository = try await Self.makeMarketplaceRepository()
     let cache = makeResolvedDirectory(label: "SkillsMarketplaceTests-cache")
     let environment = Self.environment(cache: cache)
     let context = try await Self.makeContext(
@@ -239,7 +241,7 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
   /// environment names no cache folder.
   @Test
   func theStoreWritesItsCacheIntoTheFolderOfACustomHome() async throws {
-    let repository = try Self.makeMarketplaceRepository()
+    let repository = try await Self.makeMarketplaceRepository()
     let home = AgentHomeFixture.make(label: "SkillsMarketplaceTests-home")
     let context = try await Self.makeContext(
       repository: repository, home: home, environment: Self.environment(cache: nil))
@@ -256,7 +258,7 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
   /// environment stays empty.
   @Test
   func theFolderOfACustomHomeWinsOverTheCacheFolderOfTheEnvironment() async throws {
-    let repository = try Self.makeMarketplaceRepository()
+    let repository = try await Self.makeMarketplaceRepository()
     let home = AgentHomeFixture.make(label: "SkillsMarketplaceTests-home")
     let environmentCache = makeResolvedDirectory(label: "SkillsMarketplaceTests-environment-cache")
     let context = try await Self.makeContext(

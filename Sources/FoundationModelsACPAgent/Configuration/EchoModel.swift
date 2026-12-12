@@ -298,6 +298,27 @@ public struct StubEmbeddingContainer: LoadedEmbeddingContainer {
       [Float](repeating: Self.stubComponent, count: Self.stubDimension)
     }
   }
+
+  /// The most tokens of one text that the stub reads: the window that ``StubMetadata`` states.
+  ///
+  /// A real embedder tells its limit, and the registry cuts a longer text into parts. An
+  /// embedder that tells no limit makes the transcript search write the warning
+  /// `embeddingTokenLimitUnknown` to stderr, and a stub agent must keep its stderr empty.
+  ///
+  /// - Returns: The limit.
+  public func tokenLimit() async throws -> Int? {
+    StubMetadata.window
+  }
+
+  /// The token count of each text, with the counter of the stub chat model: one token for each
+  /// character.
+  ///
+  /// - Parameter texts: The texts.
+  /// - Returns: One count for each text, in order.
+  public func tokenCounts(of texts: [String]) async throws -> [Int] {
+    let counter = CharacterCountTokenCounter()
+    return texts.map { counter.count($0) }
+  }
 }
 
 /// A loader that downloads nothing and loads the stub containers.
@@ -397,6 +418,12 @@ struct StubMachine: MachineProbe {
 /// The numbers match Multitool's stub fixture, which measured them as
 /// sufficient for the sizing pass.
 struct StubMetadata: MetadataSource {
+  /// The decision type that the GGUF header of each stub GGUF file states (`<arch>.decision.type`),
+  /// or `nil` (the default) for no decision type. A test of a caller that reads the state cap of
+  /// the decision slot (`RoutedDecider.maximumStateTokens`) gives the type whose cap it needs:
+  /// Router gives 32,000 for `h2o-lightning`, and 0 for `lfm2-d1-omni`.
+  var decisionType: String?
+
   /// The context window the stub model reports, in tokens.
   ///
   /// Router sizes a session from the window that the model's own metadata
@@ -462,7 +489,7 @@ struct StubMetadata: MetadataSource {
     guard Self.ggufPaths.contains(path) else {
       throw StubMetadataError.noSuchFile(path)
     }
-    let header = StubGGUFHeader.bytes
+    let header = StubGGUFHeader.bytes(decisionType: decisionType)
     let clamped = range.clamped(to: 0..<header.count)
     return header.subdata(in: clamped)
   }
@@ -503,11 +530,15 @@ enum StubGGUFHeader {
   ]
 
   /// The bytes of the header.
-  static let bytes: Data = {
+  ///
+  /// - Parameter decisionType: The `<arch>.decision.type` text of the header, for example
+  ///   `h2o-lightning`, or `nil` (the default) for a header with no decision type.
+  /// - Returns: The bytes.
+  static func bytes(decisionType: String? = nil) -> Data {
     var data = Data("GGUF".utf8)
     append(version, to: &data)
     append(UInt64(0), to: &data)
-    append(UInt64(unsignedValues.count + 1), to: &data)
+    append(UInt64(unsignedValues.count + 1 + (decisionType == nil ? 0 : 1)), to: &data)
     append(string: "general.architecture", to: &data)
     append(stringType, to: &data)
     append(string: architecture, to: &data)
@@ -516,8 +547,13 @@ enum StubGGUFHeader {
       append(unsignedType, to: &data)
       append(entry.value, to: &data)
     }
+    if let decisionType {
+      append(string: "\(architecture).decision.type", to: &data)
+      append(stringType, to: &data)
+      append(string: decisionType, to: &data)
+    }
     return data
-  }()
+  }
 
   /// Appends one little-endian integer.
   ///
@@ -546,6 +582,9 @@ public enum EchoModel {
   /// metadata, and a loader that downloads nothing. Every profile it
   /// resolves is resident at once, and every session it opens answers
   /// through the loader's containers — ``EchoLLMContainer`` by default.
+  /// The router watches the inbox folders of its sessions with the one
+  /// folder watcher of the process (``HostFolderWatcher/shared``), as the
+  /// live router does.
   ///
   /// Each call also makes its own `ModelPool`, and that is what keeps the
   /// answer the caller's own. A pool holds one resident container for each
@@ -569,16 +608,16 @@ public enum EchoModel {
   ///     session runs in a detached task, which does not get a task-local
   ///     tracer, so a test that captures the Router spans gives its tracer
   ///     here.
-  ///   - hooks: The dispatcher that each session of the router sends its
-  ///     hook events to, or `nil` (the default) for no hooks. An agent
-  ///     gives the ``AgentHooks/dispatcher`` of its ``AgentHooks``.
+  ///   - hooks: The hooks of the router, or `nil` (the default) for no
+  ///     hooks. An agent gives the ``AgentHooks/routerSetup`` of its
+  ///     ``AgentHooks``.
   /// - Returns: The router to resolve against.
   public static func makeRouter(
     cacheDirectory: URL,
     recordingsDirectory: URL? = nil,
     loader: any ModelLoader = StubModelLoader(),
     tracer: (any Tracer)? = nil,
-    hooks: HookDispatcher? = nil
+    hooks: RouterHookSetup? = nil
   ) -> Router {
     Router(
       cacheDir: cacheDirectory,
@@ -588,7 +627,8 @@ public enum EchoModel {
       metadataSource: StubMetadata(),
       loader: loader,
       pool: ModelPool(),
-      hooks: hooks
+      hooks: hooks,
+      folderWatcher: HostFolderWatcher.shared
     )
   }
 }

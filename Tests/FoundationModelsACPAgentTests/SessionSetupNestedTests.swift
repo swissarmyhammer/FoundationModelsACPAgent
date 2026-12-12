@@ -16,9 +16,6 @@ import Testing
   /// The prefix of the folders of each fixture of this suite.
   private static let label = "SessionSetupNestedTests"
 
-  /// The name of an endpoint that no session has.
-  private static let missingEndpointName = "no-such-endpoint"
-
   /// The value of the `active_sessions` gauge when one session is open.
   private static let oneOpenSession = 1.0
 
@@ -38,7 +35,8 @@ import Testing
       workingDirectory: parentSession.workingDirectory,
       recordingRoot: parentSession.recordingDirectory.deletingLastPathComponent(),
       agentSpawn: SessionRecord.AgentSpawn(
-        parentSessionId: parentSession.id, parentToolCallId: "tool-call-1"))
+        parentSessionId: parentSession.id, parentToolCallId: "tool-call-1"),
+      inlineSettleGrace: CatalogContext.defaultInlineSettleGrace, correctiveRetryCap: nil, personNoticeSink: DroppingPersonNoticeSink())
   }
 
   /// Opens a nested session below `parentId` on the agent of `fixture`.
@@ -206,6 +204,38 @@ import Testing
       try await agent.registerNestedSession(nested, parent: unknown)
     }
     #expect(agent.sessionTree.parent(of: SessionId(rawValue: nested.id.description)) == nil)
+    // The agent refused the session, so the test that made it closes it.
+    await nested.close()
+    await fixture.close()
+  }
+
+  /// A nested session that registers while the teardown of its parent runs is refused. The
+  /// teardown marks the parent as closing before its first suspension, and it retires only the
+  /// children that it read at its start. A child that the teardown did not read would stay open.
+  @Test
+  func aNestedSessionThatRegistersDuringTheTeardownOfItsParentIsRefused() async throws {
+    let fixture = try await ScriptedPromptFixture.make(script: [.endPass], label: Self.label)
+    let agent = fixture.harness.agent
+    let rootId = fixture.sessionId
+    let parentSession = try #require(await agent.sessions[rootId]?.session)
+    let nested = Self.makeNestedRouterSession(below: parentSession)
+    let gateRan = WatchedValue(false)
+    let refused = WatchedValue(false)
+    await agent.useTeardownGate { sessionId in
+      guard sessionId == rootId, !gateRan.value else { return }
+      gateRan.update { $0 = true }
+      do {
+        _ = try await agent.registerNestedSession(nested, parent: rootId)
+      } catch {
+        refused.update { $0 = true }
+        // The agent refused the session, so the test that made it closes it.
+        await nested.close()
+      }
+    }
+
+    _ = try await fixture.harness.connection.closeSession(CloseSessionRequest(sessionId: rootId))
+
+    #expect(refused.value)
     await fixture.close()
   }
 
@@ -275,7 +305,7 @@ import Testing
     #expect(lastValue == Self.oneOpenSession)
   }
 
-  /// The tunnel reaches a session through its own endpoints. A nested
+  /// The tunnel reaches a session through its own groups. A nested
   /// session has none. It borrows the tools of its parent. So a call that
   /// names it gets `NOT_FOUND`. This is the same answer as for a session
   /// that the agent does not have.
@@ -286,9 +316,7 @@ import Testing
     let childId = try await Self.openNestedSession(in: fixture, below: fixture.sessionId)
 
     await #expect(throws: GraphQLTunnelError.sessionNotFound(childId)) {
-      try await agent.tunnelEndpoint(
-        named: Self.missingEndpointName, sessionId: childId,
-        viewer: agent.connections.viewer(of: .direct))
+      try await agent.callGroups(of: childId)
     }
     await fixture.close()
   }

@@ -53,8 +53,9 @@ struct DirectoryScheduleSessionHost: ScheduleSessionHost {
   /// Opens the new root session of one firing, and starts its run: the
   /// prompt of the schedule is the first message of the session.
   ///
-  /// - Parameter request: The schedule id, the agent, the prompt and the
-  ///   folder of the firing.
+  /// - Parameter request: The schedule id, the title, the agent, the prompt
+  ///   and the folder of the firing. The session gets the title of the
+  ///   request, and a request with no agent runs the built-in default agent.
   /// - Returns: The run, or why the session did not open, as a person reads
   ///   it.
   func openRootSession(for request: ScheduleSessionRequest) async -> ScheduleFiringStart {
@@ -72,7 +73,8 @@ struct DirectoryScheduleSessionHost: ScheduleSessionHost {
     do {
       summary = try await directory.start(
         SessionStartRequest(
-          agentID: request.agent.id, workingDirectory: folder, firstMessage: request.prompt,
+          agentID: request.agent?.id ?? AgentCatalog.defaultAgentID, workingDirectory: folder,
+          firstMessage: request.prompt, title: request.title,
           origin: .trigger))
     } catch {
       return .failed(

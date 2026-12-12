@@ -1,12 +1,13 @@
 import FoundationModelsAgents
 import FoundationModelsMultitool
+import FoundationModelsRules
 import FoundationModelsSkills
 
 /// The parts that a session composition started and still owns, which
 /// ``stop()`` stops (task ^2zm9hbk).
 ///
 /// `RoutedACPAgent.composeSession`, ``ToolCatalog/sessionSurface(context:skills:agentRegistry:)``
-/// and ``ToolCatalog/makeRegistry(context:)`` add each part when they start
+/// and ``ToolCatalog/makeRegistry(context:catalog:)`` add each part when they start
 /// it (tasks ^2zm9hbk and ^0rma59k). A step that throws before the surface
 /// owns the parts then stops them, and the caller gets the error of the
 /// step. ``SessionSurface/shutdown()`` stops the parts of a surface with the
@@ -26,6 +27,10 @@ struct StartedSessionParts: Sendable {
   /// The watched skills registry.
   var skillsRegistry: SkillsRegistry? = nil
 
+  /// The rule book of the session, which watches the agent and project rule folders of the
+  /// session (card ^z45pcx5).
+  var ruleBook: RuleBook? = nil
+
   /// The marketplace layers of the skills store.
   var marketplaces: (any SessionMarketplaceStore)? = nil
 
@@ -37,6 +42,10 @@ struct StartedSessionParts: Sendable {
 
   /// The MCP server pool: the servers, their subprocesses and the refresher.
   var serverPool: MCPServerPool? = nil
+
+  /// The close of each mount of the session tool factories (``SessionOperationMount/close``),
+  /// in mount order.
+  var mountCloses: [@Sendable () async -> Void] = []
 
   /// Adds the parts that the build of the registry took: the leases and the
   /// server pool.
@@ -57,16 +66,21 @@ struct StartedSessionParts: Sendable {
   }
 
   /// Stops each part: first the agent runs, then the watches of the
-  /// registries and the marketplace layers, then the leases and the server
-  /// pool. A stop of a registry or of the marketplace layers that already
-  /// stopped does nothing. A lease is released one time for each call, thus
+  /// registries and the marketplace layers, then the mounts of the session
+  /// tool factories, then the leases and the server pool. A stop of a
+  /// registry or of the marketplace layers that already stopped does nothing.
+  /// A lease is released and a mount is closed one time for each call, thus
   /// a composition calls ``stop()`` one time.
   func stop() async {
     await agentRuns?.announcer.stop()
     await agentRuns?.runner.stop()
     await agentRegistry?.stopWatching()
     await skillsRegistry?.stopWatching()
+    await ruleBook?.stopWatching()
     await marketplaces?.stop()
+    for close in mountCloses {
+      await close()
+    }
     await codeContextLease?.release()
     await shellStoreLease?.release()
     await serverPool?.shutdownAll()

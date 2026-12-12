@@ -27,7 +27,7 @@ private func logListFailure(_ error: any Error) {
 /// The use of the marketplaces of one working directory by one session.
 ///
 /// The skills registry and the agent registry of the session read their
-/// marketplace layers through the lease, and the `marketplaces` tool of the
+/// marketplace layers through the lease, and the `marketplaces` group of the
 /// session has its endpoint. The sessions of one working directory share the
 /// store and the endpoint.
 final class MarketplaceLease: SessionMarketplaceStore, Sendable {
@@ -43,7 +43,11 @@ final class MarketplaceLease: SessionMarketplaceStore, Sendable {
 
   /// Gives the lease back, or `nil` after ``stop()``. Thus a second stop does not
   /// take the lease of a different session.
-  private let release: Mutex<(@Sendable () async -> Void)?>
+  ///
+  /// The closure is in a ``LockedAsyncAction`` box, never bare: a bare closure in a
+  /// `Mutex` gets a new pair of thunks at each read, and the chain can overflow the
+  /// stack when it is freed (note 76, card ^r6h19t5).
+  private let release: Mutex<LockedAsyncAction<Void, Void>?>
 
   /// Makes a lease.
   ///
@@ -60,7 +64,7 @@ final class MarketplaceLease: SessionMarketplaceStore, Sendable {
     self.store = store
     self.endpoint = endpoint
     self.startStores = startStores
-    self.release = Mutex(release)
+    self.release = Mutex(LockedAsyncAction { (_: Void) in await release() })
   }
 
   /// Makes the lease of a catalog that has no agent, over a fixed list.
@@ -73,14 +77,16 @@ final class MarketplaceLease: SessionMarketplaceStore, Sendable {
   ///   - workingDirectory: The working directory of the session.
   ///   - cacheDirectory: The skills marketplace cache.
   ///   - environment: The environment that names the read-only seed folder.
+  ///   - fetchTimeout: The time limit of a fetch.
   convenience init(
     of sources: [MarketplaceSource], workingDirectory: URL, cacheDirectory: URL,
-    environment: [String: String]
+    environment: [String: String], fetchTimeout: Duration
   ) {
     let store = FolderMarketplaceStore(
       user: SettingsProfileMarketplaces.makeLiveStore(
         over: MarketplaceRegistry(storage: InMemoryMarketplaceSourceStorage()),
-        cacheDirectory: cacheDirectory, environment: environment),
+        cacheDirectory: cacheDirectory, environment: environment, stack: DotfolderStack(layers: []),
+        fetchTimeout: fetchTimeout),
       project: InMemoryMarketplaceSourceStorage(sources: sources), projectRoot: workingDirectory)
     self.init(store: store, startStores: { try await store.start() }, release: { await store.stop() })
   }
@@ -114,7 +120,7 @@ final class MarketplaceLease: SessionMarketplaceStore, Sendable {
       defer { release = nil }
       return release
     }
-    await release?()
+    await release?(())
   }
 }
 
@@ -135,7 +141,9 @@ public actor MarketplaceStoreTable {
     /// endpoint has one change log, thus each session of the folder shares it.
     let endpoint: Result<MarketplacesGraph, any Error>
 
-    /// The task that reads the lists again after a change of a settings file.
+    /// The task that reads the lists again after a change of a settings file. It follows the
+    /// session level of the folder while it runs (``SettingsStore/startWatching(cwd:)``), and
+    /// releases it at its end (card `^dbhyex5`).
     let follow: Task<Void, Never>
 
     /// The count of the open leases.
@@ -151,8 +159,21 @@ public actor MarketplaceStoreTable {
   /// The store of the USER list. Each folder store reads it.
   nonisolated let user: LiveMarketplaceStore
 
+  /// The dotfolder watch service of the host, through which the endpoint of each folder watches
+  /// the facts file of the stack of ``user``.
+  private let watchService: DotfolderWatchService
+
   /// The entry of each working directory, by its standardized path.
   private var entries: [String: Entry] = [:]
+
+  /// The count of the open leases of the store of a working directory, or `0` when the table
+  /// holds no store of it. Only a test reads it, to find the holder of a watch of the folder.
+  ///
+  /// - Parameter workingDirectory: The working directory.
+  /// - Returns: The count.
+  func leaseCount(of workingDirectory: URL) -> Int {
+    entries[workingDirectory.standardizedFileURL.path]?.leases ?? 0
+  }
 
   /// True after the first start of ``user``.
   private var isUserStarted = false
@@ -169,9 +190,11 @@ public actor MarketplaceStoreTable {
   /// - Parameters:
   ///   - settings: The settings store of the agent.
   ///   - user: The store of the USER list.
-  init(settings: SettingsStore, user: LiveMarketplaceStore) {
+  ///   - watchService: The dotfolder watch service of the host.
+  init(settings: SettingsStore, user: LiveMarketplaceStore, watchService: DotfolderWatchService) {
     self.settings = settings
     self.user = user
+    self.watchService = watchService
   }
 
   /// Gives the marketplaces of a working directory to one session.
@@ -258,10 +281,24 @@ public actor MarketplaceStoreTable {
     let open = entries.values
     entries = [:]
     for entry in open {
-      entry.follow.cancel()
-      await entry.store.stop()
+      await Self.end(entry)
     }
     await user.stop()
+  }
+
+  /// Ends the work of one entry: the follow of the settings, the store, and the watch of the
+  /// facts file of the endpoint. The endpoint can live longer than the entry (the catalog of a
+  /// closed session keeps it), and the process has one folder watcher, so the end stops that
+  /// watch and does not wait for the release of the endpoint (card ^qytf60q).
+  ///
+  /// - Parameter entry: The entry.
+  private static func end(_ entry: Entry) async {
+    entry.follow.cancel()
+    await entry.follow.value
+    await entry.store.stop()
+    if case .success(let endpoint) = entry.endpoint {
+      await endpoint.stopWatching()
+    }
   }
 
   /// The storage of the project list of a working directory.
@@ -282,7 +319,11 @@ public actor MarketplaceStoreTable {
     let store = FolderMarketplaceStore(
       user: user, project: projectStorage(of: workingDirectory), projectRoot: workingDirectory)
     let changes = settings.changes()
+    let settings = settings
     let follow = Task { [weak self] in
+      // The follow counts also when the read throws, thus the release below stays paired; a
+      // level that cannot be read gives its error at the load of the list.
+      try? await settings.startWatching(cwd: workingDirectory)
       for await change in changes where Self.canChangeTheList(change, inFolder: key) {
         do {
           try await store.load()
@@ -293,9 +334,15 @@ public actor MarketplaceStoreTable {
         // The next change does not wait for the network.
         Task { _ = try? await self?.startUserStore(for: workingDirectory) }
       }
+      // The cancel of the task ends the loop.
+      await settings.release(cwd: workingDirectory)
     }
     return Entry(
-      store: store, endpoint: Result { try MarketplacesGraph(store: store) }, follow: follow)
+      store: store,
+      endpoint: Result {
+        try MarketplacesGraph(store: store, watchService: watchService)
+      },
+      follow: follow)
   }
 
   /// Tells if a change of the settings can change the list in force of a
@@ -347,7 +394,6 @@ public actor MarketplaceStoreTable {
       return
     }
     entries[key] = nil
-    entry.follow.cancel()
-    await entry.store.stop()
+    await Self.end(entry)
   }
 }

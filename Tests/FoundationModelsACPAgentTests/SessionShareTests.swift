@@ -25,14 +25,14 @@ import Testing
   private static let noHistoryCorrective =
     "This server has no history of the session. Use Export as Markdown… in the app."
 
-  /// The text of the prompt that makes the scripted model call the `sessions` tool.
+  /// The text of the prompt that makes the scripted model call the `graphql` tool.
   private static let shareMarker = "SHARE-BY-TOOL"
 
-  /// The name of the `sessions` tool.
-  private static let sessionsName = "sessions"
+  /// The host of the link that the fake store gives each share.
+  private static let shareHost = "share.example"
 
   /// The link that the fake store gives each share.
-  private static let shareURL = URL(string: "https://share.example/session-share")!
+  private static let shareURL = URL(string: "https://\(shareHost)/session-share")!
 
   /// The time of each share of the fake store.
   private static let shareDate = Date(timeIntervalSince1970: 1_800_000_000)
@@ -181,26 +181,33 @@ import Testing
     !SessionMergeEngine(replaying: [update]).transcriptUpdates.isEmpty
   }
 
-  /// Opens a scripted agent whose model calls the `sessions` tool with `arguments` on the
-  /// share marker, over the fake store `store`.
+  /// Opens a scripted agent whose model calls the `graphql` tool on the share marker, over the
+  /// fake store `store`.
   ///
   /// - Parameters:
   ///   - name: The label of the test.
-  ///   - arguments: The JSON arguments of the call.
+  ///   - mutation: The mutation of the group `sessions`, for the `id` of the session.
   ///   - store: The fake store of the host, or `nil` for an agent with no sharer.
   /// - Returns: The fixture.
   private static func toolFixture(
-    name: String, arguments: String, store: FakeShareStore?
+    name: String, store: FakeShareStore?, mutation: (String) -> String
   ) async throws -> ScriptedPromptFixture {
-    try await ScriptedPromptFixture.make(
-      script: [
-        .onPrompt(
-          containing: shareMarker,
-          play: [.toolCall(name: sessionsName, argumentsJSON: arguments), .endPass]),
-        .endPass,
-      ],
+    let call = GraphQLCallFile(label: "\(label)-\(name)-call")
+    let fixture = try await ScriptedPromptFixture.make(
+      script: [.onPrompt(containing: shareMarker, play: [call.step, .endPass]), .endPass],
       label: "\(label)-\(name)",
       sessionShareHost: store?.host)
+    let id = "id: \"\(fixture.sessionId.rawValue)\""
+    try call.write("mutation { sessions { \(mutation(id)) } }")
+    return fixture
+  }
+
+  /// The `addShare` mutation of a session, which gives the link of the share.
+  ///
+  /// - Parameter id: The `id` field of the input.
+  /// - Returns: The field of the mutation.
+  private static func addShare(_ id: String) -> String {
+    "addShare(input: {\(id)}) { url }"
   }
 
   /// Runs the share marker prompt, and gives the output of the tool calls of the session.
@@ -275,24 +282,24 @@ import Testing
     }
   }
 
-  // MARK: - The sessions tool
+  // MARK: - The graphql tool
 
-  @Test("add share through the sessions tool gives the link of the host")
+  @Test("addShare through the graphql tool gives the link of the host")
   func shareSessionGivesTheLinkOfTheHost() async throws {
     let fixture = try await Self.toolFixture(
-      name: "share", arguments: #"{"op":"add share"}"#, store: FakeShareStore())
+      name: "share", store: FakeShareStore(), mutation: Self.addShare)
     defer { await fixture.close() }
 
     let output = try await Self.runShareCall(on: fixture)
 
-    #expect(output.contains(Self.shareURL.absoluteString), "\(output)")
+    #expect(output.contains(Self.shareHost), "\(output)")
   }
 
-  @Test("add share gives the host the server snapshot of the session")
+  @Test("addShare gives the host the server snapshot of the session")
   func shareSessionGivesTheHostTheSnapshot() async throws {
     let store = FakeShareStore()
     let fixture = try await Self.toolFixture(
-      name: "share-snapshot", arguments: #"{"op":"add share"}"#, store: store)
+      name: "share-snapshot", store: store, mutation: Self.addShare)
     defer { await fixture.close() }
     try await Self.seed(fixture.sessionId, on: fixture.harness.agent)
 
@@ -302,26 +309,31 @@ import Testing
     #expect(shared.markdown.contains(Self.thoughtText), "\(shared.markdown)")
   }
 
-  @Test("edit share gives the host the options of the share with the new Keep Updated")
+  @Test("updateShare gives the host the new options, and the share stays updated")
   func updateShareGivesTheHostKeepUpdated() async throws {
     let store = FakeShareStore()
-    let fixture = try await Self.toolFixture(
-      name: "update", arguments: #"{"op":"edit share","keepUpdated":true}"#, store: store)
+    let fixture = try await Self.toolFixture(name: "update", store: store) {
+      "updateShare(input: {\($0), thoughts: false}) { url }"
+    }
     defer { await fixture.close() }
-    await store.seed(try fixture.sessionId.ulid(), options: .defaults)
+    var stored = SessionShareOptions.defaults
+    stored.keepUpdated = false
+    await store.seed(try fixture.sessionId.ulid(), options: stored)
 
     _ = try await Self.runShareCall(on: fixture)
 
     var expected = SessionShareOptions.defaults
+    expected.includeThoughts = false
     expected.keepUpdated = true
     #expect(await store.updatedOptions == [expected])
   }
 
-  @Test("remove share calls the stop of the host for the session")
+  @Test("removeShare calls the stop of the host for the session")
   func stopSharingCallsTheHost() async throws {
     let store = FakeShareStore()
-    let fixture = try await Self.toolFixture(
-      name: "stop", arguments: #"{"op":"remove share"}"#, store: store)
+    let fixture = try await Self.toolFixture(name: "stop", store: store) {
+      "removeShare(input: {\($0)}) { id }"
+    }
     defer { await fixture.close() }
     let id = try fixture.sessionId.ulid()
     await store.seed(id, options: .defaults)
@@ -331,10 +343,10 @@ import Testing
     #expect(await store.stoppedSessions == [id])
   }
 
-  @Test("add share with no sharer gives the corrective of SHARING_UNAVAILABLE")
+  @Test("addShare with no sharer gives the corrective of SHARING_UNAVAILABLE")
   func shareSessionWithNoSharerIsUnavailable() async throws {
     let fixture = try await Self.toolFixture(
-      name: "no-sharer", arguments: #"{"op":"add share"}"#, store: nil)
+      name: "no-sharer", store: nil, mutation: Self.addShare)
     defer { await fixture.close() }
 
     let output = try await Self.runShareCall(on: fixture)

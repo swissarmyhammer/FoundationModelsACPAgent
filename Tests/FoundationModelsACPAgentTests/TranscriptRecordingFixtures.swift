@@ -191,7 +191,8 @@ struct RecordedProjectFixture {
     let session = profile.standard.makeSession(
       workingDirectory: sessionWorkingDirectory ?? workingDirectory,
       recordingRoot: root,
-      agentSpawn: agentSpawn)
+      agentSpawn: agentSpawn,
+      inlineSettleGrace: CatalogContext.defaultInlineSettleGrace, correctiveRetryCap: nil, personNoticeSink: DroppingPersonNoticeSink())
     for prompt in prompts {
       _ = try await session.respond(to: prompt)
     }

@@ -63,6 +63,11 @@ struct SessionBuild {
   /// The methods that the client can use on the session.
   let capabilities: SessionCapabilitySet
 
+  /// The context of the builtin commands of the session, or `nil` for a nested session. The
+  /// registration binds it before the session is in the table
+  /// (``RoutedACPAgent/registerSession(_:sessionId:parent:build:events:)``).
+  let builtinContext: BuiltinCommandContext?
+
   /// The build of a root session. Its parts come from the composition, the
   /// placement and the command registry that the mount made.
   ///
@@ -70,6 +75,7 @@ struct SessionBuild {
   ///   - composition: What the composition pipeline built for the session.
   ///   - placement: Where the session works, and its user presence.
   ///   - commands: The command registry of the session.
+  ///   - builtinContext: The context of the builtin commands of the session.
   ///   - selectedSlot: The model slot of the Router session.
   ///   - announcedConfigOptions: The config-option list of the first
   ///     announcement.
@@ -78,6 +84,7 @@ struct SessionBuild {
     composition: SessionComposition,
     placement: SessionPlacement,
     commands: CommandRegistry,
+    builtinContext: BuiltinCommandContext,
     selectedSlot: ModelSlot,
     announcedConfigOptions: [SessionConfigOption],
     history: SessionMergeEngine
@@ -91,6 +98,7 @@ struct SessionBuild {
     transcriptRoot = composition.transcriptRoot
     surface = composition.surface
     self.commands = commands
+    self.builtinContext = builtinContext
     self.selectedSlot = selectedSlot
     self.announcedConfigOptions = announcedConfigOptions
     agentOption = composition.agent?.option
@@ -138,10 +146,23 @@ struct SessionBuild {
     runCallJoins = RunCallJoinTable(
       holds: parent.surface.runCallJoins.holds, messages: parent.surface.runCallJoins.messages)
     capabilities = SessionCapabilitySet(advertised: SubagentAnnouncer.childCapabilities)
+    builtinContext = nil
   }
 }
 
 extension RoutedACPAgent {
+  /// Makes a new stream of the sessions that the agent registers in ``sessions``. Each call gives
+  /// a new stream of its own. The stream gives the id of each session after its entry is in the
+  /// table and in the ``ActiveSession/children`` of its parent. It gives each registration after
+  /// this call, and it ends when the agent goes away. A caller that subscribes and then reads the
+  /// table misses no registration. The unit tests read it: they wait until a nested session is in
+  /// the table, with no poll.
+  ///
+  /// - Returns: The stream of the registrations after this call.
+  nonisolated func registrations() -> AsyncStream<SessionId> {
+    registrationFeed.subscribe()
+  }
+
   /// The gate that holds the updates of a nested session until the announcer opens it.
   ///
   /// The agents tool starts a nested session, so its surface has an announcer. A surface with
@@ -258,14 +279,27 @@ extension RoutedACPAgent {
     } else {
       outputs = await session.streamSessionEvents()
     }
+    // The session follows the settings of its folder until its close
+    // (``releaseSessionLevel(cwd:)``), and its folder may have library watches. The follow
+    // comes before the entry: a close that finds the entry then always finds the follow to
+    // release. A follow after the entry waited while a close could run, and that close
+    // released nothing, so the folder stayed watched (card ^qytf60q).
+    await followSessionLevel(cwd: build.workingDirectory)
     // No `await` stands between the link and the entry, so the parent
     // cannot leave the table between them.
     do {
       try linkNested(sessionId, under: parent)
     } catch {
+      await releaseSessionLevel(cwd: build.workingDirectory)
       await projector.stop()
       throw error
     }
+    // The builtins have their session and projector before the entry is in the table: a client
+    // that knows the id can send a command as soon as the entry is there.
+    build.builtinContext?.bind(
+      BuiltinCommandContext.Binding(
+        session: session, sessionId: sessionId, transcriptDirectory: session.recordingDirectory,
+        projector: projector, registry: build.commands))
     sessions[sessionId] = ActiveSession(
       session: session,
       configuration: build.configuration,
@@ -289,10 +323,17 @@ extension RoutedACPAgent {
       capabilities: build.capabilities,
       isReplayOnly: build.isReplayOnly,
       retainedHistory: RetainedHistory(build.history))
+    sessions[sessionId]?.builtinContext = build.builtinContext
     if let parent {
       sessions[parent]?.children.append(sessionId)
     }
+    registrationFeed.publish([sessionId])
     recordActiveSessions()
+    // A disable of an MCP server reaches the servers of the surface that the session owns
+    // (card ^fty10wn); a nested session borrows the surface of its parent.
+    if parent == nil {
+      mcpConnections.attach(build.surface.mcpServers, to: session.id)
+    }
     await projector.attach(
       outputs, from: SessionProjector.Source(id: session.id, session: session))
     // A new entry can unblock an announcement that waited for it.
@@ -307,13 +348,19 @@ extension RoutedACPAgent {
   ///   - sessionId: The session.
   ///   - parent: The session that it is nested in, or `nil`.
   /// - Throws: `RequestError.unknownSession` when `parent` is not in the
-  ///   table, and ``SessionTreeError`` when the tree refuses the link.
+  ///   table, `RequestError.closedSession` when `parent` is closed or its teardown started
+  ///   (``ActiveSession/isClosing``), and ``SessionTreeError`` when the tree refuses the link.
+  ///   The teardown of a parent reads its children one time and retires only them, so a child
+  ///   linked after the start of the teardown would stay open with no close that ends it.
   private func linkNested(_ sessionId: SessionId, under parent: SessionId?) throws {
     guard let parent else {
       return
     }
-    guard sessions[parent] != nil else {
+    guard let parentEntry = sessions[parent] else {
       throw RequestError.unknownSession(id: parent)
+    }
+    guard !parentEntry.isClosed, !parentEntry.isClosing else {
+      throw RequestError.closedSession(id: parent)
     }
     try sessionTree.link(sessionId, toParent: parent)
   }
@@ -338,7 +385,9 @@ extension RoutedACPAgent {
   ///     starts from. It is empty for a new run.
   /// - Returns: The ACP session id of the nested session.
   /// - Throws: Whatever ``registerSession(_:sessionId:parent:build:events:)``
-  ///   throws.
+  ///   throws. When the call throws, the agent does not own `session`: the
+  ///   caller closes it (`RoutedSession.close()`), or its inbox watch and its
+  ///   other work stay on the one folder watcher of the process.
   @discardableResult
   func registerNestedSession(
     _ session: any RoutedSession, parent: SessionId, events: AsyncStream<SessionOutput>? = nil,
@@ -385,12 +434,15 @@ extension RoutedACPAgent {
   /// is. A session that the table does not hold is left as it is too. A root
   /// session stays in the table, closed and resumable.
   ///
-  /// - Parameter sessionId: The nested session.
-  func retireSession(_ sessionId: SessionId) async {
+  /// - Parameters:
+  ///   - sessionId: The nested session.
+  ///   - stopsEndAtCancel: `true` in the shutdown of the process: a cancel then ends the wait
+  ///     for each stop of the teardown.
+  func retireSession(_ sessionId: SessionId, stopsEndAtCancel: Bool = false) async {
     guard let entry = sessions[sessionId], let parent = entry.parentSessionId else {
       return
     }
-    await tearDownSession(sessionId, entry: entry)
+    await tearDownSession(sessionId, entry: entry, stopsEndAtCancel: stopsEndAtCancel)
     // The child sent its last updates, so the list of the parent can drop it.
     await sessions[parent]?.stateLedger.subagentRetired(sessionId)
     // The snapshot timeline belongs to the folder, and the child leaves it as it was. Only the

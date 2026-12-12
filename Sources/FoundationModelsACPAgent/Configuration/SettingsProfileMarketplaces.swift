@@ -1,6 +1,7 @@
 import CGitConfigIsolation
 import Foundation
 import FoundationModelsExtras
+import FoundationModelsMarketplaces
 import FoundationModelsRouter
 import FoundationModelsSkills
 import Marketplace
@@ -44,27 +45,31 @@ public struct SettingsProfileMarketplaces: Sendable {
     list(cwd: cwd).sources
   }
 
-  /// The list of ``sources(cwd:)``, and the folder of its project.
+  /// The list of ``sources(cwd:)``, the folder of its project, and the time
+  /// limit of a fetch in the configuration of the working directory.
   ///
   /// The cache has its own data for each project list. Thus a read of the cache
   /// needs the folder, but only when the project layer holds the list.
   ///
   /// - Parameter cwd: The working directory, or `nil` for the list of the user
   ///   level.
-  /// - Returns: The list, and `cwd` when the project layer holds the list, or
-  ///   `nil` for the list of the user.
-  func list(cwd: URL?) -> (sources: [MarketplaceSource], projectRoot: URL?) {
+  /// - Returns: The list, `cwd` when the project layer holds the list, or
+  ///   `nil` for the list of the user, and the time limit. A configuration
+  ///   that does not load gives the default limit.
+  func list(cwd: URL?) -> (
+    sources: [MarketplaceSource], projectRoot: URL?, fetchTimeout: Duration
+  ) {
     let loader = ConfigurationLoader(
       settingsFolders: settingsFolders,
       workingDirectory: cwd ?? SettingsStore.placeholderDirectory)
     do {
       let list = try loader.marketplaceList()
-      return (list.sources, list.isOfProject ? cwd : nil)
+      return (list.sources, list.isOfProject ? cwd : nil, list.fetchTimeout)
     } catch {
       ACPAgentTelemetry.logger(.configuration).warning(
         "The marketplace list does not load. The profiles have no marketplace layer.",
         metadata: ACPAgentTelemetry.errorMetadata(error))
-      return ([], nil)
+      return ([], nil, .seconds(ToolsConfiguration.defaultMarketplaceFetchTimeoutSeconds))
     }
   }
 
@@ -109,15 +114,20 @@ public struct SettingsProfileMarketplaces: Sendable {
   /// - Returns: The layers.
   func layers(of sources: [MarketplaceSource], projectRoot: URL?) -> [MarketplaceLayer] {
     MarketplaceStore.layers(
-      of: sources, layout: SkillMarketplaceLayout.skills, policy: Self.policy, projectRoot: projectRoot,
+      of: sources, layout: SkillMarketplaceLayout.skills,
+      policy: Self.policy(fetchTimeout: list(cwd: projectRoot).fetchTimeout),
+      projectRoot: projectRoot,
       cacheDirectory: settingsFolders.home.skillsMarketplaceCacheDirectory,
       environment: settingsFolders.environment
     ).reversed()
   }
 
   /// What each marketplace store and each read of the cache permits.
-  private static var policy: MarketplacePolicy {
-    MarketplacePolicy()
+  ///
+  /// - Parameter fetchTimeout: The time limit of a fetch
+  ///   (`tools.marketplaceFetchTimeoutSeconds`). The library names no number.
+  private static func policy(fetchTimeout: Duration) -> MarketplacePolicy {
+    MarketplacePolicy(fetchTimeout: fetchTimeout)
   }
 
   /// Syncs the marketplaces of the list of a working directory at the launch of the host,
@@ -154,14 +164,15 @@ public struct SettingsProfileMarketplaces: Sendable {
   func syncAtLaunch(
     cwd: URL?, launch: MarketplaceLaunchSync, transport: any GitTransport = makeTransport()
   ) async {
-    let (sources, projectRoot) = list(cwd: cwd)
+    let (sources, projectRoot, fetchTimeout) = list(cwd: cwd)
     guard !sources.isEmpty else {
       return
     }
     let ids = listings(of: sources.filter(\.enabled), projectRoot: projectRoot)
       .filter { $0.key != nil && !$0.isLocalFolder }
       .map(\.id)
-    let store = makeLaunchStore(of: sources, projectRoot: projectRoot, transport: transport)
+    let store = makeLaunchStore(
+      of: sources, projectRoot: projectRoot, fetchTimeout: fetchTimeout, transport: transport)
     await launch.run(over: store, syncing: ids)
   }
 
@@ -175,19 +186,22 @@ public struct SettingsProfileMarketplaces: Sendable {
   ///   - transport: The git transport.
   /// - Returns: The store. The init reads nothing and does no fetch.
   private func makeLaunchStore(
-    of sources: [MarketplaceSource], projectRoot: URL?, transport: any GitTransport
+    of sources: [MarketplaceSource], projectRoot: URL?, fetchTimeout: Duration,
+    transport: any GitTransport
   ) -> any LaunchMarketplaceStore {
     let cacheDirectory = settingsFolders.home.skillsMarketplaceCacheDirectory
     let environment = settingsFolders.environment
     guard let projectRoot else {
       return Self.makeLiveStore(
         over: MarketplaceRegistry(storage: InMemoryMarketplaceSourceStorage(sources: sources)),
-        cacheDirectory: cacheDirectory, environment: environment, transport: transport)
+        cacheDirectory: cacheDirectory, environment: environment,
+        stack: DotfolderStack(layers: []), fetchTimeout: fetchTimeout, transport: transport)
     }
     return FolderMarketplaceStore(
       user: Self.makeLiveStore(
         over: MarketplaceRegistry(storage: InMemoryMarketplaceSourceStorage()),
-        cacheDirectory: cacheDirectory, environment: environment, transport: transport),
+        cacheDirectory: cacheDirectory, environment: environment,
+        stack: DotfolderStack(layers: []), fetchTimeout: fetchTimeout, transport: transport),
       project: InMemoryMarketplaceSourceStorage(sources: sources), projectRoot: projectRoot)
   }
 
@@ -268,17 +282,33 @@ public struct SettingsProfileMarketplaces: Sendable {
   ///   - registry: The registry that has the list.
   ///   - cacheDirectory: The skills marketplace cache.
   ///   - environment: The environment that names the read-only seed folder.
+  ///   - stack: The dotfolder stack whose highest user layer holds the facts file of the
+  ///     marketplaces, which keeps the tags and the `enabled` of a marketplace of a list that the
+  ///     user cannot write (``factsStack(of:)``), or a stack with no layer for a store that keeps
+  ///     no facts (a store of the launch sync).
   ///   - transport: The git transport. The default is ``makeTransport()``. A test gives a
   ///     remote that does not answer.
   /// - Returns: The store. The init reads nothing and does no fetch.
   static func makeLiveStore(
     over registry: MarketplaceRegistry, cacheDirectory: URL, environment: [String: String],
+    stack: any DotfolderStacking, fetchTimeout: Duration,
     transport: any GitTransport = makeTransport()
   ) -> LiveMarketplaceStore {
     _ = gitConfigIsolation
     return LiveMarketplaceStore(
       registry: registry, layout: SkillMarketplaceLayout.skills, cacheDirectory: cacheDirectory,
-      policy: policy, transport: transport, environment: environment)
+      policy: policy(fetchTimeout: fetchTimeout), transport: transport, environment: environment, stack: stack)
+  }
+
+  /// The dotfolder stack whose one layer holds the facts file of the marketplaces: the user layer
+  /// of the configuration (``SettingsFolders/userConfigurationLayer``). The file is
+  /// `marketplaces.facts.yaml` in its root (Marketplaces 9d4cee1), and the endpoint of each
+  /// session watches it through this layer.
+  ///
+  /// - Parameter settingsFolders: The settings folders of the host.
+  /// - Returns: The stack.
+  static func factsStack(of settingsFolders: SettingsFolders) -> DotfolderStack {
+    DotfolderStack(layers: [settingsFolders.userConfigurationLayer])
   }
 
   /// Makes the git transport of each marketplace store of the host: libgit2 with the

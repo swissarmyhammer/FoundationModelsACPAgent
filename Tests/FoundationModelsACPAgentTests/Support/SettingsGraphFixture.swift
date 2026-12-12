@@ -22,8 +22,8 @@ struct SettingsGraphFixture {
 
   /// A query of one setting. A `null` or absent `$cwd` gives no `cwd`.
   static let settingQuery = """
-    query($keyPath: [String!]!, $cwd: String) {
-      setting(keyPath: $keyPath, cwd: $cwd) \(settingFields)
+    query($id: ID!, $cwd: String) {
+      setting(id: $id, cwd: $cwd) \(settingFields)
     }
     """
 
@@ -45,12 +45,12 @@ struct SettingsGraphFixture {
   /// one of its aliases.
   ///
   /// - Parameter name: The name of the mutation in the document.
-  /// - Returns: The document, whose variables are `$keyPath`, `$value`,
+  /// - Returns: The document, whose variables are `$id`, `$value`,
   ///   `$level` and `$cwd`.
   static func updateDocument(named name: String) -> String {
     """
-    mutation($keyPath: [String!]!, $value: JSON!, $level: SettingLevel!, $cwd: String) {
-      \(name)(input: {keyPath: $keyPath, value: $value, level: $level, cwd: $cwd}) \(settingFields)
+    mutation($id: ID!, $value: JSON!, $level: SettingLevel!, $cwd: String) {
+      \(name)(input: {id: $id, value: $value, level: $level, cwd: $cwd}) \(settingFields)
     }
     """
   }
@@ -59,12 +59,12 @@ struct SettingsGraphFixture {
   /// of its aliases.
   ///
   /// - Parameter name: The name of the mutation in the document.
-  /// - Returns: The document, whose variables are `$keyPath`, `$level` and
+  /// - Returns: The document, whose variables are `$id`, `$level` and
   ///   `$cwd`.
   static func clearDocument(named name: String) -> String {
     """
-    mutation($keyPath: [String!]!, $level: SettingLevel!, $cwd: String) {
-      \(name)(input: {keyPath: $keyPath, level: $level, cwd: $cwd}) \(settingFields)
+    mutation($id: ID!, $level: SettingLevel!, $cwd: String) {
+      \(name)(input: {id: $id, level: $level, cwd: $cwd}) \(settingFields)
     }
     """
   }
@@ -72,16 +72,16 @@ struct SettingsGraphFixture {
   /// A query of one setting with no `cwd`. A session tool reads the
   /// setting for its session folder, and the endpoint reads the user level.
   static let sessionSettingQuery = """
-    query($keyPath: [String!]!) {
-      setting(keyPath: $keyPath) \(settingFields)
+    query($id: ID!) {
+      setting(id: $id) \(settingFields)
     }
     """
 
   /// An `updateSetting` mutation with no `cwd`. A session tool writes the
   /// level for its session folder.
   static let sessionSetMutation = """
-    mutation($keyPath: [String!]!, $value: JSON!, $level: SettingLevel!) {
-      updateSetting(input: {keyPath: $keyPath, value: $value, level: $level}) \(settingFields)
+    mutation($id: ID!, $value: JSON!, $level: SettingLevel!) {
+      updateSetting(input: {id: $id, value: $value, level: $level}) \(settingFields)
     }
     """
 
@@ -103,7 +103,7 @@ struct SettingsGraphFixture {
   /// The query of the load error of each level. A `null` or absent `$cwd`
   /// gives no `cwd`.
   static let problemsQuery =
-    "query($cwd: String) { problems(cwd: $cwd) { level cwd path line message } }"
+    "query($cwd: String) { problems(cwd: $cwd) { items { level cwd path line message } } }"
 
   /// The response key of the query of the load errors.
   static let problemsField = "problems"
@@ -169,8 +169,6 @@ struct SettingsGraphFixture {
   ///   - label: The prefix that names the test.
   ///   - secretStore: The secret store of the settings store, for example a
   ///     ``FailingSecretStore``.
-  ///   - changeCapacity: The number of the newest changes that the change
-  ///     log of the store keeps, or the default of the store.
   ///   - fallbackProfileName: The fallback profile of the store. The
   ///     default is `large`: the choice of a Mac where `large` fits.
   ///   - profiles: Where the default profiles are. The user layer by
@@ -180,15 +178,15 @@ struct SettingsGraphFixture {
   ///   the error of the schema build.
   init(
     label: String, secretStore: any SecretStore,
-    changeCapacity: Int = SettingsStore.defaultChangeCapacity,
     fallbackProfileName: String = DefaultProfiles.defaultName,
     profiles: SettingsFoldersFixture.DefaultProfileSource = .userLayer
   ) throws {
     settingsFolders = try SettingsFoldersFixture.make(
       label: "SettingsGraph-\(label)", profiles: profiles)
     store = SettingsStore(
-      settingsFolders: settingsFolders, secretStore: secretStore, changeCapacity: changeCapacity,
+      settingsFolders: settingsFolders, secretStore: secretStore,
       fallbackProfileName: fallbackProfileName)
+    HarnessRegistry.current?.endAfterTheTest(store)
     graph = try SettingsGraph(store: store)
     firstDirectory = makeResolvedDirectory(label: "SettingsGraph-\(label)-first")
     secondDirectory = makeResolvedDirectory(label: "SettingsGraph-\(label)-second")
@@ -216,7 +214,7 @@ struct SettingsGraphFixture {
 
   // MARK: - Calls
 
-  /// Runs one document against the endpoint with no viewer.
+  /// Runs one document against the endpoint as a person (``PersonViewer/device``).
   ///
   /// - Parameters:
   ///   - document: The GraphQL document.
@@ -226,7 +224,28 @@ struct SettingsGraphFixture {
   ///   response is not a JSON object.
   func run(_ document: String, variables: [String: Map] = [:]) async throws -> GraphQLReply {
     try GraphQLReply(
-      await graph.execute(query: document, variables: variables, operationName: nil, viewer: nil))
+      await graph.execute(
+        query: document, variables: variables, operationName: nil, viewer: PersonViewer.device))
+  }
+
+  /// Runs one document against the endpoint as a model: with no viewer, inside the tool call of
+  /// a model run (``ModelRun``). A write of a model records no address of a secret (card
+  /// ^m9df7c5).
+  ///
+  /// - Parameters:
+  ///   - document: The GraphQL document.
+  ///   - variables: The values of its variables.
+  /// - Returns: The parsed response.
+  /// - Throws: What ``run(_:variables:)`` throws.
+  func runAsModel(_ document: String, variables: [String: Map] = [:]) async throws
+    -> GraphQLReply
+  {
+    let graph = graph
+    return try GraphQLReply(
+      await ModelRun.run {
+        try await graph.execute(
+          query: document, variables: variables, operationName: nil, viewer: nil)
+      })
   }
 
   /// Reads one setting through the endpoint.
@@ -256,10 +275,44 @@ struct SettingsGraphFixture {
     async throws
     -> GraphQLReply
   {
-    var variables = Self.variables(keyPath: keyPath, cwd: workingDirectory)
-    variables["value"] = value
-    variables["level"] = .string(level)
-    return try await run(Self.setMutation, variables: variables)
+    try await run(
+      Self.setMutation,
+      variables: Self.setVariables(value, at: keyPath, level: level, cwd: workingDirectory))
+  }
+
+  /// Sets one value through the endpoint as a model (``runAsModel(_:variables:)``).
+  ///
+  /// - Parameters:
+  ///   - value: The new value.
+  ///   - keyPath: The key path.
+  ///   - level: The `SettingLevel` name.
+  ///   - workingDirectory: The working directory of the session, or `nil`
+  ///     for a call with no `cwd`.
+  /// - Returns: The response.
+  /// - Throws: What ``run(_:variables:)`` throws.
+  func setAsModel(_ value: Map, at keyPath: [String], level: String, cwd workingDirectory: URL?)
+    async throws -> GraphQLReply
+  {
+    try await runAsModel(
+      Self.setMutation,
+      variables: Self.setVariables(value, at: keyPath, level: level, cwd: workingDirectory))
+  }
+
+  /// The variables of a ``setMutation`` call.
+  ///
+  /// - Parameters:
+  ///   - value: The new value.
+  ///   - keyPath: The key path.
+  ///   - level: The `SettingLevel` name.
+  ///   - workingDirectory: The working directory of the session, or `nil`
+  ///     for a call with no `cwd`.
+  /// - Returns: The variables.
+  static func setVariables(
+    _ value: Map, at keyPath: [String], level: String, cwd workingDirectory: URL?
+  ) -> [String: Map] {
+    var values = clearVariables(at: keyPath, level: level, cwd: workingDirectory)
+    values["value"] = value
+    return values
   }
 
   /// Clears one key through the endpoint.
@@ -274,9 +327,42 @@ struct SettingsGraphFixture {
   func clear(_ keyPath: [String], level: String, cwd workingDirectory: URL?) async throws
     -> GraphQLReply
   {
-    var variables = Self.variables(keyPath: keyPath, cwd: workingDirectory)
-    variables["level"] = .string(level)
-    return try await run(Self.clearMutation, variables: variables)
+    try await run(
+      Self.clearMutation,
+      variables: Self.clearVariables(at: keyPath, level: level, cwd: workingDirectory))
+  }
+
+  /// Clears one key through the endpoint as a model (``runAsModel(_:variables:)``).
+  ///
+  /// - Parameters:
+  ///   - keyPath: The key path.
+  ///   - level: The `SettingLevel` name.
+  ///   - workingDirectory: The working directory of the session, or `nil`
+  ///     for a call with no `cwd`.
+  /// - Returns: The response.
+  /// - Throws: What ``run(_:variables:)`` throws.
+  func clearAsModel(_ keyPath: [String], level: String, cwd workingDirectory: URL?) async throws
+    -> GraphQLReply
+  {
+    try await runAsModel(
+      Self.clearMutation,
+      variables: Self.clearVariables(at: keyPath, level: level, cwd: workingDirectory))
+  }
+
+  /// The variables of a ``clearMutation`` call.
+  ///
+  /// - Parameters:
+  ///   - keyPath: The key path.
+  ///   - level: The `SettingLevel` name.
+  ///   - workingDirectory: The working directory of the session, or `nil`
+  ///     for a call with no `cwd`.
+  /// - Returns: The variables.
+  static func clearVariables(at keyPath: [String], level: String, cwd workingDirectory: URL?)
+    -> [String: Map]
+  {
+    var values = variables(keyPath: keyPath, cwd: workingDirectory)
+    values["level"] = .string(level)
+    return values
   }
 
   /// Starts the subscription of each change for `workingDirectory`.
@@ -319,8 +405,8 @@ struct SettingsGraphFixture {
   ///   when the response has no list of problems.
   func problems(cwd workingDirectory: URL?) async throws -> [[String: Any]] {
     let reply = try await run(Self.problemsQuery, variables: Self.cwdVariable(workingDirectory))
-    return try #require(
-      reply.data?[Self.problemsField] as? [[String: Any]], "no problems in \(reply.text)")
+    let page = reply.data?[Self.problemsField] as? [String: Any]
+    return try #require(page?["items"] as? [[String: Any]], "no problems in \(reply.text)")
   }
 
   /// The variables of a key path and a working directory.
@@ -329,11 +415,11 @@ struct SettingsGraphFixture {
   ///   - keyPath: The key path.
   ///   - workingDirectory: The working directory of the session, or `nil`
   ///     for no `cwd`.
-  /// - Returns: The variable `keyPath`, and the variable `cwd` when
-  ///   `workingDirectory` is given.
+  /// - Returns: The variable `id`, the dotted key path, and the variable
+  ///   `cwd` when `workingDirectory` is given.
   static func variables(keyPath: [String], cwd workingDirectory: URL?) -> [String: Map] {
     var variables = cwdVariable(workingDirectory)
-    variables["keyPath"] = .array(keyPath.map(Map.string))
+    variables["id"] = .string(keyPath.joined(separator: "."))
     return variables
   }
 
@@ -365,9 +451,12 @@ struct GraphQLReply {
   /// The `code` of each item of `extensions.warnings`, in order.
   let warningCodes: [String]
 
-  /// Each item of `extensions.rewrites` as its `from` and `to` names, in
-  /// order.
-  let rewrites: [[String]]
+  /// The `extensions.correction` of each error that has one, in order: the
+  /// text for a model, for example the correction of a wrong name.
+  let corrections: [String]
+
+  /// The code of an error of validation, for example of a wrong name.
+  static let validationFailedCode = GraphQLToolkitError.unknownName(correction: "").code
 
   /// Reads a response.
   ///
@@ -382,13 +471,12 @@ struct GraphQLReply {
     codes = errors.compactMap { error in (error["extensions"] as? [String: Any])?["code"] as? String
     }
     messages = errors.compactMap { error in error["message"] as? String }
+    corrections = errors.compactMap { error in
+      (error["extensions"] as? [String: Any])?["correction"] as? String
+    }
     let extensions = object["extensions"] as? [String: Any]
     let warnings = extensions?["warnings"] as? [[String: Any]] ?? []
     warningCodes = warnings.compactMap { warning in warning["code"] as? String }
-    let rewriteItems = extensions?["rewrites"] as? [[String: Any]] ?? []
-    rewrites = rewriteItems.map { rewrite in
-      [rewrite["from"], rewrite["to"]].compactMap { $0 as? String }
-    }
   }
 
   /// The object of one field of `data`.

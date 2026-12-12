@@ -23,7 +23,7 @@ import Testing
 /// The `5` row belongs to `doctor`, and `DoctorCommandTests` drives it:
 /// that suite runs stub components through the Extras runner and asserts
 /// the code of each of the three health statuses.
-@Suite(.stubModel) struct ExitCodeTests {
+@Suite(.closesHarnesses, .stubModel) struct ExitCodeTests {
   // MARK: - Constants
 
   /// The prompt text of every case here.

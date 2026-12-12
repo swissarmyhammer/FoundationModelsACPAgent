@@ -207,9 +207,15 @@ enum SessionHistoryFile {
 /// Each write is one locked operation.
 /// A read, a change and a write back in two steps can lose an update.
 /// The connection can write that update between the steps.
+///
+/// Each write is an event (``changes()``), so a reader can wait until the history holds an
+/// update, with no poll.
 final class RetainedHistory: Sendable {
   /// The merged history, under the lock.
   private let engine: Mutex<SessionMergeEngine>
+
+  /// The subscribers of the changes of the history (``changes()``).
+  private let changeFeed = SubscriberFeed<RetainedHistoryChange>()
 
   /// The clock of the dates that the history records (``EntryDateRecord``).
   private let now: @Sendable () -> Date
@@ -232,6 +238,17 @@ final class RetainedHistory: Sendable {
     engine.withLock { $0 }
   }
 
+  /// Makes a new stream of the changes of the history. Each call gives a new stream of its own.
+  /// The stream gives one event after each write that comes after this call, and it ends when the
+  /// history goes away. An event carries no data: the reader reads ``snapshot``. A change that
+  /// the reader did not read yet replaces an older one, so the stream of a slow reader does not
+  /// grow. The unit tests read it: they wait until the history holds an update, with no poll.
+  ///
+  /// - Returns: The stream of the changes after this call.
+  func changes() -> AsyncStream<RetainedHistoryChange> {
+    changeFeed.subscribe()
+  }
+
   /// Merges one update into the history. When the update adds an entry that the history dates
   /// (``SessionEntry/isDatedInHistory``), the history also records the date of that entry
   /// (``EntryDateRecord``) in the same locked operation.
@@ -252,6 +269,7 @@ final class RetainedHistory: Sendable {
         }
       }
     }
+    changeFeed.publish([RetainedHistoryChange()])
   }
 
   /// Records the command list and the configuration options of a
@@ -260,6 +278,7 @@ final class RetainedHistory: Sendable {
   /// - Parameter response: The response.
   func seed(from response: NewSessionResponse) {
     engine.withLock { _ = $0.seed(from: response) }
+    changeFeed.publish([RetainedHistoryChange()])
   }
 
   /// Records the command list and the configuration options of a
@@ -268,6 +287,30 @@ final class RetainedHistory: Sendable {
   /// - Parameter response: The response.
   func seed(from response: ResumeSessionResponse) {
     engine.withLock { _ = $0.seed(from: response) }
+    changeFeed.publish([RetainedHistoryChange()])
+  }
+}
+
+/// One change of a ``RetainedHistory`` (``RetainedHistory/changes()``). The event carries no
+/// data, so a newer change replaces each older change that the reader did not read.
+struct RetainedHistoryChange: SubscriberEvent {
+  /// The one part of a change: the whole history.
+  enum Part: Hashable {
+    /// The history.
+    case history
+  }
+
+  /// The history: each change has this part.
+  var replacementKeys: [Part] {
+    [.history]
+  }
+
+  /// Nothing: the newer change replaces this change.
+  ///
+  /// - Parameter newer: The newer change.
+  /// - Returns: `nil`.
+  func remainder(after newer: Self) -> Self? {
+    nil
   }
 }
 
@@ -918,7 +961,8 @@ extension RoutedACPAgent {
   }
 }
 
-/// The record of a notice of a model change in the retained history.
+/// The record of a notice of a model change in the retained history. The notice of the first
+/// record of the addresses of the secrets (``SecretAddressNotice``) is kept with it too.
 ///
 /// A `notice` is not history in ACP: the merge engine does not keep it. A model change is a fact
 /// of the session, so the history keeps its notice as an entry of a private update type, at its

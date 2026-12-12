@@ -4,26 +4,19 @@ import Testing
 
 @testable import FoundationModelsACPAgent
 
-/// The conformance of the noun `profile` (TestudoApp D250, D251): the `models`
-/// tool and the `models` endpoint have one shape, and each catalog operation
-/// gives the answer of the field of the endpoint that does the same work.
+/// The conformance of the noun `profile` (TestudoApp D250, D251): each catalog
+/// operation of the `models` tool gives the answer of the field of the `models`
+/// endpoint that does the same work.
+///
+/// The shape check of the contract is the group check of Extras
+/// (`GraphQLCatalogGroupConformance`). It needs the `profiles` group of the
+/// endpoint, which card ^6c6gtmb gives.
 @Suite struct ModelsConformanceTests {
   /// The folders and the endpoint of a test.
   private typealias Catalog = ModelsGraphProfileCatalogTests.Catalog
 
   /// The values of a profile with each key.
   private typealias FullProfile = ModelsGraphProfileCatalogTests.FullProfile
-
-  /// The columns of the catalog contract that apply to a profile. A profile
-  /// cannot be off, and it has no folder with other files.
-  private static let columns: Set<GraphQLCatalogColumn> = [.layer, .diagnostics, .content]
-
-  /// The names that only one side has.
-  private static let oneSided: Set<GraphQLCatalogOneSidedName> = [
-    GraphQLCatalogOneSidedName(
-      "cwd", onlyIn: .endpoint,
-      reason: "the endpoint has the scope of the server, and the tool uses the folder of its session")
-  ]
 
   /// The fields of a reasoning effort.
   private static let effortFields =
@@ -43,20 +36,6 @@ import Testing
     \(profileFields) path content models { \(ModelsToolTests.modelFields) \(effortFields) } \
     requiredBytes budgetBytes fitError \(effortFields) diagnostics { \(diagnosticFields) }
     """
-
-  // MARK: - The shape
-
-  /// The catalog check of Extras finds no problem.
-  @Test func theToolAndTheEndpointHaveTheShapeOfTheContract() async throws {
-    let catalog = try Catalog("conformance")
-
-    let problems = await GraphQLCatalogConformance.problems(
-      tool: try ModelsToolTests.tool(over: catalog).operationTool, endpoint: catalog.graph,
-      rules: ModelsGraph.rules, noun: ModelsNouns.profile, columns: Self.columns,
-      oneSided: Self.oneSided)
-
-    #expect(problems == [])
-  }
 
   // MARK: - The answers
 
@@ -194,9 +173,10 @@ import Testing
     #expect(try toolCatalog.userText() == endpointCatalog.userText())
   }
 
-  /// `remove profile` and `removeProfile` with the same input give the same
-  /// answer: the id, the layer, and the profile that applies after the remove.
-  @Test func removeProfileGivesTheAnswerOfTheEndpoint() async throws {
+  /// `remove profile` and `removeProfile` with the same input remove the same
+  /// file: the tool gives the id and the layer of the file, and the endpoint
+  /// gives the profile of that file (the standard result of `remove`).
+  @Test func removeProfileRemovesTheFileOfTheEndpoint() async throws {
     let toolCatalog = try ModelsToolTests.catalog("same-remove-tool")
     let endpointCatalog = try ModelsToolTests.catalog("same-remove-endpoint")
     _ = try await toolCatalog.addProjectProfile()
@@ -207,11 +187,11 @@ import Testing
     let reply = try await endpointCatalog.run(
       """
       mutation { removeProfile(input: {id: "custom", layer: PROJECT, cwd: "\(cwd)"}) \
-      { id layer profile { \(Self.profileFields) } } }
+      { \(Self.profileFields) } }
       """)
 
-    #expect(removal["layer"] as? String == "project")
-    #expect((removal["profile"] as? [String: Any])?["layer"] as? String == "user")
-    try Self.expectSame(removal, as: "removeProfile", in: reply)
+    let removed = try #require(reply.data?["removeProfile"] as? [String: Any], "\(reply.text)")
+    #expect(removal["id"] as? String == removed["id"] as? String)
+    #expect(removal["layer"] as? String == (Self.toolForm(removed) as? [String: Any])?["layer"] as? String)
   }
 }

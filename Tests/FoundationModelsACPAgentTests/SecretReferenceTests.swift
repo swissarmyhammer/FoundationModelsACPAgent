@@ -17,7 +17,7 @@ import Testing
   // MARK: - Constants
 
   /// The reference name of the Tavily key.
-  private static let referenceName = "tavily-api-key"
+  private static let referenceName = SecretItemName.webAPIKey(.tavily)
 
   /// The text that `config.yaml` holds for the Tavily key.
   private static let referenceText = "keychain:\(referenceName)"
@@ -35,7 +35,7 @@ import Testing
   private static let exaKeyPath = "tools.web.apiKeys.exa"
 
   /// The reference name of the Exa key, which no store of this suite holds.
-  private static let missingReferenceName = "exa-api-key"
+  private static let missingReferenceName = SecretItemName.webAPIKey(.exa)
 
   /// The environment variable of the Tavily provider.
   private static let tavilyVariable = "TAVILY_API_KEY"
@@ -66,15 +66,16 @@ import Testing
 
   // MARK: - Helpers
 
-  /// Loads `yaml` as the project `config.yaml` over `store`.
+  /// Loads `yaml` as the user `config.yaml` over `store`: a reference of
+  /// the user level resolves (card ^m9df7c5).
   ///
   /// - Parameters:
-  ///   - yaml: The project `config.yaml`.
+  ///   - yaml: The user `config.yaml`.
   ///   - store: The store of the load.
   /// - Returns: The load.
   /// - Throws: Whatever the load throws.
   private static func load(_ yaml: String, store: any SecretStore) throws -> LoadedConfiguration {
-    try ConfigurationLoaderTests.Fixture().loadProjectConfig(yaml, secretStore: store)
+    try ConfigurationLoaderTests.Fixture().loadUserConfig(yaml, secretStore: store)
   }
 
   /// The web options of `loaded`.

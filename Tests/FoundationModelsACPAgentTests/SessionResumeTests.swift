@@ -116,7 +116,7 @@ import Testing
     try await ResumeSessionFixture.waitForRecordedResponses(
       under: root, sessionId: resume.fixture.sessionId, count: 1,
       agent: resume.fixture.harness.agent)
-    await resume.fixture.harness.agent.markSessionClosed(resume.fixture.sessionId)
+    try await resume.fixture.harness.closeSession(resume.fixture.sessionId)
 
     await InitializationTests.expectRequestError(
       .invalidParams, wireValue: InitializationTests.invalidParamsWireValue,
@@ -177,7 +177,7 @@ import Testing
     try await ResumeSessionFixture.waitForRecordedResponses(
       under: root, sessionId: resume.fixture.sessionId, count: 1,
       agent: resume.fixture.harness.agent)
-    await resume.fixture.harness.agent.markSessionClosed(resume.fixture.sessionId)
+    try await resume.fixture.harness.closeSession(resume.fixture.sessionId)
 
     try FileManager.default.removeItem(
       at: root.appendingPathComponent(
@@ -207,7 +207,7 @@ import Testing
     try await ResumeSessionFixture.waitForRecordedResponses(
       under: recordingRoot, sessionId: resume.fixture.sessionId, count: 1,
       agent: resume.fixture.harness.agent)
-    await resume.fixture.harness.agent.markSessionClosed(resume.fixture.sessionId)
+    try await resume.fixture.harness.closeSession(resume.fixture.sessionId)
 
     let otherCwd = makeResolvedDirectory(label: "SessionResumeTests-cwd-other")
     let copiedRoot = try projectRecordingRoot(
@@ -300,7 +300,7 @@ import Testing
     let resume = try await ResumeSessionFixture.make(label: "SessionResumeTests-replay")
     let firstPrompt = try await resume.runPrompt("first question")
     let secondPrompt = try await resume.runPrompt("second question")
-    await resume.fixture.harness.agent.markSessionClosed(resume.fixture.sessionId)
+    try await resume.fixture.harness.closeSession(resume.fixture.sessionId)
 
     let expected = ReplayedMessage.live(in: await resume.fixture.collector.updates.map(\.update))
     #expect(expected.count == 6)
@@ -544,7 +544,7 @@ import Testing
   func theResumeResponseHoldsTheCommandList() async throws {
     let resume = try await ResumeSessionFixture.make(label: "SessionResumeTests-commands")
     try await resume.runPrompt("one prompt before the resume")
-    await resume.fixture.harness.agent.markSessionClosed(resume.fixture.sessionId)
+    try await resume.fixture.harness.closeSession(resume.fixture.sessionId)
 
     let response = try await resume.fixture.harness.connection.resumeSession(
       resume.makeResumeRequest())
@@ -563,7 +563,7 @@ import Testing
     try await ResumeSessionFixture.waitForRecordedResponses(
       under: root, sessionId: resume.fixture.sessionId, count: 1,
       agent: resume.fixture.harness.agent)
-    await resume.fixture.harness.agent.markSessionClosed(resume.fixture.sessionId)
+    try await resume.fixture.harness.closeSession(resume.fixture.sessionId)
 
     let countBefore = await resume.fixture.collector.updates.count
     _ = try await resume.fixture.harness.connection.resumeSession(
@@ -582,7 +582,7 @@ import Testing
     try await ResumeSessionFixture.waitForRecordedResponses(
       under: root, sessionId: resume.fixture.sessionId, count: 1,
       agent: resume.fixture.harness.agent)
-    await resume.fixture.harness.agent.markSessionClosed(resume.fixture.sessionId)
+    try await resume.fixture.harness.closeSession(resume.fixture.sessionId)
 
     do {
       _ = try await resume.fixture.harness.connection.resumeSession(
@@ -606,7 +606,7 @@ import Testing
     try await ResumeSessionFixture.waitForRecordedResponses(
       under: root, sessionId: resume.fixture.sessionId, count: 1,
       agent: resume.fixture.harness.agent)
-    await resume.fixture.harness.agent.markSessionClosed(resume.fixture.sessionId)
+    try await resume.fixture.harness.closeSession(resume.fixture.sessionId)
 
     _ = try await resume.fixture.harness.connection.resumeSession(
       resume.makeResumeRequest())
@@ -651,7 +651,7 @@ import Testing
     try await ResumeSessionFixture.waitForRecordedResponses(
       under: root, sessionId: resume.fixture.sessionId, count: 1,
       agent: resume.fixture.harness.agent)
-    await resume.fixture.harness.agent.markSessionClosed(resume.fixture.sessionId)
+    try await resume.fixture.harness.closeSession(resume.fixture.sessionId)
 
     _ = try await resume.fixture.harness.connection.resumeSession(
       resume.makeResumeRequest())
@@ -693,7 +693,7 @@ import Testing
     try await ResumeSessionFixture.waitForRecordedResponses(
       under: try resume.recordingRoot, sessionId: resume.fixture.sessionId, count: 1,
       agent: resume.fixture.harness.agent)
-    await resume.fixture.harness.agent.markSessionClosed(resume.fixture.sessionId)
+    try await resume.fixture.harness.closeSession(resume.fixture.sessionId)
     var request = resume.makeResumeRequest()
     request.mcpServers = [
       .stdio(
@@ -731,7 +731,8 @@ import Testing
       recordingRoot: root,
       tools: [RosterNameTool(name: ShellVerbSupport.executeVerbPath)],
       budget: nil,
-      compactionPrompt: .default)
+      compactionPrompt: .default,
+      inlineSettleGrace: CatalogContext.defaultInlineSettleGrace, correctiveRetryCap: nil, personNoticeSink: DroppingPersonNoticeSink())
     _ = try await recorded.respond(to: "one recorded prompt")
     await recorded.close()
     let recordedId = SessionId(rawValue: recorded.id.description)
@@ -755,7 +756,7 @@ import Testing
     try await ResumeSessionFixture.waitForRecordedResponses(
       under: root, sessionId: resume.fixture.sessionId, count: 1,
       agent: resume.fixture.harness.agent)
-    await resume.fixture.harness.agent.markSessionClosed(resume.fixture.sessionId)
+    try await resume.fixture.harness.closeSession(resume.fixture.sessionId)
 
     let response = try await resume.fixture.harness.connection.resumeSession(
       resume.makeResumeRequest())
@@ -775,7 +776,7 @@ import Testing
     try await ResumeSessionFixture.waitForRecordedResponses(
       under: root, sessionId: resume.fixture.sessionId, count: 1,
       agent: resume.fixture.harness.agent)
-    await resume.fixture.harness.agent.markSessionClosed(resume.fixture.sessionId)
+    try await resume.fixture.harness.closeSession(resume.fixture.sessionId)
 
     try AgentsFileFixture.write(marker, in: resume.fixture.cwd)
     _ = try await resume.fixture.harness.connection.resumeSession(
@@ -804,7 +805,7 @@ import Testing
     try await ResumeSessionFixture.waitForRecordedResponses(
       under: root, sessionId: resume.fixture.sessionId, count: 1,
       agent: resume.fixture.harness.agent)
-    await resume.fixture.harness.agent.markSessionClosed(resume.fixture.sessionId)
+    try await resume.fixture.harness.closeSession(resume.fixture.sessionId)
 
     _ = try await resume.fixture.harness.connection.resumeSession(
       resume.makeResumeRequest())

@@ -125,6 +125,22 @@ struct SettingsEngine: Sendable {
     }
   }
 
+  /// Reads each entry of the levels of a session, or of the user level
+  /// only, whose address is not the recorded address
+  /// (``SettingsStore/secretAddressProblems(cwd:)``).
+  ///
+  /// - Parameter cwd: The absolute path of the working directory of the
+  ///   session, or `nil` for the user level only.
+  /// - Returns: The changed entries.
+  /// - Throws: ``SettingsGraphError`` for a working directory that is not
+  ///   absolute, or for a level that the store cannot read.
+  func secretAddressProblems(cwd: String?) async throws -> [SecretAddressProblem] {
+    let directory = try cwd.map(Self.workingDirectory)
+    return try await SettingsGraphError.withCodedErrors {
+      try await store.secretAddressProblems(cwd: directory)
+    }
+  }
+
   /// Writes the log record of a read after a saved change that did not
   /// complete. The record holds the dotted key path and the case of the
   /// error, never a value, because a value can be a secret.
@@ -225,12 +241,15 @@ struct SettingsEngine: Sendable {
   /// - Throws: ``SettingsGraphError`` for a call that the engine or the
   ///   store refuses, for example
   ///   ``SettingsGraphError/missingWorkingDirectory`` for the session level
-  ///   with no `cwd`; what the store throws for a file error.
+  ///   with no `cwd`, or ``SettingsGraphError/mcpTrashWrite(keyPath:)`` for
+  ///   a change of the Trash of the MCP servers; what the store throws for a
+  ///   file error.
   func set(_ value: YAMLValue, at keyPath: [String], level: SettingsGraphLevel, cwd: String?)
     async throws
   {
     let storeLevel = try Self.checkedLevel(level, cwd: cwd, keyPath: keyPath)
     try refuseChildRunProfileChange(at: keyPath)
+    try Self.refuseMCPTrashChange(at: keyPath, writing: value)
     try SettingsSecretKeys.requireReferences(in: value, at: keyPath)
     try await SettingsGraphError.withCodedErrors {
       try await store.set(value, at: keyPath, level: storeLevel, byChildRun: isChildRun())
@@ -251,7 +270,42 @@ struct SettingsEngine: Sendable {
     let storeLevel = try Self.checkedLevel(level, cwd: cwd, keyPath: keyPath)
     try refuseChildRunProfileChange(at: keyPath)
     try await SettingsGraphError.withCodedErrors {
+      if try await store.storedValue(at: SettingsMCPServerStorage.trashKeyPath, level: storeLevel)
+        != nil
+      {
+        try Self.refuseMCPTrashChange(at: keyPath, writing: nil)
+      }
       try await store.clear(at: keyPath, level: storeLevel, byChildRun: isChildRun())
+    }
+  }
+
+  /// Refuses a change that writes the Trash of the MCP servers,
+  /// `tools.mcpTrash`, for each caller (card ^m9df7c5): a change at the key
+  /// path of the Trash or inside it, a set of a parent key whose value holds
+  /// the Trash, and a clear of a parent key. The MCP server registry writes
+  /// the Trash through the store, and moves each secret with its server; a
+  /// record that the settings plant could carry the item of another entry.
+  ///
+  /// - Parameters:
+  ///   - keyPath: The key path of the change.
+  ///   - value: The value of a set, or `nil` for a clear of a level that
+  ///     holds the Trash.
+  /// - Throws: ``SettingsGraphError/mcpTrashWrite(keyPath:)``.
+  private static func refuseMCPTrashChange(at keyPath: [String], writing value: YAMLValue?) throws
+  {
+    let trashKeyPath = SettingsMCPServerStorage.trashKeyPath
+    let writesTrash: Bool
+    if keyPath.starts(with: trashKeyPath) {
+      writesTrash = true
+    } else if trashKeyPath.starts(with: keyPath) {
+      writesTrash = value.map { $0.value(at: Array(trashKeyPath.dropFirst(keyPath.count))) != nil }
+        ?? true
+    } else {
+      writesTrash = false
+    }
+    if writesTrash {
+      throw SettingsGraphError.mcpTrashWrite(
+        keyPath: keyPath.joined(separator: LoadedConfiguration.keyPathSeparator))
     }
   }
 
@@ -272,26 +326,32 @@ struct SettingsEngine: Sendable {
 
   /// One entry of the change log of the store, as `changes(after:)` gives
   /// it.
-  typealias LoggedEntry = ChangeLogEntry<SettingsLoggedChange>
+  typealias LoggedEntry = KeyedChangeLogEntry<SettingsLoggedChange, SettingsChangeKey>
 
   /// Gives the cursor of the newest change of the store, for the `cursor`
   /// query of rule 9.
   ///
-  /// The read watches the user level and, when `cwd` is given, the session
-  /// level of `cwd`, thus an outside write of one of their files after the
-  /// read is in the changes after the cursor.
+  /// An outside write of a level file after the read is in the changes
+  /// after the cursor. The read watches the user level. It reads the session
+  /// level of `cwd` too, but it does not follow it (card `^dbhyex5`): a
+  /// query has no end to release a follower at. The store keeps the tree
+  /// that it saw, and the read of ``changes(after:cwd:)``, which follows the
+  /// level, logs the difference (card `^e72v174`). The cursor comes before
+  /// the read of the levels, thus a difference that this read logs is after
+  /// the cursor too.
   ///
   /// - Parameter cwd: The absolute path of the working directory of the
-  ///   session to watch, or `nil` for the user level only.
+  ///   session to read, or `nil` for the user level only.
   /// - Returns: The opaque cursor.
   /// - Throws: ``SettingsGraphError`` for a working directory that is not
   ///   absolute, or for a level that the store cannot read.
   func cursor(cwd: String?) async throws -> String {
     let directory = try cwd.map(Self.workingDirectory)
+    let cursor = try await store.changeCursor()
     try await SettingsGraphError.withCodedErrors {
-      try await store.startWatching(cwd: directory)
+      _ = try await store.loadErrors(cwd: directory)
     }
-    return await store.changeCursor()
+    return cursor
   }
 
   /// Starts a stream of each change of the settings after a cursor, from
@@ -301,8 +361,14 @@ struct SettingsEngine: Sendable {
   /// session level of `cwd`, thus an outside write of one of their files
   /// sends a change. With `cwd`, it gives each change of each level. With
   /// no `cwd`, it gives only the changes of the user level, because a
-  /// client with no working directory reads the user level only. A cursor
-  /// that the log cannot resume ends the stream with `RESYNC_REQUIRED`.
+  /// client with no working directory reads the user level only. A reader
+  /// that is far behind gets the newest change of each key. A cursor of
+  /// another run or after the newest change ends the stream with
+  /// `RESYNC_REQUIRED`.
+  ///
+  /// The stream follows the session level of `cwd` for its lifetime
+  /// (``SettingsStore/startWatching(cwd:)``), and releases it at its end
+  /// (``SettingsStore/release(cwd:)``).
   ///
   /// ``SettingsStore/stopWatching()`` stops the watch of the store, for
   /// example when one connection of the agent closes. The subscription of a
@@ -327,11 +393,18 @@ struct SettingsEngine: Sendable {
   > {
     let directory = try cwd.map(Self.workingDirectory)
     let stops = store.changes()
-    try await SettingsGraphError.withCodedErrors {
-      try await store.startWatching(cwd: directory)
+    do {
+      try await SettingsGraphError.withCodedErrors {
+        try await store.startWatching(cwd: directory)
+      }
+    } catch {
+      if let directory {
+        await store.release(cwd: directory)
+      }
+      throw error
     }
-    let logged = await store.loggedChanges(after: cursor) { logged in
-      directory != nil || logged.change.level == .user
+    let logged = await store.loggedChanges(after: cursor) { key in
+      directory != nil || key.level == .user
     }
     let (stream, continuation) = AsyncThrowingStream.makeStream(of: LoggedEntry.self)
     let relay = Task {
@@ -340,9 +413,12 @@ struct SettingsEngine: Sendable {
     let keeper = Task { [store] in
       await Self.keepWatching(after: stops, of: store, cwd: directory, failing: continuation)
     }
-    continuation.onTermination = { _ in
+    continuation.onTermination = { [store] _ in
       relay.cancel()
       keeper.cancel()
+      if let directory {
+        Task { await store.release(cwd: directory) }
+      }
     }
     return stream
   }
@@ -355,7 +431,7 @@ struct SettingsEngine: Sendable {
   ///   - logged: The stream of the change log.
   ///   - continuation: The continuation of the stream of the subscriber.
   private static func relay(
-    _ logged: ChangeLog<SettingsLoggedChange>.Changes,
+    _ logged: KeyedChangeLog<SettingsLoggedChange, SettingsChangeKey>.Changes,
     to continuation: AsyncThrowingStream<LoggedEntry, Error>.Continuation
   ) async {
     do {

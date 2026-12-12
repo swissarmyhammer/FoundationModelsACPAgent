@@ -20,7 +20,7 @@ import Testing
 ///
 /// The waits use no clock. A registry that still watches keeps its stream,
 /// and then the time limit ends the test.
-@Suite struct FailedSessionCompositionTests {
+@Suite(.closesHarnesses) struct FailedSessionCompositionTests {
   /// The prefix of the directory labels of this suite.
   private static let label = "FailedSessionCompositionTests"
 
@@ -90,6 +90,11 @@ import Testing
   /// Runs a composition that fails, and counts the live change streams of
   /// `source` while `hold` keeps a reload of the registry.
   ///
+  /// The count starts from the streams that are live before the
+  /// composition: the agent registry of the scheduler of the agent follows
+  /// the same source (card ^bzk6xe7), and it stops only at the end of the
+  /// agent.
+  ///
   /// The composition runs in a task of its own: after the stop of the
   /// registry, the composition waits for the end of the kept reload. When
   /// the streams ended, the hold lets the reload continue, and the
@@ -103,22 +108,26 @@ import Testing
   ///   - expectedError: The error of the composition.
   ///   - source: The conflict source of the registry.
   ///   - hold: The hold of `source`.
-  /// - Returns: The count of live streams at the end of the wait.
+  /// - Returns: The count of the live streams of the composition at the end
+  ///   of the wait.
   /// - Throws: When a wait is cancelled.
   private static func liveStreamsAfterFailure<Failure: Error & Equatable>(
     of composition: @escaping @Sendable () async throws -> Void, expecting expectedError: Failure,
     source: ProbingConflictVersionSource, hold: ReloadHold
   ) async throws -> Int {
+    let before = source.liveChangeStreams.value
     let failed = Task { try await composition() }
     defer {
       hold.release()
       failed.cancel()
     }
     _ = try await hold.isHoldingReload.wait(for: "the kept reload") { $0 }
-    let live = try await source.liveChangeStreams.wait(for: "the end of each stream") { $0 == 0 }
+    let live = try await source.liveChangeStreams.wait(for: "the end of each stream") {
+      $0 == before
+    }
     hold.release()
     await #expect(throws: expectedError) { try await failed.value }
-    return live
+    return live - before
   }
 
   /// A session whose `agent` option names no agent fails after the load of
@@ -159,24 +168,25 @@ import Testing
     #expect(live == 0)
   }
 
-  /// A composition of the `agents` tool that loads its own registry, and
-  /// whose agent environment then fails (the `open` mode in a sandboxed
-  /// process), stops that registry.
+  /// A session surface whose `skills` tool fails (the `open` mode in a sandboxed process) fails
+  /// before it loads the agent registry: the session makes its one `skills` tool before the
+  /// registry (card ^z45pcx5). So no registry reads the agent file of the working folder, and no
+  /// change stream of a registry starts.
   @Test
-  func aFailedAgentEnvironmentStopsTheRegistryThatTheCompositionLoaded() async throws {
-    let hold = ReloadHold()
-    let source = ProbingConflictVersionSource(reloadHold: hold)
+  func aFailedSkillsToolFailsBeforeTheAgentRegistryLoads() async throws {
+    let source = ProbingConflictVersionSource()
     let context = try await CatalogRegistryFixture.makeContext(
       workingDirectory: Self.makeWorkingDirectory("environment"),
       configuration: Self.makeChildlessConfiguration(), mode: .sandboxed,
       sandboxProbe: .fixed(true), agentConflictVersions: source)
     let skills = SkillsSource(
-      registry: SkillsRegistry(roots: [], mode: .open), marketplaces: nil)
+      registry: SkillsRegistry(roots: [], mode: .open, watch: .none), marketplaces: nil)
 
-    let live = try await Self.liveStreamsAfterFailure(
-      of: { _ = try await ToolCatalog.sessionSurface(context: context, skills: skills) },
-      expecting: ToolModeError.openModeInSandbox, source: source, hold: hold)
+    await #expect(throws: ToolModeError.openModeInSandbox) {
+      _ = try await ToolCatalog.sessionSurface(context: context, skills: skills)
+    }
 
-    #expect(live == 0)
+    #expect(source.readsOnCooperativePool.isEmpty)
+    #expect(source.liveChangeStreams.value == 0)
   }
 }

@@ -3,6 +3,7 @@ import FoundationModelsACPAgentTestSupport
 import FoundationModelsSkills
 import Marketplace
 import Synchronization
+import TelemetryTestSupport
 import Testing
 
 @testable import FoundationModelsACPAgent
@@ -24,6 +25,15 @@ import Testing
   /// The profile that a later commit adds.
   static let newProfile = "other"
 
+  /// The secret of the remote URL in ``credentialURL``.
+  static let credential = "s3cret"
+
+  /// A remote URL that holds a credential.
+  static let credentialURL = "https://user:\(credential)@host/repo.git"
+
+  /// The text of a git error that holds ``credentialURL``.
+  static let credentialErrorText = "failed to fetch \(credentialURL): authentication required"
+
   /// The text of a profile file.
   static let profileText = "standard:\n  - mlx-community/Qwen3-4B-4bit\nrequires: \"0.1.0\"\n"
 
@@ -44,8 +54,8 @@ import Testing
     /// Makes a git marketplace with one profile, and settings that name it.
     ///
     /// - Throws: The error of the repository or of the settings.
-    init() throws {
-      marketplace = try SettingsProfileMarketplacesTests.makeGitMarketplace()
+    init() async throws {
+      marketplace = try await SettingsProfileMarketplacesTests.makeGitMarketplace()
       folders = try SettingsProfileMarketplacesTests.makeSettingsFolders(
         configYAML: marketplace.configYAML + "\n      alias: \(MarketplaceLaunchSyncTests.marketplaceId)\n")
       marketplaces = SettingsProfileMarketplaces(settingsFolders: folders)
@@ -98,14 +108,30 @@ import Testing
     /// The error of ``prepareSnapshots()``, or `nil`.
     private let prepareError: (any Error)?
 
+    /// The steps that ``updateAutomatically(reporting:)`` tells, in order.
+    private let steps: [ProfileMarketplaceProgress]
+
+    /// Runs in ``updateAutomatically(reporting:)`` before the steps, for example a skip of a
+    /// person during the sync.
+    private let beforeSteps: @Sendable () -> Void
+
     /// True after a call of ``updateAutomatically(reporting:)``.
     private let updated = Mutex(false)
 
     /// Makes a store.
     ///
-    /// - Parameter prepareError: The error of ``prepareSnapshots()``, or `nil`.
-    init(prepareError: (any Error)? = nil) {
+    /// - Parameters:
+    ///   - prepareError: The error of ``prepareSnapshots()``, or `nil`.
+    ///   - steps: The steps that ``updateAutomatically(reporting:)`` tells. The default
+    ///     tells no step.
+    ///   - beforeSteps: Runs before the steps. The default does nothing.
+    init(
+      prepareError: (any Error)? = nil, steps: [ProfileMarketplaceProgress] = [],
+      beforeSteps: @escaping @Sendable () -> Void = {}
+    ) {
       self.prepareError = prepareError
+      self.steps = steps
+      self.beforeSteps = beforeSteps
     }
 
     /// True after a call of ``updateAutomatically(reporting:)``.
@@ -123,6 +149,8 @@ import Testing
       reporting progress: @escaping @Sendable (ProfileMarketplaceProgress) -> Void
     ) async throws {
       updated.withLock { $0 = true }
+      beforeSteps()
+      steps.forEach(progress)
     }
 
     func stop() async {}
@@ -139,7 +167,7 @@ import Testing
   /// The launch waits for the sync, and the first step is the progress line of the
   /// marketplaces that it syncs.
   @Test func theLaunchWaitsForTheSyncAndShowsTheMarketplacesItSyncs() async throws {
-    let fixture = try Fixture()
+    let fixture = try await Fixture()
     let steps = Steps()
     fixture.transport.hang()
     let choice = fixture.choose(with: steps.makeLaunch())
@@ -155,7 +183,7 @@ import Testing
   /// The launch reads the profiles after the end of the sync: the first launch has the
   /// profile of the first clone.
   @Test func theProfileReadComesAfterTheSync() async throws {
-    let fixture = try Fixture()
+    let fixture = try await Fixture()
     let steps = Steps()
     fixture.transport.hang()
     let choice = fixture.choose(with: steps.makeLaunch())
@@ -171,9 +199,9 @@ import Testing
   /// A skip ends the wait at once, also while the remote sends nothing. The launch tells
   /// the skip in its last step, and the host goes on with the installed snapshot.
   @Test func aSkipEndsTheWaitWithTheInstalledSnapshot() async throws {
-    let fixture = try Fixture()
+    let fixture = try await Fixture()
     _ = await fixture.choose(with: Steps().makeLaunch()).value
-    try GitVerbSupport.commitFile(
+    try await GitVerbSupport.commitFile(
       named: "\(ProfileFile.folderName)/\(Self.newProfile).yaml", text: Self.profileText,
       message: "add a second profile", in: fixture.marketplace.repository)
     let steps = Steps()
@@ -193,9 +221,24 @@ import Testing
     #expect(launch.state == .skipped(ids: [Self.marketplaceId]))
   }
 
+  /// A cancel of a sync that the person started with a skip shows no failure: no failed step
+  /// reaches the progress, and the state is the skip.
+  @Test func aCancelAfterASkipShowsNoFailure() async {
+    let steps = Steps()
+    let launch = steps.makeLaunch()
+    let cancelled = ProfileMarketplaceProgress.finished(
+      .failed(id: Self.marketplaceId, error: "cancelled", keptVersion: nil, cause: .cancelled))
+    let store = ScriptedLaunchStore(steps: [cancelled], beforeSteps: { launch.skip() })
+
+    await launch.run(over: store, syncing: [Self.marketplaceId])
+
+    #expect(!steps.all.contains(.sync(cancelled)))
+    #expect(launch.state == .skipped(ids: [Self.marketplaceId]))
+  }
+
   /// A skip before the sync starts makes no network wait at all.
   @Test func aSkipBeforeTheLaunchMakesNoNetworkWait() async throws {
-    let fixture = try Fixture()
+    let fixture = try await Fixture()
     let steps = Steps()
     let launch = steps.makeLaunch()
     fixture.transport.hang()
@@ -220,7 +263,9 @@ import Testing
     await launch.run(over: store, syncing: [Self.marketplaceId])
 
     #expect(store.didUpdate)
-    #expect(launch.state == .failed(errors: [PrepareError().description]))
+    #expect(
+      launch.state
+        == .failed(errors: [MarketplaceLaunchError(text: PrepareError().description)]))
   }
 
   /// A launch that ends with no error has the state `synced`.
@@ -230,6 +275,33 @@ import Testing
     await launch.run(over: ScriptedLaunchStore(), syncing: [Self.marketplaceId])
 
     #expect(launch.state == .synced)
+  }
+
+  // MARK: - The log
+
+  /// The log record of a failed marketplace step holds the id of the marketplace, the kind of
+  /// the step and the code of the typed cause (Marketplaces ee3c3ab), and never the error text: a git error text can hold a remote URL with
+  /// a credential. The capture records an issue for each record that holds the credential or
+  /// the URL.
+  @Test func theLogRecordOfAFailedStepHoldsTheIdTheKindAndTheCauseAndNoErrorText() async throws {
+    let failed = ProfileMarketplaceProgress.finished(
+      .failed(
+        id: Self.marketplaceId, error: Self.credentialErrorText, keptVersion: nil,
+        cause: .unreachable))
+    let store = ScriptedLaunchStore(steps: [failed])
+    let idsKey = ACPAgentTelemetry.LogMetadataKey.marketplaceIds
+
+    let records = try await TelemetryCapture.run(
+      forbidding: [Self.credential, Self.credentialURL]
+    ) { context in
+      await MarketplaceLaunchSync().run(over: store, syncing: [Self.marketplaceId])
+      return context.logRecords
+    }
+
+    let record = try #require(records.first { $0.metadata[idsKey] != nil })
+    #expect(record.metadata[idsKey] == .array([.string(Self.marketplaceId)]))
+    #expect(record.metadata[ACPAgentTelemetry.LogMetadataKey.eventKind] == "finished.failed")
+    #expect(record.metadata[ACPAgentTelemetry.LogMetadataKey.marketplaceSyncCause] == "unreachable")
   }
 
   // MARK: - The progress line

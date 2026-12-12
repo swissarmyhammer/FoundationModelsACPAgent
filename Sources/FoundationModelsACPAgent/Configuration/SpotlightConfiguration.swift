@@ -14,7 +14,7 @@ public struct SpotlightConfiguration: Codable, Equatable, Sendable, KeyCheckedSe
 
   /// The help of the section, for the `settings` tool.
   public static let help =
-    "The key paths [\"spotlight\", <key>] take true or false and turn the Spotlight items of the "
+    "The ids spotlight.<key> take true or false and turn the Spotlight items of the "
     + "app on or off: enabled (all items; false in a folder keeps that folder out), sessions, "
     + "trashedSessions, automatedSessions, tasks, library, externalSessions, settings, commands."
 

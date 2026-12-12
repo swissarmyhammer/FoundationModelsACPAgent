@@ -68,6 +68,13 @@ actor SessionProjector {
     /// The Router session, which the answer of an elicitation goes back to.
     /// It is `nil` for a synthetic source of a test.
     let session: (any RoutedSession)?
+
+    /// The identity of the Router session object, or `nil` for a synthetic source. A model slot
+    /// switch gives the same id to a new session object, so only the identity tells the two
+    /// sessions apart.
+    var sessionIdentity: ObjectIdentifier? {
+      session.map { ObjectIdentifier($0) }
+    }
   }
 
   /// The reader of one source.
@@ -81,8 +88,10 @@ actor SessionProjector {
 
   /// One item of the inbox, in the order that the projector handles it.
   enum Input: Sendable {
-    /// The projector starts to read a source. It comes before each output of the source.
-    case sourceAttached(ULID)
+    /// The projector starts to read a source: the id of its Router session, and the identity of
+    /// that session object, or `nil` for a synthetic source. It comes before each output of the
+    /// source.
+    case sourceAttached(ULID, session: ObjectIdentifier?)
 
     /// One output of a source that the projector reads.
     case output(SessionOutput, from: Source)
@@ -122,6 +131,19 @@ actor SessionProjector {
     /// The hold on the final status of an `agents` call ends. The projector
     /// sends the statuses that the hold kept, in its own order.
     case releaseHold(token: String, handled: CheckedContinuation<Void, Never>)
+
+    /// A caller starts a compaction of a source, and waits for its start
+    /// (``SessionProjector/startCompaction(on:with:)``). It comes before each output of that
+    /// compaction.
+    /// The wait names the source, and the identity of the Router session object that compacts.
+    case compactionWaitOpened(token: ULID, sourceId: ULID, session: ObjectIdentifier?)
+
+    /// The caller of the wait `token` gives the id of its compaction, and waits until the
+    /// projector handled the start or the end of that compaction.
+    case compactionStartAwaited(token: ULID, id: String, handled: CheckedContinuation<Void, Never>)
+
+    /// The task of the wait `token` was cancelled, so the wait ends.
+    case compactionWaitCancelled(token: ULID)
   }
 
   /// The relay of the elicitations of the session, or `nil` when the agent
@@ -140,8 +162,9 @@ actor SessionProjector {
 
   /// The pause of the tool calls at the orderly shutdown (task ^d6vzdkg). After
   /// ``InterruptedToolCalls/begin()``, the sends of this session carry no final status of a
-  /// tool call.
-  nonisolated let interruption = InterruptedToolCalls()
+  /// tool call, and the ``relay`` keeps a question whose client request fails. It is the value
+  /// of the relay, when the projector has one.
+  nonisolated let interruption: InterruptedToolCalls
 
   /// The input end of the inbox.
   private nonisolated let inbox: AsyncStream<Input>.Continuation
@@ -206,6 +229,8 @@ actor SessionProjector {
     contextBreakdown: @escaping @Sendable () async -> ContextBreakdown? = { nil }
   ) {
     self.relay = relay
+    let interruption = relay?.interruption ?? InterruptedToolCalls()
+    self.interruption = interruption
     self.runCallJoins = runCallJoins
     self.sessionId = sessionId
     // The final status of an `agents` call waits for the end of its child
@@ -255,8 +280,10 @@ actor SessionProjector {
       }
       // No settlement comes after the last input, so no host waits for one.
       settlements.close()
-      // No `signalDone` comes after the last input, so no sender waits for one.
+      // No `signalDone` and no compaction event comes after the last input, so no sender waits
+      // for one.
       state.endSignalWaits { _ in true }
+      state.endCompactionWaits { _ in true }
       await state.closeDetachedCalls()
       await state.endOpenPrompts(stop: .cancelled)
       // Router ended each open question before the end of the feed.
@@ -298,7 +325,7 @@ actor SessionProjector {
       return
     }
     let inbox = self.inbox
-    inbox.yield(.sourceAttached(source.id))
+    inbox.yield(.sourceAttached(source.id, session: source.sessionIdentity))
     let task = Task {
       for await output in outputs {
         inbox.yield(.output(output, from: source))
@@ -344,6 +371,47 @@ actor SessionProjector {
         inbox.yield(.signalWaitHurried(signal))
       }
     }
+  }
+
+  /// Starts a compaction of the Router session of `source` with `start`, and waits until the
+  /// projector handled the start or the end of that compaction.
+  ///
+  /// Router sends the work event of a requested compaction before the start of the compaction:
+  /// the compaction holds its lease from before `RoutedSession.compact(prompt:budget:)` returns. So
+  /// when this wait ends, the state ledger took the work of the compaction, and the end of a prompt
+  /// after this wait sends no `idle` while the compaction runs.
+  ///
+  /// The open of the wait goes into the inbox before `start` runs, thus before each output of the
+  /// compaction. Until the caller gives the id of its compaction, the projector keeps the id of
+  /// each compaction of the source that started or ended. So a start that came first still ends
+  /// the wait.
+  ///
+  /// The wait also ends when the outputs of the source end, when the projector stops, and when
+  /// the task of the call is cancelled. It ends at once when the projector does not read the
+  /// session object of `source` when it takes the open: a model slot switch gave the id to a new
+  /// session, and the old session, which is closed, skips the compaction and sends no event.
+  /// The caller keeps `source` until the call returns, so its session object and the new one are
+  /// both alive, and their identities differ.
+  ///
+  /// - Parameters:
+  ///   - source: The Router session that compacts.
+  ///   - start: Starts the compaction and gives the id of its signal.
+  /// - Returns: The id that `start` gave.
+  nonisolated(nonsending) func startCompaction(
+    on source: Source, with start: () -> SignalID
+  ) async -> SignalID {
+    let token = ULID()
+    inbox.yield(
+      .compactionWaitOpened(token: token, sourceId: source.id, session: source.sessionIdentity))
+    let signal = start()
+    await withTaskCancellationHandler {
+      await Self.yieldAndWait(to: inbox) {
+        .compactionStartAwaited(token: token, id: signal.description, handled: $0)
+      }
+    } onCancel: { [inbox] in
+      inbox.yield(.compactionWaitCancelled(token: token))
+    }
+    return signal
   }
 
   /// Opens a prompt.
@@ -402,8 +470,8 @@ actor SessionProjector {
 
   /// Offers one item to the inbox, and suspends until the consumer handled
   /// it.
-  /// Four senders wait for their item: the command sink, the end of a run, the end of a hold, and
-  /// the wait for the sent outputs.
+  /// Five senders wait for their item: the command sink, the end of a run, the end of a hold, the
+  /// wait for the sent outputs, and the wait for the start of a compaction.
   /// They use this one handshake.
   /// The call stays on the actor of the sender until the item is in the inbox.
   ///
@@ -482,9 +550,11 @@ actor SessionProjector {
       }
       await reader.task.value
     }
-    runCallJoins.messages.detach(sessionId)
     inbox.finish()
     await consumer.value
+    // The end of the session ends the entries of its messages. It comes after the last item of the
+    // inbox, because the translator still reads these entries for the last events of the session.
+    runCallJoins.messages.detach(sessionId)
     runCallJoins.closeProjection()
   }
 }
@@ -581,6 +651,10 @@ struct ProjectionState {
   /// The ids of the sources whose outputs did not end.
   var liveSources: Set<ULID> = []
 
+  /// The identity of the Router session object that the projector reads now for each source. A
+  /// synthetic source has no entry, so a lookup of it gives `nil`, as its own identity is.
+  var readSessions: [ULID: ObjectIdentifier] = [:]
+
   /// The senders that wait for the `signalDone` of a signal, and the source of the signal.
   var signalWaits: [SignalID: (sourceId: ULID, handled: CheckedContinuation<Void, Never>)] = [:]
 
@@ -591,6 +665,36 @@ struct ProjectionState {
   /// The ids of the sources that compact now.
   var compactingSources: Set<ULID> = []
 
+  /// One wait for the start of a compaction that a caller started
+  /// (``SessionProjector/startCompaction(on:with:)``).
+  struct CompactionWait {
+    /// What the wait knows.
+    enum Phase {
+      /// The caller did not give the id of its compaction yet. The set holds the id of each
+      /// compaction of the source whose start or end the projector handled since the open.
+      case opened(handledIds: Set<String>)
+
+      /// The caller waits for the start or the end of the compaction `id`.
+      case awaiting(id: String, handled: CheckedContinuation<Void, Never>)
+    }
+
+    /// The id of the Router session that compacts.
+    let sourceId: ULID
+
+    /// What the wait knows now.
+    var phase = Phase.opened(handledIds: [])
+
+    /// Ends the wait of the caller, when the caller waits.
+    func end() {
+      if case .awaiting(_, let handled) = phase {
+        handled.resume()
+      }
+    }
+  }
+
+  /// The waits for the start of a compaction, by the token of each wait.
+  var compactionWaits: [ULID: CompactionWait] = [:]
+
   /// The number of ids that ``recentEndedSignals`` keeps.
   static let recentEndedSignalsLimit = 64
 
@@ -599,14 +703,17 @@ struct ProjectionState {
   /// - Parameter input: The item.
   mutating func handle(_ input: SessionProjector.Input) async {
     switch input {
-    case .sourceAttached(let sourceId):
+    case .sourceAttached(let sourceId, let session):
       liveSources.insert(sourceId)
+      readSessions[sourceId] = session
     case .output(let output, let source):
       await project(output, from: source)
     case .sourceEnded(let sourceId):
       liveSources.remove(sourceId)
+      readSessions[sourceId] = nil
       compactingSources.remove(sourceId)
       endSignalWaits { $0 == sourceId }
+      endCompactionWaits { $0 == sourceId }
       // A closed Router session sends no terminal for the mail of a
       // prompt that is still open on it. The end of the reader of a
       // replaced session does not stop the projector.
@@ -660,6 +767,69 @@ struct ProjectionState {
         await send(.toolCallUpdate(update))
       }
       handled.resume()
+    case .compactionWaitOpened(let token, let sourceId, let session):
+      // A source that ended, or a session object that the projector does not read now (a model
+      // slot switch replaced it), sends no compaction event. So the projector does not keep such
+      // a wait, and the caller does not wait.
+      if liveSources.contains(sourceId), readSessions[sourceId] == session {
+        compactionWaits[token] = CompactionWait(sourceId: sourceId)
+      }
+    case .compactionStartAwaited(let token, let id, let handled):
+      awaitCompaction(id, of: token, handled: handled)
+    case .compactionWaitCancelled(let token):
+      compactionWaits.removeValue(forKey: token)?.end()
+    }
+  }
+
+  /// Takes the id of the compaction of the wait `token`. The wait ends at once when the projector
+  /// already handled the start or the end of that compaction, or when the wait is gone: its source
+  /// ended, the projector never kept it, or its task was cancelled.
+  ///
+  /// - Parameters:
+  ///   - id: The id of the compaction.
+  ///   - token: The token of the wait.
+  ///   - handled: The caller, which waits until the wait ends.
+  private mutating func awaitCompaction(
+    _ id: String, of token: ULID, handled: CheckedContinuation<Void, Never>
+  ) {
+    guard case .opened(let handledIds) = compactionWaits[token]?.phase, !handledIds.contains(id)
+    else {
+      compactionWaits[token] = nil
+      handled.resume()
+      return
+    }
+    compactionWaits[token]?.phase = .awaiting(id: id, handled: handled)
+  }
+
+  /// Notes that the projector handled the start or the end of the compaction `id` of the source
+  /// `sourceId`. The wait for that compaction ends. Each wait of the source whose caller did not
+  /// give its id yet keeps the id.
+  ///
+  /// - Parameters:
+  ///   - id: The id of the compaction.
+  ///   - sourceId: The id of the source.
+  private mutating func compactionHandled(_ id: String, from sourceId: ULID) {
+    for (token, wait) in compactionWaits where wait.sourceId == sourceId {
+      switch wait.phase {
+      case .opened(var handledIds):
+        handledIds.insert(id)
+        compactionWaits[token]?.phase = .opened(handledIds: handledIds)
+      case .awaiting(let awaited, _) where awaited == id:
+        compactionWaits[token] = nil
+        wait.end()
+      case .awaiting:
+        break
+      }
+    }
+  }
+
+  /// Ends each wait for the start of a compaction whose source sends no more output.
+  ///
+  /// - Parameter isEnded: Whether the source with this id sends no more output.
+  mutating func endCompactionWaits(where isEnded: (ULID) -> Bool) {
+    for (token, wait) in compactionWaits where isEnded(wait.sourceId) {
+      compactionWaits[token] = nil
+      wait.end()
     }
   }
 
@@ -714,11 +884,16 @@ struct ProjectionState {
     case .mailDelivered:
       // The session took a mail, so Router does not hold its run mail now.
       await liftMailDeliveryPause()
-    case .compactionStarted:
+    case .compactionStarted(let start):
       compactingSources.insert(source.id)
       endHurriedWaits()
-    case .compaction, .compactionFailed:
+      compactionHandled(start.id, from: source.id)
+    case .compaction(let result):
       compactingSources.remove(source.id)
+      compactionHandled(result.id, from: source.id)
+    case .compactionFailed(let failure):
+      compactingSources.remove(source.id)
+      compactionHandled(failure.id, from: source.id)
     default:
       break
     }

@@ -363,7 +363,7 @@ import Tracing
   private static let telemetryParent = SessionId(rawValue: "01M6J4PARENT000000000000000")
 
   /// The record that the translator writes for an answer that holds no text.
-  private static let unsentEventMessage = "The translator sends nothing for a Router event."
+  private static let unsentEventMessage = ACPEventTranslator.unsentEventMessage
 
   /// The key of the parent session id has the name that Router uses.
   @Test

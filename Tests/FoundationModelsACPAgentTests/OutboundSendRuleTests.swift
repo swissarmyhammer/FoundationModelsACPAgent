@@ -15,7 +15,7 @@ import Testing
 /// (`AgentSideConnection.post(_:in:)`), so the client never learns that the
 /// prompt ended. Thus each stop reason and each usage value that this agent
 /// makes goes through a real connection here, and the send must not throw.
-@Suite struct OutboundSendRuleTests {
+@Suite(.closesHarnesses) struct OutboundSendRuleTests {
   // MARK: - Constants
 
   /// The prefix of a custom stop reason under the ACP extension rule.
@@ -93,7 +93,10 @@ import Testing
     let (clientEnd, agentEnd) = InMemoryTransport.pair()
     let agent = try await makeStubAgent(
       name: AgentClientHarness.dotfolderName, cacheDirectory: makeResolvedDirectory(label: label))
-    let connection = await AgentSideConnection(stream: agentEnd) { _ in agent }
+    // No time limit: a request of a test waits for its event, and the close of the wire ends it.
+    let connection = await AgentSideConnection(stream: agentEnd, requestTimeLimit: .noLimit) { _ in
+      agent
+    }
     try await body(connection)
     await connection.close()
     clientEnd.close()

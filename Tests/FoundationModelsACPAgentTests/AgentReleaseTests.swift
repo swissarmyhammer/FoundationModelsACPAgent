@@ -24,8 +24,11 @@ import Testing
 /// release of each one (`Support/ReleaseWatch.swift`), with no clock.
 ///
 /// This suite has the `.closesHarnesses` trait, so each test holds a slot of
-/// the gate. A harness that closed leaves the registry of the trait, so the
-/// tests can wait for the release of the agent.
+/// the gate. The registry of the trait holds each agent of a test until the
+/// end of the test, so each test hands its agent back
+/// (``HarnessRegistry/letGo(of:)``) after the close, and can then wait for the
+/// release of the agent. The trait then waits until the release stopped each
+/// watch of the folders of the test, before its check.
 @Suite(.closesHarnesses) struct AgentReleaseTests {
   /// The text of the prompt.
   private static let promptText = "Say hello."
@@ -84,6 +87,7 @@ import Testing
       let harness = await AgentClientHarness.makeRecording(agent: watched.agent)
       _ = try await harness.connection.initialize(AgentClientHarness.makeInitializeRequest())
       await harness.close()
+      HarnessRegistry.current?.letGo(of: harness.agent)
     }
     // The release of the sentinel follows the release of the agent.
     _ = try await released.wait(for: "the agent is released") { $0 }
@@ -106,6 +110,7 @@ import Testing
         CloseSessionRequest(sessionId: session.sessionId))
       updates = await (try #require(harness.collector)).updates
       await harness.close()
+      HarnessRegistry.current?.letGo(of: harness.agent)
     }
     _ = try await released.wait(for: "the agent is released") { $0 }
     #expect(!Self.holdsCompaction(updates))
@@ -131,6 +136,7 @@ import Testing
         CloseSessionRequest(sessionId: fixture.sessionId))
       updates = await fixture.collector.updates
       await fixture.close()
+      HarnessRegistry.current?.letGo(of: fixture.harness.agent)
     }
     _ = try await released.wait(for: "the agent is released") { $0 }
     #expect(!Self.holdsCompaction(updates))
@@ -154,6 +160,7 @@ import Testing
       _ = try await harness.connection.closeSession(
         CloseSessionRequest(sessionId: session.sessionId))
       await harness.close()
+      HarnessRegistry.current?.letGo(of: harness.agent)
     }
     #expect(try await watch.waitForRelease(), "something still holds the runner of the session")
   }

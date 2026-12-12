@@ -1,5 +1,8 @@
 import Foundation
+import FoundationModels
 import FoundationModelsACPAgent
+import FoundationModelsACPAgentTestJudge
+import protocol FoundationModelsDecision.DecisionModel
 import FoundationModelsExtras
 import FoundationModelsRouter
 import FoundationModelsRules
@@ -54,6 +57,10 @@ public let openTestudoDownloadURL = URL(string: "https://example.test/opentestud
 ///   - modelLoader: The loader of the models of the router, or `nil` (the default) for the
 ///     echo model of the stub path. Give `makeScriptedModelLoader(script:templateCheck:)` to
 ///     compose over the scripted model.
+///   - ruleJudgeModel: The judge of the rules. The default is ``NoMatchRuleJudgeModel``, a
+///     judge that says that no rule applies, as `makeStubAgent` gives: a test that is not about
+///     the rules does not depend on the decision slot of the stub profile as a judge. A test of the
+///     rules gives its own judge, or `nil` for the decision slot of the profile.
 /// - Returns: The composition.
 /// - Throws: `DotfolderNameError` when `name` is refused, the write error of
 ///   the defaults layer, or whatever the composition throws.
@@ -72,11 +79,12 @@ public func composeStubAgent(
   modelStorage: (any ModelStorageSource)? = nil,
   profileFitSource: (any ProfileFitEstimating)? = nil,
   marketplaceLaunch: MarketplaceLaunchSync = MarketplaceLaunchSync(),
-  modelLoader: (any ModelLoader)? = nil
+  modelLoader: (any ModelLoader)? = nil,
+  ruleJudgeModel: (any DecisionModel)? = NoMatchRuleJudgeModel()
 ) async throws -> ComposedAgent {
   let workspace = workspace ?? makeResolvedDirectory(label: "\(label)-repo")
   let home = home ?? AgentHomeFixture.make(label: label)
-  return try await ComposedAgent.compose(
+  let composed = try await ComposedAgent.compose(
     name: DotfolderName(name),
     workingDirectory: workspace,
     home: home,
@@ -91,7 +99,14 @@ public func composeStubAgent(
     modelStorage: modelStorage ?? offlineModelStorage(of: home),
     marketplaceLaunch: marketplaceLaunch,
     profileFitSource: profileFitSource,
-    modelLoader: modelLoader)
+    modelLoader: modelLoader,
+    ruleJudgeModel: ruleJudgeModel)
+  // As for an agent of `makeStubAgent`: the trait of the test shuts the agent down after the
+  // test, so each watch of the agent stops on the close path of the product and not on its
+  // release (card ^qytf60q). A suite with no trait has no check of the watched folders, and
+  // there is nothing to register with.
+  HarnessRegistry.current?.endAfterTheTest(composed.agent)
+  return composed
 }
 
 /// The model storage of a test: a `ModelStorage` over the model cache of

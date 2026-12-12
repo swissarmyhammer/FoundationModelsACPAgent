@@ -1,3 +1,5 @@
+import Foundation
+@_spi(Testing) import FoundationModelsACPAgent
 import Synchronization
 import Testing
 
@@ -46,6 +48,41 @@ public final class HarnessRegistry: Sendable {
 
   /// The harnesses of the test.
   private let harnesses = Mutex<[AgentClientHarness]>([])
+
+  /// The agents that the test leaves with sessions and no close, which the trait ends after the
+  /// test (``endAfterTheTest(_:)``), in the order of their registration.
+  private let agentsToEnd = Mutex<[RoutedACPAgent]>([])
+
+  /// The settings stores whose watches the trait ends after the test
+  /// (``endAfterTheTest(_:)-(SettingsStore)``).
+  private let storesToEnd = Mutex<[SettingsStore]>([])
+
+  /// The directories that the test made (``makeResolvedDirectory(label:)``). At the end of the
+  /// test, no folder in them may stay watched by the folder watcher of the host
+  /// (``leakedWatches()``, card ^6bxzhhx).
+  private let directories = Mutex<[URL]>([])
+
+  /// The agents of the test: the agent of each harness, and each agent of
+  /// ``endAfterTheTest(_:)``. At the end of the test the trait shuts down each one, and waits
+  /// until each watch of their skills registries stopped, before the check of the watched folders
+  /// (card ^6bxzhhx). Thus the check runs after the close path of the product, and does not race
+  /// with the release of an agent.
+  ///
+  /// A test that waits for the release of its agent hands it back first (``letGo(of:)``): a
+  /// reference here keeps the agent until the end of the test (card ^qytf60q).
+  private let agentsOfTheTest = Mutex<[RoutedACPAgent]>([])
+
+  /// `true` when a watch of the test can end after the end of the test body and of the shutdown
+  /// of its agents: after the test handed an agent back (``letGo(of:)``), or opened a part whose
+  /// stop does not wait for its watch (``expectLateWatchEnds()``). Then the check of the watched
+  /// folders first waits for the end of each watch of the folders of the test
+  /// (``waitForTheEndOfTheWatches()``).
+  private let hasLateWatchEnds = Mutex(false)
+
+  /// The actions that end a resource of the test, for example the writer of a named pipe that
+  /// the test held, which the trait runs at the end of the test on each path, before it closes a
+  /// harness or ends an agent (``runAtTheEndOfTheTest(_:)``).
+  private let endActions = Mutex<[@Sendable () -> Void]>([])
 
   /// The gate that the test takes a slot of when it makes its first
   /// harness.
@@ -127,11 +164,47 @@ public final class HarnessRegistry: Sendable {
   /// - Parameter harness: The harness that the test made.
   public func add(_ harness: AgentClientHarness) {
     harnesses.withLock { $0.append(harness) }
+    agentsOfTheTest.withLock { $0.append(harness.agent) }
+  }
+
+  /// Hands `agent` back: the trait neither shuts it down nor holds it, so the test can wait for
+  /// its release. The watches of the agent then end on the paths of its release, and the check
+  /// of the watched folders waits for that end (``waitForTheEndOfTheWatches()``).
+  ///
+  /// - Parameter agent: The agent.
+  public func letGo(of agent: RoutedACPAgent) {
+    let isAgent: (RoutedACPAgent) -> Bool = { $0 === agent }
+    agentsOfTheTest.withLock { $0.removeAll(where: isAgent) }
+    agentsToEnd.withLock { $0.removeAll(where: isAgent) }
+    expectLateWatchEnds()
+  }
+
+  /// Tells the registry that a watch of the test can end after the stop of its owner returned,
+  /// so the check of the watched folders waits for that end (``waitForTheEndOfTheWatches()``).
+  ///
+  /// A test that opens a code context calls it (card ^tct4078): `CodeContext.stop()` only
+  /// cancels the task of its file events, and that task stops the watch of the root later.
+  public func expectLateWatchEnds() {
+    hasLateWatchEnds.withLock { $0 = true }
+  }
+
+  /// Waits until the folder watcher of the host watches no folder of the test, when a watch of
+  /// the test can end late (``letGo(of:)``, ``expectLateWatchEnds()``). The wait reads each
+  /// change of the states of the watcher, with no clock and no time limit: a watch that never
+  /// stops keeps the test open, and the hang watcher of the run names it.
+  func waitForTheEndOfTheWatches() async {
+    guard hasLateWatchEnds.withLock({ $0 }) else {
+      return
+    }
+    for await _ in HostFolderWatcher.shared.stateChanges() where leakedWatches().isEmpty {
+      return
+    }
   }
 
   /// Lets go of the harness of `lifetime`. A harness that closed needs no
-  /// close of the trait, and a test can then wait for the release of its
-  /// agent.
+  /// close of the trait. The registry still holds the agent of the harness;
+  /// a test that waits for the release of the agent hands it back
+  /// (``letGo(of:)``).
   ///
   /// - Parameter lifetime: The close state of the harness.
   public func remove(_ lifetime: HarnessLifetime) {
@@ -140,11 +213,205 @@ public final class HarnessRegistry: Sendable {
     }
   }
 
+  /// Keeps `agent`, so that the trait ends it after the test with its own shutdown
+  /// (`RoutedACPAgent.shutdown()`, the path of a real host at the end of the process): each of
+  /// its sessions closes, and each folder watch of the sessions stops (card ^z45pcx5).
+  ///
+  /// A fixture calls it for an agent that it leaves with sessions and no close, for example an
+  /// agent with no connection, or the first agent of a simulated kill, which the test still reads
+  /// after it made the second agent. The end comes after the test body, so a read of the agent or
+  /// of its folders in the test comes first.
+  ///
+  /// - Parameter agent: The agent.
+  public func endAfterTheTest(_ agent: RoutedACPAgent) {
+    agentsToEnd.withLock { $0.append(agent) }
+    agentsOfTheTest.withLock { $0.append(agent) }
+  }
+
+  /// Keeps `store`, so that the trait ends its watches after the test
+  /// (`SettingsStore.endWatching()`).
+  ///
+  /// A fixture calls it for a store that no agent owns. Such a store stops its watches only at
+  /// its release, and the check of the watched folders after the test can come first.
+  ///
+  /// - Parameter store: The store.
+  public func endAfterTheTest(_ store: SettingsStore) {
+    storesToEnd.withLock { $0.append(store) }
+  }
+
+  /// Ends the watches of each store of ``endAfterTheTest(_:)-(SettingsStore)``, and lets go of
+  /// the stores.
+  func endStores() async {
+    let stores = storesToEnd.withLock { stores in
+      defer { stores.removeAll() }
+      return stores
+    }
+    for store in stores {
+      await store.endWatching()
+    }
+  }
+
+  /// Waits until each watch of the skills registries of the agents of the test stopped, also a
+  /// watch whose start was in progress at the close (`RoutedACPAgent.waitForWatchStops()`). Only
+  /// this check waits for such a watch; the shutdown of a session does not.
+  func waitForWatchStops() async {
+    for agent in distinctAgentsOfTheTest() {
+      await agent.waitForWatchStops()
+    }
+  }
+
+  /// The agents of the test, each one time, in the order of their registration.
+  ///
+  /// - Returns: The agents.
+  private func distinctAgentsOfTheTest() -> [RoutedACPAgent] {
+    Self.distinct(agentsOfTheTest.withLock { $0 })
+  }
+
+  /// The agents of a list, each one time, in the order of their first place in the list.
+  ///
+  /// - Parameter agents: The agents.
+  /// - Returns: The agents with no repeat.
+  private static func distinct(_ agents: [RoutedACPAgent]) -> [RoutedACPAgent] {
+    var seen = Set<ObjectIdentifier>()
+    return agents.filter { seen.insert(ObjectIdentifier($0)).inserted }
+  }
+
+  /// Keeps `directory` as a directory of the test (``makeResolvedDirectory(label:)``).
+  ///
+  /// - Parameter directory: The directory.
+  public func addDirectory(_ directory: URL) {
+    directories.withLock { $0.append(directory.standardizedFileURL) }
+  }
+
+  /// The folders in a directory of the test that the folder watcher of the host
+  /// (``HostFolderWatcher/shared``) still watches: a session or a registry of the test that
+  /// nothing ended. Each test ends what it opens (card ^6bxzhhx), so the list is empty at the
+  /// end of a test.
+  ///
+  /// The read of the watcher is in this one place: when FolderWatch gives a public count of its
+  /// live routes, only this function changes.
+  ///
+  /// - Returns: The folders, in the order of their paths.
+  func leakedWatches() -> [URL] {
+    Self.watchedFolders(under: directories.withLock { $0 })
+  }
+
+  /// The folders that the folder watcher of the host watches below some directories, the
+  /// directories included. This is the one prefix match of the watched folders.
+  ///
+  /// - Parameter directories: The directories.
+  /// - Returns: The folders, in the order of their paths.
+  public static func watchedFolders(under directories: [URL]) -> [URL] {
+    let roots = directories.map { $0.canonicalPath + "/" }
+    return HostFolderWatcher.shared.states.keys.filter { folder in
+      let path = folder.canonicalPath + "/"
+      return roots.contains { path.hasPrefix($0) }
+    }.sorted { $0.path < $1.path }
+  }
+
+  /// The folders in a directory of the test that runs now that the folder watcher of the host
+  /// still watches (``leakedWatches()``). A test reads it after a close or a shutdown, to prove
+  /// that the close stopped each watch of the test.
+  ///
+  /// - Returns: The folders, in the order of their paths, or no folder for a test with no
+  ///   registry.
+  public static func watchedFoldersOfTheCurrentTest() -> [URL] {
+    current?.leakedWatches() ?? []
+  }
+
+  /// Records an issue that names each folder of ``leakedWatches()``, when there is one.
+  func recordLeakedWatches() {
+    let leaked = leakedWatches()
+    guard !leaked.isEmpty else {
+      return
+    }
+    Issue.record(
+      "The test left \(leaked.count) folders watched, so a session or a registry of the test did not end: \(Self.describe(leaked))")
+  }
+
+  /// Names each folder with the owners of its live watches (``HostWatchOwners``), or with
+  /// `package` when no watch of the agent package watches it: then a package that watches through
+  /// its own code holds it.
+  ///
+  /// - Parameter folders: The watched folders.
+  /// - Returns: The text, one folder after the other.
+  public static func describe(_ folders: [URL]) -> String {
+    folders.map { folder in
+      let owners = HostWatchOwners.owners(of: folder)
+      return "\(folder.path) [\(owners.isEmpty ? "package" : owners.joined(separator: ", "))]"
+    }.joined(separator: ", ")
+  }
+
+  /// Keeps `action`, so that the trait runs it at the end of the test, on each path: when the
+  /// body returns, when it throws, and after a failed expectation (card ^waw3sd1). The actions
+  /// run before the close of a harness and the end of an agent, so a child process of a session
+  /// that waits on a resource of the test ends first.
+  ///
+  /// - Parameter action: The action. It must not wait for the agent.
+  public func runAtTheEndOfTheTest(_ action: @escaping @Sendable () -> Void) {
+    endActions.withLock { $0.append(action) }
+  }
+
+  /// Runs each action of ``runAtTheEndOfTheTest(_:)``, the last one first, and lets go of them.
+  func runEndActions() {
+    let actions = endActions.withLock { actions in
+      defer { actions.removeAll() }
+      return actions
+    }
+    for action in actions.reversed() {
+      action()
+    }
+  }
+
+  /// Keeps `action` for the end of the test that runs now (``runAtTheEndOfTheTest(_:)``). A test
+  /// with no registry has no ``ClosesHarnessesTrait``, so nothing can run the action; the call
+  /// records an issue: the suite must carry the trait.
+  ///
+  /// - Parameter action: The action.
+  public static func runAtTheEndOfTheCurrentTest(_ action: @escaping @Sendable () -> Void) {
+    guard let registry = current else {
+      Issue.record(
+        "A fixture leaves a resource to end at the end of the test, and the suite has no .closesHarnesses trait.")
+      return
+    }
+    registry.runAtTheEndOfTheTest(action)
+  }
+
+  /// Ends each agent of ``endAfterTheTest(_:)``, the last one first, and lets go of them. Then
+  /// it shuts down each other agent of the test: the agent of each harness.
+  /// The shutdown is the close path of the product (`RoutedACPAgent.shutdown()`): it stops each
+  /// folder watch of the agent. The process has one folder watcher, so an agent that a test left
+  /// running kept its watches on it, and the check of the watched folders after the test found
+  /// them (card ^qytf60q).
+  func endAgents() async {
+    let agents = agentsToEnd.withLock { agents in
+      defer { agents.removeAll() }
+      return agents
+    }
+    for agent in Self.distinct(agents.reversed() + agentsOfTheTest.withLock { $0 }) {
+      await agent.shutdown()
+    }
+  }
+
+  /// Keeps `agent` for the end after the test that runs now (``endAfterTheTest(_:)``). A test
+  /// with no registry has no ``ClosesHarnessesTrait``, so nothing can end the agent; the call
+  /// records an issue: the suite must carry the trait.
+  ///
+  /// - Parameter agent: The agent.
+  public static func endAfterTheCurrentTest(_ agent: RoutedACPAgent) {
+    guard let registry = current else {
+      Issue.record("A fixture leaves an agent to end after the test, and the suite has no .closesHarnesses trait.")
+      return
+    }
+    registry.endAfterTheTest(agent)
+  }
+
   /// Lets go of each kept harness. The tasks of an agent keep the task
   /// local of the test, and with it this registry. Thus the registry must
   /// not keep a harness, and its agent and models, after the test.
   public func removeAll() {
     harnesses.withLock { $0.removeAll() }
+    agentsOfTheTest.withLock { $0.removeAll() }
   }
 
   /// Closes each kept harness, in the reverse order of their make, and
@@ -186,18 +453,35 @@ public struct ClosesHarnessesTrait: SuiteTrait, TestTrait, TestScoping {
     testCase == nil ? nil : self
   }
 
-  /// Runs the test with a new ``HarnessRegistry``. When the test throws,
-  /// it closes each harness that the test made, and then the error goes
-  /// on. When the test ends, it releases the slot of the gate that the
-  /// first harness of the test took, also when the test throws.
-  ///
-  /// A test that returns closes its own harnesses. Some tests keep a run
-  /// open on purpose until the test ends, and a close of such a harness
-  /// waits for that run. Thus the trait does not close after a test that
-  /// returns.
+  /// Runs the test in the scope of ``run(_:)``.
   public func provideScope(
     for test: Test, testCase: Test.Case?, performing function: @Sendable () async throws -> Void
   ) async throws {
+    try await run(function)
+  }
+
+  /// Runs `function` with a new ``HarnessRegistry``. When it throws,
+  /// it closes each harness that it made, and then the error goes
+  /// on. After it, also when it throws, it ends each agent that a
+  /// fixture left to it (``HarnessRegistry/endAfterTheTest(_:)``), and
+  /// shuts down the agent of each harness (``HarnessRegistry/endAgents()``),
+  /// but not an agent that the test handed back
+  /// (``HarnessRegistry/letGo(of:)``). Before
+  /// that, on each path, it runs each end action of the test
+  /// (``HarnessRegistry/runAtTheEndOfTheTest(_:)``). At the end, it releases
+  /// the slot of the gate that the first harness took, also when it throws.
+  ///
+  /// A test that returns closes its own harnesses. Some tests keep a run
+  /// open on purpose until the test ends, and a close of such a harness
+  /// waits for that run. Thus the scope does not close after a function that
+  /// returns.
+  ///
+  /// The child process of an exit test has no test, so it calls this to
+  /// make harnesses.
+  ///
+  /// - Parameter function: The work.
+  /// - Throws: What `function` throws.
+  public func run(_ function: @Sendable () async throws -> Void) async throws {
     let registry = HarnessRegistry(gate: gate)
     defer { registry.releaseSlot() }
     do {
@@ -205,9 +489,18 @@ public struct ClosesHarnessesTrait: SuiteTrait, TestTrait, TestScoping {
         try await function()
       }
     } catch {
+      registry.runEndActions()
       await registry.closeAll()
+      await registry.endAgents()
+      await registry.endStores()
       throw error
     }
+    registry.runEndActions()
+    await registry.endAgents()
+    await registry.endStores()
+    await registry.waitForWatchStops()
+    await registry.waitForTheEndOfTheWatches()
+    registry.recordLeakedWatches()
     registry.removeAll()
   }
 }

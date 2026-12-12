@@ -27,8 +27,7 @@ import Graphiti
 ///   or of a project layer through the profile store (D251). The older
 ///   `Mutation.saveProfile(name:profile:layer:cwd:)`, which adds or replaces,
 ///   stays as its own field, and writes through the same code. A child agent
-///   run cannot call a mutation (D193). A client with the trust `external` cannot call one:
-///   each one gives `EXTERNAL_CLIENT_READ_ONLY`.
+///   run cannot call a mutation (D193).
 /// - `Query.models` gives one row for each slot of the selected profile:
 ///   `STANDARD`, `FLASH`, `EMBEDDING` and `DECISION`. It is read-only.
 /// - Each model of a row, and each profile (its `standard` model), gives
@@ -47,8 +46,8 @@ import Graphiti
 /// running agent keeps the models of that launch.
 ///
 /// The endpoint writes no setting. A client selects a profile through the
-/// `settings` endpoint: `updateSetting(keyPath: ["profile"],
-/// value: "<name>", level: USER)`.
+/// `settings` endpoint: `updateSetting(input: {id: "profile",
+/// value: "<name>", level: USER})`.
 ///
 /// No read of the endpoint downloads a model or loads a model. The agent
 /// makes one endpoint over its settings store (``RoutedACPAgent/modelsEndpoint``).
@@ -59,16 +58,9 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
   /// The name of the endpoint.
   public static let endpointName = "models"
 
-  /// The capacity of the change log.
-  static let changeLogCapacity = 256
-
   /// The default time between two reads of the disk while a subscriber is
   /// open.
   public static let defaultDiskPollInterval: Duration = .seconds(30)
-
-  /// The other names that a call can write: the aliases of each noun of the
-  /// endpoint (``ModelsNouns``).
-  static let rules = GraphQLNameRules(nouns: ModelsNouns.all)
 
   /// The name of the endpoint.
   public let name = endpointName
@@ -77,14 +69,20 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
   /// object `ProfileLayer { name root }`: the old selection `{ layer }`
   /// becomes `{ layer { name } }`. In version 1 it was an enum value. Version
   /// 2 also has the error codes of the catalog contract: `READ_ONLY`,
-  /// `INVALID_NAME` and `NO_PROFILE_FILE` of version 1 are gone. In version 2,
-  /// `deleteProfile` is an alias of `removeProfile`, with its `input` and its
-  /// payload. In version 1 it was a field with the arguments `name`, `layer`
-  /// and `cwd`, and it gave `true`.
-  public let version = "2"
+  /// `INVALID_NAME` and `NO_PROFILE_FILE` of version 1 are gone. Version 2
+  /// has no `deleteProfile`: `removeProfile` does its work. In version 1 it
+  /// was a field with the arguments `name`, `layer` and `cwd`, and it gave
+  /// `true`.
+  public static let schemaVersion = "2"
 
-  /// The scope of the endpoint: the server.
-  public let scope = GraphQLEndpointScope.server
+  /// The version of the schema: ``schemaVersion``.
+  public let version = schemaVersion
+
+  /// The scope of each `models` endpoint: the server.
+  public static let endpointScope = GraphQLEndpointScope.server
+
+  /// The scope of the endpoint: ``endpointScope``.
+  public let scope = endpointScope
 
   /// The reads and the changes of the endpoint. The `models` tool
   /// (``ModelsTool``) uses the same engine.
@@ -92,6 +90,17 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
 
   /// The change feed.
   private let feed: ModelsGraphChangeFeed
+
+  /// Tells if a call runs in a child agent run, for the gate of each call (``KnownCallerGate``).
+  private let isChildRun: @Sendable () -> Bool
+
+  /// Stops the watches of the endpoint: the watch of the `profiles` folder of the user level, and
+  /// the tasks of the change feed. The call returns after each watch of a folder stopped. The
+  /// shutdown of the agent calls it, because the process has one folder watcher, and a watch
+  /// that stays is on it for the life of the process.
+  func stopWatching() async {
+    await feed.stop(profiles: engine.profileStore)
+  }
 
   /// Makes the endpoint.
   ///
@@ -150,13 +159,14 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
     diskPollInterval: Duration = ModelsGraph.defaultDiskPollInterval,
     isChildRun: @escaping @Sendable () -> Bool
   ) {
+    self.isChildRun = isChildRun
     engine = ModelsEngine(
       store: store,
-      profileStore: profiles ?? ProfileStore(settingsFolders: store.settingsFolders),
+      profileStore: profiles
+        ?? ProfileStore(settingsFolders: store.settingsFolders, watchService: store.watchService),
       isChildRun: isChildRun, storage: storage, launched: launched, active: active,
       fitEstimator: fitEstimator, effortLevels: effortLevels)
-    feed = ModelsGraphChangeFeed(
-      engine: engine, diskPollInterval: diskPollInterval, capacity: Self.changeLogCapacity)
+    feed = ModelsGraphChangeFeed(engine: engine, diskPollInterval: diskPollInterval)
   }
 
   /// The schema of the endpoint in SDL.
@@ -167,22 +177,93 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
     }
   }
 
+  /// The built schema that runs the documents, so that a gate that is built from the endpoint
+  /// (the composed endpoint, the tunnel) reads the arguments that a resolver gets. `nil` when the
+  /// schema did not build: then a gate has the SDL, which is empty, and refuses each call.
+  public var executableSchema: GraphQLSchema? {
+    (try? ModelsGraphAPI.builtSchema.get())?.schema
+  }
+
+  /// The name hints of the correction of a wrong name on this endpoint (`GraphQLNameHints` of
+  /// Extras): the real name of each old name that the endpoint rewrote before GraphQL was strict
+  /// (Extras "GraphQL is strict"). An old name still fails validation; the correction names the
+  /// field, the argument or the `input` field to use. The group `profiles` has its own names, so
+  /// it has its own hints (``groupNameHints``). The table is built one time for all `models`
+  /// endpoints, as `ModelsGraphAPI.builtSchema` is.
+  public static let endpointNameHints = nameHintsOrNone()
+
+  /// The name hints of the endpoint: ``endpointNameHints``.
+  public let nameHints = ModelsGraph.endpointNameHints
+
+  /// Builds the table of ``endpointNameHints``, or gives no hint when the build fails. A hint only adds
+  /// text to a correction, so the endpoint stays usable without it.
+  /// `ModelsGraphProfileCatalogTests.theNameHintsBuild` proves that the build does not fail.
+  ///
+  /// - Returns: The table, or an empty table.
+  private static func nameHintsOrNone() -> [String: String] {
+    do {
+      return try oldNameHints()
+    } catch {
+      assertionFailure("the name hints of the models endpoint did not build: \(error)")
+      ACPAgentTelemetry.logger(.graphQLTunnel).error(
+        "The name hints of the models endpoint did not build. A correction has no hint.",
+        metadata: ACPAgentTelemetry.errorMetadata(error))
+      return [:]
+    }
+  }
+
+  /// Builds the name hints: only the old names that the nearest-name search of Extras does not
+  /// correct (`ModelsGraphProfileCatalogTests.anOldNameGetsTheCorrection` and
+  /// `anOldSubscriptionNameGetsTheCorrection` are red with no hint for each one).
+  ///
+  /// - Returns: The real name of each old name, by the key of the old name.
+  /// - Throws: An error of the schema builder, or a `GraphQLNameHintError` for a hint that does
+  ///   not agree with the schema.
+  static func oldNameHints() throws -> [String: String] {
+    let profileInputs = ["AddProfileInput", "UpdateProfileInput", "RemoveProfileInput"]
+    var hints = try GraphQLNameHints(
+      schema: printSchema(schema: try ModelsGraphAPI.builtSchema.get().schema))
+    try hints.hint(["slots"], to: "models", at: ["Query"])
+    try hints.hint(["presets"], to: "profiles", at: ["Query"])
+    try hints.hint(["createProfile"], to: "addProfile", at: ["Mutation"])
+    try hints.hint(["since"], to: "after", at: ["Subscription.changes"])
+    try hints.hint(["name", "profileName"], to: "id", at: ["Query.profile"] + profileInputs)
+    try hints.hint(["text"], to: "content", at: ["AddProfileInput", "UpdateProfileInput"])
+    try hints.hint(["source", "target"], to: "layer", at: profileInputs)
+    return hints.table
+  }
+
+  /// The schema of the endpoint for `GraphQLGate`: the one built schema of each `models` endpoint,
+  /// or, when that schema did not build, a gate schema of this endpoint, which refuses each call
+  /// with `GATE_CANNOT_CHECK`.
+  private var gateSchema: GraphQLGateSchema {
+    ModelsGraphAPI.gateSchema ?? GraphQLGateSchema(endpoint: self)
+  }
+
   /// Runs one GraphQL document.
   ///
   /// - Parameters:
   ///   - query: The GraphQL document.
   ///   - variables: The values of the variables of the document.
   ///   - operationName: The operation of the document to run, or `nil`.
-  ///   - viewer: The client that makes the call, or `nil` for the agent. Each
-  ///     client sees the same models. A client with the trust `external`
-  ///     cannot change a profile.
+  ///   - viewer: The client that makes the call: a person gives a viewer, and
+  ///     a model run gives `nil` and calls inside its `ToolContext`. A
+  ///     mutation with neither gets `UNKNOWN_CALLER` (``KnownCallerGate``).
+  ///     Each client sees the same models. A client with the trust
+  ///     `external` cannot change a profile.
   /// - Returns: The GraphQL response as JSON text.
   /// - Throws: A fault that is not a GraphQL error.
   public func execute(
     query: String, variables: [String: Map], operationName: String?, viewer: GraphQLViewer?
   ) async throws -> String {
-    try await ModelsGraphAPI(schema: try ModelsGraphAPI.builtSchema.get()).respond(
-      to: query, variables: variables, operationName: operationName, rules: Self.rules,
+    if let denial = try await KnownCallerGate.denial(
+      of: query, variables: variables, operationName: operationName, on: self,
+      schema: gateSchema, viewer: viewer, isChildRun: isChildRun())
+    {
+      return denial
+    }
+    return try await ModelsGraphAPI(schema: try ModelsGraphAPI.builtSchema.get()).respond(
+      to: query, variables: variables, operationName: operationName, nameHints: nameHints,
       formattedWith: .sortedKeys, context: context(of: viewer))
   }
 
@@ -199,7 +280,7 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
     query: String, variables: [String: Map], operationName: String?, viewer: GraphQLViewer?
   ) async throws -> AsyncThrowingStream<String, Error> {
     try await ModelsGraphAPI(schema: try ModelsGraphAPI.builtSchema.get()).subscribe(
-      to: query, variables: variables, operationName: operationName, rules: Self.rules,
+      to: query, variables: variables, operationName: operationName, nameHints: nameHints,
       formattedWith: .sortedKeys, context: context(of: viewer))
   }
 
@@ -270,21 +351,9 @@ struct ModelsGraphResolver: Sendable {
   func saveProfile(context: ModelsGraphContext, arguments: ModelsGraphSaveProfileArguments)
     async throws -> ModelsGraphProfile
   {
-    try Self.refuseExternal(context)
-    return try await context.engine.saveProfile(
+    try await context.engine.saveProfile(
       name: arguments.name, keys: YAMLValue(graphQLMap: arguments.profile), layer: arguments.layer,
       cwd: Self.workingDirectory(arguments.cwd))
-  }
-
-  /// Refuses a profile change of an external client.
-  ///
-  /// - Parameter context: The context of the call.
-  /// - Throws: `GraphQLToolkitError.externalClientReadOnly` for a viewer with
-  ///   the trust `external`.
-  static func refuseExternal(_ context: ModelsGraphContext) throws {
-    guard context.viewer?.trust != .external else {
-      throw GraphQLToolkitError.externalClientReadOnly
-    }
   }
 
   /// The URL of the working directory of a call.
@@ -302,20 +371,20 @@ struct ModelsGraphResolver: Sendable {
   }
 
   /// `Query.cursor`.
-  func cursor(context: ModelsGraphContext, arguments _: NoArguments) async -> String {
-    await context.feed.log.cursor
+  func cursor(context: ModelsGraphContext, arguments _: NoArguments) async throws -> String {
+    try await context.feed.log.cursor(for: .trusted)
   }
 
   /// `Subscription.changes(after:)`. The subscription counts as a
   /// subscriber of the disk watch while it is open.
   func changes(context: ModelsGraphContext, arguments: ModelsGraphChangesArguments) async
-    -> ChangeLog<ModelsGraphChangeEvent>.Changes
+    -> ModelsGraphChangeLog.Changes
   {
     let feed = context.feed
     _ = await feed.settingsWatch.value
     _ = await feed.profileWatch.value
     await feed.watch.subscribe()
-    let inner = await feed.log.changes(after: arguments.after)
+    let inner = await feed.log.changes(after: arguments.after, for: .trusted)
     return AsyncThrowingStream { continuation in
       let task = Task {
         do {
@@ -341,6 +410,10 @@ struct ModelsGraphResolver: Sendable {
 struct ModelsGraphAPI: API {
   /// The schema, built one time.
   static let builtSchema = Result { try makeSchema() }
+
+  /// The schema of each `models` endpoint for `GraphQLGate`, built one time from ``builtSchema``,
+  /// or `nil` when the schema did not build.
+  static let gateSchema = (try? builtSchema.get()).map { GraphQLGateSchema(schema: $0.schema) }
 
   /// The root resolver.
   let resolver = ModelsGraphResolver()
@@ -393,24 +466,29 @@ struct ModelsGraphAPI: API {
         .description("The disk state of a model and its drafter.")
         Enum(ModelsGraphProfileFit.self, as: "ProfileFit") {
           Value(.fits).description("The profile fits the memory budget of this machine.")
-          Value(.doesNotFit).description("The profile does not fit the memory budget of this machine.")
+          Value(.doesNotFit).description(
+            "The profile does not fit the memory budget of this machine.")
           Value(.unknown).description("The fit is not known: the endpoint has no fit estimate.")
         }
         .description("The fit of a profile against the memory budget of the machine.")
         Enum(ModelsGraphChangeReason.self, as: "ModelChangeReason") {
           Value(.profile).description("The value of profile in the settings changed.")
-          Value(.disk).description("The files of a model on disk changed, for example a download ended.")
+          Value(.disk).description(
+            "The files of a model on disk changed, for example a download ended.")
         }
         .description("Why the slots of a change changed.")
         Enum(ModelsGraphProfileLayerName.self, as: "ProfileLayerName") {
-          Value(.project).description("The project layer of a working directory: <cwd>/.<name>/profiles/.")
+          Value(.project).description(
+            "The project layer of a working directory: <cwd>/.<name>/profiles/.")
           Value(.user).description("The user layer: the profiles folder of the user settings.")
           Value(.marketplace)
             .description(
-              "The profiles folder of each skills marketplace: the default profiles. They are read-only.")
+              "The profiles folder of each skills marketplace: the default profiles. They are read-only."
+            )
         }
         .description(
-          "The kind of a layer of profile files. The first layer that has a name wins, as a whole file.")
+          "The kind of a layer of profile files. The first layer that has a name wins, as a whole file."
+        )
         Enum(ModelsGraphChangeApplies.self, as: "ModelChangeApplies") {
           Value(.nextLaunch).description(appliesText)
           Value(.now).description("Now: the change is a fact of the disk.")
@@ -426,7 +504,6 @@ struct ModelsGraphAPI: API {
         addProfileInput()
         updateProfileInput()
         removeProfileInput()
-        removeProfilePayloadType()
       }
       .addQuery {
         Field("profiles", at: ModelsGraphResolver.profiles) {
@@ -441,7 +518,7 @@ struct ModelsGraphAPI: API {
           "One row for each profile file that reads: the PROJECT layer of cwd, the USER layer, then the "
             + "MARKETPLACE layer; the first layer of a name wins. A file that needs a higher agent version is "
             + "not a row: diagnostics gives a finding for it. To select one, give its name to the settings "
-            + "endpoint: updateSetting(keyPath: [\"profile\"], value: \"<name>\", level: USER). "
+            + "endpoint: updateSetting(input: {id: \"profile\", value: \"<name>\", level: USER}). "
             + "No read downloads or loads a model.")
         Field("profile", at: ModelsGraphResolver.profile) {
           Argument("id", at: \.id).description("The id of the profile: the name of its file.")
@@ -454,14 +531,17 @@ struct ModelsGraphAPI: API {
         .description(
           "An older field: use diagnostics, which also gives each other file that does not load. "
             + "One note for each profile file that this agent cannot load: its requires key names an agent "
-            + "version that is higher than this agent. The profiles query does not list such a file.")
+            + "version that is higher than this agent. The profiles query does not list such a file."
+        )
         diagnosticsField()
         Field("models", at: ModelsGraphResolver.models)
           .description(
             "One row for each slot of the profile that profile selects at the USER level: the first "
-              + "candidate of the slot, and its storage. Read-only. No read downloads or loads a model.")
+              + "candidate of the slot, and its storage. Read-only. No read downloads or loads a model."
+          )
         Field("cursor", at: ModelsGraphResolver.cursor)
-          .description("The cursor of the newest change. Read the models, then subscribe after this cursor.")
+          .description(
+            "The cursor of the newest change. Read the models, then subscribe after this cursor.")
       }
       .addMutation {
         addProfileField()
@@ -485,8 +565,10 @@ struct ModelsGraphAPI: API {
       .addSubscription {
         SubscriptionField(
           "changes",
-          at: { (entry: ChangeLogEntry<ModelsGraphChangeEvent>) in
-            { (_: ModelsGraphContext, _: ModelsGraphChangesArguments) async throws -> ModelsGraphChange in
+          at: { (entry: ModelsGraphChangeLog.Entry) in
+            {
+              (_: ModelsGraphContext, _: ModelsGraphChangesArguments) async throws
+                -> ModelsGraphChange in
               ModelsGraphChange(entry)
             }
           },
@@ -500,8 +582,9 @@ struct ModelsGraphAPI: API {
             + "appliesAt NEXT_LAUNCH), or when the disk state of a model of a profile changes (reason DISK, "
             + "appliesAt NOW). "
             + "Read the profiles and the models again. "
-            + "RESYNC_REQUIRED ends it when a change after the cursor is lost: read the models and the cursor "
-            + "again.")
+            + "A cursor far behind gives the newest change of each slot. RESYNC_REQUIRED ends it for a "
+            + "cursor of another run or after the newest change: read the models and the cursor again."
+        )
       }
       .build()
   }
@@ -510,20 +593,27 @@ struct ModelsGraphAPI: API {
   private static func slotModelType() -> SchemaType {
     Type(ModelsGraphSlotModel.self, as: "SlotModel") {
       Field("slot", at: \.slot).description("The slot.")
-      Field("repo", at: \.repo).description("The repository of the first candidate, or the location of a local model.")
+      Field("repo", at: \.repo).description(
+        "The repository of the first candidate, or the location of a local model.")
       Field("path", at: \.path).description("The path inside the repository, or null.")
       Field("revision", at: \.revision).description("The pinned revision, or null.")
-      Field("file", at: \.file).description("The GGUF file of the model, or null for a model that is not GGUF.")
+      Field("file", at: \.file).description(
+        "The GGUF file of the model, or null for a model that is not GGUF.")
       Field("drafter", at: \.drafter).description("The MTP drafter, or null.")
       Field("sizeBytes", at: \.sizeBytes)
-        .description("The download size of the model and its drafter in bytes, or null when it is not known.")
-      Field("presentBytes", at: \.presentBytes).description("The bytes of the model and its drafter on disk.")
+        .description(
+          "The download size of the model and its drafter in bytes, or null when it is not known.")
+      Field("presentBytes", at: \.presentBytes).description(
+        "The bytes of the model and its drafter on disk.")
       Field("state", at: \.state).description("The disk state of the model and its drafter.")
-      Field("candidates", at: \.candidates).description("Each candidate of the slot in the profile, in order.")
+      Field("candidates", at: \.candidates).description(
+        "Each candidate of the slot in the profile, in order.")
       Field("active", at: \.active)
         .description("The model that runs in the slot now, or null when no agent runs.")
       Field("restartRequired", at: \.restartRequired)
-        .description("True when the model of the slot differs from the launch of the running agent. " + appliesText)
+        .description(
+          "True when the model of the slot differs from the launch of the running agent. "
+            + appliesText)
       Field("storageError", at: \.storageError)
         .description("The error of a storage read, or null. Then the size is null.")
       Field("reasoningEffort", at: \.reasoningEffort).description(reasoningEffortFieldText)
@@ -536,15 +626,19 @@ struct ModelsGraphAPI: API {
     "The reasoning effort levels of the model, or null when no load on this machine probed the model. "
     + "A model gives its levels after its first load."
 
-  /// The `ReasoningEffort` type.
+  /// The `ModelReasoningEffort` type. Its name is not `ReasoningEffort`,
+  /// because the `settings` group has a `ReasoningEffort` type with the level
+  /// names of a session, and the two groups compose into one schema.
   private static func reasoningEffortType() -> SchemaType {
-    Type(ModelsGraphReasoningEffort.self, as: "ReasoningEffort") {
+    Type(ModelsGraphReasoningEffort.self, as: "ModelReasoningEffort") {
       Field("levels", at: \.levels)
         .description(
           "The levels of the model in the order of the probe, with the names of the model. Empty when the "
             + "model has no levels.")
       Field("defaultLevel", at: \.defaultLevel)
-        .description("The level that the model uses when no level is given, or null when the model has no levels.")
+        .description(
+          "The level that the model uses when no level is given, or null when the model has no levels."
+        )
       Field("hasOff", at: \.hasOff).description("True when the model can turn its reasoning off.")
       Field("sessionLevels", at: \.sessionLevels)
         .description(
@@ -552,7 +646,8 @@ struct ModelsGraphAPI: API {
             + "of the model. Empty when the model has no levels.")
     }
     .description(
-      "The reasoning effort levels of one model, which the probe of its chat template found when it loaded.")
+      "The reasoning effort levels of one model, which the probe of its chat template found when it loaded."
+    )
   }
 
   /// The `ProfileModel` type.
@@ -562,11 +657,14 @@ struct ModelsGraphAPI: API {
       Field("repo", at: \.repo).description("The repository, or the location of a local model.")
       Field("path", at: \.path).description("The path inside the repository, or null.")
       Field("revision", at: \.revision).description("The pinned revision, or null.")
-      Field("file", at: \.file).description("The GGUF file of the model, or null for a model that is not GGUF.")
+      Field("file", at: \.file).description(
+        "The GGUF file of the model, or null for a model that is not GGUF.")
       Field("drafter", at: \.drafter).description("The MTP drafter, or null.")
       Field("sizeBytes", at: \.sizeBytes)
-        .description("The download size of the model and its drafter in bytes, or null when it is not known.")
-      Field("presentBytes", at: \.presentBytes).description("The bytes of the model and its drafter on disk.")
+        .description(
+          "The download size of the model and its drafter in bytes, or null when it is not known.")
+      Field("presentBytes", at: \.presentBytes).description(
+        "The bytes of the model and its drafter on disk.")
       Field("state", at: \.state).description("The disk state of the model and its drafter.")
       Field("storageError", at: \.storageError)
         .description("The error of a storage read, or null. Then the size is null.")
@@ -581,11 +679,14 @@ struct ModelsGraphAPI: API {
       Field("name", at: \.name).description("The name of the profile.")
       Field("layer", at: \.layer).description("The layer of the file of the profile.")
       Field("path", at: \.path).description("The path of the file of the profile.")
-      Field("requires", at: \.requires).description("The lowest agent version that can load the profile.")
+      Field("requires", at: \.requires).description(
+        "The lowest agent version that can load the profile.")
       Field("agentVersion", at: \.agentVersion).description("The version of this agent.")
-      Field("text", at: \.text).description("The note for a person: the name, the two versions, and what to do.")
+      Field("text", at: \.text).description(
+        "The note for a person: the name, the two versions, and what to do.")
     }
-    .description("A profile file that this agent cannot load, because it needs a higher agent version.")
+    .description(
+      "A profile file that this agent cannot load, because it needs a higher agent version.")
   }
 
   /// The `ProfileLayer` type.
@@ -604,7 +705,8 @@ struct ModelsGraphAPI: API {
   private static func profileType() -> SchemaType {
     Type(ModelsGraphProfile.self, as: "ModelProfile") {
       Field("id", at: \.id).description("The id of the profile: the same text as the name.")
-      Field("name", at: \.name).description("The name: the value of profile that selects the profile.")
+      Field("name", at: \.name).description(
+        "The name: the value of profile that selects the profile.")
       Field("layer", at: \.layer).description("The layer of the file of the profile.")
       Field("marketplaceId", at: \.marketplaceId)
         .description(
@@ -620,11 +722,15 @@ struct ModelsGraphAPI: API {
           "The findings of the id of the profile in each layer, for example of a file of a higher layer that does "
             + "not load, so that this profile applies.")
       Field("description", at: \.description).description("One sentence about the profile.")
-      Field("selected", at: \.selected).description("True when profile at the USER level names the profile.")
+      Field("selected", at: \.selected).description(
+        "True when profile at the USER level names the profile.")
       Field("active", at: \.active)
-        .description("True when the running agent launched with the profile. False when no agent runs.")
+        .description(
+          "True when the running agent launched with the profile. False when no agent runs.")
       Field("restartRequired", at: \.restartRequired)
-        .description("True when the profile is selected and the running agent launched with a different one. " + appliesText)
+        .description(
+          "True when the profile is selected and the running agent launched with a different one. "
+            + appliesText)
       Field("models", at: \.models).description("The model of each slot.")
       Field("downloadBytes", at: \.downloadBytes)
         .description(
@@ -633,17 +739,23 @@ struct ModelsGraphAPI: API {
       Field("presentBytes", at: \.presentBytes)
         .description("The bytes of the different models and drafters of the profile on disk.")
       Field("state", at: \.state)
-        .description("COMPLETE when each model is complete, MISSING when no byte is on disk, else PARTIAL.")
-      Field("fit", at: \.fit).description("The fit of the profile against the memory budget of this machine.")
+        .description(
+          "COMPLETE when each model is complete, MISSING when no byte is on disk, else PARTIAL.")
+      Field("fit", at: \.fit).description(
+        "The fit of the profile against the memory budget of this machine.")
       Field("requiredBytes", at: \.requiredBytes)
-        .description("The memory that the profile needs in bytes, or null when the profile does not fit.")
+        .description(
+          "The memory that the profile needs in bytes, or null when the profile does not fit.")
       Field("budgetBytes", at: \.budgetBytes)
         .description("The memory budget of this machine in bytes, or null when no estimate ran.")
       Field("fitError", at: \.fitError)
-        .description("Why the profile does not fit: the budget is too small, or a model could not be sized. Null when it fits.")
+        .description(
+          "Why the profile does not fit: the budget is too small, or a model could not be sized. Null when it fits."
+        )
       Field("contextTokens", at: \.contextTokens)
         .description(
-          "The context window of the fit in tokens, or null when the profile does not fit or no estimate ran.")
+          "The context window of the fit in tokens, or null when the profile does not fit or no estimate ran."
+        )
       Field("targetMemory", at: \.targetMemory)
         .description(
           "The memory of the Mac that a default profile of the marketplace is for, such as \"32 GB\". Null for "
@@ -659,9 +771,11 @@ struct ModelsGraphAPI: API {
   /// The `ModelChange` type.
   private static func changeType() -> SchemaType {
     Type(ModelsGraphChange.self, as: "ModelChange") {
-      Field("cursor", at: \.cursor).description("The cursor that resumes the subscription after this change.")
+      Field("cursor", at: \.cursor).description(
+        "The cursor that resumes the subscription after this change.")
       Field("at", at: \.at).description("The time of the change.")
-      Field("added", at: \.added).description("None: the four slots are always there. Read the profiles again.")
+      Field("added", at: \.added).description(
+        "None: the four slots are always there. Read the profiles again.")
       Field("changed", at: \.changed)
         .description(
           "The slots of the selected profile that changed, by their key: standard, flash, embedding or decision. "

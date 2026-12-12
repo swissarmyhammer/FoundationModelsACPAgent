@@ -20,7 +20,7 @@ import Testing
 /// runner. So each case gives the window a scripted watch, and the
 /// spawned-binary suite of the nested package sends the real `SIGTERM` to a
 /// real `acp-agent`.
-struct TerminationHandlerTests {
+@Suite(.closesHarnesses) struct TerminationHandlerTests {
   // MARK: - Constants
 
   /// The exit code a shell gives to a process that `SIGTERM` ended: 128

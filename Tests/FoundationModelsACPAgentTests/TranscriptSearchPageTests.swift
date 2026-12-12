@@ -135,6 +135,46 @@ import Testing
     return (await makeIndex(label: label, embedder: embedder, contents: contents), preferred)
   }
 
+  /// An index with ``oldSessionCount`` sessions with ``oldDate`` and then ``newSessionCount``
+  /// sessions with ``newDate``, each with the word ``lanternWord``.
+  ///
+  /// - Parameters:
+  ///   - label: The label of the folder of the index.
+  ///   - embedder: The embedder of the index.
+  /// - Returns: The index.
+  private static func dateIndex(label: String, embedder: TranscriptSearchTests.Embedder) async
+    -> TranscriptSearchIndex
+  {
+    var contents: [SessionId: TranscriptSearchIndex.SessionContent] = [:]
+    for place in 0..<(oldSessionCount + newSessionCount) {
+      contents[session(place)] = content(
+        place: place, folder: otherFolder, date: place < oldSessionCount ? oldDate : newDate,
+        text: "Light the \(lanternWord) number \(place).")
+    }
+    return await makeIndex(label: label, embedder: embedder, contents: contents)
+  }
+
+  /// An index with one session with the tag `night` and one agent message with no word of the
+  /// tests.
+  ///
+  /// - Parameter label: The label of the folder of the index.
+  /// - Returns: The index.
+  private static func taggedIndex(label: String) async -> TranscriptSearchIndex {
+    await makeIndex(
+      label: label, embedder: .none,
+      contents: [
+        session(0): TranscriptSearchIndex.SessionContent(
+          chunks: content(place: 0, folder: otherFolder, date: oldDate, text: "The lamp.").chunks,
+          metadata: TranscriptSessionMetadata(
+            name: "", slug: "s0", tags: ["night"], folder: otherFolder, agentName: nil,
+            recap: nil, lastSummary: nil))
+      ])
+  }
+
+  /// The sessions of ``dateIndex(label:embedder:)`` with ``newDate``.
+  private static let newSessions = Set(
+    (oldSessionCount..<(oldSessionCount + newSessionCount)).map(session))
+
   /// A request of the tests over each session of the index.
   ///
   /// - Parameters:
@@ -143,16 +183,18 @@ import Testing
   ///   - preferredFolder: The preferred folder, or `nil`.
   ///   - limit: The most sessions of a page.
   ///   - cursor: The cursor of the page.
+  ///   - filter: The text of the filter, or `nil` for no filter.
   /// - Returns: The request.
-  /// - Throws: The refusal of a query that does not parse.
+  /// - Throws: The refusal of a query or a filter that does not parse.
   private static func request(
     _ text: String, visible: Set<SessionId>? = nil, preferredFolder: URL? = nil, limit: Int,
-    cursor: String? = nil
+    cursor: String? = nil, filter: String? = nil
   ) throws -> TranscriptIndexSearchRequest {
     TranscriptIndexSearchRequest(
       query: try SearchQuery(parsing: text, timeZone: timeZone), sessions: visible,
       preferredFolder: preferredFolder, session: nil, limit: limit, cursor: cursor,
-      includesExternalSessions: false)
+      includesExternalSessions: false,
+      filter: try filter.map { try SearchQuery(parsing: $0, timeZone: timeZone) })
   }
 
   /// The pages of a request through each cursor, and the sessions of each page.
@@ -183,19 +225,41 @@ import Testing
   func aDateTermThatMostMatchesFailStillGivesAFullPage(
     embedder: TranscriptSearchTests.Embedder
   ) async throws {
-    var contents: [SessionId: TranscriptSearchIndex.SessionContent] = [:]
-    for place in 0..<(Self.oldSessionCount + Self.newSessionCount) {
-      contents[Self.session(place)] = Self.content(
-        place: place, folder: Self.otherFolder,
-        date: place < Self.oldSessionCount ? Self.oldDate : Self.newDate,
-        text: "Light the \(Self.lanternWord) number \(place).")
-    }
-    let index = await Self.makeIndex(label: "full", embedder: embedder, contents: contents)
+    let index = await Self.dateIndex(label: "full", embedder: embedder)
 
     let page = try await index.search(
       Self.request("\(Self.lanternWord) after:\(Self.middleDay)", limit: Self.datePageLimit))
 
     #expect(page.sessions.count == Self.datePageLimit)
+  }
+
+  // MARK: - The filter
+
+  /// A filter leaves out a session that matches the query and does not pass the filter.
+  @Test(arguments: TranscriptSearchTests.Embedder.allCases)
+  func aFilterLeavesOutAMatchingSessionThatDoesNotPassIt(
+    embedder: TranscriptSearchTests.Embedder
+  ) async throws {
+    let index = await Self.dateIndex(label: "filter", embedder: embedder)
+
+    let page = try await index.search(
+      Self.request(
+        Self.lanternWord, limit: Self.oldSessionCount + Self.newSessionCount,
+        filter: "after:\(Self.middleDay)"))
+
+    #expect(Set(page.sessions.map(\.session)) == Self.newSessions)
+  }
+
+  /// The total of a page with a filter counts only the sessions that pass the filter, also the
+  /// sessions after the page.
+  @Test func theTotalCountsOnlyTheSessionsThatPassTheFilter() async throws {
+    let index = await Self.dateIndex(label: "filter-total", embedder: .none)
+
+    let page = try await index.search(
+      Self.request(
+        Self.lanternWord, limit: Self.datePageLimit, filter: "after:\(Self.middleDay)"))
+
+    #expect(page.total == Self.newSessionCount)
   }
 
   // MARK: - The groups of the preferred folder
@@ -293,6 +357,24 @@ import Testing
     }
   }
 
+  /// A cursor of another filter is not valid, also a cursor at the start of the second group,
+  /// which holds no cursor of the registry.
+  @Test func aCursorOfAnotherFilterIsInvalid() async throws {
+    let (index, _) = await Self.groupIndex(
+      label: "other-filter", embedder: .none, otherCount: Self.sessionsOfAFolder)
+    let first = try await index.search(
+      Self.request(
+        Self.lanternWord, preferredFolder: Self.preferredFolder, limit: Self.sessionsOfAFolder))
+    let cursor = try #require(first.nextCursor)
+
+    await #expect(throws: SessionSearchError.invalidCursor(cursor)) {
+      try await index.search(
+        Self.request(
+          Self.lanternWord, preferredFolder: Self.preferredFolder, limit: Self.sessionsOfAFolder,
+          cursor: cursor, filter: "from:agent"))
+    }
+  }
+
   // MARK: - The access rule and the parent
 
   /// A term with the id of a session that the caller cannot see finds nothing.
@@ -333,21 +415,20 @@ import Testing
 
   /// A chunk takes the tags of its session: a tag term finds the messages of a tagged session.
   @Test func aChunkTakesTheTagsOfItsSession() async throws {
-    let tagged = Self.session(0)
-    let index = await Self.makeIndex(
-      label: "tags", embedder: .none,
-      contents: [
-        tagged: TranscriptSearchIndex.SessionContent(
-          chunks: Self.content(
-            place: 0, folder: Self.otherFolder, date: Self.oldDate, text: "The lamp.").chunks,
-          metadata: TranscriptSessionMetadata(
-            name: "", slug: "s0", tags: ["night"], folder: Self.otherFolder, agentName: nil,
-            recap: nil, lastSummary: nil))
-      ])
+    let index = await Self.taggedIndex(label: "tags")
 
     let page = try await index.search(Self.request("from:agent #night", limit: 1))
 
     #expect(page.sessions.first?.hits.first?.kind == .agent)
+  }
+
+  /// A hit gives the metadata keys that it matched: a tag term matches the key `tags`.
+  @Test func aHitGivesTheKeysThatItMatched() async throws {
+    let index = await Self.taggedIndex(label: "matched-keys")
+
+    let page = try await index.search(Self.request("#night", limit: 1))
+
+    #expect(page.sessions.first?.hits.first?.matchedKeys == [SearchMetadata.Key.tags])
   }
 
   /// The session item and the messages of a session that match are one result.

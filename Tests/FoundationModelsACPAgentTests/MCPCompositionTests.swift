@@ -2,6 +2,7 @@ import Foundation
 import FoundationModels
 import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
+import FoundationModelsExtras
 import FoundationModelsRouter
 import Logging
 import MCPTestServer
@@ -24,7 +25,7 @@ import Testing
 /// `MCPTestServer` library behind a transport factory, so each one moves the
 /// catalog of its own server at the moment it chooses and no wall clock
 /// decides the result.
-@Suite struct MCPCompositionTests {
+@Suite(.closesHarnesses) struct MCPCompositionTests {
   /// The name of the first config-derived server.
   private static let alphaName = "alpha"
 
@@ -125,7 +126,8 @@ import Testing
         cacheDirectory: try makeTemporaryDirectory(label: "cache")),
       clientMCPServers: clientServers,
       settingsFolders: try SettingsFoldersFixture.make(label: "MCPCompositionTests"), mode: .open,
-      userPresence: userPresence, agentConflictVersions: InertConflictVersionSource())
+      userPresence: userPresence, agentConflictVersions: InertConflictVersionSource(),
+      personNoticeSink: DroppingPersonNoticeSink())
   }
 
   /// A config-derived stdio entry that spawns the `mcp-test-server`
@@ -827,6 +829,7 @@ import Testing
       (.pipeCreationFailed(errno: EFAULT), .spawnFailed),
       (.pipeCreationFailed(errno: EMFILE), .tooManyOpenFiles),
       (.pipeCreationFailed(errno: ENFILE), .tooManyOpenFiles),
+      (.shutDown(command: absentCommand), .shutDown),
     ]
 
   /// An error of a stdio process gives its own reason.
@@ -836,6 +839,15 @@ import Testing
     reason: MCPComposition.ServerOutcome.FailureReason
   ) {
     #expect(MCPComposition.ServerOutcome.FailureReason(connectError: error) == reason)
+  }
+
+  /// A connect over a transport that closed for good gives its own reason
+  /// (Multitool f71f3068, `MCPServerError.transportClosed`), not the reason
+  /// of a failed connect: a retry cannot succeed, and the text tells the fix.
+  @Test func aClosedTransportGivesItsOwnReason() {
+    let error = MCPServerError.transportClosed(serverName: "remote", underlying: "connection closed")
+
+    #expect(MCPComposition.ServerOutcome.FailureReason(connectError: error) == .transportClosed)
   }
 
   /// A real spawn of a command that is not there gives a `.failed` outcome

@@ -23,8 +23,9 @@ import GraphQL
 ///   values of its level.
 /// - `Mutation.updateSetting(input:)` and `Mutation.clearSetting(input:)`
 ///   change one key on the level that the input names: `USER` or `SESSION`,
-///   and give the changed `Setting`. The old names `set` and `clear` are
-///   aliases of them, with the same input. A `USER` change needs no `cwd`.
+///   and give the changed `Setting`. A document is strict: an old name, such
+///   as `set` or `clear`, fails validation, and its correction names the
+///   field of the schema. A `USER` change needs no `cwd`.
 ///   A `SESSION` change with no `cwd` is refused with
 ///   ``SettingsGraphError/missingWorkingDirectory``. A clear on the session
 ///   level makes the user value apply again.
@@ -35,8 +36,9 @@ import GraphQL
 ///   A change with no key path also comes when the load error of a level
 ///   starts, changes or clears: then read `Query.problems` again.
 ///   `Query.cursor` gives the cursor of the newest change. With no `cwd`, the
-///   subscription gives the changes of the user level only. A cursor that the
-///   change log cannot resume ends it with `RESYNC_REQUIRED`.
+///   subscription gives the changes of the user level only. A cursor far
+///   behind gives the newest change of each key. A cursor of another run or
+///   after the newest change ends it with `RESYNC_REQUIRED`.
 /// - `Query.reasoningEffort` and `Mutation.setReasoningEffort(input:)` read
 ///   and set the reasoning effort level of the session of a ``SettingsTool``
 ///   call (D218): the agent changes the level of its own session. A call of
@@ -51,55 +53,31 @@ import GraphQL
 /// schema of its own. The endpoint is a class, so that this one instance has
 /// an identity.
 ///
-/// A client with the trust `external` cannot change or read the settings.
-/// Each mutation refuses it with `EXTERNAL_CLIENT_READ_ONLY`
-/// (``SettingsGraphContext/requireMutationAccess()``), the same as the
-/// `models` endpoint. Each root field that reads the settings (`setting`,
-/// `sections`, `problems`, `cursor`, `reasoningEffort` and the `changes`
-/// subscription) refuses it with `UNTRUSTED_CLIENT`
-/// (``SettingsGraphContext/requireReadAccess()``), the same as the
-/// `mcpServers` endpoint: a setting can hold the `env` of an MCP server, and
-/// the session level of a folder that the client does not own. A device of
-/// the user and a call with no viewer (the agent, and the ``SettingsTool`` of
-/// a session) can read and change them.
+/// Each client can read and change the settings: a device of the user, and a
+/// call with no viewer (the agent, and the ``SettingsTool`` of a session).
 ///
-/// A secret key holds only a `keychain:<name>` reference, and no secret value
-/// goes through the endpoint (``SettingsSecretKeys``). ``SettingsTool`` runs
-/// each call of the model on this same endpoint.
+/// A secret key holds only a `keychain:<name>` reference to its own Keychain
+/// item (``SecretItemName``), and no secret value goes through the endpoint
+/// (``SettingsSecretKeys``). ``SettingsTool`` runs each call of the model on
+/// this same endpoint.
 public final class SettingsGraph: GraphQLEndpoint, Sendable {
   /// The name of the endpoint.
   public static let endpointName = "settings"
-
-  /// The other names that a call can write for the names of the schema:
-  /// for the key path and the working directory everywhere, for the
-  /// `updateSetting` and `clearSetting` mutations, whose old names `set`
-  /// and `clear` are aliases, and `settingsChanges` for the `changes`
-  /// subscription (EXTRAS-9 rule 9: `<noun>Changes`).
-  static let rules = GraphQLNameRules(
-    aliases: GraphQLAliasTable(
-      everywhere: [
-        "keyPath": ["key", "keys"],
-        "cwd": ["workingDirectory", "directory", "folder"],
-      ],
-      byType: [
-        "Mutation": [
-          "updateSetting": ["set", "setSetting", "update"],
-          "clearSetting": ["clear", "unset", "remove", "removeSetting"],
-        ],
-        "Subscription": [
-          "changes": ["settingsChanges"]
-        ],
-      ])
-  )
 
   /// The name of the endpoint.
   public let name = endpointName
 
   /// The version of the schema.
-  public let version = "1"
+  public static let schemaVersion = "1"
 
-  /// The scope of the endpoint: the server.
-  public let scope = GraphQLEndpointScope.server
+  /// The version of the schema: ``schemaVersion``.
+  public let version = schemaVersion
+
+  /// The scope of each `settings` endpoint: the server.
+  public static let endpointScope = GraphQLEndpointScope.server
+
+  /// The scope of the endpoint: ``endpointScope``.
+  public let scope = endpointScope
 
   /// The Graphiti engine of the endpoint.
   private let api: SettingsGraphAPI
@@ -111,14 +89,62 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
   /// Makes the endpoint over a store.
   ///
   /// - Parameter store: The store of the agent settings.
-  /// - Throws: An error of the schema builder.
+  /// - Throws: An error of the schema builder, or a `GraphQLNameHintError` for a name hint that
+  ///   does not agree with the schema.
   public init(store: SettingsStore) throws {
     api = try SettingsGraphAPI(engine: SettingsEngine(store: store))
+    gateSchema = GraphQLGateSchema(schema: api.schema.schema)
+    nameHints = try Self.oldNameHints(schema: api.sdl)
   }
+
+  /// The schema of the endpoint for `GraphQLGate`, built one time from the built schema of the
+  /// endpoint. The gate of the endpoint and of each ``SettingsTool`` over it read it.
+  let gateSchema: GraphQLGateSchema
 
   /// The schema of the endpoint in SDL.
   public var schema: String {
     api.sdl
+  }
+
+  /// The built schema that runs the documents, so that a gate that is built from the endpoint
+  /// (the composed endpoint, the tunnel) reads the arguments that a resolver gets.
+  public var executableSchema: GraphQLSchema? {
+    api.schema.schema
+  }
+
+  /// The name hints of the correction of a wrong name on this endpoint (`GraphQLNameHints` of
+  /// Extras): the real name of each old name that the endpoint rewrote before GraphQL was strict
+  /// (Extras "GraphQL is strict"). An old name still fails validation; the correction names the
+  /// field, the argument or the `input` field to use. The group `settings` has its own names, so
+  /// it has its own hints (``groupNameHints``).
+  public let nameHints: [String: String]
+
+  /// The name hints of the endpoint with no store, for the schema-only group: the same table as
+  /// ``nameHints``, built one time.
+  public static let endpointNameHints = AgentGroupNameHints.orNone(group: endpointName) {
+    try oldNameHints(schema: SettingsGraphAPI.schemaText())
+  }
+
+  /// Builds the table of ``nameHints``: only the old names that the nearest-name search of Extras
+  /// does not correct (`SettingsGraphTests.anOldNameGetsTheCorrection` is red with no hint for
+  /// each one): `set`, `unset` and `remove`, the old names of the id of a setting (its key path),
+  /// and the old names of the working directory at each position of `cwd`.
+  ///
+  /// - Parameter sdl: The SDL of the endpoint. The builder checks each hint against it.
+  /// - Returns: The real name of each old name, by the key of the old name.
+  /// - Throws: `GraphQLNameHintError` for a hint that does not agree with the schema.
+  private static func oldNameHints(schema sdl: String) throws(GraphQLNameHintError)
+    -> [String: String]
+  {
+    let inputs = ["UpdateSettingInput", "ClearSettingInput"]
+    var hints = try GraphQLNameHints(schema: sdl)
+    try hints.hint(["set"], to: "updateSetting", at: ["Mutation"])
+    try hints.hint(["unset", "remove"], to: "clearSetting", at: ["Mutation"])
+    try hints.hint(["key", "keys", "keyPath"], to: "id", at: ["Query.setting"] + inputs)
+    try hints.hint(
+      ["workingDirectory", "directory", "folder"], to: "cwd",
+      at: ["Query.setting", "Query.problems", "Query.cursor", "Subscription.changes"] + inputs)
+    return hints.table
   }
 
   /// Binds the reasoning effort control of the agent (D218), so that the
@@ -137,10 +163,7 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
   ///   - variables: The values of the variables of the document.
   ///   - operationName: The operation of the document to run, or `nil`.
   ///   - viewer: The client that makes the call, or `nil` for the agent.
-  ///     Each client that can read sees the same settings. A client with the
-  ///     trust `external` reads and changes no setting
-  ///     (``SettingsGraphContext/requireReadAccess()``,
-  ///     ``SettingsGraphContext/requireMutationAccess()``).
+  ///     Each client sees the same settings.
   /// - Returns: The GraphQL response as JSON text.
   /// - Throws: A fault that is not a GraphQL error.
   public func execute(
@@ -166,16 +189,24 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
   ///   - sessionDirectory: The absolute path of the session folder, or
   ///     `nil` for a call of the endpoint, where a field with no `cwd`
   ///     works on the user level only.
-  ///   - viewer: The client that makes the call, or `nil` for the agent,
-  ///     for example the ``SettingsTool`` of a session.
+  ///   - viewer: The client that makes the call: a person gives a viewer, and
+  ///     a model run (for example the ``SettingsTool`` of a session) gives
+  ///     `nil` and calls inside its `ToolContext`. A mutation with neither
+  ///     gets `UNKNOWN_CALLER` (``KnownCallerGate``).
   /// - Returns: The GraphQL response as JSON text.
   /// - Throws: A fault that is not a GraphQL error.
   func execute(
     query: String, variables: [String: Map], operationName: String?, sessionDirectory: String?,
     viewer: GraphQLViewer?
   ) async throws -> String {
-    try await api.respond(
-      to: query, variables: variables, operationName: operationName, rules: Self.rules,
+    if let denial = try await KnownCallerGate.denial(
+      of: query, variables: variables, operationName: operationName, on: self,
+      schema: gateSchema, viewer: viewer, isChildRun: ChildAgentRun.isCurrent())
+    {
+      return denial
+    }
+    return try await api.respond(
+      to: query, variables: variables, operationName: operationName, nameHints: nameHints,
       formattedWith: .sortedKeys,
       context: SettingsGraphContext(
         viewer: viewer, sessionDirectory: sessionDirectory,
@@ -195,7 +226,7 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
     query: String, variables: [String: Map], operationName: String?, viewer: GraphQLViewer?
   ) async throws -> AsyncThrowingStream<String, Error> {
     try await api.subscribe(
-      to: query, variables: variables, operationName: operationName, rules: Self.rules,
+      to: query, variables: variables, operationName: operationName, nameHints: nameHints,
       formattedWith: .sortedKeys,
       context: SettingsGraphContext(viewer: viewer, sessionDirectory: nil, reasoningEffort: nil))
   }

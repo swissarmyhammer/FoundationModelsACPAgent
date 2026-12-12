@@ -14,8 +14,8 @@ import Testing
   /// The number of project folders of the store.
   private static let projectCount = 4
 
-  /// A query of each session of the store on one page.
-  private static let everyRow = ExternalSessionQuery(automated: true, limit: fileCount)
+  /// A query of each session of the store, page by page.
+  private static let everyRow = ExternalSessionQuery(automated: true)
 
   @Test("a rebuild reads each file again and gives the same rows")
   func aRebuildReadsEachFileAgain() async throws {
@@ -23,18 +23,24 @@ import Testing
     let index = store.makeIndex()
     await index.replaceRoots(store.roots)
     await index.waitUntilIdle()
-    let before = try await index.externalSessions(Self.everyRow)
+    let before = try await ExternalSessionWalk.sessions(of: Self.everyRow, count: Self.fileCount) {
+      try await index.externalSessions($0)
+    }
     let readsBefore = store.fileSystem.reads.count
 
     let isRebuilt = await index.rebuild(.claudeCode)
     await index.waitUntilIdle()
-    let after = try await index.externalSessions(Self.everyRow)
+    let after = try await ExternalSessionWalk.sessions(of: Self.everyRow, count: Self.fileCount) {
+      try await index.externalSessions($0)
+    }
     let readPaths = Set(store.fileSystem.reads.dropFirst(readsBefore).map(\.path))
 
+    let state = try await index.externalSessions(Self.everyRow).indexState
+
     #expect(isRebuilt)
-    #expect(after.sessions == before.sessions)
-    #expect(after.sessions.count == Self.fileCount)
-    #expect(after.indexState.isComplete)
+    #expect(after == before)
+    #expect(after.count == Self.fileCount)
+    #expect(state.isComplete)
     #expect(readPaths == Set((0..<Self.fileCount).map { store.url(of: $0).path }))
     await index.stop()
   }

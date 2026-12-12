@@ -294,6 +294,31 @@ struct ModelsEngine: Sendable {
     return try await row(of: profile, in: entry, cwd: cwd)
   }
 
+  /// The row of the file of a profile in one layer, the file that a remove
+  /// of that layer deletes.
+  ///
+  /// - Parameters:
+  ///   - name: The name of the profile.
+  ///   - layer: The layer of the file.
+  ///   - cwd: The working directory of the project layer, or `nil`.
+  /// - Returns: The row, or `nil` when the layer has no file of the name, or
+  ///   its file does not decode.
+  /// - Throws: ``ModelsGraphError`` for a layer that needs a `cwd`, or what
+  ///   the store throws for a level file.
+  func profile(named name: String, layer: ModelsGraphProfileLayerName, cwd: URL?) async throws
+    -> ModelsGraphProfile?
+  {
+    let level = try layer.level(cwd: cwd)
+    guard let file = profileLayers.file(of: name, level: level) else {
+      return nil
+    }
+    let entry = ProfileLayers.entry(of: file, name: name, layer: ProfileLayer(level))
+    guard let profile = entry.profile else {
+      return nil
+    }
+    return try await row(of: profile, in: entry, cwd: cwd)
+  }
+
   /// One note for each profile file that this agent cannot load: its
   /// `requires` is higher than the version of the agent (D226). The list of
   /// the profiles does not show such a file.

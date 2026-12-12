@@ -156,6 +156,16 @@ public struct SettingsFolders: Sendable {
     }
   }
 
+  /// The user layer of the configuration: the folder of the `config.yaml` of the user. It is the
+  /// user layer of ``stack(for:workingDirectory:)`` for ``Kind/configuration``. The facts files of
+  /// the user are in its root (`CatalogItemFacts.fileURL(layerRoot:nouns:)`).
+  public var userConfigurationLayer: DotfolderStack.Layer {
+    DotfolderStack.Layer(
+      source: .user,
+      root: home.userLayerRoot(
+        dotfolder: dotfolderName(of: .configuration), folderInRoot: Self.folderInRoot(of: .configuration)))
+  }
+
   /// The dotfolder name of the stack of `kind`.
   ///
   /// - Parameter kind: The kind of settings.

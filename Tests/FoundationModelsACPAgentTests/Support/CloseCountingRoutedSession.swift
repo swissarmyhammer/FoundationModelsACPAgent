@@ -308,6 +308,14 @@ actor CloseCountingRoutedSession: RoutedSession {
     await wrapped.recordCommandExchange(prompt: prompt, messageID: messageID, reply: reply)
   }
 
+  /// Sends the call to the real session.
+  ///
+  /// - Parameter tools: The new tools of the session.
+  /// - Throws: The error of the real session.
+  func replaceTools(_ tools: [any Tool]) async throws {
+    try await wrapped.replaceTools(tools)
+  }
+
   // MARK: The synchronous calls, which the code under test does not use
 
   /// Stops the test: this double cannot send a synchronous call to the

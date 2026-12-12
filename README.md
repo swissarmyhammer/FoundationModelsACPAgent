@@ -47,10 +47,16 @@ in-process transport, gives the agent from the factory closure. The call is
 synchronous and does not throw, and it starts no transport of its own:
 
 ```swift
-let connection = await AgentSideConnection(stream: transport) { connection in
+// No time limit: a request of the agent to the client waits for a person.
+let connection = await AgentSideConnection(stream: transport, requestTimeLimit: .noLimit) { connection in
     composed.agent(boundTo: connection)
 }
 ```
+
+A host app calls `ProcessDescriptorLimit.adjustForAgent()` one time at its start. It makes
+the call before it makes the agent. The `acp-agent` CLI makes the same call. The call sets the
+soft open file limit of the process to the lower of the hard limit and `OPEN_MAX`. It raises a
+lower limit, and it lowers a higher limit. It logs the limit before and after the change.
 
 The same composition, with its full commentary, is
 [`Sources/FoundationModelsACPAgent/ComposedAgent.swift`](Sources/FoundationModelsACPAgent/ComposedAgent.swift),
@@ -345,8 +351,12 @@ pass. The output is the output of plain decoding, and it comes faster.
 The first run downloads the weights of each slot, which is many gigabytes.
 The weights stay in the Hugging Face cache, so a later run starts from
 disk. `acp-agent doctor` is the command that checks a configuration before
-the first run. Its checks are not written yet: today it runs no check and
-exits 0.
+the first run. It checks the configuration, the addresses of the secrets, the
+home, the marketplaces, the profile (its download against the memory and the
+free disk), the transcripts, the runtime, the cluster, the rule watches, the
+GraphQL groups, the kanban board of the working folder and the machine id of
+this Mac. It exits 0 when each check passed, 1 when a check failed, and 5 when
+checks warned and none failed.
 
 ## Command line
 
@@ -385,32 +395,36 @@ the model working again. While the run continues, the model does other work
 that does not need the result, or it does nothing. The model does not call a
 tool to wait for the result or to check it. Capability modules mount
 inside the Multitool registry, one row here per capability. Each capability
-is on by default. Set its config section to `false` to set it off.
+is on by default. Set its config section to `false` to set it off. The `git`
+and `kanban` groups have no switch: they are always on.
 
 | Capability | What it gives the model | Config section |
 |---|---|---|
 | `files` | The `tools.files.*` verbs, confined to the session root set | `tools.files` |
 | `shell` | The `tools.shell.*` verbs, with no sandbox, in the session working directory | `tools.shell` |
 | `mcp` | The verbs of each connected MCP server, as `tools.<server>.*` | `tools.mcp` |
-| `codeContext` | The `tools.code_context.*` verbs — symbol lookup, call graph, blast radius and the language server operations — over an index of the session working directory. The session also gives the `codeContext` GraphQL endpoint over the same index: the hover text, the definitions and the symbols of a file of the session folder. The endpoint and the verbs are only in the `open` tool mode | `tools.codeContext` |
-| `web` | The `tools.web.search` and `tools.web.fetch` verbs: search the web, and read one page | `tools.web` |
-| `git` | The read-only `tools.git.*` verbs — `blame`, `show`, `log`, `commit`, `status`, `branches`, `changes` and `diff` — over the repository of the session working directory | `tools.git` |
-| `environment` | The read-only `tools.environment.*` verbs — `variables` (the environment variables of the agent process), `os` (the platform, the host and the user) and `now` (the date and the time) | `tools.environment` |
-| `kanban` | The `tools.kanban.runKanban` verb: one GraphQL document over the task board of the session working directory, the same schema as the `kanban` endpoint. Each session has its own actor, so `undoChange` of one session does not reverse the change of another session. It is only in the registry, not a top-level tool. The `acp-agent` executable has this tool. A host that composes the agent in its process gives `KanbanOperationTool.sessionToolFactory` of the product `FoundationModelsACPAgentKanban` to `ComposedAgent.compose(..., sessionToolFactories:)` | `tools.kanban` |
-| `snapshots` | The `tools.snapshots.*` verbs — `list`, `take` and `rollback` — over the workspace snapshots of the session. Each tool call that changes a file of a git work tree makes one checkpoint. A rollback returns the work tree to a checkpoint and adds a new checkpoint, so the history is append only. The snapshots are in the `snapshot` folder of the hook data of the home: `<local>/hooks/snapshot` of a custom home, and `$XDG_DATA_HOME/<name>/hooks/snapshot` (default `~/.local/share/acp-agent/hooks/snapshot`) of the XDG home of the CLI. The folder of a session stays after the session ends, and the agent removes no folder at start, because another process can run the session of a folder. Empty Trash (`_sah/session/emptyTrash`) removes the folder of a deleted session when no other session of its working directory is left. `acp-agent snapshots list` shows the folders, and `acp-agent snapshots remove` removes the ones that you name, or each `unrecorded` one with `--unrecorded`. A folder is `recorded` when the recording root of a registered project has the session folder, with its `index.md`, of its session. Always on | none |
+| `codeContext` | The `tools.code.*` verbs of the `code` tool — `search`, `searchSymbols` and `detectProjects` — over an index of the session working directory. Each other operation (symbol lookup, call graph, blast radius, the language server operations) is a field of the GraphQL group `code` and of the `codeContext` GraphQL endpoint over the same index. The endpoint and the verbs are only in the `open` tool mode | `tools.codeContext` |
+| `web` | The `tools.web.search` and `tools.web.read` verbs: search the web, and read one page | `tools.web` |
+| `git` | The read-only GraphQL group `git` of the `graphql` tool — `blame`, `commits`, `commit`, `status`, `branches`, `changes` and `diff` — over the repository of the session working directory. It has no `tools.git` verb | none: always on |
+| `environment` | The read-only GraphQL group `environment` of the `graphql` tool — `variables` (the environment variables of the agent process), `os` (the platform, the host and the user) and `now` (the date and the time). It has no `tools.environment` verb | `tools.environment` |
+| `kanban` | The `kanban` group of the `graphql` tool: the task board of the session working directory, the same schema as the `kanban` endpoint. The tool has no verb of its own: each kanban operation is GraphQL only. Each session has its own actor, so `undoChange` of one session does not reverse the change of another session. The `acp-agent` executable has this tool. A host that composes the agent in its process gives `KanbanOperationTool.sessionToolFactory` of the product `FoundationModelsACPAgentKanban` to `ComposedAgent.compose(..., sessionToolFactories:)` | none: always on |
+| `snapshots` | The `tools.snapshots.*` verbs — `take` and `rollback` — and the GraphQL group `snapshots`, which lists them, over the workspace snapshots of the session. Each tool call that changes a file of a git work tree makes one checkpoint. A rollback returns the work tree to a checkpoint and adds a new checkpoint, so the history is append only. The snapshots are in the `snapshot` folder of the hook data of the home: `<local>/hooks/snapshot` of a custom home, and `$XDG_DATA_HOME/<name>/hooks/snapshot` (default `~/.local/share/acp-agent/hooks/snapshot`) of the XDG home of the CLI. The folder of a session stays after the session ends, and the agent removes no folder at start, because another process can run the session of a folder. Empty Trash (`_sah/session/emptyTrash`) removes the folder of a deleted session when no other session of its working directory is left. `acp-agent snapshots list` shows the folders, and `acp-agent snapshots remove` removes the ones that you name, or each `unrecorded` one with `--unrecorded`. A folder is `recorded` when the recording root of a registered project has the session folder, with its `index.md`, of its session. Always on | none |
 | `settings` | The `tools.settings.querySettings` verb: one GraphQL document over the agent settings, the same schema as the `settings` endpoint. A query gives the merged value of a key for the session folder and the level that set it. A mutation sets or clears a key on the `USER` level or on the `SESSION` level of the session folder. The verb takes no `cwd`: the session folder applies, and a `cwd` of a different folder is refused. It is only in the registry, not a top-level tool. Always on | none |
 | `skills` | The standalone `skills` tool, over the `skills` dotfolder stack and the `marketplaces` list. Always on | none |
-| `marketplaces` | The standalone `marketplaces` tool of `FoundationModelsMarketplaces`, over the marketplace list of the user level. The session gives the `marketplaces` GraphQL endpoint too, over the same list. See [The marketplaces tool](#the-marketplaces-tool). An empty list sets the marketplaces off, and the tool stays on | `tools.marketplaces` |
+| `marketplaces` | The `marketplaces` group of the `graphql` tool and the `marketplaces` GraphQL endpoint of `FoundationModelsMarketplaces`, over the marketplace list of the folder of the session. A session has no `marketplaces` model tool. See [The marketplaces group](#the-marketplaces-group). An empty list sets the marketplaces off, and the group stays on | `tools.marketplaces` |
 | `marketplacesTrash` | Not a tool: the Trash of the marketplace list of the level. `trash marketplace` moves a marketplace from `tools.marketplaces` to this list, `restore marketplace` puts it back, and `empty trash` removes it for good. A session reads no marketplace of the Trash | `tools.marketplacesTrash` |
-| `agents` | The standalone `agents` tool of `FoundationModelsAgents` — `list agents`, `start agent`, `check agent`, `cancel agent`, `send agent` and `send caller` — over the agent folders `<id>/AGENT.md` and `agents/<id>/AGENT.md` of the `agents` dotfolder stack. Always on | none |
+| `marketplaceFetchTimeoutSeconds` | Not a tool: the time limit, in seconds, of one fetch of a marketplace. The default is 60, and there is no value that sets the limit off: the value is above 0 | `tools.marketplaceFetchTimeoutSeconds` |
+| `mcpTrash` | Not a tool: the Trash of the MCP servers of the user level. `trash mcp server` moves a server from `tools.mcp` to this list, `restore mcp server` puts it back, and `empty trash` removes it for good. A session connects no server of the Trash. A secret of a server in the Trash is in the Keychain item of its trash ID (`mcp.trash.<trashID>.header.<name>`), so a new server with the same name does not read it | `tools.mcpTrash` |
+| `ask` | The `ask` tool of `FoundationModelsMultitool`: ask the person a question and wait for the answer. The operations are `text`, `number`, `confirm`, `choose`, `choose many` and `form`. The model calls the standalone tool (`ask({ op: "confirm", message })`) or a verb in a snippet (`tools.ask.confirm({ message })`). Each answer is `{ action, content, reason }`. Only a session with a person has the tool. A headless session (a schedule firing, `acp-agent run`, or a client with no elicitation capability) does not have it. A skill reads `tools.ask.enabled` | none |
+| `agents` | The standalone `agents` tool of `FoundationModelsAgents` — `start agent`, `check agent`, `cancel agent`, `send agent`, `search agents` and `send caller`, with each other operation on agents and schedules in the `graphql` tool — over the agent folders `<id>/AGENT.md` and `agents/<id>/AGENT.md` of the `agents` dotfolder stack. Always on | none |
 
-The `skills` tool, the `marketplaces` tool and the `agents` tool are always on. A config that sets
+The `skills` tool, the `marketplaces` group and the `agents` tool are always on. A config that sets
 `tools.skills: false`, `tools.agents: false` or `tools.agents.enabled: false`
 still loads: the loader gives a warning, and the tool stays on.
 
 `tools.files` has four keys. `readOnly`, `allowSymlinks` and `recordsChanges`
 are flags, and each default is `false`. `exclude` is a list of patterns in
-gitignore syntax. The search verbs (`files.grep`, `files.glob` and each other
+gitignore syntax. The search verbs (`files.search`, `files.list` and each other
 verb that walks a tree) skip a path that a pattern matches, also when a call
 sets `respectGitIgnore: false`. A read or a write of an explicit path does not
 change. The default list is the dotfolder of the agent, `.<name>/`
@@ -431,10 +445,10 @@ tools:
 `tools.codeContext` has two keys. `autoInstall` (default `true`) says whether a
 language server that is not installed is installed automatically.
 `semanticSearch` (default `true`) says whether the index embeds each chunk with
-the `embedding` slot of the profile, which the `searchCode` verb ranks with.
+the `embedding` slot of the profile, which the `search` verb of the `code` tool ranks with.
 That pass is long for a large repository, and it uses the same GPU as the
 model; with `false`, the index calls no model, each other verb works, and
-`searchCode` answers with an error that says the embedding layer is off. The
+`search` answers with an error that says the embedding layer is off. The
 first index pass runs after the session starts, thus `session/new` does not
 wait for it.
 
@@ -482,18 +496,14 @@ ends with one comment line that names the providers in force. The web verbs
 run in the agent process, not as shell commands; they refuse private and
 local addresses.
 
-`tools.git` has one key, `enabled` (default `true`). The git verbs only read
-the repository: they change no file, no index and no branch. Their root is the
-session working directory, which can be a folder below the top of the
-repository. Outside a repository, each verb gives a correction that the model
-reads, and the session continues. Set `enabled: false` (or `git: false`) to set
-the git tool off.
-
-```yaml
-tools:
-  git:
-    enabled: false
-```
+The `git` and `kanban` groups are always on, as the `skills` and `agents`
+tools are: the rules gate each change. The git verbs only read the repository:
+they change no file, no index and no branch. Their root is the session working
+directory, which can be a folder below the top of the repository. Outside a
+repository, each verb gives a correction that the model reads, and the session
+continues. A file that still has `git: false`, `kanban: false` or
+`enabled: false` in one of the two sections loads: the loader gives a warning
+(`doctor` shows it), and the group stays on.
 
 `tools.environment` has one key, `enabled` (default `true`). The tool has
 three read-only verbs: `variables` (each environment variable of the agent
@@ -508,7 +518,7 @@ tools:
   environment: false
 ```
 
-**Know the environment risk.** `tools.environment.variables` gives the model
+**Know the environment risk.** The field `variables` of the group `environment` gives the model
 each variable of the agent process, and secrets are included. An example is
 the web API keys that `tools.web.apiKeys` reads from the environment. The
 value goes into the model context and into the transcript. There is no
@@ -563,15 +573,16 @@ Use the HTTPS form of a marketplace URL. The SSH form (`git@github.com:…`) is
 not supported: the skills package gives `unreachable` for it, and the session
 then has no marketplace skill.
 
-#### The marketplaces tool
+#### The marketplaces group
 
-The `marketplaces` tool and the `marketplaces` GraphQL endpoint read and change
+The `marketplaces` group of the `graphql` tool and the `marketplaces` GraphQL
+endpoint read and change
 the list in force of the folder of the session, one marketplace at a time. They
 are the only place of these operations: the `skills` tool and the `skills`
 endpoint have none. Each marketplace has a `layer`: `USER` for the list of the
 user level, and `PROJECT` for the list of the project file.
 
-| Operation | Effect |
+| Operation (the name that a deny rule uses) | Effect |
 |---|---|
 | `list marketplaces`, `show marketplace` | Read the list one page at a time (`limit`, `cursor`; the answer is `{"items": [...], "nextCursor": ...}`), and one marketplace with the ids of its skills, agents and profiles. `show marketplace` with no `id` gives the first page. |
 | `list diagnostics` | Give the findings about the list and the marketplaces. |
@@ -605,7 +616,7 @@ period of the session. A run that ends in that time gives its final message
 as the output of the call; a longer run goes to the background, and its final
 message is injected into the session as a new message, which starts the model
 working again. Each run gets the `searchTools`,
-`runCode`, `skills` and `marketplaces` tools, and the root session and the runs read one skills
+`runCode`, `graphql` and `skills` tools, and the root session and the runs read one skills
 registry. When the session closes, its agent runs stop first.
 
 The `tools:` and `disallowedTools:` keys in the front matter of an `AGENT.md`
@@ -632,12 +643,36 @@ in it the mode 0600, also when they exist already. In an other folder that
 `log`. The agent does not follow a symbolic link for a change of a mode. A change
 that fails gives a warning in the log of the agent, and the session continues.
 
+### The GraphQL tunnel
+
+A client reads and changes the data of the agent with the `_sah/graphql/*`
+methods of ACP. The agent has one GraphQL endpoint, `sah`, with one schema. A
+request names no endpoint. Its document selects a group, for example
+`{ settings { sections } }` or `{ rules { list { items { id } } } }`, and a
+subscription selects the feed of a group, for example
+`subscription { settingsChanged { cursor } }`. The groups are `agents`,
+`code`, `environment`, `files`, `git`, `marketplaces`, `mcpServers`,
+`profiles`, `rules`, `schedules`, `sessions`, `settings`, `skills`,
+`snapshots`, and the group of each session tool factory of the host, for
+example `kanban`. `_sah/graphql/endpoints` and `_meta.sah.graphql` of
+`initialize` give the schema and the scope of each group.
+
+A group of the session folder needs a request with a `sessionId`; with none it
+gives `SESSION_REQUIRED`. A group whose store the session does not have, for
+example `code` in the `sandboxed` tool mode, gives `STORE_NOT_BOUND`.
+
+Where this document names a GraphQL endpoint, for example the `models`
+endpoint or the `codeContext` endpoint, a client of the tunnel reaches it as
+its group: `profiles` for `models`, `code` for `codeContext`, and the group of
+the same name for each other one.
+
 ### The deny rules
 
 The deny rules of FoundationModelsRules stop work before it runs. The rules
 are files in the folders of the table in "The home", in
 `<cwd>/.agents/rules/`, and in `<agent folder>/_rules/` of the session agent.
-The `rules` tool and the `rules` endpoint of each session edit them.
+The group `rules` of the `graphql` tool and the `rules` endpoint of each
+session edit them. A session has no `rules` model tool.
 
 Each session has one rule gate. The gate checks:
 
@@ -645,14 +680,15 @@ Each session has one rule gate. The gate checks:
   the call, with the id, the sentence and the reason of each rule;
 - the code of each `runCode` snippet with the hard check, and then each call
   inside it with its real values, also a shell command that the code makes at
-  run time. A denied call gives the snippet the error `RULE_DENIED`;
-- each GraphQL field of the `_sah/graphql/*` tunnel whose endpoint marks it as
+  run time, and the globals `status`, `cancel`, `notify`, `progress` and
+  `fullText`. A denied call gives the snippet the error `RULE_DENIED`;
+- each GraphQL field of the `_sah/graphql/*` tunnel whose group marks it as
   an operation of a tool. A denied call gives `RULE_DENIED`, with the rule ids
   in `extensions.rules`, and no field runs. A call with no session uses the
   rules of the working folder of the agent process.
 
-A change of a rule (`add rule`, `edit rule`, `enable rule`, `disable rule`,
-`remove rule`) gets only the hard check, so that a wrong rule cannot stop its
+A change of a rule (a mutation of the `rules` group of the `graphql` tool: add,
+edit, enable, disable or remove a rule) gets only the hard check, so that a wrong rule cannot stop its
 own fix.
 
 The judge is the `flash` slot of the profile. It loads at the first check that
@@ -665,6 +701,10 @@ Know the cost of a rule with no hint. Such a rule goes to the judge for each new
 action that changes something: 30 new command texts are 30 judge calls. A
 person writes a hint (`commands: [git push]`, `apps:`, `folders:`)
 to make a check faster. The judge never writes one.
+
+A shell command, and a call whose operation the agent cannot know, can do
+each thing. Each `actions` hint of a rule keeps its rule for such a call, so
+the judge checks it.
 
 Know the `tools` hint. A command in a shell is the tool `shell`, so a rule with
 `tools: [git]` is dropped for each shell command, also `git push`. Use
@@ -827,7 +867,8 @@ running, and the Router sessions stay as they are. The order is:
 
 ### The stub script in tests
 
-The test-only product `acp-agent-stub` is the command tree of `acp-agent` over a stub model. The
+The test-only product `acp-agent-stub` is the command tree of `acp-agent` over a stub model. It
+imports no session of the agents of the person: it reads no `~/.claude` and no `~/.codex`. The
 environment variable `ACP_AGENT_STUB_SCRIPT` names a JSON file that tells the stub model what
 each session says and calls:
 
@@ -1121,8 +1162,9 @@ started, and updates the share.
 
 ### The import of a session of another agent
 
-The `sessions` tool has the operations `list external sessions`,
-`read external session` and `continue external session` (D209, D212). The
+The `sessions` group of the `graphql` tool has the query `externalSessions` and
+the mutation `continueExternalSession`, and the `sessions` tool and the group
+read one external session (`read external session`) (D209, D212). The
 agent lists the Claude Code and Codex sessions that the host can read with an
 `AgentSessionImporter`, the host of the external sessions. A host gives the folder of each source
 agent as `importRoots` to `ComposedAgent.compose(importRoots:)` (or to the
@@ -1143,7 +1185,7 @@ of a folder. It keeps the metadata of each session file by path, size and
 modification date, so a later read reads only the changed files. Each continue
 makes a new session, also for a source that was continued before.
 
-`continue external session` makes a new root session of this agent from a
+`continueExternalSession` makes a new root session of this agent from a
 source session. The folder of the new session is the folder of the call, else
 the folder of the source session. The folder must exist, and the host must be
 able to read it. The name is the name of the call, else the title of the
@@ -1267,9 +1309,11 @@ code gives the local detail.
   gives its `sessionId`, `configOptions` and `availableCommands`, and
   `session/resume` of the fork replays the copied turns. A cut in the turns
   that a compaction folded, a turn that does not exist and the turn that runs
-  give `-32602` with a text for the person. The `fork session` operation of
-  the `sessions` tool forks the calling session at its tool call, with the
-  MCP servers and the additional directories of the source. The `index.md`
+  give `-32602` with a text for the person. The model forks a session with
+  the `graphql` tool, `mutation { sessions { fork(input: {id: "..."}) { id } } }`.
+  That fork has the turns of the source up to the last completed turn, also
+  when the source is the calling session: the turn of the call is not in it.
+  It has the MCP servers and the additional directories of the source. The `index.md`
   record of each fork holds the additional directories that the fork got.
   The Router asks the launcher of the agent to build each fork before it
   registers the fork and sends its first prompt. So the first prompt runs on
@@ -1432,6 +1476,82 @@ code gives the local detail.
   value shows as it is. `/config export` writes the references and no literal
   header value. A value of a client server of `session/new` is always a
   literal.
+- **A secret follows its address.** For each entry with a `keychain:`
+  reference (an MCP server, a web API key, the `cluster` section), the agent
+  records the address that the entry had when a person last wrote it: the
+  `url` of an http server; the `command`, the `args` and the `env` of a stdio
+  server; the provider of a web key; the `hosts`, the `user` and the `sshKey`
+  of the cluster; and the references of the entry. The record is the file
+  `secrets/addresses.json` in the local root of the home (`<local>/secrets/`,
+  `$XDG_DATA_HOME/acp-agent/secrets/` for the CLI). It is not in
+  `config.yaml`, and it does not sync. A reference resolves only when the
+  entry and its address now are in the record. Else the MCP server does not
+  connect, the web key is not set, and the read of the cluster fails, with
+  the warning "The address of the MCP server “github” changed to <address>.
+  Enter its token again in Tools." (`doctor` shows it). The text of an address
+  (in the warning, the notice, the history, `doctor` and the log) shows only
+  what cannot hold a secret by its shape: the scheme, the host and the port
+  of a url; the name of the program of a stdio server and the numbers of its
+  arguments and of its environment names (`npx, 3 arguments, 1 environment
+  name`); the host names of the cluster; the provider of a web key. The
+  record compares a digest of the full address, so a change of a part that
+  the text does not show still gives the warning. A person
+  writes an entry through the app (a call of the GraphQL tunnel with a viewer
+  of a device of the user): a write of the `settings` endpoint, a change of
+  the `mcpServers` endpoint, or a token that the person enters again. Such a
+  write records an entry only when it sets, changes or confirms an address
+  key or a secret key of that entry: not a write of `enabled` or `policy`,
+  not a write that changes nothing, and not a rename or a restore of a
+  server whose address had no record. The cluster is recorded only by a write
+  that sets its `hosts`, `user` or `sshKey`, or by a write of the whole
+  section that changes it; a write of its password only never records it,
+  and its warning reads "The hosts of the cluster changed to <hosts>. Check
+  the hosts in Settings and save them." A secret key of the cluster that names
+  a free Keychain item (not `cluster-<key>`) has one more record, of the item
+  name. Only a write that names that key, or a write of the whole section
+  that changes its reference, records it. Thus a person who saves the hosts
+  does not confirm an item that a file edit or a model put in the key. A
+  write that is not a person's can name only `cluster-<key>` in a secret key
+  of the cluster (`SECRET_NOT_OWN_ITEM`). A new session of a device of the
+  user shows the notice "The cluster is off." when the section is refused. A
+  save of `tools.mcp` that gives two servers one name is refused
+  (`INVALID_VALUE`), and no server of a name that two servers have gets a
+  secret. A person who moves a server to the Trash keys its
+  record to the Trash record, and a restore records the server only when
+  the Trash record still has that address. A save of the `mcpServers`
+  endpoint moves a Keychain item only with its server, at a rename, a move to
+  the Trash or a restore, and only the own item of that server. A server whose
+  name holds a `.` owns no item. A write with no viewer (a model, the
+  `settings` tool) never makes a record, and drops the record of each entry
+  that it adds, changes or removes. The first load of a home with no record
+  file records each entry of the user level one time (trust on first use),
+  writes the list to the log, writes a mark beside the record, and the first
+  new session of a device of the user shows the list in one notice: "Tokens
+  are now tied to these addresses:". A first record that cannot be saved, a
+  record that cannot be read, and a record that is gone after its mark all
+  fail closed: no reference resolves. A project entry gets no first
+  record. `doctor` lists each recorded entry and its address.
+  After a hand edit of `config.yaml`, a person enters the secret again in
+  Tools of the app (or through the MCP server registry of the app), which
+  records the address of now. The command line has no such path: it comes
+  with the decision of the user on a bind in the Keychain, because a shell
+  can edit the record file itself. The limits of the record: a process of
+  the user, such as a command of the shell tool of a model, can edit or
+  remove the record file; a stdio server can keep its command, its
+  arguments and its `env` and change what it runs (a script file,
+  `npx <package>@latest`); the working folder of a stdio server is not in
+  its address; the record is for one Mac, so a second Mac trusts its first
+  load too; and each ACP connection over stdio or in memory counts as a
+  device of the user, so a shell of a model can start `acp-agent` and write
+  as a person, or start it with `--home` of its own folder, whose first load
+  trusts that configuration (the Keychain service does not depend on the
+  home). The shell is the boundary. The files tool of a session whose folder
+  holds the local root of the home (for example a session in `~`) can read
+  and write the record file by its path; its search verbs skip the folder.
+  Only a bind that the Keychain holds closes these limits. A write
+  of `tools.mcpTrash` through the `settings` endpoint or tool is refused for
+  each caller (`MCP_TRASH_READ_ONLY`): the Trash changes through the
+  `mcpServers` endpoint and tool only.
 - **An external client reads and changes no setting.** A client with the
   trust `external` gets `UNTRUSTED_CLIENT` for each read of the `settings`
   endpoint (`setting`, `sections`, `problems`, `cursor`, `reasoningEffort` and
@@ -1501,15 +1621,35 @@ code gives the local detail.
 binary or load a real model. `swift test --package-path Benchmarks` runs the
 measurements, only on demand (see [`Benchmarks/README.md`](Benchmarks/README.md)).
 
+Each of the three packages resolves its own graph into its own
+`Package.resolved`, and git ignores each of these files. Before you build
+`IntegrationTests` or `Benchmarks`, run `swift package resolve` in that package,
+then `Scripts/check-pin-drift.sh`. The script fails when a nested package pins
+a package of the root at a revision that is not the root revision, and it names
+each such pin. `Scripts/check-pin-drift.sh --align` gives each such pin the
+root revision. Then resolve the nested package again and run the check again.
+A nested graph with an older Extras than the root got two `Marketplace` targets
+and did not build (2026-12-08).
+
+A nested package resolves only in a checkout whose folder has the name
+`FoundationModelsACPAgent`. `.package(path: "..")` takes the name of the root
+package from its folder, and the nested manifests use that name. Thus a
+worktree with a different folder name cannot build `IntegrationTests` or
+`Benchmarks`: the resolve stops with "unknown package
+'FoundationModelsACPAgent'".
+
 The agent uses the telemetry APIs only: swift-log, swift-distributed-tracing
 and swift-metrics. By default it exports no telemetry: log records at
 `warning` and up go to stderr, and tracing and metrics stay no-op.
 `acp-agent acp --telemetry-file PATH` also appends each log record at `debug`
 and up, each span when it ends, and each metric recording to `PATH`, one JSON
 object for each line with a `type` of `log`, `span` or `metric`; stderr keeps
-its `warning` records. The file holds no error description and no span status
-message, only the type name of an error. The log record of `session/cancel` carries
-`cancel.signal_id`, the `SignalID` of its `cancelAll()` signal. That key
+its `warning` records. Each stage of the start (the router, the profile choice, the
+configuration, the rule book, the resident profile, the rule gate, the search index, the
+external sessions and the schedules) writes one span `FoundationModelsACPAgent.startStage` with
+the stage in `start.stage`, so the file shows which stage holds a slow start. The file holds no
+error description and no span status message, only the type name of an error. The log record
+of `session/cancel` carries `cancel.signal_id`, the `SignalID` of its `cancelAll()` signal. That key
 replaces `cancel.result`, which an earlier version wrote. The OTLP exporter (`swift-otel`) is not a
 dependency until SwiftPM 6.4.1, because SwiftPM 6.4 `update` loses the traits
 that the root manifest sets on a dependency

@@ -12,7 +12,8 @@ import Testing
 /// its value from the ``SecretStore``, a reference with no item gives one
 /// warning and leaves out only that variable or header, and each text form
 /// shows the reference and never the value. A literal header value is
-/// redacted, and a literal env value shows as it is.
+/// redacted. A literal env value is redacted in the form that a person
+/// reads, and stays in the form of a layer file.
 ///
 /// Each load reads an ``InMemorySecretStore`` or a ``FailingSecretStore``,
 /// thus no test touches the real Keychain.
@@ -26,10 +27,11 @@ import Testing
   private static let stdioServerName = "github-local"
 
   /// The reference name of the header token.
-  private static let headerReference = "github-mcp-token"
+  private static let headerReference = SecretItemName.mcpServer(
+    httpServerName, .header(headerName))
 
   /// The reference name of the env token.
-  private static let envReference = "github-token"
+  private static let envReference = SecretItemName.mcpServer(stdioServerName, .env(envName))
 
   /// The value that the store holds for ``headerReference``.
   private static let headerValue = "mcp-header-secret-value-51c7e2"
@@ -95,13 +97,14 @@ import Testing
 
   // MARK: - Helpers
 
-  /// Loads ``serversYAML`` as the project `config.yaml` over `store`.
+  /// Loads ``serversYAML`` as the user `config.yaml` over `store`: a
+  /// reference of the user level resolves (card ^m9df7c5).
   ///
   /// - Parameter store: The store of the load.
   /// - Returns: The load.
   /// - Throws: Whatever the load throws.
   private static func load(store: any SecretStore) throws -> LoadedConfiguration {
-    try ConfigurationLoaderTests.Fixture().loadProjectConfig(serversYAML, secretStore: store)
+    try ConfigurationLoaderTests.Fixture().loadUserConfig(serversYAML, secretStore: store)
   }
 
   /// The server named `name` of `loaded`.
@@ -298,8 +301,8 @@ import Testing
   // MARK: - The text forms
 
   /// The document that a person reads shows each reference, redacts the
-  /// literal header, keeps the literal env value, and never shows a
-  /// value of the store.
+  /// literal header and the literal env value (card ^42v3rrv, D100 (d)),
+  /// and never shows a value of the store.
   @Test func theRedactedFormShowsTheReferencesAndRedactsTheLiteralHeader() throws {
     let loaded = try Self.load(store: Self.storeWithItems)
 
@@ -308,8 +311,8 @@ import Testing
     #expect(yaml.contains("\(Self.headerName): \"keychain:\(Self.headerReference)\""))
     #expect(yaml.contains("\(Self.envName): \"keychain:\(Self.envReference)\""))
     #expect(yaml.contains("\(Self.literalHeaderName): \"\(ConfiguredSecret.redactedForm)\""))
-    #expect(yaml.contains("\(Self.literalEnvName): \"\(Self.literalEnvValue)\""))
-    for secret in [Self.headerValue, Self.envValue, Self.literalHeaderValue] {
+    #expect(yaml.contains("\(Self.literalEnvName): \"\(ConfiguredSecret.redactedForm)\""))
+    for secret in [Self.headerValue, Self.envValue, Self.literalHeaderValue, Self.literalEnvValue] {
       #expect(!yaml.contains(secret))
     }
   }
@@ -350,7 +353,7 @@ import Testing
     let loaded = try Self.load(store: Self.storeWithItems)
     let yaml = try ConfigurationYAML.documentText(for: loaded.configuration, secrets: .omitted)
 
-    let reloaded = try ConfigurationLoaderTests.Fixture().loadProjectConfig(
+    let reloaded = try ConfigurationLoaderTests.Fixture().loadUserConfig(
       yaml, secretStore: Self.storeWithItems)
 
     #expect(

@@ -1,7 +1,9 @@
 import ACPImport
 import Foundation
+import FoundationModels
 import FoundationModelsACP
 import FoundationModelsCluster
+import protocol FoundationModelsDecision.DecisionModel
 import FoundationModelsExtras
 import FoundationModelsHooks
 import FoundationModelsRouter
@@ -33,7 +35,8 @@ import Marketplace
 ///     name: try DotfolderName("my-host"), workingDirectory: projectDirectory,
 ///     home: .makeCustom(synced: syncedFolder, local: localFolder, projects: projectsFolder),
 ///     mode: .sandboxed)
-/// let connection = await AgentSideConnection(stream: transport) { connection in
+/// let connection = await AgentSideConnection(stream: transport, requestTimeLimit: .noLimit) {
+///     connection in
 ///     composed.agent(boundTo: connection)
 /// }
 /// ```
@@ -220,13 +223,19 @@ public struct ComposedAgent: Sendable {
   ///   - importRoots: The folder of each source agent whose sessions the host can read (D209):
   ///     `~/.claude` and `~/.codex` of the real home folder in OpenTestudo, the bookmarked
   ///     folders in Testudo. None by default. The composition gives them to the initializer of
-  ///     ``RoutedACPAgent``: the `list external sessions` operation of the `sessions` tool then
+  ///     ``RoutedACPAgent``: the `externalSessions` query of the `sessions` group then
   ///     lists the sessions of these folders, and names each source with no folder.
   ///   - modelLoader: The loader of the models of the router, or `nil` (the default) for the
   ///     loader of `modelSource`. The router keeps the metadata source of `modelSource`. A host
   ///     test gives `.stub` and a scripted loader, for example
   ///     `makeScriptedModelLoader(script:templateCheck:)` of the test support, so the whole
   ///     composition runs over the scripted model.
+  ///   - ruleJudgeModel: The decision model of the judge of the rules, or `nil` (the default) for
+  ///     the decision slot of the resident profile, as in production. `nil` gives the decision
+  ///     slot for each model source, also ``ModelSource/stub``. Only test code gives a judge: a
+  ///     host test that is not about the rules gives `NoMatchRuleJudgeModel` of the test-support
+  ///     product `FoundationModelsACPAgentTestJudge`, so that no test depends on the decision
+  ///     slot of the stub profile as a judge. This library holds no such judge.
   /// - Returns: The composed agent, the model path it was built over, and
   ///   the configuration the load resolved.
   /// - Throws: `ToolModeError.openModeInSandbox` when `mode` is `.open` in
@@ -258,33 +267,40 @@ public struct ComposedAgent: Sendable {
     readableFolder: @escaping @Sendable (URL) -> Bool = RoutedACPAgent.everyFolderIsReadable,
     sessionShareHost: SessionShareHost? = nil,
     importRoots: [ImportSourceAgent: URL] = [:],
-    modelLoader: (any ModelLoader)? = nil
+    modelLoader: (any ModelLoader)? = nil,
+    ruleJudgeModel: (any DecisionModel)? = nil
   ) async throws -> ComposedAgent {
     // The check comes first, so a wrong mode fails before the router
     // builds and before any tool registers.
     try mode.validate(probe: sandboxProbe)
     let hooks = AgentHooks(dataDirectory: home.hooksDirectory)
     let settingsFolders = SettingsFolders(name: name, home: home, environment: environment)
-    let router = try makeRouter(
-      for: modelSource,
-      gatedBy: stubChunkGate,
-      scriptedBy: stubScript,
-      recordingInto: try makeRecordingsDirectory(),
-      hooks: hooks.dispatcher,
-      home: home,
-      huggingFaceTokenProvider: huggingFaceTokenProvider,
-      userLevelOf: ConfigurationLoader(
-        settingsFolders: settingsFolders, workingDirectory: workingDirectory,
-        secretStore: secretStore),
-      modelLoader: modelLoader)
-    let fallbackProfileName = await SettingsProfileMarketplaces(settingsFolders: settingsFolders)
-      .firstModelChoice(
-        cwd: workingDirectory, using: profileFitSource ?? router, launch: marketplaceLaunch)
-    let configuration = try ConfigurationLoader(
-      settingsFolders: settingsFolders,
-      workingDirectory: workingDirectory, secretStore: secretStore,
-      fallbackProfileName: fallbackProfileName
-    ).load().configuration
+    let router = try await AgentTracing.withStartStage(.router) {
+      try makeRouter(
+        for: modelSource,
+        gatedBy: stubChunkGate,
+        scriptedBy: stubScript,
+        recordingInto: try makeRecordingsDirectory(),
+        hooks: hooks.routerSetup,
+        home: home,
+        huggingFaceTokenProvider: huggingFaceTokenProvider,
+        userLevelOf: ConfigurationLoader(
+          settingsFolders: settingsFolders, workingDirectory: workingDirectory,
+          secretStore: secretStore),
+        modelLoader: modelLoader)
+    }
+    let fallbackProfileName = await AgentTracing.withStartStage(.profileChoice) {
+      await SettingsProfileMarketplaces(settingsFolders: settingsFolders)
+        .firstModelChoice(
+          cwd: workingDirectory, using: profileFitSource ?? router, launch: marketplaceLaunch)
+    }
+    let configuration = try await AgentTracing.withStartStage(.configuration) {
+      try ConfigurationLoader(
+        settingsFolders: settingsFolders,
+        workingDirectory: workingDirectory, secretStore: secretStore,
+        fallbackProfileName: fallbackProfileName
+      ).load().configuration
+    }
     let agent = try await RoutedACPAgent(
       name: name,
       router: router,
@@ -306,8 +322,9 @@ public struct ComposedAgent: Sendable {
       importRoots: importRoots,
       fallbackProfileName: fallbackProfileName,
       marketplaceLaunch: marketplaceLaunch,
-      readableFolder: readableFolder)
-    await agent.registerSessionToolFactories(sessionToolFactories)
+      readableFolder: readableFolder,
+      ruleJudgeModel: ruleJudgeModel)
+    try await agent.registerSessionToolFactories(sessionToolFactories)
     return ComposedAgent(
       agent: agent, modelSource: modelSource, configuration: configuration)
   }
@@ -349,8 +366,8 @@ public struct ComposedAgent: Sendable {
   }
 
   /// Replaces all the import roots of the host (D209) on ``agent``
-  /// (``RoutedACPAgent/setImportRoots(_:)``). The next `list external sessions` or
-  /// `continue external session` reads the new roots, with no new composition: Testudo calls it
+  /// (``RoutedACPAgent/setImportRoots(_:)``). The next `externalSessions` query or
+  /// `continueExternalSession` mutation reads the new roots, with no new composition: Testudo calls it
   /// when the user gives the access to `~/.claude` or `~/.codex` through the open panel after
   /// the launch.
   ///
@@ -384,7 +401,11 @@ public struct ComposedAgent: Sendable {
   public func serve(
     over transport: any ACPTransport, logger: ACPLogger = .disabled
   ) async -> AgentSideConnection {
-    await AgentSideConnection(stream: transport, logger: logger) { connection in
+    // No time limit: a request of the agent to the client (a permission, an
+    // elicitation) waits for a person, so no number has a source. A cancel
+    // and the close of the connection end it.
+    await AgentSideConnection(stream: transport, logger: logger, requestTimeLimit: .noLimit) {
+      connection in
       agent(boundTo: connection)
     }
   }
@@ -395,7 +416,8 @@ public struct ComposedAgent: Sendable {
   ///
   /// A closed connection does not close its sessions: they go on with no
   /// owner (ACPA-5d, D68). A host that ends its process calls this, and
-  /// then ``closeOpenSessions()``.
+  /// then ``closeOpenSessions()``. The wait returns at once when its task is
+  /// cancelled.
   public func waitForConnectionTeardown() async {
     await agent.waitForConnectionTeardown()
   }
@@ -418,12 +440,23 @@ public struct ComposedAgent: Sendable {
   }
 
   /// The end of the host process, in the one correct order: runs the orderly shutdown
-  /// (``shutdown()``), and then waits until the connections are torn down
-  /// (``waitForConnectionTeardown()``) (``RoutedACPAgent/shutdownAfterConnectionTeardown()``).
+  /// (``shutdown()``), closes the agent side of each connection that is still open, and then
+  /// waits until the connections are torn down (``waitForConnectionTeardown()``)
+  /// (``RoutedACPAgent/shutdownAfterConnectionTeardown()``).
   ///
   /// `acp-agent acp` and `acp-agent run` call it when the process ends. The order matters:
   /// a closed connection is torn down only after its open prompts end, so the shutdown must pause
-  /// the open work first.
+  /// the open work first. A cancel of the call closes the open connections at once, and the call
+  /// then does not wait for a stop that has not ended. The open work stays restorable.
+  ///
+  /// It does not close the parts that each agent of the process shares (the Kanban host and the
+  /// folder watcher of the process): the end of the process (`HostProcessEnd.run(shuttingDown:)`
+  /// of FoundationModelsACPAgentKanban) calls this function for each agent, and then closes them.
+  ///
+  /// After the call, the host cannot use a connection that the agent closed. Over
+  /// `InMemoryTransport`, the end of the host reads the end of its input: its `closed` gives
+  /// `endOfInput`, and each later request on it fails with `ConnectionError.closed`. A host that
+  /// keeps a window open after the shutdown binds a new connection to a new agent.
   public func shutdownAfterConnectionTeardown() async {
     await agent.shutdownAfterConnectionTeardown()
   }
@@ -481,7 +514,7 @@ public struct ComposedAgent: Sendable {
     gatedBy chunkGate: String? = nil,
     scriptedBy stubScript: String? = nil,
     recordingInto recordingsDirectory: URL? = nil,
-    hooks: HookDispatcher? = nil,
+    hooks: RouterHookSetup? = nil,
     home: AgentHome,
     huggingFaceTokenProvider: TokenProvider,
     cluster: ClusterConfiguration = ClusterConfiguration(),
@@ -534,7 +567,7 @@ public struct ComposedAgent: Sendable {
     gatedBy chunkGate: String? = nil,
     scriptedBy stubScript: String? = nil,
     recordingInto recordingsDirectory: URL? = nil,
-    hooks: HookDispatcher? = nil,
+    hooks: RouterHookSetup? = nil,
     home: AgentHome,
     huggingFaceTokenProvider: TokenProvider,
     userLevelOf loader: ConfigurationLoader,
@@ -543,14 +576,16 @@ public struct ComposedAgent: Sendable {
     try makeRouter(
       for: modelSource, gatedBy: chunkGate, scriptedBy: stubScript,
       recordingInto: recordingsDirectory, hooks: hooks, home: home,
-      huggingFaceTokenProvider: huggingFaceTokenProvider, cluster: loader.loadUserCluster(),
+      huggingFaceTokenProvider: huggingFaceTokenProvider, cluster: loader.loadUserCluster().section,
       modelLoader: modelLoader)
   }
 
   /// Makes the router of the live path: the metadata cache and the model
   /// cache of `home`, a `HuggingFaceMetadataSource` and a `LiveModelLoader`
   /// over `huggingFaceTokenProvider`, and the cluster mode and options of
-  /// `cluster` on the router and on its loader.
+  /// `cluster` on the router and on its loader. The router watches the
+  /// inbox folders of its sessions with the one folder watcher of the
+  /// process (``HostFolderWatcher/shared``).
   ///
   /// - Parameters:
   ///   - recordingsDirectory: The recordings root of the router, or `nil`
@@ -568,7 +603,7 @@ public struct ComposedAgent: Sendable {
   /// - Throws: ``ConfigurationError/unresolvedSecret(keyPath:reference:)``
   ///   for a login secret of `cluster` with no value.
   static func makeLiveRouter(
-    recordingInto recordingsDirectory: URL? = nil, hooks: HookDispatcher? = nil,
+    recordingInto recordingsDirectory: URL? = nil, hooks: RouterHookSetup? = nil,
     home: AgentHome, huggingFaceTokenProvider: TokenProvider, cluster: ClusterConfiguration,
     modelLoader: (any ModelLoader)? = nil
   ) throws -> Router {
@@ -584,7 +619,8 @@ public struct ComposedAgent: Sendable {
           cluster: mode, clusterOptions: options),
       cluster: mode,
       clusterOptions: options,
-      hooks: hooks)
+      hooks: hooks,
+      folderWatcher: HostFolderWatcher.shared)
   }
 
   /// Makes the fit source of the choice of the default profile for a host

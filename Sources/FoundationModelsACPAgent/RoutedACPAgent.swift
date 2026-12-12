@@ -4,6 +4,7 @@ import Foundation
 import FoundationModels
 import FoundationModelsACP
 import FoundationModelsAgents
+import protocol FoundationModelsDecision.DecisionModel
 import FoundationModelsExtras
 import FoundationModelsSkills
 import FoundationModelsHooks
@@ -12,8 +13,8 @@ import FoundationModelsMultitool
 import FoundationModelsRouter
 import FoundationModelsRules
 import Logging
-import Synchronization
 import Marketplace
+import Synchronization
 
 /// The composed ACP agent over the Router runtime.
 ///
@@ -95,7 +96,7 @@ public actor RoutedACPAgent: Agent {
   /// - Parameter roots: The folder of each source agent whose sessions the host can read now.
   ///   A source agent with no folder, or whose folder has a folder that the process has no
   ///   access to (`EPERM` or `EACCES`), is in the `unreadableSources` of
-  ///   `list external sessions`. A continue of a session of a source agent with no folder
+  ///   the `externalSessions` query. A continue of a session of a source agent with no folder
   ///   gives `ExternalSessionError.sourceUnreadable`. With no folder, the `indexState` is not
   ///   complete.
   public nonisolated func setImportRoots(_ roots: [ImportSourceAgent: URL]) async {
@@ -110,11 +111,15 @@ public actor RoutedACPAgent: Agent {
   nonisolated let boardContentSource = BoardContentSourceHolder()
 
   /// The watches of the library domains that the host read, for the library part of the
-  /// content catalog (``LibraryContentCatalog``).
-  nonisolated let libraryWatches = LibraryWatches()
+  /// content catalog (``LibraryContentCatalog``). They watch through the dotfolder watch service
+  /// over the folder watcher of the host.
+  nonisolated let libraryWatches: LibraryWatches
 
   /// The subscribers of the turn ends of the sessions of this server (``turnEnds()``).
   nonisolated let turnEndFeed = SubscriberFeed<SessionId>()
+
+  /// The subscribers of the registrations of the sessions in ``sessions`` (``registrations()``).
+  nonisolated let registrationFeed = SubscriberFeed<SessionId>()
 
   /// The session directory of the router that resolved
   /// ``residentProfile`` (`Router.sessionDirectory`). Each session that
@@ -150,10 +155,12 @@ public actor RoutedACPAgent: Agent {
   /// connection, and is refused.
   nonisolated let connections = ConnectionTable()
 
-  /// The one folder watcher of the host (decision of the user, 2026-12-07): each registry that
-  /// watches folders gets it (the rule registry, and the skills registry of each session). It is
-  /// ``HostFolderWatcher/shared`` by default, one for the process, so each agent of the process
-  /// shares one FSEvents stream. A test gives a watcher over fake folder events.
+  /// The one folder watcher of the host (decision of the user, 2026-12-07): each part that
+  /// watches folders gets it, and each registry that watches a dotfolder stack (the rules, the
+  /// schedules, and the skills and the agents of each session) gets the dotfolder watch service
+  /// over it (``HostDotfolderWatch/service(over:)``). It is ``HostFolderWatcher/shared`` by
+  /// default, one for the process, so each agent of the process shares one FSEvents stream. A
+  /// test gives a watcher over fake folder events.
   nonisolated let hostFolderWatcher: FolderWatcher?
 
   /// The `doctor` component of the folder watches of this agent: it names each watch that could
@@ -203,7 +210,8 @@ public actor RoutedACPAgent: Agent {
   nonisolated let sandboxProbe: SandboxProbe
 
   /// The source of the conflict versions of the agent registry of each
-  /// session (``CatalogContext/agentConflictVersions``).
+  /// session (``CatalogContext/agentConflictVersions``) and of the scheduler
+  /// of the process (``ProcessSchedules``).
   nonisolated let agentConflictVersions: any AgentConflictVersionSource
 
   /// The client capabilities of the `initialize` of one connection.
@@ -283,14 +291,25 @@ public actor RoutedACPAgent: Agent {
   /// item of the MCP scheme that no server uses, and a rename moves the
   /// items of the server. Each session mounts the
   /// top-level `mcpServers` tool over it. A change applies to each session
-  /// that starts after it.
+  /// that starts after it, and a disable or an enable also reaches each
+  /// running session through ``mcpConnections``.
   public nonisolated let mcpServerRegistry: MCPServerRegistry
+
+  /// The connected MCP servers of each running session (Multitool 294b9591; card `^fty10wn`).
+  /// ``mcpServerRegistry`` reads and switches them: a disable disconnects the server in each
+  /// running session (the stdio process ends, or the http connection closes), its tools leave at
+  /// the next submission and a later call gets `MCP_SERVER_DISABLED`; an enable connects it
+  /// again. Each session that owns its surface attaches its servers at its start, and detaches
+  /// them at its close, before the server pool shuts down. An edit of a server connects it again
+  /// in each running session with the transport of ``MCPEditTransports`` (card `^zwscner`), whose
+  /// secrets pass the guards of a load.
+  nonisolated let mcpConnections: MCPSessionConnections
 
   /// The one marketplace registry of the agent (`MarketplaceRegistry`
   /// of FoundationModelsMarketplaces, D190): it adds, edits and removes one
   /// marketplace of `tools.marketplaces` at the USER level at a time
   /// (``SettingsMarketplaceSourceStorage``). Each session follows its
-  /// changes (``MarketplaceStoreTable``), and the `marketplaces` tool and
+  /// changes (``MarketplaceStoreTable``), and the `marketplaces` group and
   /// endpoint change the list through it.
   public nonisolated let marketplaceRegistry: MarketplaceRegistry
 
@@ -318,16 +337,22 @@ public actor RoutedACPAgent: Agent {
   /// each gives the same cursor (EXTRAS-9 rule 1).
   nonisolated let snapshotsEndpoint: SnapshotsGraph
 
+  /// The one `sessions` endpoint of ``sessionDirectory`` (card ^jvp3wjb). It has the server
+  /// scope, and the agent holds it, so a client reads and follows the session lists before the
+  /// first session exists. The `sessions` tool of each session over the same directory gives this
+  /// same instance, thus all share one change log and one cursor.
+  nonisolated let sessionsEndpoint: SessionsGraph
+
   /// The one rule registry of the agent (FoundationModelsRules): the
   /// built-in rules and the user rules of the rules stack of
   /// ``settingsFolders`` (D63). It watches its folders. Each session makes
-  /// its rule book and its `rules` tool over it
+  /// its rule book and its `rules` operations over it
   /// (``makeSessionRules(workingDirectory:sessionTag:agent:)``).
   nonisolated let ruleRegistry: RuleRegistry
 
   /// The one rule checker of the agent (card ^bvb4ck3, C): its judge is the
-  /// flash slot of ``residentProfile``. The gate and the `rules` tool of
-  /// each session use it (``makeSessionRules(workingDirectory:sessionTag:agent:)``).
+  /// decision slot of ``residentProfile``. The gate and the `rules` operations
+  /// of each session use it (``makeSessionRules(workingDirectory:sessionTag:agent:)``).
   nonisolated let ruleChecker: RuleChecker
 
   /// The rule gate of a call with no session, and of a session with no
@@ -351,11 +376,16 @@ public actor RoutedACPAgent: Agent {
   /// transcript directory, and idle/busy state.
   var sessions: [SessionId: ActiveSession] = [:]
 
-  /// The waits of ``awaitPromptsFinished(of:)``, keyed by the session.
+  /// The waits of ``awaitPromptsFinished(of:)``, keyed by the session and
+  /// then by the token of each wait.
   /// ``promptFinished(_:sessionId:)`` resumes them when the session has no
   /// open prompt and the end work of the last prompt is done, and
-  /// ``markSessionClosed(_:)`` resumes them when the session closes.
-  var promptsFinishedWaits: [SessionId: [CheckedContinuation<Void, Never>]] = [:]
+  /// ``markSessionClosed(_:)`` resumes them when the session closes. A
+  /// cancel of the task of a wait resumes that wait.
+  var promptsFinishedWaits: [SessionId: [UInt64: CheckedContinuation<Void, Never>]] = [:]
+
+  /// The token of the next wait of ``awaitPromptsFinished(of:)``.
+  var nextPromptsFinishedWaitToken: UInt64 = 0
 
   /// The count of the end works of ``promptFinished(_:sessionId:)`` that
   /// run now, keyed by the session. A session with no running end work has
@@ -371,6 +401,30 @@ public actor RoutedACPAgent: Agent {
   /// Production keeps ``MCPComposition/connectTimeLimit``. A test changes it with
   /// ``useMCPConnectTimeLimit(_:)``.
   var mcpConnectTimeLimit: Duration? = MCPComposition.connectTimeLimit
+
+  /// A check that runs before each end mark of the session of an agent run, and that can throw
+  /// in place of the mark (``makeAgentRunHost(recordingRoot:)``), or `nil` for none. Production
+  /// has none. A test gives one with ``useSessionEndFault(_:)``: it makes the mark of one session
+  /// fail as a full disk does, with no change of the disk (card ^fqdjsh5).
+  var sessionEndFault: (@Sendable (ULID) async throws -> Void)?
+
+  /// A wait that runs in the first delivery of an agent run after the check of its parent and
+  /// before the registration of its session (``registerChild(_:source:under:)``), or `nil` for
+  /// none. Production has none. A test gives one with ``useChildRegistrationGate(_:)``: it closes
+  /// the parent in that time, so the agent refuses the session of the run.
+  var childRegistrationGate: (@Sendable (SessionId) async -> Void)?
+
+  /// A wait that runs at the start of the teardown of a session, before the first other
+  /// suspension of the teardown (``tearDownSession(_:entry:isShutdown:)``), or `nil` for none.
+  /// Production has none. A test gives one with ``useTeardownGate(_:)``: it registers a nested
+  /// session in that time, so the agent refuses a child of a parent that closes.
+  var teardownGate: (@Sendable (SessionId) async -> Void)?
+
+  /// A wait that runs in the follow of the folder of a session that opens, after the open of its
+  /// library watches and before the follow of its settings level
+  /// (``followSessionLevel(cwd:)``), or `nil` for none. Production has none. A test gives one
+  /// with ``useFollowGate(_:)``: it closes a sibling session of the folder in that time.
+  var followGate: (@Sendable (URL) async -> Void)?
 
   /// Records the number of open sessions in the `active_sessions` gauge
   /// (``AgentMetrics``).
@@ -421,6 +475,17 @@ public actor RoutedACPAgent: Agent {
   /// tools after ``hostTools``.
   var sessionToolFactories: [SessionToolFactory] = []
 
+  /// The start schema of the one endpoint `sah` (step 5, card ^4gj3a0j): the initializer
+  /// composes it from the groups of the packages, and ``registerSessionToolFactories(_:)``
+  /// composes it again with the group of each factory. It does not change after the first
+  /// connection (``bind(connection:)``), so the schema that a client sees after `initialize`
+  /// stays the same.
+  var startComposition: StartComposition
+
+  /// `true` after ``bind(connection:)`` bound the first connection. A registration of a session
+  /// tool factory after it throws ``StartCompositionError/registrationAfterFirstConnection``.
+  nonisolated let hasBoundConnection = Mutex(false)
+
   /// Registers factories of session tools for the sessions that this agent
   /// opens or resumes after this call. A factory runs once for each
   /// composition of a session, with the context of that session, so a tool
@@ -428,9 +493,21 @@ public actor RoutedACPAgent: Agent {
   /// agent (``ComposedAgent/compose(name:workingDirectory:home:mode:sandboxProbe:environment:modelSource:stubChunkGate:stubScript:secretStore:userDeviceTokens:huggingFaceTokenProvider:sessionToolFactories:reporting:)``)
   /// calls it for its host.
   ///
+  /// The call composes ``startComposition`` again with the schema-only group of each factory.
+  /// It must come before the first connection: the schema of `sah` does not change after a
+  /// client saw it.
+  ///
   /// - Parameter factories: The factories to append, in order.
-  func registerSessionToolFactories(_ factories: [SessionToolFactory]) {
-    sessionToolFactories.append(contentsOf: factories)
+  /// - Throws: ``StartCompositionError/registrationAfterFirstConnection`` after the first
+  ///   connection; an error of a schema builder or of the composition when the groups do not
+  ///   compose one schema. A call that throws registers no factory.
+  func registerSessionToolFactories(_ factories: [SessionToolFactory]) throws {
+    guard !hasBoundConnection.withLock({ $0 }) else {
+      throw StartCompositionError.registrationAfterFirstConnection
+    }
+    let all = sessionToolFactories + factories
+    startComposition = try StartComposition(toolMode: toolMode, factories: all)
+    sessionToolFactories = all
   }
 
   /// The hook objects of this agent: the dispatcher that the router of
@@ -474,6 +551,37 @@ public actor RoutedACPAgent: Agent {
     mcpConnectTimeLimit = limit
   }
 
+  /// Sets ``sessionEndFault`` for each end mark of an agent run after this call. Only a test
+  /// calls it.
+  ///
+  /// - Parameter fault: The check before each mark. It throws to fail the mark of its session.
+  func useSessionEndFault(_ fault: @escaping @Sendable (ULID) async throws -> Void) {
+    sessionEndFault = fault
+  }
+
+  /// Sets ``childRegistrationGate`` for each first delivery of an agent run after this call. Only
+  /// a test calls it.
+  ///
+  /// - Parameter gate: The wait. It gets the id of the session of the run.
+  func useChildRegistrationGate(_ gate: @escaping @Sendable (SessionId) async -> Void) {
+    childRegistrationGate = gate
+  }
+
+  /// Sets ``teardownGate`` for each teardown of a session after this call. Only a test calls it.
+  ///
+  /// - Parameter gate: The wait. It gets the id of the session that closes.
+  func useTeardownGate(_ gate: @escaping @Sendable (SessionId) async -> Void) {
+    teardownGate = gate
+  }
+
+  /// Sets ``followGate`` for each follow of the folder of a session after this call. Only a test
+  /// calls it.
+  ///
+  /// - Parameter gate: The wait. It gets the working folder of the session that opens.
+  func useFollowGate(_ gate: @escaping @Sendable (URL) async -> Void) {
+    followGate = gate
+  }
+
   /// Binds one more wire connection to this agent (ACPA-5, D120 a), and
   /// gives back the `Agent` that serves it.
   ///
@@ -488,7 +596,8 @@ public actor RoutedACPAgent: Agent {
   /// the result:
   ///
   /// ```swift
-  /// let connection = await AgentSideConnection(stream: transport) { connection in
+  /// let connection = await AgentSideConnection(stream: transport, requestTimeLimit: .noLimit) {
+  ///     connection in
   ///     agent.bind(connection: connection)
   /// }
   /// ```
@@ -523,21 +632,47 @@ public actor RoutedACPAgent: Agent {
   public nonisolated func bind(connection: AgentSideConnection) -> RoutedACPConnection {
     let info = connection.connectionInfo
     let id = ConnectionId.make(for: info)
+    hasBoundConnection.withLock { $0 = true }
     connections.add(
       connection, id: id,
       trust: ConnectionTrust(credentialOf: info, userDeviceTokens: userDeviceTokens))
+    connectionTeardowns.add(connection, id: id)
     // Never wait for `closed` in an inbound handler: the value waits
     // for each handler to end. This task is not a handler.
-    let teardown = Task {
-      await tearDownConnection(id, after: await connection.closed)
+    Task {
+      await tearDownConnectionAtItsClose(id, of: connection)
     }
-    connectionTeardowns.withLock { $0[id] = teardown }
     return RoutedACPConnection(id: id, agent: self)
   }
 
-  /// The teardown task of each connection that ``bind(connection:)``
-  /// bound, keyed by the connection id. See ``bind(connection:)``.
-  private nonisolated let connectionTeardowns = Mutex<[ConnectionId: Task<Void, Never>]>([:])
+  /// Waits for the close of a connection, then tears it down
+  /// (``tearDownConnection(_:after:)``), and ends each wait for that
+  /// teardown. The work of the teardown task of ``bind(connection:)``.
+  ///
+  /// The wait throws only when its task is cancelled. The connection is then
+  /// still open, so the method removes nothing, and no wait for the teardown
+  /// ends. No code cancels a teardown task, so a cancel is a fault of the
+  /// code, and it is logged.
+  ///
+  /// - Parameters:
+  ///   - id: The id of the connection.
+  ///   - connection: The connection.
+  private func tearDownConnectionAtItsClose(
+    _ id: ConnectionId, of connection: AgentSideConnection
+  ) async {
+    do {
+      tearDownConnection(id, after: try await connection.closed)
+      connectionTeardowns.markEnded(id)
+    } catch {
+      ACPAgentTelemetry.logger(.sessionLifecycle).error(
+        "The wait for the close of a connection was cancelled. Its row stays.",
+        metadata: ACPAgentTelemetry.errorMetadata(error))
+    }
+  }
+
+  /// The teardown of each connection that ``bind(connection:)`` bound. See
+  /// ``bind(connection:)``.
+  nonisolated let connectionTeardowns = ConnectionTeardowns()
 
   /// Waits until the teardown of each bound connection ended: each one
   /// closed, its row is gone, and its sessions are free (ACPA-5d). Returns
@@ -550,15 +685,17 @@ public actor RoutedACPAgent: Agent {
   /// the MCP servers stop before the exit. A connection that is still open
   /// keeps this wait; a host that closed one connection of many waits with
   /// ``waitForTeardown(of:)``.
+  ///
+  /// The wait returns at once when its task is cancelled, also while a
+  /// connection is open or a handler of a closed connection runs (card
+  /// ^b4zf9hh).
   public nonisolated func waitForConnectionTeardown() async {
-    for teardown in connectionTeardowns.withLock({ Array($0.values) }) {
-      await teardown.value
-    }
+    await connectionTeardowns.waitForAll()
   }
 
   /// The end of the host process, in the one correct order: the orderly shutdown
-  /// (``shutdown()``) first, and then the wait until the connections are torn down
-  /// (``waitForConnectionTeardown()``).
+  /// (``shutdown()``) first, then the close of the agent side of each connection that is still
+  /// open, and then the wait until the connections are torn down (``waitForConnectionTeardown()``).
   ///
   /// The order matters. The teardown of a connection ends only after the work that its handlers
   /// deferred ended (`AgentSideConnection.closed`), and that work includes the wait for the end
@@ -567,19 +704,54 @@ public actor RoutedACPAgent: Agent {
   /// restorable. So a wait first would let the open work finish before the pause. The shutdown
   /// needs no wait for the teardown: it closes every open session, also one that a connection
   /// still owns. It pauses the open tool calls and ends each open prompt as interrupted, and so
-  /// it lets the deferred work end. The wait that follows returns when that work ended.
+  /// it lets the deferred work end.
+  ///
+  /// The close comes after the pause, because a close cancels each inbound handler of the
+  /// connection. It ends the teardown of a connection that the host did not close, and it rejects
+  /// each request of the agent side that waits for a reply of the client with
+  /// `ConnectionError.closed` (card ^b4zf9hh). A connection that the host closed before is not
+  /// changed. The wait that follows returns when the teardown of each connection ended, or at
+  /// once when the task is cancelled.
+  ///
+  /// A cancel of the call closes the open connections at once, also while ``shutdown()`` runs:
+  /// a step of the shutdown that waits for a reply of the client then ends. So each open session
+  /// is marked as interrupted first (``interruptOpenSessions()``): a question that the close
+  /// ends gives the model no `cancel`, and its work stays restorable. The rest of the shutdown
+  /// does not wait for a stop that has not ended (``shutdown()``), and the call returns.
+  ///
+  /// After the call, the host cannot use a connection that the agent closed. Over
+  /// `InMemoryTransport`, the end of the host reads the end of its input: its `closed` gives
+  /// `endOfInput`, and each later request on it fails with `ConnectionError.closed`. A host that
+  /// keeps a window open after the shutdown binds a new connection to a new agent.
   public func shutdownAfterConnectionTeardown() async {
-    await shutdown()
+    await interruptOpenSessions()
+    await withTaskGroup(of: Void.self) { group in
+      group.addTask { await self.shutdown() }
+      // This child ends only at the cancel: the cancel of the call, or the cancel below when
+      // the shutdown ended first.
+      group.addTask { await CancellableWait.untilCancelled() }
+      await group.next()
+      group.cancelAll()
+      await closeOpenConnections()
+    }
     await waitForConnectionTeardown()
+  }
+
+  /// Closes the agent side of each bound connection whose teardown did not end. The close of a
+  /// connection that already closed has no effect.
+  private func closeOpenConnections() async {
+    for connection in connectionTeardowns.openConnections() {
+      await connection.close()
+    }
   }
 
   /// Waits until the teardown of one bound connection ended: it closed,
   /// its row is gone, and its sessions are free. Returns at once for an id
-  /// that ``bind(connection:)`` did not give.
+  /// that ``bind(connection:)`` did not give, and when its task is cancelled.
   ///
   /// - Parameter id: The id of the connection.
   public nonisolated func waitForTeardown(of id: ConnectionId) async {
-    await connectionTeardowns.withLock { $0[id] }?.value
+    await connectionTeardowns.waitForEnd(of: id)
   }
 
   /// Creates an agent for the dotfolder `name` and resolves the
@@ -643,7 +815,7 @@ public actor RoutedACPAgent: Agent {
   ///   - importRoots: The folder of each source agent whose sessions the host can read (D209):
   ///     `~/.claude` for Claude Code and `~/.codex` for Codex, or the folders that an app in
   ///     the App Sandbox holds a bookmark for. None by default: each source is then in the
-  ///     `unreadableSources` of `list external sessions`. The index of the external sessions
+  ///     `unreadableSources` of the `externalSessions` query. The index of the external sessions
   ///     only reads these folders, and keeps its index files in
   ///     ``AgentHome/externalSessionIndexDirectory`` (``sessionImporter``).
   ///   - fallbackProfileName: The profile of each session load where no
@@ -658,7 +830,8 @@ public actor RoutedACPAgent: Agent {
   ///     agent runs it when it makes the choice of the fallback profile. The default is a
   ///     sync that shows no step.
   ///   - agentConflictVersions: The source of the conflict versions of the agent registry of
-  ///     each session (``CatalogContext/agentConflictVersions``). The default is
+  ///     each session (``CatalogContext/agentConflictVersions``) and of the scheduler of the
+  ///     process (``ProcessSchedules``). The default is
   ///     `FileVersionConflictSource`, which adds one file presenter for each watched root. A
   ///     test agent gives a source that adds no presenter.
   ///   - readableFolder: Tells whether the process can read a working folder now with no
@@ -669,12 +842,13 @@ public actor RoutedACPAgent: Agent {
   ///   - folderWatcher: The one folder watcher of the host (``hostFolderWatcher``), or `nil` for
   ///     no watch. The default is ``HostFolderWatcher/shared``. A test gives a watcher over fake
   ///     folder events.
-  ///   - scheduleSeams: The source of the hardware id of this Mac and the clock of the
-  ///     scheduler of the process (``processSchedules``). The default,
-  ///     ``ScheduleSeams/live``, reads the `IOPlatformUUID` and the clock of the system. A
-  ///     test gives a fixed hardware id and a clock that it moves.
-  ///   - ruleJudgeModel: The model of the judge of the rules (``ruleChecker``), or `nil` (the
-  ///     default) for the flash slot of the resident profile. A test that is not about the
+  ///   - scheduleSeams: The source of the hardware id of this Mac, the clock of the
+  ///     scheduler of the process (``processSchedules``) and the display name of this Mac.
+  ///     The default, ``ScheduleSeams/live``, reads the `IOPlatformUUID`, the clock of the
+  ///     system and the computer name. A test gives a fixed hardware id, a clock that it
+  ///     moves and a fixed name.
+  ///   - ruleJudgeModel: The decision model of the judge of the rules (``ruleChecker``), or `nil` (the
+  ///     default) for the decision slot of the resident profile. A test that is not about the
   ///     rules gives a judge with a fixed answer, so that no test depends on a real model
   ///     judge.
   /// - Throws: `ToolModeError.openModeInSandbox` when `mode` is `open`
@@ -708,7 +882,7 @@ public actor RoutedACPAgent: Agent {
     readableFolder: @escaping @Sendable (URL) -> Bool = RoutedACPAgent.everyFolderIsReadable,
     folderWatcher: FolderWatcher? = HostFolderWatcher.shared,
     scheduleSeams: ScheduleSeams = .live,
-    ruleJudgeModel: (any LanguageModel)? = nil
+    ruleJudgeModel: (any DecisionModel)? = nil
   ) async throws {
     try mode.validate(probe: sandboxProbe)
     let settingsFolders = SettingsFolders(name: name, home: home, environment: environment)
@@ -721,6 +895,7 @@ public actor RoutedACPAgent: Agent {
     }
     self.marketplaceLaunch = marketplaceLaunch
     self.toolMode = mode
+    self.startComposition = try StartComposition(toolMode: mode, factories: [])
     self.sandboxProbe = sandboxProbe
     self.agentConflictVersions = agentConflictVersions
     self.openTestudoDownloadURL = openTestudoDownloadURL
@@ -729,9 +904,15 @@ public actor RoutedACPAgent: Agent {
     self.sessionDirectory = router.sessionDirectory
     // The result of each firing is the full last reply of its session, from the Router directory.
     let routerDirectory = router.sessionDirectory
+    // The one dotfolder watch service over the folder watcher of the host: the settings store,
+    // the library watches, the schedules, the rule registry and the registries of each session
+    // watch their folders through it.
+    let dotfolderWatch = folderWatcher.map(HostDotfolderWatch.service(over:))
+    self.libraryWatches = LibraryWatches(watchService: dotfolderWatch)
     self.processSchedules = ProcessSchedules.make(
       settingsFolders: settingsFolders, directory: routerDirectory,
-      lastReply: { try await routerDirectory.lastReply(of: $0) }, seams: scheduleSeams)
+      lastReply: { try await routerDirectory.lastReply(of: $0) }, watchService: dotfolderWatch,
+      conflictVersions: agentConflictVersions, seams: scheduleSeams)
     self.sessionUseRecorder = Self.makeSessionUseRecorder(directory: router.sessionDirectory)
     self.hooks = hooks
     self.userDeviceTokens = userDeviceTokens
@@ -743,21 +924,39 @@ public actor RoutedACPAgent: Agent {
     self.settingsStore = SettingsStore(
       settingsFolders: settingsFolders,
       secretStore: self.secretStore,
-      fallbackProfileName: chosenProfileName)
+      fallbackProfileName: chosenProfileName,
+      watchService: dotfolderWatch)
     self.settingsEndpoint = try SettingsGraph(store: settingsStore)
+    self.mcpConnections = MCPSessionConnections(
+      logger: ACPAgentTelemetry.logger(.mcpComposition),
+      transports: MCPEditTransports.maker(settings: settingsStore, mode: toolMode))
     self.mcpServerRegistry = MCPServerRegistry(
       storage: SettingsMCPServerStorage(
         store: settingsStore, secrets: self.secretStore as? any SecretStore & SecretWriter),
       reservedNames: ToolCatalog.reservedMCPServerNames,
-      secrets: (self.secretStore as? any SecretWriter).map(AgentMCPServerSecrets.init(writer:)))
+      secrets: (self.secretStore as? any SecretWriter).map { [settingsStore] writer in
+        AgentMCPServerSecrets(writer: writer, settings: settingsStore)
+      },
+      connections: mcpConnections)
     self.mcpServersEndpoint = MCPServersGraph.endpoint(of: mcpServerRegistry)
     self.marketplaceRegistry = MarketplaceRegistry(
       storage: SettingsMarketplaceSourceStorage(store: settingsStore))
+    // The facts file of the user is in the user layer of the configuration, and the endpoint of
+    // each session watches it through the dotfolder watch service of the host. An agent with no
+    // watch (a test) gives a stack with no layer: then the store keeps no facts and no endpoint
+    // watches, and the service of the process stands in only for the required argument.
     self.marketplaceStores = MarketplaceStoreTable(
       settings: settingsStore,
       user: SettingsProfileMarketplaces.makeLiveStore(
         over: marketplaceRegistry, cacheDirectory: home.skillsMarketplaceCacheDirectory,
-        environment: environment))
+        environment: environment,
+        stack: dotfolderWatch == nil
+          ? DotfolderStack(layers: []) : SettingsProfileMarketplaces.factsStack(of: settingsFolders),
+        // The one store of the user list lives as long as the agent, so it
+        // takes the limit of the user level at the start.
+        fetchTimeout: SettingsProfileMarketplaces(settingsFolders: settingsFolders)
+          .list(cwd: nil).fetchTimeout),
+      watchService: dotfolderWatch ?? HostDotfolderWatch.shared)
     self.transcriptReader = RecordedSessionTranscriptReader(
       recordingRoots: Self.recordingRoots(known: knownRecordingRoots, store: settingsStore))
     // The sessions of one working directory share one key, so the
@@ -767,28 +966,34 @@ public actor RoutedACPAgent: Agent {
     self.snapshotsEndpoint = SnapshotSessionKeys.shared.makeEndpoint(
       over: hooks.snapshotStore, accessSource: connections, directory: sessionDirectory)
     self.hostFolderWatcher = folderWatcher
-    let rules = try await Self.loadRuleRegistry(
-      settingsFolders: settingsFolders, folderWatcher: folderWatcher)
-    self.ruleRegistry = rules.registry
-    self.folderWatchDoctor = FolderWatchDoctor(failedWatches: rules.failedWatch.map { [$0] } ?? [])
+    let ruleRegistry = try await AgentTracing.withStartStage(.ruleBook) {
+      try await Self.loadRuleRegistry(settingsFolders: settingsFolders, watchService: dotfolderWatch)
+    }
+    self.ruleRegistry = ruleRegistry
+    self.folderWatchDoctor = FolderWatchDoctor(
+      ruleRegistryDiagnostics: ruleRegistry.catalog().diagnostics)
     let progress: ResolutionProgress
     if let reporting {
       progress = reporting
     } else {
       progress = await ResolutionProgress()
     }
-    residentProfile = try await configuration.profile.resolveResident(
-      router: router, reporting: progress)
-    ruleChecker = Self.makeRuleChecker(profile: residentProfile, judgeModel: ruleJudgeModel)
-    processRuleGate = try await Self.makeProcessRuleGate(
-      registry: ruleRegistry, checker: ruleChecker)
+    let resident = try await AgentTracing.withStartStage(.residentProfile) {
+      try await configuration.profile.resolveResident(router: router, reporting: progress)
+    }
+    residentProfile = resident
+    let checker = Self.makeRuleChecker(profile: resident, judgeModel: ruleJudgeModel)
+    ruleChecker = checker
+    processRuleGate = try await AgentTracing.withStartStage(.ruleGate) {
+      try await Self.makeProcessRuleGate(registry: ruleRegistry, checker: checker)
+    }
     let searchIndex = TranscriptSearchIndex(
       folder: home.serverSessionSearchDirectory,
       embedder: ProfileEmbedding(embedder: residentProfile.embedding),
       modelID: residentProfile.embedding.chosen.stringValue,
       readableFolder: readableFolder)
     // The init of the index reads nothing. The load reads the stored catalog.
-    await searchIndex.load()
+    await AgentTracing.withStartStage(.searchIndex) { await searchIndex.load() }
     transcriptSearchIndex = searchIndex
     transcriptSearchUpdates = TranscriptSearchUpdates(
       index: transcriptSearchIndex,
@@ -798,7 +1003,9 @@ public actor RoutedACPAgent: Agent {
     // The index of the external sessions starts its build in its own tasks; the init reads
     // nothing (D212).
     let externalSessionIndex = ExternalSessionIndex(indexFolder: home.externalSessionIndexDirectory)
-    await externalSessionIndex.replaceRoots(importRoots)
+    await AgentTracing.withStartStage(.externalSessions) {
+      await externalSessionIndex.replaceRoots(importRoots)
+    }
     self.sessionImporter = AgentSessionImporter(
       index: externalSessionIndex, directory: router.sessionDirectory,
       historyStore: AgentImportedHistoryStore(
@@ -818,6 +1025,8 @@ public actor RoutedACPAgent: Agent {
       ],
       fitEstimator: router,
       effortLevels: effortLevels)
+    sessionsEndpoint = SessionsGraph.endpoint(of: router.sessionDirectory)
+    giveSources(toSessionsEndpointOf: router.sessionDirectory)
     let directoryRoots = recordingRootsOfTheDirectory()
     await router.sessionDirectory.useRecordingRoots { await directoryRoots() }
     // The directory restores a recorded root session through the agent (ACPA-9).
@@ -845,7 +1054,8 @@ public actor RoutedACPAgent: Agent {
     startTranscriptSearchUpdates(reading: router.sessionDirectory)
     // The scheduler starts after the directory has its launcher: a firing that was due while
     // the process was down fires in the first pass, through the launcher.
-    await processSchedules?.start()
+    let schedules = processSchedules
+    await AgentTracing.withStartStage(.schedules) { await schedules?.start() }
   }
 
   // MARK: - The order rule

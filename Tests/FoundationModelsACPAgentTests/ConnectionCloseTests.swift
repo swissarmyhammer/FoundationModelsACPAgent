@@ -84,8 +84,14 @@ import Testing
       #expect(await agent.sessions[fixture.sessionId]?.isClosed == false)
       #expect(agent.connections.owner(of: fixture.sessionId) == nil)
       #expect(try SessionHistoryFile.read(from: transcriptDirectory) == nil)
-      // The host closes the open sessions at its end.
+      // The host closes the open sessions at its end. The agent stays usable after this close,
+      // so a later read of its settings store watches a level again. The trait ends the watches
+      // of the store after the test, and starts no watch after that end.
+      HarnessRegistry.current?.endAfterTheTest(agent.settingsStore)
       await agent.closeOpenSessions()
+      // The registry of the trait holds the agent until the end of the test; the case waits for
+      // its release, so it hands the agent back.
+      HarnessRegistry.current?.letGo(of: agent)
     }
 
     _ = try await released.wait(for: "the agent is released") { $0 }
@@ -175,8 +181,9 @@ import Testing
   /// of its input. The agent connection is not closed here.
   /// `HookCompositionTests` drops the client end the same way.
   ///
-  /// The harness also leaves the registry of `.closesHarnesses`, so the
-  /// registry does not keep the agent while a test waits for its release.
+  /// The harness also leaves the registry of `.closesHarnesses`. The registry
+  /// still holds the agent; a test that waits for the release of the agent
+  /// hands it back (`HarnessRegistry.letGo(of:)`).
   ///
   /// - Parameter harness: The harness whose client goes away.
   static func dropClientEnd(of harness: AgentClientHarness) async {

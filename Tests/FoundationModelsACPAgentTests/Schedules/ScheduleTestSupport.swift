@@ -118,6 +118,10 @@ enum ScheduleTestFiles {
   /// The id of another Mac.
   static let otherMachine = "0000000000000000"
 
+  /// The display name of the Mac of each test. It is not the computer name of
+  /// the computer that runs the test.
+  static let machineName = "Schedule Test Mac"
+
   /// The first time of the clock of each test.
   static let start = Date(timeIntervalSince1970: 1_900_000_000)
 
@@ -180,7 +184,7 @@ enum ScheduleTestFiles {
   static func definition(_ id: String, in layer: DotfolderStack.Layer) async throws
     -> ScheduleDefinition?
   {
-    let registry = AgentRegistry(layers: [layer])
+    let registry = AgentRegistry(layers: [layer], watchService: nil)
     try await registry.load()
     return registry.scheduleCatalog().definition(named: id)
   }
@@ -195,7 +199,8 @@ enum ScheduleTestFiles {
   static func defaultAgent(label: String) async throws -> AgentDefinition {
     let root = makeResolvedDirectory(label: "\(label)-agent-layer")
     try AgentFolderFixture.writeAgent(named: AgentCatalog.defaultAgentID, in: root)
-    let registry = AgentRegistry(layers: [DotfolderStack.Layer(source: .user, root: root)])
+    let registry = AgentRegistry(
+      layers: [DotfolderStack.Layer(source: .user, root: root)], watchService: nil)
     try await registry.load()
     return try #require(registry.catalog().defaultAgent)
   }

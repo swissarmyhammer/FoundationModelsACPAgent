@@ -7,13 +7,14 @@ import Testing
 
 @testable import FoundationModelsACPAgent
 
-/// The `rules` tool of each session and its `rules` endpoint through the
-/// GraphQL tunnel: the rule file editor of the app (FoundationModelsRules
-/// `RulesTool` and `RulesGraph`).
+/// The `rules` operations of each session and their group `rules` through
+/// the GraphQL tunnel: the rule file editor of the app (FoundationModelsRules
+/// `RulesTool` and `RulesGraph`). The operations are no model tool (card
+/// ^4gj3a0j).
 ///
 /// Each test makes one agent over a home of its own, so the user rules
 /// folder, `Rules/` next to the synced root, is a folder of that test only.
-/// A `userDevice` connection opens one session and calls the endpoint with
+/// A `userDevice` connection opens one session and calls the group with
 /// that session. Nothing checks an action against the rules, thus the tests
 /// read and write the rule files only. The agent comes from
 /// `ComposedAgent.compose`, the entry of a host. A removed rule goes to the
@@ -28,21 +29,22 @@ import Testing
   /// The extension of a rule file.
   private static let ruleFileExtension = "md"
 
-  /// The query of the rules of the session, as the Rules view reads them.
-  /// The query of the rules: one page, which holds the six built-in rules (a page has 10).
-  private static let rulesQuery = "query { cursor rules { items { id layer { name } locked } } }"
+  /// The query of the rules of the session, as the Rules view reads them: one
+  /// page, which holds the six built-in rules (a page has 10).
+  private static let rulesQuery =
+    "query { rules { cursor list { items { id layer { name } locked } } } }"
 
-  /// The `addRule` mutation of ``addedRuleName``.
+  /// The mutation that adds the rule ``addedRuleName``.
   private static let addMutation = """
-    mutation { addRule(input: {id: "\(addedRuleName)", description: "\(addedRuleSentence)"}) { id } }
+    mutation { rules { add(input: {id: "\(addedRuleName)", description: "\(addedRuleSentence)"}) { id } } }
     """
 
-  /// The query of the cursor of the change log of the endpoint.
-  private static let cursorQuery = "query { cursor }"
+  /// The query of the cursor of the change log of the group.
+  private static let cursorQuery = "query { rules { cursor } }"
 
-  /// The `changes` subscription after the cursor in the `after` variable.
+  /// The feed of the group after the cursor in the `after` variable.
   private static let changesSubscription =
-    "subscription($after: String) { changes(after: $after) { cursor added } }"
+    "subscription($after: String) { rulesChanged(after: $after) { cursor added } }"
 
   /// The id of the subscription of the change test.
   private static let changesSubscriptionId = SAH.GraphQL.SubscriptionId(
@@ -52,26 +54,20 @@ import Testing
   /// layer, as the default target `everywhere` of `add rule` gives.
   private static let addedRuleID = RuleID(layer: .user, name: addedRuleName).description
 
-  /// The arguments of the `add rule` call of the `rules` tool that writes
-  /// ``addedRuleName``.
-  private static let addRuleArgumentsJSON = """
-    {"op": "add rule", "id": "\(addedRuleName)", "description": "\(addedRuleSentence)"}
+  /// The mutation that puts the rule ``addedRuleID`` in the Trash.
+  private static let trashMutation = """
+    mutation { rules { trash(input: {id: "\(addedRuleID)"}) { id } } }
     """
 
-  /// The arguments of the `remove rule` call of the `rules` tool that removes
-  /// the rule ``addedRuleID``.
-  private static let removeRuleArgumentsJSON = """
-    {"op": "remove rule", "id": "\(addedRuleID)"}
-    """
-
-  /// The `removeRule` mutation of the rule ``addedRuleID``.
+  /// The `removeRule` mutation of the rule ``addedRuleID``: an old name of
+  /// the field `trash`.
   private static let removeMutation = """
-    mutation { removeRule(input: {id: "\(addedRuleID)"}) { id } }
+    mutation { rules { removeRule(input: {id: "\(addedRuleID)"}) { id } } }
     """
 
-  /// An `updateRule` mutation that disables the rule in the `id` variable.
+  /// An update that disables the rule in the `id` variable.
   private static let disableMutation = """
-    mutation($id: ID!) { updateRule(input: {id: $id, enabled: false}) { id enabled } }
+    mutation($id: ID!) { rules { update(input: {id: $id, enabled: false}) { id enabled } } }
     """
 
   /// The rules query gives each built-in rule, in the built-in layer.
@@ -84,40 +80,45 @@ import Testing
     #expect(Self.ruleIDs(of: result) == BuiltInRules.rules.map(\.id.description))
   }
 
-  /// The tool list of the session has the `rules` tool.
+  /// The tool list of the session has no `rules` model tool (step 5 of the
+  /// tool plan, card ^4gj3a0j): a model reaches the rules only through the
+  /// group `rules` of the `graphql` tool.
   @Test
-  func theToolListOfTheSessionHasTheRulesTool() async throws {
+  func theToolListOfTheSessionHasNoRulesTool() async throws {
     let fixture = try await RulesFixture.make(label: "RulesEndpointTests-tool")
 
     let names = try await fixture.toolNames()
 
-    #expect(names.contains(RulesTool.toolName))
+    #expect(!names.contains(RulesTool.toolName))
   }
 
   /// The endpoint list in the `initialize` response of a later connection
-  /// has the `rules` endpoint of the live session.
+  /// has the group `rules`.
   @Test
-  func initializeListsTheRulesEndpointOfTheLiveSession() async throws {
+  func initializeListsTheRulesGroup() async throws {
     let fixture = try await RulesFixture.make(label: "RulesEndpointTests-initialize")
 
-    let names = try await fixture.initializeEndpointNames()
+    let names = try await fixture.initializeGroupNames()
 
     #expect(names.contains(RulesGraph.endpointName))
   }
 
-  /// An `add rule` call of the `rules` tool of the session comes as a
-  /// change on the `changes` subscription of the `rules` endpoint.
+  /// An add through the group `rules` comes as a change on the
+  /// feed of the group. The session has no `rules` model
+  /// tool (card ^4gj3a0j): a model changes a rule through the group `rules`
+  /// of the `graphql` tool, which runs the same operations
+  /// (`ModelChangeNoticeTests`, `RuleGateTests`).
   @Test
-  func anAddRuleToolCallComesAsAChangeOfTheEndpoint() async throws {
-    let fixture = try await RulesFixture.make(label: "RulesEndpointTests-tool-change")
+  func anAddRuleMutationComesAsAChangeOfTheEndpoint() async throws {
+    let fixture = try await RulesFixture.make(label: "RulesEndpointTests-add-change")
     let recorder = try #require(fixture.harness.graphQLNotifications)
-    let after = try #require(try await fixture.execute(Self.cursorQuery).cursor)
+    let after = try #require(
+      try await fixture.execute(Self.cursorQuery).cursor(ofGroup: RulesGraph.endpointName))
     _ = try await fixture.subscribe(
       id: Self.changesSubscriptionId, query: Self.changesSubscription,
       variables: .object(["after": .string(after)]))
 
-    _ = try await fixture.rulesTool().call(
-      arguments: GeneratedContent(json: Self.addRuleArgumentsJSON))
+    _ = try await fixture.execute(Self.addMutation)
     let notifications = try await recorder.wait(for: "the change of the added rule") { recorded in
       Self.addedRuleIDs(in: recorded).contains(Self.addedRuleID)
     }
@@ -125,7 +126,7 @@ import Testing
     #expect(Self.addedRuleIDs(in: notifications).contains(Self.addedRuleID))
   }
 
-  /// `addRule` writes a rule file in the user rules folder of the home.
+  /// An add writes a rule file in the user rules folder of the home.
   @Test
   func addRuleWritesARuleFileInTheUserLayer() async throws {
     let fixture = try await RulesFixture.make(label: "RulesEndpointTests-add")
@@ -136,41 +137,43 @@ import Testing
     #expect(FileManager.default.fileExists(atPath: file.path))
   }
 
-  /// A `remove rule` call of the `rules` tool moves the rule file out of
-  /// the rules folder, to the Trash of its layer.
+  /// A `trash` of the group `rules` moves the rule file out of the rules
+  /// folder, to the Trash of its layer.
   @Test
-  func aRemoveRuleToolCallMovesTheFileOutOfTheRulesFolder() async throws {
-    let fixture = try await RulesFixture.make(label: "RulesEndpointTests-tool-remove")
-    _ = try await fixture.execute(Self.addMutation)
-
-    _ = try await fixture.rulesTool().call(
-      arguments: GeneratedContent(json: Self.removeRuleArgumentsJSON))
-
-    #expect(!FileManager.default.fileExists(atPath: Self.addedRuleFile(in: fixture).path))
-  }
-
-  /// A `removeRule` mutation of the `rules` endpoint moves the rule file
-  /// out of the rules folder, to the Trash of its layer.
-  @Test
-  func aRemoveRuleMutationMovesTheFileOutOfTheRulesFolder() async throws {
+  func aTrashMutationMovesTheFileOutOfTheRulesFolder() async throws {
     let fixture = try await RulesFixture.make(label: "RulesEndpointTests-remove")
     _ = try await fixture.execute(Self.addMutation)
 
-    _ = try await fixture.execute(Self.removeMutation)
+    _ = try await fixture.execute(Self.trashMutation)
 
     #expect(!FileManager.default.fileExists(atPath: Self.addedRuleFile(in: fixture).path))
   }
 
-  /// `updateRule` with `enabled: false` disables a user rule.
+  /// GraphQL is strict: the old name `removeRule` is no alias now (Rules
+  /// 363fccb). It fails validation with a correction that names `trash`,
+  /// and the rule file stays.
   @Test
-  func updateRuleWithEnabledFalseDisablesTheRule() async throws {
+  func aRemoveRuleMutationGetsTheCorrectionThatNamesTrash() async throws {
+    let fixture = try await RulesFixture.make(label: "RulesEndpointTests-old-remove")
+    _ = try await fixture.execute(Self.addMutation)
+
+    let result = try await fixture.execute(Self.removeMutation)
+
+    #expect(result.errorCodes == [GraphQLReply.validationFailedCode])
+    #expect(result.errorCorrections.contains { $0.contains(#""trash""#) })
+    #expect(FileManager.default.fileExists(atPath: Self.addedRuleFile(in: fixture).path))
+  }
+
+  /// An update with `enabled: false` disables a user rule.
+  @Test
+  func anUpdateWithEnabledFalseDisablesTheRule() async throws {
     let fixture = try await RulesFixture.make(label: "RulesEndpointTests-disable")
     _ = try await fixture.execute(Self.addMutation)
 
     let result = try await fixture.execute(
       Self.disableMutation, variables: .object(["id": .string(Self.addedRuleID)]))
 
-    let rule = jsonObject(of: jsonObject(of: result.data)?["updateRule"])
+    let rule = jsonObject(of: result.groupData(RulesGraph.endpointName)?["update"])
     #expect(rule?["enabled"] == .bool(false))
   }
 
@@ -196,19 +199,19 @@ import Testing
       .appendingPathExtension(ruleFileExtension)
   }
 
-  /// The ids of the `rules` field of a result, in order.
+  /// The ids of the `list` field of the group in a result, in order.
   ///
   /// - Parameter result: The result of ``rulesQuery``.
   /// - Returns: The ids, or an empty list when the data has no rules.
   private static func ruleIDs(of result: SAH.GraphQL.ExecutionResult) -> [String] {
-    guard case .array(let rules)? = jsonObject(of: jsonObject(of: result.data)?["rules"])?["items"]
-    else {
+    let list = jsonObject(of: result.groupData(RulesGraph.endpointName)?["list"])
+    guard case .array(let rules)? = list?["items"] else {
       return []
     }
     return rules.compactMap { jsonString(of: jsonObject(of: $0)?["id"]) }
   }
 
-  /// The ids in the `added` field of each `changes` event of the
+  /// The ids in the `added` field of each `rulesChanged` event of the
   /// `_sah/graphql/next` notifications, in order.
   ///
   /// - Parameter notifications: The recorded notifications.
@@ -216,8 +219,8 @@ import Testing
   private static func addedRuleIDs(in notifications: [GraphQLTunnelNotification]) -> [String] {
     notifications.flatMap { notification -> [String] in
       guard case .next(let next) = notification,
-        case .array(let added)? = jsonObject(of: jsonObject(of: next.payload.data)?["changes"])?[
-          "added"]
+        case .array(let added)? = jsonObject(
+          of: jsonObject(of: next.payload.data)?["rulesChanged"])?["added"]
       else {
         return []
       }
@@ -274,30 +277,21 @@ private struct RulesFixture {
     try await sessionTools().map(\.name)
   }
 
-  /// The `rules` tool of the session.
-  ///
-  /// - Returns: The tool.
-  /// - Throws: An `ExpectationFailedError` when the session has no `rules`
-  ///   tool.
-  func rulesTool() async throws -> RulesTool {
-    try #require(try await sessionTools().lazy.compactMap { $0 as? RulesTool }.first)
-  }
-
-  /// The names of the endpoints in the `initialize` response of a new
-  /// connection to the agent of ``harness``.
+  /// The names of the groups of the endpoint in the `initialize` response of
+  /// a new connection to the agent of ``harness``.
   ///
   /// - Returns: The names, in list order.
   /// - Throws: Whatever the wire throws; an `ExpectationFailedError` when
   ///   the response has no SAH extensions.
-  func initializeEndpointNames() async throws -> [String] {
+  func initializeGroupNames() async throws -> [String] {
     let later = await AgentClientHarness.makeRecording(agent: harness.agent)
     let response = try await later.connection.initialize(
       AgentClientHarness.makeInitializeRequest())
-    return try #require(SAH.InitializeMeta.extract(from: response.meta)).graphql.map(\.name)
+    return try #require(SAH.InitializeMeta.extract(from: response.meta)).graphql
+      .flatMap(\.groups).map(\.name)
   }
 
-  /// Sends one `_sah/graphql/subscribe` call to the `rules` endpoint of the
-  /// session.
+  /// Sends one `_sah/graphql/subscribe` call with the session.
   ///
   /// - Parameters:
   ///   - id: The id of the new subscription.
@@ -308,9 +302,7 @@ private struct RulesFixture {
   func subscribe(
     id: SAH.GraphQL.SubscriptionId, query: String, variables: JSONValue
   ) async throws -> SAH.GraphQL.SubscribeResponse {
-    try await harness.subscribe(
-      id: id, endpoint: RulesGraph.endpointName, sessionId: sessionId, query: query,
-      variables: variables)
+    try await harness.subscribe(id: id, sessionId: sessionId, query: query, variables: variables)
   }
 
   /// The tools of the session, in mount order.
@@ -322,8 +314,7 @@ private struct RulesFixture {
     try #require(await harness.agent.sessions[sessionId]).surface.tools
   }
 
-  /// Sends one `_sah/graphql/execute` call to the `rules` endpoint of the
-  /// session.
+  /// Sends one `_sah/graphql/execute` call with the session.
   ///
   /// - Parameters:
   ///   - query: The document.
@@ -333,8 +324,6 @@ private struct RulesFixture {
   func execute(_ query: String, variables: JSONValue? = nil) async throws
     -> SAH.GraphQL.ExecutionResult
   {
-    try await harness.execute(
-      endpoint: RulesGraph.endpointName, sessionId: sessionId, query: query,
-      variables: variables)
+    try await harness.execute(sessionId: sessionId, query: query, variables: variables)
   }
 }

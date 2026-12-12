@@ -13,26 +13,24 @@ enum FilesVerbSupport {
   /// The surface path of the files read verb.
   static let readVerbPath = "files.read"
 
-  /// The surface path of the files grep verb.
-  static let grepVerbPath = "files.grep"
+  /// The surface path of the files search verb (`search files`): a text
+  /// search with a `pattern`, else a name search with a `glob`.
+  static let searchVerbPath = "files.search"
 
-  /// The surface path of the files glob verb.
-  static let globVerbPath = "files.glob"
-
-  /// The grep output mode that carries only the paths of the matching
-  /// files.
+  /// The output mode of a text search that gives only the paths of the
+  /// matching files.
   static let filesWithMatchesMode = "filesWithMatches"
 
-  /// The slice of the grep and glob wire results these tests assert on:
-  /// the relative path of each file the search gave.
+  /// The slice of the wire result of the search verb that these tests
+  /// assert on: the relative path of each file that the search gave.
   ///
-  /// The verbs' own output structs are internal upstream; the wire JSON
-  /// is the public shape. Grep carries `files` only in the
-  /// `filesWithMatches` mode.
+  /// The output struct of the verb is internal upstream; the wire JSON is
+  /// the public shape. Each item is a path for a name search, and for a
+  /// text search in the `filesWithMatches` mode.
   struct SearchVerbResult: Decodable {
-    /// The relative path of each file the search gave, or `nil` when
-    /// the result holds no file list.
-    let files: [String]?
+    /// The relative path of each file that the search gave, or `nil` when
+    /// the result holds no page.
+    let items: [String]?
 
     /// Why the search answered no result, or `nil` when the result
     /// stands.
@@ -67,35 +65,35 @@ enum FilesVerbSupport {
     try await invoke(tool, arguments: ["path": path])
   }
 
-  /// Invokes the mounted `tools.files.grep` verb of `registry` over the
-  /// session root, in the `filesWithMatches` mode, and decodes the wire
-  /// result.
+  /// Invokes the mounted `tools.files.search` verb of `registry` as a text
+  /// search over the session root, in the `filesWithMatches` mode, and
+  /// decodes the wire result.
   ///
   /// - Parameters:
-  ///   - registry: The built registry whose grep verb to invoke.
+  ///   - registry: The built registry whose search verb to invoke.
   ///   - pattern: The regular expression to match.
   /// - Returns: The decoded wire result.
   /// - Throws: Whatever the invocation or the decode throws.
-  static func invokeGrep(
+  static func invokeTextSearch(
     in registry: MultiTool.Registry, pattern: String
   ) async throws -> SearchVerbResult {
     try await invoke(
-      try #require(registry.tools[grepVerbPath]),
+      try #require(registry.tools[searchVerbPath]),
       arguments: ["pattern": pattern, "outputMode": filesWithMatchesMode])
   }
 
-  /// Invokes the mounted `tools.files.glob` verb of `registry` over the
-  /// session root, and decodes the wire result.
+  /// Invokes the mounted `tools.files.search` verb of `registry` as a name
+  /// search over the session root, and decodes the wire result.
   ///
   /// - Parameters:
-  ///   - registry: The built registry whose glob verb to invoke.
-  ///   - pattern: The glob pattern to match.
+  ///   - registry: The built registry whose search verb to invoke.
+  ///   - glob: The glob pattern of the names to match.
   /// - Returns: The decoded wire result.
   /// - Throws: Whatever the invocation or the decode throws.
-  static func invokeGlob(
-    in registry: MultiTool.Registry, pattern: String
+  static func invokeNameSearch(
+    in registry: MultiTool.Registry, glob: String
   ) async throws -> SearchVerbResult {
-    try await invoke(try #require(registry.tools[globVerbPath]), arguments: ["pattern": pattern])
+    try await invoke(try #require(registry.tools[searchVerbPath]), arguments: ["glob": glob])
   }
 
   /// Invokes a mounted verb with string arguments and decodes its wire

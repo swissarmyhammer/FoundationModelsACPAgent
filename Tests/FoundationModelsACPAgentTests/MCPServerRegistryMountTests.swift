@@ -11,7 +11,7 @@ import Testing
 /// The mount of the MCP server registry of Multitool: the storage port over
 /// `tools.mcp` at the USER level, the secrets port over the secret store,
 /// the `enabled` key, and the `mcpServers` tool and endpoint of the agent.
-@Suite struct MCPServerRegistryMountTests {
+@Suite(.closesHarnesses) struct MCPServerRegistryMountTests {
   /// A stdio server with one plain env value.
   static let stdio = MCPServerEntry(
     name: "files-extra",
@@ -103,7 +103,8 @@ import Testing
 
   /// The registry of the agent writes the user settings and the secret
   /// store: the file holds the reference, the store holds the value, and
-  /// the merged configuration resolves the header.
+  /// the merged configuration resolves the header of a server that a person
+  /// added.
   @Test func theRegistryOfTheAgentWritesTheSettingsAndTheSecretStore() async throws {
     let secrets = InMemoryWritableSecretStore()
     let composed = try await composeStubAgent(
@@ -113,7 +114,11 @@ import Testing
       name: "remote", transport: .http(url: "https://example.com/mcp", headers: [:]))
     let registry = composed.agent.mcpServerRegistry
 
-    try await registry.add(entry, secrets: [.header("Authorization"): "token-2"])
+    // A person adds the server (the app through the tunnel): only a write of
+    // a person records the address of its secret (card ^m9df7c5).
+    try await SettingsPersonWrite.run(as: GraphQLViewer(clientId: "app-of-the-user")) {
+      _ = try await registry.add(entry, secrets: [.header("Authorization"): "token-2"])
+    }
     let cwd = makeResolvedDirectory(label: "MCPServerRegistryMountTests-agent-cwd")
     let merged = try await composed.agent.settingsStore.merged(for: cwd).configuration
     await composed.closeOpenSessions()
@@ -128,8 +133,9 @@ import Testing
     #expect(headers["Authorization"]?.value == "token-2")
   }
 
-  /// A server cannot have the name of a tool of the agent.
-  @Test(arguments: [ToolCatalog.filesGroupName, MarketplacesTool.toolName])
+  /// A server cannot have the name of a tool of the agent. The `ask` tool of
+  /// Multitool is one of them (card ^s5ars3s).
+  @Test(arguments: [ToolCatalog.filesGroupName, MarketplacesGraph.endpointName, "ask"])
   func aReservedNameIsRefused(name: String) async throws {
     let composed = try await composeStubAgent(
       name: "MCPServerRegistryMountTests", label: "MCPServerRegistryMountTests-reserved")

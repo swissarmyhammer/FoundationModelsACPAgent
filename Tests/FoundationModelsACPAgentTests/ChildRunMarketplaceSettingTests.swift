@@ -235,10 +235,10 @@ import Testing
       try await engine.setting(at: MarketplacesSettingKey.keyPath, cwd: nil)?.value)
     #expect(list == Self.firstList)
     try await engine.set(
-      .dictionary(["marketplaces": list, "git": .bool(false)]), at: Self.toolsKeyPath, level: .user,
+      .dictionary(["marketplaces": list, "web": .bool(false)]), at: Self.toolsKeyPath, level: .user,
       cwd: nil)
 
-    #expect(try await fixture.store.value(at: ["tools", "git"], cwd: nil)?.value == .bool(false))
+    #expect(try await fixture.store.value(at: ["tools", "web"], cwd: nil)?.value == .bool(false))
     #expect(
       try await fixture.store.value(at: MarketplacesSettingKey.keyPath, cwd: nil)?.value == list)
   }
@@ -258,7 +258,7 @@ import Testing
     }
   }
 
-  /// The refusal has the code and the text of the `marketplaces` tool.
+  /// The refusal has the code and the text of the `marketplaces` endpoint.
   @Test func theRefusalHasTheCodeOfTheMarketplacesTool() {
     let error = SettingsGraphError.childRunMarketplaces
 

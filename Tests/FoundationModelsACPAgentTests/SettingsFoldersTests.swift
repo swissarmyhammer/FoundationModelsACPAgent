@@ -17,7 +17,7 @@ import Testing
 ///
 /// Each test uses temporary folders only. A test gives an `XDG_CONFIG_HOME`
 /// in a temporary folder, so no test reads the real home directory.
-struct SettingsFoldersTests {
+@Suite(.closesHarnesses) struct SettingsFoldersTests {
   /// The tool catalog of this package. FoundationModelsAgents also has a
   /// type named `ToolCatalog`, thus this alias names the type of this
   /// package in the suite.
@@ -525,10 +525,11 @@ struct SettingsFoldersTests {
   }
 
   /// A skill renders with the tool groups of the session config, so that a
-  /// skill gives its kanban steps only when the kanban tool is on.
+  /// skill gives its files steps only when the files tool is on. The `kanban`
+  /// group is always on (card ^zrrkt8x), so its steps always render.
   @Test(arguments: [true, false])
-  func aSkillRendersWithTheToolGroupsOfTheSession(kanbanEnabled: Bool) async throws {
-    let fixture = Fixture(label: "skills-tools-\(kanbanEnabled)")
+  func aSkillRendersWithTheToolGroupsOfTheSession(filesEnabled: Bool) async throws {
+    let fixture = Fixture(label: "skills-tools-\(filesEnabled)")
     try writeSkillFixture(
       id: Self.sharedSkillID,
       markdown: Self.sharedSkillMarkdown(
@@ -537,14 +538,14 @@ struct SettingsFoldersTests {
           + "{% if tools.files.enabled %} files{% endif %}"),
       under: fixture.projectLayer(of: ToolCatalog.skillsDotfolderName))
     var configuration = AgentConfiguration.withoutMarketplaces
-    if !kanbanEnabled { configuration.tools.kanban = .disabled }
+    if !filesEnabled { configuration.tools.files = .disabled }
     let context = try await Self.catalogContext(
       of: fixture, hasRoot: false, configuration: configuration)
 
     let skills = await ToolCatalog.makeSkillsSource(context: context).registry.metadata()
 
     let skill = try #require(skills.first { $0.id == Self.sharedSkillID })
-    #expect(skill.description == (kanbanEnabled ? "kanban files" : "no kanban files"))
+    #expect(skill.description == (filesEnabled ? "kanban files" : "kanban"))
   }
 
   /// The record of the built-in skill in the skills source of `fixture`.
@@ -606,15 +607,13 @@ struct SettingsFoldersTests {
     let registry = await ToolCatalog.makeSkillsSource(context: context).registry
     #expect(registry.records().first { $0.id == Self.builtinSkillID }?.layer == .defaults)
 
-    let outcome = try SkillWriter(registry: registry).add(
+    let result = try SkillWriter(registry: registry).add(
       name: Self.builtinSkillID, skillMarkdown: Self.userBuiltinSkillMarkdown)
 
     let expected = Self.userSkillsLayer(of: fixture)
       .appendingPathComponent(Self.builtinSkillID, isDirectory: true)
       .appendingPathComponent(Self.skillFileName)
-    #expect(
-      outcome == .success(
-        SkillWriteResult(name: Self.builtinSkillID, layer: .user, path: expected.path)))
+    #expect(result == SkillWriteResult(name: Self.builtinSkillID, layer: .user, path: expected.path))
   }
 
   /// Makes a catalog context over the folders of `fixture`, with no
@@ -639,7 +638,8 @@ struct SettingsFoldersTests {
       profile: try await makeStubProfile(
         cacheDirectory: makeResolvedDirectory(label: "SettingsFoldersTests-cache")),
       settingsFolders: try fixture.settingsFolders(hasRoot: hasRoot), mode: .open,
-      environment: fixture.environment, agentConflictVersions: InertConflictVersionSource())
+      environment: fixture.environment, agentConflictVersions: InertConflictVersionSource(),
+      personNoticeSink: DroppingPersonNoticeSink())
   }
 
   // MARK: - Agents
@@ -670,7 +670,7 @@ struct SettingsFoldersTests {
   {
     let context = try await catalogContext(of: fixture, hasRoot: hasRoot)
     return try await AgentRegistryFixture.loadedCatalog(
-      of: AgentsComposition.makeAgentRegistry(context: context, marketplaces: nil))
+      of: AgentsComposition.makeAgentRegistry(context: context.groups, marketplaces: nil))
   }
 
   /// The id and the document path of each agent of `catalog`, in catalog
@@ -757,7 +757,8 @@ struct SettingsFoldersTests {
     let old = AgentRegistry(
       stack: DotfolderStack(
         name: ToolCatalog.agentsDotfolderName, workingDirectory: fixture.workingDirectory,
-        environment: fixture.environment))
+        environment: fixture.environment),
+      watchService: nil)
     try await old.load()
 
     let catalog = try await Self.composedAgentCatalog(of: fixture, hasRoot: false)

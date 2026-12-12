@@ -91,12 +91,13 @@ import Testing
   private static let agentsName = "agents"
 
   /// The names that always stay on the surface of a root session: the tools
-  /// that give an endpoint (D90 (c)), and `searchTools`, the discovery half
-  /// of `runCode`. `files` is not one of them: a session agent can deny it.
+  /// that give an endpoint (D90 (c)), `searchTools`, the discovery half of
+  /// `runCode`, and `graphql`, the model tool of the GraphQL groups of the
+  /// session. `files` is not one of them: a session agent can deny it.
   /// The test keeps its own copy of the list.
   private static let alwaysOnNames: Set<String> = [
     "agents", "skills", "sessions", "kanban", "rules", "settings", "models", "marketplaces", "mcpServers",
-    "runCode", "searchTools",
+    "runCode", "searchTools", "graphql",
   ]
 
   /// The names of a surface for the unit tests of the selection, with no
@@ -334,7 +335,7 @@ import Testing
   }
 
   /// A session agent with ``sourceGroupsDenial`` has no `files`, `shell`,
-  /// `code_context`, `web` or `git` in the registry of its root `runCode`,
+  /// `code`, `web` or `git` in the registry of its root `runCode`,
   /// and each other capability of the full surface.
   @Test func disallowedSourceGroupsLeaveTheRootRunCode() async throws {
     let sessions = try await Self.openSessions(keys: [Self.sourceGroupsDenial], name: "nosource")
@@ -476,7 +477,7 @@ import Testing
   {
     enabledValues(
       of: ToolCatalog.skillsTemplateContext(
-        AgentConfiguration.withoutMarketplaces.tools, mode: mode,
+        AgentConfiguration.withoutMarketplaces.tools, mode: mode, userPresence: .interactive,
         sessionAgent: try keys.map(definition(keys:))))
   }
 
@@ -548,7 +549,7 @@ import Testing
     #expect(try Self.templateValues(keys: []) == Self.templateValues(keys: nil))
   }
 
-  /// A session agent with `tools: [code_context]` in the `open` mode renders
+  /// A session agent with `tools: [code]` in the `open` mode renders
   /// `tools.codeContext.enabled` as `true`: the selection reads the surface
   /// name of the group, not its template key.
   @Test func toolsCodeContextKeepsTheCodeContextTemplateValueOn() throws {
@@ -557,7 +558,7 @@ import Testing
         Self.codeContextTemplateGroup] == true)
   }
 
-  /// A session agent with `disallowedTools: [code_context]` in the `open`
+  /// A session agent with `disallowedTools: [code]` in the `open`
   /// mode renders `tools.codeContext.enabled` as `false`: the selection
   /// removes the group by its surface name.
   @Test func disallowedCodeContextTurnsTheCodeContextTemplateValueOff() throws {
@@ -611,7 +612,7 @@ import Testing
     -> [String: Bool]
   {
     let closure = ToolCatalog.runTemplateContext(
-      AgentConfiguration.withoutMarketplaces.tools, mode: .open)
+      AgentConfiguration.withoutMarketplaces.tools, mode: .open, userPresence: .interactive)
     return enabledValues(of: closure(try definition(keys: keys), toolNames))
   }
 
@@ -705,13 +706,18 @@ import Testing
   // MARK: - The refresh of the registry
 
   /// A registry that the MCP refresher stages through the staging of the
-  /// surface gets the selection of the session agent again.
+  /// surface gets the selection of the session agent again: the session
+  /// agent keeps only `git`, so the staged surface has no verb of the
+  /// `remotes` tool. The git capability is a GraphQL group only and has no
+  /// verb.
   @Test func aStagedRegistryGetsTheSelectionAgain() throws {
     let recorder = RecordingStaging()
     let staging = SessionRegistryStaging(wrapping: recorder)
-    let registry = try MultiTool.Builder(mode: .open).withEnvironment().withGit(
-      root: makeResolvedDirectory(label: "\(Self.label)-git")
-    ).buildRegistry()
+    let registry = try MultiTool.Builder(mode: .open)
+      .withGit(root: makeResolvedDirectory(label: "\(Self.label)-git"), deniedPaths: .none)
+      .withOperationTool(noun: RemotesTestGroup.name, tool: RemotesTestTool(probe: RemotesProbe()))
+      .buildRegistry()
+    try #require(registry.surface.entries.contains { $0.group == RemotesTestGroup.name })
     staging.select(
       RegistrySelection(
         definition: try Self.definition(keys: ["tools: [git]"]), topLevelNames: [],
@@ -720,23 +726,84 @@ import Testing
 
     staging.stage(registry)
 
-    #expect(Set(recorder.staged.flatMap { $0.surface.entries.compactMap(\.group) }) == ["git"])
+    let stagedGroups = Set(recorder.staged.flatMap { $0.surface.entries.compactMap(\.group) })
+    #expect(!stagedGroups.contains(RemotesTestGroup.name))
   }
 
-  /// The selection of ``sourceGroupsDenial`` removes the `code_context`
-  /// group from a registry of the root `runCode`. The stub session mounts
-  /// no code context, thus this test gives the registry a probe group.
+  /// A registry that the selection of a session agent filters keeps the
+  /// GraphQL field checks of the full registry, so the rule gate still holds
+  /// for each field of `graphql` after a staged swap (card ^z8700f2).
+  @Test func aStagedRegistryKeepsTheFieldChecks() throws {
+    let staged = try Self.stagedRegistryUnderASelection()
+
+    #expect(staged.graphQLFieldChecks.count == 1)
+  }
+
+  /// A registry that the selection of a session agent filters keeps the
+  /// inner call check of the full registry, so the rule gate still holds for
+  /// each call inside a snippet after a staged swap.
+  @Test func aStagedRegistryKeepsTheInnerCallCheck() throws {
+    let staged = try Self.stagedRegistryUnderASelection()
+
+    #expect(staged.innerCallCheck != nil)
+  }
+
+  /// A registry that the selection of a session agent filters keeps the
+  /// GraphQL groups of the full registry, as it keeps its endpoints: the
+  /// group of `git`, and the group `remotes`, whose verbs the selection
+  /// removes.
+  @Test func aStagedRegistryKeepsTheGroups() throws {
+    let staged = try Self.stagedRegistryUnderASelection()
+
+    #expect(staged.graphQLGroups.map(\.name) == [Self.gitGroupName, RemotesTestGroup.name])
+  }
+
+  /// The name of the group of the `git` capability of Multitool.
+  private static let gitGroupName = "git"
+
+  /// Stages a registry with the `remotes` group, one field check and an inner
+  /// call check through the staging of a surface whose session agent keeps
+  /// only `git`.
+  ///
+  /// - Returns: The registry that the staging gives the mounted `runCode`.
+  /// - Throws: Whatever the build of the registry or the agent file throws.
+  private static func stagedRegistryUnderASelection() throws -> MultiTool.Registry {
+    let recorder = RecordingStaging()
+    let staging = SessionRegistryStaging(wrapping: recorder)
+    let registry = try MultiTool.Builder(mode: .open)
+      .withGit(root: makeResolvedDirectory(label: "\(Self.label)-checks"), deniedPaths: .none)
+      .withOperationTool(noun: RemotesTestGroup.name, tool: RemotesTestTool(probe: RemotesProbe()))
+      .withInnerCallCheck { _ in .allow }
+      .withGraphQLFieldChecks([AllowingFieldCheck()])
+      .buildRegistry()
+    staging.select(
+      RegistrySelection(
+        definition: try Self.definition(keys: ["tools: [git]"]), topLevelNames: [],
+        mcpServerNames: []),
+      current: registry)
+
+    staging.stage(registry)
+
+    return try #require(recorder.staged.last)
+  }
+
+  /// The selection of ``sourceGroupsDenial`` removes the `code`
+  /// group from a registry of the root `runCode`, and keeps the verbs of
+  /// another tool. The stub session mounts no code context, thus this test
+  /// gives the registry a probe group, and the `remotes` tool as the other
+  /// tool.
   @Test func disallowedCodeContextLeavesTheRegistry() throws {
-    let registry = try MultiTool.Builder(mode: .open).withEnvironment().addGroup(
-      named: ToolCatalog.codeContextGroupName, [CodeContextProbeTool()]
-    ).buildRegistry()
+    let registry = try MultiTool.Builder(mode: .open)
+      .withOperationTool(noun: RemotesTestGroup.name, tool: RemotesTestTool(probe: RemotesProbe()))
+      .addGroup(named: ToolCatalog.codeContextGroupName, [CodeContextProbeTool()])
+      .buildRegistry()
     let selection = RegistrySelection(
       definition: try Self.definition(keys: [Self.sourceGroupsDenial]), topLevelNames: [],
       mcpServerNames: [])
 
     #expect(
       Set(selection.applied(to: registry).surface.entries.compactMap(\.group))
-        == [Self.environmentName])
+        == [RemotesTestGroup.name])
   }
 
   // MARK: - model:
@@ -795,7 +862,15 @@ private final class RecordingStaging: RegistryStaging {
   }
 }
 
-/// A tool of the probe `code_context` group of a registry.
+/// A GraphQL field check that allows each field.
+private struct AllowingFieldCheck: GraphQLFieldCheck {
+  /// Allows the field.
+  func check(_: GraphQLFieldWork) async -> GraphQLFieldDenial? {
+    nil
+  }
+}
+
+/// A tool of the probe `code` group of a registry.
 private struct CodeContextProbeTool: FoundationModels.Tool {
   /// The wire arguments; the tool reads nothing from them.
   @Generable

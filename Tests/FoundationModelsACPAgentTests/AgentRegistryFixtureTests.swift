@@ -19,7 +19,7 @@ import Testing
     let context = try await CatalogRegistryFixture.makeContext(
       workingDirectory: makeResolvedDirectory(label: "AgentRegistryFixtureTests-stop"),
       configuration: StubProfileConfiguration.configuration, agentConflictVersions: source)
-    let registry = AgentsComposition.makeAgentRegistry(context: context, marketplaces: nil)
+    let registry = AgentsComposition.makeAgentRegistry(context: context.groups, marketplaces: nil)
 
     _ = try await AgentRegistryFixture.loadedCatalog(of: registry)
     let live = try await source.liveChangeStreams.wait(for: "the end of each stream") { $0 == 0 }

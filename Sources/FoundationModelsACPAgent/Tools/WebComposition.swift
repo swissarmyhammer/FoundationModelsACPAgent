@@ -2,7 +2,7 @@ import Foundation
 import FoundationModelsMultitool
 
 /// The composition of the Multitool web capability (task ^ba231ka):
-/// `tools.web.search` and `tools.web.fetch`.
+/// `tools.web.search` and `tools.web.read`.
 ///
 /// **The capability is on by default.** With no key in the configuration
 /// and none in the environment, the providers are the keyless pages of
@@ -72,11 +72,12 @@ public enum WebComposition {
   ///   - builder: The builder that gets the capability.
   ///   - context: The session whose configuration and environment give
   ///     the providers.
-  static func compose(into builder: MultiTool.Builder, context: CatalogContext) {
+  /// - Throws: The error of the web capability of Multitool.
+  static func compose(into builder: MultiTool.Builder, context: CatalogGroupContext) throws {
     guard let options = context.configuration.tools.web.mountedOptions else {
       return
     }
-    builder.withWeb(
+    try builder.withWeb(
       configuration: configuration(options: options, processEnvironment: context.environment))
   }
 }

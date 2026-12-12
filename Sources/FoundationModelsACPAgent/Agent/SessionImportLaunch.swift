@@ -63,6 +63,7 @@ extension RoutedACPAgent {
         hookLineage: HookLineage(workingDirectory: workingDirectory, origin: .new),
         agentID: composition.agent?.choice.id,
         agentName: composition.agent?.name,
-        transcriptReader: transcriptReader))
+        transcriptReader: transcriptReader,
+        personNoticeSink: personNoticeSink))
   }
 }

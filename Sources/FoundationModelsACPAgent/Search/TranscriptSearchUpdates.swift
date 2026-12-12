@@ -116,6 +116,9 @@ final class TranscriptSearchUpdates: Sendable {
   /// ``stopFollowingExternalSessions()``.
   private let externalFollow = Mutex<Task<Void, Never>?>(nil)
 
+  /// The changes of the external sessions that the follow applied (``externalChangesApplied()``).
+  private let appliedExternalChanges = AppliedExternalChanges()
+
   /// Makes the object. It starts the task that applies the changes.
   ///
   /// - Parameters:
@@ -262,8 +265,8 @@ final class TranscriptSearchUpdates: Sendable {
   ///
   /// A `started` session with a history in the session table gives its history with the facts
   /// of the event. A `factsChanged` gives the new session item. An `archived` and an
-  /// `unarchived` give the session item that the directory reads. The other events do not
-  /// change the facts of a session.
+  /// `unarchived` give the session item that the directory reads. The other events, also the
+  /// events of the elicitation list, do not change the facts of a session.
   ///
   /// - Parameters:
   ///   - event: The event.
@@ -283,6 +286,10 @@ final class TranscriptSearchUpdates: Sendable {
     case .stateChanged, .messageQueued, .messageDelivered, .deleted:
       // Empty Trash removes the items of a deleted session through the deletion host of the
       // agent (`SessionDeletionHost`), so `deleted` changes no item here.
+      return
+    case .elicitationOpened, .elicitationStateChanged, .elicitationClosed:
+      // An item of the elicitation list (Needs Input) names no fact of the items of its
+      // session, so it changes no item here.
       return
     }
   }
@@ -308,6 +315,8 @@ final class TranscriptSearchUpdates: Sendable {
     onApplied: (@Sendable () -> Void)? = nil
   ) {
     let index = index
+    let applied = appliedExternalChanges
+    applied.followStarted()
     let follow = Task(priority: .utility) {
       for await change in changes {
         if change.changed.isEmpty && change.removed.isEmpty {
@@ -316,10 +325,23 @@ final class TranscriptSearchUpdates: Sendable {
           await index.updateExternalSessions(changed: change.changed, removed: change.removed)
         }
         onApplied?()
+        applied.applied(change)
       }
+      applied.followEnded()
     }
     tasks.withLock { $0.append(follow) }
     externalFollow.withLock { $0 = follow }
+  }
+
+  /// Makes a new stream of the changes of the index of the external sessions that the follow
+  /// applied (``AppliedExternalChanges``). The stream first gives the last applied change, then
+  /// each later one, and it ends when the follow ends. Each change carries the progress of the
+  /// index of the external sessions (`indexState`), so a reader knows when the follow applied the
+  /// read of each file that the index found.
+  ///
+  /// - Returns: The stream.
+  func externalChangesApplied() -> AsyncStream<ExternalSessionChange> {
+    appliedExternalChanges.stream()
   }
 
   /// Stops to follow the changes of the index of the external sessions, and returns when the

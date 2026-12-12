@@ -11,7 +11,7 @@ import Testing
 ///
 /// The suite uses the public surface only. It does not use `@testable`, so a pass shows that a
 /// package which links the library (the Mac app) can do the same.
-@Suite struct TranscriptSearchHostReadTests {
+@Suite(.closesHarnesses) struct TranscriptSearchHostReadTests {
   // MARK: - Constants
 
   /// The prefix that names the throwaway folders of each test.
@@ -26,13 +26,6 @@ import Testing
 
   /// The text of the prompt of each test.
   private static let promptText = "Where does the \(promptWord) live?"
-
-  /// The most polls of a wait for the index. The updates run with a low priority, so a full
-  /// parallel test run can keep them back for many seconds.
-  private static let pollLimit = 3600
-
-  /// The time between two polls of a wait for the index.
-  private static let pollInterval = Duration.milliseconds(25)
 
   // MARK: - Fixtures
 
@@ -131,20 +124,33 @@ import Testing
     return []
   }
 
-  /// Polls a read of the host until it gives a turn of a session with ``promptWord``.
+  /// Waits until the index applied the turn of the prompt, and then gives the turns of a read of
+  /// the host, while the wire is open.
+  ///
+  /// The response of a prompt comes before the end work of the prompt, which writes the history
+  /// and gives it to the index. The turn end of the session (``ComposedAgent/turnEnds()``) comes
+  /// after that write, at the end of each prompt. Then the wait for the applied changes
+  /// (``ComposedAgent/waitUntilTheSearchIndexApplied()``) returns when the index applied that
+  /// history. Both waits always end, and neither indexes anything itself. So a prompt whose turn
+  /// the index did not get gives a read with no turn of the prompt, and the test fails.
   ///
   /// - Parameters:
-  ///   - session: The session.
+  ///   - composed: The composition.
+  ///   - session: The session of the prompt.
+  ///   - turnEnds: The turn ends of the composition, subscribed before the prompt.
   ///   - read: The read of the turns.
-  /// - Returns: The last turns that `read` gave.
-  /// - Throws: The cancel of the wait.
-  private static func polledTurns(
-    of session: SessionId, _ read: () async -> [TranscriptSearchTurn]
+  /// - Returns: The turns that `read` gave after the waits.
+  /// - Throws: An issue when the stream of the turn ends ended before the turn of the session.
+  private static func turnsAfterTheTurnIndexed(
+    of composed: ComposedAgent, session: SessionId, turnEnds: AsyncStream<SessionId>,
+    _ read: () async -> [TranscriptSearchTurn]
   ) async throws -> [TranscriptSearchTurn] {
-    try await pollUntil(limit: pollLimit, interval: pollInterval) {
-      holdThePrompt(await read(), of: session)
+    for await ended in turnEnds where ended == session {
+      await composed.waitUntilTheSearchIndexApplied()
+      return await read()
     }
-    return await read()
+    try #require(Bool(false), "the stream of the turn ends ended before the turn of the prompt")
+    return []
   }
 
   // MARK: - The change stream
@@ -177,11 +183,16 @@ import Testing
 
   /// `turns(of:)` gives the turns of a server session after a prompt.
   @Test func theTurnsOfAServerSessionHoldThePrompt() async throws {
-    let (session, turns) = try await Self.afterOnePrompt(label: "turns") { composed, sessionId in
+    let (session, turns) = try await Self.afterOnePrompt(
+      label: "turns", before: { $0.turnEnds() }
+    ) { composed, sessionId, turnEnds in
       let changes = composed.transcriptSearchChanges
-      return (sessionId, try await Self.polledTurns(of: sessionId) {
-        await changes.turns(of: sessionId)
-      })
+      return (
+        sessionId,
+        try await Self.turnsAfterTheTurnIndexed(
+          of: composed, session: sessionId, turnEnds: turnEnds
+        ) { await changes.turns(of: sessionId) }
+      )
     }
 
     #expect(Self.holdThePrompt(turns, of: session))
@@ -189,10 +200,16 @@ import Testing
 
   /// `allTurns()` gives the turns of the server sessions after a prompt.
   @Test func allTurnsHoldTheServerSession() async throws {
-    let (session, turns) = try await Self.afterOnePrompt(label: "all-turns") {
-      composed, sessionId in
+    let (session, turns) = try await Self.afterOnePrompt(
+      label: "all-turns", before: { $0.turnEnds() }
+    ) { composed, sessionId, turnEnds in
       let changes = composed.transcriptSearchChanges
-      return (sessionId, try await Self.polledTurns(of: sessionId) { await changes.allTurns() })
+      return (
+        sessionId,
+        try await Self.turnsAfterTheTurnIndexed(
+          of: composed, session: sessionId, turnEnds: turnEnds
+        ) { await changes.allTurns() }
+      )
     }
 
     #expect(Self.holdThePrompt(turns, of: session))

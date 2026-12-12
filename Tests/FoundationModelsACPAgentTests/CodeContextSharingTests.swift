@@ -2,6 +2,7 @@ import Foundation
 import FoundationModels
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsCodeContext
+import FoundationModelsExtras
 import FoundationModelsRouter
 import Testing
 
@@ -88,7 +89,8 @@ import Testing
         configuration: configuration,
         profile: agent.profile,
         settingsFolders: agent.settingsFolders, mode: .open,
-        environment: [:], agentConflictVersions: InertConflictVersionSource()))
+        environment: [:], agentConflictVersions: InertConflictVersionSource(),
+        personNoticeSink: DroppingPersonNoticeSink()))
   }
 
   /// The code context that `surface` leased.
@@ -342,19 +344,27 @@ import Testing
     let workingDirectory = Self.makeWorkingDirectory(named: "index")
 
     let session = try await Self.openSession(of: agent, in: workingDirectory)
+    // A throw before the shutdown still gives the lease of the code context
+    // back, so a failed test leaves no live context in the run.
+    let indexDatabases: [URL]
+    do {
+      let projects = agent.settingsFolders.home.local
+        .appendingPathComponent(Self.projectsFolderName, isDirectory: true)
+      indexDatabases = try FileManager.default.contentsOfDirectory(
+        at: projects, includingPropertiesForKeys: nil
+      ).map {
+        $0.appendingPathComponent(Self.indexFolderName, isDirectory: true)
+          .appendingPathComponent(Self.indexDatabaseName)
+      }.filter { FileManager.default.fileExists(atPath: $0.path) }
+    } catch {
+      await session.shutdown()
+      throw error
+    }
+    await session.shutdown()
 
-    let projects = agent.settingsFolders.home.local
-      .appendingPathComponent(Self.projectsFolderName, isDirectory: true)
-    let indexDatabases = try FileManager.default.contentsOfDirectory(
-      at: projects, includingPropertiesForKeys: nil
-    ).map {
-      $0.appendingPathComponent(Self.indexFolderName, isDirectory: true)
-        .appendingPathComponent(Self.indexDatabaseName)
-    }.filter { FileManager.default.fileExists(atPath: $0.path) }
     #expect(indexDatabases.count == 1)
     #expect(
       !FileManager.default.fileExists(
         atPath: workingDirectory.appendingPathComponent(Self.rootIndexFolderName).path))
-    await session.shutdown()
   }
 }

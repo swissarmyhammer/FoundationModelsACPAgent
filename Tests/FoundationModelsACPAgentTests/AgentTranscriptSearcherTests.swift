@@ -28,8 +28,8 @@ import Testing
 
   /// One page of the `searchSessions` field.
   private struct FieldPage {
-    /// The results, in order.
-    let results: [FieldResult]
+    /// The items, in order.
+    let items: [FieldResult]
 
     /// The cursor of the next page, or `nil`.
     let nextCursor: String?
@@ -65,7 +65,7 @@ import Testing
   private static let fieldQuery = """
     query($query: String!, $after: String) {
       searchSessions(query: $query, first: FIRST, after: $after) {
-        results { session { shortId } hits { snippet } }
+        items { session { shortId } hits { snippet } }
         nextCursor
       }
     }
@@ -200,7 +200,7 @@ import Testing
     ).sessionId
     try await indexSettled(
       [fixture.sessionId: snippetTail, second: secondSnippetTail], on: agent, folder: fixture.cwd)
-    try #"{"op":"search sessions","query":"\#(word)"}"#
+    try #"{"op":"search","query":"\#(word)"}"#
       .write(toFile: argumentsPath, atomically: true, encoding: .utf8)
     return fixture
   }
@@ -237,9 +237,9 @@ import Testing
       try JSONSerialization.jsonObject(with: Data(reply.utf8)) as? [String: Any])
     let data = try #require(object["data"] as? [String: Any], "\(reply)")
     let connection = try #require(data["searchSessions"] as? [String: Any], "\(reply)")
-    let results = try #require(connection["results"] as? [[String: Any]], "\(reply)")
+    let items = try #require(connection["items"] as? [[String: Any]], "\(reply)")
     return FieldPage(
-      results: try results.map { try fieldResult(of: $0, reply: reply) },
+      items: try items.map { try fieldResult(of: $0, reply: reply) },
       nextCursor: connection["nextCursor"] as? String)
   }
 
@@ -292,21 +292,27 @@ import Testing
     #expect(page.sessions.map(\.session) == [try fixture.sessionId.ulid()])
   }
 
-  /// The method of the first port refuses: Multitool calls only the query port of a
-  /// `SessionQuerySearcher`.
-  @Test func theFirstPortRefuses() async throws {
+  /// The searcher applies the filter of the request, a query that only tests, apart from the
+  /// query (Multitool a9327049): with a filter that no item matches, the session of the word is
+  /// not on the page.
+  @Test func theSearcherAppliesTheFilterOfTheRequest() async throws {
     let fixture = try await ScriptedPromptFixture.make(
-      script: [.endPass], label: "\(Self.label)-first-port")
-    let searcher = AgentTranscriptSearcher(agent: fixture.harness.agent)
-    let request = SessionSearchRequest(
-      query: try SessionSearchQuery(parsing: Self.word), sessions: nil, includeArchived: false,
-      preferredFolder: nil, session: nil, limit: Self.pageLimit, cursor: nil)
+      script: [.endPass], label: "\(Self.label)-filter")
+    let agent = fixture.harness.agent
+    try await Self.indexSettled(
+      [fixture.sessionId: Self.snippetTail], on: agent, folder: fixture.cwd)
+    await agent.transcriptSearchUpdates.waitUntilApplied()
+    var request = try Self.wordRequest()
+    request.filter = try SearchQuery(parsing: Self.unmatchedWord, timeZone: .gmt)
 
-    await #expect(throws: TranscriptSearchPortError.firstPortRefused) {
-      try await searcher.search(request)
-    }
+    let page = try await AgentTranscriptSearcher(agent: agent).search(request)
     await fixture.close()
+
+    #expect(page.sessions.isEmpty)
   }
+
+  /// A word that no chunk of the tests holds.
+  private static let unmatchedWord = "nochunkholdsthisword"
 
   // MARK: - The tool and the endpoint
 
@@ -335,9 +341,9 @@ import Testing
 
     let answer = try await Self.toolAnswer(of: fixture)
 
-    let snippets = Set(page.results.flatMap(\.snippets))
-    let marks = page.results.map { "@\($0.shortID)" } + snippets.filter { !$0.isEmpty }
-    #expect(page.results.count == Self.searchedSessionCount)
+    let snippets = Set(page.items.flatMap(\.snippets))
+    let marks = page.items.map { "@\($0.shortID)" } + snippets.filter { !$0.isEmpty }
+    #expect(page.items.count == Self.searchedSessionCount)
     #expect(
       snippets.isSuperset(of: [
         Self.chunkText(tail: Self.snippetTail), Self.chunkText(tail: Self.secondSnippetTail),
@@ -357,8 +363,8 @@ import Testing
     let cursor = try #require(first.nextCursor)
     let second = try await Self.fieldPage(of: agent, first: 1, after: cursor)
 
-    #expect(whole.results.count == Self.searchedSessionCount)
+    #expect(whole.items.count == Self.searchedSessionCount)
     #expect(second.nextCursor == nil)
-    #expect(first.results + second.results == whole.results)
+    #expect(first.items + second.items == whole.items)
   }
 }

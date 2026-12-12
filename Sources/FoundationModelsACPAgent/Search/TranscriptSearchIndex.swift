@@ -152,6 +152,14 @@ public actor TranscriptSearchIndex {
   /// again. Change the form here when the rules of the readable text change.
   static let itemTextForm = "+readable-text-1"
 
+  /// The form of the metadata of the items of the stored catalog, at the end of its key: the
+  /// Trash state of a session under the key `trashed` of the registry, and the agent of a session
+  /// under the keys `agent`, `agent.id` and `agent.name` (^h2zm01t). A stored catalog of another
+  /// form holds the old key `archived`, or only the agent id under `agent`, so the registry drops
+  /// it at the load, and the reconcile at launch builds it again from the transcripts. Change the
+  /// form here when a key of the metadata changes.
+  static let itemMetadataForm = "+agent-keys-1"
+
   /// The id of the embedding model of the embedder, or `nil` with no embedder. A change of the
   /// model makes the stored vectors of a catalog of no use, so the registry drops the stored
   /// catalog.
@@ -168,21 +176,17 @@ public actor TranscriptSearchIndex {
   typealias Searcher = MetadataSearcher<TranscriptSearchItem>
 
   /// The default query of the catalog, as data (`QUERY.md` of the registry, "The default query
-  /// of a catalog"): `not:archived -from:thought`. An archived session and a thought show only
-  /// when a query names the key.
+  /// of a catalog"): `-from:thought`. A thought shows only when a query names the key. The
+  /// registry adds `not:trashed` to the default of each catalog, so a session in the Trash shows
+  /// only when a query names the key `trashed`.
   static let defaultQuery = SearchQuery(
-    expression: .and([
+    expression: .not(
       .term(
         SearchQuery.Term(
-          text: "not:\(TranscriptSearchKey.archived)",
-          test: .isNotTrue(key: TranscriptSearchKey.archived))),
-      .not(
-        .term(
-          SearchQuery.Term(
-            text: "\(TranscriptSearchKey.from):\(SessionSearchChunk.Kind.thought.rawValue)",
-            test: .field(
-              key: TranscriptSearchKey.from, value: SessionSearchChunk.Kind.thought.rawValue)))),
-    ]), timeZone: .gmt)
+          text: "\(TranscriptSearchKey.from):\(SessionSearchChunk.Kind.thought.rawValue)",
+          test: .field(
+            key: TranscriptSearchKey.from, value: SessionSearchChunk.Kind.thought.rawValue)))),
+    timeZone: .gmt)
 
   /// The state of the load of the stored catalog.
   private enum LoadState {
@@ -505,7 +509,8 @@ public actor TranscriptSearchIndex {
     folder.map {
       CatalogPersistence(
         folder: $0,
-        embeddingModelID: (modelID ?? Self.keywordOnlyModelID) + Self.itemIDForm + Self.itemTextForm)
+        embeddingModelID: (modelID ?? Self.keywordOnlyModelID) + Self.itemIDForm + Self.itemTextForm
+          + Self.itemMetadataForm)
     }
   }
 

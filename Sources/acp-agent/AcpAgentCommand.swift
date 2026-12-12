@@ -1,5 +1,7 @@
 import ArgumentParser
 import Foundation
+import FoundationModelsACPAgent
+import protocol FoundationModelsDecision.DecisionModel
 
 /// # The `acp-agent` CLI: the subcommand tree over this package.
 ///
@@ -22,9 +24,9 @@ import Foundation
 /// contract states.
 ///
 /// The type stands in a library target, and the executable targets start it:
-/// `acp-agent` through ``launch(modelChoice:)`` over the live loader, and the
-/// test-only `acp-agent-stub` through the same call over the stub model. So the shipped binary has no switch to a
-/// stub model.
+/// `acp-agent` through ``launch(modelChoice:stubRuleJudge:)`` over the live
+/// loader, and the test-only `acp-agent-stub` through the same call over the
+/// stub model. So the shipped binary has no switch to a stub model.
 public struct AcpAgentCommand: AsyncParsableCommand {
   /// Makes the root command, which the parser fills.
   public init() {}
@@ -108,29 +110,44 @@ public struct AcpAgentCommand: AsyncParsableCommand {
   /// target links this target, and a test process must not bootstrap
   /// logging.
   ///
-  /// The step after the telemetry bootstrap bounds the open file
-  /// descriptors of the process (``DescriptorLimitBootstrap/bound()``),
-  /// before a command opens a session or spawns a child. It comes after the
-  /// telemetry bootstrap, so a failed bound can log a warning. This is also
-  /// its only call site, for the same reason: a test process must not change
-  /// its own limit.
+  /// The step after the telemetry bootstrap sets the open file limit of the
+  /// process (``ProcessDescriptorLimit/adjustForAgent()``), before a command
+  /// opens a session or spawns a child. It comes after the telemetry
+  /// bootstrap, so the record of the limit goes to that backend. This is the
+  /// only call site of the CLI, for the same reason: a test process must not
+  /// change its own limit.
   ///
-  /// - Parameter modelChoice: The model path the whole run builds its agent
-  ///   over, bound as ``AgentComposition/modelChoice``.
-  public static func launch(modelChoice: AgentModelChoice) async {
+  /// - Parameters:
+  ///   - modelChoice: The model path the whole run builds its agent over,
+  ///     bound as ``AgentComposition/modelChoice``.
+  ///   - stubRuleJudge: The judge of the rules of a stub run, bound as
+  ///     ``AgentComposition/stubRuleJudge``, or `nil` (the default) for the
+  ///     decision slot. Only the test-only `acp-agent-stub` gives one. A live
+  ///     run ignores it.
+  public static func launch(
+    modelChoice: AgentModelChoice, stubRuleJudge: (any DecisionModel)? = nil
+  ) async {
     await AgentComposition.$modelChoice.withValue(modelChoice) {
-      do {
-        var command = try parseAsRoot()
-        try TelemetryBootstrap.bootstrap(telemetryFile: (command as? Acp)?.telemetryFile)
-        DescriptorLimitBootstrap.bound()
-        if var asyncCommand = command as? any AsyncParsableCommand {
-          try await asyncCommand.run()
-        } else {
-          try command.run()
-        }
-      } catch {
-        exitAfterFailure(error)
+      await AgentComposition.$stubRuleJudge.withValue(stubRuleJudge) {
+        await runCommandLine()
       }
+    }
+  }
+
+  /// The steps of ``launch(modelChoice:stubRuleJudge:)`` under its bound
+  /// values.
+  private static func runCommandLine() async {
+    do {
+      var command = try parseAsRoot()
+      try TelemetryBootstrap.bootstrap(telemetryFile: (command as? Acp)?.telemetryFile)
+      ProcessDescriptorLimit.adjustForAgent()
+      if var asyncCommand = command as? any AsyncParsableCommand {
+        try await asyncCommand.run()
+      } else {
+        try command.run()
+      }
+    } catch {
+      exitAfterFailure(error)
     }
   }
 

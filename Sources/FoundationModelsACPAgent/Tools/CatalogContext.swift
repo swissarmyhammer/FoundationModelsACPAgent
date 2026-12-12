@@ -9,29 +9,17 @@ import FoundationModelsHooks
 import FoundationModelsRouter
 import FoundationModelsRules
 
-/// What each builder call of the tool catalog needs: the
-/// session working directory, the session's additional roots, the decoded
-/// configuration, the resolved profile, the client's per-session MCP
-/// servers, the settings folders of the host, the tool mode of the host,
-/// and the environment of the host.
+/// What each builder call of the tool catalog needs: the resolved profile,
+/// the other parts of a session with a model, and the parts that the
+/// catalog groups need with no model (``groups``, a ``CatalogGroupContext``):
+/// the session working directory and its roots, the decoded configuration,
+/// the client's per-session MCP servers, the settings folders, the tool
+/// mode and the environment of the host. Each property of ``groups`` is
+/// also a property of this context.
 ///
 /// The name is `CatalogContext` because Router's `Hosting/` substrate owns
 /// the name `ToolContext`.
 public struct CatalogContext: Sendable {
-  /// The session working directory: the base a relative path resolves
-  /// against, and the root set's first and mandatory member.
-  public let workingDirectory: URL
-
-  /// The session's additional roots, in order. Together
-  /// with ``workingDirectory`` they are the root set that confines the
-  /// files verbs.
-  public let additionalRoots: [URL]
-
-  /// The decoded configuration whose sections decide which capabilities
-  /// the catalog constructs, and with which options. A capability that
-  /// the configuration does not mention is on.
-  public let configuration: AgentConfiguration
-
   /// The resolved profile the catalog draws its models from.
   ///
   /// Held strongly on purpose: each `RoutedModel` holds
@@ -39,56 +27,21 @@ public struct CatalogContext: Sendable {
   /// was released before the call.
   public let profile: LanguageModelProfile
 
-  /// The client-supplied per-session MCP servers, in wire
-  /// order — the `mcpServers` of `session/new` or `session/resume`.
-  ///
-  /// Session scope only: this list is never persisted, because the
-  /// `headers` of an http entry carry bearer tokens and the `index.md` of
-  /// each session folder is committed with the transcripts.
-  /// `session/resume` supplies the list again.
-  public let clientMCPServers: [FoundationModelsACP.MCPServer]
+  /// The settle period of each session that this agent makes, in seconds: 6. Extras states no
+  /// default since its numbers break (2ba803a), so the host states it (card `^fzesm5t`). The source
+  /// is the design of Extras c18a9aa (2026-10-08), which chose 6 s; that design has no measurement
+  /// of the number, and the number waits for the decision of the coordinator and the user.
+  public static let defaultInlineSettleGrace: TimeInterval = 6
 
-  /// The settings folders that the `skills` and `agents` dotfolder stacks
-  /// of the session come from (``ToolCatalog/makeSkillsSource(context:)``,
-  /// ``AgentsComposition/makeAgentRegistry(context:marketplaces:)``). The
-  /// session composition of the agent gives the settings folders of the
-  /// agent. Their ``SettingsFolders/home`` gives each folder of the session
-  /// outside the project: the user layers, the skills marketplace cache,
-  /// and the shell store of the project
-  /// (``AgentHome/shellStoreDirectory(of:)``).
-  public let settingsFolders: SettingsFolders
+  /// The most corrective retries of a wrong call of a model: no cap. Each wrong call gets its
+  /// corrective, because no measurement gives a reason for a cap (card `^kkq0vwz`). Each session,
+  /// each restored session and each agent run of this agent gets it.
+  public static let correctiveRetryCap: Int? = nil
 
-  /// The tool mode of the host (``RoutedACPAgent/toolMode``, ACPA-19b).
-  ///
-  /// In ``ToolMode/sandboxed`` the catalog registers no tool that starts a
-  /// child process: no shell, no stdio MCP server and no code context
-  /// (``ToolCatalog/makeRegistry(context:)``). In ``ToolMode/open`` it
-  /// registers each tool that the configuration turns on.
-  public let toolMode: ToolMode
-
-  /// The probe that tells if the process is sandboxed. The Multitool
-  /// builder checks ``toolMode`` against it before it registers a tool.
-  public let sandboxProbe: SandboxProbe
-
-  /// The environment of the host: the session composition of the agent
-  /// gives `RoutedACPAgent.environment` (task ^b2kb6j1).
-  ///
-  /// The web capability reads its API keys from it (task ^ba231ka). The
-  /// keys of `tools.web.apiKeys` are put in over it, so a configured key
-  /// wins. The skills marketplace store reads its seed folder from it.
-  /// The `skills` and `agents` dotfolder stacks read the environment of
-  /// ``settingsFolders``.
-  ///
-  /// Three session tools read the process environment and not this one,
-  /// because Multitool takes no environment for them: the
-  /// `tools.environment` verbs, each shell command, and each stdio MCP
-  /// server (``ToolCatalog/makeRegistry(context:)``,
-  /// ``MCPComposition``).
-  public let environment: [String: String]
-
-  /// The settle period of each session that this agent makes: the
-  /// settle period of the Router session, `ToolMount.defaultInlineSettleGrace`.
-  public static let defaultInlineSettleGrace: TimeInterval = ToolMount.defaultInlineSettleGrace
+  /// The receiver of the person notices of this session (``SessionPersonNoticeSink``): a model's
+  /// change of an item shows to the person as a notice in the session (D78 (c)). The agent runs of
+  /// the session post to it too.
+  public let personNoticeSink: any PersonNoticeSink
 
   /// The settle period of the sessions of this surface, in seconds: how
   /// long a background call, for example `start agent`, waits for its own
@@ -101,113 +54,111 @@ public struct CatalogContext: Sendable {
   /// `RoutedLLM.makeBudgetedSession(...inlineSettleGrace:)`.
   public let inlineSettleGrace: TimeInterval
 
-  /// Whether a user can answer the questions of the sessions of this
-  /// surface: the same value as the Router session
-  /// (``RoutedACPAgent/userPresence``). Each MCP server of the surface
-  /// gets it (``MCPComposition``): a headless server advertises no
-  /// elicitation capability and cancels each `elicitation/create` with the
-  /// reason "no user is present".
-  public let userPresence: UserPresence
-
-  /// The snapshot store of the agent (``AgentHooks/snapshotStore``), or
-  /// `nil` for a catalog that has no agent. With a store, the Multitool
-  /// registry of the session mounts the `snapshots` capability over it
-  /// (``ToolCatalog/makeRegistry(context:)``).
-  public let snapshotStore: SnapshotStore?
-
-  /// The one `settings` endpoint of the agent over its settings store
-  /// (``RoutedACPAgent/settingsEndpoint``), or `nil` for a catalog that has
-  /// no agent. With an endpoint, the Multitool registry of the session gets
-  /// a ``SettingsTool`` over this same instance and over
-  /// ``workingDirectory``, under the noun `settings`
-  /// (``ToolCatalog/settingsTool(in:)``).
-  public let settingsEndpoint: SettingsGraph?
-
   /// The links that let the agent runs of the surface end for good and restore after a restart
   /// (``AgentRunHost``), or `nil` for a catalog that has no agent.
   public let agentRunHost: AgentRunHost?
-
-  /// The tools that the host made for this session, which the Multitool
-  /// registry mounts each under its noun (``SessionOperationMount``), after
-  /// the `settings` tool. Empty for a catalog that has no such tool.
-  public let sessionOperationTools: [SessionOperationMount]
-
-  /// The session directory of the agent (``RoutedACPAgent/sessionDirectory``),
-  /// or `nil` for a catalog that has no agent. With a directory, the session
-  /// gets a top-level `sessions` tool over it, which also gives the
-  /// `sessions` GraphQL endpoint (ACPA-9, D118).
-  public let sessionDirectory: (any SessionDirectory)?
-
-  /// The exporter of the transcripts of the sessions of the agent (D202), or `nil` for a catalog
-  /// that has no agent. The `sessions` tool gives it to the `export session` operation and to the
-  /// `export` field of the `sessions` endpoint. With no exporter, both give `MISSING_EXPORTER`.
-  public let transcriptExporter: (any SessionTranscriptExporter)?
-
-  /// The searcher of the transcripts of the sessions of the agent (D207), or `nil` for a catalog
-  /// that has no agent. The `sessions` tool gives it to the `search sessions` operation and to the
-  /// `searchSessions` field of the `sessions` endpoint. With no searcher, both give
-  /// `MISSING_SEARCHER`.
-  public let transcriptSearcher: (any SessionTranscriptSearcher)?
-
-  /// The sharer of the sessions of the agent (D208), or `nil` for a catalog whose host gives no
-  /// share calls. The `sessions` tool gives it to the `share session`, `update share` and `stop
-  /// sharing` operations and to the `sessions` endpoint. With no sharer, they give
-  /// `SHARING_UNAVAILABLE`.
-  public let sessionSharer: (any SessionSharer)?
-
-  /// The host of the external sessions of other agents (D212), or `nil` for a catalog with no
-  /// host. The `sessions` tool gives it to the `list external sessions`, `read external session`
-  /// and `continue external session` operations and to the external session fields of the
-  /// `sessions` endpoint. With no host, they give `EXTERNAL_SESSIONS_UNAVAILABLE`.
-  public let externalSessionHost: (any ExternalSessionHost)?
-
-  /// The sessions of each client now (the connection table of the agent),
-  /// or `nil` for a catalog that has no agent. The `sessions` tool and the
-  /// `snapshots` capability give it to their endpoints, which check the
-  /// access of an external client at each event of a subscription: a client
-  /// that lost a session by a take gets no more of its changes.
-  public let sessionAccessSource: (any SessionAccessSource)?
-
-  /// The one folder watcher of the host, which each registry that watches folders gets (the
-  /// skills registry of the session), or `nil` for no watch: then a change of a folder reaches
-  /// a registry only at its next read.
-  public let folderWatcher: FolderWatcher?
 
   /// The `models` endpoint of the agent (``RoutedACPAgent/modelsEndpoint``),
   /// or `nil` for a catalog that has no agent. With an endpoint, the session
   /// gets a top-level `models` tool over it.
   public let modelsEndpoint: ModelsGraph?
 
-  /// The MCP server registry of the agent (``RoutedACPAgent/mcpServerRegistry``),
-  /// or `nil` for no `mcpServers` tool. The tool adds, edits, removes and
-  /// turns on or off one server of `tools.mcp` at a time.
-  public let mcpServerRegistry: MCPServerRegistry?
+  /// The parts of the session that the catalog groups need, with no model
+  /// (``CatalogGroupContext``).
+  public var groups: CatalogGroupContext
 
-  /// The marketplace stores of the agent, or `nil` for a catalog that has no
-  /// agent. With a table, the skills, the agents and the `marketplaces` tool of
-  /// the session use the store of its working directory. With no table, the
-  /// session reads the list of its configuration, and has no `marketplaces` tool.
-  let marketplaceStores: MarketplaceStoreTable?
+  /// The ``CatalogGroupContext/workingDirectory`` of ``groups``.
+  public var workingDirectory: URL { groups.workingDirectory }
 
-  /// The source of the conflict versions of the agent registry of the
-  /// session (``AgentsComposition/makeAgentRegistry(context:marketplaces:)``).
-  ///
-  /// The default source, `FileVersionConflictSource`, adds one
-  /// `NSFileCoordinator` file presenter for each watched root of the
-  /// registry. Each coordinated read of the process takes more time for
-  /// each presenter of the process. A host that makes many sessions in one
-  /// process, for example a test run, gives a source that adds no presenter.
-  public let agentConflictVersions: any AgentConflictVersionSource
+  /// The ``CatalogGroupContext/additionalRoots`` of ``groups``.
+  public var additionalRoots: [URL] { groups.additionalRoots }
 
-  /// The rule gate of the session, or `nil` for a catalog with no gate.
-  /// With a gate, the registry checks each call inside a `runCode` snippet
-  /// with it (``ToolCatalog/makeRegistry(context:)``), and the surface holds
-  /// it (``SessionSurface/ruleGate``). The session composition sets it.
-  var ruleGate: RuleGate?
+  /// The ``CatalogGroupContext/configuration`` of ``groups``.
+  public var configuration: AgentConfiguration { groups.configuration }
 
-  /// The time that the connect of one MCP server of the session can take, or `nil` for no limit
-  /// (``MCPComposition/connectTimeLimit``). Only a test changes it.
-  var mcpConnectTimeLimit: Duration? = MCPComposition.connectTimeLimit
+  /// The ``CatalogGroupContext/clientMCPServers`` of ``groups``.
+  public var clientMCPServers: [FoundationModelsACP.MCPServer] { groups.clientMCPServers }
+
+  /// The ``CatalogGroupContext/settingsFolders`` of ``groups``.
+  public var settingsFolders: SettingsFolders { groups.settingsFolders }
+
+  /// The ``CatalogGroupContext/toolMode`` of ``groups``.
+  public var toolMode: ToolMode { groups.toolMode }
+
+  /// The ``CatalogGroupContext/sandboxProbe`` of ``groups``.
+  public var sandboxProbe: SandboxProbe { groups.sandboxProbe }
+
+  /// The ``CatalogGroupContext/environment`` of ``groups``.
+  public var environment: [String: String] { groups.environment }
+
+  /// The ``CatalogGroupContext/userPresence`` of ``groups``.
+  public var userPresence: UserPresence { groups.userPresence }
+
+  /// The ``CatalogGroupContext/snapshotStore`` of ``groups``.
+  public var snapshotStore: SnapshotStore? { groups.snapshotStore }
+
+  /// The ``CatalogGroupContext/settingsEndpoint`` of ``groups``.
+  public var settingsEndpoint: SettingsGraph? { groups.settingsEndpoint }
+
+  /// The ``CatalogGroupContext/sessionOperationTools`` of ``groups``.
+  public var sessionOperationTools: [SessionOperationMount] { groups.sessionOperationTools }
+
+  /// The ``CatalogGroupContext/sessionDirectory`` of ``groups``.
+  public var sessionDirectory: (any SessionDirectory)? { groups.sessionDirectory }
+
+  /// The ``CatalogGroupContext/transcriptExporter`` of ``groups``.
+  public var transcriptExporter: (any SessionTranscriptExporter)? { groups.transcriptExporter }
+
+  /// The ``CatalogGroupContext/transcriptSearcher`` of ``groups``.
+  public var transcriptSearcher: (any SessionQuerySearcher)? { groups.transcriptSearcher }
+
+  /// The ``CatalogGroupContext/sessionSharer`` of ``groups``.
+  public var sessionSharer: (any SessionSharer)? { groups.sessionSharer }
+
+  /// The ``CatalogGroupContext/externalSessionHost`` of ``groups``.
+  public var externalSessionHost: (any ExternalSessionHost)? { groups.externalSessionHost }
+
+  /// The ``CatalogGroupContext/sessionAccessSource`` of ``groups``.
+  public var sessionAccessSource: (any SessionAccessSource)? { groups.sessionAccessSource }
+
+  /// The ``CatalogGroupContext/folderWatcher`` of ``groups``.
+  public var folderWatcher: FolderWatcher? { groups.folderWatcher }
+
+  /// The ``CatalogGroupContext/dotfolderWatch`` of ``groups``.
+  public var dotfolderWatch: DotfolderWatchService? { groups.dotfolderWatch }
+
+  /// The ``CatalogGroupContext/mcpServerRegistry`` of ``groups``.
+  public var mcpServerRegistry: MCPServerRegistry? { groups.mcpServerRegistry }
+
+  /// The ``CatalogGroupContext/marketplaceStores`` of ``groups``.
+  var marketplaceStores: MarketplaceStoreTable? { groups.marketplaceStores }
+
+  /// The ``CatalogGroupContext/agentConflictVersions`` of ``groups``.
+  public var agentConflictVersions: any AgentConflictVersionSource { groups.agentConflictVersions }
+
+  /// The ``CatalogGroupContext/ruleGate`` of ``groups``.
+  var ruleGate: RuleGate? {
+    get { groups.ruleGate }
+    set { groups.ruleGate = newValue }
+  }
+
+  /// The ``CatalogGroupContext/rulesTool`` of ``groups``.
+  var rulesTool: RulesTool? {
+    get { groups.rulesTool }
+    set { groups.rulesTool = newValue }
+  }
+
+  /// The ``CatalogGroupContext/schedulesGraph`` of ``groups``.
+  var schedulesGraph: SchedulesGraph? {
+    get { groups.schedulesGraph }
+    set { groups.schedulesGraph = newValue }
+  }
+
+  /// The ``CatalogGroupContext/mcpConnectTimeLimit`` of ``groups``.
+  var mcpConnectTimeLimit: Duration? {
+    get { groups.mcpConnectTimeLimit }
+    set { groups.mcpConnectTimeLimit = newValue }
+  }
 
   /// Makes a catalog context.
   ///
@@ -248,6 +199,8 @@ public struct CatalogContext: Sendable {
   ///     sessions, or `nil` (the default) for none (``transcriptSearcher``).
   ///   - sessionSharer: The sharer of the sessions, or `nil` (the default) for none
   ///     (``sessionSharer``).
+  ///   - externalSessionHost: The host of the external sessions of other agents, or `nil` (the
+  ///     default) for none (``externalSessionHost``).
   ///   - folderWatcher: The one folder watcher of the host, or `nil` (the default) for no
   ///     watch (``folderWatcher``).
   ///   - sessionAccessSource: The sessions of each client now, or `nil` (the
@@ -261,6 +214,9 @@ public struct CatalogContext: Sendable {
   ///   - agentConflictVersions: The source of the conflict versions of the
   ///     agent registry (``agentConflictVersions``). The default is
   ///     `FileVersionConflictSource`.
+  ///   - personNoticeSink: The receiver of the person notices of the session
+  ///     (``personNoticeSink``). It has no default: a host that forgot it would show no notice.
+  ///     A catalog with no person states `DroppingPersonNoticeSink()`.
   public init(
     workingDirectory: URL,
     additionalRoots: [URL] = [],
@@ -279,7 +235,7 @@ public struct CatalogContext: Sendable {
     sessionOperationTools: [SessionOperationMount] = [],
     sessionDirectory: (any SessionDirectory)? = nil,
     transcriptExporter: (any SessionTranscriptExporter)? = nil,
-    transcriptSearcher: (any SessionTranscriptSearcher)? = nil,
+    transcriptSearcher: (any SessionQuerySearcher)? = nil,
     sessionSharer: (any SessionSharer)? = nil,
     externalSessionHost: (any ExternalSessionHost)? = nil,
     sessionAccessSource: (any SessionAccessSource)? = nil,
@@ -287,33 +243,36 @@ public struct CatalogContext: Sendable {
     modelsEndpoint: ModelsGraph? = nil,
     mcpServerRegistry: MCPServerRegistry? = nil,
     marketplaceStores: MarketplaceStoreTable? = nil,
-    agentConflictVersions: any AgentConflictVersionSource = FileVersionConflictSource()
+    agentConflictVersions: any AgentConflictVersionSource = FileVersionConflictSource(),
+    personNoticeSink: any PersonNoticeSink
   ) {
-    self.agentConflictVersions = agentConflictVersions
-    self.marketplaceStores = marketplaceStores
-    self.modelsEndpoint = modelsEndpoint
-    self.mcpServerRegistry = mcpServerRegistry
-    self.sessionOperationTools = sessionOperationTools
-    self.sessionDirectory = sessionDirectory
-    self.sessionAccessSource = sessionAccessSource
-    self.folderWatcher = folderWatcher
-    self.transcriptExporter = transcriptExporter
-    self.transcriptSearcher = transcriptSearcher
-    self.sessionSharer = sessionSharer
-    self.externalSessionHost = externalSessionHost
-    self.agentRunHost = agentRunHost
-    self.snapshotStore = snapshotStore
-    self.settingsEndpoint = settingsEndpoint
-    self.workingDirectory = workingDirectory
-    self.additionalRoots = additionalRoots
-    self.configuration = configuration
+    groups = CatalogGroupContext(
+      workingDirectory: workingDirectory,
+      additionalRoots: additionalRoots,
+      configuration: configuration,
+      clientMCPServers: clientMCPServers,
+      settingsFolders: settingsFolders,
+      mode: mode,
+      sandboxProbe: sandboxProbe,
+      environment: environment,
+      userPresence: userPresence,
+      snapshotStore: snapshotStore,
+      settingsEndpoint: settingsEndpoint,
+      sessionOperationTools: sessionOperationTools,
+      sessionDirectory: sessionDirectory,
+      transcriptExporter: transcriptExporter,
+      transcriptSearcher: transcriptSearcher,
+      sessionSharer: sessionSharer,
+      externalSessionHost: externalSessionHost,
+      sessionAccessSource: sessionAccessSource,
+      folderWatcher: folderWatcher,
+      mcpServerRegistry: mcpServerRegistry,
+      marketplaceStores: marketplaceStores,
+      agentConflictVersions: agentConflictVersions)
     self.profile = profile
-    self.clientMCPServers = clientMCPServers
-    self.settingsFolders = settingsFolders
-    self.toolMode = mode
-    self.sandboxProbe = sandboxProbe
-    self.environment = environment
+    self.personNoticeSink = personNoticeSink
     self.inlineSettleGrace = inlineSettleGrace
-    self.userPresence = userPresence
+    self.agentRunHost = agentRunHost
+    self.modelsEndpoint = modelsEndpoint
   }
 }

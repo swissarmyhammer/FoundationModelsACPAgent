@@ -13,7 +13,7 @@ import Marketplace
 ///
 /// The suite uses the public surface only. It does not use `@testable`, so a
 /// pass shows that a package which links the library can do the same.
-struct ComposedAgentTests {
+@Suite(.closesHarnesses) struct ComposedAgentTests {
   /// The dotfolder name of the host in this suite. It is not the name of
   /// the `acp-agent` executable, so the composition does not depend on it.
   private static let dotfolderName = "composed-agent-host"
@@ -106,7 +106,9 @@ struct ComposedAgentTests {
       name: Self.dotfolderName, label: "ComposedAgentTests-factory")
     let (clientEnd, agentEnd) = InMemoryTransport.pair()
 
-    let agentConnection = await AgentSideConnection(stream: agentEnd) { connection in
+    // No time limit: a request of a test waits for its event, and the close of the wire ends it.
+    let agentConnection = await AgentSideConnection(stream: agentEnd, requestTimeLimit: .noLimit) {
+      connection in
       composed.agent(boundTo: connection)
     }
     let response = try await Self.initialize(
@@ -151,7 +153,7 @@ struct ComposedAgentTests {
   @Test
   func theSnapshotsOfAHomeAreInItsHooksFolder() async throws {
     let workspace = makeResolvedDirectory(label: "ComposedAgentTests-snapshot-repo")
-    try GitVerbSupport.makeRepository(in: workspace, branch: Self.branchName)
+    try await GitVerbSupport.makeRepository(in: workspace, branch: Self.branchName)
     let home = AgentHomeFixture.make(label: "ComposedAgentTests-snapshot")
     let composed = try await composeStubAgent(
       name: Self.dotfolderName, label: "ComposedAgentTests-snapshot", workspace: workspace,
@@ -177,7 +179,7 @@ struct ComposedAgentTests {
   /// environment stays empty.
   @Test
   func theSkillsMarketplaceCacheOfAHomeWinsOverTheEnvironment() async throws {
-    let repository = try SkillsMarketplaceTests.makeMarketplaceRepository()
+    let repository = try await SkillsMarketplaceTests.makeMarketplaceRepository()
     let workspace = makeResolvedDirectory(label: "ComposedAgentTests-marketplace-repo")
     try ConfigFileFixture.write(
       SkillsMarketplaceTests.marketplaceConfigurationWithDefaultProfiles(repository: repository),
@@ -203,7 +205,7 @@ struct ComposedAgentTests {
   /// the launch sync of the host (D226).
   @Test
   func theFirstModelChoiceReportsTheFirstClone() async throws {
-    let repository = try SkillsMarketplaceTests.makeMarketplaceRepository()
+    let repository = try await SkillsMarketplaceTests.makeMarketplaceRepository()
     let workspace = makeResolvedDirectory(label: "ComposedAgentTests-first-clone-repo")
     try ConfigFileFixture.write(
       SkillsMarketplaceTests.marketplaceConfigurationWithDefaultProfiles(repository: repository),
@@ -225,7 +227,7 @@ struct ComposedAgentTests {
   @Test
   func aCustomHomeKeepsTheSessionOutOfTheUserHome() async throws {
     let workspace = makeResolvedDirectory(label: "ComposedAgentTests-isolation-repo")
-    try GitVerbSupport.makeRepository(in: workspace, branch: Self.branchName)
+    try await GitVerbSupport.makeRepository(in: workspace, branch: Self.branchName)
     let userHome = makeResolvedDirectory(label: "ComposedAgentTests-isolation-user-home")
     let composed = try await composeStubAgent(
       name: Self.dotfolderName, label: "ComposedAgentTests-isolation", workspace: workspace,

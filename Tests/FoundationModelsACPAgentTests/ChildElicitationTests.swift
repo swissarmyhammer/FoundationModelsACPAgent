@@ -58,7 +58,8 @@ import Testing
   }
 
   /// Starts the root session with a child that asks one question, and waits until the client
-  /// holds the question at the model of the child.
+  /// holds the question at the model of the child. A question that does not come fails the
+  /// wait (``ElicitationWait/firstChildHoldingAQuestion(of:)``).
   ///
   /// - Returns: The run.
   /// - Throws: Whatever the fixture or a wait throws.
@@ -81,11 +82,7 @@ import Testing
       try await fixture.harness.connection.prompt(
         AgentClientHarness.makePromptRequest(sessionId: root, text: rootMarker))
     }
-    let rootModel = fixture.session
-    try await ObservedValue.wait(for: "the child holds the question") {
-      rootModel.children.first?.pendingElicitations.isEmpty == false
-    }
-    let child = try #require(await rootModel.children.first)
+    let child = try await ElicitationWait.firstChildHoldingAQuestion(of: fixture.session)
     return AskingRun(fixture: fixture, prompt: prompt, child: child)
   }
 
@@ -96,7 +93,9 @@ import Testing
   ///   - resolve: The client call that answers one question.
   private static func resolve(
     _ run: AskingRun,
-    with resolve: @escaping @MainActor @Sendable (SessionModel, PendingElicitation.ID) -> Void
+    with resolve:
+      @escaping @MainActor @Sendable (SessionModel, FoundationModelsACPClient.PendingElicitation.ID)
+      -> Void
   ) async throws {
     let child = run.child
     let pending = try await ElicitationWait.firstPendingElicitation(in: child)

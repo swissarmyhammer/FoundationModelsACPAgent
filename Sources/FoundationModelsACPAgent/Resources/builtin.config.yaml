@@ -8,12 +8,13 @@
 #   tools:
 #     web: false
 #
-# A tool body that is a mapping turns the tool on. The web, git and
-# environment bodies also have the "enabled" key.
+# A tool body that is a mapping turns the tool on. The web and environment
+# bodies also have the "enabled" key.
 #
-# The skills tool and the agents tool are always on. A layer that sets one
-# of them to false gives a warning, and the tool stays on. They have no
-# option, thus this file has no skills section and no agents section.
+# The skills tool, the agents tool, the git tools and the kanban tool are
+# always on: the rules gate each change. A layer that sets one of them to
+# false gives a warning, and the tool stays on. They have no option, thus
+# this file has no skills, agents, git or kanban section.
 #
 # Do not put a secret, for example an API key, in this file.
 #
@@ -188,6 +189,11 @@ tools:
     - url: https://github.com/swissarmyhammer/skills.git
       ref: main
 
+  # The time limit, in seconds, of each fetch of a marketplace. A fetch that
+  # takes longer fails, and the marketplace keeps its last good snapshot. The
+  # value is a positive whole number: no value turns the limit off.
+  marketplaceFetchTimeoutSeconds: 60
+
   # The Trash of the marketplace list of the layer. "trash marketplace" moves
   # a marketplace to this list, "restore marketplace" puts it back, and
   # "empty trash" removes it for good. A session reads no marketplace of the
@@ -200,8 +206,8 @@ tools:
   codeContext:
     # When true, the tools install a language server that is not installed.
     autoInstall: true
-    # When true, the index uses the embedding model, and the searchCode
-    # verb can rank by meaning.
+    # When true, the index uses the embedding model, and the search
+    # verb of the code tool can rank by meaning.
     semanticSearch: true
 
   # The web tools: search the web and fetch a page.
@@ -213,11 +219,6 @@ tools:
     # keychain:<name> gets the key from the Keychain item <name>.
     apiKeys: {}
 
-  # The git tools: read the repository of the session working directory.
-  git:
-    # When false, the git tools are off.
-    enabled: true
-
   # The environment tools: read the variables of the agent process, the
   # operating system, and the date and the time. The variables can hold
   # secrets, for example a web API key. The model reads each value that it
@@ -226,14 +227,15 @@ tools:
     # When false, the environment tools are off.
     enabled: true
 
-  # The kanban tool: read and change the task board of the session working
-  # directory. Only a host that has the tool uses this section.
-  kanban:
-    # When false, the kanban tool is off.
-    enabled: true
-
   # The MCP servers. Each item has a "name" key and a "command" key or a
   # "url" key. An empty list connects only the servers of the client. A
   # value of "env" or "headers" keychain:<name> gets the value from the
   # Keychain item <name>.
   mcp: []
+
+  # The Trash of the MCP servers of the layer. "trash mcp server" moves a
+  # server to this list, "restore mcp server" puts it back, and "empty trash"
+  # removes it for good. A session connects no server of the Trash. Each item
+  # has "trashID", "item" (the server), "index" (its place in the list) and
+  # "trashed" (the time).
+  mcpTrash: []

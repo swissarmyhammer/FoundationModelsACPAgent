@@ -157,7 +157,10 @@ func runOneShotTurn(prompt: String, agentCommand: String) async -> Int32 {
     let agent = try AgentProcess(command: agentCommand, arguments: ["acp"])
     defer { agent.shutdown() }
     let model = ConnectionModel()
-    let connection = await model.connect(over: agent.transport, logger: .standardError)
+    // No time limit: a prompt waits for the model, and a request of the agent
+    // can wait for a person. A cancel and the close of the connection end it.
+    let connection = await model.connect(
+      over: agent.transport, logger: .standardError, requestTimeLimit: .noLimit)
 
     _ = try await connection.initialize(
       InitializeRequest(

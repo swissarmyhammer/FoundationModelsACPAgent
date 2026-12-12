@@ -94,6 +94,15 @@ import FoundationModelsACPAgentKanban
     return directory
   }
 
+  /// Fails the test when the answer of a write has an error. A write that fails makes no change,
+  /// so the wait for its change would have no end.
+  ///
+  /// - Parameter answer: The answer of the write, as JSON text.
+  /// - Throws: An `ExpectationFailedError` when the answer has an error.
+  private static func requireNoError(_ answer: String) throws {
+    try #require(try GraphQLReply(answer).messages.isEmpty, "\(answer)")
+  }
+
   /// Reads the changes of `stream` until one satisfies `matches`.
   private static func firstChange(
     of stream: AsyncStream<ContentCatalogChange<URL, TaskContentRecord>>,
@@ -155,6 +164,32 @@ import FoundationModelsACPAgentKanban
     #expect(await Self.firstChange(of: changes) { $0 == .changed(folder, [first, second]) } != nil)
   }
 
+  /// The sequence of ^ye1dsjb: a task is made and deleted before the watch starts. The catch-up
+  /// gives it to the reader as a change, and the source then gives its removal. The reader gets
+  /// the removal of a task that it knows from a read of its own, and the test waits on a gate that
+  /// the test opens, not on an event that can be missing.
+  @Test func theRemovalOfATaskThatTheCatchUpGaveReachesTheReader() async throws {
+    let folder = makeResolvedDirectory(label: "BoardContentCatalogTests-made-deleted")
+      .standardizedFileURL
+    let source = FakeSource(gated: true)
+    let board = BoardContentRecord(folder: folder, columns: [])
+    source.content.withLock { $0 = BoardContent(board: board, tasks: []) }
+    let part = BoardContentCatalog(
+      directory: Self.directory(with: folder), readableFolder: { _ in true }, source: source)
+    #expect(try await part.records(of: folder).isEmpty)
+    let changes = part.changes()
+
+    let lion = Self.task("01BBBBBBBBBBBBBBBBBBBBBBBB", title: "Feed the lion", in: folder)
+    source.content.withLock { $0 = BoardContent(board: board, tasks: [lion]) }
+    source.openGate()
+    try #require(await Self.firstChange(of: changes) { $0 == .changed(folder, [lion]) } != nil)
+
+    source.content.withLock { $0 = BoardContent(board: board, tasks: []) }
+    source.send(.tasksRemoved([lion.id.taskID]))
+
+    #expect(await Self.firstChange(of: changes) { $0 == .removed(folder, [lion.id]) } != nil)
+  }
+
   /// A folder that the `readableFolder` rule refuses gives no record and no stamp.
   @Test func aFolderThatTheRuleRefusesGivesNoRecord() async throws {
     let folder = makeResolvedDirectory(label: "BoardContentCatalogTests-refused").standardizedFileURL
@@ -178,7 +213,7 @@ import FoundationModelsACPAgentKanban
   @Test func theAdapterGivesTheTaskOfAWriteAndTheIdOfADelete() async throws {
     let fixture = try await KanbanFixture.make(label: "board-catalog", sessions: 1)
     let session = fixture.sessions[0]
-    _ = try await fixture.modelWrite("Feed the zebra", in: session)
+    try Self.requireNoError(try await fixture.modelWrite("Feed the zebra", in: session))
     let folder = fixture.folder.standardizedFileURL
     let source = KanbanBoardContentSource()
     let part = BoardContentCatalog(
@@ -187,7 +222,7 @@ import FoundationModelsACPAgentKanban
     #expect(source.stamp(ofFolder: folder) != nil)
     let changes = part.changes()
 
-    _ = try await fixture.modelWrite("Feed the lion", in: session)
+    try Self.requireNoError(try await fixture.modelWrite("Feed the lion", in: session))
     let added = await Self.firstChange(of: changes) {
       guard case .changed(folder, let records) = $0 else { return false }
       return records.contains { $0.title == "Feed the lion" }
@@ -195,8 +230,9 @@ import FoundationModelsACPAgentKanban
     #expect(added != nil)
     let lion = try #require(try await part.records(of: folder).first { $0.title == "Feed the lion" })
 
-    _ = try await fixture.modelExecute(
-      #"mutation { deleteTask(input: { id: "\#(lion.id.taskID)" }) { id } }"#, in: session)
+    try Self.requireNoError(
+      try await fixture.modelExecute(
+        #"mutation { trashTask(input: { id: "\#(lion.id.taskID)" }) { id } }"#, in: session))
     let removed = await Self.firstChange(of: changes) {
       guard case .removed(folder, let ids) = $0 else { return false }
       return ids.contains(lion.id)

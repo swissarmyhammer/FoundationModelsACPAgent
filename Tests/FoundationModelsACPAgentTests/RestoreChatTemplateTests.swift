@@ -38,7 +38,7 @@ import Testing
 
   /// The snippet of the first prompt: one shell run. The shell gives its pending answer at
   /// once, so the run goes on in the background and posts its events to the journal.
-  private static let snippet = #"return await tools.shell.execute({ command: "echo journal" });"#
+  private static let snippet = #"return await tools.shell.run({ command: "echo journal" });"#
 
   /// A long answer: the scripted counter counts one token for each character, so four turns of
   /// it fill more of the stub window than the compaction target, and `/compact` has turns to
@@ -67,7 +67,7 @@ import Testing
   /// The snippet of a background run: one shell read of the named pipe. The read waits for a
   /// writer, so the run goes to the background.
   private static let pipeReadingSnippet =
-    #"return await tools.shell.execute({ command: "cat \#(releasePipeName)" });"#
+    #"return await tools.shell.run({ command: "cat \#(releasePipeName)" });"#
 
   /// The directory label of the suite.
   private static let label = "RestoreChatTemplateTests"
@@ -122,7 +122,7 @@ import Testing
   /// - Throws: Whatever the resume throws, or a failed requirement when the table does not hold
   ///   the session.
   private static func restore(_ fixture: ScriptedPromptFixture) async throws -> any RoutedSession {
-    await fixture.harness.agent.markSessionClosed(fixture.sessionId)
+    try await fixture.harness.closeSession(fixture.sessionId)
     _ = try await fixture.harness.connection.resumeSession(
       ResumeSessionRequest(
         cwd: AbsolutePath(rawValue: fixture.cwd.path), sessionId: fixture.sessionId))

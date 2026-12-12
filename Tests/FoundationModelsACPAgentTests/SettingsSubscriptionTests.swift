@@ -256,17 +256,33 @@ import Testing
     }
   }
 
-  /// A setting query after a bad outside write gives the last good value.
+  /// A setting query after a bad outside write gives the last good value, while a
+  /// subscription follows the session level.
   @Test func aSettingQueryAfterABadWriteGivesTheLastGoodValue()
     async throws
   {
     let fixture = try SettingsGraphFixture(label: "subscription-bad-value")
-    _ = try await Self.writeOutside(Self.badYAML, in: fixture)
+    let changes = try await Self.writeOutside(Self.badYAML, in: fixture)
 
     let reply = try await fixture.setting(
       SettingsGraphFixture.triggerKeyPath, cwd: fixture.firstDirectory)
 
     #expect(try reply.object("setting")["value"] as? Double == Self.sessionTrigger)
+    withExtendedLifetime(changes) {}
+  }
+
+  /// A setting query of a session level that no subscription follows and whose file does not
+  /// load gives the coded load problem of the level: the store keeps no copy of such a level
+  /// (the user's rule: no cache), and the `problems` query lists the load error.
+  @Test func aSettingQueryOfAnUnfollowedBadLevelGivesTheCodedLoadProblem() async throws {
+    let fixture = try SettingsGraphFixture(label: "subscription-bad-unfollowed")
+    try ConfigFileFixture.write(
+      Self.badYAML, in: try fixture.sessionRoot(of: fixture.firstDirectory))
+
+    let reply = try await fixture.setting(
+      SettingsGraphFixture.triggerKeyPath, cwd: fixture.firstDirectory)
+
+    #expect(reply.codes == [SettingsGraphError.levelNotLoadedCode], "\(reply.text)")
   }
 
   /// The problems query after a bad outside write gives the load error of
@@ -275,9 +291,11 @@ import Testing
     let fixture = try SettingsGraphFixture(label: "subscription-bad-problem")
     let file = ConfigCommandFixture.configURL(
       in: try fixture.sessionRoot(of: fixture.firstDirectory))
-    _ = try await Self.writeOutside(Self.badYAML, in: fixture)
+    // The subscription follows the session level, thus the store keeps its load error.
+    let changes = try await Self.writeOutside(Self.badYAML, in: fixture)
 
     let problems = try await fixture.problems(cwd: fixture.firstDirectory)
+    withExtendedLifetime(changes) {}
 
     let problem = try #require(problems.first, "no problem")
     #expect(problems.count == 1)
@@ -333,21 +351,27 @@ import Testing
     #expect(at >= DateTime(before))
   }
 
-  /// A set of a key that has a value puts its key path in `changed`, and a
-  /// clear puts it in `removed`.
+  /// A set of a key that has no value puts its key path in `added`, a set of a
+  /// key that has a value puts it in `changed`, and a clear puts it in
+  /// `removed`. The test reads each change live before the next write: the
+  /// log keeps only the newest change of a key (card ^dcw3jvw), so a replay
+  /// of the three gives only the last one.
   @Test func aSetOfAKeyWithAValueIsChangedAndAClearIsRemoved() async throws
   {
     let fixture = try SettingsGraphFixture(label: "subscription-kinds")
     let cursor = try await fixture.cursor(cwd: nil)
+    var changes = try await fixture.changes(cwd: nil, after: cursor)
+    var events: [ChangeEvent] = []
+
     for trigger in [Self.mutationTrigger, Self.outsideTrigger] {
       _ = try await fixture.set(
         .number(Number(trigger)), at: SettingsGraphFixture.triggerKeyPath,
         level: SettingsGraphFixture.userLevel, cwd: nil)
+      events.append(try await ChangeEvent.next(of: &changes))
     }
     _ = try await fixture.clear(
       SettingsGraphFixture.triggerKeyPath, level: SettingsGraphFixture.userLevel, cwd: nil)
-
-    var changes = try await fixture.changes(cwd: nil, after: cursor)
+    events.append(try await ChangeEvent.next(of: &changes))
 
     let user = ChangeEvent(
       level: SettingsGraphFixture.userLevel, cwd: nil, keyPath: SettingsGraphFixture.triggerKeyPath)
@@ -357,14 +381,12 @@ import Testing
     changed.changed = [Self.triggerID]
     var removed = user
     removed.removed = [Self.triggerID]
-    #expect(try await ChangeEvent.next(of: &changes) == added)
-    #expect(try await ChangeEvent.next(of: &changes) == changed)
-    #expect(try await ChangeEvent.next(of: &changes) == removed)
+    #expect(events == [added, changed, removed])
   }
 
-  /// A read of the cursor with a working directory starts the watch of its
-  /// session level, thus an outside write after the read is in the changes
-  /// after the cursor.
+  /// An outside write of the session file after a read of the cursor is in
+  /// the changes after that cursor, also when no subscription followed the
+  /// session level at the time of the write.
   @Test func aCursorWithAWorkingDirectoryWatchesItsSessionLevel()
     async throws
   {
@@ -374,13 +396,84 @@ import Testing
     let cursor = try await fixture.cursor(cwd: fixture.firstDirectory)
 
     try ConfigFileFixture.write(Self.outsideTriggerYAML, in: sessionRoot)
+
+    try await Self.expectTheSessionTriggerChange(after: cursor, in: fixture)
+  }
+
+  /// A read of a setting sees an outside write, and a second outside write
+  /// gives the file its first text again. The changes after the cursor still
+  /// name the key, because the reader holds the value of the first write.
+  @Test func aWriteBackAfterAReadIsInTheChangesAfterTheCursor() async throws {
+    let fixture = try SettingsGraphFixture(label: "subscription-cursor-write-back")
+    let sessionRoot = try fixture.sessionRoot(of: fixture.firstDirectory)
+    try ConfigFileFixture.write(Self.sessionTriggerYAML, in: sessionRoot)
+    let cursor = try await fixture.cursor(cwd: fixture.firstDirectory)
+    try ConfigFileFixture.write(Self.outsideTriggerYAML, in: sessionRoot)
+    _ = try await fixture.setting(
+      SettingsGraphFixture.triggerKeyPath, cwd: fixture.firstDirectory)
+
+    try ConfigFileFixture.write(Self.sessionTriggerYAML, in: sessionRoot)
+
+    try await Self.expectTheSessionTriggerChange(after: cursor, in: fixture)
+  }
+
+  /// The ways in which the store stops to watch a session level that it
+  /// followed.
+  enum WatchEnd: CaseIterable {
+    /// The last follower releases the level.
+    case release
+
+    /// The store stops each watch.
+    case stop
+  }
+
+  /// A client reads the cursor while the store follows the session level,
+  /// the store stops to watch the level, and the file changes. A new
+  /// subscription from the cursor gives the change.
+  @Test(arguments: WatchEnd.allCases)
+  func aWriteAfterTheEndOfAWatchIsInTheChangesAfterTheCursor(_ end: WatchEnd) async throws {
+    let fixture = try SettingsGraphFixture(label: "subscription-cursor-end-\(end)")
+    let sessionRoot = try fixture.sessionRoot(of: fixture.firstDirectory)
+    try ConfigFileFixture.write(Self.sessionTriggerYAML, in: sessionRoot)
+    try await fixture.store.startWatching(cwd: fixture.firstDirectory)
+    let cursor = try await fixture.cursor(cwd: fixture.firstDirectory)
+    switch end {
+    case .release:
+      await fixture.store.release(cwd: fixture.firstDirectory)
+    case .stop:
+      await fixture.store.stopWatching()
+    }
+
+    try ConfigFileFixture.write(Self.outsideTriggerYAML, in: sessionRoot)
+
+    try await Self.expectTheSessionTriggerChange(after: cursor, in: fixture)
+  }
+
+  /// Subscribes from `cursor` with the first directory, and expects the
+  /// outside change of the session trigger as the first event.
+  ///
+  /// The store logs the change before the subscription starts to read the
+  /// log, or never. Thus the call sets a key of the user level after the
+  /// start of the subscription: with a lost change, the first event is the
+  /// event of that set, and the test fails and does not wait.
+  ///
+  /// - Parameters:
+  ///   - cursor: The cursor to resume after.
+  ///   - fixture: The fixture of the test.
+  /// - Throws: What the subscription and the set throw.
+  private static func expectTheSessionTriggerChange(
+    after cursor: String, in fixture: SettingsGraphFixture
+  ) async throws {
     var changes = try await fixture.changes(cwd: fixture.firstDirectory, after: cursor)
+    _ = try await fixture.set(
+      .number(Number(mutationTrigger)), at: SettingsGraphFixture.triggerKeyPath,
+      level: SettingsGraphFixture.userLevel, cwd: nil)
 
     #expect(
       try await ChangeEvent.next(of: &changes)
         == ChangeEvent(
           level: SettingsGraphFixture.sessionLevel, cwd: fixture.firstDirectory.path, keyPath: nil,
-          changed: [Self.triggerID]))
+          changed: [triggerID]))
   }
 
   // MARK: - RESYNC_REQUIRED
@@ -399,23 +492,38 @@ import Testing
     #expect(try await changes.next() == nil)
   }
 
-  /// A cursor whose next change left the change log, which keeps only the
-  /// newest change here, gives `RESYNC_REQUIRED`, and the subscription then
-  /// ends.
-  @Test func aTooOldCursorGivesResyncRequired() async throws {
+  /// The number of the trigger changes of the test of an old cursor: more than one change of
+  /// one key, so the log has an older change of the key that it does not give.
+  private static let triggerChangeCount = 3
+
+  /// A reader from the oldest cursor gets the newest change of each key that changed, in the
+  /// order of the changes, a removed key reads as removed, and the stream gives no
+  /// `RESYNC_REQUIRED`: the log keeps the newest change of each key, with no capacity (card
+  /// ^dcw3jvw, Extras `KeyedChangeLog`).
+  @Test func anOldCursorGetsTheNewestChangeOfEachKey() async throws {
     let fixture = try SettingsGraphFixture(
-      label: "subscription-too-old", secretStore: InMemorySecretStore([:]), changeCapacity: 1)
+      label: "subscription-old-cursor", secretStore: InMemorySecretStore([:]))
+    let user = SettingsGraphFixture.userLevel
     let cursor = try await fixture.cursor(cwd: nil)
-    for trigger in [Self.mutationTrigger, Self.outsideTrigger] {
+    _ = try await fixture.set(.string("dark"), at: ["theme"], level: user, cwd: nil)
+    for change in 0..<Self.triggerChangeCount {
+      let trigger = change.isMultiple(of: 2) ? Self.mutationTrigger : Self.outsideTrigger
       _ = try await fixture.set(
-        .number(Number(trigger)), at: SettingsGraphFixture.triggerKeyPath,
-        level: SettingsGraphFixture.userLevel, cwd: nil)
+        .number(Number(trigger)), at: SettingsGraphFixture.triggerKeyPath, level: user, cwd: nil)
     }
+    _ = try await fixture.clear(["theme"], level: user, cwd: nil)
 
     var changes = try await fixture.changes(cwd: nil, after: cursor)
 
-    let text = try #require(try await changes.next(), "the subscription gave no response")
-    #expect(try GraphQLReply(text).codes == [GraphQLToolkitError.resyncRequired(reason: "").code])
-    #expect(try await changes.next() == nil)
+    let events = [
+      try await ChangeEvent.next(of: &changes), try await ChangeEvent.next(of: &changes),
+    ]
+    #expect(
+      events == [
+        ChangeEvent(
+          level: user, cwd: nil, keyPath: SettingsGraphFixture.triggerKeyPath,
+          changed: [Self.triggerID]),
+        ChangeEvent(level: user, cwd: nil, keyPath: ["theme"], removed: ["theme"]),
+      ])
   }
 }

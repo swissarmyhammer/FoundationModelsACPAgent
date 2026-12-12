@@ -61,6 +61,12 @@ import Testing
   /// The file that the `export session` call writes, in the folder of the session.
   private static let exportFileName = "export-by-tool.md"
 
+  /// The prompt of the turn that a fork copies.
+  private static let forkedPrompt = "EXPORT-FORK build the app"
+
+  /// The answer to ``forkedPrompt``.
+  private static let forkedAnswer = "EXPORT-FORK-ANSWER"
+
   /// The query of the `export` field of one session, with no thoughts.
   private static let exportQuery =
     "query($id: ID!) { session(id: $id) { export(format: MARKDOWN, thoughts: false) } }"
@@ -130,6 +136,49 @@ import Testing
       script: [.endPass], label: "\(label)-\(name)-second", workingDirectory: fixture.cwd)
   }
 
+  /// Forks the session of `fixture` after its last completed turn through the session directory,
+  /// for the direct connection, and closes the fork.
+  ///
+  /// - Parameter fixture: The fixture of the source session.
+  /// - Returns: The id of the fork.
+  /// - Throws: The error of the fork or of the close.
+  private static func closedFork(of fixture: ScriptedPromptFixture) async throws -> SessionId {
+    let client = ConnectionId.direct.rawValue
+    let summary = try await fixture.harness.agent.sessionDirectory.fork(
+      SessionForkRequest(
+        sourceID: try fixture.sessionId.ulid(), cut: .lastCompletedTurn,
+        requestedByClient: client, forker: .user(clientID: client)))
+    let fork = SessionId(rawValue: summary.id.description)
+    _ = try await fixture.harness.connection.closeSession(CloseSessionRequest(sessionId: fork))
+    return fork
+  }
+
+  /// The Markdown of the transcript updates that a `session/resume` of a session replays from the
+  /// start, with the title and the agent name of the resumed session.
+  ///
+  /// - Parameters:
+  ///   - sessionId: The session to resume.
+  ///   - fixture: The fixture whose agent resumes the session.
+  /// - Returns: The Markdown.
+  /// - Throws: The error of the resume, or a failed requirement when the directory has no summary
+  ///   of the resumed session.
+  private static func resumedMarkdown(
+    of sessionId: SessionId, in fixture: ScriptedPromptFixture
+  ) async throws -> String {
+    let countBefore = await fixture.collector.updates.count
+    _ = try await fixture.harness.connection.resumeSession(
+      ResumeSessionRequest(
+        cwd: AbsolutePath(rawValue: fixture.cwd.path), sessionId: sessionId,
+        replayFrom: .start(ReplayFromStart())))
+    let replay = await fixture.collector.updates.dropFirst(countBefore)
+      .filter { $0.sessionId == sessionId }.map(\.update)
+      .filter(isTranscriptUpdate)
+    let summary = try #require(
+      try await fixture.harness.agent.sessionDirectory.summary(of: try sessionId.ulid()))
+    return SessionMarkdown.render(
+      updates: replay, options: .init(title: summary.title, agentName: summary.agentName))
+  }
+
   /// Whether an update makes a transcript entry, and is not a state update.
   ///
   /// - Parameter update: The update.
@@ -156,24 +205,11 @@ import Testing
   func theExportIsTheRenderOfTheReplay() async throws {
     let fixture = try await Self.seededFixture(name: "replay")
     defer { await fixture.close() }
-    let agent = fixture.harness.agent
-    let summary = try #require(
-      try await agent.sessionDirectory.summary(of: try fixture.sessionId.ulid()))
-    let exported = try await Self.export(fixture.sessionId, on: agent)
-    let countBefore = await fixture.collector.updates.count
+    let exported = try await Self.export(fixture.sessionId, on: fixture.harness.agent)
 
-    _ = try await fixture.harness.connection.resumeSession(
-      ResumeSessionRequest(
-        cwd: AbsolutePath(rawValue: fixture.cwd.path), sessionId: fixture.sessionId,
-        replayFrom: .start(ReplayFromStart())))
-    let replay = await fixture.collector.updates.dropFirst(countBefore)
-      .filter { $0.sessionId == fixture.sessionId }.map(\.update)
-      .filter(Self.isTranscriptUpdate)
+    let resumed = try await Self.resumedMarkdown(of: fixture.sessionId, in: fixture)
 
-    #expect(
-      exported
-        == SessionMarkdown.render(
-          updates: replay, options: .init(title: summary.title, agentName: summary.agentName)))
+    #expect(exported == resumed)
   }
 
   @Test("the export of a terminal whose output write failed tells the loss, with no path")
@@ -184,6 +220,26 @@ import Testing
         includeThoughts: false, title: nil, agentName: nil, labels: .english))
 
     #expect(markdown.contains(FailedTerminalOutput.lostOutputLine))
+  }
+
+  @Test("the export of a closed fork after a restart is the history that a resume restores")
+  func theExportOfAClosedForkIsTheResumedHistory() async throws {
+    let fixture = try await ScriptedPromptFixture.make(
+      script: [
+        .onPrompt(
+          containing: Self.forkedPrompt, play: [.textDelta(Self.forkedAnswer), .endPass]),
+        .endPass,
+      ],
+      label: "\(Self.label)-closed-fork")
+    _ = try await ScriptedPromptFixture.runPrompt(on: fixture, text: Self.forkedPrompt)
+    let fork = try await Self.closedFork(of: fixture)
+    let second = try await Self.restart(fixture, name: "closed-fork")
+    defer { await second.close() }
+
+    let exported = try await Self.export(fork, on: second.harness.agent)
+
+    let resumed = try await Self.resumedMarkdown(of: fork, in: second)
+    #expect(exported == resumed)
   }
 
   @Test("a session with no history gives the corrective")
@@ -272,7 +328,7 @@ import Testing
       AgentClientHarness.makeNewSessionRequest(cwd: fixture.cwd)
     ).sessionId
     try await Self.seed(target, on: agent)
-    try #"{"op":"export session","id":"\#(target.rawValue)","path":"\#(Self.exportFileName)"}"#
+    try #"{"op":"export","id":"\#(target.rawValue)","path":"\#(Self.exportFileName)"}"#
       .write(toFile: argumentsPath, atomically: true, encoding: .utf8)
 
     _ = try await ScriptedPromptFixture.runPrompt(on: fixture, text: Self.exportMarker)

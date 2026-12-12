@@ -1,5 +1,6 @@
 import Foundation
 import FoundationModelsExtras
+import FoundationModelsMultitool
 import FoundationModelsRouter
 import GraphQL
 import Graphiti
@@ -218,7 +219,7 @@ struct ModelsGraphModelFields: Encodable, Sendable {
   }
 }
 
-/// The `ReasoningEffort` object: the reasoning effort levels of one model
+/// The `ModelReasoningEffort` object: the reasoning effort levels of one model
 /// (D218), which the probe of its chat template found at its first load on
 /// this machine (``ReasoningEffortLevelsRecord``).
 struct ModelsGraphReasoningEffort: Encodable, Sendable {
@@ -502,10 +503,11 @@ extension ModelRef {
   /// value: a string, or a mapping when the reference has a drafter.
   var graphQLMap: Map {
     guard let data = try? JSONEncoder().encode(self),
-      let map = try? JSONDecoder().decode(Map.self, from: data)
+      let map = try? Map.decodingJSON(data)
     else {
       return .string(stringValue)
     }
-    return map
+    // The decode does not sort the keys of a mapping, and this does.
+    return YAMLValue(graphQLMap: map).graphQLMap
   }
 }

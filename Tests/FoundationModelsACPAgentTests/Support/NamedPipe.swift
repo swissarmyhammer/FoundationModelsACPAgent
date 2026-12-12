@@ -22,7 +22,10 @@ enum NamedPipe {
   private static let heldWriteEnds = Mutex<[String: Int32]>([:])
 
   /// Makes a new working directory that holds one named pipe. The test
-  /// process holds a write end of the pipe until ``write(_:toPipeAt:)``.
+  /// process holds a write end of the pipe until ``write(_:toPipeAt:)``, or
+  /// until the end of the test: the trait of the test ends the writer on each
+  /// path (``endWriter(at:)``, card ^waw3sd1), so a test that never writes the
+  /// pipe leaves no reader. The suite must carry `.closesHarnesses`.
   ///
   /// - Parameters:
   ///   - name: The file name of the pipe.
@@ -35,7 +38,22 @@ enum NamedPipe {
     try BlockingFIFO.makePipe(at: pipe)
     let writeEnd = try BlockingFIFO.openWriteEndWithNoReader(at: pipe)
     heldWriteEnds.withLock { $0[pipe.path] = writeEnd }
+    HarnessRegistry.runAtTheEndOfTheCurrentTest { endWriter(at: pipe) }
     return directory
+  }
+
+  /// Ends the writer side of the pipe at `pipe`, so each reader of the pipe reads its end and
+  /// exits: it closes the write end that the test process held, and then opens and closes a
+  /// write end with no wait, which ends the wait of a reader that is in its open of the pipe. A
+  /// second call does nothing more.
+  ///
+  /// - Parameter pipe: The named pipe.
+  static func endWriter(at pipe: URL) {
+    closeHeldWriteEnd(at: pipe)
+    let writeEnd = Darwin.open(pipe.path, O_WRONLY | O_NONBLOCK | O_CLOEXEC)
+    if writeEnd >= 0 {
+      close(writeEnd)
+    }
   }
 
   /// Closes the write end that the test process holds for the pipe at

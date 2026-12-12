@@ -82,7 +82,7 @@ struct ToolCallingTests {
     Do these two steps with the runCode tool, in the workspace \(workspace.path).
     1. With tools.files.write, write the file \(probeFileName) with exactly this \
     content: \(marker)
-    2. With tools.shell.execute, run this command in the workspace: \
+    2. With tools.shell.run, run this command in the workspace: \
     shasum -a 256 \(probeFileName) > \(hashFileName)
     Then tell me the hash.
     """

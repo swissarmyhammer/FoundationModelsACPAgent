@@ -2,6 +2,7 @@ import ACPImport
 import Foundation
 import FoundationModelsACPAgent
 import FoundationModelsACPAgentKanban
+import protocol FoundationModelsDecision.DecisionModel
 import FoundationModelsKanban
 import FoundationModelsRouter
 import Logging
@@ -33,10 +34,18 @@ enum AgentComposition {
   /// the executable that started the CLI chose the stub.
   ///
   /// The executable binds it with `withValue` around the whole run
-  /// (``AcpAgentCommand/launch(modelChoice:)``), and a task that the run
-  /// starts inherits it. A unit test binds it with a test trait. The
-  /// environment never selects the model.
+  /// (``AcpAgentCommand/launch(modelChoice:stubRuleJudge:)``), and a task
+  /// that the run starts inherits it. A unit test binds it with a test
+  /// trait. The environment never selects the model.
   @TaskLocal static var modelChoice: AgentModelChoice = .live
+
+  /// The judge of the rules that the test-only stub binary gives, or `nil`
+  /// (the default) for the decision slot of the profile.
+  ///
+  /// The executable binds it with ``modelChoice``. This target holds no
+  /// judge of its own, and only a stub choice uses the value
+  /// (``compositionRuleJudge()``).
+  @TaskLocal static var stubRuleJudge: (any DecisionModel)?
 
   /// The environment variable that names the folder of the home of the
   /// CLI (task ^98a44n7). `--home` sets it too (``HomeOptions``). With no
@@ -129,6 +138,17 @@ enum AgentComposition {
     return script
   }
 
+  /// The judge of the rules of the composition of the current model choice.
+  ///
+  /// - Returns: ``stubRuleJudge`` for a stub choice. `nil` for the live
+  ///   choice, which thus always judges with the decision slot of the profile.
+  static func compositionRuleJudge() -> (any DecisionModel)? {
+    switch modelChoice {
+    case .live: nil
+    case .stub: stubRuleJudge
+    }
+  }
+
   /// Reads the home of the CLI out of `environment` (task ^98a44n7).
   ///
   /// `--home <dir>` reaches this function as ``homeVariable`` too
@@ -188,6 +208,29 @@ enum AgentComposition {
     return roots
   }
 
+  /// The import roots of the composition of the current model choice (``modelChoice``).
+  ///
+  /// The live path imports the sessions of the agents of the person: the roots of
+  /// ``importRoots(environment:homeDirectory:)``. A stub process is a test child, and the
+  /// sessions of the person are not test data: it gets no import roots. Thus its start does not
+  /// find and read the session files of the real home folder. That scan used about 0.7 s of
+  /// processor time and 75 MB at each start of a stub on a Mac with 7.7 GB of Claude Code
+  /// sessions (card ^q28vtzz).
+  ///
+  /// - Parameters:
+  ///   - environment: The environment to read.
+  ///   - homeDirectory: The home folder of the user.
+  /// - Returns: The roots of ``importRoots(environment:homeDirectory:)`` for the live choice,
+  ///   and no root for a stub choice.
+  static func compositionImportRoots(environment: [String: String], homeDirectory: URL)
+    -> [ImportSourceAgent: URL]
+  {
+    switch modelChoice {
+    case .live: importRoots(environment: environment, homeDirectory: homeDirectory)
+    case .stub: [:]
+    }
+  }
+
   /// Composes the agent of the CLI through the public library helper
   /// `ComposedAgent.compose(name:workingDirectory:home:mode:sandboxProbe:environment:modelSource:stubChunkGate:stubScript:secretStore:userDeviceTokens:huggingFaceTokenProvider:sessionToolFactories:reporting:)`.
   ///
@@ -205,9 +248,9 @@ enum AgentComposition {
   /// `~/.cache/huggingface/token`, and that is the token of the CLI
   /// (task ^4avf24e).
   ///
-  /// The CLI gives the import roots of ``importRoots(environment:homeDirectory:)``
-  /// over the real home folder, so `list external sessions` lists the Claude Code and
-  /// Codex sessions of the user (D209).
+  /// The CLI gives the import roots of ``compositionImportRoots(environment:homeDirectory:)``
+  /// over the real home folder, so the `externalSessions` query lists the Claude Code and
+  /// Codex sessions of the user (D209). A stub process gets no import roots.
   ///
   /// The CLI always composes in the `open` tool mode (ACPA-19b): it runs
   /// outside the App Sandbox, so each session gets every tool that the
@@ -253,11 +296,13 @@ enum AgentComposition {
       modelSource: modelSource(),
       stubChunkGate: stubChunkGate(),
       stubScript: stubScript(),
-      sessionToolFactories: [KanbanOperationTool.sessionToolFactory],
+      sessionToolFactories: [try KanbanOperationTool.sessionToolFactory],
       reporting: progress,
       marketplaceLaunch: MarketplaceLaunchSync(reporting: reportMarketplaceProgress),
-      importRoots: importRoots(environment: environment, homeDirectory: homeDirectory))
-    // The boards of the content catalog (D214) read the folders through the shared host.
+      importRoots: compositionImportRoots(environment: environment, homeDirectory: homeDirectory),
+      ruleJudgeModel: compositionRuleJudge())
+    // The boards of the content catalog (D214) read the folders through the one host of the
+    // process (`HostKanban.shared`), the host of the `kanban` tool of each session.
     composed.useBoardContentSource(KanbanBoardContentSource())
     return composed
   }
@@ -379,7 +424,11 @@ enum AgentComposition {
     }
   }
 
-  /// The line of one step of the store in the sync of the marketplaces at launch.
+  /// The line of one step of the store in the sync of the marketplaces at launch. The line of
+  /// a failed sync is the line of its typed cause
+  /// (``MarketplaceSyncPersonText/line(of:cause:keepsInstalledVersion:)``), never the git error
+  /// text, which can hold a token in a URL. A cancel after a skip of a person gives no step
+  /// (``MarketplaceLaunchSync``), so it gives no line.
   ///
   /// - Parameter step: The step.
   /// - Returns: The line, with no line end.
@@ -389,8 +438,9 @@ enum AgentComposition {
       return "Cloning the marketplaces \(ids.joined(separator: ", "))"
     case .finished(.updated(let id, _, let sha)):
       return "Installed the marketplace \(id) at \(sha.prefix(shortShaLength))"
-    case .finished(.failed(let id, let error, _)):
-      return "The sync of the marketplace \(id) failed: \(error)"
+    case .finished(.failed(let id, _, let keptVersion, let cause)):
+      return MarketplaceSyncPersonText.line(
+        of: id, cause: cause, keepsInstalledVersion: keptVersion != nil)
     case .finished(.checked(let id, _, _)), .finished(.updateAvailable(let id, _, _)):
       return "Checked the marketplace \(id)"
     case .automaticUpdateOff(let id, _, _):

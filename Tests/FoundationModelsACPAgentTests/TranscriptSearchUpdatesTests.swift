@@ -49,12 +49,6 @@ import ULID
   /// priority of the task that applies them.
   private static let waiterPriority = TaskPriority.high
 
-  /// The most polls of the priority of the applier.
-  private static let priorityPollLimit = 200
-
-  /// The time between two polls of the priority of the applier.
-  private static let priorityPollInterval = Duration.milliseconds(10)
-
   // MARK: - Fixtures
 
   /// A history of one user message and one agent message.
@@ -254,6 +248,29 @@ import ULID
     #expect(await index.items(of: Self.sessionId) == expected)
   }
 
+  /// An event of the elicitation list (Needs Input) changes no item: a question names no fact
+  /// of the items of its session.
+  @Test(arguments: [ElicitationState.waitsForCompletion, .answered])
+  func anElicitationEventChangesNoItem(state: ElicitationState) async throws {
+    let summary = try Self.summary(of: Self.sessionId, title: Self.firstTitle)
+    let history = Self.history(answer: "The quokka lives on an island.")
+    let index = await Self.makeIndex(label: "elicitation-\(state.rawValue)")
+    let updates = TranscriptSearchUpdates(index: index) { _ in summary }
+    updates.indexHistory(history, of: Self.sessionId)
+    await updates.waitUntilApplied()
+    let before = await index.items(of: Self.sessionId)
+    let session = try Self.sessionId.ulid()
+    let event: SessionDirectoryEvent =
+      state == .waitsForCompletion
+      ? .elicitationStateChanged(id: ULID(), sessionId: session, state: state)
+      : .elicitationClosed(id: ULID(), sessionId: session, state: state, reason: .answered)
+
+    await updates.directoryEventArrived(event, liveHistory: { _ in history })
+    await updates.waitUntilApplied()
+
+    #expect(await index.items(of: Self.sessionId) == before)
+  }
+
   /// The wait for the applied changes includes each event that the directory sent before the
   /// call, also an event that the read of the events did not get yet (^wxd62e0).
   ///
@@ -354,23 +371,28 @@ import ULID
   /// The wait for the applied changes raises the task that applies them to the priority of the
   /// waiter (^6yqbvx6). The task has a low priority, and a loaded process keeps it back. Without
   /// the raise, the shutdown of the agent waits many seconds behind it.
+  ///
+  /// The raise stays after the wait. So the test first waits once with the high priority, while
+  /// the queue is empty, and then gives one history. The read of the summary of that history
+  /// notes the priority that the task runs at, and the test waits for that note. The test makes
+  /// no second wait for the applied changes, because that wait would raise the task to the
+  /// priority of the test. No step holds the task, so the read always comes, also when the wait
+  /// raises nothing.
   @Test func theWaitRaisesTheApplierToThePriorityOfTheWaiter()
     async throws
   {
     let index = await Self.makeIndex(label: "priority")
-    let seen = Mutex<TaskPriority?>(nil)
+    let seen = WatchedValue<TaskPriority?>(nil)
     let updates = TranscriptSearchUpdates(index: index) { _ in
-      try await pollUntil(limit: Self.priorityPollLimit, interval: Self.priorityPollInterval) {
-        Task.currentPriority >= Self.waiterPriority
-      }
-      seen.withLock { $0 = Task.currentPriority }
+      seen.update { $0 = Task.currentPriority }
       return nil
     }
-    updates.indexHistory(Self.history(answer: "Quokkas live on an island."), of: Self.sessionId)
 
     await Task(priority: Self.waiterPriority) { await updates.waitUntilApplied() }.value
+    updates.indexHistory(Self.history(answer: "Quokkas live on an island."), of: Self.sessionId)
+    let priority = try await seen.wait(for: "the read of the summary") { $0 != nil }
 
-    #expect(try #require(seen.withLock { $0 }) >= Self.waiterPriority)
+    #expect(try #require(priority) >= Self.waiterPriority)
   }
 
   /// The reconcile keeps the items of a session of a folder that the process cannot read.

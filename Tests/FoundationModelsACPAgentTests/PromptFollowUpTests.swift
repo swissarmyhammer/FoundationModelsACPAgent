@@ -43,7 +43,7 @@ import Tracing
   /// shell call runs to its end, and the read waits for the test. Thus the
   /// `runCode` call goes to the background when its settle period ends.
   private static let pipeReadingSnippet =
-    #"return await tools.shell.execute({ command: "cat \#(releasePipeName)" });"#
+    #"return await tools.shell.run({ command: "cat \#(releasePipeName)" });"#
 
   /// The completion token of the synthetic background run.
   private static let runToken = "run-1"
@@ -243,7 +243,7 @@ import Tracing
 
   /// The snippet that asks the person one question. The run goes to the
   /// background when the settle period of the call ends.
-  private static let askingSnippet = #"return await elicit("Which colour do you want?");"#
+  private static let askingSnippet = #"return await tools.ask.text({ message: "Which colour do you want?" });"#
 
   /// Whether a prompt that the model got holds a run result that got the
   /// `accept` action.
@@ -280,7 +280,7 @@ import Tracing
   private static func askInTheBackground(
     label: String, recorder: PromptRecorder? = nil
   ) async throws -> (
-    fixture: ScriptedPromptFixture, question: PendingElicitation,
+    fixture: ScriptedPromptFixture, question: FoundationModelsACPClient.PendingElicitation,
     updates: [UpdateSessionNotification]
   ) {
     let clock = ManualRunClock()

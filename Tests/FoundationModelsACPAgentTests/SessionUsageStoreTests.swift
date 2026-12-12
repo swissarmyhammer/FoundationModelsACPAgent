@@ -12,7 +12,7 @@ import Testing
 /// The Pinned and Recent lists of the server (D118 (e), D184): the agent
 /// gives the session directory a usage store in the state of this machine
 /// (``AgentHome/sessionUsageFile``), and the `sessions` endpoint reads it.
-@Suite struct SessionUsageStoreTests {
+@Suite(.closesHarnesses) struct SessionUsageStoreTests {
   /// The fields of a session in the lists.
   private static let fields = "{ id pinned lastUsedAt }"
 
@@ -34,11 +34,13 @@ import Testing
     return (id, folder)
   }
 
-  /// Runs a document on the `sessions` endpoint of the agent.
+  /// Runs a document on the `sessions` endpoint of the agent, as the user on a device of the
+  /// user: a pin is a change of a person, and a change with no known caller is refused.
   private static func run(_ composed: ComposedAgent, _ document: String) async throws -> GraphQLReply {
     let endpoint = SessionsGraph.endpoint(of: composed.agent.sessionDirectory)
     return try GraphQLReply(
-      try await endpoint.execute(query: document, variables: [:], operationName: nil, viewer: nil))
+      try await endpoint.execute(
+        query: document, variables: [:], operationName: nil, viewer: PersonViewer.device))
   }
 
   /// The ids of a list of the `sessions` endpoint.
@@ -46,6 +48,16 @@ import Testing
     let reply = try await run(composed, "{ \(list) \(fields) }")
     #expect(reply.codes.isEmpty, "\(reply.text)")
     let items = try #require(reply.data?[list.components(separatedBy: "(")[0]] as? [[String: Any]])
+    return items.compactMap { $0["id"] as? String }
+  }
+
+  /// The ids of the sessions of a page of the `sessions` endpoint, such as `recentSessions`
+  /// (`SessionPage`, the endpoint version 5 of Multitool c4387c7a).
+  private static func pageIds(_ composed: ComposedAgent, _ page: String) async throws -> [String] {
+    let reply = try await run(composed, "{ \(page) { items \(fields) } }")
+    #expect(reply.codes.isEmpty, "\(reply.text)")
+    let object = try #require(reply.data?[page] as? [String: Any])
+    let items = try #require(object["items"] as? [[String: Any]])
     return items.compactMap { $0["id"] as? String }
   }
 
@@ -77,7 +89,7 @@ import Testing
       ResumeSessionRequest(cwd: AbsolutePath(rawValue: first.folder.path), sessionId: first.id))
 
     let pinned = try await Self.ids(composed, "pinnedSessions")
-    let recent = try await Self.ids(composed, "recentSessions")
+    let recent = try await Self.pageIds(composed, "recentSessions")
     await composed.closeOpenSessions()
 
     #expect(pinned == [first.id.rawValue])
@@ -96,7 +108,7 @@ import Testing
     _ = try await composed.agent.resumeSession(
       ResumeSessionRequest(cwd: AbsolutePath(rawValue: first.folder.path), sessionId: first.id))
 
-    let recent = try await Self.ids(composed, "recentSessions")
+    let recent = try await Self.pageIds(composed, "recentSessions")
     await composed.closeOpenSessions()
 
     #expect(recent == [first.id.rawValue, second.id.rawValue])

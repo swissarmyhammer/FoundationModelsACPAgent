@@ -11,12 +11,12 @@ import Testing
 
 /// The agent registry of a session watches its layers (task ^a84x0wm): a new
 /// `AGENT.md` that a person, Finder or iCloud writes after the session
-/// started reaches the `agents` endpoint of the session.
+/// started reaches the group `agents` of the session.
 ///
 /// Each test starts one session over the in-memory wire, with a temporary
 /// root settings folder (the synced root of the custom home of the agent)
-/// and a temporary working directory. The client reads the `agents`
-/// endpoint through `_sah/graphql/execute` and `_sah/graphql/subscribe`.
+/// and a temporary working directory. The client reads the group `agents`
+/// through `_sah/graphql/execute` and `_sah/graphql/subscribe`.
 ///
 /// A test does not wait for a fixed time, and no real FSEvents stream runs:
 /// the agent watches through a folder watcher whose events the test gives
@@ -47,16 +47,16 @@ import Testing
   /// directory.
   private static let skillsProjectLayerName = ".\(ToolCatalog.skillsDotfolderName)"
 
-  /// The `cursor` query of the `agents` endpoint.
-  private static let cursorQuery = "{ cursor }"
+  /// The `cursor` query of the group `agents`.
+  private static let cursorQuery = "{ agents { cursor } }"
 
   /// The query of the ids of the agents of the catalog.
-  private static let agentsQuery = "{ agents { items { id } } }"
+  private static let agentsQuery = "{ agents { list { items { id } } } }"
 
-  /// The `changes(after:)` subscription of the `agents` endpoint after the
-  /// cursor in the `after` variable.
+  /// The feed of the group `agents` after the cursor in the `after`
+  /// variable.
   private static let changesSubscription = """
-    subscription($after: String) { changes(after: $after) { cursor added } }
+    subscription($after: String) { agentsChanged(after: $after) { cursor added } }
     """
 
   /// The id of the one subscription of each test.
@@ -68,8 +68,8 @@ import Testing
   // MARK: - The root settings folder
 
   /// A new `<root settings folder>/<id>/AGENT.md` that is written after the
-  /// session started gives a change event on the `changes(after:)`
-  /// subscription of the `agents` endpoint, and the event adds the agent.
+  /// session started gives a change event on the feed of the group `agents`,
+  /// and the event adds the agent.
   @Test
   func aNewAgentInTheRootSettingsFolderGivesAChangeEvent() async throws {
     let fixture = try await WatchFixture.make(label: "AgentCatalogWatchTests-root-event")
@@ -81,7 +81,7 @@ import Testing
   }
 
   /// After the change event of a new agent in the root settings folder, the
-  /// next `agents` query lists the new agent: the endpoint reads the current
+  /// next `agents` query lists the new agent: the group reads the current
   /// catalog, not a copy from the session start.
   @Test
   func theNextQueryAfterTheChangeListsTheNewAgent() async throws {
@@ -96,7 +96,7 @@ import Testing
   // MARK: - The project layer
 
   /// A new `<cwd>/.agents/<id>/AGENT.md` that is written after the session
-  /// started gives a change event on the `agents` endpoint too, also when
+  /// started gives a change event on the group `agents` too, also when
   /// the project layer folder was not there at the session start.
   @Test
   func aNewAgentInTheProjectLayerGivesAChangeEvent() async throws {
@@ -274,7 +274,7 @@ import Testing
       })
   }
 
-  /// Reads the cursor of the `agents` endpoint, subscribes to the changes
+  /// Reads the cursor of the group `agents`, subscribes to the changes
   /// after it, writes the new agent in `layer`, and waits for the change
   /// event that adds it.
   ///
@@ -283,14 +283,15 @@ import Testing
   ///   - layer: The layer folder that gets `<layer>/<id>/AGENT.md`.
   /// - Returns: The ids that the change event adds.
   /// - Throws: Whatever the wire or the write throws; an
-  ///   `ExpectationFailedError` when the endpoint gives no cursor.
+  ///   `ExpectationFailedError` when the group gives no cursor.
   private static func addedIDs(on fixture: WatchFixture, writingIn layer: URL) async throws
     -> [String]
   {
-    let cursor = try #require(try await fixture.execute(query: cursorQuery).cursor)
+    let cursor = try #require(
+      try await fixture.execute(query: cursorQuery).cursor(ofGroup: AgentsGraph.endpointName))
     _ = try await fixture.harness.subscribe(
-      id: subscriptionId, endpoint: AgentsGraph.endpointName, sessionId: fixture.sessionId,
-      query: changesSubscription, variables: .object(["after": .string(cursor)]))
+      id: subscriptionId, sessionId: fixture.sessionId, query: changesSubscription,
+      variables: .object(["after": .string(cursor)]))
     return try await addedIDs(afterWriting: newAgentID, in: layer, on: fixture)
   }
 
@@ -317,15 +318,15 @@ import Testing
     return addedIDs(in: notifications)
   }
 
-  /// The ids that the `changes` events of the notifications add, in order.
+  /// The ids that the `agentsChanged` events of the notifications add, in order.
   ///
   /// - Parameter notifications: The recorded notifications.
   /// - Returns: The added ids of each `_sah/graphql/next` event.
   private static func addedIDs(in notifications: [GraphQLTunnelNotification]) -> [String] {
     notifications.flatMap { notification -> [String] in
       guard case .next(let next) = notification,
-        case .array(let added)? = jsonObject(of: jsonObject(of: next.payload.data)?["changes"])?[
-          "added"]
+        case .array(let added)? = jsonObject(
+          of: jsonObject(of: next.payload.data)?["agentsChanged"])?["added"]
       else {
         return []
       }
@@ -333,14 +334,14 @@ import Testing
     }
   }
 
-  /// The ids of the `agents` field of a query result.
+  /// The ids of the `list` field of the group `agents` in a query result.
   ///
   /// - Parameter result: The result of ``agentsQuery``.
   /// - Returns: The ids, in catalog order.
   private static func agentIDs(of result: SAH.GraphQL.ExecutionResult) -> [String] {
-    // The `agents` query gives a page (FoundationModelsAgents 9016ccb): the
-    // agents are its items.
-    let page = jsonObject(of: jsonObject(of: result.data)?["agents"])
+    // The list gives a page (FoundationModelsAgents 9016ccb): the agents are
+    // its items.
+    let page = jsonObject(of: result.groupData(AgentsGraph.endpointName)?["list"])
     guard case .array(let agents)? = page?["items"] else {
       return []
     }
@@ -417,14 +418,12 @@ private struct WatchFixture {
     ).sessionId
   }
 
-  /// Sends one `_sah/graphql/execute` call to the `agents` endpoint of the
-  /// session.
+  /// Sends one `_sah/graphql/execute` call with the session.
   ///
   /// - Parameter query: The GraphQL document.
   /// - Returns: The result of the call.
   /// - Throws: Whatever the wire throws.
   func execute(query: String) async throws -> SAH.GraphQL.ExecutionResult {
-    try await harness.execute(
-      endpoint: AgentsGraph.endpointName, sessionId: sessionId, query: query)
+    try await harness.execute(sessionId: sessionId, query: query)
   }
 }

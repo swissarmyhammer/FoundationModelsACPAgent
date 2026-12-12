@@ -473,15 +473,25 @@ public actor ProfileStore {
     [UUID: AsyncStream<ProfileChange>.Continuation]
   >([:])
 
-  /// The watcher of the `profiles` folder of each watched level, keyed by
+  /// The watch of the `profiles` folder of each watched level, keyed by
   /// the path of the folder.
-  private var watchers: [String: DotfolderWatcher] = [:]
+  private var watchers: [String: DotfolderRootWatch] = [:]
+
+  /// The dotfolder watch service through which the store watches the `profiles` folder of each
+  /// watched level, or `nil` for no watch.
+  private let watchService: DotfolderWatchService?
 
   /// Makes a store over the folders of a host.
   ///
-  /// - Parameter settingsFolders: The settings folders of the host.
-  public init(settingsFolders: SettingsFolders) {
+  /// - Parameters:
+  ///   - settingsFolders: The settings folders of the host.
+  ///   - watchService: The dotfolder watch service through which the store watches, or `nil` for
+  ///     no watch. The default is the one service of the process, ``HostDotfolderWatch/shared``.
+  public init(
+    settingsFolders: SettingsFolders, watchService: DotfolderWatchService? = HostDotfolderWatch.shared
+  ) {
     layers = ProfileLayers(settingsFolders: settingsFolders)
+    self.watchService = watchService
   }
 
   // MARK: - Writes
@@ -699,23 +709,25 @@ public actor ProfileStore {
   /// - Parameter cwd: The working directory of the session level, or `nil`
   ///   for the user level only.
   public func startWatching(cwd: URL?) {
+    guard let watchService else { return }
     for level in SettingsLevel.watched(cwd: cwd) {
       guard let folder = layers.folder(of: level), watchers[folder.path] == nil else {
         continue
       }
-      let watcher = DotfolderWatcher(roots: [folder]) { [weak self] in
+      watchers[folder.path] = DotfolderRootWatch(
+        root: folder, source: level.source, service: watchService, owner: .profilesStore
+      ) { [weak self] in
         self?.send(ProfileChange(level: level, name: nil))
       }
-      watchers[folder.path] = watcher
-      watcher.start()
     }
   }
 
-  /// Stops each watcher, and ends each open ``changes()`` stream.
-  public func stopWatching() {
-    for watcher in watchers.values {
-      watcher.stop()
-    }
+  /// Stops each watch, and ends each open ``changes()`` stream. The call
+  /// returns after each watch stopped: the process has one folder watcher,
+  /// and the shutdown of the agent must leave no watch of the store on it
+  /// (card ^qytf60q).
+  public func stopWatching() async {
+    let stopped = Array(watchers.values)
     watchers.removeAll()
     let continuations = subscribers.withLock { subscribers in
       defer { subscribers.removeAll() }
@@ -724,6 +736,7 @@ public actor ProfileStore {
     for continuation in continuations {
       continuation.finish()
     }
+    await DotfolderRootWatch.stopEach(stopped)
   }
 
   /// Forgets the continuation of a ``changes()`` stream that ended.

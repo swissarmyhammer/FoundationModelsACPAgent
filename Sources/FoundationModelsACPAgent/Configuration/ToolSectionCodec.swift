@@ -1,5 +1,6 @@
 import Foundation
 import FoundationModelsExtras
+import FoundationModelsMultitool
 import FoundationModelsSkills
 
 // MARK: - The per-tool codec
@@ -89,7 +90,7 @@ public enum ToolSection<Options: ToolSectionOptions>: Codable, Equatable, Sendab
 // MARK: - The option bodies
 
 /// The `tools.files:` body — the three flags and the exclude list of
-/// `withFiles(root:additionalRoots:readOnly:allowSymlinks:recordsChanges:excludePatterns:)`
+/// `withFiles(root:additionalRoots:readOnly:allowSymlinks:recordsChanges:excludePatterns:folderWatch:)`
 /// that config may set. The root set is session state, not
 /// config, so it is not here.
 ///
@@ -111,7 +112,7 @@ public struct FilesToolOptions: ToolSectionOptions, KeyCheckedSection {
   public var recordsChanges: Bool
 
   /// The exclude patterns, in gitignore syntax, that the search verbs of
-  /// the files capability (`files.grep`, `files.glob` and each other verb
+  /// the files capability (`files.search`, `files.list` and each other verb
   /// that walks a tree) skip. A read or a write of an explicit path does
   /// not change, and a call that sets `respectGitIgnore: false` does not
   /// turn these patterns off.
@@ -181,7 +182,7 @@ public struct ShellToolOptions: ToolSectionOptions, KeyCheckedSection {
   /// directory share one store.
   ///
   /// Only the user can read the log of the store. The agent does not change
-  /// the mode of a folder that is there, or of an other file in it. The
+  /// the mode of a folder that is there, or of another file in it. The
   /// default folder of the project is the folder of the agent, also when this
   /// value names it.
   public var storeDirectory: URL?
@@ -224,10 +225,10 @@ public struct CodeContextToolOptions: ToolSectionOptions, KeyCheckedSection {
   public var autoInstall: Bool
 
   /// Whether the index embeds each chunk with the profile's embedding
-  /// slot, which is what the `searchCode` verb ranks with. The embedding
+  /// slot, which is what the `search` verb of the `code` tool ranks with. The embedding
   /// pass of a large repository is long, and it uses the same GPU as the
   /// model. With `false`, the context gets no embedder, so the index calls
-  /// no model: each other verb works, and `searchCode` answers with an
+  /// no model: each other verb works, and `search` answers with an
   /// error that says the embedding layer is off.
   public var semanticSearch: Bool
 
@@ -403,25 +404,42 @@ public struct WebToolOptions: SwitchableToolOptions, KeyCheckedSection {
   /// These options with the value of each `keychain:<name>` reference
   /// from `store`. A literal key does not change.
   ///
-  /// A reference with no item, or a reference whose lookup throws, is
-  /// left out, thus its key acts as not set. A reference with no item
-  /// adds one ``ConfigurationWarning/unresolvedSecret(keyPath:reference:)``
-  /// to `warnings`. A reference whose lookup throws adds one
+  /// A reference to the item of another key (``SecretItemName``), a
+  /// reference with no item, or a reference whose lookup throws, is left
+  /// out, thus its key acts as not set. A reference to another item adds
+  /// one ``ConfigurationWarning/otherItemSecret(keyPath:reference:ownItem:)``.
+  /// A reference with no item adds one
+  /// ``ConfigurationWarning/unresolvedSecret(keyPath:reference:)`` to
+  /// `warnings`. A reference whose lookup throws adds one
   /// ``ConfigurationWarning/unreadableSecret(keyPath:reference:)``. The
   /// warnings come in the provider table order. No warning holds a value.
   ///
+  /// A key whose address is not in the record of the addresses of the
+  /// secrets (card ^m9df7c5) acts as not set, and adds one
+  /// ``ConfigurationWarning/secretAddressChanged(keyPath:kind:name:address:)``.
+  ///
   /// - Parameters:
   ///   - store: The store that gives the value of each reference.
+  ///   - secretGuard: The rules of the references that span more than one
+  ///     key: a key with an item that two or more keys name acts as not set,
+  ///     and so does a key with an address that the record does not hold.
   ///   - warnings: The warnings of the load. This adds one warning for
   ///     each reference that has no value.
   /// - Returns: The options with each reference resolved.
   func resolvingSecrets(
-    through store: any SecretStore, warnings: inout [ConfigurationWarning]
+    through store: any SecretStore, secretGuard: SecretReferenceGuard,
+    warnings: inout [ConfigurationWarning]
   ) -> WebToolOptions {
     var resolved = self
     for name in WebAPIKeyName.allCases {
+      if let refusal = secretGuard.addressRefusal(of: Self.keyPath(of: name)) {
+        warnings.append(refusal)
+        resolved.apiKeys[name] = nil
+        continue
+      }
       resolved.apiKeys[name] = apiKeys[name]?.resolved(
-        through: store, keyPath: Self.keyPath(of: name), warnings: &warnings)
+        through: store, keyPath: Self.keyPath(of: name), ownItem: SecretItemName.webAPIKey(name),
+        sharedNames: secretGuard.sharedNames, warnings: &warnings)
     }
     return resolved
   }
@@ -459,8 +477,8 @@ extension ToolSection where Options: SwitchableToolOptions {
 
 /// The body of a tool section whose only key is `enabled`: whether the
 /// capability mounts. The capability is on by default, and the scalar
-/// `<name>: false` of the shared codec turns it off too. ``GitToolOptions``
-/// and ``EnvironmentToolOptions`` are names of this type.
+/// `<name>: false` of the shared codec turns it off too.
+/// ``EnvironmentToolOptions`` is a name of this type.
 public struct SwitchOnlyToolOptions: SwitchableToolOptions, KeyCheckedSection {
   /// Whether the capability mounts.
   public var enabled: Bool
@@ -491,20 +509,6 @@ public struct SwitchOnlyToolOptions: SwitchableToolOptions, KeyCheckedSection {
   }
 }
 
-/// The `tools.git:` body: whether the git capability mounts.
-///
-/// ```yaml
-/// tools:
-///   git:
-///     enabled: true
-/// ```
-///
-/// The git verbs — `tools.git.blame`, `show`, `log`, `commit`, `status`,
-/// `branches`, `changes` and `diff` — only read the repository, thus the
-/// capability is on by default. Its root is the session working directory,
-/// so the section has no root key.
-public typealias GitToolOptions = SwitchOnlyToolOptions
-
 /// The `tools.environment:` body: whether the environment capability mounts.
 ///
 /// ```yaml
@@ -513,26 +517,12 @@ public typealias GitToolOptions = SwitchOnlyToolOptions
 ///     enabled: true
 /// ```
 ///
-/// The environment verbs — `tools.environment.variables`, `os` and `now` —
-/// only read the process, thus the capability is on by default (the user
+/// The GraphQL group `environment` — its fields `variables`, `os` and `now` —
+/// only reads the process, thus the capability is on by default (the user
 /// decided this on 2026-10-09). `variables` gives the model each variable of
 /// the agent process, secrets too: set `enabled: false` to keep them out of
 /// the model context. The section has no variable filter.
 public typealias EnvironmentToolOptions = SwitchOnlyToolOptions
-
-/// The `tools.kanban:` body: whether the kanban tool mounts.
-///
-/// ```yaml
-/// tools:
-///   kanban:
-///     enabled: true
-/// ```
-///
-/// The kanban tool reads and changes the task board of the session working
-/// directory. The host that has the tool mounts it as a verb group of the
-/// Multitool registry, with its own actor for each session. This section
-/// only switches it. A host that has no kanban tool ignores the section.
-public typealias KanbanToolOptions = SwitchOnlyToolOptions
 
 // MARK: - The mcp entry
 
@@ -622,10 +612,13 @@ public struct MCPServerConfiguration: Codable, Equatable, Sendable, KeyCheckedSe
   }
 
   /// Encodes the same keys `init(from:)` reads. A reference encodes as
-  /// `keychain:<name>`, and never as its value. A literal env value
-  /// encodes as it is. A literal header encodes as the redacted form, and
-  /// with ``Swift/CodingUserInfoKey/omitsConfiguredSecrets`` set, the
-  /// `headers` map holds the references only.
+  /// `keychain:<name>`, and never as its value. A literal header encodes as
+  /// the redacted form, and with
+  /// ``Swift/CodingUserInfoKey/omitsConfiguredSecrets`` set, the `headers`
+  /// map holds the references only. A literal env value encodes as the
+  /// redacted form in a document that a person reads (`/config`,
+  /// `config show`, card ^42v3rrv), and as it is in a document for a layer
+  /// file, where the server needs it.
   public func encode(to encoder: any Encoder) throws {
     var container = encoder.container(keyedBy: CodingKeys.self)
     try container.encode(name, forKey: .name)
@@ -633,7 +626,9 @@ public struct MCPServerConfiguration: Codable, Equatable, Sendable, KeyCheckedSe
     case .stdio(let command, let args, let env):
       try container.encode(command, forKey: .command)
       try container.encode(args, forKey: .args)
-      try container.encode(env.mapValues(\.plainForm), forKey: .env)
+      try container.encode(
+        env.mapValues { encoder.omitsConfiguredSecrets ? $0.plainForm : $0.shownForm },
+        forKey: .env)
     case .http(let url, let headers):
       try container.encode(url, forKey: .url)
       try container.encode(encoder.writtenSecrets(headers), forKey: .headers)
@@ -646,31 +641,194 @@ public struct MCPServerConfiguration: Codable, Equatable, Sendable, KeyCheckedSe
   /// This entry with the value of each `keychain:<name>` reference of its
   /// `env` or `headers` map from `store`. A literal does not change.
   ///
+  /// A reference to the Keychain item of another key (``SecretItemName``,
+  /// card ^42v3rrv) leaves out the whole server: the server is not
+  /// connected, so no secret of another key goes to its host. Each such
+  /// reference adds one
+  /// ``ConfigurationWarning/otherItemSecret(keyPath:reference:ownItem:)``.
   /// A reference with no value leaves out only its variable or header,
   /// and the server stays. It adds one warning, whose key path names the
   /// server and the key, such as `tools.mcp.github.headers.Authorization`.
   ///
   /// - Parameters:
   ///   - store: The store that gives the value of each reference.
+  ///   - sharedNames: The items that two or more keys name; a server with
+  ///     one of them is not connected.
   ///   - warnings: The warnings of the load.
-  /// - Returns: The entry with each reference resolved.
+  /// - Returns: The entry with each reference resolved, or `nil` when a
+  ///   reference names the item of another key.
   func resolvingSecrets(
-    through store: any SecretStore, warnings: inout [ConfigurationWarning]
-  ) -> MCPServerConfiguration {
+    through store: any SecretStore, sharedNames: Set<String>,
+    warnings: inout [ConfigurationWarning]
+  ) -> MCPServerConfiguration? {
+    var entryWarnings: [ConfigurationWarning] = []
     var resolved = self
     switch transport {
     case .stdio(let command, let args, let env):
       resolved.transport = .stdio(
         command: command, args: args,
         env: env.resolvingSecrets(
-          through: store, section: keyPath(of: .env), warnings: &warnings))
+          through: store, section: keyPath(of: .env), ownItem: ownItem(of: MCPSecretKey.env),
+          sharedNames: sharedNames, warnings: &entryWarnings))
     case .http(let url, let headers):
       resolved.transport = .http(
         url: url,
         headers: headers.resolvingSecrets(
-          through: store, section: keyPath(of: .headers), warnings: &warnings))
+          through: store, section: keyPath(of: .headers),
+          ownItem: ownItem(of: MCPSecretKey.header), sharedNames: sharedNames,
+          warnings: &entryWarnings))
     }
-    return resolved
+    warnings += entryWarnings
+    let refused = entryWarnings.contains { $0.isOtherItemSecret || $0.isSharedSecret }
+    return refused ? nil : resolved
+  }
+
+  /// Gives the own item of one key of a map of this entry.
+  ///
+  /// - Parameter secretKey: Makes the kind of the secret from the key of
+  ///   the map.
+  /// - Returns: The function from the key of the map to its own item, or to
+  ///   `nil` when the server owns no item (``SecretItemName/mcpServerOwnItem(_:_:)``).
+  private func ownItem(of secretKey: @escaping (String) -> MCPSecretKey) -> (String) -> String? {
+    { [name] key in SecretItemName.mcpServerOwnItem(name, secretKey(key)) }
+  }
+
+  /// Each `keychain:` reference of the `env` or `headers` map of this
+  /// entry, with the dotted key path of its key.
+  var secretReferences: [(keyPath: String, reference: String)] {
+    let (map, mapKey): ([String: ConfiguredSecret], CodingKeys) =
+      switch transport {
+      case .stdio(_, _, let env): (env, .env)
+      case .http(_, let headers): (headers, .headers)
+      }
+    return map.keys.sorted().compactMap { key in
+      map[key]?.reference.map { reference in
+        (keyPath(of: mapKey) + LoadedConfiguration.keyPathSeparator + key, reference)
+      }
+    }
+  }
+
+  /// The own items of the keys of the `env` or `headers` map of this entry
+  /// (``SecretItemName/mcpServer(_:_:)``).
+  var ownItems: [String] {
+    switch transport {
+    case .stdio(_, _, let env):
+      env.keys.map { SecretItemName.mcpServer(name, .env($0)) }
+    case .http(_, let headers):
+      headers.keys.map { SecretItemName.mcpServer(name, .header($0)) }
+    }
+  }
+
+  /// The address of this entry for the record of the addresses of the
+  /// secrets (``SecretAddress``, card ^m9df7c5): the `url` and the headers
+  /// of an http server, or the `command`, the `args` and the `env` of a
+  /// stdio server. A person reads the scheme, the host and the port of the
+  /// url, or the name of the program and the numbers of its arguments and
+  /// environment names (``programText(command:arguments:environment:)``);
+  /// each other fact stays in the digest only.
+  var secretAddress: SecretAddress {
+    switch transport {
+    case .stdio(let command, let args, let env):
+      SecretAddress(
+        text: Self.programText(command: command, arguments: args.count, environment: env.count),
+        facts: SecretAddress.facts(of: env, prefix: CodingKeys.env.stringValue).merging([
+          CodingKeys.command.stringValue: command,
+          CodingKeys.args.stringValue: args.joined(separator: SecretAddress.listSeparator),
+        ]) { _, fact in fact })
+    case .http(let url, let headers):
+      SecretAddress(
+        text: SecretAddress.shownURL(url),
+        facts: SecretAddress.facts(of: headers, prefix: CodingKeys.headers.stringValue).merging([
+          CodingKeys.url.stringValue: url
+        ]) { _, fact in fact })
+    }
+  }
+
+  /// Tells if this entry has the same place as another entry: the same
+  /// address (``hasSameAddress(as:)``) and the same literal `env` values.
+  /// The references can differ: a rename and a restore move the items of
+  /// a server to its name (``SecretAddressWriteRecord``, card ^m9df7c5).
+  ///
+  /// - Parameter other: The other entry.
+  /// - Returns: `true` for the same place.
+  func hasSamePlace(as other: MCPServerConfiguration) -> Bool {
+    hasSameAddress(as: other) && Self.bytes(of: literalEnv) == Self.bytes(of: other.literalEnv)
+  }
+
+  /// Tells if the place of two servers is the same as `==` of Swift compares
+  /// texts, which counts two spellings of one text as equal. It is true more
+  /// often than ``hasSamePlace(as:)``. Only a check that a match makes
+  /// stricter uses it.
+  ///
+  /// - Parameter other: The other server.
+  /// - Returns: `true` for places that are equal as texts.
+  func hasEquivalentPlace(as other: MCPServerConfiguration) -> Bool {
+    addressParts == other.addressParts && literalEnv == other.literalEnv
+  }
+
+  /// The names and the values of an environment, as bytes.
+  ///
+  /// - Parameter environment: The environment.
+  /// - Returns: One pair for each name.
+  private static func bytes(of environment: [String: String]) -> Set<[[UInt8]]> {
+    Set(environment.map { [$0.key.exactBytes, $0.value.exactBytes] })
+  }
+
+  /// The transport and the texts of the address: the command and the
+  /// arguments of a stdio server, or the URL of an http server.
+  private var addressParts: [String] {
+    switch transport {
+    case .stdio(let command, let args, _):
+      [CodingKeys.command.stringValue, command] + args
+    case .http(let url, _):
+      [CodingKeys.url.stringValue, url]
+    }
+  }
+
+  /// The literal values of the `env` of a stdio server, by their names;
+  /// none for an http server.
+  private var literalEnv: [String: String] {
+    guard case .stdio(_, _, let env) = transport else {
+      return [:]
+    }
+    return env.compactMapValues { $0.reference == nil ? $0.value : nil }
+  }
+
+  /// The text of the address of a stdio server: the name of its program
+  /// and the numbers of its arguments and of its environment names, such
+  /// as `npx, 3 arguments, 1 environment name`. No argument and no value
+  /// shows: an argument can hold a token.
+  ///
+  /// - Parameters:
+  ///   - command: The command of the server.
+  ///   - arguments: The number of the arguments.
+  ///   - environment: The number of the environment names.
+  /// - Returns: The text.
+  static func programText(command: String, arguments: Int, environment: Int) -> String {
+    let program = (command as NSString).lastPathComponent
+    return "\(program), \(arguments) \(arguments == 1 ? "argument" : "arguments"), "
+      + "\(environment) \(environment == 1 ? "environment name" : "environment names")"
+  }
+
+  /// The dotted key path of one server of the `tools.mcp` list, such as
+  /// `tools.mcp.github`. The name stands in place of the list index, so
+  /// that a warning and a record name the server.
+  ///
+  /// - Parameter name: The name of the server.
+  /// - Returns: The key path.
+  static func keyPath(ofServer name: String) -> String {
+    [ToolsConfiguration.dottedSection(ToolsConfiguration.CodingKeys.mcp.stringValue), name]
+      .joined(separator: LoadedConfiguration.keyPathSeparator)
+  }
+
+  /// Tells if this entry has the same address as another entry: the same
+  /// `url` of an http server, or the same `command` and `args` of a stdio
+  /// server.
+  ///
+  /// - Parameter other: The other entry.
+  /// - Returns: `true` for the same address.
+  func hasSameAddress(as other: MCPServerConfiguration) -> Bool {
+    addressParts.map(\.exactBytes) == other.addressParts.map(\.exactBytes)
   }
 
   /// The dotted key path of one map of this entry, such as
@@ -680,11 +838,7 @@ public struct MCPServerConfiguration: Codable, Equatable, Sendable, KeyCheckedSe
   /// - Parameter key: The key of the map.
   /// - Returns: The key path.
   private func keyPath(of key: CodingKeys) -> String {
-    [
-      ToolsConfiguration.dottedSection(ToolsConfiguration.CodingKeys.mcp.stringValue), name,
-      key.stringValue,
-    ]
-    .joined(separator: LoadedConfiguration.keyPathSeparator)
+    Self.keyPath(ofServer: name) + LoadedConfiguration.keyPathSeparator + key.stringValue
   }
 
   /// Throws when `key` is present although it belongs to the other
@@ -726,6 +880,30 @@ public enum MCPToolSection: Codable, Equatable, Sendable {
     self = .enabled(servers: try container.decode([MCPServerConfiguration].self))
   }
 
+  /// The MCP servers of the `tools.mcp` list of a settings tree.
+  ///
+  /// - Parameter root: The tree of a level, or a merged tree.
+  /// - Returns: The servers, or none when the tree has no list, the list is
+  ///   off, or the list does not decode.
+  static func servers(in root: YAMLValue) -> [MCPServerConfiguration] {
+    guard let list = root.value(at: SecretAddressEntries.mcpKeyPath),
+      case .enabled(let servers)? = try? list.decoded(as: MCPToolSection.self)
+    else {
+      return []
+    }
+    return servers
+  }
+
+  /// The names that two or more servers of the `tools.mcp` list of a
+  /// settings tree have. The record of the addresses of the secrets knows a
+  /// server by its name, thus no server of such a name gets a secret.
+  ///
+  /// - Parameter root: The tree of a level, or a merged tree.
+  /// - Returns: The names.
+  static func repeatedNames(in root: YAMLValue) -> Set<String> {
+    servers(in: root).map(\.name).repeatedElements
+  }
+
   /// Encodes `false` for `.disabled` and the server list for `.enabled`.
   public func encode(to encoder: any Encoder) throws {
     switch self {
@@ -737,21 +915,48 @@ public enum MCPToolSection: Codable, Equatable, Sendable {
   }
 
   /// This section with the value of each `keychain:<name>` reference of
-  /// each server from `store`. A section that is off holds no server.
+  /// each server from `store`. A section that is off holds no server. A
+  /// server with a reference to the item of another key, and a server that
+  /// the project rules of `secretGuard` refuse, is left out (card ^42v3rrv).
+  /// A server with a reference whose name another server has too is left out
+  /// (``ConfigurationWarning/duplicateServerName(name:)``).
+  /// A server whose address is not in the record of the addresses of the
+  /// secrets is left out too, with one
+  /// ``ConfigurationWarning/secretAddressChanged(keyPath:kind:name:address:)``
+  /// (card ^m9df7c5).
   ///
   /// - Parameters:
   ///   - store: The store that gives the value of each reference.
+  ///   - secretGuard: The rules of the references that span more than one
+  ///     key.
   ///   - warnings: The warnings of the load. The warnings come in the
   ///     order of the servers.
   /// - Returns: The section with each reference resolved.
   func resolvingSecrets(
-    through store: any SecretStore, warnings: inout [ConfigurationWarning]
+    through store: any SecretStore, secretGuard: SecretReferenceGuard,
+    warnings: inout [ConfigurationWarning]
   ) -> MCPToolSection {
     switch self {
     case .disabled:
       .disabled
     case .enabled(let servers):
-      .enabled(servers: servers.map { $0.resolvingSecrets(through: store, warnings: &warnings) })
+      .enabled(
+        servers: servers.compactMap { server in
+          let refusals =
+            secretGuard.duplicateRefusals(of: server) + secretGuard.projectRefusals(of: server)
+          guard refusals.isEmpty else {
+            warnings += refusals
+            return nil
+          }
+          if let refusal = secretGuard.addressRefusal(
+            of: MCPServerConfiguration.keyPath(ofServer: server.name))
+          {
+            warnings.append(refusal)
+            return nil
+          }
+          return server.resolvingSecrets(
+            through: store, sharedNames: secretGuard.sharedNames, warnings: &warnings)
+        })
     }
   }
 }
@@ -829,32 +1034,61 @@ public struct ToolsConfiguration: Codable, Equatable, Sendable, KeyCheckedSectio
   /// ```
   public var marketplacesTrash: [TrashedItem<MarketplaceSource>] = []
 
+  /// The default of ``marketplaceFetchTimeoutSeconds`` (the user,
+  /// 2026-12-11).
+  public static let defaultMarketplaceFetchTimeoutSeconds = 60
+
+  /// The time limit, in seconds, of each fetch of a marketplace. It is a
+  /// positive whole number: no value turns the limit off. A fetch that takes
+  /// longer fails, and the marketplace keeps its last good snapshot.
+  ///
+  /// ```yaml
+  /// tools:
+  ///   marketplaceFetchTimeoutSeconds: 60
+  /// ```
+  public var marketplaceFetchTimeoutSeconds = defaultMarketplaceFetchTimeoutSeconds
+
+  /// ``marketplaceFetchTimeoutSeconds`` as a duration.
+  var marketplaceFetchTimeout: Duration { .seconds(marketplaceFetchTimeoutSeconds) }
+
   /// The code context capability's entry.
   public var codeContext = ToolSection<CodeContextToolOptions>.enabled(CodeContextToolOptions())
 
   /// The web capability's entry: `tools.web.search` and
-  /// `tools.web.fetch`, with the keyless providers when no key is set.
+  /// `tools.web.read`, with the keyless providers when no key is set.
   public var web = ToolSection<WebToolOptions>.enabled(WebToolOptions())
-
-  /// The git capability's entry: the read-only `tools.git` verbs over the
-  /// session working directory.
-  public var git = ToolSection<GitToolOptions>.enabled(GitToolOptions())
 
   /// The environment capability's entry: the read-only
   /// `tools.environment` verbs `variables`, `os` and `now`.
   public var environment = ToolSection<EnvironmentToolOptions>.enabled(EnvironmentToolOptions())
 
-  /// The kanban entry: the task board tool of the host, when the host has
-  /// one (``KanbanToolOptions``).
-  public var kanban = ToolSection<KanbanToolOptions>.enabled(KanbanToolOptions())
-
   /// The mcp entry — the one list-bodied section.
   public var mcp = MCPToolSection.enabled(servers: [])
 
+  /// The Trash of the MCP servers of the layer (card ^qjhygat): one record
+  /// for each server that `trash mcp server` took out of ``mcp``, with its
+  /// trash ID, its index in the list and its trash time (`TrashedItem` of
+  /// Extras). `restore mcp server` puts it back, and `empty trash` removes
+  /// its record. A session connects no server of the Trash. Each secret of a
+  /// record is an item of its trash ID (`mcp.trash.<trashID>.header.<n>`).
+  ///
+  /// ```yaml
+  /// tools:
+  ///   mcpTrash:
+  ///     - trashID: 01M9...
+  ///       item:
+  ///         name: remote
+  ///         url: https://example.com/mcp
+  ///       index: 0
+  ///       trashed: 2026-12-08T13:00:00Z
+  /// ```
+  public var mcpTrash: [TrashedItem<MCPServerConfiguration>] = []
+
   /// The YAML spelling of each tool key.
   public enum CodingKeys: String, CodingKey, CaseIterable {
-    case files, shell, marketplaces, marketplacesTrash, codeContext, web, git, environment, kanban
-    case mcp
+    case files, shell, marketplaces, marketplacesTrash, marketplaceFetchTimeoutSeconds
+    case codeContext, web, environment
+    case mcp, mcpTrash
   }
 
   /// The key of the `skills` tool under `tools:`. The tool is always on and has
@@ -868,19 +1102,35 @@ public struct ToolsConfiguration: Codable, Equatable, Sendable, KeyCheckedSectio
   /// warning for it.
   static let agentsKey = "agents"
 
-  /// The body keys of the `agents` section. `enabled` is the one key: the
-  /// value `true` changes nothing, and the value `false` gives a warning.
-  static let agentsBodyKeys: Set<String> = [SwitchOnlyToolOptions.CodingKeys.enabled.stringValue]
+  /// The key of the `git` group under `tools:`. The group is always on (the
+  /// user's decision of 2026-12-09, card ^zrrkt8x): its verbs only read the
+  /// repository, and the rules gate each change. The key stays known, as
+  /// ``agentsKey`` does, so a file that still has it loads.
+  static let gitKey = "git"
+
+  /// The key of the `kanban` group under `tools:`. The group is always on (the
+  /// user's decision of 2026-12-09, card ^zrrkt8x): the rules gate each change
+  /// of the board. The key stays known, as ``agentsKey`` does, so a file that
+  /// still has it loads.
+  static let kanbanKey = "kanban"
+
+  /// The body keys of a section of a tool that is always on and that had a
+  /// switch: `agents`, `git` and `kanban`. `enabled` is the one key: the value
+  /// `true` changes nothing, and the value `false` gives a warning.
+  static let switchBodyKeys: Set<String> = [SwitchOnlyToolOptions.CodingKeys.enabled.stringValue]
 
   /// The body keys of each tool that is always on and is not in the roster.
-  static let alwaysOnBodyKeys: [String: Set<String>] = [skillsKey: [], agentsKey: agentsBodyKeys]
+  static let alwaysOnBodyKeys: [String: Set<String>] = [
+    skillsKey: [], agentsKey: switchBodyKeys, gitKey: switchBodyKeys, kanbanKey: switchBodyKeys,
+  ]
 
   /// The default roster: every built-in on, with its defaults.
   public init() {}
 
   /// Decodes each named tool and keeps the enabled default for each
-  /// absent or null one. A key that names no tool, the `skills` key and the
-  /// `agents` key are not read here: the loader checks them before the decode.
+  /// absent or null one. A key that names no tool, and the keys of the tools
+  /// that are always on (``alwaysOnBodyKeys``), are not read here: the loader
+  /// checks them before the decode.
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     files =
@@ -895,20 +1145,27 @@ public struct ToolsConfiguration: Codable, Equatable, Sendable, KeyCheckedSectio
       try container.decodeIfPresent(
         [TrashedItem<MarketplaceSource>].self, forKey: .marketplacesTrash)
       ?? marketplacesTrash
+    marketplaceFetchTimeoutSeconds =
+      try container.decodeIfPresent(Int.self, forKey: .marketplaceFetchTimeoutSeconds)
+      ?? marketplaceFetchTimeoutSeconds
+    guard marketplaceFetchTimeoutSeconds > 0 else {
+      throw DecodingError.dataCorruptedError(
+        forKey: .marketplaceFetchTimeoutSeconds, in: container,
+        debugDescription: "The value is a positive whole number of seconds.")
+    }
     codeContext =
       try container.decodeIfPresent(
         ToolSection<CodeContextToolOptions>.self, forKey: .codeContext)
       ?? codeContext
     web = try container.decodeIfPresent(ToolSection<WebToolOptions>.self, forKey: .web) ?? web
-    git = try container.decodeIfPresent(ToolSection<GitToolOptions>.self, forKey: .git) ?? git
     environment =
       try container.decodeIfPresent(
         ToolSection<EnvironmentToolOptions>.self, forKey: .environment)
       ?? environment
-    kanban =
-      try container.decodeIfPresent(ToolSection<KanbanToolOptions>.self, forKey: .kanban)
-      ?? kanban
     mcp = try container.decodeIfPresent(MCPToolSection.self, forKey: .mcp) ?? mcp
+    mcpTrash =
+      try container.decodeIfPresent([TrashedItem<MCPServerConfiguration>].self, forKey: .mcpTrash)
+      ?? mcpTrash
   }
 }
 
@@ -916,10 +1173,12 @@ extension ToolsConfiguration {
   /// The known body keys of each mapping-bodied tool of the roster, by the
   /// tool's YAML spelling. `mcp` is not here: its body is a list of server
   /// entries, each checked against `MCPServerConfiguration.knownKeys`.
-  /// `marketplaces` and `marketplacesTrash` are not here: each body is a list.
-  /// The `skills`
-  /// and the `agents` section are not here either, because the roster has no
-  /// entry for them: ``alwaysOnBodyKeys`` holds their keys. The tests of
+  /// `marketplaces`, `marketplacesTrash` and `mcpTrash` are not here: each
+  /// body is a list. `marketplaceFetchTimeoutSeconds` has no body: it is a
+  /// number. The sections of the tools that are always on (`skills`,
+  /// `agents`, `git` and `kanban`) are not here
+  /// either, because the roster has no entry for them: ``alwaysOnBodyKeys``
+  /// holds their keys. The tests of
   /// ``BuiltinConfigurationFile`` read it to make sure that the builtin
   /// file names each key.
   static let optionKeys: [String: Set<String>] = [
@@ -927,9 +1186,7 @@ extension ToolsConfiguration {
     CodingKeys.shell.stringValue: ShellToolOptions.knownKeys,
     CodingKeys.codeContext.stringValue: CodeContextToolOptions.knownKeys,
     CodingKeys.web.stringValue: WebToolOptions.knownKeys,
-    CodingKeys.git.stringValue: GitToolOptions.knownKeys,
     CodingKeys.environment.stringValue: EnvironmentToolOptions.knownKeys,
-    CodingKeys.kanban.stringValue: KanbanToolOptions.knownKeys,
   ]
 
   /// The key checks of the `tools:` body, run by the
@@ -968,6 +1225,8 @@ extension ToolsConfiguration {
     }
     if name == CodingKeys.marketplaces.stringValue
       || name == CodingKeys.marketplacesTrash.stringValue
+      || name == CodingKeys.marketplaceFetchTimeoutSeconds.stringValue
+      || name == CodingKeys.mcpTrash.stringValue
     {
       return nil
     }
@@ -991,8 +1250,8 @@ extension ToolsConfiguration {
   }
 
   /// Whether one entry tries to turn off a tool that is always on: the
-  /// scalar `skills: false`, the scalar `agents: false`, or the body
-  /// `agents: {enabled: false}`.
+  /// scalar `false` of `skills`, `agents`, `git` or `kanban`, or the body
+  /// `{enabled: false}` of `agents`, `git` or `kanban`.
   ///
   /// - Parameters:
   ///   - name: The key of the tool under `tools:`.
@@ -1000,9 +1259,11 @@ extension ToolsConfiguration {
   /// - Returns: `true` when the entry asks for the tool to be off.
   private static func turnsOffAnAlwaysOnTool(_ name: String, body: YAMLValue) -> Bool {
     switch (name, body) {
-    case (skillsKey, .bool(false)), (agentsKey, .bool(false)):
+    case (skillsKey, .bool(false)), (agentsKey, .bool(false)), (gitKey, .bool(false)),
+      (kanbanKey, .bool(false)):
       return true
-    case (agentsKey, .dictionary(let keys)):
+    case (agentsKey, .dictionary(let keys)), (gitKey, .dictionary(let keys)),
+      (kanbanKey, .dictionary(let keys)):
       return keys[SwitchOnlyToolOptions.CodingKeys.enabled.stringValue] == .bool(false)
     default:
       return false

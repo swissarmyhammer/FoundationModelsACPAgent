@@ -42,8 +42,9 @@ import Testing
   /// A key that the `compaction` section does not decode.
   private static let unknownCompactionKey = "bogus"
 
-  /// The reference name of the Tavily key.
-  private static let referenceName = "tavily-api-key"
+  /// The reference name of the Tavily key: the own item of the key (card
+  /// ^42v3rrv).
+  private static let referenceName = SecretItemName.webAPIKey(.tavily)
 
   /// The value that the secret store holds for ``referenceName``.
   private static let secretValue = "settings-store-secret-5e19c3"
@@ -517,7 +518,7 @@ import Testing
   }
 
   /// Writes ``sessionTriggerYAML`` to the session file of the first
-  /// directory, reads it, starts a change stream of the store, writes `text`
+  /// directory, follows and reads it, starts a change stream of the store, writes `text`
   /// to the file from outside, and reads the change of that write: one
   /// change with no key path for the session level
   /// (``OutsideSettingsWrite/write(_:over:in:expecting:sourceLocation:openChanges:nextChange:)``).
@@ -534,6 +535,8 @@ import Testing
       text, over: Self.sessionTriggerYAML, in: try fixture.sessionRoot(of: fixture.firstDirectory),
       expecting: SettingsChange(level: .session(fixture.firstDirectory), keyPath: nil)
     ) {
+      // The store watches a session level only while a follower follows it (card `^dbhyex5`).
+      try await fixture.store.startWatching(cwd: fixture.firstDirectory)
       _ = try await fixture.store.merged(for: fixture.firstDirectory)
       return fixture.store.changes().makeAsyncIterator()
     } nextChange: { changes in
@@ -541,7 +544,7 @@ import Testing
     }
   }
 
-  /// An outside write to a `config.yaml` that the store read updates the
+  /// An outside write to a `config.yaml` that the store follows updates the
   /// merged value and sends one change. The next change is the change of
   /// a later `set`, thus the outside write sent no second change.
   @Test func anOutsideWriteReloadsTheLevel() async throws {
@@ -715,27 +718,26 @@ import Testing
     #expect(await changes.next() == nil)
   }
 
-  /// After `stopWatching()`, an outside write sends no change, and the next
-  /// read gives the new text of the file, because the store forgot the
-  /// level. A second store over the same folders still watches, and its
-  /// change shows that the watch period of the write is over. The next
-  /// change of the stopped store is the change of a later `set`.
+  /// After `stopWatching()`, the store watches no folder of a level, so an
+  /// outside write sends no change, and the next read gives the new text of
+  /// the file, because the store forgot the level. The next change of the
+  /// stopped store is the change of a later `set`.
+  ///
+  /// The case reads the state of the store after the stop: no folder of the
+  /// session level is watched. It does not wait for a change that a level
+  /// with no follower cannot give (a wait with no end).
   @Test func aStopForgetsEachLevel() async throws {
     let fixture = try Fixture(label: "stop-outside")
-    let witness = SettingsStore(
-      settingsFolders: fixture.settingsFolders, secretStore: InMemorySecretStore())
     let sessionRoot = try fixture.sessionRoot(of: fixture.firstDirectory)
     try ConfigFileFixture.write(Self.sessionTriggerYAML, in: sessionRoot)
     #expect(try await fixture.mergedTrigger(for: fixture.firstDirectory) == Self.sessionTrigger)
-    _ = try await witness.merged(for: fixture.firstDirectory)
-    var witnessChanges = witness.changes().makeAsyncIterator()
     await fixture.store.stopWatching()
     var changes = fixture.store.changes().makeAsyncIterator()
 
     try ConfigFileFixture.write(Self.outsideTriggerYAML, in: sessionRoot)
 
-    let session = SettingsLevel.session(fixture.firstDirectory)
-    #expect(await witnessChanges.next() == SettingsChange(level: session, keyPath: nil))
+    #expect(await !fixture.store.watchesLevel(of: fixture.firstDirectory))
+    #expect(HarnessRegistry.watchedFolders(under: [sessionRoot]).isEmpty)
     try await fixture.store.set(
       .double(Self.userTrigger), at: Self.triggerKeyPath, level: .user, byChildRun: false)
     #expect(await changes.next() == SettingsChange(level: .user, keyPath: Self.triggerKeyPath))

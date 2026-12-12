@@ -3,6 +3,7 @@ import FoundationModels
 import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsACPClient
+import FoundationModelsMultitool
 import FoundationModelsRouter
 import MCPTestServer
 import Synchronization
@@ -58,6 +59,10 @@ import Testing
     ///     to the echo loader, which no builtin drives.
     ///   - projectConfigYAML: The `config.yaml` to write under
     ///     `<cwd>/.<name>/`, or `nil` to write none.
+    ///   - userConfigYAML: The `config.yaml` to write in the user layer, or
+    ///     `nil` to write none. A `keychain:` reference resolves only here:
+    ///     a reference of the project level gets no first record of its
+    ///     address (card ^m9df7c5).
     ///   - agentsMarkdown: The `AGENTS.md` to write in `cwd`, or `nil`.
     ///   - secretStore: The store that gives the value of each secret
     ///     reference of the configuration. The default is an empty
@@ -68,6 +73,7 @@ import Testing
       label: String,
       loader: any ModelLoader = StubModelLoader(),
       projectConfigYAML: String? = nil,
+      userConfigYAML: String? = nil,
       agentsMarkdown: String? = nil,
       secretStore: any SecretStore = InMemorySecretStore()
     ) async throws -> Fixture {
@@ -80,6 +86,11 @@ import Testing
           at: dotfolder, withIntermediateDirectories: true)
         try projectConfigYAML.write(
           to: dotfolder.appendingPathComponent(ConfigurationLoader.configFileName),
+          atomically: true, encoding: .utf8)
+      }
+      if let userConfigYAML {
+        try userConfigYAML.write(
+          to: userDirectory.appendingPathComponent(ConfigurationLoader.configFileName),
           atomically: true, encoding: .utf8)
       }
       if let agentsMarkdown {
@@ -341,6 +352,67 @@ import Testing
     #expect(completed < idle)
   }
 
+  /// `/compact` streams its text only after the projector took the start of
+  /// its compaction. Router sends the work event of the compaction before
+  /// its start, so the session took that work before the prompt of the
+  /// command ends, and no `idle` can come between the end of the prompt and
+  /// the end of the compaction.
+  @Test
+  func compactStreamsItsTextAfterItsCompactionStarted() async throws {
+    let fixture = try await Fixture.make(
+      label: "BuiltinCommandsTests-compact-start-first",
+      loader: CompactionStubBackend.makeLoader(shouldFail: false))
+
+    _ = try await fixture.harness.connection.prompt(
+      AgentClientHarness.makePromptRequest(sessionId: fixture.sessionId, text: "/compact"))
+    await ScriptedPromptFixture.waitForPromptsFinished(fixture.harness.agent, fixture.sessionId)
+    let atPromptEnd = await fixture.collector.updates
+    _ = try await ScriptedPromptFixture.waitForIdle(fixture.collector)
+    await fixture.close()
+
+    let started = try #require(
+      atPromptEnd.firstIndex { notification in
+        if case .compactionUpdate(let update) = notification.update {
+          return update.status == .inProgress
+        }
+        return false
+      })
+    let text = try #require(
+      atPromptEnd.firstIndex { notification in
+        ScriptedPromptFixture.agentText(in: [notification]).contains("Compaction started.")
+      })
+    #expect(started < text)
+  }
+
+  /// A wait for the end of the prompts of a session ends when its task is
+  /// cancelled, while a prompt is still open. A second `/compact` keeps its
+  /// prompt open: Router runs one compaction at a time, so its compaction
+  /// starts only after the first one, which waits at the gate.
+  @Test
+  func aCancelledWaitForThePromptsEndsWhileAPromptIsOpen() async throws {
+    let gate = SummarizerGate()
+    let fixture = try await Fixture.make(
+      label: "BuiltinCommandsTests-compact-cancelled-wait",
+      loader: CompactionStubBackend.makeLoader(shouldFail: false, gate: gate))
+    let agent = fixture.harness.agent
+    _ = try await fixture.harness.connection.prompt(
+      AgentClientHarness.makePromptRequest(sessionId: fixture.sessionId, text: "/compact"))
+    await ScriptedPromptFixture.waitForPromptsFinished(agent, fixture.sessionId)
+    try await gate.waitForArrival(beforeSettleOf: fixture.collector)
+    _ = try await fixture.harness.connection.prompt(
+      AgentClientHarness.makePromptRequest(sessionId: fixture.sessionId, text: "/compact"))
+
+    let wait = Task { await agent.awaitPromptsFinished(of: fixture.sessionId) }
+    wait.cancel()
+    await wait.value
+    let openPrompts = await agent.sessions[fixture.sessionId]?.openPrompts.count
+    gate.open()
+    _ = try await ScriptedPromptFixture.waitForIdle(fixture.collector)
+    await fixture.close()
+
+    #expect(openPrompts == 1)
+  }
+
   // MARK: - /config
 
   /// `/config` prints the effective configuration as YAML: the section keys
@@ -411,7 +483,7 @@ import Testing
   }
 
   /// The reference name of the `keychain:` cases.
-  private static let referenceName = "builtin-kagi-key"
+  private static let referenceName = SecretItemName.webAPIKey(.kagi)
 
   /// The value that the store of the `keychain:` cases holds.
   private static let referenceValue = "builtin-secret-value-9d03c4"
@@ -426,7 +498,7 @@ import Testing
   @Test
   func configShowsAReferenceAndNeverItsValue() async throws {
     let fixture = try await Fixture.make(
-      label: "BuiltinCommandsTests-config-reference", projectConfigYAML: Self.referenceYAML,
+      label: "BuiltinCommandsTests-config-reference", userConfigYAML: Self.referenceYAML,
       secretStore: InMemorySecretStore([Self.referenceName: Self.referenceValue]))
 
     let result = try await fixture.runCommand("/config")
@@ -441,7 +513,7 @@ import Testing
   @Test
   func configExportKeepsAReferenceAndNeverItsValue() async throws {
     let fixture = try await Fixture.make(
-      label: "BuiltinCommandsTests-export-reference", projectConfigYAML: Self.referenceYAML,
+      label: "BuiltinCommandsTests-export-reference", userConfigYAML: Self.referenceYAML,
       secretStore: InMemorySecretStore([Self.referenceName: Self.referenceValue]))
 
     let result = try await fixture.runCommand("/config export project")
@@ -457,6 +529,15 @@ import Testing
   }
 
   /// A literal MCP header value of the `keychain:` cases.
+  /// The reference of the `TOKEN` variable of the MCP server of the
+  /// `keychain:` cases: the own item of the variable (card ^42v3rrv).
+  private static let envReferenceName = SecretItemName.mcpServer("echoer", .env("TOKEN"))
+
+  /// The reference of the `Authorization` header of the MCP server of the
+  /// `keychain:` cases: the own item of the header.
+  private static let headerReferenceName = SecretItemName.mcpServer(
+    "remote", .header("Authorization"))
+
   private static let literalHeaderValue = "builtin-literal-header-2c58d1"
 
   /// A literal MCP env value of the `keychain:` cases, which is not a
@@ -477,46 +558,48 @@ import Testing
           command: \(try BuiltProductLocator.mcpTestServerURL().path)
           args: ["\(ServerMode.flagName)", "\(ServerMode.echo.rawValue)"]
           env:
-            TOKEN: keychain:\(referenceName)
+            TOKEN: keychain:\(envReferenceName)
             MODE: \(literalEnvValue)
     """
   }
 
-  /// `/config` shows an MCP env reference as its reference and a literal
-  /// env value as it is. The value of the store never shows.
+  /// `/config` shows an MCP env reference as its reference and redacts a
+  /// literal env value (card ^42v3rrv, D100 (d)). The value of the store
+  /// never shows.
   @Test
   func configShowsAnMCPEnvReferenceAndNeverItsValue() async throws {
     let fixture = try await Fixture.make(
-      label: "BuiltinCommandsTests-config-mcp-env", projectConfigYAML: try Self.makeMCPEnvYAML(),
-      secretStore: InMemorySecretStore([Self.referenceName: Self.referenceValue]))
+      label: "BuiltinCommandsTests-config-mcp-env", userConfigYAML: try Self.makeMCPEnvYAML(),
+      secretStore: InMemorySecretStore([Self.envReferenceName: Self.referenceValue]))
 
     let result = try await fixture.runCommand("/config")
     await fixture.close()
 
-    #expect(result.text.contains("TOKEN: \"keychain:\(Self.referenceName)\""))
-    #expect(result.text.contains("MODE: \"\(Self.literalEnvValue)\""))
+    #expect(result.text.contains("TOKEN: \"keychain:\(Self.envReferenceName)\""))
+    #expect(result.text.contains("MODE: \"\(ConfiguredSecret.redactedForm)\""))
+    #expect(!result.text.contains(Self.literalEnvValue))
     #expect(!result.text.contains(Self.referenceValue))
   }
 
   /// The `/config` text shows an MCP header reference as its reference and
   /// redacts a literal header value. No value shows.
   @Test func theConfigTextRedactsALiteralMCPHeader() throws {
-    let configuration = try ConfigurationLoaderTests.Fixture().loadProjectConfig(
+    let configuration = try ConfigurationLoaderTests.Fixture().loadUserConfig(
       """
       tools:
         mcp:
           - name: remote
             url: https://example.test/mcp
             headers:
-              Authorization: keychain:\(Self.referenceName)
+              Authorization: keychain:\(Self.headerReferenceName)
               X-Api-Key: \(Self.literalHeaderValue)
       """,
-      secretStore: InMemorySecretStore([Self.referenceName: Self.referenceValue])
+      secretStore: InMemorySecretStore([Self.headerReferenceName: Self.referenceValue])
     ).configuration
 
     let text = BuiltinCommands.renderConfiguration(configuration)
 
-    #expect(text.contains("Authorization: \"keychain:\(Self.referenceName)\""))
+    #expect(text.contains("Authorization: \"keychain:\(Self.headerReferenceName)\""))
     #expect(text.contains("X-Api-Key: \"\(ConfiguredSecret.redactedForm)\""))
     #expect(!text.contains(Self.referenceValue))
     #expect(!text.contains(Self.literalHeaderValue))
@@ -528,8 +611,8 @@ import Testing
   @Test
   func configExportKeepsAnMCPEnvReferenceAndNamesTheHeaders() async throws {
     let fixture = try await Fixture.make(
-      label: "BuiltinCommandsTests-export-mcp-env", projectConfigYAML: try Self.makeMCPEnvYAML(),
-      secretStore: InMemorySecretStore([Self.referenceName: Self.referenceValue]))
+      label: "BuiltinCommandsTests-export-mcp-env", userConfigYAML: try Self.makeMCPEnvYAML(),
+      secretStore: InMemorySecretStore([Self.envReferenceName: Self.referenceValue]))
 
     let result = try await fixture.runCommand("/config export project")
 
@@ -538,7 +621,7 @@ import Testing
       .appendingPathComponent(ConfigurationLoader.configFileName)
     await fixture.close()
     let written = try String(contentsOf: configFile, encoding: .utf8)
-    #expect(written.contains("TOKEN: \"keychain:\(Self.referenceName)\""))
+    #expect(written.contains("TOKEN: \"keychain:\(Self.envReferenceName)\""))
     #expect(!written.contains(Self.referenceValue))
     #expect(!result.text.contains(Self.referenceValue))
     #expect(result.text.contains("tools.mcp headers"))
@@ -549,7 +632,9 @@ import Testing
   /// env and a changed compaction trigger — back
   /// through the loader to the same value, proving the emitter's nested
   /// mapping and sequence forms parse. The exclude list is set, because a
-  /// load puts the dotfolder default in for a list that no layer sets.
+  /// load puts the dotfolder default in for a list that no layer sets. The
+  /// document is the form of a layer file: the form that a person reads
+  /// redacts the literal env value (card ^42v3rrv).
   @Test func configYAMLRoundTripsANonDefaultConfiguration() throws {
     let changedTrigger = 0.7
     var configuration = StubProfileConfiguration.configuration
@@ -570,7 +655,7 @@ import Testing
     let dotfolder = projectRoot.appendingPathComponent(
       ".\(AgentClientHarness.dotfolderName)", isDirectory: true)
     try FileManager.default.createDirectory(at: dotfolder, withIntermediateDirectories: true)
-    try ConfigurationYAML.documentText(for: configuration).write(
+    try ConfigurationYAML.documentText(for: configuration, secrets: .omitted).write(
       to: dotfolder.appendingPathComponent(ConfigurationLoader.configFileName),
       atomically: true, encoding: .utf8)
 

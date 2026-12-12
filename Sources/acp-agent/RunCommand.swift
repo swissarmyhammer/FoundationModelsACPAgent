@@ -110,15 +110,40 @@ extension AcpAgentCommand {
     /// §5.8 table the stop reason names (``AgentExitCode``).
     ///
     /// A `success` row returns instead of throwing, which is how
-    /// ArgumentParser ends a command with 0.
+    /// ArgumentParser ends a command with 0. Each path, also a throw,
+    /// runs the process end
+    /// (``ProcessEndWindow/run(closingWire:shuttingDown:)``) before it
+    /// ends the command.
     mutating func run() async throws {
-      let result = try await perform(
-        environment: homeOptions.environment(over: ProcessInfo.processInfo.environment),
-        into: AnswerWriter(),
-        reporting: eventLineWriter,
-        drawing: progressReporter,
-        interruptedBy: InterruptHandler.onSIGINT,
-        terminatedBy: TerminationHandler.onSIGTERM)
+      let outcome: Result<RunPromptResult, any Error>
+      let abandoned = AbandonedAgents()
+      let processEnd = ProcessEndRecord()
+      do {
+        outcome = .success(
+          try await perform(
+            environment: homeOptions.environment(over: ProcessInfo.processInfo.environment),
+            into: AnswerWriter(),
+            reporting: eventLineWriter,
+            drawing: progressReporter,
+            interruptedBy: InterruptHandler.onSIGINT,
+            terminatedBy: TerminationHandler.onSIGTERM,
+            abandoning: { await abandoned.add($0) },
+            endingWith: { closeWire, composed in
+              await ProcessEndWindow.run(closingWire: closeWire, shuttingDown: [composed])
+              await processEnd.recordRun()
+            }))
+      } catch {
+        outcome = .failure(error)
+      }
+      // The process end runs on each path of the exit, one time (card
+      // ^30w4z4s). A run that got to its prompt ran it at the end of the
+      // prompt. A run that ended before has no live agent, except an agent
+      // of a composition that a signal stopped as it succeeded. The
+      // out-of-process mode composes no agent in this process.
+      if await !processEnd.hasRun {
+        await ProcessEndWindow.run(shuttingDown: await abandoned.agents)
+      }
+      let result = try outcome.get()
       for line in Self.standardErrorLines(for: result) {
         FileHandle.standardError.write(Data((line + "\n").utf8))
       }
@@ -169,6 +194,13 @@ extension AcpAgentCommand {
     ///     standard error. The out-of-process mode ignores it: the
     ///     child composes its own agent, and this process holds no
     ///     progress object to read.
+    ///   - abandon: What gets an agent whose composition a signal stopped
+    ///     as it succeeded. `run()` keeps it for the process end; the
+    ///     default shuts it down. The out-of-process mode composes no
+    ///     agent.
+    ///   - end: How the run ends after its prompt. `run()` gives the
+    ///     process end; the default shuts the agent down. The
+    ///     out-of-process mode ignores it.
     /// - Returns: The stop reason of the prompt.
     /// - Throws: `ValidationError` for the terminal row of the §5.5
     ///   table, ``TerminationHandler/signalEnd`` when a `SIGTERM`
@@ -180,7 +212,11 @@ extension AcpAgentCommand {
       reporting events: EventLineWriter = .silent,
       drawing progress: ProgressReporter = .silent,
       interruptedBy install: InterruptHandler.Installer = InterruptHandler.unwatched,
-      terminatedBy terminate: TerminationHandler.Installer = TerminationHandler.unwatched
+      terminatedBy terminate: TerminationHandler.Installer = TerminationHandler.unwatched,
+      abandoning abandon: @escaping @Sendable (AgentComposition.Composed) async -> Void = {
+        await $0.shutdownAfterConnectionTeardown()
+      },
+      endingWith end: @escaping RunPrompt.Ending = RunPrompt.shutDownTheAgent
     ) async throws -> RunPromptResult {
       guard outOfProcess else {
         // The progress object is made HERE, before the composition:
@@ -192,12 +228,12 @@ extension AcpAgentCommand {
         let resolution = await ResolutionProgress()
         return try await perform(
           environment: environment, into: writer, reporting: events,
-          interruptedBy: install, terminatedBy: terminate
-        ) {
-          try await progress.report(on: resolution) {
-            try await compose(environment: environment, reporting: resolution)
-          }
-        }
+          interruptedBy: install, terminatedBy: terminate, abandoning: abandon, endingWith: end,
+          composedBy: {
+            try await progress.report(on: resolution) {
+              try await compose(environment: environment, reporting: resolution)
+            }
+          })
       }
       return try await performOutOfProcess(
         environment: environment, into: writer, reporting: events, interruptedBy: install,
@@ -252,6 +288,10 @@ extension AcpAgentCommand {
     ///     `Ctrl-C` watch.
     ///   - terminate: How the composition window and the prompt get their
     ///     `SIGTERM` watch. The default watches nothing.
+    ///   - abandon: What gets an agent whose composition a signal stopped
+    ///     as it succeeded. The default shuts it down.
+    ///   - end: How the run ends after its prompt. The default shuts the
+    ///     agent down.
     ///   - compose: The composition work to run under the first watch.
     /// - Returns: The stop reason of the prompt, or the `cancelled` stop
     ///   reason when the first `Ctrl-C` stopped the composition.
@@ -265,13 +305,17 @@ extension AcpAgentCommand {
       reporting events: EventLineWriter = .silent,
       interruptedBy install: InterruptHandler.Installer,
       terminatedBy terminate: TerminationHandler.Installer = TerminationHandler.unwatched,
+      abandoning abandon: @escaping @Sendable (AgentComposition.Composed) async -> Void = {
+        await $0.shutdownAfterConnectionTeardown()
+      },
+      endingWith end: @escaping RunPrompt.Ending = RunPrompt.shutDownTheAgent,
       composedBy compose: @escaping @Sendable () async throws -> AgentComposition.Composed
     ) async throws -> RunPromptResult {
       let text = try promptSource.text()
       let composed: AgentComposition.Composed
       do {
         composed = try await InterruptibleComposition.run(
-          interruptedBy: install, terminatedBy: terminate, compose)
+          interruptedBy: install, terminatedBy: terminate, abandoning: abandon, compose)
       } catch is CompositionInterrupted {
         // The wire never opened, so there is no `session/cancel` to
         // send and no answer text to keep. The run reports the
@@ -281,7 +325,7 @@ extension AcpAgentCommand {
       }
       return try await RunPrompt.answer(
         of: composed, in: session, prompt: text, into: writer,
-        reporting: events, interruptedBy: install, terminatedBy: terminate)
+        reporting: events, interruptedBy: install, terminatedBy: terminate, endingWith: end)
     }
 
     /// Composes the agent of this run — the first of the two loads of

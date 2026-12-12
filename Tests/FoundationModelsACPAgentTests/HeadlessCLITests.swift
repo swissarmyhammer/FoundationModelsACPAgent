@@ -15,7 +15,7 @@ import Testing
 /// are headless (elicitation-plan task 6). Its handshake gives no
 /// elicitation capability, and a tool that asks gets cancel at once, so the
 /// run ends and does not wait.
-struct HeadlessCLITests {
+@Suite(.closesHarnesses) struct HeadlessCLITests {
   /// The prompt of the asking run. It is the marker of the pass that asks.
   private static let promptText = "Ask the colour"
 
@@ -24,7 +24,7 @@ struct HeadlessCLITests {
   private static let noUserPresentText = "no user is present"
 
   /// The snippet that asks one question.
-  private static let askingSnippet = #"return await elicit("Which colour do you want?");"#
+  private static let askingSnippet = #"return await tools.ask.text({ message: "Which colour do you want?" });"#
 
   /// The fixed point of task 6: after the handshake of the CLI, the agent
   /// reads no elicitation capability, so each session that it opens is
@@ -38,7 +38,9 @@ struct HeadlessCLITests {
     // The bind of `ComposedAgent.serve(over:logger:)`, with the
     // connection of the bind kept, so the case reads its row.
     let bound = WatchedValue<RoutedACPConnection?>(nil)
-    let agentConnection = await AgentSideConnection(stream: agentEnd) { connection in
+    // No time limit: a request of a test waits for its event, and the close of the wire ends it.
+    let agentConnection = await AgentSideConnection(stream: agentEnd, requestTimeLimit: .noLimit) {
+      connection in
       let routed = composed.agent.bind(connection: connection)
       bound.update { $0 = routed }
       return routed
@@ -47,7 +49,7 @@ struct HeadlessCLITests {
     // the connection of the bind, and it opens no session.
     let routed = try #require(bound.value)
     let model = await ConnectionModel()
-    let connection = await model.connect(over: clientEnd)
+    let connection = await model.connect(over: clientEnd, requestTimeLimit: .noLimit)
 
     try await RunPrompt.handshake(over: connection)
     let capabilities = routed.clientCapabilities

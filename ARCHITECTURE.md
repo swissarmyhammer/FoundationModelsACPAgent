@@ -45,7 +45,16 @@ lives. All of it is in `Sources/FoundationModelsACPAgent/Agent/`.
   the mail (ACPA-6).
 - **The shutdown.** `SessionShutdownPause` pauses the open tool calls of a session and of the
   sessions nested in it. `SessionLifecycle` runs the order: suspend, pause, stop the runs, close.
-  A user `session/close` cancels the runs, and a shutdown only stops them.
+  A user `session/close` cancels the runs, and a shutdown only stops them. A cancel of
+  `shutdownAfterConnectionTeardown()` marks the sessions as interrupted first, closes the open
+  connections, and ends each wait for a stop (`CancellableWait`). The stop goes on with no waiter.
+- **The end of the process.** The Kanban host (`HostKanban.shared`) and the folder watcher
+  (`HostFolderWatcher.shared`) are of the process, so the shutdown of one agent does not close
+  them. `HostProcessEnd.run(shuttingDown:)` (FoundationModelsACPAgentKanban) runs the order: the
+  shutdown of each agent, then `KanbanHost.close()`, then `FolderWatcher.stop()`, last. A cancel
+  cuts only the wait for the Kanban close: the agent shutdowns and the watcher stop run to their
+  end. The exit paths of `acp-agent acp` and `acp-agent run` call it in `ProcessEndWindow`, where
+  the first `SIGINT` or `SIGTERM` cancels it, and an app calls it at its quit.
 - **The cold resume.** `SessionResume` is the entry. `SessionResumeNested` restores the
   interrupted children through the runner of FoundationModelsAgents. `SessionResumeOpenCalls`
   rebuilds the join of the open `agents` calls. `SessionResumeBackgroundCalls` ends or joins
@@ -81,16 +90,15 @@ other root session. All of it is in `Sources/FoundationModelsACPAgent/Agent/`.
   handler keeps that surface and the copied history in the agent for the launcher, by a new id
   of the request (`ForkLaunchID`). It sets that id as a task local around the fork call. The
   Router calls the launcher in the task of that caller, so the launcher reads the id of the
-  request that it builds. A fork of the `sessions` tool or of the `sessions` endpoint runs in
-  another task and has no id. Before the fork call the handler records the folder of the fork in
+  request that it builds. A fork of the `sessions { fork }` mutation (of the `graphql` tool or
+  of the `sessions` endpoint) runs in another task and has no id. Before the fork call the handler records the folder of the fork in
   the project store, so a failed save makes no fork. When the handler cannot open the fork that
   the directory made, it closes the fork before it gives the error, so no live fork stays.
 - **The launcher.** The directory calls `AgentSessionLauncher.forkSession(_:)` after it mapped
   the cut, and before it registers the fork and mails its first prompt. `SessionForkLaunch`
   builds the fork there: it records the agent of the source for the fork, composes the surface
   (the surface of the `session/fork` request, else the MCP servers, the directories and the user
-  presence of the source for a fork of the `fork session` operation of the `sessions` tool or of
-  the `sessions` endpoint), calls `SessionLaunchForkRequest.makeFork(tools:additionalDirectories:)`
+  presence of the source for a fork of the `sessions { fork }` mutation), calls `SessionLaunchForkRequest.makeFork(tools:additionalDirectories:)`
   one time with the tools and the additional directories of that surface, writes the history
   file of the fork (also an empty one), and puts the fork in the session table. The Router
   writes the directories to the `index.md` record of the fork, so the record holds them from the
@@ -102,13 +110,16 @@ other root session. All of it is in `Sources/FoundationModelsACPAgent/Agent/`.
   rule of the Router: one turn for each delivered mail of a user message or of a message of
   another session, in the order of delivery. It rounds a cut to the edge of a batch, never cuts
   past the start of the answer that runs, and cuts the retained history at the same turn: a user
-  message moves to its delivery in the copy. For a fork of the `fork session` operation it finds
-  the cut from the tool calls of the fork transcript; when they do not tell the cut, the fork
-  copies no entry, never the whole source. The projector of the source records the call that
-  forked in its own step, so the launcher first waits, with a time limit, until the retained
-  history holds a call of that round: the tool calls of the settled source transcript that the
-  fork transcript does not keep. When the time limit ends, the launcher throws, and the
-  directory refuses the fork. A history file of an earlier build gets the records
+  message moves to its delivery in the copy. A fork with no `session/fork` request gives no cut
+  to the agent, so `SessionForkLaunch` reads it from the transcripts. A fork at the calling tool
+  call (`SessionForkCut.callingToolCall`) has the prompt of the running turn and not the calls
+  of the round that forked: the copy ends before the first of these calls. Each other fork (the
+  `sessions { fork }` mutation cuts at the last completed turn) copies the history up to the
+  answer that runs now, and each entry when no answer runs. The projector of the source records
+  the running answer and its calls in its own step, so the launcher first waits until the
+  projector handled each output that the source sent. The wait has no time limit, and a cancel
+  of the fork ends it. When the history then holds no call of the calling round, the launcher
+  throws, and the directory refuses the fork. A history file of an earlier build gets the records
   that that build counted when it is read.
 - **The restore.** A fork restores only by its own id (`restoreColdRoot`, and
   `AgentSessionLauncher.restoreSession(id:)` for the directory). The restore of a source restores
@@ -185,16 +196,16 @@ The transcript search (D207) finds the sessions and the turns that hold a text. 
 - **The search and its session ids.** A session id of the index can be any string (the ACP
   `SessionId`), because the client index of the Mac app holds the sessions of other ACP agents,
   whose ids are UUIDs or other strings. `TranscriptSearchIndex.search(_:)` with a
-  `TranscriptIndexSearchRequest` (a `SearchQuery` of the registry and the sessions that the
-  caller can see) gives a `TranscriptIndexSearchPage` of `TranscriptIndexSearchResult` values,
-  each with its `SessionId`. The access rule goes to the registry as `visible:` and
+  `TranscriptIndexSearchRequest` (a `SearchQuery` of the registry, an optional filter
+  `SearchQuery` that only tests, and the sessions that the caller can see) gives a
+  `TranscriptIndexSearchPage` of `TranscriptIndexSearchResult` values, each with its
+  `SessionId`. The filter and the access rule go to the registry as `filter:`, `visible:` and
   `canSeeTarget:`. With a preferred folder, each list is two searches, that folder first, with
-  one cursor (`TranscriptSearchCursor`). The query port of Multitool (`SessionQuerySearcher`,
-  `SessionQueryRequest`, `SessionQueryPage`) uses ULIDs: its overload
-  `search(_:shownSessions:)` searches only the shown sessions whose ids are ULIDs, and gives the
-  ULID of each session. The agent (`AgentTranscriptSearcher`) uses that overload; it refuses
-  the first port of Multitool (`SessionTranscriptSearcher`), which Multitool does not call for
-  a `SessionQuerySearcher`.
+  one cursor (`TranscriptSearchCursor`, tied to the preferred folder and to the filter). The
+  one search port of Multitool (`SessionQuerySearcher`, `SessionQueryRequest`,
+  `SessionQueryPage`) uses ULIDs: its overload `search(_:shownSessions:)` searches only the
+  shown sessions whose ids are ULIDs, and gives the ULID of each session. The agent
+  (`AgentTranscriptSearcher`) uses that overload.
 - **The changes for Spotlight (D207 (i)).** `TranscriptSearchIndex.changes()` gives each
   subscriber its own `AsyncStream` of `TranscriptSearchChange`, after the index applied the
   change: `.indexed` with each turn (`TranscriptSearchTurn`: the session, the turn index, the
@@ -335,6 +346,18 @@ The endpoint does not read the files. The store does.
   of the parser with no line of the parsed text, and a render error or a read error gives a fixed
   message.
 
+- **The address of a secret (card ^m9df7c5).** `SecretAddressBook` (in
+  `Sources/FoundationModelsACPAgent/Configuration/`) is a file of the local root of the home,
+  not of `config.yaml`. It holds, for each entry with a `keychain:` reference, the address of
+  the entry at the last write of a person (`SecretAddressEntries` reads the entries of the
+  merged levels). `ConfigurationLoader` resolves a reference only for a recorded entry and
+  address (`SecretReferenceGuard`). The store records a write only when the call is a write of
+  a person (`SettingsPersonWrite`, a task local): the `settings` endpoint sets it from the
+  viewer of the call, and the GraphQL tunnel sets it for each group of a call.
+  `SecretAddressFirstUse` holds the policy of the first record of a home. The first new root
+  session sends the notice of that first record (`SecretAddressNotice`), and `doctor` lists the
+  record (`SecretAddressDoctor`).
+
 - **The recap policy (D206).** `RoutedACPAgent` gives the Router session directory a recap policy
   (`RouterSessionDirectory.useRecapPolicy(_:)`): a synchronous closure that calls
   `SettingsStore.isSessionRecapOnNow(for:)` for the working folder of a session. The store keeps a
@@ -400,8 +423,7 @@ fixture) is read directly.
 - **The writes.** `ProfileStore` adds, updates, saves and deletes the file of the user layer or of
   a project layer, after a decode checks it, and sends a change on its `changes()` stream. The
   `models` endpoint, the `models` tool and `acp-agent profiles` write through it. A child agent run
-  cannot change or select a profile (D193, `ChildAgentRun`), and an external client cannot change
-  one (`EXTERNAL_CLIENT_READ_ONLY`).
+  cannot change or select a profile (D193, `ChildAgentRun`).
 - **The findings.** `ModelsEngine.diagnostics(cwd:)` is the one list of the findings of the profile
   files, as `CatalogDiagnostic` values of Extras. `ProfileDiagnosticCode` holds the codes
   `FAILED_READ`, `UNKNOWN_KEY`, `MISMATCHED_NAME`, `DECODE_FAILURE` and `REQUIRES_NEWER_VERSION`, and
@@ -423,7 +445,7 @@ not depend on an endpoint.
 
 ## Marketplaces
 
-The marketplace engine, the `marketplaces` endpoint and the `marketplaces` tool are in
+The marketplace engine and the `marketplaces` endpoint are in
 FoundationModelsMarketplaces. This package gives them the list, the cache folder and the sessions.
 
 - **The lists.** A list is in one level of the `SettingsStore`: the USER level, or the project level of
@@ -443,10 +465,11 @@ FoundationModelsMarketplaces. This package gives them the list, the cache folder
   remote that hangs does not hold it.
 - **The endpoint.** Each folder has one `MarketplacesGraph` over its store, with the scope of the session
   folder. `RoutedACPAgent` gives no `marketplaces` endpoint, thus a call needs a session.
-- **The tool.** `ToolCatalog.makeMarketplacesTool(skills:)` makes the `MarketplacesTool` of a session
-  over the endpoint of its lease. It is a top-level tool, and a kept tool of each agent run
-  (`AgentsComposition.makeRunTools`). The tool reads the `ToolContext` of each call, thus an agent
-  run gets `CHILD_RUN` for each change. The `skills` tool gets no marketplace list. `SettingsEngine`
+- **The group.** `ToolCatalog.makeMarketplacesGraph(skills:)` gives the `MarketplacesGraph` of the
+  lease of a session. It has no model tool (Marketplaces step 5): `CatalogMounts` mounts its group,
+  so the session and each agent run reach it with the `graphql` tool, and the tunnel reaches the
+  same group (`SessionSurface.registryGraphQLGroups`). The endpoint reads the `ToolContext` of each call,
+  thus an agent run gets `CHILD_RUN` for each change. The `skills` tool gets no marketplace list. `SettingsEngine`
   refuses the same change from an agent run: the `SettingsStore` compares the list that the level
   stores at `tools.marketplaces` and at the old key `tools.skills.marketplaces`, before and after
   the change. Thus a write of `tools` or `tools.skills` cannot go around the refusal, and cannot
@@ -458,26 +481,118 @@ FoundationModelsMarketplaces. This package gives them the list, the cache folder
   no snapshot, thus it reads again one time when a sync changed a snapshot during the read.
 - **The doctor.** `MarketplacesDoctor` shows each damaged `state.json` of the cache. It changes nothing.
 
+## The start schema of `sah`
+
+The agent has one GraphQL schema, of the endpoint `sah` (`ComposedGraphQLEndpoint` of Multitool). It
+composes it one time, before a session exists (`Agent/StartComposition.swift`), so the schema does
+not change with the live sessions.
+
+- **The groups.** Each package gives a schema-only form of its group (`schemaOnlyGroup()`): the same
+  schema, field marks and name hints as the live group, with no store. The agent's own groups
+  `settings` and `profiles` have the same form. A session tool factory (`SessionToolFactory`) is one
+  value with the schema-only group of its tools and the closure that makes them, so a registered
+  factory is always in the start schema. A registration after the first connection throws
+  `START_SCHEMA_CLOSED`.
+- **The store of a call.** `Agent/StartCompositionCall.swift` binds the live groups of a call in a
+  task local (`CallGroups`): the groups of the agent itself, and the groups of the registry of the
+  session of the call. With no session, only the server-scope groups bind, and the composer gives
+  `SESSION_REQUIRED` for a session-folder group, from the scope of the group. The groups of the
+  agent itself are `settings`, `profiles`, `snapshots`, `mcpServers` and `sessions`, so a client
+  reads and follows each one before the first session exists. For `sessions`, the agent holds the
+  one endpoint of its session directory, which the `sessions` tool of each session shares.
+- **The check of a document.** Before the composer, the tunnel refuses a document with
+  `OverlappingFields`: one response key that names two fields, a document or a variable over a limit
+  (`GraphQLDocumentLimits`), a string that does not end, two operations of one name or an anonymous
+  operation beside another one (the engine ends the process when it validates one definition two
+  times), a definition of the type system (the engine force-casts it), and an empty string in a
+  variable where an enum can go. The same check is on each other door of a document of a model or of a client: the
+  model tool `graphql`, `tools.graphql` of a snippet, the `settings` tool, and a direct call of the
+  `settings` or `models` endpoint (`KnownCallerGate`). A group field adds one level of depth to a
+  document of its package. Multitool has its own limits inside the composer.
+- **The gate of a call.** The rule gate of the session (or of the process), the child-run test, the
+  folder check (`AgentFolderCheck`) and the person mark of the viewer apply to each group. The
+  composer asks the folder check first, for each call that names a session: for every group that
+  the call selects or searches, with the server scope too, and for `sah` when the call selects no
+  group. So a viewer that cannot see the folder of the session gets `NOT_FOUND` and reads no rule
+  of that session.
+- **The tunnel.** The `_sah/graphql/*` methods (`Agent/GraphQLTunnel.swift`,
+  `Agent/GraphQLTunnelSubscription.swift`) run each request on this one endpoint. A request names
+  no endpoint, and its document selects a group. A call of a connection that is not in the
+  connection table gets `UNKNOWN_CALLER`, and a session that the call cannot reach gets
+  `NOT_FOUND`. The endpoint of a top-level tool that has no group is not in the tunnel.
+
 ## The rule gate
 
 The deny rules of FoundationModelsRules stop work before it runs (card ^bvb4ck3). The code is in
 `Sources/FoundationModelsACPAgent/Agent/` (`AgentRules`, `RuleGateHook`, `RuleGateWork`, the
 tunnel) and in `Tools/` (the catalog context and the surface).
 
-- **One checker, one gate for each session.** `RoutedACPAgent` holds one `RuleChecker`: its judge is
-  the `flash` slot of the resident profile through `RoutedSelectionModel`, so Router loads the judge
-  model at the first judged check and shares the slot. The composition of a session makes the rule
-  book, the `RuleGate` and the `rules` tool before the surface (`makeSessionRules`). The gate goes
-  into the catalog context and stays on the `SessionSurface`. A nested session reads the gate of the
+- **One checker, one gate for each session.** `RoutedACPAgent` holds one `RuleChecker`: its judge
+  (`RuleJudge`) asks the `decision` slot of the resident profile one yes-or-no question for each
+  candidate rule (`profile.decision.makeSession(state:)`), with the state limit of that slot
+  (`RoutedDecider.maximumStateTokens` through `DecisionStateLimit(modelCap:)`: no cut, a cap, or
+  unusable at 0) and no token budget. A test gives its own `DecisionModel` through
+  `ruleJudgeModel`. The composition of a session makes the rule
+  book, the `RuleGate` and the `rules` operations (`RulesTool`) before the surface
+  (`makeSessionRules`). The operations are no model tool: the registry mounts their group `rules`,
+  and the tunnel reaches that group (`registryGraphQLGroups`). The gate goes into the catalog
+  context and stays on the `SessionSurface`. A nested session reads the gate of the
   surface of its parent. `processRuleGate` is the gate of a call with no session.
 - **Three ways in, one gate.** `RuleGateHook` is a hook visitor on the dispatcher of the agent: it
   checks each `PreToolUse` and blocks a denied call. The Multitool registry of the session gets
-  `RuleGateWork.innerCallCheck(gate:)`, so each call inside a `runCode` snippet is checked with the
-  arguments that it runs with. The GraphQL tunnel calls `GraphQLGate` of Extras with
-  `RuleGateFieldCheck` before `execute` and `subscribe`.
+  `RuleGateWork.innerCallCheck(gate:lookup:runShell:)`, so each call inside a `runCode` snippet is
+  checked with the arguments that it runs with. The sandbox globals of a snippet that read or change
+  something (`status`, `cancel`, `notify`, `progress`, `fullText`) pass the same check. The GraphQL
+  tunnel gives `SecretArgumentRedaction.FieldCheck` around `RuleFileFieldCheck` to the gate of each
+  call of `sah`, and the composer runs `GraphQLGate` of Extras on each group before any group runs.
 - **The work of a call.** `RuleGateWork` only tells Rules what a call is: its tool, its op (resolved
   with the aliases of an operation tool), its arguments, its facts and its app parameters. Rules
   decides the verdict.
+- **What a call can do, fail closed (cards ^jnmg5gs, ^1rs9t06).** A call whose operation does not
+  resolve, at the top level or inside a snippet (`InnerCall.isUnresolved`), has each fact
+  (`RuleWork.unknownFacts`). A shell command has each fact too. The judge reads the arguments of a
+  shell call as the call gave them, and each command and each working directory that the call gives,
+  under each alias and in an `arguments` wrapper, is a command and a path of the action. A GraphQL
+  subscription, and a document that does not parse, have each fact.
+  A tool call that resolves no operation has each fact, `read` too, so no `actions` hint of a rule
+  drops it.
+- **Each marked field.** A deny rule on an operation refuses each field of `sah` whose mark names
+  the operation, also a read. The one exception is a change of a rule, which gets only the fixed
+  checks of Rules.
+- **The files of a call.** A person's rule of a folder holds for each way to name a file of it.
+  `RuleFileArguments` adds to the arguments that Rules reads each file of a call and of each patch
+  header, as written (made absolute) and with each symbolic link resolved. `RuleGateWork.check`
+  uses it for a tool call, and `RuleFileFieldCheck` for each marked field of `sah`. A path or a
+  patch of the files tool that cannot be read gives the call each fact. The directories of a shell
+  command come resolved too. A link that changes between the check and the action stays out of
+  scope.
+- **A JSON text that no reader may read.** The hook, the inner call check and the field check refuse
+  a JSON text with a key two times in one object, a zero byte or too many levels
+  (`ModelJSONText`, over `JSONTextCheck` of Multitool). JSON becomes a GraphQL `Map` with the
+  one-pass decode of Multitool.
+- **The reads of the `sessions` tool.** The tool asks the rule gate about each read of content that
+  a direct call gives (`SessionsTool.checkingContentReads(with:)`). A session that a call names by
+  a short id or a slug is not proved, and the judge reads that it can be any session.
+- **No secret value in the work (D100 (d), card ^ydpf5mm).** The gate gets the raw call before the
+  door of Multitool, which refuses a secret value of a model (`SECRET_VALUE_REFUSED`). So the
+  hook and the field check (`SecretArgumentRedaction.FieldCheck` around `RuleFileFieldCheck`, in
+  the catalog, the `settings` tool and the tunnel) read the arguments through
+  `SecretArgumentRedaction`, the one redaction of the agent. It calls `SecretArgumentPaths.redact`
+  of Multitool, so the list of the secret paths stays in Multitool. Multitool redacts the arguments
+  of an inner call itself before the check, and keeps each text of a built-in verb, so that a rule
+  reads the whole command. No secret value goes to the judge, to the reason of a denial or to the audit. Each router of the
+  agent gets `AgentHooks.routerSetup`, so the arguments of each tool event (`PreToolUse`,
+  `PreToolResult`, `PostToolUse`) are the same redacted view; the tool itself gets the arguments of
+  the model. The transcript keeps the model's own text.
+- **A call that no rule can check (card ^s8gz3tc).** The redaction puts its mark in the place of a
+  text when the text names a field of a secret value and it cannot read the text, for example a
+  snippet or a shell command of the model. When a mark can hide a text that a rule needs
+  (`SecretRedaction.hidesText`, `InnerCall.hidesText`), the rule gate fails closed: each of the
+  three ways in always refuses the call with `SECRET_FIELD_UNREADABLE`. The built-in rules count as
+  the rules of the user do: else a hidden text would get past them. The composer of `sah` redacts
+  the arguments of a group that takes secret values before the checks of the host, also for a call
+  of a person, so for such a group the field check refuses a field with the mark outside the place
+  of a secret value.
 
 The dependency direction does not change: the agent depends on Rules, Extras, Multitool and Hooks,
 and none of them depends on the agent.

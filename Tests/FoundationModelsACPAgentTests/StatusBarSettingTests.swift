@@ -54,7 +54,7 @@ import Testing
     let set = try await fixture.run(
       """
       mutation {
-        updateSetting(input: {keyPath: ["statusbar", "preset"], value: "\(preset)", level: USER}) {
+        updateSetting(input: {id: "statusbar.preset", value: "\(preset)", level: USER}) {
           value level
         }
       }
@@ -89,7 +89,7 @@ import Testing
       """
       mutation {
         updateSetting(
-          input: {keyPath: ["statusbar", "git_branch", "colour"], value: "red", level: USER}
+          input: {id: "statusbar.git_branch.colour", value: "red", level: USER}
         ) { value }
       }
       """)

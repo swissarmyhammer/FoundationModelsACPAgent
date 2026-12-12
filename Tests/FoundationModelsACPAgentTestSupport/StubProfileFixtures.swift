@@ -3,9 +3,12 @@ import FolderWatch
 import Foundation
 import FoundationModels
 import FoundationModelsACPAgent
+import FoundationModelsACPAgentTestJudge
 import FoundationModelsAgents
+import protocol FoundationModelsDecision.DecisionModel
 import FoundationModelsExtras
 import FoundationModelsRouter
+import Testing
 import Tracing
 
 // MARK: - A resolved profile over stub models
@@ -87,11 +90,11 @@ import Tracing
 ///     watch. The default is `HostFolderWatcher.shared`, the watcher of the
 ///     production agent. A suite of a watch that cannot start gives a watcher
 ///     over fake folder events here.
-///   - ruleJudgeModel: The model of the judge of the rules. The default,
+///   - ruleJudgeModel: The decision model of the judge of the rules. The default,
 ///     ``NoMatchRuleJudgeModel``, says that no rule applies, so that a test
 ///     that is not about the rules does not depend on a model judge. A test
-///     of the rules gives `nil`: then the flash slot of the scripted model
-///     answers the judge.
+///     of the rules gives its own judge, or `nil`: then the decision slot of
+///     the stub profile is the judge, and it cannot decide.
 ///   - scheduleSeams: The hardware id of this Mac and the clock of the
 ///     scheduler of the process. The default is the live pair. A suite of
 ///     the schedules gives a clock that the test moves.
@@ -120,7 +123,7 @@ public func makeStubAgent(
   importRoots: [ImportSourceAgent: URL] = [:],
   agentConflictVersions: any AgentConflictVersionSource = InertConflictVersionSource(),
   folderWatcher: FolderWatcher? = HostFolderWatcher.shared,
-  ruleJudgeModel: (any LanguageModel)? = NoMatchRuleJudgeModel(),
+  ruleJudgeModel: (any DecisionModel)? = NoMatchRuleJudgeModel(),
   scheduleSeams: ScheduleSeams = .live,
   prepareRouter: @Sendable (Router) async -> Void = { _ in }
 ) async throws -> RoutedACPAgent {
@@ -134,9 +137,9 @@ public func makeStubAgent(
     recordingsDirectory: recordingsDirectory,
     loader: loader,
     tracer: tracer,
-    hooks: hooks.dispatcher)
+    hooks: hooks.routerSetup)
   await prepareRouter(router)
-  return try await RoutedACPAgent(
+  let agent = try await RoutedACPAgent(
     name: DotfolderName(name),
     router: router,
     hooks: hooks,
@@ -155,6 +158,15 @@ public func makeStubAgent(
     folderWatcher: folderWatcher,
     scheduleSeams: scheduleSeams,
     ruleJudgeModel: ruleJudgeModel)
+  // The trait of the test shuts the agent down after the test, so each watch of the agent stops
+  // on the close path of the product and not on its release (card ^qytf60q). A test that waits
+  // for the release of the agent hands it back (`HarnessRegistry.letGo(of:)`). A suite with no
+  // trait gets an issue. The child process of an exit test runs no trait, and its own end ends
+  // the agent, so it registers nothing.
+  if ExitTest.current == nil {
+    HarnessRegistry.endAfterTheCurrentTest(agent)
+  }
+  return agent
 }
 
 // MARK: - The defaults layer of a stub agent

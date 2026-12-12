@@ -1,4 +1,5 @@
 import FolderWatch
+import FolderWatchTestSupport
 import Foundation
 import FoundationModels
 import FoundationModelsACPAgentKanban
@@ -6,6 +7,7 @@ import FoundationModelsACPAgentTestSupport
 import FoundationModelsCodeContext
 import FoundationModelsExtras
 import FoundationModelsKanban
+import FoundationModelsMarketplaces
 import FoundationModelsMultitool
 import FoundationModelsRouter
 import FoundationModelsSkills
@@ -26,8 +28,8 @@ import Testing
   /// The surface path of the files read verb.
   private static let readVerbPath = FilesVerbSupport.readVerbPath
 
-  /// The surface path of the shell execute verb.
-  private static let executeVerbPath = "shell.execute"
+  /// The surface path of the shell run verb.
+  private static let executeVerbPath = "shell.run"
 
   /// The noun the files capability owns on the surface.
   private static let filesNoun = "files"
@@ -41,21 +43,18 @@ import Testing
   /// The surface path of the web search verb.
   private static let webSearchPath = "web.search"
 
-  /// The surface path of the web fetch verb.
-  private static let webFetchPath = "web.fetch"
+  /// The surface path of the web read verb (`read web`; `fetch` is a
+  /// synonym of its verb, not a verb of the surface).
+  private static let webReadPath = "web.read"
 
-  /// The noun the environment capability owns on the surface.
-  private static let environmentNoun = "environment"
+  /// The group of the environment capability: a GraphQL group only, with no
+  /// verb of `runCode` (Multitool step 5).
+  private static let environmentGroup = "environment"
 
-  /// The surface path of the environment `now` verb.
-  private static let environmentNowPath = "environment.now"
+  /// The query of the local date on the `environment` group.
+  private static let nowQuery = "{ now { date } }"
 
-  /// The surface path of each verb that the environment capability mounts.
-  private static let environmentVerbPaths = [
-    "environment.variables", "environment.os", environmentNowPath,
-  ]
-
-  /// The format of the `date` field of the `now` verb: `yyyy-MM-dd`.
+  /// The format of the `date` field of `now`: `yyyy-MM-dd`.
   private static let nowDatePattern = #"^\d{4}-\d{2}-\d{2}$"#
 
   /// The branch of the one commit of the temporary git repository.
@@ -79,9 +78,9 @@ import Testing
   /// `SelectionTier` decodes, so the search completes.
   private static let flashSelectionJSON = #"{"ids":["\#(readVerbPath)"]}"#
 
-  /// The surface path of the one verb of the `settings` tool: the camelCase
-  /// form of its op `query settings` under the noun `settings`.
-  private static let settingsVerbPath = "settings.querySettings"
+  /// The surface path of the one verb of the `settings` tool: the model form
+  /// of its op `query settings` under the noun `settings`, the verb alone.
+  private static let settingsVerbPath = "settings.query"
 
   /// The key path of `compaction.trigger`.
   private static let triggerKeyPath = SettingsGraphFixture.triggerKeyPath
@@ -92,7 +91,7 @@ import Testing
   /// An `updateSetting` mutation of ``triggerKeyPath`` on the session level,
   /// with no `cwd`: the session folder of the tool applies.
   private static let sessionTriggerMutation =
-    "mutation { updateSetting(input: {keyPath: [\"compaction\", \"trigger\"], value: \(sessionTrigger), level: SESSION}) { level } }"
+    "mutation { updateSetting(input: {id: \"compaction.trigger\", value: \(sessionTrigger), level: SESSION}) { level } }"
 
   /// The id of the skill that the skills watch test writes after the build.
   private static let lateSkillID = "late-skill"
@@ -109,6 +108,30 @@ import Testing
   /// The name of the project layer folder of the skills stack in the working
   /// directory.
   private static let skillsProjectLayerName = ".\(ToolCatalog.skillsDotfolderName)"
+
+  /// The name of the `ask` tool of Multitool, and its noun in the registry.
+  private static let askName = "ask"
+
+  /// The surface path of the `confirm` verb of the `ask` tool.
+  private static let askConfirmPath = "ask.confirm"
+
+  /// The id of the skill whose description reads `tools.ask.enabled`.
+  private static let askSkillID = "ask-check"
+
+  /// The text that the skill ``askSkillID`` renders when `tools.ask.enabled` is true.
+  private static let askOnText = "asks"
+
+  /// The text that the skill ``askSkillID`` renders when `tools.ask.enabled` is false.
+  private static let askOffText = "asks nothing"
+
+  /// The `SKILL.md` text of ``askSkillID``: its description reads `tools.ask.enabled`.
+  private static let askSkillMarkdown = """
+    ---
+    name: \(askSkillID)
+    description: "{% if tools.ask.enabled %}\(askOnText){% else %}\(askOffText){% endif %}"
+    ---
+    Do it.
+    """
 
   // MARK: Harness
 
@@ -157,6 +180,7 @@ import Testing
     keepsCodeContext: Bool = false,
     hasSettingsStore: Bool = false,
     folderWatcher: FolderWatcher? = nil,
+    userPresence: UserPresence = .interactive,
     configure: (inout AgentConfiguration) -> Void = { _ in }
   ) async throws -> CatalogContext {
     var configuration = AgentConfiguration.withoutMarketplaces
@@ -175,13 +199,14 @@ import Testing
         loader: loader),
       settingsFolders: settingsFolders, mode: .open,
       environment: environment,
+      userPresence: userPresence,
       settingsEndpoint: hasSettingsStore
         ? try SettingsGraph(
           store: SettingsStore(settingsFolders: settingsFolders, secretStore: InMemorySecretStore())
         )
         : nil,
       folderWatcher: folderWatcher,
-      agentConflictVersions: InertConflictVersionSource())
+      agentConflictVersions: InertConflictVersionSource(), personNoticeSink: DroppingPersonNoticeSink())
   }
 
   /// Invokes `tools.files.read` on `path` and decodes the wire result
@@ -208,6 +233,103 @@ import Testing
 
     #expect(surface.tools.map(\.name) == MountOrder.defaultToolNames)
     await surface.shutdown()
+  }
+
+  /// A headless session, where no user answers, mounts the model tool
+  /// `graphql` too (card ^z8700f2).
+  @Test func aHeadlessContextMountsTheGraphQLTool() async throws {
+    let context = try await Self.makeContext(userPresence: .headless)
+
+    let surface = try await ToolCatalog.sessionSurface(context: context)
+
+    #expect(surface.tools.map(\.name).contains(ToolCatalog.graphQLToolName))
+    await surface.shutdown()
+  }
+
+  // MARK: The ask tool
+
+  /// A session with a person has the top-level `ask` tool (card ^s5ars3s).
+  @Test func aSessionWithAPersonHasTheAskTool() async throws {
+    let context = try await Self.makeContext(userPresence: .interactive)
+
+    let surface = try await ToolCatalog.sessionSurface(context: context)
+
+    #expect(surface.tools.map(\.name).contains(Self.askName))
+    await surface.shutdown()
+  }
+
+  /// A headless session, where no person answers, has no `ask` tool
+  /// (card ^s5ars3s).
+  @Test func aHeadlessSessionHasNoAskTool() async throws {
+    let context = try await Self.makeContext(userPresence: .headless)
+
+    let surface = try await ToolCatalog.sessionSurface(context: context)
+
+    #expect(!surface.tools.map(\.name).contains(Self.askName))
+    await surface.shutdown()
+  }
+
+  /// The registry of a session with a person has the `ask` verbs, so a
+  /// snippet calls `tools.ask.confirm` (card ^s5ars3s).
+  @Test func theRegistryOfASessionWithAPersonHasTheAskVerbs() async throws {
+    let context = try await Self.makeContext(userPresence: .interactive)
+
+    let registry = try await ToolCatalog.makeRegistry(context: context).registry
+
+    let paths = registry.surface.entries.filter { $0.group == Self.askName }.map(\.path)
+    #expect(paths.contains(Self.askConfirmPath))
+  }
+
+  /// The registry of a headless session has no `ask` noun (card ^s5ars3s).
+  @Test func theRegistryOfAHeadlessSessionHasNoAskNoun() async throws {
+    let context = try await Self.makeContext(userPresence: .headless)
+
+    let registry = try await ToolCatalog.makeRegistry(context: context).registry
+
+    #expect(!registry.surface.entries.contains { $0.group == Self.askName })
+  }
+
+  /// A skill of a session with a person renders `tools.ask.enabled` as
+  /// true, and a skill of a headless session renders it as false
+  /// (card ^s5ars3s).
+  @Test(arguments: zip([UserPresence.interactive, .headless], [askOnText, askOffText]))
+  func aSkillTemplateSeesTheAskGroupOfTheSession(
+    userPresence: UserPresence, expectedDescription: String
+  ) async throws {
+    let context = try await Self.makeContext(userPresence: userPresence)
+    try writeSkillFixture(
+      id: Self.askSkillID, markdown: Self.askSkillMarkdown,
+      under: context.workingDirectory.appendingPathComponent(
+        Self.skillsProjectLayerName, isDirectory: true))
+
+    let skills = await ToolCatalog.makeSkillsSource(context: context).registry.metadata()
+
+    let skill = try #require(skills.first { $0.id == Self.askSkillID })
+    #expect(skill.description == expectedDescription)
+  }
+
+  /// The template values of an agent run of a headless session turn the
+  /// `ask` group off (card ^s5ars3s).
+  @Test func theRunTemplateValuesOfAHeadlessSessionTurnTheAskGroupOff() throws {
+    let closure = ToolCatalog.runTemplateContext(
+      AgentConfiguration.withoutMarketplaces.tools, mode: .open, userPresence: .headless)
+
+    let values = closure(try SessionAgentToolsTests.definition(keys: []), [])
+
+    #expect(ToolModeTests.isEnabled(Self.askName, in: values) == false)
+  }
+
+  /// The direct mode of the registry of a session mounts `runCode` and
+  /// `graphql`, and no `searchTools` (card ^z8700f2).
+  @Test func theDirectModeMountsRunCodeAndGraphQL() async throws {
+    let context = try await Self.makeContext()
+    let built = try await ToolCatalog.makeRegistry(context: context)
+
+    let tools = try built.registry.directMode().makeSessionTools(
+      selection: ToolCatalog.makeSearchSelection(profile: context.profile),
+      embedder: ProfileEmbedding(embedder: context.profile.embedding))
+
+    #expect(tools.map(\.name) == [NoOpToolCall.runCodeToolName, ToolCatalog.graphQLToolName])
   }
 
   /// The config cannot turn the skills tool off: a session with the
@@ -250,9 +372,8 @@ import Testing
   @Test func theSessionSurfaceHandsTheProfileEmbedderToSearchTools() async throws {
     let embedder = RecordingEmbeddingContainer(wrapping: StubEmbeddingContainer())
     let context = try await Self.makeEmbeddingContext(embedder: embedder)
-    let catalogTexts = try await Self.catalogTexts(of: context)
-
     let surface = try await ToolCatalog.sessionSurface(context: context)
+    let catalogTexts = try Self.catalogTexts(of: surface)
     try await Self.searchOnce(on: surface)
     let batches = await embedder.waitForBatches(1)
 
@@ -269,10 +390,9 @@ import Testing
     let embedder = RecordingEmbeddingContainer(wrapping: StubEmbeddingContainer())
     let firstContext = try await Self.makeEmbeddingContext(embedder: embedder)
     let secondContext = try await Self.makeEmbeddingContext(embedder: embedder)
-    let catalogTexts = try await Self.catalogTexts(of: firstContext)
-
     let first = try await ToolCatalog.sessionSurface(context: firstContext)
     let second = try await ToolCatalog.sessionSurface(context: secondContext)
+    let catalogTexts = try Self.catalogTexts(of: first)
     try await Self.searchOnce(on: first)
     try await Self.searchOnce(on: second)
     let batches = await embedder.waitForBatches(2)
@@ -300,14 +420,18 @@ import Testing
     return try await makeContext(loader: loader)
   }
 
-  /// The embedded text of each catalog entry of `context`, in catalog
-  /// order: the one batch that a catalog embed sends to the embedder.
+  /// The embedded text of each catalog entry of the registry that the
+  /// `runCode` of `surface` reads, in catalog order: the one batch that a
+  /// catalog embed sends to the embedder. The registry of a session has the
+  /// catalog nouns of the session too (``CatalogMounts``), for example the
+  /// verbs of `skills`.
   ///
-  /// - Parameter context: The context whose catalog to read.
+  /// - Parameter surface: The surface whose catalog to read.
   /// - Returns: The texts of the catalog batch.
-  /// - Throws: Whatever the registry build throws.
-  private static func catalogTexts(of context: CatalogContext) async throws -> [String] {
-    try await ToolCatalog.makeRegistry(context: context).registry.surface.entries
+  /// - Throws: A failed `#require` for a surface with no `runCode`.
+  private static func catalogTexts(of surface: SessionSurface) throws -> [String] {
+    try #require(surface.tools.lazy.compactMap { $0 as? MultiTool }.first)
+      .currentRegistry.surface.entries
       .map { entry in entry.renderEmbeddedText(from: entry.block) }
   }
 
@@ -388,22 +512,28 @@ import Testing
 
   // MARK: The code context group
 
-  /// The code context tools mount inside Multitool, and not as direct
-  /// session tools. Multitool gives each operation of the three fused
-  /// tools its own verb in the `tools.code_context` group.
+  /// The code context tool mounts inside Multitool, and not as a direct
+  /// session tool. Multitool gives each operation of the model view of the
+  /// one `code` tool its own verb under the noun `code`. An operation that is
+  /// in GraphQL only (Extras step 4) gets no verb.
   @Test func aDefaultRegistryMountsTheCodeContextGroup() async throws {
     let context = try await Self.makeContext(keepsCodeContext: true)
 
     let built = try await ToolCatalog.makeRegistry(context: context)
 
+    let lease = try #require(built.codeContextLease)
+    let group = try #require(
+      built.registry.graphQLGroups.first { $0.name == ToolCatalog.codeContextGroupName })
+    let graph = try #require(group.endpoint(nil) as? CodeContextGraph)
     let prefix = "\(ToolCatalog.codeContextGroupName)."
     let verbs = built.registry.surface.entries.map(\.path).filter { $0.hasPrefix(prefix) }
-    let operationCount = CodeContextTools.operationNames.values.map(\.count).reduce(0, +)
-    #expect(verbs.count == operationCount)
-    for verb in ["getSymbol", "getCallgraph", "getBlastradius"] {
-      #expect(verbs.contains(prefix + verb))
-    }
-    let lease = try #require(built.codeContextLease)
+    let modelNames = try CodeContextTools.make(context: lease.context, graph: graph)
+      .compactMap { $0 as? any OperationDescribing }
+      .flatMap { tool in
+        ModelOperationName.of(descriptors: tool.modelOperationDescriptors, inTool: tool.name)
+      }
+    #expect(!modelNames.isEmpty)
+    #expect(Set(verbs) == Set(modelNames.map { prefix + $0.snippet }))
     await lease.release()
   }
 
@@ -462,6 +592,22 @@ import Testing
     #expect(embedder.batches.isEmpty)
   }
 
+  /// The `code` tool and the group `code` are one noun of the registry (CodeContext step 5): the
+  /// verbs of the tool are `tools.code.<verb>`, and the group gives the `codeContext` endpoint
+  /// that the host made for the session, which the tunnel reads too.
+  @Test func theCodeToolAndItsGroupAreOneNounOverTheOneEndpoint() async throws {
+    let context = try await Self.makeContext(keepsCodeContext: true)
+
+    let built = try await ToolCatalog.makeRegistry(context: context)
+
+    let lease = try #require(built.codeContextLease)
+    let group = try #require(built.registry.graphQLGroups.first { $0.name == CodeTool.name })
+    let verbs = built.registry.surface.entries.filter { $0.group == CodeTool.name }
+    #expect(group.endpoint(nil) is CodeContextGraph)
+    #expect(!verbs.isEmpty)
+    await lease.release()
+  }
+
   @Test func aDisabledCodeContextSectionMountsNoCodeContextGroup() async throws {
     let context = try await Self.makeContext { configuration in
       configuration.tools.codeContext = .disabled
@@ -477,7 +623,8 @@ import Testing
   // MARK: The web group
 
   /// With no configuration and an empty environment, the surface has the
-  /// two web verbs. The capability sends no request when it mounts.
+  /// two web verbs, `web.search` and `web.read`. The capability sends no
+  /// request when it mounts.
   @Test func aDefaultRegistryMountsTheWebVerbs() async throws {
     let context = try await Self.makeContext(environment: [:], keepsCodeContext: true)
 
@@ -485,7 +632,7 @@ import Testing
 
     let paths = built.registry.surface.entries.map(\.path)
     #expect(paths.contains(Self.webSearchPath))
-    #expect(paths.contains(Self.webFetchPath))
+    #expect(paths.contains(Self.webReadPath))
     let lease = try #require(built.codeContextLease)
     await lease.release()
   }
@@ -504,134 +651,99 @@ import Testing
 
   // MARK: The git group
 
-  /// With the default configuration, the surface has each read-only git
-  /// verb. The capability reads no repository when it mounts.
-  @Test func aDefaultRegistryMountsTheGitVerbs() async throws {
+  /// With the default configuration, the registry has the `git` group. The
+  /// git capability is a GraphQL group only, and it reads no repository
+  /// when it mounts.
+  @Test func aDefaultRegistryHasTheGitGroup() async throws {
     let context = try await Self.makeContext()
 
     let registry = try await ToolCatalog.makeRegistry(context: context).registry
 
-    let paths = Set(registry.surface.entries.map(\.path))
-    for verbPath in GitVerbSupport.verbPaths {
-      #expect(paths.contains(verbPath), "the surface has no \(verbPath)")
-    }
+    #expect(registry.graphQLGroups.contains { $0.name == GitVerbSupport.groupName })
   }
 
-  /// `tools.git: false` and `tools.git.enabled: false` each mount no
-  /// `tools.git` namespace, and the other capabilities stay.
-  @Test(arguments: [
-    ToolSection<GitToolOptions>.disabled, .enabled(GitToolOptions(enabled: false)),
-  ])
-  func aGitSectionThatIsOffMountsNoGitNamespace(section: ToolSection<GitToolOptions>) async throws {
-    let context = try await Self.makeContext { configuration in
-      configuration.tools.git = section
-    }
+  /// In a git repository, `status` of the `git` group reads the session
+  /// working directory and gives the current branch.
+  @Test func theGitStatusGivesTheCurrentBranch() async throws {
+    let context = try await Self.makeContext()
+    try await GitVerbSupport.makeRepository(in: context.workingDirectory, branch: Self.repositoryBranch)
 
     let registry = try await ToolCatalog.makeRegistry(context: context).registry
+    let reply = try await GitVerbSupport.status(in: registry)
 
-    #expect(!registry.surface.entries.contains { $0.group == GitVerbSupport.gitNoun })
-    #expect(registry.surface.entries.contains { $0.path == Self.readVerbPath })
+    #expect(reply.codes.isEmpty, "\(reply.text)")
+    let branch = (reply.data?["status"] as? [String: Any])?["branch"] as? [String: Any]
+    #expect(branch?["name"] as? String == Self.repositoryBranch, "\(reply.text)")
   }
 
-  /// In a git repository, `tools.git.status` reads the session working
-  /// directory and gives the current branch.
-  @Test func theGitStatusVerbGivesTheCurrentBranch() async throws {
+  /// On a detached HEAD, `changes` of the `git` group with no `branch` reads
+  /// HEAD: it gives no error, and the result names the branch `HEAD`.
+  @Test func theGitChangesReadADetachedHeadWithNoBranch() async throws {
     let context = try await Self.makeContext()
-    try GitVerbSupport.makeRepository(in: context.workingDirectory, branch: Self.repositoryBranch)
-
-    let registry = try await ToolCatalog.makeRegistry(context: context).registry
-    let status = try await GitVerbSupport.invokeStatus(in: registry)
-
-    #expect(status.correction == nil)
-    #expect(status.branch == Self.repositoryBranch)
-  }
-
-  /// On a detached HEAD, `tools.git.changes` with no `branch` reads HEAD:
-  /// it gives no correction, and the result names the branch `HEAD`.
-  @Test func theGitChangesVerbReadsADetachedHeadWithNoBranch() async throws {
-    let context = try await Self.makeContext()
-    try GitVerbSupport.makeDetachedRepository(
+    try await GitVerbSupport.makeDetachedRepository(
       in: context.workingDirectory, branch: Self.repositoryBranch)
 
     let registry = try await ToolCatalog.makeRegistry(context: context).registry
-    let changes = try await GitVerbSupport.invokeChanges(in: registry, arguments: [:])
+    let reply = try await GitVerbSupport.changes(in: registry, range: nil)
 
-    #expect(changes.correction == nil)
-    #expect(changes.branch == Self.headReference)
+    #expect(reply.codes.isEmpty, "\(reply.text)")
+    #expect(GitVerbSupport.branch(ofChanges: reply) == Self.headReference)
   }
 
-  /// On a detached HEAD, `tools.git.changes` with the range of the last
-  /// commit lists the file of that commit, and only that file.
-  @Test func theGitChangesVerbReadsARangeOnADetachedHead() async throws {
+  /// On a detached HEAD, `changes` of the `git` group with the range of the
+  /// last commit lists the file of that commit, and only that file.
+  @Test func theGitChangesReadARangeOnADetachedHead() async throws {
     let context = try await Self.makeContext()
-    try GitVerbSupport.makeDetachedRepository(
+    try await GitVerbSupport.makeDetachedRepository(
       in: context.workingDirectory, branch: Self.repositoryBranch)
 
     let registry = try await ToolCatalog.makeRegistry(context: context).registry
-    let changes = try await GitVerbSupport.invokeChanges(
-      in: registry, arguments: ["range": Self.lastCommitRange])
+    let reply = try await GitVerbSupport.changes(in: registry, range: Self.lastCommitRange)
 
-    #expect(changes.correction == nil)
-    #expect(changes.files == [GitVerbSupport.sourceFileName])
+    #expect(reply.codes.isEmpty, "\(reply.text)")
+    #expect(GitVerbSupport.files(ofChanges: reply) == [GitVerbSupport.sourceFileName])
   }
 
-  /// `tools.git.diff` of a tracked source file at HEAD against the work
-  /// tree reports a comment line added at the end of the file, as changed
-  /// lines that no entity holds.
-  @Test func theGitDiffVerbReportsACommentLineAddedAtTheEndOfAFile() async throws {
+  /// `diff` of the `git` group, of a tracked source file at HEAD against the
+  /// work tree, reports a comment line added at the end of the file, as
+  /// changed lines that no entity holds.
+  @Test func theGitDiffReportsACommentLineAddedAtTheEndOfAFile() async throws {
     let context = try await Self.makeContext()
-    try GitVerbSupport.makeDetachedRepository(
+    try await GitVerbSupport.makeDetachedRepository(
       in: context.workingDirectory, branch: Self.repositoryBranch)
     try GitVerbSupport.appendCommentLine(in: context.workingDirectory)
 
     let registry = try await ToolCatalog.makeRegistry(context: context).registry
-    let diff = try await GitVerbSupport.invokeDiff(
+    let reply = try await GitVerbSupport.diff(
       in: registry,
       left: "\(GitVerbSupport.sourceFileName)@\(Self.headReference)",
       right: GitVerbSupport.sourceFileName)
 
-    #expect(diff.correction == nil)
-    #expect(
-      diff.changes.contains {
-        $0.entityType == Self.uncoveredLinesEntityType
-          && $0.filePath == GitVerbSupport.sourceFileName
-      })
+    #expect(reply.codes.isEmpty, "\(reply.text)")
+    let expected = GitVerbSupport.DiffChange(
+      entityType: Self.uncoveredLinesEntityType, filePath: GitVerbSupport.sourceFileName)
+    #expect(GitVerbSupport.changes(ofDiff: reply)?.contains(expected) == true, "\(reply.text)")
   }
 
   // MARK: The environment group
 
-  /// The slice of the wire result of the `now` verb that these tests
-  /// assert on. The output struct of the verb is internal upstream; the
-  /// wire JSON is the public shape.
-  private struct NowVerbResult: Decodable {
-    /// The local date, as `yyyy-MM-dd`.
-    let date: String
-
-    /// Why the verb gave no date, or `nil` when the date stands.
-    let correction: String?
-  }
-
-  /// With the default configuration, the surface has each environment
-  /// verb. The capability reads nothing from the process when it mounts.
-  @Test func aDefaultRegistryMountsTheEnvironmentVerbs() async throws {
+  /// With the default configuration, the registry has the `environment`
+  /// group. The capability reads nothing from the process when it mounts.
+  @Test func aDefaultRegistryHasTheEnvironmentGroup() async throws {
     let context = try await Self.makeContext()
 
     let registry = try await ToolCatalog.makeRegistry(context: context).registry
 
-    let paths = Set(registry.surface.entries.map(\.path))
-    for verbPath in Self.environmentVerbPaths {
-      #expect(paths.contains(verbPath), "the surface has no \(verbPath)")
-    }
+    #expect(registry.graphQLGroups.contains { $0.name == Self.environmentGroup })
   }
 
   /// `tools.environment: false` and `tools.environment.enabled: false`
-  /// each mount no `tools.environment` namespace, and the other
-  /// capabilities stay.
+  /// each mount no `environment` group, and the other capabilities stay.
   @Test(arguments: [
     ToolSection<EnvironmentToolOptions>.disabled,
     .enabled(EnvironmentToolOptions(enabled: false)),
   ])
-  func anEnvironmentSectionThatIsOffMountsNoEnvironmentNamespace(
+  func anEnvironmentSectionThatIsOffMountsNoEnvironmentGroup(
     section: ToolSection<EnvironmentToolOptions>
   ) async throws {
     let context = try await Self.makeContext { configuration in
@@ -640,23 +752,24 @@ import Testing
 
     let registry = try await ToolCatalog.makeRegistry(context: context).registry
 
-    #expect(!registry.surface.entries.contains { $0.group == Self.environmentNoun })
+    #expect(!registry.graphQLGroups.contains { $0.name == Self.environmentGroup })
     #expect(registry.surface.entries.contains { $0.path == Self.readVerbPath })
   }
 
-  /// `tools.environment.now`, called through the registry with no time
-  /// zone, gives the local date and no correction.
-  @Test func theEnvironmentNowVerbGivesTheDate() async throws {
+  /// `now` of the `environment` group, with no time zone, gives the local
+  /// date and no error.
+  @Test func theEnvironmentNowGivesTheDate() async throws {
     let context = try await Self.makeContext()
     let registry = try await ToolCatalog.makeRegistry(context: context).registry
+    let group = try #require(registry.graphQLGroups.first { $0.name == Self.environmentGroup })
 
-    let now: NowVerbResult = try await FilesVerbSupport.invoke(
-      try #require(registry.tools[Self.environmentNowPath]), arguments: [:])
+    let reply = try GraphQLReply(
+      try await group.endpoint(nil).execute(
+        query: Self.nowQuery, variables: [:], operationName: nil, viewer: nil))
 
-    #expect(now.correction == nil)
-    #expect(
-      now.date.range(of: Self.nowDatePattern, options: .regularExpression) != nil,
-      "the date is \(now.date)")
+    #expect(reply.codes.isEmpty, "\(reply.text)")
+    let date = (reply.data?["now"] as? [String: Any])?["date"] as? String ?? ""
+    #expect(date.range(of: Self.nowDatePattern, options: .regularExpression) != nil, "\(reply.text)")
   }
 
   // MARK: The settings tool
@@ -717,15 +830,19 @@ import Testing
   }
 
   /// A call of the `settings` verb through the registry with no `cwd`
-  /// writes the session level of the working directory of the session.
+  /// writes the session level of the working directory of the session. The
+  /// call runs as the tool call of a model run (``ModelRun``): a mutation with
+  /// no tool context and no viewer gets `UNKNOWN_CALLER` (``KnownCallerGate``,
+  /// Extras 190a058).
   @Test func aSettingsCallThroughTheRegistryWritesTheSessionLevelOfTheSession() async throws {
     let context = try await Self.makeContext(hasSettingsStore: true)
     let endpoint = try #require(context.settingsEndpoint)
     let registry = try await ToolCatalog.makeRegistry(context: context).registry
+    let verb = try #require(registry.tools[Self.settingsVerbPath])
 
-    let answer: SettingsSetResult = try await FilesVerbSupport.invoke(
-      try #require(registry.tools[Self.settingsVerbPath]),
-      arguments: ["query": Self.sessionTriggerMutation])
+    let answer: SettingsSetResult = try await ModelRun.run {
+      try await FilesVerbSupport.invoke(verb, arguments: ["query": Self.sessionTriggerMutation])
+    }
 
     #expect(answer.data?.updateSetting?.level == SettingsGraphFixture.sessionLevel)
     let stored = try GraphQLReply(
@@ -741,19 +858,14 @@ import Testing
 
   // MARK: The kanban mount
 
-  /// The path of the one verb of the kanban tool in the registry.
-  private static let kanbanVerbPaths = [
-    "kanban.listTasks", "kanban.showTask", "kanban.searchTasks", "kanban.addTask",
-    "kanban.editTask", "kanban.trashTask", "kanban.restoreTask", "kanban.tagTask",
-    "kanban.untagTask", "kanban.runKanban",
-  ]
-
-  /// A kanban mount of a session goes into the registry under the noun
-  /// `kanban`. The tool is not a top-level tool, and its endpoint is still
-  /// on the surface, so the tunnel reaches it.
-  @Test func aKanbanMountIsInTheRegistryAndNotATopLevelTool() async throws {
+  /// A kanban mount of a session puts no verb into the registry: each kanban
+  /// operation is GraphQL only (Kanban 54dd0cf5, an empty model view), so the
+  /// model reaches the board through the `kanban` group of `graphql`. The tool
+  /// is not a top-level tool, and its endpoint is still on the surface, so the
+  /// tunnel reaches it.
+  @Test func aKanbanMountHasNoRegistryVerbAndKeepsItsEndpoint() async throws {
     let base = try await Self.makeContext()
-    let graph = try await KanbanHost.shared.session(
+    let graph = try await HostKanban.shared.session(
       workingDirectory: base.workingDirectory, actor: "ToolCatalogTests kanban")
     let context = CatalogContext(
       workingDirectory: base.workingDirectory, configuration: base.configuration,
@@ -762,33 +874,85 @@ import Testing
         SessionOperationMount(
           noun: KanbanOperationTool.noun, tool: try KanbanOperationTool(graph: graph))
       ],
-      agentConflictVersions: InertConflictVersionSource())
+      agentConflictVersions: InertConflictVersionSource(), personNoticeSink: DroppingPersonNoticeSink())
 
     let registry = try await ToolCatalog.makeRegistry(context: context).registry
     let surface = try await ToolCatalog.sessionSurface(context: context)
 
     let paths = registry.surface.entries.filter { $0.group == KanbanOperationTool.noun }.map(\.path)
-    #expect(paths == Self.kanbanVerbPaths)
+    #expect(paths.isEmpty)
     #expect(surface.tools.map(\.name) == MountOrder.defaultToolNames)
     #expect(surface.graphQLEndpoints.contains { $0.name == KanbanOperationTool.noun })
     await surface.shutdown()
   }
 
-  /// The kanban verb takes the parameters of the shared GraphQL arguments,
-  /// so `variables` is an object or JSON text, and a script can send
-  /// `variables: { body }` with no `JSON.stringify` (kanban24 14997).
-  @Test func theKanbanVerbTakesVariablesAsAnObject() async throws {
-    let base = try await Self.makeContext()
-    let graph = try await KanbanHost.shared.session(
-      workingDirectory: base.workingDirectory, actor: "ToolCatalogTests kanban variables")
-    let tool = try KanbanOperationTool(graph: graph)
+  /// The `marketplaces` mount of a session is a group only (Marketplaces step 5): the registry
+  /// has no `marketplaces` verb, so `runCode` and `searchTools` reach none, and the model uses the
+  /// `marketplaces` group of `graphql`.
+  @Test func aMarketplacesMountHasNoRegistryVerb() async throws {
+    let context = try await Self.makeContext()
+    let graph = try MarketplacesGraph(
+      defaultSources: [], cacheDirectory: try Self.makeTemporaryDirectory(label: "marketplaces"),
+      environment: [:], stack: DotfolderStack(layers: []), watchService: HostDotfolderWatch.shared)
 
-    let parameters = try #require(
-      tool.operationDescriptors.first { $0.opString == "run kanban" }
-    ).parameters
+    let registry = try await ToolCatalog.makeRegistry(
+      context: context, catalog: CatalogMounts(groups: [graph.catalogGroup])
+    ).registry
 
-    #expect(parameters == GraphQLArguments.parameterDescriptors)
-    #expect(parameters.first { $0.name == "variables" }?.type == .object)
+    #expect(!registry.surface.entries.contains { $0.group == MarketplacesGraph.endpointName })
+  }
+
+  /// The operations that a model sees in the `skills` tool of an open session: the model view
+  /// of Skills f78b46e. The other twelve operations are GraphQL only. A `runCode` snippet reaches
+  /// the same view (`tools.skills.*`) by the one-mount rule.
+  private static let skillsModelOperations: Set<String> = [
+    "use skill", "run script", "search skills", "list resource", "read resource",
+  ]
+
+  /// The `skills` tool of a session gives a model only the operations of its model view: an
+  /// operation that is GraphQL only (an add, an update, a trash) is not an operation of the tool
+  /// or of `runCode`.
+  @Test func theSkillsToolHasOnlyTheModelOperations() async throws {
+    let context = try await Self.makeContext()
+
+    let surface = try await ToolCatalog.sessionSurface(context: context)
+    await surface.shutdown()
+
+    let skills = try #require(surface.tools.compactMap { $0 as? SkillsCatalogTool }.first)
+    #expect(Set(skills.modelOperationDescriptors.map(\.opString)) == Self.skillsModelOperations)
+  }
+
+  // MARK: The files capability
+
+  /// The `files` capability of a session watches the session folder with the one folder watcher
+  /// of the host (``CatalogContext/folderWatcher``), so the process has one FSEvents stream: a
+  /// read of the `cursor` of the `files` endpoint starts the watch on the events of that
+  /// watcher.
+  @Test func theFilesCapabilityWatchesWithTheFolderWatcherOfTheHost() async throws {
+    let events = GivenFolderEvents()
+    let context = try await Self.makeContext(
+      folderWatcher: FolderWatcher(events: events, clock: GivenClock()))
+    let built = try await ToolCatalog.makeRegistry(context: context)
+    let files = try #require(built.registry.graphQLGroups.first { $0.name == "files" }).endpoint(nil)
+
+    _ = try await files.execute(query: "{ cursor }", variables: [:], operationName: nil, viewer: nil)
+
+    let folder = context.workingDirectory.lastPathComponent
+    #expect(events.startedPaths.joined().contains { $0.hasSuffix(folder) }, "\(events.startedPaths)")
+  }
+
+  /// The `files` capability of a context with no folder watcher starts no watch: the host
+  /// watcher of the process does not watch the session folder after a read of the `cursor` of
+  /// the `files` endpoint (Multitool 10b7427c takes `nil`: no watch).
+  @Test func theFilesCapabilityOfAContextWithNoWatcherStartsNoWatch() async throws {
+    let context = try await Self.makeContext()
+    let built = try await ToolCatalog.makeRegistry(context: context)
+    let files = try #require(built.registry.graphQLGroups.first { $0.name == "files" }).endpoint(nil)
+
+    _ = try await files.execute(query: "{ cursor }", variables: [:], operationName: nil, viewer: nil)
+
+    let folder = context.workingDirectory.lastPathComponent
+    #expect(!HostFolderWatcher.shared.states.keys.contains { $0.path.hasSuffix(folder) })
   }
 
   // MARK: The skills registry
@@ -833,4 +997,5 @@ import Testing
     #expect(install.failureRecordDirectory == home.languageServerInstallRecordDirectory)
     #expect(install.isEnabled == autoInstall)
   }
+
 }

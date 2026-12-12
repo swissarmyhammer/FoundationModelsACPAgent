@@ -176,7 +176,9 @@ extension RoutedACPAgent {
         hookSessionKey: HookLineage(workingDirectory: entry.workingDirectory, origin: .resumed)
           .sessionKey,
         transcriptReader: transcriptReader,
-        switchingModel: true)
+        switchingModel: true,
+        inlineSettleGrace: entry.surface.inlineSettleGrace,
+        personNoticeSink: personNoticeSink)
   }
 
   /// Gives the entry a restored session after a failed switch. The restore

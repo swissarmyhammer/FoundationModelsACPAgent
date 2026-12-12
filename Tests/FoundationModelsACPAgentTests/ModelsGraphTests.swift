@@ -13,7 +13,7 @@ import Testing
 /// The `models` GraphQL endpoint (TestudoApp ^453zgr3, D183 (c), D100 (d)):
 /// the model of each slot, the choices of a slot, their storage, and the
 /// changes of the slots and of the disk.
-@Suite struct ModelsGraphTests {
+@Suite(.closesHarnesses) struct ModelsGraphTests {
   // MARK: - Fixture
 
   /// A storage reader with fixed answers, which makes no network request.
@@ -127,14 +127,22 @@ import Testing
   }
 
   /// An endpoint over the store of a settings fixture.
+  ///
+  /// Its profile store watches no folder (card ^8fyrybd). The file watch of a
+  /// profile store gives a PROFILE change for each file event, and an event of
+  /// the files that the fixture wrote can come late. Such a change came before
+  /// the DISK change that a test reads, and cleared the fit estimates between
+  /// two reads. A watch also stayed after the test, because no test stops the
+  /// endpoint. A change of `profile` still comes from the settings store.
   static func graph(
     _ fixture: SettingsGraphFixture, storage: FakeStorage = builtinStorage(),
     launched: ProfileConfiguration? = nil, active: [ModelSlot: ModelRef] = [:],
     fit: StubFit? = nil, poll: Duration = .seconds(30)
   ) -> ModelsGraph {
     ModelsGraph(
-      store: fixture.store, storage: storage, launched: launched, active: active,
-      fitEstimator: fit, diskPollInterval: poll)
+      store: fixture.store, storage: storage,
+      profiles: ProfileStore(settingsFolders: fixture.settingsFolders, watchService: nil),
+      launched: launched, active: active, fitEstimator: fit, diskPollInterval: poll)
   }
 
   /// Runs a document and parses the reply.
@@ -142,10 +150,12 @@ import Testing
   /// - Parameters:
   ///   - graph: The endpoint.
   ///   - document: The GraphQL document.
-  ///   - viewer: The client that makes the call, or `nil` for the agent.
+  ///   - viewer: The client that makes the call. The default is a person
+  ///     (``PersonViewer/device``): a call with no viewer outside a model run
+  ///     cannot change the models (`UNKNOWN_CALLER`).
   /// - Returns: The parsed reply.
   static func run(
-    _ graph: ModelsGraph, _ document: String, viewer: GraphQLViewer? = nil
+    _ graph: ModelsGraph, _ document: String, viewer: GraphQLViewer? = PersonViewer.device
   ) async throws -> GraphQLReply {
     try GraphQLReply(
       try await graph.execute(query: document, variables: [:], operationName: nil, viewer: viewer))
@@ -593,6 +603,38 @@ import Testing
     #expect(change["changed"] as? [String] == ["standard", "flash", "embedding", "decision"])
     #expect(change["reason"] as? String == "PROFILE")
     #expect(change["appliesAt"] as? String == "NEXT_LAUNCH")
+  }
+
+  /// The number of the profile writes of the test of an old cursor: more than one change of
+  /// each slot.
+  private static let profileWriteCount = 3
+
+  /// A reader from the oldest cursor gets the newest change of each slot, a PROFILE change of
+  /// each slot, and no `RESYNC_REQUIRED`: the log keeps the newest change of each key, with no
+  /// capacity (card ^dcw3jvw, Extras `KeyedChangeLog`). A live subscriber gates each write: the
+  /// log has the change of a write before the next write.
+  @Test func anOldCursorGetsTheNewestChangeOfEachSlot() async throws {
+    let fixture = try SettingsGraphFixture(label: "models-old-cursor")
+    let graph = Self.graph(fixture)
+    let cursorReply = try GraphQLReply(
+      try await graph.execute(query: "{ cursor }", variables: [:], operationName: nil, viewer: nil))
+    let cursor = try #require(cursorReply.data?["cursor"] as? String)
+    var live = try await graph.subscribe(
+      query: Self.changesDocument, variables: [:], operationName: nil, viewer: nil
+    ).makeAsyncIterator()
+    for write in 0..<Self.profileWriteCount {
+      try await Self.select(write.isMultiple(of: 2) ? "small" : "large", in: fixture)
+      _ = try await Self.next(&live)
+    }
+
+    var resumed = try await graph.subscribe(
+      query: "subscription($after: String) { changes(after: $after) { changed reason } }",
+      variables: ["after": .string(cursor)], operationName: nil, viewer: nil
+    ).makeAsyncIterator()
+
+    let change = try await Self.next(&resumed)
+    #expect(change["changed"] as? [String] == ["standard", "flash", "embedding", "decision"])
+    #expect(change["reason"] as? String == "PROFILE")
   }
 
   /// Only a change that can change `profile` changes the profile.

@@ -58,6 +58,18 @@ import ULID
     recap: "Found the zebra notes in the archive.",
     lastSummary: "The notes are in the archive.")
 
+  /// The id of the agent of ``agentMetadata``.
+  private static let agentID = "librarian-agent"
+
+  /// The display name of the agent of ``agentMetadata``.
+  private static let agentName = "Librarian"
+
+  /// The metadata of a session whose agent has an id and a display name.
+  private static let agentMetadata = TranscriptSessionMetadata(
+    name: "Zebra research", slug: "zebra-research", tags: [],
+    folder: URL(fileURLWithPath: "/projects/zoo", isDirectory: true), agentName: agentName,
+    recap: nil, lastSummary: nil, agentID: agentID)
+
   /// Session ids that hold a "/". Under the rule `<session id>/<ordinal>` for a chunk item and
   /// the session id for a session item, a session item of one of them has the id of a chunk item
   /// of another one.
@@ -241,7 +253,7 @@ import ULID
   }
 
   /// A chunk item gives its kind and its session as metadata, and no `updated` when it has no
-  /// date. It takes the tags, the folder, the agent and the archive state from its session.
+  /// date. It takes the tags, the folder, the agent and the Trash state from its session.
   @Test func aChunkItemGivesItsKindDateAndParent() {
     let item = TranscriptSearchItem(chunk: Self.emptyChunk(ordinal: 0), session: Self.sessionId)
 
@@ -249,7 +261,9 @@ import ULID
     let counts: [Int] = [
       metadata["from"].count, metadata["updated"].count, metadata.references.count,
     ]
-    let keys: Set<String> = ["tags", "folder", "agent", "archived"]
+    let keys: Set<String> = [
+      "tags", "folder", "agent", "agent.id", "agent.name", SearchMetadata.Key.trashed,
+    ]
     #expect(counts == [1, 0, 1])
     #expect(TranscriptSearchItem.keysFromParent == keys)
   }
@@ -260,8 +274,37 @@ import ULID
     let item = TranscriptSearchItem(session: Self.sessionId, metadata: Self.metadata)
 
     #expect(item.searchMetadata["folder"] == [.text("/projects/zoo")])
-    #expect(item.searchMetadata["archived"] == [.bool(false)])
+    #expect(item.searchMetadata[SearchMetadata.Key.trashed] == [.bool(false)])
     #expect(item.searchMetadata.references.isEmpty)
+  }
+
+  /// The key `agent.name` of a session item holds the display name of its agent.
+  @Test func theAgentNameKeyHoldsTheDisplayNameOfTheAgent() {
+    let item = TranscriptSearchItem(session: Self.sessionId, metadata: Self.agentMetadata)
+
+    #expect(item.searchMetadata["agent.name"] == [.text(Self.agentName)])
+  }
+
+  /// The key `agent.id` of a session item holds the id of its agent.
+  @Test func theAgentIdKeyHoldsTheIdOfTheAgent() {
+    let item = TranscriptSearchItem(session: Self.sessionId, metadata: Self.agentMetadata)
+
+    #expect(item.searchMetadata["agent.id"] == [.text(Self.agentID)])
+  }
+
+  /// The key `agent` of a session item holds the id and the display name of its agent, so
+  /// `agent:<text>` matches the one or the other.
+  @Test func theAgentKeyHoldsTheIdAndTheDisplayNameOfTheAgent() {
+    let item = TranscriptSearchItem(session: Self.sessionId, metadata: Self.agentMetadata)
+
+    #expect(item.searchMetadata["agent"] == [.text(Self.agentID), .text(Self.agentName)])
+  }
+
+  /// A session item whose agent has no id gives no agent key, also when the agent has a name.
+  @Test func anAgentWithNoIdGivesNoAgentKey() {
+    let item = TranscriptSearchItem(session: Self.sessionId, metadata: Self.metadata)
+
+    #expect(item.searchMetadata["agent.name"].isEmpty)
   }
 
   /// The items of sessions whose ids hold a "/" have different ids: the session item of `a/1`

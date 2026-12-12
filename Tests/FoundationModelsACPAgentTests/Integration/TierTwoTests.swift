@@ -101,15 +101,15 @@ import Testing
   /// The verb paths of the two locally composed capabilities.
   private static let readVerbPath = "files.read"
 
-  /// The shell execute verb path.
-  private static let executeVerbPath = "shell.execute"
+  /// The shell run verb path.
+  private static let executeVerbPath = "shell.run"
 
   /// The `journalOp` of the read verb — "verb noun" (Multitool's
   /// `APISurface.Entry`).
   private static let readJournalOp = "read files"
 
-  /// The `journalOp` of the execute verb.
-  private static let executeJournalOp = "execute shell"
+  /// The `journalOp` of the shell run verb.
+  private static let executeJournalOp = "run shell"
 
   /// The file the composition proof plants under the session's
   /// additional root. A read of it answers content only when the built
@@ -136,9 +136,9 @@ import Testing
     """
 
   /// The marker of the files capability's in-band read-only
-  /// correction (Multitool's `Write` wording).
+  /// correction (Multitool's `write file` wording).
   private static let readOnlyRefusalMarker =
-    "The session is read-only, so the `write` verb cannot change files."
+    "The session is read-only, so write file cannot change files."
 
   /// The label of each outcome line the composition snippet reports
   /// for the read under the additional root.
@@ -168,7 +168,7 @@ import Testing
   private static let librarianTask = "read one text file from the workspace"
 
   /// The selection the stub librarian answers, in the shape
-  /// `SelectionTier` decodes. It names the shell execute verb, which
+  /// `SelectionTier` decodes. It names the shell run verb, which
   /// is not the verb ``librarianTask`` describes, so an answer that
   /// reports that verb can only have come from the librarian slot.
   private static let librarianSelectionJSON = #"{"ids":["\#(executeVerbPath)"]}"#

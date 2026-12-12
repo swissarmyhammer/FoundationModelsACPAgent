@@ -56,7 +56,7 @@ struct SessionToolSelection: Sendable, Equatable {
   /// The selection reads the surface name of each group as a tool name, the
   /// match that ``SessionSurface/applying(agent:)`` uses. The surface name is
   /// the group name, or its entry in ``ToolCatalog/templateGroupSurfaceNames``,
-  /// for example `code_context` for `codeContext`. Thus a group that the agent
+  /// for example `code` for `codeContext`. Thus a group that the agent
   /// removes is `false`, and the groups in ``ToolCatalog/alwaysOnToolNames``
   /// and the `agents` group keep their values. The `mcp` group reads one
   /// probe name `mcp__<server>__` for each configured server, or the probe
@@ -146,8 +146,12 @@ struct RegistrySelection: Sendable {
   let mcpServerNames: Set<String>
 
   /// The registry with only the entries that the session agent keeps. The
-  /// GraphQL endpoints stay those of `registry`: the endpoint list of the
-  /// client does not follow the tools of the model (D90 (c)).
+  /// GraphQL groups stay those of `registry`: the endpoint list of the
+  /// client does not follow the tools of the model
+  /// (D90 (c)). The checks of the rule gate stay too: the inner call check of
+  /// each call inside a snippet, and the field checks of each marked field of
+  /// the model tool `graphql` (card ^z8700f2). A filtered registry with no
+  /// check would run each call and each field with no rule.
   ///
   /// - Parameter registry: The full registry.
   /// - Returns: The filtered registry.
@@ -160,7 +164,9 @@ struct RegistrySelection: Sendable {
       surface: APISurface(entries: entries),
       tools: registry.tools.filter { paths.contains($0.key) },
       isDirectMode: registry.isDirectMode,
-      graphQLEndpoints: registry.graphQLEndpoints)
+      graphQLGroups: registry.graphQLGroups,
+      graphQLFieldChecks: registry.graphQLFieldChecks,
+      innerCallCheck: registry.innerCallCheck)
   }
 
   /// The names that the selection reads over `registry`: the top-level
@@ -183,7 +189,7 @@ struct RegistrySelection: Sendable {
   /// The distinct capability names of the entries of `registry`, with no
   /// session agent: the names that a `tools:` or `disallowedTools:` entry can
   /// name in the registry. The run catalog gives them as the vocabulary of
-  /// its kept tools (``AgentsComposition/makeRunTools(registry:mcpServerNames:selection:embedder:mounted:marketplaces:)``).
+  /// its kept tools (``AgentsComposition/makeRunTools(registry:mcpServerNames:selection:embedder:mounted:)``).
   ///
   /// - Parameters:
   ///   - registry: The registry.
@@ -315,7 +321,7 @@ extension SessionSurface {
   /// stay. Each warning of the selection goes to the log. The keys of the
   /// session agent do not apply to the agent runs: each run applies the keys
   /// of its own agent to the full registry, with the same rule
-  /// (``AgentsComposition/makeRunTools(registry:mcpServerNames:selection:embedder:mounted:marketplaces:)``).
+  /// (``AgentsComposition/makeRunTools(registry:mcpServerNames:selection:embedder:mounted:)``).
   ///
   /// - Parameter definition: The session agent, or `nil` for the builtin
   ///   floor, which keeps the full surface.

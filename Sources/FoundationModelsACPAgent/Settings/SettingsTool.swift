@@ -29,7 +29,7 @@ public enum SettingsToolError: Error, Equatable, Sendable, CustomStringConvertib
 /// The tool gives its endpoint through `GraphQLEndpointTool`, so a host
 /// registers the same engine for its clients. It gives one operation through
 /// `OperationDescribing`, so that Multitool mounts it as
-/// `tools.<noun>.querySettings` (`MultiTool.Builder.withOperationTool`). A
+/// `tools.<noun>.query` (`MultiTool.Builder.withOperationTool`). A
 /// call through the tool has no viewer, and the tool does not run a
 /// subscription.
 public struct SettingsTool: GraphQLEndpointTool, OperationDescribing {
@@ -64,14 +64,15 @@ public struct SettingsTool: GraphQLEndpointTool, OperationDescribing {
   /// The description of the tool for the model.
   static let toolDescription = """
     Reads and changes the agent settings with GraphQL. Query `sections` for the first key of each key \
-    path. Query `setting(keyPath:)` for the merged value of a key in the session folder and the level \
-    that set it. Change a key with the mutation \
-    `updateSetting(input: {keyPath:, value:, level:})` or `clearSetting(input: {keyPath:, level:})`, \
-    where level is USER or SESSION. SESSION changes the settings of the session folder only. In a \
-    session, do not give `cwd`: the session folder applies. A secret key takes only a keychain:<name> \
-    reference. Select a model profile with the key path ["profile"] and the name of a profile, \
-    such as "large" or "small"; the operation list profiles of the models tool gives the profiles, and \
-    a change applies at the next launch. The key path ["sessions", "recap"] takes true or false: \(SessionsConfiguration.recapDescription) \
+    path. The id of a setting is its dotted key path, such as compaction.trigger. Query `setting(id:)` \
+    for the merged value of a key in the session folder and the level that set it. Change a key with \
+    the mutation `updateSetting(input: {id:, value:, level:})` or `clearSetting(input: {id:, level:})`, \
+    where level is USER or SESSION. SESSION changes the settings of the session folder only, and an \
+    update with no level changes SESSION. In a session, do not give `cwd`: the session folder applies. \
+    A secret key takes only a keychain:<name> reference. Select a model profile with the id profile and \
+    the name of a profile, such as "large" or "small"; the operation list profiles of the models tool \
+    gives the profiles, and a change applies at the next launch. The id sessions.recap takes true or \
+    false: \(SessionsConfiguration.recapDescription) \
     \(SpotlightConfiguration.help) \
     \(ClusterConfiguration.help) \
     \(StatusLineConfiguration.help) \
@@ -104,6 +105,16 @@ public struct SettingsTool: GraphQLEndpointTool, OperationDescribing {
   /// `nil` for a tool of no session.
   private let sessionDirectory: String?
 
+  /// The field checks of the gate that each document passes before it runs
+  /// (card ^jf5nj5y): the rule field check of the session, the same check
+  /// that the tunnel runs (`RoutedACPAgent.startEndpoint(of:)`). A model's change of a
+  /// setting in `runCode` (`tools.settings.query`) is then checked by the
+  /// deny rules of the user and by `secrets-out`, by the marks of the
+  /// field, and not only as the read that the one operation `query
+  /// settings` names. An empty list runs no rule check: only for a tool of
+  /// no session, which has no rule gate.
+  private let fieldChecks: [any GraphQLFieldCheck]
+
   /// Makes the tool over the one `settings` endpoint of a store.
   ///
   /// The session composition gives each session its own tool with the
@@ -120,9 +131,15 @@ public struct SettingsTool: GraphQLEndpointTool, OperationDescribing {
   ///     the tool, or `nil` (the default) for a tool of no session, where a
   ///     call with no `cwd` works on the user level only, the same as the
   ///     endpoint.
-  public init(endpoint: SettingsGraph, sessionDirectory: URL? = nil) {
+  ///   - fieldChecks: The field checks that each document passes before it
+  ///     runs: the rule field check of the session. There is no default, so
+  ///     each caller states it; `[]` only for a tool of no session.
+  public init(
+    endpoint: SettingsGraph, sessionDirectory: URL? = nil, fieldChecks: [any GraphQLFieldCheck]
+  ) {
     self.endpoint = endpoint
     self.sessionDirectory = sessionDirectory?.path
+    self.fieldChecks = fieldChecks
   }
 
   /// The endpoint of the tool: a list of one, the `settings` endpoint.
@@ -131,15 +148,30 @@ public struct SettingsTool: GraphQLEndpointTool, OperationDescribing {
   }
 
   /// Runs the document of the arguments on the endpoint, with no viewer and
-  /// for the session folder of the tool.
+  /// for the session folder of the tool. A document in which one response
+  /// key names two fields does not run (``OverlappingFields``).
   ///
   /// - Parameter arguments: The decoded arguments of the call.
   /// - Returns: The GraphQL response (`{data, errors}`) as JSON text.
   /// - Throws: A fault of the endpoint that is not a GraphQL error.
   public func call(arguments: GraphQLArguments) async throws -> String {
-    try await GraphQLTool.answer(arguments, subscriptionHint: Self.subscriptionHint) {
+    // Before `answer`, which parses the document: the check applies the
+    // parser limits to the text first.
+    if let refusal = OverlappingFields.refusal(
+      of: arguments.query, variables: arguments.variables, on: endpoint) {
+      return try refusal.responseJSON()
+    }
+    return try await GraphQLTool.answer(arguments, subscriptionHint: Self.subscriptionHint) {
       query, variables, operationName in
-      try await endpoint.execute(
+      if let denial = await GraphQLGate.check(
+        query: query, variables: variables, operationName: operationName,
+        endpoint: endpoint, schema: endpoint.gateSchema, viewer: nil, checks: fieldChecks,
+        isChildRun: ChildAgentRun.isCurrent(), refusesUnknownCaller: true,
+        nameHints: endpoint.nameHints)
+      {
+        return try denial.responseJSON()
+      }
+      return try await endpoint.execute(
         query: query, variables: variables, operationName: operationName,
         sessionDirectory: sessionDirectory, viewer: nil)
     }

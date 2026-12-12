@@ -195,12 +195,16 @@ import Testing
   private static let askMarker = "Ask who you are"
 
   /// The snippet that asks one question.
-  private static let askingSnippet = #"return await elicit("Which colour do you want?");"#
+  private static let askingSnippet = #"return await tools.ask.text({ message: "Which colour do you want?" });"#
+
+  /// The source that the `ask` tool of Multitool gives each of its
+  /// questions (Multitool 93c440b4; Multitool keeps the value internal).
+  private static let askSource = "model"
 
   /// The `elicitation/create` that a `runCode` snippet of the root session
-  /// sends carries the source `runCode` and no path. The fixed point is the
-  /// pending question at the client: the client got the line before it
-  /// made the question.
+  /// sends with `tools.ask` carries the source of the `ask` tool and no
+  /// path. The fixed point is the pending question at the client: the client
+  /// got the line before it made the question.
   @Test func theCreateOfARunCodeQuestionCarriesItsSourceOnTheWire() async throws {
     let fixture = try await ScriptedPromptFixture.make(
       loader: makeScriptedModelLoader(
@@ -229,6 +233,6 @@ import Testing
       return
     }
     #expect(
-      members["_meta"] == .object([ElicitationAskerMeta.sourceKey: .string(Self.runCodeTool)]))
+      members["_meta"] == .object([ElicitationAskerMeta.sourceKey: .string(Self.askSource)]))
   }
 }

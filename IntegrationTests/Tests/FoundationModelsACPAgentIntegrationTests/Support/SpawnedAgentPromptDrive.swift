@@ -110,7 +110,8 @@ struct SpawnedAgentPromptDrive {
     // elicitation hook reads.
     let tap = InboundTapTransport(wrapping: agent.transport)
     let model = await ConnectionModel()
-    let connection = await model.connect(over: tap)
+    // No time limit: a prompt waits for the model, and the close of the wire ends it.
+    let connection = await model.connect(over: tap, requestTimeLimit: .noLimit)
 
     _ = try await model.initialize(AgentClientHarness.makeInitializeRequest())
     let session = try await model.newSession(

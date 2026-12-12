@@ -96,8 +96,11 @@ struct ActiveSession: Sendable {
 
   /// The mounted tool surface. The session-close task calls
   /// `surface.serverPool.shutdownAll()` after the session sweep, never
-  /// before, so the settling runs still have their transports.
-  let surface: SessionSurface
+  /// before, so the settling runs still have their transports. After the
+  /// close of a session that owns it, the entry keeps the surface with no
+  /// tool: the table keeps the entry of a closed session, and a tool of the
+  /// surface holds the graph of each group (card ^qytf60q).
+  var surface: SessionSurface
 
   /// The session's slash-command registry, assembled
   /// at session creation. The `prompt()` handler dispatches a leading
@@ -205,6 +208,12 @@ struct ActiveSession: Sendable {
 
   /// Whether `session/close` released this session.
   var isClosed = false
+
+  /// Whether a teardown of this session started (``RoutedACPAgent/tearDownSession(_:entry:isShutdown:)``).
+  /// The teardown sets it before its first suspension, and a nested session cannot link to a
+  /// parent that has it (``RoutedACPAgent/linkNested(_:under:)``): the teardown reads the children
+  /// of the session one time and retires only them, so a child that links later would stay open.
+  var isClosing = false
 
   /// The retained history of the session: each
   /// `session/update` that the agent sent for the session, merged, with
@@ -734,6 +743,10 @@ extension RoutedACPAgent {
   ///   can start.
   ///   `RequestError.invalidParams` for a relative cwd.
   ///   The same error for a cwd or an additional directory that is not an existing directory.
+  ///   `RequestError.unreadableSessionAgent(file:in:reason:)` (`AGENT_FILE_UNREADABLE`) when the
+  ///   `AGENT.md` of the cwd cannot be read.
+  ///   `CancellationError` (the wire `requestCancelled`) at once when the request is cancelled
+  ///   while a file read of the open waits (card ^bzk6xe7).
   ///   Whatever the composition pipeline throws.
   public func newSession(_ params: NewSessionRequest) async throws -> NewSessionResponse {
     try await newSession(params, from: .direct)
@@ -819,6 +832,8 @@ extension RoutedACPAgent {
       configOptions: activation.configOptions)
     sessions[activation.sessionId]?.retainedHistory.seed(from: response)
     announceName(of: session, sessionId: activation.sessionId)
+    announceSecretAddresses(in: activation.sessionId)
+    announceClusterRefusal(in: activation.sessionId, workingDirectory: workingDirectory)
     return response
   }
 
@@ -868,7 +883,8 @@ extension RoutedACPAgent {
       agentName: composition.agent?.name,
       reasoningEffort: startEffort(of: composition, on: handle),
       start: start,
-      transcriptReader: transcriptReader)
+      transcriptReader: transcriptReader,
+      personNoticeSink: personNoticeSink)
     let sessionId = SessionId(rawValue: session.id.description)
     SnapshotSessionKeys.shared.record(hookLineage.sessionKey, for: sessionId)
     recordSessionTag(of: composition, for: sessionId)
@@ -1017,12 +1033,6 @@ extension RoutedACPAgent {
       providers: composition.commandProviders,
       workingDirectory: workingDirectory)
     await commands.load()
-    commandContext.bind(
-      BuiltinCommandContext.Binding(
-        session: session,
-        sessionId: sessionId,
-        transcriptDirectory: session.recordingDirectory,
-        registry: commands))
 
     // The first announcement of the config-option list is one select over the profile's chat slots,
     // then the reasoning effort select when the model of the session has levels (D218),
@@ -1044,9 +1054,9 @@ extension RoutedACPAgent {
       parent: nil,
       build: SessionBuild(
         composition: composition, placement: placement, commands: commands,
+        builtinContext: commandContext,
         selectedSlot: composition.startSlot, announcedConfigOptions: configOptions,
         history: history))
-    sessions[sessionId]?.builtinContext = commandContext
 
     // The announcer of the agent runs of the surface sends through this agent from now on. So
     // each run is announced on this root session.
@@ -1244,8 +1254,10 @@ extension RoutedACPAgent {
       modelsEndpoint: modelsEndpoint,
       mcpServerRegistry: mcpServerRegistry,
       marketplaceStores: marketplaceStores,
-      agentConflictVersions: agentConflictVersions)
+      agentConflictVersions: agentConflictVersions,
+      personNoticeSink: personNoticeSink)
     catalog.mcpConnectTimeLimit = mcpConnectTimeLimit
+    catalog.schedulesGraph = processSchedules?.graph
     return catalog
   }
 
@@ -1282,8 +1294,9 @@ extension RoutedACPAgent {
   /// - Throws: Whatever the agent resolution, the instructions assembly or
   ///   the tool composition throws. Before the error goes to the caller, the
   ///   composition stops the parts that it started (``StartedSessionParts``):
-  ///   the marketplace layers, the agent registry and the skills registry.
-  ///   After the surface owns them, it shuts down the surface.
+  ///   the mounts of the session tool factories, the marketplace layers, the
+  ///   agent registry and the skills registry. After the surface owns them, it
+  ///   shuts down the surface.
   func composeSession(
     from context: LoadedSessionContext,
     workingDirectory: URL,
@@ -1300,10 +1313,7 @@ extension RoutedACPAgent {
     let factoryContext = SessionToolContext(
       workingDirectory: workingDirectory, agentName: name.rawValue, sessionTag: sessionTag,
       tools: context.loaded.configuration.tools)
-    var factoryMounts: [SessionOperationMount] = []
-    for factory in sessionToolFactories {
-      factoryMounts.append(contentsOf: try await factory(factoryContext))
-    }
+    let factoryMounts = try await makeFactoryMounts(context: factoryContext)
     let catalogContext = catalogContext(
       from: context, workingDirectory: workingDirectory, additionalRoots: additionalRoots,
       clientMCPServers: clientMCPServers, userPresence: userPresence,
@@ -1315,12 +1325,14 @@ extension RoutedACPAgent {
     // the marketplace layers, thus the store starts before it. The surface
     // then reuses the loaded agent registry, so the `agents` tool and the
     // session agent read one catalog.
-    let marketplaces = await ToolCatalog.startSkillsMarketplaces(context: catalogContext)
+    let marketplaces = await ToolCatalog.startSkillsMarketplaces(context: catalogContext.groups)
 
     // Until the surface owns them, an error stops the parts that this
-    // function started: the marketplace layers, the agent registry and the
-    // skills registry. The error then goes to the caller unchanged.
-    var started = StartedSessionParts(marketplaces: marketplaces)
+    // function started: the mounts of the factories, the marketplace layers,
+    // the agent registry and the skills registry. The error then goes to the
+    // caller unchanged.
+    var started = StartedSessionParts(
+      marketplaces: marketplaces, mountCloses: factoryMounts.compactMap(\.close))
     let agentRegistry: AgentRegistry
     let catalog: AgentCatalog
     let resolvedAgent: ResolvedSessionAgent
@@ -1329,7 +1341,7 @@ extension RoutedACPAgent {
     let fullSurface: SessionSurface
     do {
       agentRegistry = try await AgentsComposition.loadedAgentRegistry(
-        context: catalogContext, marketplaces: marketplaces)
+        context: catalogContext.groups, marketplaces: marketplaces)
       started.agentRegistry = agentRegistry
       catalog = agentRegistry.catalog()
       resolvedAgent = try await resolveSessionAgent(
@@ -1340,10 +1352,11 @@ extension RoutedACPAgent {
       // It also serves the slash-command source below.
       // It also serves the `skills` tool and the agent runs.
       // These are a standalone tool, not a Multitool capability.
-      // With `watch: true` it rebuilds on a skill file change, and its
-      // `commandUpdates` gives each rebuild to the slash-command source.
+      // With the dotfolder watch service of the session it rebuilds on a
+      // skill file change, and its `commandUpdates` gives each rebuild to
+      // the slash-command source.
       skills = ToolCatalog.makeSkillsSource(
-        context: catalogContext, marketplaces: marketplaces,
+        context: catalogContext.groups, marketplaces: marketplaces,
         sessionAgent: resolvedAgent.definition)
       started.add(skills)
       // The rules of the session come before the surface: the registry
@@ -1353,6 +1366,7 @@ extension RoutedACPAgent {
         agent: resolvedAgent.definition)
       var surfaceContext = catalogContext
       surfaceContext.ruleGate = rules.gate
+      surfaceContext.rulesTool = rules.tool
       fullSurface = try await ToolCatalog.sessionSurface(
         context: surfaceContext, skills: skills, agentRegistry: agentRegistry
       ).appending(hostTools: hostTools)
@@ -1373,13 +1387,11 @@ extension RoutedACPAgent {
         resolvedAgent, catalog: catalog, runner: fullSurface.agents?.runner,
         templateContext: ToolCatalog.skillsTemplateContext(
           catalogContext.configuration.tools, mode: catalogContext.toolMode,
-          sessionAgent: resolvedAgent.definition))
-      // The `rules` tool of the session over its rule book. It gives the
-      // `rules` endpoint, the rule file editor. The agent selection keeps
-      // the tool, because it gives an endpoint (D90 (c)).
-      surface = try await fullSurface.replacing(
-        tools: fullSurface.tools + [rules.tool], agents: fullSurface.agents
-      ).applying(agent: agent.definition)
+          userPresence: catalogContext.userPresence, sessionAgent: resolvedAgent.definition))
+      // The `rules` operations of the session are no model tool (step 5,
+      // card ^4gj3a0j): the registry mounts their group `rules`
+      // (``CatalogContext/rulesTool``), and the tunnel reaches that group.
+      surface = try await fullSurface.applying(agent: agent.definition)
       instructions = try await InstructionsAssembler(
         stack: context.loader.stack, workingDirectory: workingDirectory, toolMode: toolMode,
         openTestudoDownloadURL: openTestudoDownloadURL, agentName: agentName
@@ -1402,6 +1414,28 @@ extension RoutedACPAgent {
       sessionTag: sessionTag,
       agent: agent.agent,
       isReplayOnly: false)
+  }
+
+  /// Runs each registered session tool factory (``sessionToolFactories``) one time, in order.
+  /// When a factory throws, the mounts of the factories before it close (each
+  /// ``SessionOperationMount/close``), and the error goes to the caller unchanged.
+  ///
+  /// - Parameter context: What the factories know of the session.
+  /// - Returns: The mounts of all factories, in order.
+  /// - Throws: The error of the first factory that throws.
+  private func makeFactoryMounts(context: SessionToolContext) async throws
+    -> [SessionOperationMount]
+  {
+    var mounts: [SessionOperationMount] = []
+    do {
+      for factory in sessionToolFactories {
+        mounts.append(contentsOf: try await factory.make(context))
+      }
+    } catch {
+      await StartedSessionParts(mountCloses: mounts.compactMap(\.close)).stop()
+      throw error
+    }
+    return mounts
   }
 
   /// Records the tag of a new session with its recording, so a resume gets
@@ -1497,7 +1531,7 @@ extension RoutedACPAgent {
 
 extension RoutedLLM {
   /// Vends one session with the derived auto-compaction budget
-  /// (``budgetedConfiguration(instructions:workingDirectory:recordingRoot:tools:compaction:repetition:inlineSettleGrace:userPresence:mailOnlyAnswerLimit:hookLineage:agentID:agentName:reasoningEffort:transcriptReader:)``).
+  /// (``budgetedConfiguration(instructions:workingDirectory:recordingRoot:tools:compaction:repetition:inlineSettleGrace:userPresence:mailOnlyAnswerLimit:hookLineage:agentID:agentName:reasoningEffort:transcriptReader:personNoticeSink:)``).
   /// `session/new` vends through this one door.
   ///
   /// - Parameters:
@@ -1528,6 +1562,9 @@ extension RoutedLLM {
   ///     registers, so its one `started` event holds them.
   ///   - transcriptReader: The reader that a tool of the session uses to
   ///     read the transcript of a session.
+  ///   - personNoticeSink: The receiver of the person notices of the session
+  ///     (``SessionPersonNoticeSink``). A session with no person states
+  ///     `DroppingPersonNoticeSink()`.
   /// - Returns: A new session over this model, with automatic compaction on.
   func makeBudgetedSession(
     instructions: String,
@@ -1544,7 +1581,8 @@ extension RoutedLLM {
     agentName: String? = nil,
     reasoningEffort: String? = nil,
     start: SessionStartRequest? = nil,
-    transcriptReader: (any SessionTranscriptReader)?
+    transcriptReader: (any SessionTranscriptReader)?,
+    personNoticeSink: any PersonNoticeSink
   ) -> any RoutedSession {
     var configuration = budgetedConfiguration(
       instructions: instructions, workingDirectory: workingDirectory,
@@ -1552,7 +1590,8 @@ extension RoutedLLM {
       repetition: repetition, inlineSettleGrace: inlineSettleGrace,
       userPresence: userPresence, mailOnlyAnswerLimit: mailOnlyAnswerLimit,
       hookLineage: hookLineage, agentID: agentID, agentName: agentName,
-      reasoningEffort: reasoningEffort, transcriptReader: transcriptReader)
+      reasoningEffort: reasoningEffort, transcriptReader: transcriptReader,
+      personNoticeSink: personNoticeSink)
     if let start {
       configuration.tags = start.tags
       configuration.title = start.title
@@ -1567,7 +1606,7 @@ extension RoutedLLM {
   /// The context size comes from the model, never from configuration.
   /// `compaction` carries the fractions and the tool-output cap.
   /// This model carries the resolved working context that the fractions measure against.
-  /// A new session (``makeBudgetedSession(instructions:workingDirectory:recordingRoot:tools:compaction:repetition:inlineSettleGrace:userPresence:mailOnlyAnswerLimit:hookLineage:agentID:agentName:reasoningEffort:transcriptReader:)``)
+  /// A new session (``makeBudgetedSession(instructions:workingDirectory:recordingRoot:tools:compaction:repetition:inlineSettleGrace:userPresence:mailOnlyAnswerLimit:hookLineage:agentID:agentName:reasoningEffort:start:transcriptReader:personNoticeSink:)``)
   /// and an imported session (``RoutedACPAgent/importTarget(for:)``) take it, so the two
   /// cannot differ.
   ///
@@ -1609,6 +1648,9 @@ extension RoutedLLM {
   ///     transcript of a session (``RoutedACPAgent/transcriptReader``).
   ///     Every session that the agent makes gets it.
   ///     It is `nil` only in a test that checks the missing source.
+  ///   - personNoticeSink: The receiver of the person notices of the session
+  ///     (``SessionPersonNoticeSink``). A session with no person states
+  ///     `DroppingPersonNoticeSink()`.
   /// - Returns: The configuration of a session over this model, with
   ///   automatic compaction on. The compaction keeps each skill that the
   ///   model loads with `use skill` (``SkillOutputProtection``). While an
@@ -1628,7 +1670,8 @@ extension RoutedLLM {
     agentID: String? = nil,
     agentName: String? = nil,
     reasoningEffort: String? = nil,
-    transcriptReader: (any SessionTranscriptReader)?
+    transcriptReader: (any SessionTranscriptReader)?,
+    personNoticeSink: any PersonNoticeSink
   ) -> SessionConfiguration {
     // The resolved context decides two things that a reader cannot see otherwise.
     // They are the fold point of the compaction, and the token ceiling
@@ -1657,10 +1700,13 @@ extension RoutedLLM {
       recordingRoot: recordingRoot,
       tools: tools,
       compaction: CompactionSettings(
-        budget: budget, prompt: .default, toolOutputProtection: HostRules.toolOutputProtection),
+        budget: budget, prompt: .default,
+        toolOutputProtection: HostRules.toolOutputProtection(among: tools)),
       repetitionDetection: repetition.detection,
       mailOnlyAnswerLimit: mailOnlyAnswerLimit,
       inlineSettleGrace: inlineSettleGrace,
+      correctiveRetryCap: CatalogContext.correctiveRetryCap,
+      personNoticeSink: personNoticeSink,
       isNoOpToolCall: HostRules.isNoOpToolCall,
       userPresence: userPresence,
       hookSessionKey: hookLineage?.sessionKey,
@@ -1672,7 +1718,7 @@ extension RoutedLLM {
   }
 
   /// Restores one recorded session with the host rules that
-  /// ``makeBudgetedSession(instructions:workingDirectory:recordingRoot:tools:compaction:repetition:inlineSettleGrace:)``
+  /// ``makeBudgetedSession(instructions:workingDirectory:recordingRoot:tools:compaction:repetition:inlineSettleGrace:userPresence:mailOnlyAnswerLimit:hookLineage:agentID:agentName:reasoningEffort:start:transcriptReader:personNoticeSink:)``
   /// gives a new session. `session/resume` restores through this one door,
   /// so a restored session and a new session cannot differ.
   ///
@@ -1709,8 +1755,13 @@ extension RoutedLLM {
   ///     recorded slot, also when the session was recorded on another model of that slot (a
   ///     resume after a change of the profile). `false` (the default) refuses that restore with
   ///     `SessionTreeRestorationError.modelMismatch`.
+  ///   - inlineSettleGrace: The settle period of the restored sessions, in seconds
+  ///     (``CatalogContext/defaultInlineSettleGrace``).
+  ///   - personNoticeSink: The receiver of the person notices of the session
+  ///     (``SessionPersonNoticeSink``). A session with no person states
+  ///     `DroppingPersonNoticeSink()`.
   /// - Returns: The restored session and its reports, with the host rules of
-  ///   ``makeBudgetedSession(instructions:workingDirectory:recordingRoot:tools:compaction:repetition:inlineSettleGrace:)``.
+  ///   ``makeBudgetedSession(instructions:workingDirectory:recordingRoot:tools:compaction:repetition:inlineSettleGrace:userPresence:mailOnlyAnswerLimit:hookLineage:agentID:agentName:reasoningEffort:start:transcriptReader:personNoticeSink:)``.
   /// - Throws: Whatever Router's restore throws.
   func restoreSessionWithHostChecks(
     id: ULID,
@@ -1722,15 +1773,20 @@ extension RoutedLLM {
     claimingRuns: Set<RunKey> = [],
     transcriptReader: (any SessionTranscriptReader)?,
     switchingModel: Bool = false,
-    acceptingResidentModel: Bool = false
+    acceptingResidentModel: Bool = false,
+    inlineSettleGrace: TimeInterval,
+    personNoticeSink: any PersonNoticeSink
   ) async throws -> RestoredSession {
     try await restoreSession(
       id: id,
       recordingRoot: recordingRoot,
       instructions: instructions,
       tools: tools,
-      toolOutputProtection: HostRules.toolOutputProtection,
+      toolOutputProtection: HostRules.toolOutputProtection(among: tools),
       isNoOpToolCall: HostRules.isNoOpToolCall,
+      inlineSettleGrace: inlineSettleGrace,
+      correctiveRetryCap: CatalogContext.correctiveRetryCap,
+      personNoticeSink: personNoticeSink,
       userPresence: userPresence,
       hookSessionKey: hookSessionKey,
       claimingRuns: claimingRuns,
@@ -1741,12 +1797,20 @@ extension RoutedLLM {
 }
 
 /// The host rules that every Router session of the agent carries. A new
-/// session (``RoutedACPAgent/makeBudgetedSession(instructions:workingDirectory:recordingRoot:tools:compaction:repetition:inlineSettleGrace:userPresence:mailOnlyAnswerLimit:hookLineage:agentID:agentName:reasoningEffort:transcriptReader:)``)
-/// and a restored session (``RoutedACPAgent/restoreSessionWithHostChecks(id:recordingRoot:instructions:tools:userPresence:hookSessionKey:claimingRuns:transcriptReader:)``)
+/// session (``RoutedACPAgent/makeBudgetedSession(instructions:workingDirectory:recordingRoot:tools:compaction:repetition:inlineSettleGrace:userPresence:mailOnlyAnswerLimit:hookLineage:agentID:agentName:reasoningEffort:start:transcriptReader:personNoticeSink:)``)
+/// and a restored session (``RoutedACPAgent/restoreSessionWithHostChecks(id:recordingRoot:instructions:tools:userPresence:hookSessionKey:claimingRuns:transcriptReader:switchingModel:acceptingResidentModel:inlineSettleGrace:personNoticeSink:)``)
 /// both read the rules here, so the two cannot differ.
 private enum HostRules {
-  /// The rule that keeps the output of a skill tool call out of the fold.
-  static let toolOutputProtection: ToolOutputProtection = SkillOutputProtection.rule
+  /// The rule that keeps the output of a skill tool call out of the fold:
+  /// the `skills` tool of the session resolves each call.
+  ///
+  /// - Parameter tools: The tools of the session.
+  /// - Returns: The rule.
+  static func toolOutputProtection(among tools: [any FoundationModels.Tool])
+    -> ToolOutputProtection
+  {
+    SkillOutputProtection.rule(among: tools)
+  }
 
   /// The check that finds a tool call that changes nothing.
   static let isNoOpToolCall: NoOpToolCallCheck = NoOpToolCall.check

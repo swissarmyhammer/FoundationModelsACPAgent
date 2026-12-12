@@ -1,5 +1,6 @@
 import Foundation
 import FoundationModelsACP
+import FoundationModelsACPAgent
 import FoundationModelsACPAgentTestSupport
 import Testing
 
@@ -28,10 +29,20 @@ enum ComposedPromptFixture {
   /// injected so no composition touches the real home directory.
   private static let configHomeVariable = "XDG_CONFIG_HOME"
 
+  /// The environment variable that roots the local root of the home,
+  /// injected so no composition writes into the real home directory.
+  private static let dataHomeVariable = "XDG_DATA_HOME"
+
+  /// The folder in `configHome` that the environment of a suite gives as
+  /// ``dataHomeVariable``.
+  private static let dataHomeFolderName = "xdg-data"
+
   /// The environment a suite composes the CLI agent over: the stub model,
-  /// the user layer rooted at `configHome`, and the defaults layer of
-  /// `StubAgentDefaultsLayer`, which turns the code context and the skills
-  /// marketplaces off for each session.
+  /// the user layer rooted at `configHome`, the local root of the home in a
+  /// folder of `configHome` (so the record of the addresses of the secrets,
+  /// card ^m9df7c5, never goes into the real home), and the defaults layer
+  /// of `StubAgentDefaultsLayer`, which turns the code context and the
+  /// skills marketplaces off for each session.
   ///
   /// - Parameter configHome: The directory the user layer roots under.
   /// - Returns: The environment.
@@ -40,7 +51,10 @@ enum ComposedPromptFixture {
     try StubAgentDefaultsLayer.makeEnvironment(
       name: AgentComposition.dotfolderName,
       base: [
-        configHomeVariable: configHome.path
+        configHomeVariable: configHome.path,
+        dataHomeVariable: configHome.appendingPathComponent(
+          dataHomeFolderName, isDirectory: true
+        ).path,
       ])
   }
 
@@ -67,6 +81,27 @@ enum ComposedPromptFixture {
     ).text
   }
 
+  /// Composes the agent of the CLI (`AgentComposition.compose`), and gives it
+  /// to the trait of the test, which shuts it down after the test. Thus each
+  /// folder watch of the agent stops on the close path of the product, also
+  /// for an agent that has no harness (card ^6bxzhhx). Each test that
+  /// composes the agent of the CLI calls this function.
+  ///
+  /// - Parameters:
+  ///   - workingDirectory: The working directory of the process.
+  ///   - environment: The environment the composition reads.
+  ///   - homeDirectory: The home folder of the composition.
+  /// - Returns: The composition.
+  /// - Throws: Whatever the composition throws.
+  static func compose(
+    workingDirectory: URL, environment: [String: String], homeDirectory: URL
+  ) async throws -> ComposedAgent {
+    let composed = try await AgentComposition.compose(
+      workingDirectory: workingDirectory, environment: environment, homeDirectory: homeDirectory)
+    HarnessRegistry.endAfterTheCurrentTest(composed.agent)
+    return composed
+  }
+
   /// Composes the agent over `environment` and runs `prompt` as one prompt
   /// in `workspace`.
   ///
@@ -89,7 +124,7 @@ enum ComposedPromptFixture {
     prompt: String,
     wire: HarnessWire = .makeInMemory()
   ) async throws -> Outcome {
-    let composed = try await AgentComposition.compose(
+    let composed = try await compose(
       workingDirectory: workspace, environment: environment,
       homeDirectory: makeResolvedDirectory(label: "ComposedPromptFixture-home"))
     #expect(composed.modelSource == .stub)

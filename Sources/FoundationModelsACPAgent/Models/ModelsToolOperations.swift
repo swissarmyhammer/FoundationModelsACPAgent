@@ -10,6 +10,15 @@ import enum GraphQL.Map
 // literal as the description of a parameter, and the schema of the tool has one
 // field for each name, with the text of the first operation that has it. Thus a
 // parameter has the same text in each operation.
+//
+// Each operation states its exposure (Extras step 4). Each one is `.both` now,
+// thus a model is never cut off from a profile: the `models` tool is not in the
+// registry of `sah`, so the `graphql` tool has no group of the profiles yet.
+// When card ^6c6gtmb gives the `profiles` group in `sah`, `add profile`,
+// `edit profile`, `remove profile` and `list diagnostics` become `.graphQL`
+// (the work of the person). `list profiles`, `show profile` and `list models`
+// stay `.both`: a model reads the profiles that it can select and the model of
+// each slot.
 
 // MARK: - The reads
 
@@ -17,7 +26,8 @@ import enum GraphQL.Map
 @Operation(
   verb: "list", noun: "profiles",
   description:
-    "List each model profile that loads: its layer, if it is selected and active, its download size, its disk state and if it fits this Mac."
+    "List each model profile that loads: its layer, if it is selected and active, its download size, its disk state and if it fits this Mac.",
+  exposure: .both
 )
 struct ListProfiles {
   @Guide(description: ListPaging.limitText)
@@ -44,7 +54,8 @@ extension ListProfiles {
 @Operation(
   verb: "show", noun: "profile",
   description:
-    "Show one profile: also the path and the full text of its file, the model of each slot, the memory that it needs, its reasoning effort levels and its diagnostics."
+    "Show one profile: also the path and the full text of its file, the model of each slot, the memory that it needs, its reasoning effort levels and its diagnostics.",
+  exposure: .both
 )
 struct ShowProfile {
   @Guide(description: "The id of the profile: the name of its file, with no extension.")
@@ -63,7 +74,8 @@ extension ShowProfile {
 @Operation(
   verb: "list", noun: "models",
   description:
-    "List the model of each slot of the selected profile (STANDARD, FLASH, EMBEDDING and DECISION): its size, its disk state and the model that runs now. It downloads and loads no model."
+    "List the model of each slot of the selected profile (STANDARD, FLASH, EMBEDDING and DECISION): its size, its disk state and the model that runs now. It downloads and loads no model.",
+  exposure: .both
 )
 struct ListModels {}
 
@@ -85,7 +97,8 @@ extension ListModels {
 @Operation(
   verb: "list", noun: "diagnostics",
   description:
-    "List a finding for each profile file that does not load, in each layer, for example a file that needs a higher agent version."
+    "List a finding for each profile file that does not load, in each layer, for example a file that needs a higher agent version.",
+  exposure: .both
 )
 struct ListDiagnostics {
   @Guide(description: ListPaging.limitText)
@@ -180,7 +193,7 @@ extension ModelsToolProfileFields {
       guard text.drop(while: \.isWhitespace).first == "{" else {
         return .string(text)
       }
-      guard let object = try? JSONDecoder().decode(Map.self, from: Data(text.utf8)) else {
+      guard let object = try? ModelJSONText.map(from: Data(text.utf8)) else {
         throw ModelsGraphError.invalidProfile(detail: "the model \(text) is not a JSON object")
       }
       return object
@@ -192,7 +205,8 @@ extension ModelsToolProfileFields {
 @Operation(
   verb: "add", noun: "profile",
   description:
-    "Write the file of a new profile, and give the profile. Give the fields of the file, or content. To change a marketplace profile, add a profile of the same id. The change applies at the next launch of the agent."
+    "Write the file of a new profile, and give the profile. Give the fields of the file, or content. To change a marketplace profile, add a profile of the same id. The change applies at the next launch of the agent.",
+  exposure: .both
 )
 struct AddProfile: ModelsToolProfileFields {
   @Guide(description: "The id of the profile: the name of its file, with no extension.")
@@ -271,7 +285,8 @@ extension AddProfile {
 @Operation(
   verb: "edit", noun: "profile",
   description:
-    "Change the given fields of a profile file, or replace its full text with content, and give the profile. A field that you omit stays. To remove a field, give content. A change of a field removes the comments of the file. The change applies at the next launch of the agent."
+    "Change the given fields of a profile file, or replace its full text with content, and give the profile. A field that you omit stays. To remove a field, give content. A change of a field removes the comments of the file. The change applies at the next launch of the agent.",
+  exposure: .both
 )
 struct EditProfile: ModelsToolProfileFields {
   @Guide(description: "The id of the profile: the name of its file, with no extension.")
@@ -350,7 +365,8 @@ extension EditProfile {
 @Operation(
   verb: "remove", noun: "profile",
   description:
-    "Remove the file of a profile from one layer, and give the profile of the id that applies after it, if there is one. The change applies at the next launch of the agent."
+    "Remove the file of a profile from one layer, and give the profile of the id that applies after it, if there is one. The change applies at the next launch of the agent.",
+  exposure: .both
 )
 struct RemoveProfile {
   @Guide(description: "The id of the profile: the name of its file, with no extension.")

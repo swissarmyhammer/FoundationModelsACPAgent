@@ -57,7 +57,8 @@ struct EmbeddingModelTests {
     let router = Router(
       recordingsDir: makeResolvedDirectory(label: "EmbeddingModelTests-recordings"),
       loader: LiveModelLoader(),
-      samplingMode: .greedy)
+      samplingMode: .greedy,
+      folderWatcher: HostFolderWatcher.shared)
     let resident = try await router.resolve(profile: definition, reporting: ResolutionProgress())
     return try await resident.embedding.embed(texts: texts)
   }

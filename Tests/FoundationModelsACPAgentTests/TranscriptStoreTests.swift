@@ -242,7 +242,8 @@ import Testing
     defer { fixture.cleanUp() }
     let listed = try await fixture.recorded.makeRecordedSession()
     let idle = fixture.profile.standard.makeSession(
-      workingDirectory: fixture.workingDirectory, recordingRoot: fixture.root)
+      workingDirectory: fixture.workingDirectory, recordingRoot: fixture.root,
+      inlineSettleGrace: CatalogContext.defaultInlineSettleGrace, correctiveRetryCap: nil, personNoticeSink: DroppingPersonNoticeSink())
     await idle.close()
 
     let ids = try fixture.store.sessions(inProject: fixture.workingDirectory)
@@ -321,6 +322,22 @@ import Testing
     #expect(firstPage.items.map(\.sessionId.description) == [ids[3], ids[2]].map(\.description))
     #expect(secondPage.items.map(\.sessionId.description) == [ids[1], ids[0]].map(\.description))
     #expect(secondPage.nextCursor == nil)
+  }
+
+  @Test("each page gives the count of the listed sessions as its total, not the count of the page")
+  func eachPageGivesTheCountOfTheListedSessionsAsItsTotal() async throws {
+    let fixture = try await Self.makeFixture()
+    defer { fixture.cleanUp() }
+    let sessionCount = Self.pageSize + 1
+    for position in 0..<sessionCount {
+      _ = try await fixture.recorded.makeRecordedSession(
+        title: "session \(position)", updatedAt: Self.steppedDate(position))
+    }
+
+    let page = try fixture.store.sessions(
+      inProject: fixture.workingDirectory, request: PageRequest(size: Self.pageSize, cursor: nil))
+
+    #expect(page.total == sessionCount)
   }
 
   @Test("the sessionId breaks an updatedAt tie, across a page boundary too")
@@ -457,7 +474,8 @@ import Testing
     let profile = try await makeRecordingStubProfile(
       cacheDirectory: cacheDirectory, recordingsDirectory: fixture.root)
     let session = profile.standard.makeSession(
-      workingDirectory: fixture.workingDirectory, recordingRoot: fixture.root)
+      workingDirectory: fixture.workingDirectory, recordingRoot: fixture.root,
+      inlineSettleGrace: CatalogContext.defaultInlineSettleGrace, correctiveRetryCap: nil, personNoticeSink: DroppingPersonNoticeSink())
     _ = try await session.respond(to: prompt)
     await session.close()
     return session.id

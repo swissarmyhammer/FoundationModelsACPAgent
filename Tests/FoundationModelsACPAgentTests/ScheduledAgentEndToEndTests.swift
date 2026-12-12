@@ -17,7 +17,7 @@ import Testing
 ///
 /// The scheduler waits on a clock that the test moves (``ManualScheduleClock``).
 /// No test waits for real time: each wait ends on a change of the scheduler.
-@Suite struct ScheduledAgentEndToEndTests {
+@Suite(.closesHarnesses) struct ScheduledAgentEndToEndTests {
   /// The id of the schedule.
   private static let scheduleID = "end-to-end-report"
 
@@ -64,7 +64,8 @@ import Testing
         label: "ScheduledAgentEndToEndTests-\(label)-recordings"),
       userDirectory: userDirectory,
       scheduleSeams: ScheduleSeams(
-        hardwareID: FixedHardwareID(text: ScheduleTestFiles.hardwareID), clock: clock))
+        hardwareID: FixedHardwareID(text: ScheduleTestFiles.hardwareID), clock: clock,
+        machineName: ScheduleTestFiles.machineName))
     let schedules = try #require(agent.processSchedules)
     return Fixture(agent: agent, clock: clock, schedules: schedules)
   }

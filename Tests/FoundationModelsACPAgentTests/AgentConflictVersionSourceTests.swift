@@ -15,8 +15,12 @@ import Testing
 /// A test agent gives a source that adds no presenter, so that the
 /// coordinated reads of the full test run stay fast.
 ///
-/// Each test gives a source that records each `changes(under:)` call, and
-/// waits for the first call. The wait uses no clock.
+/// Each test gives a source that records each `changes(under:)` call. A
+/// registry follows the conflict source only while it watches its layers, so
+/// each test gives a folder watcher with no folder events
+/// (``QuietFolderWatcher``). The load of a registry calls the source before it
+/// returns. Thus each test reads the count after the load, and waits for
+/// nothing: a registry that does not follow the source fails the test.
 @Suite(.closesHarnesses) struct AgentConflictVersionSourceTests {
   /// The agent registry of a catalog context follows the changes of the
   /// conflict source of that context.
@@ -25,11 +29,12 @@ import Testing
     let source = RecordingConflictVersionSource()
     let context = try await CatalogRegistryFixture.makeContext(
       workingDirectory: makeResolvedDirectory(label: "AgentConflictVersionSourceTests-context"),
-      configuration: StubProfileConfiguration.configuration, agentConflictVersions: source)
-    let registry = AgentsComposition.makeAgentRegistry(context: context, marketplaces: nil)
+      configuration: StubProfileConfiguration.configuration, agentConflictVersions: source,
+      folderWatcher: QuietFolderWatcher.make())
+    let registry = AgentsComposition.makeAgentRegistry(context: context.groups, marketplaces: nil)
     try await registry.load()
 
-    let calls = try await source.followCalls.wait(for: "the follow of the roots") { $0 > 0 }
+    let calls = source.followCalls.value
     await registry.stopWatching()
 
     #expect(calls > 0)
@@ -43,23 +48,21 @@ import Testing
     let agent = try await makeStubAgent(
       name: AgentClientHarness.dotfolderName,
       cacheDirectory: makeResolvedDirectory(label: "AgentConflictVersionSourceTests-cache"),
-      agentConflictVersions: source)
+      agentConflictVersions: source, folderWatcher: QuietFolderWatcher.make())
     let harness = await AgentClientHarness.makeRecording(agent: agent)
     _ = try await harness.connection.initialize(AgentClientHarness.makeInitializeRequest())
     _ = try await harness.connection.newSession(
       AgentClientHarness.makeNewSessionRequest(
         cwd: makeResolvedDirectory(label: "AgentConflictVersionSourceTests-repo")))
 
-    let calls = try await source.followCalls.wait(for: "the follow of the roots") { $0 > 0 }
-
-    #expect(calls > 0)
+    #expect(source.followCalls.value > 0)
   }
 }
 
 /// A conflict source that gives no conflict version, adds no file presenter,
 /// and counts each `changes(under:)` call.
 private struct RecordingConflictVersionSource: AgentConflictVersionSource {
-  /// The number of `changes(under:)` calls, with its waits.
+  /// The number of `changes(under:)` calls.
   let followCalls = WatchedValue(0)
 
   /// Gives no conflict version.

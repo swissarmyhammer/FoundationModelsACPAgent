@@ -891,7 +891,8 @@ import ULID
     let newLines = Self.newReasoningLine + Self.repeatedReasoningLines.joined()
     #expect(Array(cut.keptUTF8Lengths.values) == [newLines.utf8.count])
 
-    await fixture.harness.agent.markSessionClosed(fixture.sessionId)
+    _ = try await fixture.harness.connection.closeSession(
+      CloseSessionRequest(sessionId: fixture.sessionId))
     let live = ReplayedMessage.live(in: await fixture.collector.updates.map(\.update))
     let countBefore = await fixture.collector.updates.count
     _ = try await fixture.harness.connection.resumeSession(
@@ -1199,7 +1200,7 @@ import ULID
   // still waits.
 
   /// The snippet of the elicitation proof: one question to the person.
-  private static let elicitingSnippet = #"return await elicit("Which colour do you want?");"#
+  private static let elicitingSnippet = #"return await tools.ask.text({ message: "Which colour do you want?" });"#
 
   /// The name of the named pipe that the shell command of the tool-body
   /// proof reads. Nothing writes the pipe, thus the read waits until the
@@ -1208,7 +1209,7 @@ import ULID
 
   /// The snippet of the tool-body proof: one shell read of the named pipe.
   private static let waitingSnippet =
-    #"return await tools.shell.execute({ command: "cat \#(pipeName)" });"#
+    #"return await tools.shell.run({ command: "cat \#(pipeName)" });"#
 
   /// The marker of the prompt of session A in the tool-body proof. Its
   /// pass starts the shell read.
@@ -1317,7 +1318,10 @@ import ULID
   @Test
   func aClosedSessionIdAnswersInvalidParamsWithTheResumeHint() async throws {
     let fixture = try await Self.makeFixture(script: [.endPass])
-    await fixture.harness.agent.markSessionClosed(fixture.sessionId)
+    // The close of the wire, not `markSessionClosed`: only the close ends the surface of the
+    // session, and its folder watches.
+    _ = try await fixture.harness.connection.closeSession(
+      CloseSessionRequest(sessionId: fixture.sessionId))
 
     do {
       _ = try await fixture.harness.connection.prompt(

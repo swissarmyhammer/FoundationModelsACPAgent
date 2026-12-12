@@ -143,10 +143,10 @@ import Testing
   /// The `settings` tool of a session writes a key at the session level of its folder.
   @Test func theToolWritesAKeyAtTheSessionLevel() async throws {
     let fixture = try SettingsGraphFixture(label: "spotlight-tool-folder")
-    let tool = SettingsTool(endpoint: fixture.graph, sessionDirectory: fixture.firstDirectory)
+    let tool = SettingsTool(endpoint: fixture.graph, sessionDirectory: fixture.firstDirectory, fieldChecks: [])
 
     let set = try GraphQLReply(
-      await tool.call(
+      await tool.callAsModel(
         arguments: Self.setArguments(
           Self.keyPath(.enabled), false, level: SettingsGraphFixture.sessionLevel)))
     let read = try await fixture.setting(Self.keyPath(.enabled), cwd: fixture.firstDirectory)

@@ -12,6 +12,7 @@
 // through this type.
 
 import Foundation
+import FoundationModelsACPAgentTestSupport
 
 /// One finished run of a child process: its exit status and the bytes it
 /// wrote to each pipe the run read.

@@ -1,5 +1,6 @@
 import ArgumentParser
 import Foundation
+import FoundationModelsMultitool
 import FoundationModelsRouter
 import Testing
 
@@ -50,7 +51,7 @@ struct ConfigShowTests {
   private static let webKeyYAML = "tools:\n  web:\n    apiKeys:\n      tavily: \(webKeyValue)\n"
 
   /// The reference name that ``webReferenceYAML`` names.
-  private static let webReferenceName = "show-tavily-key"
+  private static let webReferenceName = SecretItemName.webAPIKey(.tavily)
 
   /// A project `config.yaml` that sets the Tavily key as a `keychain:`
   /// reference.
@@ -58,7 +59,8 @@ struct ConfigShowTests {
     "tools:\n  web:\n    apiKeys:\n      tavily: keychain:\(webReferenceName)\n"
 
   /// The reference name of the MCP header token.
-  private static let mcpReferenceName = "show-mcp-token"
+  private static let mcpReferenceName = SecretItemName.mcpServer(
+    "remote", .header("Authorization"))
 
   /// The value that the store gives for ``mcpReferenceName``.
   private static let mcpReferenceValue = "show-mcp-secret-value-6a20f9"
@@ -453,11 +455,12 @@ struct ConfigShowTests {
 
   /// A `keychain:` reference shows as its reference in the YAML, the JSON
   /// and the annotated report, and the value that the store gives never
-  /// shows.
+  /// shows. The reference is at the user level: a reference of the project
+  /// level gets no first record of its address (card ^m9df7c5).
   @Test(arguments: [[], ["--json"], ["--source"]])
   func aSecretReferenceShowsAsItsReference(arguments: [String]) async throws {
     let fixture = ConfigCommandFixture(label: "ConfigShowTests-web-reference")
-    try fixture.writeProjectConfig(Self.webReferenceYAML)
+    try fixture.writeUserConfig(Self.webReferenceYAML)
 
     let report = try await Self.report(
       arguments, in: fixture,
@@ -472,11 +475,11 @@ struct ConfigShowTests {
 
   /// An MCP header reference shows as its reference, and a literal header
   /// is redacted, in the YAML, the JSON and the annotated report. No value
-  /// shows.
+  /// shows. The server is at the user level (card ^m9df7c5).
   @Test(arguments: [[], ["--json"], ["--source"]])
   func anMCPHeaderShowsAsItsReferenceOrRedacted(arguments: [String]) async throws {
     let fixture = ConfigCommandFixture(label: "ConfigShowTests-mcp-secrets")
-    try fixture.writeProjectConfig(Self.mcpSecretsYAML)
+    try fixture.writeUserConfig(Self.mcpSecretsYAML)
 
     let report = try await Self.report(
       arguments, in: fixture,

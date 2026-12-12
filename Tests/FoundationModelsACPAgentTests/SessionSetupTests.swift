@@ -15,7 +15,7 @@ import Testing
 /// shapes each session's tool roster, the project store of the home records
 /// the cwd, and the session record holds the default name of Router and no
 /// first activity until the first prompt.
-@Suite struct SessionSetupTests {
+@Suite(.closesHarnesses) struct SessionSetupTests {
   /// A cwd string that is not absolute, so the agent must refuse it.
   private static let relativeCwd = "relative/path"
 
@@ -146,7 +146,10 @@ import Testing
     let (clientEnd, agentEnd) = InMemoryTransport.pair()
     let agent = try await AgentClientHarness.makeInitializedAgent(
       label: Self.label, userDirectory: makeResolvedDirectory(label: "SessionSetupTests-user"))
-    let agentConnection = await AgentSideConnection(stream: agentEnd) { _ in agent }
+    // No time limit: a request of a test waits for its event, and the close of the wire ends it.
+    let agentConnection = await AgentSideConnection(stream: agentEnd, requestTimeLimit: .noLimit) { _ in
+      agent
+    }
     let frames = NDJSONCodec.frames(from: clientEnd.bytes, logger: .disabled)
 
     let request: FoundationModelsACP.JSONValue = .object([

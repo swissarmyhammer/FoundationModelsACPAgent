@@ -57,9 +57,6 @@ import ULID
   /// A second title of a different length.
   private static let longerTitle = "A longer title"
 
-  /// The most sessions of a page that holds each fixture session.
-  private static let wideLimit = 50
-
   /// The modification date of a file whose bytes change with no change of size or date: the
   /// start of 1970, a whole second, which the file system keeps with no loss.
   private static let fixedDate = Date(timeIntervalSince1970: 0)
@@ -121,11 +118,12 @@ import ULID
   /// - Parameters:
   ///   - source: The source agent, or `nil` for each agent.
   ///   - folder: The folder of the sessions, or `nil` for each folder.
-  ///   - limit: The most sessions of the page.
+  ///   - limit: The most sessions of the page, or `nil` for `ListPaging.defaultSize`, which holds
+  ///     each session of the fixture.
   ///   - cursor: The cursor of the page, or `nil`.
   /// - Returns: The query.
   private static func query(
-    source: String? = nil, folder: URL? = nil, limit: Int = wideLimit, cursor: String? = nil
+    source: String? = nil, folder: URL? = nil, limit: Int? = nil, cursor: String? = nil
   ) -> ExternalSessionQuery {
     ExternalSessionQuery(source: source, folder: folder, limit: limit, cursor: cursor)
   }

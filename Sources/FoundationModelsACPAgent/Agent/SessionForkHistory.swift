@@ -214,9 +214,8 @@ extension SessionMergeEngine {
     }
   }
 
-  /// The number of entries that a fork keeps when the agent knows only the transcript of the
-  /// fork: a fork that the `fork session` operation of the `sessions` tool made through the
-  /// session directory (D205). The ACP id of a tool call is the id of the call in the transcript
+  /// The number of entries that a fork at the calling tool call keeps (D205). The agent knows
+  /// only the transcript of such a fork. The ACP id of a tool call is the id of the call in the transcript
   /// (``ACPEventTranslator``), so the tool calls of the fork transcript name the tool calls that
   /// the fork keeps.
   ///
@@ -286,6 +285,15 @@ extension [EntryUpdates] {
 }
 
 extension Transcript {
+  /// The id of each prompt entry of the transcript.
+  var promptIds: Set<String> {
+    Set(
+      compactMap { entry in
+        guard case .prompt(let prompt) = entry else { return nil }
+        return prompt.id
+      })
+  }
+
   /// The id of each tool call of the transcript.
   var toolCallIds: Set<String> {
     Set(

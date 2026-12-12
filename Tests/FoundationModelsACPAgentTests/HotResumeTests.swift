@@ -62,12 +62,6 @@ import Testing
   /// The text that marks the first frame of the replay: the announcement of the child.
   private static let announcementMarker = "subagent_update"
 
-  /// The most polls of the wait until the agent recorded a live update of the window.
-  private static let recordPollLimit = 1000
-
-  /// The time between two polls of the wait until the agent recorded a live update.
-  private static let recordPollInterval = Duration.milliseconds(10)
-
   /// The number of times that each live update of the window reaches the new connection.
   private static let deliveriesOfOneUpdate = 1
 
@@ -103,7 +97,7 @@ import Testing
   private static let leafText = "HOT-RESUME-LEAF-TEXT"
 
   /// The name of the secret reference that the project configuration of a gated tree holds.
-  private static let gatedReference = "hot-resume-gate"
+  private static let gatedReference = SecretItemName.webAPIKey(.tavily)
 
   /// The value that the gate of a gated tree gives for its reference.
   private static let gatedSecret = "hot-resume-gate-value"
@@ -565,9 +559,8 @@ import Testing
 
   /// Resumes the root across the window (``resumeAcrossTheWindow(of:waitingInTheWindow:)``), and
   /// lets the child ask its question in the window. The wait in the window ends when the
-  /// question is settled: the new connection got the request, or the relay of the child keeps
-  /// the question to ask it later. The trace then gets the agent requests of the new connection,
-  /// in wire order.
+  /// question is settled (``waitUntilSettled(questionOf:on:)``). The trace then gets the agent
+  /// requests of the new connection, in wire order.
   ///
   /// - Parameter windowTree: The tree and its window hold.
   /// - Returns: The wire of the resume.
@@ -579,11 +572,7 @@ import Testing
     let relay = try #require(await tree.fixture.harness.agent.sessions[tree.childId]?.projector.relay)
     let window = try await resumeAcrossTheWindow(of: windowTree) { second in
       let recorder = try #require(second.elicitations)
-      try await pollUntil(limit: recordPollLimit, interval: recordPollInterval) {
-        let asked = await !recorder.agentRequests.isEmpty
-        let kept = await relay.withdrawnQuestionCount > 0
-        return asked || kept
-      }
+      try await waitUntilSettled(questionOf: relay, on: recorder)
       return await recorder.agentRequests.count
     }
     let recorder = try #require(window.second.elicitations)
@@ -591,6 +580,41 @@ import Testing
     return QuestionWindowWire(
       trace: window.trace + requests, requestsWhileTheReplayWaits: window.observed,
       second: window.second, root: window.root)
+  }
+
+  /// Waits until a question of the window is settled: the new connection got the request, or the
+  /// relay of the child withdrew the question to ask it later (``ElicitationRelay/withdrawals()``).
+  ///
+  /// The wait subscribes to the withdrawals before it reads the count of the withdrawn questions,
+  /// so it misses no withdrawal. It uses no clock and no poll. When the stream of the withdrawals
+  /// ends before a request or a withdrawal, the wait fails.
+  ///
+  /// - Parameters:
+  ///   - relay: The relay of the child.
+  ///   - recorder: The recorder of the agent requests of the new connection.
+  /// - Throws: An issue when the stream of the withdrawals ended first.
+  private static func waitUntilSettled(
+    questionOf relay: ElicitationRelay, on recorder: ElicitationWireRecorder
+  ) async throws {
+    let withdrawals = relay.withdrawals()
+    let isSettled = try await withThrowingTaskGroup(of: Bool.self) { group in
+      group.addTask {
+        _ = try await recorder.waitForAgentRequests(count: requestsOfOneQuestion)
+        return true
+      }
+      group.addTask {
+        if await relay.withdrawnQuestionCount > 0 {
+          return true
+        }
+        for await _ in withdrawals {
+          return true
+        }
+        return false
+      }
+      defer { group.cancelAll() }
+      return try await group.next() == true
+    }
+    try #require(isSettled, "the withdrawals of the relay ended with no request and no withdrawal")
   }
 
   /// Resumes the root on the connection that owns it, and lets the child start the grandchild
@@ -679,9 +703,7 @@ import Testing
       messageId: ACPEventTranslator.makeMessageId())
     let recorded = Task { await sink(.agentMessageChunk(chunk)) }
     defer { recorded.cancel() }
-    try await pollUntil(limit: recordPollLimit, interval: recordPollInterval) {
-      gate.pendingCount == sendsBeforeTheTake
-    }
+    try await gate.waitUntilKeeping(sendsBeforeTheTake, whileRunning: recorded)
     holder.arm()
     let child = tree.childId
     // The validator does not read the id of the request.
@@ -723,6 +745,14 @@ import Testing
   /// Waits until a session nested in `child` is in the table, and its retained history holds a
   /// text.
   ///
+  /// The wait reads the registrations of the agent (``RoutedACPAgent/registrations()``), and it
+  /// uses no clock and no poll. It subscribes before it reads the table, so it misses no
+  /// registration. When the stream of the registrations ends before the grandchild, the wait
+  /// fails.
+  ///
+  /// The wait guards the wrong-product branch only: the resume reads the configuration before its
+  /// response, and the grandchild starts while the merge of the resume waits.
+  ///
   /// - Parameters:
   ///   - text: The text.
   ///   - child: The parent of the grandchild.
@@ -731,40 +761,46 @@ import Testing
   private static func waitUntilAGrandchildRecorded(
     _ text: String, under child: SessionId, in agent: RoutedACPAgent
   ) async throws {
-    try await pollUntil(limit: recordPollLimit, interval: recordPollInterval) {
-      await agent.sessions[child]?.children.first != nil
+    var registrations = agent.registrations().makeAsyncIterator()
+    var grandchild = await agent.sessions[child]?.children.first
+    while grandchild == nil, await registrations.next() != nil {
+      grandchild = await agent.sessions[child]?.children.first
     }
-    let grandchild = try #require(await agent.sessions[child]?.children.first)
-    try await waitUntilRecorded(text, of: grandchild, in: agent)
+    let registered = try #require(
+      grandchild, "the registrations of the agent ended with no session nested in \(child)")
+    try await waitUntilRecorded(text, of: registered, in: agent)
   }
 
   /// Waits until the retained history of a session holds a text.
+  ///
+  /// The wait reads the changes of the history (``RetainedHistory/changes()``), and it uses no
+  /// clock and no poll. It subscribes before it reads the history, so it misses no change. When
+  /// the stream of the changes ends before the text, the wait fails.
   ///
   /// - Parameters:
   ///   - text: The text.
   ///   - sessionId: The session.
   ///   - agent: The agent of the session.
-  /// - Throws: An issue when the history does not hold the text at the end of the wait.
+  /// - Throws: An issue when the table does not hold the session, or when the changes of its
+  ///   history ended with no text.
   private static func waitUntilRecorded(
     _ text: String, of sessionId: SessionId, in agent: RoutedACPAgent
   ) async throws {
-    try await pollUntil(limit: recordPollLimit, interval: recordPollInterval) {
-      await recordedText(of: sessionId, in: agent).contains(text)
+    let history = try #require(await agent.sessions[sessionId]?.retainedHistory)
+    var changes = history.changes().makeAsyncIterator()
+    var isRecorded = recordedText(in: history).contains(text)
+    while !isRecorded, await changes.next() != nil {
+      isRecorded = recordedText(in: history).contains(text)
     }
-    try #require(await recordedText(of: sessionId, in: agent).contains(text))
+    try #require(isRecorded, "the changes of the history of \(sessionId) ended with no \(text)")
   }
 
-  /// The agent text in the retained history of a session.
+  /// The agent text in a retained history.
   ///
-  /// - Parameters:
-  ///   - sessionId: The session.
-  ///   - agent: The agent of the session.
+  /// - Parameter history: The retained history of a session.
   /// - Returns: The text of the agent messages, joined.
-  private static func recordedText(of sessionId: SessionId, in agent: RoutedACPAgent) async
-    -> String
-  {
-    let history = await agent.sessions[sessionId]?.history
-    return ReplayedMessage.replayed(in: history?.replayUpdates(from: .start) ?? []).map(\.text)
+  private static func recordedText(in history: RetainedHistory) -> String {
+    ReplayedMessage.replayed(in: history.snapshot.replayUpdates(from: .start)).map(\.text)
       .joined()
   }
 
@@ -1152,9 +1188,7 @@ import Testing
       messageId: ACPEventTranslator.makeMessageId())
     let recorded = Task { await sink(.agentMessageChunk(chunk)) }
     defer { recorded.cancel() }
-    try await pollUntil(limit: Self.recordPollLimit, interval: Self.recordPollInterval) {
-      gate.pendingCount == Self.sendsBeforeTheTake
-    }
+    try await gate.waitUntilKeeping(Self.sendsBeforeTheTake, whileRunning: recorded)
     let second = try await Self.openSecondConnection(to: tree)
     _ = try await Self.resumeTrace(of: tree, on: second)
 

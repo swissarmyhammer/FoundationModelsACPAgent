@@ -47,6 +47,11 @@ type DiagnosticPage {
   The cursor of the next page, for the argument after. Null on the last page.
   """
   nextCursor: String
+
+  """
+  The count of the items that match the request, when the list can count them with no extra read. Null when it cannot.
+  """
+  total: Int
 }
 
 """One page of a list of ModelProfile items."""
@@ -63,6 +68,11 @@ type ModelProfilePage {
   The filter keys that no item of the list has, sorted. Empty unless a filtered first page is empty.
   """
   unknownKeys: [String!]!
+
+  """
+  The count of the items that match the request, when the list can count them with no extra read. Null when it cannot.
+  """
+  total: Int
 }
 
 """A model slot of the profile."""
@@ -143,7 +153,7 @@ enum ModelChangeApplies {
 """
 The reasoning effort levels of one model, which the probe of its chat template found when it loaded.
 """
-type ReasoningEffort {
+type ModelReasoningEffort {
   """
   The levels of the model in the order of the probe, with the names of the model. Empty when the model has no levels.
   """
@@ -213,7 +223,7 @@ type SlotModel {
   """
   The reasoning effort levels of the model, or null when no load on this machine probed the model. A model gives its levels after its first load.
   """
-  reasoningEffort: ReasoningEffort
+  reasoningEffort: ModelReasoningEffort
 }
 
 """The model of one slot of a profile: the first candidate of the slot."""
@@ -253,7 +263,7 @@ type ProfileModel {
   """
   The reasoning effort levels of the model, or null when no load on this machine probed the model. A model gives its levels after its first load.
   """
-  reasoningEffort: ReasoningEffort
+  reasoningEffort: ModelReasoningEffort
 }
 
 """The layer of the file of a profile."""
@@ -361,7 +371,7 @@ type ModelProfile {
   """
   The reasoning effort levels of the standard model of the profile: the values of the setting profiles.<name>.effort. Null when no load on this machine probed that model.
   """
-  reasoningEffort: ReasoningEffort
+  reasoningEffort: ModelReasoningEffort
 }
 
 """
@@ -547,20 +557,6 @@ input RemoveProfileInput {
   cwd: String
 }
 
-"""What removeProfile removed."""
-type RemoveProfilePayload {
-  """The id of the removed profile."""
-  id: ID!
-
-  """The layer that lost the file of the profile."""
-  layer: ProfileLayerName!
-
-  """
-  The profile of the id that applies after the remove, or null when no layer has one.
-  """
-  profile: ModelProfile
-}
-
 type Query {
   """
   One finding for each profile file that does not load, in each layer. FAILED_READ: the file cannot be read. UNKNOWN_KEY: the file has a key that a profile does not have. MISMATCHED_NAME: the name key is not the name of the file. DECODE_FAILURE: the text does not decode for an other cause. REQUIRES_NEWER_VERSION: the requires key names an agent version that is higher than this agent.
@@ -579,7 +575,7 @@ type Query {
   ): DiagnosticPage!
 
   """
-  One row for each profile file that reads: the PROJECT layer of cwd, the USER layer, then the MARKETPLACE layer; the first layer of a name wins. A file that needs a higher agent version is not a row: diagnostics gives a finding for it. To select one, give its name to the settings endpoint: updateSetting(keyPath: ["profile"], value: "<name>", level: USER). No read downloads or loads a model.
+  One row for each profile file that reads: the PROJECT layer of cwd, the USER layer, then the MARKETPLACE layer; the first layer of a name wins. A file that needs a higher agent version is not a row: diagnostics gives a finding for it. To select one, give its name to the settings endpoint: updateSetting(input: {id: "profile", value: "<name>", level: USER}). No read downloads or loads a model.
   """
   profiles(
     """
@@ -651,12 +647,12 @@ type Mutation {
   ): ModelProfile!
 
   """
-  Removes the file of a profile from a layer; a lower layer with the id applies again. NOT_FOUND when the layer has no file of the id, or PROFILE_READ_ONLY when only MARKETPLACE has one. A profile change applies at the next launch of the agent: the agent resolves its profile when it starts, and each session of the running agent keeps the models of that launch.
+  Removes the file of a profile from a layer, and gives the profile of that file as it was, or null when the file did not decode. A lower layer with the id applies again. NOT_FOUND when the layer has no file of the id, or PROFILE_READ_ONLY when only MARKETPLACE has one. A profile change applies at the next launch of the agent: the agent resolves its profile when it starts, and each session of the running agent keeps the models of that launch.
   """
   removeProfile(
     """The profile to remove."""
     input: RemoveProfileInput!
-  ): RemoveProfilePayload!
+  ): ModelProfile
 
   """
   An older field: use addProfile for a new profile, or updateProfile for a change. Writes the whole file of a profile, new or in place of the old file, after a check that it decodes, and gives its row. A profile change applies at the next launch of the agent: the agent resolves its profile when it starts, and each session of the running agent keeps the models of that launch.
@@ -682,7 +678,7 @@ type Mutation {
 
 type Subscription {
   """
-  A change when profile changes at the USER level or a profile file changes (reason PROFILE, appliesAt NEXT_LAUNCH), or when the disk state of a model of a profile changes (reason DISK, appliesAt NOW). Read the profiles and the models again. RESYNC_REQUIRED ends it when a change after the cursor is lost: read the models and the cursor again.
+  A change when profile changes at the USER level or a profile file changes (reason PROFILE, appliesAt NEXT_LAUNCH), or when the disk state of a model of a profile changes (reason DISK, appliesAt NOW). Read the profiles and the models again. A cursor far behind gives the newest change of each slot. RESYNC_REQUIRED ends it for a cursor of another run or after the newest change: read the models and the cursor again.
   """
   changes(
     """The cursor to resume after. None: the changes from now."""

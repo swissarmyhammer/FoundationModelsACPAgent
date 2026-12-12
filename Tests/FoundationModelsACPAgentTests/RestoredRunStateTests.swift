@@ -18,6 +18,31 @@ import Testing
   /// The prefix of the folders of each fixture of this suite.
   private static let label = "RestoredRunStateTests"
 
+  /// The text for a person of the error that a restored run gives its caller after its end mark
+  /// failed: Agents `AgentRunEndError.notSaved(reason:)` (Agents c6883bf, card ^fqdjsh5). The
+  /// type is internal to Agents, thus the test names the text.
+  private static let notSavedPersonText = "The end of this run couldn’t be saved."
+
+  /// The error that the injected end mark of the child throws.
+  private struct InjectedMarkError: Error {}
+
+  /// How the end mark of the re-driven child fails (card ^fqdjsh5).
+  enum MarkFailure: CaseIterable, Sendable {
+    /// The check before the mark throws (``RoutedACPAgent/useSessionEndFault(_:)``).
+    case injected
+
+    /// The folder of the child cannot be written, so the save of its `index.md` fails, as on a
+    /// full disk or a folder with no write permission.
+    case readOnlyFolder
+  }
+
+  /// A step of a test after the response of the resume: it gets the second agent and the chain.
+  typealias AfterResponse = (ScriptedPromptFixture, ResumeNestedSessionsTests.Recording)
+    async throws -> Void
+
+  /// The permissions of a folder that a test makes read-only: read and search for each user.
+  private static let readOnlyFolderMode = 0o555
+
   /// The seconds that a read of the wire waits for its last event. A read that does not settle
   /// in this time fails the test.
   private static let readWaitSeconds = 30
@@ -103,15 +128,27 @@ import Testing
   ///
   /// - Parameters:
   ///   - recording: The chain that the first agent recorded.
+  ///   - failedMark: The session whose end mark throws ``InjectedMarkError``, or `nil` (the
+  ///     default) for no failed mark.
+  ///   - afterResponse: A step after the response of the resume, while the read goes on, or
+  ///     `nil` (the default) for none.
   ///   - settledBy: Tells the last event of the read.
   /// - Returns: The wire of the resume.
-  /// - Throws: Whatever the fixture or the request throws.
+  /// - Throws: Whatever the fixture, the request or `afterResponse` throws.
   private static func resume(
-    _ recording: ResumeNestedSessionsTests.Recording,
+    _ recording: ResumeNestedSessionsTests.Recording, failedMark: SessionId? = nil,
+    afterResponse: AfterResponse? = nil,
     settledBy: (@Sendable (WireTraceEvent) -> Bool)?
   ) async throws -> Wire {
     let fixture = try await ScriptedPromptFixture.make(
       script: [.endPass], label: "\(label)-second", workingDirectory: recording.cwd)
+    if let failedMark {
+      await fixture.harness.agent.useSessionEndFault { session in
+        if session.description == failedMark.rawValue {
+          throw InjectedMarkError()
+        }
+      }
+    }
     let connection = fixture.harness.connection
     let subscription = fixture.subscribeToTheResumeWire()
     let first = WireTraceEvent.resumeRequest(id: .number(1), sessionId: recording.root)
@@ -121,6 +158,7 @@ import Testing
       startingWith: [first], settledBy: settledBy, timeout: .seconds(readWaitSeconds)
     ) {
       _ = try await connection.resumeSession(request)
+      try await afterResponse?(fixture, recording)
     }
     return Wire(fixture: fixture, recording: recording, trace: trace)
   }
@@ -128,30 +166,78 @@ import Testing
   /// Records the chain, resumes it, and reads the wire up to the own `state_update` of the
   /// grandchild: the last send of the sync of the children.
   ///
-  /// - Parameter stop: How the first agent stopped.
+  /// - Parameters:
+  ///   - stop: How the first agent stopped.
+  ///   - injectsAMarkError: `true` when the end mark of the child throws ``InjectedMarkError``.
+  ///     The default is `false`.
   /// - Returns: The wire of the resume.
   /// - Throws: Whatever the fixture or the request throws.
-  private static func resumeUpToTheSync(after stop: Stop) async throws -> Wire {
+  private static func resumeUpToTheSync(after stop: Stop, injectsAMarkError: Bool = false)
+    async throws -> Wire
+  {
     let recording = try await stop.record()
     let leaf = recording.leaf
-    return try await resume(recording) { $0.ownState(of: leaf) != nil }
+    return try await resume(recording, failedMark: injectsAMarkError ? recording.child : nil) {
+      $0.ownState(of: leaf) != nil
+    }
   }
 
   /// Records the chain, resumes it, and reads the wire until the root says idle with noWork and
   /// lists no background work: the whole tree has no work.
   ///
-  /// - Parameter stop: How the first agent stopped.
+  /// - Parameters:
+  ///   - stop: How the first agent stopped.
+  ///   - markFailure: How the end mark of the child fails, or `nil` (the default) for a mark that
+  ///     succeeds. A read-only folder gets its permissions back after the read.
+  ///   - afterResponse: A step after the response of the resume, or `nil` (the default) for none.
   /// - Returns: The wire of the resume.
-  /// - Throws: Whatever the fixture or the request throws.
-  private static func resumeUntilTheTreeHasNoWork(after stop: Stop) async throws -> Wire {
+  /// - Throws: Whatever the fixture, the request or a change of permissions throws.
+  private static func resumeUntilTheTreeHasNoWork(
+    after stop: Stop, markFailure: MarkFailure? = nil,
+    afterResponse: AfterResponse? = nil
+  ) async throws -> Wire {
     let recording = try await stop.record()
     let root = recording.root
-    return try await resume(recording) { event in
+    var restoredMode: (folder: URL, mode: NSNumber)?
+    if markFailure == .readOnlyFolder {
+      let folder = try childFolder(of: recording)
+      let mode = try #require(
+        try FileManager.default.attributesOfItem(atPath: folder.path)[.posixPermissions]
+          as? NSNumber)
+      try FileManager.default.setAttributes(
+        [.posixPermissions: readOnlyFolderMode], ofItemAtPath: folder.path)
+      restoredMode = (folder, mode)
+    }
+    defer {
+      if let restoredMode {
+        try? FileManager.default.setAttributes(
+          [.posixPermissions: restoredMode.mode], ofItemAtPath: restoredMode.folder.path)
+      }
+    }
+    return try await resume(
+      recording, failedMark: markFailure == .injected ? recording.child : nil,
+      afterResponse: afterResponse
+    ) { event in
       guard let state = event.ownState(of: root) else {
         return false
       }
       return state.saysNoWork && state.backgroundList.isEmpty
     }
+  }
+
+  /// The recorded folder of the child of `recording`, at any depth under the recording root of
+  /// its working directory (`<cwd>/.<dotfolder>/transcripts/`).
+  ///
+  /// - Parameter recording: The chain.
+  /// - Returns: The folder.
+  /// - Throws: A failed `#require` when no folder has the id of the child.
+  private static func childFolder(of recording: ResumeNestedSessionsTests.Recording) throws -> URL {
+    let root = recording.cwd
+      .appendingPathComponent(".\(AgentClientHarness.dotfolderName)", isDirectory: true)
+      .appendingPathComponent(TranscriptRoot.transcriptsDirectoryName, isDirectory: true)
+    let folders = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)?
+      .compactMap { $0 as? URL } ?? []
+    return try #require(folders.first { $0.lastPathComponent == recording.child.rawValue })
   }
 
   // MARK: - A restored run that the agent drives again
@@ -219,6 +305,83 @@ import Testing
       wire.ownStates(of: wire.recording.root).last, "\(wire.traceDescription)")
 
     #expect(last.saysNoWork && last.backgroundList.isEmpty, "\(wire.traceDescription)")
+    await wire.fixture.close()
+  }
+
+  /// When the end mark of the re-driven child fails (an injected error, or a save of its
+  /// `index.md` in a folder that cannot be written), the root that waited for it still says idle with noWork and lists no work: the
+  /// claim of the caller completes also after a failed mark (Agents c6883bf, card ^fqdjsh5).
+  @Test(arguments: Stop.allCases, MarkFailure.allCases)
+  func theRootSaysIdleWithNoWorkWhenTheEndMarkOfTheChildFails(
+    after stop: Stop, failure: MarkFailure
+  ) async throws {
+    let wire = try await Self.resumeUntilTheTreeHasNoWork(after: stop, markFailure: failure)
+
+    let last = try #require(
+      wire.ownStates(of: wire.recording.root).last, "\(wire.traceDescription)")
+
+    #expect(last.saysNoWork && last.backgroundList.isEmpty, "\(wire.traceDescription)")
+    await wire.fixture.close()
+  }
+
+  /// When the end mark of the re-driven child fails, its caller gets the text for a person of
+  /// the error after the result of the run (card ^fqdjsh5). The caller is the root: the
+  /// completion of its claimed call goes into the outbox of the root, which its transcript
+  /// records before the root says idle with no work. So the recorded transcript of the root
+  /// holds the text when the read of the wire ends, and the test waits for nothing more.
+  @Test(arguments: Stop.allCases, MarkFailure.allCases)
+  func theCallerGetsThePersonTextWhenTheEndMarkOfTheChildFails(
+    after stop: Stop, failure: MarkFailure
+  ) async throws {
+    let wire = try await Self.resumeUntilTheTreeHasNoWork(after: stop, markFailure: failure)
+    let root = wire.recording.cwd
+      .appendingPathComponent(".\(AgentClientHarness.dotfolderName)", isDirectory: true)
+      .appendingPathComponent(TranscriptRoot.transcriptsDirectoryName, isDirectory: true)
+
+    let transcript = try String(
+      contentsOf: RecordedTranscriptFile.fileURL(
+        under: root, sessionId: wire.recording.root.rawValue),
+      encoding: .utf8)
+
+    #expect(transcript.contains(Self.notSavedPersonText))
+    await wire.fixture.close()
+  }
+
+  /// A `session/cancel` of the root at once after the resume, while the re-driven child has a
+  /// failed end mark, ends with the root idle with noWork and no work listed (card ^fqdjsh5).
+  @Test(arguments: Stop.allCases)
+  func aCancelOfTheRootEndsWithNoWorkWhenTheEndMarkOfTheChildFails(after stop: Stop)
+    async throws
+  {
+    let wire = try await Self.resumeUntilTheTreeHasNoWork(after: stop, markFailure: .injected) {
+      fixture, recording in
+      try await fixture.harness.connection.sessionCancel(
+        CancelSessionNotification(sessionId: recording.root))
+    }
+
+    let last = try #require(
+      wire.ownStates(of: wire.recording.root).last, "\(wire.traceDescription)")
+
+    #expect(last.saysNoWork && last.backgroundList.isEmpty, "\(wire.traceDescription)")
+    await wire.fixture.close()
+  }
+
+  /// A `session/close` of the root, while the re-driven child has a failed end mark, leaves no
+  /// open session of the chain in the agent (card ^fqdjsh5).
+  @Test(arguments: Stop.allCases)
+  func aCloseOfTheRootLeavesNoOpenSessionOfTheChainWhenTheEndMarkOfTheChildFails(after stop: Stop)
+    async throws
+  {
+    let wire = try await Self.resumeUpToTheSync(after: stop, injectsAMarkError: true)
+    let recording = wire.recording
+    let chain: Set = [recording.root, recording.child, recording.leaf]
+
+    _ = try await wire.fixture.harness.connection.closeSession(
+      CloseSessionRequest(sessionId: recording.root))
+    let open = await wire.fixture.harness.agent.sessions
+      .filter { chain.contains($0.key) && !$0.value.isClosed }.keys
+
+    #expect(open.isEmpty, "\(Array(open))")
     await wire.fixture.close()
   }
 

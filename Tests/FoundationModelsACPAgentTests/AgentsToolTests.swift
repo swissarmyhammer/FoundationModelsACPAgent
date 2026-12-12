@@ -178,7 +178,7 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
       settingsFolders: try SettingsFoldersFixture.make(label: "AgentsToolTests"), mode: .open,
       environment: [:],
       inlineSettleGrace: inlineSettleGrace,
-      agentConflictVersions: InertConflictVersionSource())
+      agentConflictVersions: InertConflictVersionSource(), personNoticeSink: DroppingPersonNoticeSink())
   }
 
   /// The script of the `start agent` proofs. Each run plays the branch of
@@ -211,7 +211,7 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
   static func startAgentCall(agent: String, prompt: String) -> ScriptedPassStep {
     .toolCall(
       name: agentsToolName,
-      argumentsJSON: #"{"op":"start agent","name":"\#(agent)","prompt":"\#(prompt)"}"#)
+      argumentsJSON: #"{"op":"start","name":"\#(agent)","prompt":"\#(prompt)"}"#)
   }
 
   /// Makes the root session over a surface, with the settle period of the
@@ -231,7 +231,7 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
       compaction: AgentConfiguration().compaction,
       repetition: AgentConfiguration().repetition,
       inlineSettleGrace: surface.inlineSettleGrace,
-      transcriptReader: nil)
+      transcriptReader: nil, personNoticeSink: DroppingPersonNoticeSink())
   }
 
   /// The text of each output of the `agents` tool in a transcript, in
@@ -324,7 +324,7 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
     let agents = try #require(surface.agents)
     #expect(
       agents.environment.tools.keptNames + agents.environment.tools.names == [
-        Self.runCodeName, Self.searchToolsName, Self.skillsToolName,
+        ToolCatalog.graphQLToolName, Self.runCodeName, Self.searchToolsName, Self.skillsToolName,
       ])
     #expect(surface.tools.filter { $0.name == Self.skillsToolName }.count == 1)
     await surface.shutdown()
@@ -375,7 +375,8 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
       mounted: mounted)
 
     #expect(pairs.count == 1)
-    #expect(runTools.keptNames == [Self.runCodeName, Self.searchToolsName])
+    #expect(
+      runTools.keptNames == [ToolCatalog.graphQLToolName, Self.runCodeName, Self.searchToolsName])
   }
 
   // MARK: - The release of the mount
@@ -408,7 +409,7 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
   // MARK: - The settle period
 
   /// The agent environment and the root session take the settle period of
-  /// the catalog context. The default is the settle period of the Router.
+  /// the catalog context (the host states the number: CatalogContext is its one source).
   @Test func theAgentEnvironmentAndTheSurfaceShareTheSettlePeriodOfTheContext() async throws {
     let context = try await Self.makeContext(
       label: "settle", inlineSettleGrace: Self.shortSettlePeriod)
@@ -417,7 +418,6 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
 
     #expect(surface.inlineSettleGrace == Self.shortSettlePeriod)
     #expect(surface.agents?.environment.inlineSettleGrace == Self.shortSettlePeriod)
-    #expect(CatalogContext.defaultInlineSettleGrace == ToolMount.defaultInlineSettleGrace)
     await surface.shutdown()
   }
 

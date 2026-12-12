@@ -37,9 +37,18 @@ import Testing
       try await fixture.harness.connection.prompt(
         AgentClientHarness.makePromptRequest(sessionId: root, text: "LIVE-RESUME-ROOT"))
     }
-    _ = try await fixture.collector.wait(for: "the text of the child") { updates in
-      ScriptedPromptFixture.agentText(in: updates.filter { $0.sessionId != root })
-        .contains(Self.childText)
+    // A failed wait still closes the fixture, so a failed test gives the
+    // lease of the code context back and leaves no live context in the run.
+    do {
+      _ = try await fixture.collector.wait(for: "the text of the child") { updates in
+        ScriptedPromptFixture.agentText(in: updates.filter { $0.sessionId != root })
+          .contains(Self.childText)
+      }
+    } catch {
+      hold.release()
+      prompt.cancel()
+      await fixture.close()
+      throw error
     }
 
     // A response or an error is fine. A stop of the process is not.

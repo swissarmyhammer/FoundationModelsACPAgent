@@ -7,7 +7,7 @@ import Testing
 /// The agent owns one transcript search index (D207 (b), Q66) over the `server` folder of the
 /// session search in the local root of its home. The Mac app makes a second index over the
 /// `client` folder.
-@Suite struct TranscriptSearchWiringTests {
+@Suite(.closesHarnesses) struct TranscriptSearchWiringTests {
   /// The prefix that names the throwaway folders of each test.
   private static let label = "TranscriptSearchWiringTests"
 

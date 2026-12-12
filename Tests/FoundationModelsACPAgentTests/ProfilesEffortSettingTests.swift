@@ -111,13 +111,13 @@ import Testing
   /// of its folder.
   @Test func theToolWritesTheKeyAtTheSessionLevel() async throws {
     let fixture = try SettingsGraphFixture(label: "profiles-effort-tool")
-    let tool = SettingsTool(endpoint: fixture.graph, sessionDirectory: fixture.firstDirectory)
+    let tool = SettingsTool(endpoint: fixture.graph, sessionDirectory: fixture.firstDirectory, fieldChecks: [])
     var variables = SettingsGraphFixture.variables(keyPath: Self.keyPath, cwd: nil)
     variables["value"] = .string(Self.lowLevel)
     variables["level"] = .string(SettingsGraphFixture.sessionLevel)
 
     let set = try GraphQLReply(
-      await tool.call(
+      await tool.callAsModel(
         arguments: GraphQLArguments(query: SettingsGraphFixture.setMutation, variables: variables)))
     let read = try await fixture.setting(Self.keyPath, cwd: fixture.firstDirectory)
 

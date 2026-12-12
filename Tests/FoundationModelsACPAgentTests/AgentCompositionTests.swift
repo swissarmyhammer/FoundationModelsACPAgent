@@ -1,5 +1,6 @@
 import ACPImport
 import Foundation
+import FoundationModelsACPAgentTestJudge
 import FoundationModelsACP
 import FoundationModelsACPAgentKanban
 import FoundationModelsACPAgentTestSupport
@@ -75,6 +76,29 @@ import Testing
     }
   }
 
+  /// A stub choice gives the judge that the stub binary bound to the
+  /// composition.
+  @Test func aStubChoiceGivesItsRuleJudge() {
+    AgentComposition.$stubRuleJudge.withValue(NoMatchRuleJudgeModel()) {
+      #expect(AgentComposition.compositionRuleJudge() is NoMatchRuleJudgeModel)
+    }
+  }
+
+  /// With no bound judge, a stub choice judges with the decision slot.
+  @Test func aStubChoiceWithNoBoundJudgeGivesNoRuleJudge() {
+    #expect(AgentComposition.compositionRuleJudge() == nil)
+  }
+
+  /// The live choice gives no judge, also when one is bound, so the live
+  /// path always judges with the decision slot.
+  @Test func theLiveChoiceGivesNoRuleJudge() {
+    AgentComposition.$modelChoice.withValue(.live) {
+      AgentComposition.$stubRuleJudge.withValue(NoMatchRuleJudgeModel()) {
+        #expect(AgentComposition.compositionRuleJudge() == nil)
+      }
+    }
+  }
+
   /// The dotfolder name is the one the tier-3 fixture writes its user
   /// configuration under, and it is a valid name.
   @Test func theDotfolderNameIsValid() throws {
@@ -109,7 +133,7 @@ import Testing
     let workspace = makeResolvedDirectory(label: "AgentCompositionTests-secrets-repo")
     let environment = try ComposedPromptFixture.makeStubEnvironment(configHome: configHome)
 
-    let composed = try await AgentComposition.compose(
+    let composed = try await ComposedPromptFixture.compose(
       workingDirectory: workspace, environment: environment,
       homeDirectory: makeResolvedDirectory(label: "AgentCompositionTests-home"))
 
@@ -130,7 +154,8 @@ import Testing
       workingDirectory: workspace, environment: [AgentComposition.homeVariable: home.path])
 
     let registry = SkillsRegistry(
-      stack: loader.settingsFolders.stack(for: .skills, workingDirectory: workspace), mode: .open)
+      stack: loader.settingsFolders.stack(for: .skills, workingDirectory: workspace), mode: .open,
+      watch: .none)
 
     #expect(registry.records().first { $0.id == Self.builtinSkillID }?.layer == .defaults)
   }
@@ -145,7 +170,7 @@ import Testing
     let workspace = makeResolvedDirectory(label: "AgentCompositionTests-mode-repo")
     let environment = try ComposedPromptFixture.makeStubEnvironment(configHome: configHome)
 
-    let composed = try await AgentComposition.compose(
+    let composed = try await ComposedPromptFixture.compose(
       workingDirectory: workspace, environment: environment,
       homeDirectory: makeResolvedDirectory(label: "AgentCompositionTests-home"))
 
@@ -160,7 +185,7 @@ import Testing
     let configHome = makeResolvedDirectory(label: "AgentCompositionTests-kanban-config")
     let workspace = makeResolvedDirectory(label: "AgentCompositionTests-kanban-repo")
     let environment = try ComposedPromptFixture.makeStubEnvironment(configHome: configHome)
-    let composed = try await AgentComposition.compose(
+    let composed = try await ComposedPromptFixture.compose(
       workingDirectory: workspace, environment: environment,
       homeDirectory: makeResolvedDirectory(label: "AgentCompositionTests-home"))
     let harness = await AgentClientHarness.makeRecording(agent: composed.agent)
@@ -243,13 +268,14 @@ import Testing
     let configHome = makeResolvedDirectory(label: "AgentCompositionTests-router-config")
     let workspace = makeResolvedDirectory(label: "AgentCompositionTests-router-repo")
     let environment = try ComposedPromptFixture.makeStubEnvironment(configHome: configHome)
-    let composed = try await AgentComposition.compose(
+    let composed = try await ComposedPromptFixture.compose(
       workingDirectory: workspace, environment: environment,
       homeDirectory: makeResolvedDirectory(label: "AgentCompositionTests-home"))
     let root = try Self.recordingRoot(of: workspace)
 
     let session = composed.agent.residentProfile.standard.makeSession(
-      workingDirectory: workspace, recordingRoot: root)
+      workingDirectory: workspace, recordingRoot: root,
+      inlineSettleGrace: CatalogContext.defaultInlineSettleGrace, correctiveRetryCap: nil, personNoticeSink: DroppingPersonNoticeSink())
     _ = try await session.respond(to: Self.promptText)
     await session.close()
 
@@ -302,6 +328,46 @@ import Testing
       })
     #expect(
       roots[.claudeCode] == Self.importHome.appendingPathComponent(".claude", isDirectory: true))
+  }
+
+  /// A stub process is a test child: its composition has no import roots, thus its start reads
+  /// no session of the agents of the person (card ^q28vtzz). The suite trait `.stubModel` binds
+  /// the stub choice.
+  @Test func aStubCompositionHasNoImportRoots() {
+    let roots = AgentComposition.compositionImportRoots(
+      environment: [:], homeDirectory: Self.importHome)
+
+    #expect(roots.isEmpty)
+  }
+
+  /// The live composition has the import roots of the folders of the home (D209).
+  @Test func theLiveCompositionHasTheImportRootsOfTheHome() {
+    AgentComposition.$modelChoice.withValue(.live) {
+      #expect(
+        AgentComposition.compositionImportRoots(environment: [:], homeDirectory: Self.importHome)
+          == AgentComposition.importRoots(environment: [:], homeDirectory: Self.importHome))
+    }
+  }
+
+  // MARK: - The trace of the start
+
+  /// The composition opens one span for each stage of the start, in the order of the start, so a
+  /// telemetry file shows the time of each stage (card ^q28vtzz).
+  @Test func theCompositionOpensASpanForEachStageOfTheStart() async throws {
+    let configHome = makeResolvedDirectory(label: "AgentCompositionTests-start-config")
+    let workspace = makeResolvedDirectory(label: "AgentCompositionTests-start-repo")
+    let environment = try ComposedPromptFixture.makeStubEnvironment(configHome: configHome)
+
+    let stages = try await TelemetryCapture.run(forbidding: []) { context in
+      _ = try await ComposedPromptFixture.compose(
+        workingDirectory: workspace, environment: environment,
+        homeDirectory: makeResolvedDirectory(label: "AgentCompositionTests-home"))
+      return context.spans
+        .filter { $0.operationName == ACPAgentTelemetry.SpanName.startStage }
+        .compactMap { $0.attributes.get(ACPAgentTelemetry.AttributeKey.startStage) }
+    }
+
+    #expect(stages == StartStage.allCases.map { .string($0.rawValue) })
   }
 
   /// The recording root of `workspace` under the CLI's own dotfolder

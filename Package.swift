@@ -35,6 +35,18 @@ private let testTargetName = "\(packageName)Tests"
 /// under `Tests/`.
 private let testSupportTargetName = "\(packageName)TestSupport"
 
+/// The name of the test-support target and library product of the judge that matches no
+/// rule (`NoMatchRuleJudgeModel`), under `Tests/`.
+///
+/// A product of its own, apart from the library and from `testSupportTargetName`: the library
+/// does not depend on it, so a Release binary that links the library holds no judge that turns
+/// the rules off. Only test targets, the test-only binary `stubAgentExecutableName` and the
+/// UI-test target of an app link it. It depends on
+/// FoundationModels only, so the UI-test target of an app links it where it cannot link the
+/// test support. The test support depends on it and re-exports it, because `composeStubAgent`
+/// and `makeStubAgent` give the judge by default.
+private let testJudgeTargetName = "\(packageName)TestJudge"
+
 /// The base URL of the packages under the swissarmyhammer GitHub organization.
 ///
 /// Each family sibling is a remote dependency on its `main` branch, never a
@@ -74,6 +86,14 @@ private let importProduct = makeWireProduct(name: "ACPImport")
 /// dotfolders, the command registry, the tool roster and the ACP `Agent`
 /// conformance.
 private let routerDependencyName = "FoundationModelsRouter"
+
+/// The decision model protocol: `DecisionModel`, `DecisionState` and
+/// `DecisionSession`. The rule judge asks one yes-or-no question of a decision
+/// model for each rule, so the library names the type of a judge that a test
+/// gives, and the test judge conforms to it. Router declares it from the same
+/// URL and the same branch, so the package identity stays one and this
+/// declaration adds no checkout.
+private let decisionDependencyName = "FoundationModelsDecision"
 
 /// The dotfolder stack, the template engine, and the operation-event
 /// vocabulary (`OperationEvent`, `OperationOutcome`), which Router re-exports.
@@ -178,9 +198,9 @@ private let rulesDependencyName = "FoundationModelsRules"
 private let agentsDependencyName = "FoundationModelsAgents"
 
 /// The code context package: the indexed symbol, call graph and language
-/// server operations of one workspace. It gives three plain
-/// `FoundationModels.Tool` values, which the tool catalog mounts in Multitool
-/// as the `tools.code_context` group.
+/// server operations of one workspace. It gives one `code` tool, which the
+/// tool catalog mounts in Multitool under the noun `code` with the GraphQL
+/// group `code`.
 private let codeContextDependencyName = "FoundationModelsCodeContext"
 
 /// The kanban package: the board of a session folder as a GraphQL endpoint
@@ -487,6 +507,7 @@ private let multitoolTestProducts: [Target.Dependency] = [
 private let familyDependencyNames = [
     wireDependencyName,
     routerDependencyName,
+    decisionDependencyName,
     extrasDependencyName,
     multitoolDependencyName,
     hooksDependencyName,
@@ -557,6 +578,8 @@ let package = Package(
         // The shared test support, published so the nested `IntegrationTests`
         // package reaches it — see `testSupportTargetName`.
         .library(name: testSupportTargetName, targets: [testSupportTargetName]),
+        // The judge that matches no rule, for test code only — see `testJudgeTargetName`.
+        .library(name: testJudgeTargetName, targets: [testJudgeTargetName]),
     ],
     dependencies: familyDependencyNames.map(makeFamilyPackage(name:)) + [
         makeFamilyPackage(name: clientDependencyName),
@@ -615,7 +638,8 @@ let package = Package(
         // `EchoModel`, never the test support: that target links the
         // `Testing` framework, and a product that carried it would not
         // start outside a test host. It bootstraps the telemetry backend
-        // in `AcpAgentCommand.launch(modelChoice:)`, so it links all three telemetry APIs,
+        // in `AcpAgentCommand.launch(modelChoice:stubRuleJudge:)`, so it
+        // links all three telemetry APIs,
         // and links no telemetry exporter — see `telemetryAPIProducts`. It
         // links Extras for `SpanIdentity`, the W3C `traceparent` format the
         // tracer of `acp --telemetry-file` injects and extracts.
@@ -636,6 +660,7 @@ let package = Package(
                 .target(name: kanbanAdapterTargetName),
                 makeFamilyProduct(name: wireDependencyName),
                 makeFamilyProduct(name: routerDependencyName),
+                makeFamilyProduct(name: decisionDependencyName),
                 makeFamilyProduct(name: extrasDependencyName),
                 makeFamilyProduct(name: clientDependencyName),
                 makeFamilyProduct(name: kanbanDependencyName),
@@ -655,10 +680,12 @@ let package = Package(
         // The entry point of the test-only stub binary — see
         // `stubAgentExecutableName`. It reads the path of the chunk gate and
         // the path of the script of the stub model out of its environment,
-        // and starts the command tree over the stub model.
+        // and starts the command tree over the stub model. It links the judge
+        // that matches no rule — see `testJudgeTargetName` — because the stub
+        // model cannot judge.
         .executableTarget(
             name: stubAgentExecutableName,
-            dependencies: [.target(name: agentExecutableName)],
+            dependencies: [.target(name: agentExecutableName), .target(name: testJudgeTargetName)],
             path: "Tests/\(stubAgentExecutableName)"
         ),
         // The one-shot client CLI. It links ONLY the client package and
@@ -672,6 +699,12 @@ let package = Package(
             ],
             path: "Examples/\(printExecutableName)"
         ),
+        // The judge that matches no rule — see `testJudgeTargetName`.
+        .target(
+            name: testJudgeTargetName,
+            dependencies: [makeFamilyProduct(name: decisionDependencyName)],
+            path: "Tests/\(testJudgeTargetName)"
+        ),
         // The shared test support: the in-process
         // agent-and-client harness, the scripted model, the stub profile
         // fixtures, the built-product locator, and the assertion helpers.
@@ -683,6 +716,7 @@ let package = Package(
             name: testSupportTargetName,
             dependencies: [
                 .target(name: packageName),
+                .target(name: testJudgeTargetName),
                 makeFamilyProduct(name: clientDependencyName),
                 tracingProduct,
                 importProduct,
@@ -725,6 +759,7 @@ let package = Package(
             dependencies: [
                 .target(name: packageName),
                 .target(name: testSupportTargetName),
+                .target(name: testJudgeTargetName),
                 .target(name: agentExecutableName),
                 .target(name: kanbanAdapterTargetName),
                 makeFamilyProduct(name: clientDependencyName),

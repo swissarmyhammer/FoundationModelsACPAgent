@@ -15,14 +15,22 @@ import Testing
   /// The SSH user of a password login.
   private static let user = "ml"
 
-  /// The name of the Keychain reference of each secret.
-  private static let referenceName = "cluster-secret"
+  /// The keys of the section whose value is a secret.
+  private static let secretKeys: [ClusterConfiguration.CodingKeys] = [
+    .password, .adminPassword, .sshKeyPassphrase,
+  ]
 
   /// The value of the reference in the secret store.
   private static let secretValue = "s3cret-value"
 
-  /// The `keychain:<name>` text of the reference.
-  private static let reference = ConfiguredSecret.referencePrefix + referenceName
+  /// The `keychain:<name>` text of the reference of a secret: its own item
+  /// (card ^42v3rrv).
+  ///
+  /// - Parameter key: The key of the secret.
+  /// - Returns: The text.
+  private static func reference(_ key: ClusterConfiguration.CodingKeys) -> String {
+    ConfiguredSecret.referencePrefix + SecretItemName.cluster(key)
+  }
 
   /// The `sshKey` value of a key login.
   private static let sshKey = "/tmp/id_cluster"
@@ -37,8 +45,8 @@ import Testing
     "cluster:\n  enabled: true\n" + lines.map { "  \($0)\n" }.joined()
   }
 
-  /// The section of the user level that the loader reads, with the reference of
-  /// ``referenceName`` in the secret store.
+  /// The section of the user level that the loader reads, with the item of each
+  /// secret key in the secret store.
   ///
   /// - Parameters:
   ///   - lines: The key lines of the section.
@@ -46,11 +54,13 @@ import Testing
   /// - Returns: The section.
   /// - Throws: What the read throws.
   private static func userSection(
-    _ lines: [String], values: [String: String] = [referenceName: secretValue]
+    _ lines: [String],
+    values: [String: String] = Dictionary(
+      uniqueKeysWithValues: secretKeys.map { (SecretItemName.cluster($0), secretValue) })
   ) throws -> ClusterConfiguration {
     let fixture = ConfigurationLoaderTests.Fixture()
     fixture.writeConfig(yaml(lines), in: fixture.userDirectory)
-    return try fixture.makeLoader(secretStore: InMemorySecretStore(values)).loadUserCluster()
+    return try fixture.makeLoader(secretStore: InMemorySecretStore(values)).loadUserCluster().section
   }
 
   /// The text of the error that the decode of a section throws.
@@ -70,7 +80,9 @@ import Testing
 
   /// `user` and `password` give a password login with the value of the reference.
   @Test func userAndPasswordGiveAPasswordLogin() throws {
-    let section = try Self.userSection(["user: \(Self.user)", "password: \(Self.reference)"])
+    let section = try Self.userSection([
+      "user: \(Self.user)", "password: \(Self.reference(.password))",
+    ])
 
     #expect(
       try section.mode == .password(user: Self.user, password: ClusterSecret(Self.secretValue)))
@@ -78,7 +90,7 @@ import Testing
 
   /// `adminPassword` gives an SSH login with the admin password of the reference.
   @Test func adminPasswordGivesTheAdminPasswordOfTheSSHLogin() throws {
-    let section = try Self.userSection(["adminPassword: \(Self.reference)"])
+    let section = try Self.userSection(["adminPassword: \(Self.reference(.adminPassword))"])
 
     #expect(try section.mode == .ssh(key: nil, adminPassword: ClusterSecret(Self.secretValue)))
   }
@@ -86,7 +98,7 @@ import Testing
   /// `sshKeyPassphrase` gives the passphrase of the key file.
   @Test func sshKeyPassphraseGivesThePassphraseOfTheKeyFile() throws {
     let section = try Self.userSection([
-      "sshKey: \(Self.sshKey)", "sshKeyPassphrase: \(Self.reference)",
+      "sshKey: \(Self.sshKey)", "sshKeyPassphrase: \(Self.reference(.sshKeyPassphrase))",
     ])
 
     #expect(
@@ -100,9 +112,10 @@ import Testing
   @Test func aReferenceWithNoValueIsAnError() throws {
     #expect(
       throws: ConfigurationError.unresolvedSecret(
-        keyPath: "cluster.password", reference: Self.referenceName)
+        keyPath: "cluster.password", reference: SecretItemName.cluster(.password))
     ) {
-      try Self.userSection(["user: \(Self.user)", "password: \(Self.reference)"], values: [:])
+      try Self.userSection(
+        ["user: \(Self.user)", "password: \(Self.reference(.password))"], values: [:])
     }
   }
 
@@ -118,7 +131,9 @@ import Testing
 
   /// `password` with no `user` is an error.
   @Test func aPasswordNeedsAUser() {
-    #expect(Self.decodeError(["password: \(Self.reference)"]).contains("cluster.password needs cluster.user"))
+    #expect(
+      Self.decodeError(["password: \(Self.reference(.password))"])
+        .contains("cluster.password needs cluster.user"))
   }
 
   /// `user` with no `password` is an error.
@@ -128,10 +143,11 @@ import Testing
 
   /// `password` with a key of the SSH login is an error.
   @Test(arguments: [
-    "sshKey: \(sshKey)", "adminPassword: \(reference)", "sshKeyPassphrase: \(reference)",
+    "sshKey: \(sshKey)", "adminPassword: \(reference(.adminPassword))",
+    "sshKeyPassphrase: \(reference(.sshKeyPassphrase))",
   ])
   func aPasswordWithAKeyOfTheSSHLoginIsAnError(line: String) {
-    let lines = ["user: \(Self.user)", "password: \(Self.reference)", line]
+    let lines = ["user: \(Self.user)", "password: \(Self.reference(.password))", line]
 
     #expect(Self.decodeError(lines).contains("cluster.password cannot be used with"))
   }
@@ -139,7 +155,7 @@ import Testing
   /// `sshKeyPassphrase` with no `sshKey` is an error.
   @Test func aPassphraseNeedsAKeyFile() {
     #expect(
-      Self.decodeError(["sshKeyPassphrase: \(Self.reference)"])
+      Self.decodeError(["sshKeyPassphrase: \(Self.reference(.sshKeyPassphrase))"])
         .contains("cluster.sshKeyPassphrase needs cluster.sshKey"))
   }
 
@@ -149,12 +165,12 @@ import Testing
   @Test func theDocumentShowsTheReferenceAndNotTheValue() throws {
     var configuration = StubProfileConfiguration.configuration
     configuration.cluster = try Self.userSection([
-      "user: \(Self.user)", "password: \(Self.reference)",
+      "user: \(Self.user)", "password: \(Self.reference(.password))",
     ])
 
     let text = try ConfigurationYAML.documentText(for: configuration)
 
-    #expect(text.contains(Self.reference) && !text.contains(Self.secretValue))
+    #expect(text.contains(Self.reference(.password)) && !text.contains(Self.secretValue))
   }
 
   // MARK: - Fast synch
@@ -162,7 +178,7 @@ import Testing
   /// Each enabled login keeps fast synch on: the cluster is of no use without it, and the
   /// section has no key for it.
   @Test(arguments: [
-    [String](), ["sshKey: \(sshKey)"], ["user: \(user)", "password: \(reference)"],
+    [String](), ["sshKey: \(sshKey)"], ["user: \(user)", "password: \(reference(.password))"],
   ])
   func eachEnabledLoginKeepsFastSynchOn(lines: [String]) throws {
     #expect(try Self.userSection(lines).options.fastSynch)

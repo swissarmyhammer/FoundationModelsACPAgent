@@ -3,6 +3,7 @@ import FoundationModelsACP
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsACPClient
 import FoundationModelsExtras
+import FoundationModelsMultitool
 import MCPTestServer
 import TelemetryTestSupport
 import Testing
@@ -124,20 +125,26 @@ import Testing
   /// The name of the unknown section of `config.yaml`.
   private static let unknownSectionName = "tcs_unknown_section"
 
-  /// The `keychain:` reference of the Tavily key, which the store holds.
-  private static let secretReferenceName = "tcs-secret-reference"
+  /// The `keychain:` reference of the Tavily key, which the store holds:
+  /// the own item of the key (card ^42v3rrv).
+  private static let secretReferenceName = SecretItemName.webAPIKey(.tavily)
 
   /// The value that the store gives for ``secretReferenceName``.
   private static let secretValue = "tcs-secret-value-3b8e51"
 
   /// The `env` variable of the MCP server whose value is the `keychain:`
-  /// reference ``secretReferenceName``. The child process gets
+  /// reference ``secretEnvReferenceName``. The child process gets
   /// ``secretValue``, and no record holds it.
   private static let secretEnvName = "TCS_SECRET_TOKEN"
 
+  /// The `keychain:` reference of ``secretEnvName``, which the store holds
+  /// with ``secretValue``: the own item of the env variable.
+  private static let secretEnvReferenceName = SecretItemName.mcpServer(
+    elicitingServerName, .env(secretEnvName))
+
   /// The `keychain:` reference of the Exa key, which no store holds. Its
   /// warning writes a log record.
-  private static let missingReferenceName = "tcs-missing-reference"
+  private static let missingReferenceName = SecretItemName.webAPIKey(.exa)
 
   /// The number of prompts that the suite sends.
   private static let promptCount = 4
@@ -210,9 +217,11 @@ import Testing
   private static func driveEachContentPath(in context: TelemetryCapture.Context) async throws {
     let fixture = try await ScriptedPromptFixture.make(
       script: try makeScript(), label: fixtureLabel, workingDirectory: try makeWorkingDirectory(),
-      projectConfigYAML: try makeConfigYAML(), tracer: context.tracer,
+      userConfigYAML: try makeConfigYAML(), tracer: context.tracer,
       commandProviders: [StubCommandProvider(commandSet: [failingCommand])],
-      secretStore: InMemorySecretStore([secretReferenceName: secretValue]))
+      secretStore: InMemorySecretStore([
+        secretReferenceName: secretValue, secretEnvReferenceName: secretValue,
+      ]))
     try await runToolPrompt(on: fixture)
     try await runPrompt(on: fixture, text: "/\(helpCommandName) \(commandArguments)")
     try await runCancelledPrompt(on: fixture)
@@ -357,7 +366,9 @@ import Testing
     ]
   }
 
-  /// The project `config.yaml`: the loopback MCP server with an `env`
+  /// The user `config.yaml` (a `keychain:` reference of the project level
+  /// gets no first record of its address, card ^m9df7c5): the loopback MCP
+  /// server with an `env`
   /// value and an `env` value that is a `keychain:` reference, a
   /// `keychain:` reference that the store holds, a `keychain:` reference
   /// that no store holds, and an unknown section with a value.
@@ -377,7 +388,7 @@ import Testing
           args: ["\(ServerMode.flagName)", "\(ServerMode.loopback.rawValue)"]
           env:
             \(envName): \(envValue)
-            \(secretEnvName): keychain:\(secretReferenceName)
+            \(secretEnvName): keychain:\(secretEnvReferenceName)
     \(unknownSectionName):
       secret: \(configValue)
     """

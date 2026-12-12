@@ -1,3 +1,5 @@
+import FolderWatch
+import FolderWatchTestSupport
 import Foundation
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
@@ -31,13 +33,18 @@ import Testing
     ///   - label: The label of the temporary folders.
     ///   - user: The list of the user.
     ///   - transport: The git transport of the table.
+    ///   - factsWatcher: The folder watcher through which each endpoint watches the facts file of
+    ///     the user, or `nil` (the default) for no watch of the file.
     /// - Throws: The error of the settings.
     init(
-      label: String, user: [MarketplaceSource], transport: any GitTransport = SettingsProfileMarketplaces.makeTransport()
+      label: String, user: [MarketplaceSource], transport: any GitTransport = SettingsProfileMarketplaces.makeTransport(),
+      factsWatcher: FolderWatcher? = nil
     ) async throws {
       settings = try SettingsGraphFixture(label: label)
       cache = makeResolvedDirectory(label: "MarketplaceStoreTableTests-\(label)-cache")
-      table = Self.makeTable(settings: settings.store, cache: cache, transport: transport)
+      table = Self.makeTable(
+        settings: settings.store, settingsFolders: settings.settingsFolders, cache: cache,
+        transport: transport, factsWatcher: factsWatcher)
       try await SettingsMarketplaceSourceStorage(store: settings.store).saveSources(user)
     }
 
@@ -45,17 +52,26 @@ import Testing
     ///
     /// - Parameters:
     ///   - settings: The settings store.
+    ///   - settingsFolders: The settings folders, whose user layer holds the facts file.
     ///   - cache: The marketplace cache.
     ///   - transport: The git transport.
+    ///   - factsWatcher: The folder watcher through which each endpoint watches the facts file,
+    ///     or `nil` for no watch of the file.
     /// - Returns: The table.
     static func makeTable(
-      settings: SettingsStore, cache: URL, transport: any GitTransport = SettingsProfileMarketplaces.makeTransport()
+      settings: SettingsStore, settingsFolders: SettingsFolders, cache: URL,
+      transport: any GitTransport = SettingsProfileMarketplaces.makeTransport(), factsWatcher: FolderWatcher?
     ) -> MarketplaceStoreTable {
       MarketplaceStoreTable(
         settings: settings,
         user: SettingsProfileMarketplaces.makeLiveStore(
           over: MarketplaceRegistry(storage: SettingsMarketplaceSourceStorage(store: settings)),
-          cacheDirectory: cache, environment: [:], transport: transport))
+          cacheDirectory: cache, environment: [:],
+          stack: factsWatcher == nil
+            ? DotfolderStack(layers: []) : SettingsProfileMarketplaces.factsStack(of: settingsFolders),
+          fetchTimeout: .seconds(ToolsConfiguration.defaultMarketplaceFetchTimeoutSeconds),
+          transport: transport),
+        watchService: factsWatcher.map(HostDotfolderWatch.service(over:)) ?? HostDotfolderWatch.shared)
     }
 
     /// The storage of the project list of a folder.
@@ -99,7 +115,8 @@ import Testing
         profile: try await makeStubProfile(
           cacheDirectory: makeResolvedDirectory(label: "MarketplaceStoreTableTests-models")),
         settingsFolders: settings.settingsFolders, mode: .open, environment: [:],
-        marketplaceStores: table, agentConflictVersions: InertConflictVersionSource())
+        marketplaceStores: table, agentConflictVersions: InertConflictVersionSource(),
+        personNoticeSink: DroppingPersonNoticeSink())
     }
 
     /// Stops the table and the watch of the settings.
@@ -203,11 +220,11 @@ import Testing
   ///   - repository: The repository.
   /// - Returns: The new head.
   /// - Throws: The error of git.
-  static func commitSkill(named name: String, in repository: URL) throws -> String {
-    try GitVerbSupport.commitFile(
+  static func commitSkill(named name: String, in repository: URL) async throws -> String {
+    try await GitVerbSupport.commitFile(
       named: "skills/\(name)/SKILL.md", text: SkillsMarketplaceTests.document(named: name),
       message: "add \(name)", in: repository)
-    return try head(of: repository)
+    return try await head(of: repository)
   }
 
   /// The head of a repository.
@@ -215,8 +232,8 @@ import Testing
   /// - Parameter repository: The repository.
   /// - Returns: The commit.
   /// - Throws: The error of git.
-  static func head(of repository: URL) throws -> String {
-    try GitVerbSupport.gitOutput(["rev-parse", "HEAD"], in: repository)
+  static func head(of repository: URL) async throws -> String {
+    try await GitVerbSupport.gitOutput(["rev-parse", "HEAD"], in: repository)
       .trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
@@ -372,10 +389,64 @@ import Testing
 
   // MARK: - A running session
 
+  /// A write of the facts file of the user by another store over the same home reaches the
+  /// change feed of a running session (card `^p6r30tk`): the endpoint of the folder watches the
+  /// file through the user layer of the configuration and the dotfolder watch service.
+  @Test func aWriteOfTheFactsFileByAnotherStoreReachesARunningSession() async throws {
+    let events = GivenFolderEvents()
+    let markers = Task {
+      while let folder = await events.nextMarker() {
+        events.give(markerOf: URL(fileURLWithPath: folder, isDirectory: true))
+      }
+    }
+    let watcher = FolderWatcher(events: events, groupingLatency: .nanoseconds(1), clock: GivenClock())
+    let fixture = try await Fixture(
+      label: "facts", user: [try Self.makeLocalMarketplace(named: "facts")], factsWatcher: watcher)
+    let layerRoot = fixture.settings.settingsFolders.userConfigurationLayer.root
+    try FileManager.default.createDirectory(at: layerRoot, withIntermediateDirectories: true)
+    let lease = await fixture.start(fixture.settings.firstDirectory)
+    await Self.wait(for: lease) { !Self.ids(of: $0).isEmpty }
+    let id = try #require(Self.ids(of: lease).first)
+    let endpoint = try #require(try lease.endpoint?.get())
+    await Self.waitUntilLive(layerRoot, in: watcher)
+    let cursor = try #require(
+      try GraphQLReply(
+        await endpoint.execute(query: "{ cursor }", variables: [:], operationName: nil, viewer: nil)
+      ).data?["cursor"] as? String)
+    var changes = try await endpoint.subscribe(
+      query: #"subscription { changes(after: "\#(cursor)") { changed } }"#, variables: [:],
+      operationName: nil, viewer: nil
+    ).makeAsyncIterator()
+
+    try CatalogItemFacts(layerRoot: layerRoot, nouns: MarketplacesGraph.endpointName)
+      .setEnabled(false, of: id)
+    events.give(
+      changeAt: CatalogItemFacts.fileURL(layerRoot: layerRoot, nouns: MarketplacesGraph.endpointName))
+
+    let change = try GraphQLReply(try #require(try await changes.next())).object("changes")
+    #expect(change["changed"] as? [String] == [id])
+    markers.cancel()
+    await fixture.stop()
+  }
+
+  /// Waits until the watch of `folder` is live in `watcher`: an event of the folder itself proved
+  /// the stream.
+  ///
+  /// - Parameters:
+  ///   - folder: The watched folder.
+  ///   - watcher: The folder watcher.
+  static func waitUntilLive(_ folder: URL, in watcher: FolderWatcher) async {
+    let path = folder.standardizedFileURL.path
+    for await states in watcher.stateChanges()
+    where states.contains(where: { $0.key.standardizedFileURL.path == path && $0.value == .live }) {
+      return
+    }
+  }
+
   /// A marketplace that the list of the user gets after the start gives its skill to
   /// the running session.
   @Test func anAddedMarketplaceReachesARunningSession() async throws {
-    let repository = try SkillsMarketplaceTests.makeMarketplaceRepository()
+    let repository = try await SkillsMarketplaceTests.makeMarketplaceRepository()
     let fixture = try await Fixture(label: "added", user: [])
     let skills = await ToolCatalog.makeSkillsSource(context: try await fixture.makeContext())
     #expect(!skills.registry.metadata().map(\.id).contains(SkillsMarketplaceTests.skillName))
@@ -393,12 +464,12 @@ import Testing
   /// A sync of the store of the user gives the new skill to the running session of a
   /// folder with no project list.
   @Test func aSyncReachesARunningSession() async throws {
-    let repository = try SkillsMarketplaceTests.makeMarketplaceRepository()
+    let repository = try await SkillsMarketplaceTests.makeMarketplaceRepository()
     let fixture = try await Fixture(label: "sync", user: [Self.source(of: repository)])
     let skills = await ToolCatalog.makeSkillsSource(context: try await fixture.makeContext())
     #expect(skills.registry.metadata().map(\.id).contains(SkillsMarketplaceTests.skillName))
     let updates = try #require(skills.registry.commandUpdates)
-    _ = try Self.commitSkill(named: "later-skill", in: repository)
+    _ = try await Self.commitSkill(named: "later-skill", in: repository)
 
     let events = try await fixture.table.user.update()
 
@@ -414,7 +485,7 @@ import Testing
   /// project list. The end of the new session does not stop the pass.
   @Test(arguments: [false, true])
   func aNewSessionReadsTheRemoteHeadsAgain(hasProjectList: Bool) async throws {
-    let repository = try SkillsMarketplaceTests.makeMarketplaceRepository()
+    let repository = try await SkillsMarketplaceTests.makeMarketplaceRepository()
     let list = [Self.source(of: repository)]
     let fixture = try await Fixture(
       label: "again-\(hasProjectList)", user: hasProjectList ? [] : list)
@@ -422,10 +493,10 @@ import Testing
     if hasProjectList {
       try await fixture.project(folder).saveSources(list)
     }
-    let old = try Self.head(of: repository)
+    let old = try await Self.head(of: repository)
     let first = await fixture.start(folder)
     #expect(Self.commits(of: first) == [old])
-    let new = try Self.commitSkill(named: "later-skill", in: repository)
+    let new = try await Self.commitSkill(named: "later-skill", in: repository)
 
     await fixture.start(folder).stop()
     await Self.wait(for: first) { Self.commits(of: $0) == [new] }
@@ -437,12 +508,12 @@ import Testing
   /// A remote that does not answer holds no later session start, no end of a session
   /// and no stop of the table, while the automatic pass of the session waits for it.
   @Test func aRemoteThatHangsDoesNotHoldASessionOrTheStop() async throws {
-    let repository = try SkillsMarketplaceTests.makeMarketplaceRepository()
+    let repository = try await SkillsMarketplaceTests.makeMarketplaceRepository()
     let transport = HangingTransport()
     let fixture = try await Fixture(
       label: "hang", user: [Self.source(of: repository)], transport: transport)
     let folder = fixture.settings.firstDirectory
-    let old = try Self.head(of: repository)
+    let old = try await Self.head(of: repository)
     let first = await fixture.start(folder)
     #expect(Self.commits(of: first) == [old])
     transport.hang()

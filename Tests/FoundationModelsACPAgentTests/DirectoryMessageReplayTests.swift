@@ -145,6 +145,9 @@ import Testing
     ///   request, in order.
     func resumeColdWithNoClose() async throws -> [SessionUpdate] {
       let target = self.target
+      // The directory of the first agent lets the target go, as the directory of a stopped
+      // process, so the second agent of the same recording root can restore it (card ^8q3chn7).
+      await RouterRelease.releaseLiveSessions(of: fixture.harness.agent)
       let second = try await ScriptedPromptFixture.make(
         script: [.endPass], label: "\(label)-no-close-second", workingDirectory: fixture.cwd)
       defer { await second.close() }

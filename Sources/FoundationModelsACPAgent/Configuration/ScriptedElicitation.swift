@@ -5,9 +5,12 @@ import Foundation
 /// The scripted model cannot reach the elicitation API of the session from
 /// inside its backend: only a tool in a call gets the `ToolContext` of the
 /// session. The step therefore plays one `runCode` call of the session. The
-/// snippet of that call uses the `elicit` global of the sandbox. This is
-/// the path that each tool of the session uses to ask the user. The
-/// question is a form with one required text field named `answer`.
+/// snippet of that call uses the `ask` noun of the registry
+/// (`tools.ask.text`, or `tools.ask.form` for a question with its own
+/// schema, card ^s5ars3s). The `ask` tool asks through
+/// `ToolContext.elicit`, the path that each tool of the session uses to ask
+/// the user. The plain question is a form with one required text field
+/// named `answer`.
 ///
 /// The `runCode` tool is a tool of the root session and of each child
 /// session. So the question of a child session goes out under its own
@@ -17,6 +20,11 @@ import Foundation
 /// answer makes the snippet return a refusal. A refusal is the marker
 /// ``refusalMarker`` followed by the name of a ``Refusal``. The backend
 /// reads it and ends the pass with the text of the refusal.
+///
+/// A call that fails, for example a call that the rule gate denies, is a
+/// refusal too (``Refusal/failed``). The snippet throws an error whose
+/// message begins with the marker and keeps the reason. Thus the call stays
+/// a failed call, its output tells why, and the pass ends.
 enum ScriptedElicitation {
   /// The text that begins the value of a snippet that got no answer.
   static let refusalMarker = "SCRIPTED-ELICIT-REFUSED:"
@@ -29,8 +37,11 @@ enum ScriptedElicitation {
     /// The user cancelled the question, or the question ended.
     case cancel
 
-    /// The session has no `elicit` global, because no user can answer.
+    /// The session has no `ask` noun, because no user can answer.
     case unavailable
+
+    /// The call that asks failed, so no question got to the user.
+    case failed
 
     /// The text that ends the pass.
     var text: String {
@@ -38,6 +49,7 @@ enum ScriptedElicitation {
       case .decline: ScriptedElicitation.declinedText
       case .cancel: ScriptedElicitation.cancelledText
       case .unavailable: ScriptedElicitation.unavailableText
+      case .failed: ScriptedElicitation.failedText
       }
     }
   }
@@ -50,6 +62,9 @@ enum ScriptedElicitation {
 
   /// The text that ends a pass in a session where no user can answer.
   static let unavailableText = "The question cannot be asked: no user can answer in this session."
+
+  /// The text that ends a pass whose call failed.
+  static let failedText = "The question failed. The output of the call tells why."
 
   /// The arguments of the `runCode` call that asks `message`.
   ///
@@ -79,8 +94,9 @@ enum ScriptedElicitation {
   static let defaultAcceptedValue = "reply.content"
 
   /// The snippet that asks `message` and returns the answer. It returns a
-  /// refusal when the user gives no answer, and when the sandbox has no
-  /// `elicit` global.
+  /// refusal when the user gives no answer, and when the registry has no
+  /// `ask` noun (a headless session). It throws a refusal when the call
+  /// that asks fails.
   ///
   /// - Parameters:
   ///   - message: The message of the question.
@@ -93,11 +109,17 @@ enum ScriptedElicitation {
     asking message: String, requestedSchema: String?, acceptedValue: String
   ) throws -> String {
     let literal = String(decoding: try JSONEncoder().encode(message), as: UTF8.self)
-    let question =
-      requestedSchema.map { "{ message: \(literal), requestedSchema: \($0) }" } ?? literal
+    let call =
+      requestedSchema.map { "tools.ask.form({ message: \(literal), requestedSchema: \($0) })" }
+      ?? "tools.ask.text({ message: \(literal) })"
     return """
-      if (typeof elicit !== "function") { return "\(refusalMarker)\(Refusal.unavailable.rawValue)"; }
-      const reply = await elicit(\(question));
+      if (typeof tools.ask?.text !== "function") { return "\(refusalMarker)\(Refusal.unavailable.rawValue)"; }
+      let reply;
+      try {
+        reply = await \(call);
+      } catch (error) {
+        throw new Error("\(refusalMarker)\(Refusal.failed.rawValue) " + error.message);
+      }
       return reply.action === "accept" ? \(acceptedValue) : "\(refusalMarker)" + reply.action;
       """
   }

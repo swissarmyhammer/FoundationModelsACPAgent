@@ -7,7 +7,7 @@ import Testing
 
 /// The `settings` tool in a session (ACPA-17, D100 (f)): the session gives
 /// its `SettingsTool` to the Multitool registry under the noun `settings`,
-/// thus the model calls it in `runCode` as `tools.settings.querySettings`,
+/// thus the model calls it in `runCode` as `tools.settings.query`,
 /// on the same path as a built-in verb.
 ///
 /// The proof reads the file system: the `config.yaml` of the session level
@@ -35,11 +35,11 @@ import Testing
   private static var settingsCode: String {
     """
     const json = (answer) => typeof answer === "string" ? JSON.parse(answer) : answer;
-    const set = json(await tools.settings.querySettings({
-        query: "mutation { updateSetting(input: {keyPath: [\\"compaction\\", \\"trigger\\"], value: \(sessionTrigger), level: \(sessionLevel)}) { level } }"
+    const set = json(await tools.settings.query({
+        query: "mutation { updateSetting(input: {id: \\"compaction.trigger\\", value: \(sessionTrigger), level: \(sessionLevel)}) { level } }"
     }));
-    const read = json(await tools.settings.querySettings({
-        query: "{ setting(keyPath: [\\"compaction\\", \\"trigger\\"]) { value level } }"
+    const read = json(await tools.settings.query({
+        query: "{ setting(id: \\"compaction.trigger\\") { value level } }"
     }));
     const setLine = set.data && set.data.updateSetting ? set.data.updateSetting.level : JSON.stringify(set);
     const readLine = read.data && read.data.setting

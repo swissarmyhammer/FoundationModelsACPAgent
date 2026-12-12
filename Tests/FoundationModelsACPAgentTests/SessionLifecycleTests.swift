@@ -146,7 +146,8 @@ import Testing
       workingDirectory: session.workingDirectory,
       recordingRoot: session.recordingDirectory.deletingLastPathComponent(),
       agentSpawn: SessionRecord.AgentSpawn(
-        parentSessionId: session.id, parentToolCallId: "tool-call-1"))
+        parentSessionId: session.id, parentToolCallId: "tool-call-1"),
+      inlineSettleGrace: CatalogContext.defaultInlineSettleGrace, correctiveRetryCap: nil, personNoticeSink: DroppingPersonNoticeSink())
     await fixture.harness.agent.adoptDescendant(child, of: fixture.sessionId)
     let childEvents = await child.streamSessionEvents()
     let drainedChild = Task {
@@ -170,7 +171,7 @@ import Testing
       script: [.endPass],
       label: "SessionLifecycleTests-process",
       projectConfigYAML: Self.mcpConfigYAML(serverCommand: serverPath))
-    let serverProcesses = try Self.serverProcessIDs(matching: serverPath)
+    let serverProcesses = try await Self.serverProcessIDs(matching: serverPath)
     #expect(!serverProcesses.isEmpty)
 
     _ = try await fixture.harness.connection.closeSession(
@@ -423,16 +424,18 @@ import Testing
   ///
   /// - Parameter path: The full argument `pgrep -f` matches on.
   /// - Returns: The process ids, empty when no process matches.
-  /// - Throws: The spawn error when `pgrep` cannot run.
-  private static func serverProcessIDs(matching path: String) throws -> [pid_t] {
+  /// - Throws: The spawn error when `pgrep` cannot run, or
+  ///   ``ConditionWaitCancelled`` when the test is cancelled first.
+  private static func serverProcessIDs(matching path: String) async throws -> [pid_t] {
     let pgrep = Process()
     pgrep.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
     pgrep.arguments = ["-f", path]
     let output = Pipe()
     pgrep.standardOutput = output
+    let exit = ProcessExitEvent(watching: pgrep)
     try pgrep.run()
     let data = output.fileHandleForReading.readDataToEndOfFile()
-    pgrep.waitUntilExit()
+    try await exit.wait()
     guard pgrep.terminationStatus == pgrepMatchStatus else { return [] }
     return String(decoding: data, as: UTF8.self).split(separator: "\n").compactMap { pid_t($0) }
   }

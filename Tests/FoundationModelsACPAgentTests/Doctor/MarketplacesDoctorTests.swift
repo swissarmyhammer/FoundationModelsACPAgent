@@ -1,6 +1,7 @@
 import Foundation
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
+import Marketplace
 import Testing
 
 @testable import FoundationModelsACPAgent
@@ -109,6 +110,30 @@ struct MarketplacesDoctorTests {
 
     #expect(check?.status == .warning)
     #expect(check?.message.contains("skipped-one") == true)
+  }
+
+  /// A failed launch sync is a warning of the doctor with the line of the typed cause of each
+  /// marketplace, and no git error text: a token in a URL never reaches the text
+  /// that a person sees.
+  @Test func aFailedLaunchSyncShowsTheIdAndTheCauseOfEachMarketplace() async throws {
+    let steps = MarketplaceSyncPersonTextTests.failedSteps.map { ProfileMarketplaceProgress.finished($0) }
+    let launch = MarketplaceLaunchSync()
+    await launch.run(
+      over: MarketplaceLaunchSyncTests.ScriptedLaunchStore(steps: steps),
+      syncing: MarketplaceSyncPersonTextTests.failedIds)
+    let doctor = MarketplacesDoctor(
+      home: AgentHomeFixture.make(label: "MarketplacesDoctorTests-failed"), launch: launch)
+
+    let check = try #require(await Self.check(named: MarketplacesDoctor.launchCheckName, of: doctor))
+
+    #expect(check.status == .warning)
+    #expect(!check.message.contains(MarketplaceSyncPersonTextTests.token))
+    #expect(!check.message.contains(MarketplaceSyncPersonTextTests.gitErrorStart))
+    for id in MarketplaceSyncPersonTextTests.failedIds {
+      let line = MarketplaceSyncPersonText.line(
+        of: id, cause: MarketplaceSyncPersonTextTests.failedCause, keepsInstalledVersion: false)
+      #expect(check.message.contains(line))
+    }
   }
 
   /// A doctor with no launch, as in the `doctor` command, has no check of the launch sync.

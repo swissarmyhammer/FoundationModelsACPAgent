@@ -105,6 +105,24 @@ import Testing
       writeConfig(contents, in: projectDirectory)
       return try makeLoader(secretStore: secretStore).load()
     }
+
+    /// Writes `contents` as the user-layer `config.yaml` and loads the
+    /// stack. A `keychain:` reference of the user level resolves: the first
+    /// load of the new home of each loader records the address of each
+    /// user entry (trust on first use, card ^m9df7c5). A reference of the
+    /// project level gets no such first record, so a suite that needs a
+    /// resolved reference loads it here.
+    ///
+    /// - Parameters:
+    ///   - contents: The user `config.yaml`.
+    ///   - secretStore: The store that gives the value of each secret
+    ///     reference. The default is an empty in-memory store.
+    func loadUserConfig(
+      _ contents: String, secretStore: any SecretStore = InMemorySecretStore()
+    ) throws -> LoadedConfiguration {
+      writeConfig(contents, in: userDirectory)
+      return try makeLoader(secretStore: secretStore).load()
+    }
   }
 
   /// A configuration with an unread profile of the same name in place of
@@ -765,12 +783,18 @@ import Testing
     var testDescription: String { entry }
   }
 
-  /// Each entry that tries to turn off the skills tool or the `agents`
-  /// tool.
+  /// Each entry that tries to turn off the skills tool, the `agents` tool,
+  /// the `git` group or the `kanban` group. The `git` and `kanban` groups are
+  /// always on (card ^zrrkt8x): a file that still turns them off loads, with
+  /// the warning, and the group stays on.
   static let alwaysOnOffEntries = [
     AlwaysOnEntry(entry: "skills: false", tool: "skills"),
     AlwaysOnEntry(entry: "agents: false", tool: "agents"),
     AlwaysOnEntry(entry: "agents:\n    enabled: false", tool: "agents"),
+    AlwaysOnEntry(entry: "git: false", tool: "git"),
+    AlwaysOnEntry(entry: "git:\n    enabled: false", tool: "git"),
+    AlwaysOnEntry(entry: "kanban: false", tool: "kanban"),
+    AlwaysOnEntry(entry: "kanban:\n    enabled: false", tool: "kanban"),
   ]
 
   /// An entry that tries to turn off a tool that is always on loads. It
@@ -795,7 +819,8 @@ import Testing
   /// list, give no warning.
   @Test(arguments: [
     "skills: true", "marketplaces: []", "agents: true",
-    "agents:\n    enabled: true",
+    "agents:\n    enabled: true", "git: true", "git:\n    enabled: true", "kanban: true",
+    "kanban:\n    enabled: true",
   ])
   func anEntryThatKeepsAnAlwaysOnToolOnGivesNoWarning(entry: String) throws {
     let fixture = Fixture()

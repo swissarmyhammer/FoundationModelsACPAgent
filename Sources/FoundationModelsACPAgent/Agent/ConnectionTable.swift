@@ -77,7 +77,8 @@ extension ConnectionTrust {
       self = .userDevice
       return
     }
-    let isUserDevice = info.bearerToken.map(userDeviceTokens.contains) ?? false
+    let isUserDevice =
+      info.bearerToken.map { token in userDeviceTokens.contains(where: token.hasSameBytes) } ?? false
     self = isUserDevice ? .userDevice : .external
   }
 }
@@ -171,7 +172,7 @@ final class ConnectionTable: SessionAccessSource {
     var owners: [SessionId: ConnectionId] = [:]
 
     /// The connection that started each session with `session/new`.
-    /// The visibility rule of an `external` viewer reads it (ACPA-13).
+    /// The viewer of a call gives it as its started sessions (ACPA-13).
     /// A take does not change it.
     var starters: [SessionId: ConnectionId] = [:]
 
@@ -246,12 +247,11 @@ final class ConnectionTable: SessionAccessSource {
   }
 
   /// Records the person that a connection acts as, from the claim of its
-  /// `initialize`. The credential decides, never the client:
+  /// `initialize`:
   ///
-  /// - `userDevice` with a claim: the claimed actor.
-  /// - `userDevice` with no claim, or a claim that did not decode: the
+  /// - A connection with a claim: the claimed actor.
+  /// - A connection with no claim, or a claim that did not decode: the
   ///   local user of the agent process.
-  /// - `external`: always `external/<id>`, whatever the claim says.
   /// - ``ConnectionId/direct`` and a connection with no row: no actor.
   ///
   /// A later `initialize` of the same connection replaces the actor: the
@@ -263,14 +263,8 @@ final class ConnectionTable: SessionAccessSource {
   func recordActorClaim(_ claim: GraphQLActor?, of id: ConnectionId) {
     guard id != .direct else { return }
     state.withLock { state in
-      guard let trust = state.rows[id]?.trust else { return }
-      switch trust {
-      case .userDevice:
-        state.rows[id]?.actor = claim ?? localUser.actor
-      case .external:
-        state.rows[id]?.actor = GraphQLActor(
-          id: "external/\(id.rawValue)", name: "External client \(id.rawValue)")
-      }
+      guard state.rows[id] != nil else { return }
+      state.rows[id]?.actor = claim ?? localUser.actor
     }
   }
 
@@ -306,11 +300,8 @@ final class ConnectionTable: SessionAccessSource {
   }
 
   /// Takes a session for a connection (D120 c): the connection becomes
-  /// the owner, and the old owner loses the session. A session with no
-  /// owner, or one that the connection owns already, can be taken by any
-  /// connection. An `external` connection cannot take a session that
-  /// another connection owns; a `userDevice` connection can. The check and
-  /// the change are one locked step, so two takes cannot both win.
+  /// the owner, and the old owner loses the session. Each connection can
+  /// take each session. The change is one locked step.
   ///
   /// A take can hold the live updates of the session and of the sessions
   /// nested in it (``SessionResumeHold``). The take ends the hold of an
@@ -320,24 +311,14 @@ final class ConnectionTable: SessionAccessSource {
   ///   - sessionId: The session to take.
   ///   - id: The id of the connection that takes it.
   ///   - hold: The hold of the live updates of the tree, or `nil` for none.
-  /// - Returns: `false` when the rule refuses the take; the owner and the
-  ///   hold then do not change.
-  func take(_ sessionId: SessionId, by id: ConnectionId, holding hold: SessionResumeHold? = nil)
-    -> Bool
-  {
-    let outcome = state.withLock { state -> (taken: Bool, ended: SessionResumeHold?) in
-      let owner = state.owners[sessionId]
-      let trust = state.rows[id]?.trust ?? .external
-      guard owner == nil || owner == id || trust == .userDevice else {
-        return (false, nil)
-      }
+  func take(_ sessionId: SessionId, by id: ConnectionId, holding hold: SessionResumeHold? = nil) {
+    let ended = state.withLock { state -> SessionResumeHold? in
       state.owners[sessionId] = id
       let ended = state.holds.removeValue(forKey: sessionId)
       state.holds[sessionId] = hold
-      return (true, ended)
+      return ended
     }
-    outcome.ended?.discard()
-    return outcome.taken
+    ended?.discard()
   }
 
   /// Ends the record of a hold that its resume released. A hold that a
@@ -413,20 +394,25 @@ final class ConnectionTable: SessionAccessSource {
   /// the sessions that any connection owns, and the sessions that it
   /// started. One locked read gives all of them, so the sets agree.
   ///
-  /// A connection with no row (it closed) reads as `external`, as
-  /// ``take(_:by:holding:)`` reads it.
+  /// A connection with no row (it closed, or the table does not know it)
+  /// has no viewer: its caller is not known, and the tunnel refuses its call
+  /// with `UNKNOWN_CALLER` before the endpoint (the user's rule "the gate
+  /// fails closed"; card `^xh0zmsz`).
   ///
   /// - Parameter id: The id of the connection of the call.
-  /// - Returns: The viewer.
-  func viewer(of id: ConnectionId) -> GraphQLViewer {
+  /// - Returns: The viewer, or `nil` for a connection with no row.
+  func viewer(of id: ConnectionId) -> GraphQLViewer? {
     state.withLock { state in
-      GraphQLViewer(
+      guard let row = state.rows[id] else {
+        return nil
+      }
+      return GraphQLViewer(
         clientId: id.rawValue,
-        trust: state.rows[id]?.trust ?? .external,
+        trust: row.trust,
         ownedSessions: Self.sessions(in: state.owners, of: id),
         clientOwnedSessions: Set(state.owners.keys.map(\.rawValue)),
         startedSessions: Self.sessions(in: state.starters, of: id),
-        actor: state.rows[id]?.actor)
+        actor: row.actor)
     }
   }
 

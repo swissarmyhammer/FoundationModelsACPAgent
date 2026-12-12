@@ -67,12 +67,12 @@ import Marketplace
   ///
   /// - Returns: The repository and its configuration.
   /// - Throws: The folder creation, the write, or a git command error.
-  static func makeGitMarketplace() throws -> GitMarketplace {
+  static func makeGitMarketplace() async throws -> GitMarketplace {
     let repository = makeResolvedDirectory(label: "ProfileMarketplacesTests-repo")
       .appendingPathComponent("skills.git", isDirectory: true)
     try FileManager.default.createDirectory(at: repository, withIntermediateDirectories: true)
-    try GitVerbSupport.makeRepository(in: repository, branch: branch)
-    try GitVerbSupport.commitFile(
+    try await GitVerbSupport.makeRepository(in: repository, branch: branch)
+    try await GitVerbSupport.commitFile(
       named: "\(ProfileFile.folderName)/\(gitProfileFileName)", text: "standard:\n  - mlx-community/Qwen3-4B-4bit\nrequires: \"0.1.0\"\n",
       message: "add a profile", in: repository)
     return GitMarketplace(
@@ -91,8 +91,8 @@ import Marketplace
   /// - Returns: The `config.yaml` text whose one marketplace is the
   ///   repository.
   /// - Throws: The folder creation, the write, or a git command error.
-  static func makeGitMarketplaceConfig() throws -> String {
-    try makeGitMarketplace().configYAML
+  static func makeGitMarketplaceConfig() async throws -> String {
+    try await makeGitMarketplace().configYAML
   }
 
   /// Makes the snapshot of a `profiles` folder look as an older writer of
@@ -220,7 +220,7 @@ import Marketplace
   /// the marketplace, and the last step tells that the store installed a
   /// snapshot.
   @Test func aMissingGitMarketplaceIsClonedWithItsSteps() async throws {
-    let folders = try Self.makeSettingsFolders(configYAML: Self.makeGitMarketplaceConfig())
+    let folders = try await Self.makeSettingsFolders(configYAML: Self.makeGitMarketplaceConfig())
 
     let steps = await Self.cloneSteps(of: SettingsProfileMarketplaces(settingsFolders: folders))
 
@@ -235,7 +235,7 @@ import Marketplace
   /// list, the launch syncs nothing.
   @Test func theLaunchSyncsTheProjectListInItsOwnData() async throws {
     let folders = try Self.makeSettingsFolders(
-      configYAML: try Self.makeGitMarketplaceConfig() + "\n      alias: of-the-user\n")
+      configYAML: try await Self.makeGitMarketplaceConfig() + "\n      alias: of-the-user\n")
     let marketplaces = SettingsProfileMarketplaces(settingsFolders: folders)
     let project = makeResolvedDirectory(label: "ProfileMarketplacesTests-project")
     let root = project.appendingPathComponent(".\(Self.dotfolderName)", isDirectory: true)
@@ -243,11 +243,11 @@ import Marketplace
     #expect(marketplaces.sources(cwd: project) == [])
     #expect(await Self.cloneSteps(of: marketplaces, cwd: project).isEmpty)
 
-    let marketplace = try Self.makeGitMarketplace()
+    let marketplace = try await Self.makeGitMarketplace()
     try ConfigFileFixture.write(marketplace.configYAML + "\n      alias: of-the-project\n", in: root)
     let steps = await Self.cloneSteps(of: marketplaces, cwd: project)
 
-    let head = try MarketplaceStoreTableTests.head(of: marketplace.repository)
+    let head = try await MarketplaceStoreTableTests.head(of: marketplace.repository)
     #expect(
       steps == [
         .cloning(ids: ["of-the-project"]),
@@ -266,7 +266,7 @@ import Marketplace
   /// snapshot of the user before its first sync, and a list with other fields
   /// gives none.
   @Test func aNewProjectListGivesTheSnapshotOfTheUserForEqualFields() async throws {
-    let marketplace = try Self.makeGitMarketplace()
+    let marketplace = try await Self.makeGitMarketplace()
     let folders = try Self.makeSettingsFolders(configYAML: marketplace.configYAML)
     #expect(await Self.cloneSteps(of: SettingsProfileMarketplaces(settingsFolders: folders)).count == 2)
     let project = makeResolvedDirectory(label: "ProfileMarketplacesTests-equal")
@@ -307,7 +307,7 @@ import Marketplace
   /// the `profiles` folder of its snapshot, and it holds the profile file
   /// of the repository.
   @Test func aClonedGitMarketplaceGivesTheProfilesOfItsSnapshot() async throws {
-    let folders = try Self.makeSettingsFolders(configYAML: Self.makeGitMarketplaceConfig())
+    let folders = try await Self.makeSettingsFolders(configYAML: Self.makeGitMarketplaceConfig())
     let marketplaces = SettingsProfileMarketplaces(settingsFolders: folders)
     _ = await Self.cloneSteps(of: marketplaces)
 
@@ -321,7 +321,7 @@ import Marketplace
   /// After the first clone, a second call makes no step: the snapshot is on
   /// the disk.
   @Test func aClonedMarketplaceIsNotClonedAgain() async throws {
-    let folders = try Self.makeSettingsFolders(configYAML: Self.makeGitMarketplaceConfig())
+    let folders = try await Self.makeSettingsFolders(configYAML: Self.makeGitMarketplaceConfig())
     let marketplaces = SettingsProfileMarketplaces(settingsFolders: folders)
     _ = await Self.cloneSteps(of: marketplaces)
 
@@ -333,7 +333,7 @@ import Marketplace
   /// snapshot again from the cached repository, with no network: the
   /// remote is gone, and the profiles are there after the launch.
   @Test func anOldFormatSnapshotGivesItsProfilesAfterTheLaunchWithNoNetwork() async throws {
-    let marketplace = try Self.makeGitMarketplace()
+    let marketplace = try await Self.makeGitMarketplace()
     let folders = try Self.makeSettingsFolders(configYAML: marketplace.configYAML)
     let marketplaces = SettingsProfileMarketplaces(settingsFolders: folders)
     _ = await Self.cloneSteps(of: marketplaces)
@@ -356,8 +356,8 @@ import Marketplace
     let repository = makeResolvedDirectory(label: "ProfileMarketplacesTests-stale")
       .appendingPathComponent("skills.git", isDirectory: true)
     try FileManager.default.createDirectory(at: repository, withIntermediateDirectories: true)
-    try GitVerbSupport.makeRepository(in: repository, branch: Self.branch)
-    try GitVerbSupport.commitFile(
+    try await GitVerbSupport.makeRepository(in: repository, branch: Self.branch)
+    try await GitVerbSupport.commitFile(
       named: "README.md", text: "No profiles yet.\n", message: "start", in: repository)
     let folders = try Self.makeSettingsFolders(
       configYAML: """
@@ -372,7 +372,7 @@ import Marketplace
       marketplaces.folders(of: marketplaces.sources(cwd: nil)).first)
     let profileFile = profilesFolder.appendingPathComponent(Self.gitProfileFileName)
     #expect(!FileManager.default.fileExists(atPath: profileFile.path))
-    try GitVerbSupport.commitFile(
+    try await GitVerbSupport.commitFile(
       named: "\(ProfileFile.folderName)/\(Self.gitProfileFileName)",
       text: "standard:\n  - mlx-community/Qwen3-4B-4bit\nrequires: \"0.1.0\"\n",
       message: "add a profile", in: repository)
@@ -388,7 +388,7 @@ import Marketplace
   /// has, and reports the failure with the kept version: the host can tell
   /// why the profiles are not current.
   @Test func aLaunchWithNoRemoteKeepsTheCloneAndReportsTheFailure() async throws {
-    let marketplace = try Self.makeGitMarketplace()
+    let marketplace = try await Self.makeGitMarketplace()
     let folders = try Self.makeSettingsFolders(configYAML: marketplace.configYAML)
     let marketplaces = SettingsProfileMarketplaces(settingsFolders: folders)
     _ = await Self.cloneSteps(of: marketplaces)
@@ -399,7 +399,7 @@ import Marketplace
     let steps = await Self.cloneSteps(of: marketplaces)
 
     #expect(steps.count == 1)
-    guard case .finished(.failed(_, let error, let keptVersion)) = steps.first else {
+    guard case .finished(.failed(_, let error, let keptVersion, _)) = steps.first else {
       Issue.record("The launch gave no failure: \(steps)")
       return
     }
@@ -413,8 +413,8 @@ import Marketplace
   /// A store of the agent reads no git config file of the user or of the
   /// system: the search path of each config level is empty. In the App
   /// Sandbox, the read of `~/.gitconfig` failed each remote read.
-  @Test func theStoreReadsNoGitConfigFile() throws {
-    let folders = try Self.makeSettingsFolders(configYAML: Self.makeGitMarketplaceConfig())
+  @Test func theStoreReadsNoGitConfigFile() async throws {
+    let folders = try await Self.makeSettingsFolders(configYAML: Self.makeGitMarketplaceConfig())
     let marketplaces = SettingsProfileMarketplaces(settingsFolders: folders)
     _ = marketplaces.folders(of: marketplaces.sources(cwd: nil))
 

@@ -21,7 +21,8 @@ import Foundation
 // The `elicit` step asks the user a form question with one required text
 // field named `answer`, and waits. The answer text is the output of the
 // call, and the pass goes on. A decline or a cancel ends the pass with a
-// clear text. The step plays as a `runCode` call, so a session whose agent
+// clear text. So does a call that fails, for example a call that the rule
+// gate denies. The step plays as a `runCode` call, so a session whose agent
 // has no `runCode` tool cannot ask.
 //
 // The `permission` step sends `session/request_permission` to the client

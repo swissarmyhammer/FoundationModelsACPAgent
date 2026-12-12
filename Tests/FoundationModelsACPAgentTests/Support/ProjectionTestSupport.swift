@@ -431,7 +431,7 @@ enum RoutedPrompt {
       compaction: CompactionConfiguration(),
       repetition: RepetitionConfiguration(),
       inlineSettleGrace: CatalogContext.defaultInlineSettleGrace,
-      transcriptReader: nil)
+      transcriptReader: nil, personNoticeSink: DroppingPersonNoticeSink())
     let recorder = SinkRecorder()
     let send: SessionUpdateSink = { update in
       await recorder.append(update)
@@ -878,15 +878,40 @@ extension SAH.GraphQL.ExecutionResult {
   /// The `extensions.code` of each error of the result, in order. An error
   /// with no code gives no entry.
   var errorCodes: [String] {
+    errorExtensionStrings(at: "code")
+  }
+
+  /// The `extensions.correction` of each error of the result, in order. An
+  /// error with no correction gives no entry.
+  var errorCorrections: [String] {
+    errorExtensionStrings(at: "correction")
+  }
+
+  /// The string at one key of the `extensions` of each error of the result,
+  /// in order. An error with no string at the key gives no entry.
+  ///
+  /// - Parameter key: The key in `extensions`.
+  /// - Returns: The strings.
+  private func errorExtensionStrings(at key: String) -> [String] {
     (errors ?? []).compactMap { error in
-      jsonString(of: jsonObject(of: jsonObject(of: error)?["extensions"])?["code"])
+      jsonString(of: jsonObject(of: jsonObject(of: error)?["extensions"])?[key])
     }
   }
 
-  /// The `cursor` field of the data of the result, or `nil` when the data
-  /// has no cursor text.
-  var cursor: String? {
-    jsonString(of: jsonObject(of: data)?["cursor"])
+  /// The data of one group of the result.
+  ///
+  /// - Parameter group: The name of the group, for example `settings`.
+  /// - Returns: The members, or `nil` when the data has no object of the group.
+  func groupData(_ group: String) -> [String: FoundationModelsACP.JSONValue]? {
+    jsonObject(of: jsonObject(of: data)?[group])
+  }
+
+  /// The `cursor` field of one group of the result.
+  ///
+  /// - Parameter group: The name of the group.
+  /// - Returns: The cursor, or `nil` when the group has no cursor text.
+  func cursor(ofGroup group: String) -> String? {
+    jsonString(of: groupData(group)?["cursor"])
   }
 }
 
@@ -926,5 +951,23 @@ extension ToolCallUpdate {
       return false
     }
     return BackgroundRunMeta.completionToken(in: meta) != nil
+  }
+}
+
+extension ProjectionState {
+  /// Makes the state of an inbox reader with no open prompt and no source, for a test that feeds
+  /// the items of the inbox by hand.
+  ///
+  /// - Returns: The state.
+  static func makeSynthetic() -> ProjectionState {
+    let sink = RecordingSink()
+    let joins = RunCallJoinTable()
+    return ProjectionState(
+      translator: ACPEventTranslator(
+        sessionId: SessionId(rawValue: syntheticSessionIdValue), parentSessionId: nil,
+        send: sink.send, modelName: syntheticModelName, runCallJoins: joins),
+      send: sink.send, holds: joins.holds, relay: nil, stateLedger: nil,
+      background: BackgroundWatch(), settlements: SettlementWatch(), liftMailDeliveryPause: {},
+      mailTurnEnded: {}, recordDelivery: { _ in }, contextBreakdown: { nil })
   }
 }

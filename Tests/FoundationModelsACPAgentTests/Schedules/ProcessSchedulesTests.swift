@@ -54,9 +54,11 @@ import Testing
     let schedules = try #require(
       ProcessSchedules.make(
         settingsFolders: settingsFolders, directory: directory,
-        lastReply: ScheduleTestFiles.lastReply(in: directory),
+        lastReply: ScheduleTestFiles.lastReply(in: directory), watchService: HostDotfolderWatch.shared,
+        conflictVersions: InertConflictVersionSource(),
         seams: ScheduleSeams(
-          hardwareID: FixedHardwareID(text: ScheduleTestFiles.hardwareID), clock: clock)))
+          hardwareID: FixedHardwareID(text: ScheduleTestFiles.hardwareID), clock: clock,
+          machineName: ScheduleTestFiles.machineName)))
     await schedules.start()
     return Fixture(
       settingsFolders: settingsFolders, directory: directory, clock: clock, schedules: schedules)
@@ -129,15 +131,16 @@ import Testing
     await fixture.schedules.stop()
   }
 
-  /// The scheduler has no state of a schedule of another Mac.
-  @Test func theStatesHoldNoScheduleOfAnotherMac() async throws {
+  /// The state of a schedule of another Mac is `otherMachine` (Agents 7a497dc): the scheduler
+  /// shows it, and does not fire it here.
+  @Test func theStateOfAScheduleOfAnotherMacIsOtherMachine() async throws {
     let fixture = try await Self.started(
       label: "states",
       machines: [Self.ownID: ScheduleTestFiles.machine, Self.otherID: ScheduleTestFiles.otherMachine])
 
-    let ids = await fixture.schedules.runner.states().map(\.id)
+    let state = await fixture.schedules.runner.states().first { $0.id == Self.otherID }?.state
 
-    #expect(ids == [Self.ownID])
+    #expect(state == .otherMachine)
     await fixture.schedules.stop()
   }
 
@@ -175,6 +178,43 @@ import Testing
     }
   }
 
+  /// One Mac of the `machines` query of the `schedules` endpoint, as a test
+  /// reads it.
+  private struct ListedMachine: Decodable {
+    /// The display name of the Mac.
+    let name: String?
+
+    /// Whether the Mac is the Mac of the scheduler.
+    let isThisMac: Bool
+
+    /// The time of the machines file of the Mac, or `nil` when the Mac has
+    /// no machines file.
+    let lastSeen: String?
+  }
+
+  /// The response of the `machines` query.
+  private struct MachinesResponse: Decodable {
+    /// The data of the response.
+    let data: [String: [ListedMachine]]
+  }
+
+  /// The `machines` query of the started scheduler gives this Mac with the
+  /// name of the seams, and with the time of its machines file: the start
+  /// wrote this Mac into the machines file of the user layer (card
+  /// ^pqkrxrw).
+  @Test func theMachinesListHoldsThisMacFromItsMachinesFile() async throws {
+    let fixture = try await Self.started(label: "machines", machines: [Self.ownID: ScheduleTestFiles.machine])
+    let graph = try #require(fixture.schedules.graph)
+
+    let response = try await graph.execute(
+      query: "{ machines { name isThisMac lastSeen } }", variables: [:], operationName: nil, viewer: nil)
+    await fixture.schedules.stop()
+    let machines = try JSONDecoder().decode(MachinesResponse.self, from: Data(response.utf8)).data["machines"]
+    let thisMac = try #require(machines?.first { $0.isThisMac })
+
+    #expect(thisMac.name == ScheduleTestFiles.machineName && thisMac.lastSeen != nil)
+  }
+
   /// A Mac with no hardware id has no scheduler: no schedule fires on it.
   @Test func aMacWithNoHardwareIDHasNoScheduler() throws {
     let settingsFolders = try ScheduleTestFiles.settingsFolders(label: "ProcessSchedulesTests-none")
@@ -182,10 +222,12 @@ import Testing
     let directory = ScheduleTestFiles.directory(label: "ProcessSchedulesTests-none")
     let schedules = ProcessSchedules.make(
       settingsFolders: settingsFolders, directory: directory,
-      lastReply: ScheduleTestFiles.lastReply(in: directory),
+      lastReply: ScheduleTestFiles.lastReply(in: directory), watchService: HostDotfolderWatch.shared,
+      conflictVersions: InertConflictVersionSource(),
       seams: ScheduleSeams(
         hardwareID: FixedHardwareID(text: nil),
-        clock: ManualScheduleClock(start: ScheduleTestFiles.start)))
+        clock: ManualScheduleClock(start: ScheduleTestFiles.start),
+        machineName: ScheduleTestFiles.machineName))
 
     #expect(schedules == nil)
   }

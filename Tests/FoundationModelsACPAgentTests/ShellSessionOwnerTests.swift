@@ -13,7 +13,7 @@ import Testing
 /// records the ACP id.
 ///
 /// The proof drives the real agent over the scripted model: the scripted
-/// model calls `runCode`, the snippet calls `tools.shell.execute`, and the
+/// model calls `runCode`, the snippet calls `tools.shell.run`, and the
 /// command runs as a real process. No weights load and no network is
 /// used.
 @Suite(.closesHarnesses) struct ShellSessionOwnerTests {
@@ -32,7 +32,7 @@ import Testing
   /// - Returns: The script.
   /// - Throws: When the arguments of the `runCode` call cannot be encoded.
   private static func makeScript() throws -> [ScriptedPassStep] {
-    let snippet = #"return await tools.shell.execute({ command: "echo \#(commandOutput)" });"#
+    let snippet = #"return await tools.shell.run({ command: "echo \#(commandOutput)" });"#
     return [
       .onPrompt(
         containing: runMarker, play: try ScriptedPromptFixture.makeToolPromptScript(code: snippet)),

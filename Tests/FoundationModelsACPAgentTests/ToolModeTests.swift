@@ -23,7 +23,7 @@ import Testing
 ///
 /// Each case builds the catalog registry of one session over the stub
 /// profile, or makes one stub agent. No case needs the network.
-@Suite struct ToolModeTests {
+@Suite(.closesHarnesses) struct ToolModeTests {
   /// The noun that the shell capability owns on the surface.
   private static let shellNoun = "shell"
 
@@ -162,8 +162,15 @@ import Testing
 
   /// Gives back every lease and stops every process of `built`.
   ///
+  /// The release of a code context ends its watch of the working directory late:
+  /// `CodeContext.stop()` only cancels the task of its file events, and that task stops the watch
+  /// (card ^tct4078). Thus the check of the watched folders waits for that end.
+  ///
   /// - Parameter built: The built registry of a case.
   private static func release(_ built: ToolCatalog.BuiltRegistry) async {
+    if built.codeContextLease != nil {
+      HarnessRegistry.current?.expectLateWatchEnds()
+    }
     await built.codeContextLease?.release()
     await built.shellStoreLease?.release()
     await built.pool.shutdownAll()
@@ -275,7 +282,7 @@ import Testing
     let skillsRoot = try makeSkillsWorkspace().appendingPathComponent(
       ".\(ToolCatalog.skillsDotfolderName)", isDirectory: true)
     return SkillsSource(
-      registry: SkillsRegistry(roots: [skillsRoot], mode: .open), marketplaces: nil)
+      registry: SkillsRegistry(roots: [skillsRoot], mode: .open, watch: .none), marketplaces: nil)
   }
 
   /// Makes the session surface in `mode` over a workspace that holds the
@@ -322,7 +329,7 @@ import Testing
   ///   - group: The tool group.
   ///   - values: The template values.
   /// - Returns: The value, or `nil` when the values have no such entry.
-  private static func isEnabled(
+  static func isEnabled(
     _ group: String, in values: [String: TemplateValue]
   ) -> Bool? {
     if case .dictionary(let groups)? = values[toolsTemplateKey],
@@ -378,7 +385,7 @@ import Testing
     let context = try await Self.makeContext(mode: .sandboxed)
 
     #expect(
-      ToolCatalog.childProcessOptions(of: context.configuration.tools.shell, in: context) == nil)
+      ToolCatalog.childProcessOptions(of: context.configuration.tools.shell, in: context.groups) == nil)
   }
 
   @Test func theSandboxedModeRecordsTheRefusalOfAConfigStdioServer() async throws {
@@ -426,14 +433,14 @@ import Testing
 
   @Test func theSandboxedTemplateValuesTurnTheShellOff() {
     let values = ToolCatalog.skillsTemplateContext(
-      Self.makeConfiguration().tools, mode: .sandboxed)
+      Self.makeConfiguration().tools, mode: .sandboxed, userPresence: .interactive)
 
     #expect(Self.isEnabled(Self.shellTemplateGroup, in: values) == false)
   }
 
   @Test func theSandboxedTemplateValuesTurnTheCodeContextOff() {
     let values = ToolCatalog.skillsTemplateContext(
-      Self.makeConfiguration().tools, mode: .sandboxed)
+      Self.makeConfiguration().tools, mode: .sandboxed, userPresence: .interactive)
 
     #expect(Self.isEnabled(Self.codeContextTemplateGroup, in: values) == false)
   }
@@ -478,7 +485,7 @@ import Testing
     let context = try await Self.makeContext(mode: .open)
 
     #expect(
-      ToolCatalog.childProcessOptions(of: context.configuration.tools.shell, in: context)
+      ToolCatalog.childProcessOptions(of: context.configuration.tools.shell, in: context.groups)
         == ShellToolOptions())
   }
 
@@ -486,7 +493,7 @@ import Testing
     let context = try await Self.makeContext(mode: .open)
 
     #expect(
-      ToolCatalog.childProcessOptions(of: ToolSection<ShellToolOptions>.disabled, in: context)
+      ToolCatalog.childProcessOptions(of: ToolSection<ShellToolOptions>.disabled, in: context.groups)
         == nil)
   }
 
@@ -504,13 +511,15 @@ import Testing
   }
 
   @Test func theOpenTemplateValuesKeepAnEnabledShellOn() {
-    let values = ToolCatalog.skillsTemplateContext(Self.makeConfiguration().tools, mode: .open)
+    let values = ToolCatalog.skillsTemplateContext(
+      Self.makeConfiguration().tools, mode: .open, userPresence: .interactive)
 
     #expect(Self.isEnabled(Self.shellTemplateGroup, in: values) == true)
   }
 
   @Test func theOpenTemplateValuesKeepAnEnabledCodeContextOn() {
-    let values = ToolCatalog.skillsTemplateContext(Self.makeConfiguration().tools, mode: .open)
+    let values = ToolCatalog.skillsTemplateContext(
+      Self.makeConfiguration().tools, mode: .open, userPresence: .interactive)
 
     #expect(Self.isEnabled(Self.codeContextTemplateGroup, in: values) == true)
   }

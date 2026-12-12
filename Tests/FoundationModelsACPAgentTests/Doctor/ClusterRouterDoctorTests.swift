@@ -73,14 +73,14 @@ import Testing
   /// - Parameter report: The report the Router gives.
   /// - Returns: The checks.
   private static func checks(of report: ClusterReport) async -> [HealthCheck] {
-    await ClusterRouterDoctor(section: { enabled }) { _ in report }.runHealthChecks()
+    await ClusterRouterDoctor(section: { LoadedCluster(section: enabled) }) { _ in report }.runHealthChecks()
   }
 
   // MARK: - When it reports
 
   /// The component reports nothing when the cluster is off.
   @Test func theComponentReportsNothingWhenTheClusterIsOff() async {
-    let doctor = ClusterRouterDoctor(section: { ClusterConfiguration() }) { _ in
+    let doctor = ClusterRouterDoctor(section: { LoadedCluster(section: ClusterConfiguration()) }) { _ in
       Self.report(status: .full)
     }
 
@@ -120,6 +120,22 @@ import Testing
     }
 
     #expect(await doctor.runHealthChecks().map(\.status) == [.error])
+  }
+
+  /// A password that names the Keychain item of another key gives an error check that names
+  /// the own item of the password (card ^42v3rrv).
+  @Test func aPasswordThatNamesAnotherItemIsAnErrorThatNamesTheOwnItem() async throws {
+    let fixture = ConfigurationLoaderTests.Fixture()
+    fixture.writeConfig(
+      "cluster:\n  enabled: true\n  user: ml\n  password: keychain:web-tavily\n",
+      in: fixture.userDirectory)
+    let doctor = ClusterRouterDoctor(
+      loader: try fixture.makeLoader(secretStore: InMemorySecretStore(["web-tavily": "t"])),
+      home: AgentHomeFixture.make(label: Self.label))
+
+    let first = try #require(await doctor.runHealthChecks().first)
+
+    #expect(first.status == .error && first.message.contains(SecretItemName.cluster(.password)))
   }
 
   // MARK: - The read of the section
@@ -162,6 +178,6 @@ import Testing
       freeDiskBytes: DoctorMachineFigures.generousDiskBytes)
 
     let doctor = try #require(components.lazy.compactMap { $0 as? ClusterRouterDoctor }.first)
-    #expect(try doctor.loadSection().enabled)
+    #expect(try doctor.loadSection().section.enabled)
   }
 }

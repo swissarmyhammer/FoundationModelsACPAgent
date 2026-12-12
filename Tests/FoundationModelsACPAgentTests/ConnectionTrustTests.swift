@@ -123,9 +123,9 @@ import Testing
   /// `harness`.
   ///
   /// - Parameter harness: The harness whose connection to read.
-  /// - Returns: The trust of its row.
-  private static func trust(of harness: AgentClientHarness) -> ConnectionTrust {
-    harness.agent.connections.viewer(of: harness.routedConnection.id).trust
+  /// - Returns: The trust of its row, or `nil` when the table has no row.
+  private static func trust(of harness: AgentClientHarness) -> ConnectionTrust? {
+    harness.agent.connections.viewer(of: harness.routedConnection.id)?.trust
   }
 
   /// An `initialize` request whose `_meta` claims the trust and the token

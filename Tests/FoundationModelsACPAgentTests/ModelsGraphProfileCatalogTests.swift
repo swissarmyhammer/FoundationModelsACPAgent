@@ -10,7 +10,8 @@ import Testing
 
 /// The catalog shape of the noun `profile` on the `models` endpoint (TestudoApp
 /// D250, D251): `profile(id:cwd:)`, `addProfile`, `updateProfile`,
-/// `removeProfile`, and the aliases of the one name table.
+/// `removeProfile`, and the correction of each old name, because a document is
+/// strict.
 @Suite struct ModelsGraphProfileCatalogTests {
   // MARK: - Fixture
 
@@ -140,9 +141,11 @@ import Testing
     ///
     /// - Parameters:
     ///   - document: The document.
-    ///   - viewer: The client, or `nil` for the agent.
+    ///   - viewer: The client. The default is a person (``PersonViewer/device``).
     /// - Returns: The reply.
-    func run(_ document: String, viewer: GraphQLViewer? = nil) async throws -> GraphQLReply {
+    func run(_ document: String, viewer: GraphQLViewer? = PersonViewer.device) async throws
+      -> GraphQLReply
+    {
       try await ModelsGraphTests.run(graph, document, viewer: viewer)
     }
 
@@ -297,7 +300,7 @@ import Testing
       try await catalog.graph.execute(
         query: "mutation($input: AddProfileInput!) { addProfile(input: $input) { description } }",
         variables: ["input": ["id": "custom", "content": .string(Self.fileText)]],
-        operationName: nil, viewer: nil))
+        operationName: nil, viewer: PersonViewer.device))
 
     #expect(reply.codes.isEmpty, "\(reply.text)")
     #expect(try catalog.userText() == Self.fileText)
@@ -445,47 +448,42 @@ import Testing
   // MARK: - removeProfile
 
   /// A remove with no layer removes the file of the highest writable layer
-  /// that has the profile, and the user file applies again.
+  /// that has the profile, gives that profile, and the user file stays.
   @Test func aRemoveWithNoLayerRemovesFromTheHighestLayerThatHasTheProfile() async throws {
     let catalog = try Catalog("remove-held", userFile: Self.fileText)
     let cwd = try await catalog.addProjectProfile()
 
     let reply = try await catalog.run(
-      #"mutation { removeProfile(input: {id: "custom", cwd: "\#(cwd)"}) { layer profile { layer { name } } } }"#
-    )
+      #"mutation { removeProfile(input: {id: "custom", cwd: "\#(cwd)"}) { layer { name } } }"#)
 
-    let payload = try reply.object("removeProfile")
-    #expect(payload["layer"] as? String == "PROJECT")
-    #expect(Self.layerName(try #require(payload["profile"] as? [String: Any])) == "USER")
+    #expect(Self.layerName(try reply.object("removeProfile")) == "PROJECT")
     #expect(try catalog.userText() == Self.fileText)
   }
 
-  /// A remove gives the id, the layer, and null when no layer has the id.
-  @Test func aRemoveGivesNullWhenNoProfileApplies() async throws {
+  /// A remove gives the profile that it removed (the standard result of
+  /// `remove`), and deletes its file.
+  @Test func aRemoveGivesTheRemovedProfile() async throws {
     let catalog = try Catalog("remove", userFile: Self.fileText)
 
     let reply = try await catalog.run(
-      #"mutation { removeProfile(input: {id: "custom"}) { id layer profile { name } } }"#)
+      #"mutation { removeProfile(input: {id: "custom"}) { id layer { name } } }"#)
 
-    let payload = try reply.object("removeProfile")
-    #expect(payload["id"] as? String == "custom")
-    #expect(payload["layer"] as? String == "USER")
-    #expect(payload["profile"] is NSNull)
+    let removed = try reply.object("removeProfile")
+    #expect(removed["id"] as? String == "custom")
+    #expect(Self.layerName(removed) == "USER")
     #expect(try !FileManager.default.fileExists(atPath: catalog.userFile().path))
   }
 
-  /// A remove of an override gives the marketplace profile that applies
-  /// again.
-  @Test func aRemoveGivesTheProfileThatAppliesAfterIt() async throws {
+  /// A remove of an override gives the override that it removed, not the
+  /// marketplace profile that applies again.
+  @Test func aRemoveOfAnOverrideGivesTheRemovedOverride() async throws {
     let catalog = try Catalog("remove-override")
     try writeProfileFile(named: "large", contents: Self.fileText, in: catalog.fixture.userRoot)
 
     let reply = try await catalog.run(
-      #"mutation { removeProfile(input: {id: "large", layer: USER}) { profile { layer { name } } } }"#
-    )
+      #"mutation { removeProfile(input: {id: "large", layer: USER}) { layer { name } } }"#)
 
-    let profile = try #require(reply.object("removeProfile")["profile"] as? [String: Any])
-    #expect(Self.layerName(profile) == "MARKETPLACE")
+    #expect(Self.layerName(try reply.object("removeProfile")) == "USER")
   }
 
   // MARK: - The old fields
@@ -518,7 +516,7 @@ import Testing
     #expect(
       notes.data?["profileNotes"] as? [[String: String]]
         == [["name": "newer", "requires": "999.0.0"]], "\(notes.text)")
-    #expect(notes.rewrites.isEmpty)
+    #expect(notes.codes.isEmpty)
   }
 
   // MARK: - The callers that cannot write
@@ -541,45 +539,82 @@ import Testing
     #expect(try !FileManager.default.fileExists(atPath: catalog.userFile("other").path))
   }
 
-  /// An external client cannot call a new mutation.
-  @Test(arguments: mutations) func anExternalClientCannotChangeAProfile(document: String)
-    async throws
-  {
-    let catalog = try Catalog("external", userFile: Self.fileText)
+  // MARK: - The old names
 
-    let reply = try await catalog.run(
-      document, viewer: GraphQLViewer(clientId: "external", trust: .external))
-
-    #expect(reply.codes == [GraphQLToolkitError.externalClientReadOnly.code])
-    #expect(try catalog.userText() == Self.fileText)
-    #expect(try !FileManager.default.fileExists(atPath: catalog.userFile("other").path))
-  }
-
-  // MARK: - The aliases
-
-  /// One other name of a field, an argument or an `input` field.
+  /// One old name of a field, an argument or an `input` field: a name that
+  /// the endpoint rewrote before the strict documents of Extras.
   struct Alias: Sendable, CustomTestStringConvertible {
-    /// The other name.
+    /// The old name.
     let from: String
 
     /// The name of the schema.
     let to: String
 
-    /// The document that uses the other name.
+    /// The document that uses the old name.
     let document: String
 
-    /// The other name and its document, for the report of the test.
+    /// The old name and its document, for the report of the test.
     var testDescription: String { "\(from): \(document)" }
+
+    /// Checks that a reply refuses the old name with a correction that
+    /// names the name of the schema.
+    ///
+    /// - Parameter reply: The reply of ``document``.
+    func expectCorrection(in reply: GraphQLReply) {
+      #expect(Set(reply.codes) == [GraphQLReply.validationFailedCode], "\(reply.text)")
+      #expect(reply.corrections.contains { $0.contains("\"\(to)\"") }, "\(reply.text)")
+    }
   }
 
-  /// Each other name of a query and of a mutation.
-  static let aliases = [
+  /// Each old name of a query and of a mutation. Each name hint of
+  /// ``ModelsGraph/nameHints`` has a case here or in ``subscriptionAliases``.
+  static let aliases = rootAliases + inputAliases
+
+  /// The document of a mutation of each profile `input` type, with `FIELD` in
+  /// the place of one input field: `addProfile`, `updateProfile` and
+  /// `removeProfile`.
+  private static let profileInputDocuments = [
+    #"mutation { addProfile(input: {FIELD, standard: ["a/b"]}) { id } }"#,
+    #"mutation { updateProfile(input: {FIELD, description: "x"}) { id } }"#,
+    #"mutation { removeProfile(input: {FIELD}) { id } }"#,
+  ]
+
+  /// The old names of an input field at each profile `input` type: the id,
+  /// the text and the layer. For the text and the layer, the document also
+  /// gives the real id.
+  private static let inputAliases: [Alias] =
+    ["name", "profileName", "profileId", "profileID"].flatMap { name in
+      profileInputDocuments.map { document in
+        Alias(
+          from: name, to: "id",
+          document: document.replacingOccurrences(of: "FIELD", with: #"\#(name): "custom""#))
+      }
+    }
+    + profileInputDocuments.prefix(2).map { document in
+      Alias(
+        from: "text", to: "content",
+        document: document.replacingOccurrences(
+          of: "FIELD", with: #"id: "custom", text: "standard: [a/b]""#))
+    }
+    + ["source", "target"].flatMap { name in
+      profileInputDocuments.map { document in
+        Alias(
+          from: name, to: "layer",
+          document: document.replacingOccurrences(
+            of: "FIELD", with: #"id: "custom", \#(name): USER"#))
+      }
+    }
+
+  /// Each old name of a root field and of the argument of `profile`.
+  private static let rootAliases = [
     Alias(from: "slots", to: "models", document: "{ slots { slot } }"),
     Alias(from: "modelProfiles", to: "profiles", document: "{ modelProfiles { items { name } } }"),
     Alias(from: "presets", to: "profiles", document: "{ presets { items { name } } }"),
     Alias(from: "listProfiles", to: "profiles", document: "{ listProfiles { items { name } } }"),
     Alias(from: "allProfiles", to: "profiles", document: "{ allProfiles { items { name } } }"),
-    Alias(from: "listDiagnostics", to: "diagnostics", document: "{ listDiagnostics { items { code } } }"),
+    Alias(
+      from: "listDiagnostics", to: "diagnostics", document: "{ listDiagnostics { items { code } } }"
+    ),
     Alias(from: "getProfile", to: "profile", document: #"{ getProfile(id: "custom") { name } }"#),
     Alias(from: "showProfile", to: "profile", document: #"{ showProfile(id: "custom") { name } }"#),
     Alias(from: "name", to: "id", document: #"{ profile(name: "custom") { name } }"#),
@@ -590,23 +625,11 @@ import Testing
       from: "createProfile", to: "addProfile",
       document: #"mutation { createProfile(input: {id: "new", standard: ["a/b"]}) { id } }"#),
     Alias(
-      from: "name", to: "id",
-      document: #"mutation { addProfile(input: {name: "new", standard: ["a/b"]}) { id } }"#),
-    Alias(
-      from: "text", to: "content",
-      document: #"mutation { addProfile(input: {id: "new", text: "standard: [a/b]"}) { id } }"#),
-    Alias(
       from: "editProfile", to: "updateProfile",
       document: #"mutation { editProfile(input: {id: "custom", description: "x"}) { id } }"#),
     Alias(
       from: "deleteProfile", to: "removeProfile",
       document: #"mutation { deleteProfile(input: {id: "custom"}) { id } }"#),
-    Alias(
-      from: "source", to: "layer",
-      document: #"mutation { updateProfile(input: {id: "custom", source: USER}) { id } }"#),
-    Alias(
-      from: "target", to: "layer",
-      document: #"mutation { removeProfile(input: {id: "custom", target: USER}) { id } }"#),
   ]
 
   /// The `filter` of `profiles` keeps each row that passes the query.
@@ -620,34 +643,45 @@ import Testing
     #expect(rows.allSatisfy { ($0["layer"] as? [String: Any])?["name"] as? String == "USER" })
   }
 
-  /// Each other name resolves in the endpoint.
-  @Test(arguments: aliases) func anAliasResolvesInTheEndpoint(alias: Alias) async throws {
-    let reply = try await Catalog("alias", userFile: Self.fileText).run(alias.document)
-
-    #expect(reply.codes.isEmpty, "\(reply.text)")
-    #expect(reply.rewrites == [[alias.from, alias.to]])
+  /// Each name hint of the endpoint agrees with the schema, so the table
+  /// builds.
+  @Test func theNameHintsBuild() throws {
+    #expect(try !ModelsGraph.oldNameHints().isEmpty)
   }
 
-  /// Each other name of the subscription, with `since` for `after`, resumes
-  /// after a cursor.
-  @Test(arguments: ["modelChanges", "profileChanges", "profilesChanges"])
-  func aSubscriptionAliasResumesAfterACursor(alias: String) async throws {
-    let catalog = try Catalog("alias-changes")
-    var live = try await catalog.graph.subscribe(
-      query: ModelsGraphTests.changesDocument, variables: [:], operationName: nil, viewer: nil
-    ).makeAsyncIterator()
-    let cursor = try #require(try await catalog.run("{ cursor }").data?["cursor"] as? String)
-    let added = try await catalog.run(Self.mutations[0])
-    try #require(added.codes.isEmpty, "\(added.text)")
-    _ = try await ModelsGraphTests.next(&live)
+  /// A document is strict: each old name fails validation, and the
+  /// correction names the name of the schema.
+  @Test(arguments: aliases) func anOldNameGetsTheCorrection(alias: Alias) async throws {
+    let reply = try await Catalog("alias", userFile: Self.fileText).run(alias.document)
 
+    alias.expectCorrection(in: reply)
+  }
+
+  /// Each old name of the subscription and of its argument `after`.
+  static let subscriptionAliases = [
+    Alias(
+      from: "modelChanges", to: "changes", document: "subscription { modelChanges { reason } }"),
+    Alias(
+      from: "profileChanges", to: "changes", document: "subscription { profileChanges { reason } }"),
+    Alias(
+      from: "profilesChanges", to: "changes",
+      document: "subscription { profilesChanges { reason } }"),
+    Alias(
+      from: "since", to: "after", document: #"subscription { changes(since: "0") { reason } }"#),
+  ]
+
+  /// A subscription document is strict: each old name ends the stream with
+  /// one response whose correction names the name of the schema.
+  @Test(arguments: subscriptionAliases)
+  func anOldSubscriptionNameGetsTheCorrection(alias: Alias) async throws {
+    let catalog = try Catalog("alias-changes")
     var events = try await catalog.graph.subscribe(
-      query: #"subscription { \#(alias)(since: "\#(cursor)") { reason } }"#, variables: [:],
-      operationName: nil, viewer: nil
+      query: alias.document, variables: [:], operationName: nil, viewer: nil
     ).makeAsyncIterator()
 
     let reply = try GraphQLReply(try #require(try await events.next()))
-    #expect(try reply.object(alias)["reason"] as? String == "PROFILE")
+
+    alias.expectCorrection(in: reply)
   }
 
   // MARK: - The schema

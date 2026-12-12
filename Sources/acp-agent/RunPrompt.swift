@@ -135,6 +135,20 @@ enum RunPrompt {
   /// stands on both ends of the pair, so the name is the binary's.
   private static let clientName = "acp-agent"
 
+  /// How one run ends. It gets the work that closes the wire of the run, and
+  /// the composition of the run. It must do that work first, and then shut
+  /// the agent down.
+  typealias Ending = @Sendable (
+    _ closeWire: @escaping @Sendable () async -> Void, _ composed: AgentComposition.Composed
+  ) async -> Void
+
+  /// The ending with no signal watch: closes the wire, and shuts the agent
+  /// down. `run()` gives the process end in its place.
+  static let shutDownTheAgent: Ending = { closeWire, composed in
+    await closeWire()
+    await composed.shutdownAfterConnectionTeardown()
+  }
+
   /// Runs one prompt against `composed`, and writes what it said.
   ///
   /// The drive is the protocol's own: `initialize`, then `session/new`
@@ -156,6 +170,8 @@ enum RunPrompt {
   ///   - terminate: How the prompt gets its `SIGTERM` watch. The default
   ///     watches nothing, so a caller that says nothing about `SIGTERM`
   ///     arms no signal.
+  ///   - end: How the run ends, also on a failure. The default shuts the
+  ///     agent down (``shutDownTheAgent``).
   /// - Returns: The stop reason of the prompt.
   /// - Throws: ``UnknownResumedSessionError`` when a resumed id is in no
   ///   listing, ``AnswerWriteError`` when a chunk cannot be written,
@@ -169,12 +185,16 @@ enum RunPrompt {
     into writer: AnswerWriter,
     reporting events: EventLineWriter = .silent,
     interruptedBy install: InterruptHandler.Installer = InterruptHandler.unwatched,
-    terminatedBy terminate: TerminationHandler.Installer = TerminationHandler.unwatched
+    terminatedBy terminate: TerminationHandler.Installer = TerminationHandler.unwatched,
+    endingWith end: Ending = RunPrompt.shutDownTheAgent
   ) async throws -> RunPromptResult {
     let (clientEnd, agentEnd) = InMemoryTransport.pair()
     let agentConnection = await composed.serve(over: agentEnd)
     let model = await ConnectionModel()
-    let connection = await model.connect(over: clientEnd)
+    // No time limit: a request of the agent to this client waits for a
+    // person, and a prompt waits for the model, so no number has a source. A
+    // cancel and the close of the connection end each request.
+    let connection = await model.connect(over: clientEnd, requestTimeLimit: .noLimit)
     // Swift has no asynchronous `defer`, and the wire must come down
     // on the failing path as well, so the outcome is held here and
     // rethrown after the teardown.
@@ -188,15 +208,17 @@ enum RunPrompt {
     } catch {
       outcome = .failure(error)
     }
-    await connection.close()
-    await agentConnection.close()
-    clientEnd.close()
-    agentEnd.close()
     // The run sends no `session/close`. A closed connection only frees
-    // its session (ACPA-5d), so the run closes the open sessions itself:
-    // the process must not exit before that close wrote the history and
-    // stopped the MCP servers.
-    await composed.shutdownAfterConnectionTeardown()
+    // its session (ACPA-5d), so the ending shuts the agent down after the
+    // close of the wire: the process must not exit before that shutdown
+    // wrote the history and stopped the MCP servers.
+    await end(
+      {
+        await connection.close()
+        await agentConnection.close()
+        clientEnd.close()
+        agentEnd.close()
+      }, composed)
     return try outcome.get()
   }
 

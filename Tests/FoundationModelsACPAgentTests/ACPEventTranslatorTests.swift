@@ -14,7 +14,7 @@ import Testing
 /// upserts, the terminal status from `OperationOutcome`, the
 /// settlement's terminal reference, the compaction meter, and the diff
 /// path directions.
-@Suite struct ACPEventTranslatorTests {
+@Suite(.closesHarnesses) struct ACPEventTranslatorTests {
   // MARK: - Constants
 
   /// The SDK tool-call id the scripted tool events carry. It is
@@ -963,7 +963,10 @@ import Testing
     let agent = try await makeStubAgent(
       name: AgentClientHarness.dotfolderName,
       cacheDirectory: makeResolvedDirectory(label: "ACPEventTranslatorTests-cache"))
-    let connection = await AgentSideConnection(stream: agentEnd) { _ in agent }
+    // No time limit: a request of a test waits for its event, and the close of the wire ends it.
+    let connection = await AgentSideConnection(stream: agentEnd, requestTimeLimit: .noLimit) { _ in
+      agent
+    }
     let frames = NDJSONCodec.frames(from: clientEnd.bytes, logger: .disabled)
     let sessionId = SessionId(rawValue: syntheticSessionIdValue)
     let send: SessionUpdateSink = { update in await connection.post(update, in: sessionId) }

@@ -80,13 +80,13 @@ public struct TranscriptSearchItem: SearchableMetadata, Codable, Hashable {
   private static let sessionKeyEscapes = [("%", "%25"), ("/", "%2F")]
 
   /// The metadata keys that a chunk item takes from its session when it does not have them
-  /// itself (decision B5 of the Multitool card ^3szpszn): the tags, the folder, the agent and the
-  /// archive state. A chunk has its own `created` and `updated`: `after:` and `before:` test the
-  /// date of the message, and a message with no date has none.
-  public static let keysFromParent: Set<String> = [
-    SearchMetadata.Key.tags, TranscriptSearchKey.folder, TranscriptSearchKey.agent,
-    TranscriptSearchKey.archived,
-  ]
+  /// itself (decision B5 of the Multitool card ^3szpszn): the tags, the folder, the keys of the
+  /// agent (`agent`, `agent.id` and `agent.name`) and the Trash state. A chunk has its own
+  /// `created` and `updated`: `after:` and `before:` test the date of the message, and a message
+  /// with no date has none.
+  public static let keysFromParent: Set<String> = TranscriptSearchKey.agentKeys.union([
+    SearchMetadata.Key.tags, TranscriptSearchKey.folder, SearchMetadata.Key.trashed,
+  ])
 
   /// The text between two lines of a block.
   private static let lineSeparator = "\n"
@@ -237,16 +237,16 @@ public struct TranscriptSearchItem: SearchableMetadata, Codable, Hashable {
   /// session does not have is an empty text, so each field always has the same line.
   ///
   /// - Parameter summary: The session.
-  /// - Returns: The name of each field, as ``ExternalSessionSearchResult/field`` gives it, with
+  /// - Returns: The name of each field, as ``ExternalSessionQueryResult/field`` gives it, with
   ///   its text.
   static func externalFields(of summary: ExternalSessionSummary) -> [(name: String, text: String)]
   {
     [
-      (ExternalSessionSearchResult.titleField, summary.title ?? ""),
-      (ExternalSessionSearchResult.firstPromptField, summary.firstPrompt ?? ""),
-      (ExternalSessionSearchResult.lastPromptField, summary.lastPrompt ?? ""),
-      (ExternalSessionSearchResult.folderField, summary.cwd?.path ?? ""),
-      (ExternalSessionSearchResult.branchField, summary.gitBranch ?? ""),
+      (ExternalSessionQueryResult.titleField, summary.title ?? ""),
+      (ExternalSessionQueryResult.firstPromptField, summary.firstPrompt ?? ""),
+      (ExternalSessionQueryResult.lastPromptField, summary.lastPrompt ?? ""),
+      (ExternalSessionQueryResult.folderField, summary.cwd?.path ?? ""),
+      (ExternalSessionQueryResult.branchField, summary.gitBranch ?? ""),
     ]
   }
 

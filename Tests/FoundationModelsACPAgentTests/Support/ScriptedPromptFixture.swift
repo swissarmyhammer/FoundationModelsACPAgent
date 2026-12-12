@@ -2,8 +2,10 @@ import ACPImport
 import Foundation
 import FoundationModels
 import FoundationModelsACP
+import FoundationModelsACPAgentTestJudge
 import FoundationModelsACPAgentTestSupport
 import FoundationModelsACPClient
+import protocol FoundationModelsDecision.DecisionModel
 import FoundationModelsExtras
 import FoundationModelsHooks
 import Testing
@@ -132,6 +134,10 @@ struct ScriptedPromptFixture {
   ///     pre-made directory when the script embeds its path.
   ///   - projectConfigYAML: The project `config.yaml` to write under
   ///     `<cwd>/.<name>/` before `session/new`, or `nil` for none.
+  ///   - userConfigYAML: The user `config.yaml` to write in the user layer,
+  ///     or `nil` to write none. A `keychain:` reference resolves only here:
+  ///     a reference of the project level gets no first record of its
+  ///     address (card ^m9df7c5).
   ///   - mcpServers: The client's per-session MCP servers to pass in
   ///     `session/new`, or `nil` for none.
   ///   - additionalDirectories: The `session/new` additional roots, or
@@ -174,8 +180,8 @@ struct ScriptedPromptFixture {
   ///     roots here.
   ///   - ruleJudgeModel: The model of the judge of the rules. The default,
   ///     `NoMatchRuleJudgeModel`, says that no rule applies. A test of the
-  ///     rules gives `nil`, and then its script of the flash slot answers the
-  ///     judge.
+  ///     rules gives its own judge (``ScriptedRuleJudge``), or `nil` for the
+  ///     decision slot of the stub profile, which cannot decide.
   ///   - wire: The transport pair of the connection. The in-process pair
   ///     by default. A test that must stop a frame of the agent gives a
   ///     pair whose agent end keeps it back.
@@ -187,6 +193,7 @@ struct ScriptedPromptFixture {
     capabilities: ClientCapabilities = ACPClient.advertisedCapabilities,
     workingDirectory: URL? = nil,
     projectConfigYAML: String? = nil,
+    userConfigYAML: String? = nil,
     mcpServers: [MCPServer]? = nil,
     additionalDirectories: [AbsolutePath]? = nil,
     tapsAgentWire: Bool = false,
@@ -202,7 +209,7 @@ struct ScriptedPromptFixture {
     inlineSettleGrace: TimeInterval = CatalogContext.defaultInlineSettleGrace,
     sessionShareHost: SessionShareHost? = nil,
     importRoots: [ImportSourceAgent: URL] = [:],
-    ruleJudgeModel: (any LanguageModel)? = NoMatchRuleJudgeModel(),
+    ruleJudgeModel: (any DecisionModel)? = NoMatchRuleJudgeModel(),
     wire: HarnessWire = .makeInMemory()
   ) async throws -> ScriptedPromptFixture {
     try await make(
@@ -211,6 +218,7 @@ struct ScriptedPromptFixture {
       capabilities: capabilities,
       workingDirectory: workingDirectory,
       projectConfigYAML: projectConfigYAML,
+      userConfigYAML: userConfigYAML,
       mcpServers: mcpServers,
       additionalDirectories: additionalDirectories,
       tapsAgentWire: tapsAgentWire,
@@ -251,6 +259,10 @@ struct ScriptedPromptFixture {
   ///     pre-made directory when the script embeds its path.
   ///   - projectConfigYAML: The project `config.yaml` to write under
   ///     `<cwd>/.<name>/` before `session/new`, or `nil` for none.
+  ///   - userConfigYAML: The user `config.yaml` to write in the user layer,
+  ///     or `nil` to write none. A `keychain:` reference resolves only here:
+  ///     a reference of the project level gets no first record of its
+  ///     address (card ^m9df7c5).
   ///   - mcpServers: The client's per-session MCP servers to pass in
   ///     `session/new`, or `nil` for none.
   ///   - additionalDirectories: The `session/new` additional roots, or
@@ -291,8 +303,8 @@ struct ScriptedPromptFixture {
   ///     roots here.
   ///   - ruleJudgeModel: The model of the judge of the rules. The default,
   ///     `NoMatchRuleJudgeModel`, says that no rule applies. A test of the
-  ///     rules gives `nil`, and then its script of the flash slot answers the
-  ///     judge.
+  ///     rules gives its own judge (``ScriptedRuleJudge``), or `nil` for the
+  ///     decision slot of the stub profile, which cannot decide.
   ///   - wire: The transport pair of the connection. The in-process pair
   ///     by default. A test that must stop a frame of the agent gives a
   ///     pair whose agent end keeps it back.
@@ -305,6 +317,7 @@ struct ScriptedPromptFixture {
     capabilities: ClientCapabilities = ACPClient.advertisedCapabilities,
     workingDirectory: URL? = nil,
     projectConfigYAML: String? = nil,
+    userConfigYAML: String? = nil,
     mcpServers: [MCPServer]? = nil,
     additionalDirectories: [AbsolutePath]? = nil,
     tapsWire: Bool = false,
@@ -320,13 +333,16 @@ struct ScriptedPromptFixture {
     inlineSettleGrace: TimeInterval = CatalogContext.defaultInlineSettleGrace,
     sessionShareHost: SessionShareHost? = nil,
     importRoots: [ImportSourceAgent: URL] = [:],
-    ruleJudgeModel: (any LanguageModel)? = NoMatchRuleJudgeModel(),
+    ruleJudgeModel: (any DecisionModel)? = NoMatchRuleJudgeModel(),
     wire: HarnessWire = .makeInMemory()
   ) async throws -> ScriptedPromptFixture {
     let userDirectory = makeResolvedDirectory(label: "\(label)-user")
     let cwd = workingDirectory ?? makeResolvedDirectory(label: "\(label)-repo")
     if let projectConfigYAML {
       try writeProjectConfig(yaml: projectConfigYAML, under: cwd)
+    }
+    if let userConfigYAML {
+      try ConfigFileFixture.write(userConfigYAML, in: userDirectory)
     }
     let agent = try await makeStubAgent(
       name: AgentClientHarness.dotfolderName,
@@ -349,7 +365,7 @@ struct ScriptedPromptFixture {
     await agent.registerCommandProviders(commandProviders)
     await agent.registerHookVisitors(hookVisitors)
     await agent.registerHostTools(hostTools)
-    await agent.registerSessionToolFactories(sessionToolFactories)
+    try await agent.registerSessionToolFactories(sessionToolFactories)
     if let mailOnlyAnswerLimit {
       await agent.useMailOnlyAnswerLimit(mailOnlyAnswerLimit)
     }

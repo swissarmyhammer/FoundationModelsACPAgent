@@ -152,7 +152,7 @@ struct CommandRegistryTests {
 
     let registry = CommandRegistry(
       builtins: [],
-      providers: [SkillCommandSource(registry: SkillsRegistry(roots: [root], mode: .open))],
+      providers: [SkillCommandSource(registry: SkillsRegistry(roots: [root], mode: .open, watch: .none))],
       workingDirectory: root)
     await registry.load()
 
@@ -184,7 +184,7 @@ struct CommandRegistryTests {
     let registry = CommandRegistry(
       builtins: [makeActionCommand(name: "status", output: "STATUS")],
       providers: [
-        provider, SkillCommandSource(registry: SkillsRegistry(roots: [root], mode: .open)),
+        provider, SkillCommandSource(registry: SkillsRegistry(roots: [root], mode: .open, watch: .none)),
       ],
       workingDirectory: root)
     await registry.load()

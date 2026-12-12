@@ -17,7 +17,7 @@ public struct ProfilesConfiguration: Codable, Equatable, Sendable {
 
   /// The help of the section, for the `settings` tool.
   public static let help =
-    "The key path [\"profiles\", <profile name>, \"effort\"] takes the default reasoning effort of "
+    "The id profiles.<profile name>.effort takes the default reasoning effort of "
     + "the new sessions on that profile: a level of its standard model, such as \"low\" or \"high\". "
     + "The operation show profile of the models tool gives the levels of a profile. A value that is not a "
     + "level of the model gives a warning, and the session takes the default level of the model."

@@ -10,12 +10,18 @@ import FoundationModelsMultitool
 /// holds the sessions of other ACP agents, whose session ids are UUIDs or other strings, and it
 /// uses this request.
 ///
-/// The query is a `SearchQuery` of the registry, as it is: this package parses nothing and
-/// applies no filter of its own. The registry applies each term, the default query of the
-/// catalog and the access rule (``sessions``) inside the search.
+/// The query and the filter are `SearchQuery` values of the registry, as they are: this package
+/// parses nothing and applies no filter of its own. The registry applies each term, the filter,
+/// the default query of the catalog and the access rule (``sessions``) inside the search.
 public struct TranscriptIndexSearchRequest: Sendable, Equatable {
   /// The query, with each value that depends on the caller resolved.
   public var query: SearchQuery
+
+  /// The filter, with each value that depends on the caller resolved, or `nil` for no filter.
+  ///
+  /// The filter only tests: a session that does not pass it is not on the page and is not in
+  /// the total, and its plain words do not rank. A cursor of another filter is not valid.
+  public var filter: SearchQuery?
 
   /// The sessions that the caller can see, or `nil` for each session of the index. This is the
   /// access rule: no term of ``query`` can make it wider. It does not apply to the sessions of
@@ -48,11 +54,13 @@ public struct TranscriptIndexSearchRequest: Sendable, Equatable {
   ///   - limit: The most sessions of each list of the page.
   ///   - cursor: The cursor of the page, or `nil` for the first page.
   ///   - includesExternalSessions: True when the page also gives the sessions of other agents.
+  ///   - filter: The filter, or `nil` (the default) for no filter.
   public init(
     query: SearchQuery, sessions: Set<SessionId>?, preferredFolder: URL?, session: SessionId?,
-    limit: Int, cursor: String?, includesExternalSessions: Bool
+    limit: Int, cursor: String?, includesExternalSessions: Bool, filter: SearchQuery? = nil
   ) {
     self.query = query
+    self.filter = filter
     self.sessions = sessions
     self.preferredFolder = preferredFolder
     self.session = session
@@ -110,6 +118,10 @@ public struct TranscriptIndexSearchPage: Sendable, Equatable {
   /// The metadata keys that the query names and that no item has which the caller can see.
   public var unknownKeys: [String]
 
+  /// The count of the sessions that match the query (not of the sessions of other agents), or
+  /// `nil` when the search does not count them.
+  public var total: Int?
+
   /// Makes a page.
   ///
   /// - Parameters:
@@ -118,14 +130,17 @@ public struct TranscriptIndexSearchPage: Sendable, Equatable {
   ///   - nextCursor: The cursor of the next page, or `nil`.
   ///   - unavailableFolders: The folders that the process cannot read now.
   ///   - unknownKeys: The keys of the query that no visible item has.
+  ///   - total: The count of the sessions that match, or `nil` (the default) when the search
+  ///     does not count them.
   public init(
     sessions: [TranscriptIndexSearchResult], externalSessions: [ExternalSessionQueryResult],
-    nextCursor: String?, unavailableFolders: [URL], unknownKeys: [String]
+    nextCursor: String?, unavailableFolders: [URL], unknownKeys: [String], total: Int? = nil
   ) {
     self.sessions = sessions
     self.externalSessions = externalSessions
     self.nextCursor = nextCursor
     self.unavailableFolders = unavailableFolders
     self.unknownKeys = unknownKeys
+    self.total = total
   }
 }

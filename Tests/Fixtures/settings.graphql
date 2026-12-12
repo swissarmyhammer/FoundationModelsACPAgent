@@ -104,9 +104,14 @@ type SettingsChange {
 }
 
 """
-The load error of one level: its file changed and does not read, render or parse. The settings of the level stay the last good values until a good write.
+The load error of one level: its file changed and does not read, render or parse. The settings of the level stay the last good values until a good write. Or an entry of the level whose address is not the address that a person recorded: it gets no secret.
 """
 type SettingsProblem {
+  """
+  The id of the problem: the path of the file of the level, then the key path of the entry of a changed address.
+  """
+  id: String!
+
   """The level whose file has the error."""
   level: SettingLevel!
 
@@ -119,24 +124,90 @@ type SettingsProblem {
   """The 1-based line of the error, or null when the error has no line."""
   line: Int
 
-  """The reason of the error. It holds no text of the file."""
+  """
+  The reason of the error, or the text of a changed address. It holds no text of the file.
+  """
   message: String!
+
+  """
+  The entry whose address is not the address that a person recorded, or null for a load error.
+  """
+  secretAddress: SecretAddressProblem
+}
+
+"""One page of a list of SettingsProblem items."""
+type SettingsProblemPage {
+  """The items of the page, in the order of the list."""
+  items: [SettingsProblem!]!
+
+  """
+  The cursor of the next page, for the argument after. Null on the last page.
+  """
+  nextCursor: String
+
+  """
+  The filter keys that no item of the list has, sorted. Empty unless a filtered first page is empty.
+  """
+  unknownKeys: [String!]!
+
+  """
+  The count of the items that match the request, when the list can count them with no extra read. Null when it cannot.
+  """
+  total: Int
+}
+
+"""The kind of an entry whose secret is tied to its address."""
+enum SecretAddressKind {
+  """A server of tools.mcp."""
+  MCP_SERVER
+
+  """A key of tools.web.apiKeys."""
+  WEB_API_KEY
+
+  """The cluster section."""
+  CLUSTER
+}
+
+"""
+An entry whose address now is not the address that a person recorded. It gets no secret: an MCP server does not connect, a web API key is not set, and the cluster is off. It holds no secret value.
+"""
+type SecretAddressProblem {
+  """
+  The dotted key path of the entry, for example tools.mcp.github or cluster.
+  """
+  keyPath: String!
+
+  """The kind of the entry."""
+  kind: SecretAddressKind!
+
+  """The name of the entry that a person reads."""
+  name: String!
+
+  """The text of the address of the entry now, as a person reads it."""
+  address: String!
+
+  """
+  The hosts of the cluster section now, as the file has them, or null for another kind and for a section with no hosts key. A person who writes them again to cluster.hosts at the USER level confirms the address.
+  """
+  hosts: [String!]
 }
 
 """The key, the new value and the level of an updateSetting mutation."""
 input UpdateSettingInput {
   """
-  The keys from the root, for example ["compaction", "trigger"]. The first key is a section.
+  The id of the setting: its dotted key path from the root, for example compaction.trigger. The first key is a section.
   """
-  keyPath: [String!]!
+  id: ID!
 
   """
   The new value. A secret key takes only a keychain:<name> reference. A whole number is an integer. Null is refused with NULL_VALUE: to remove the key, call clearSetting.
   """
   value: JSON
 
-  """The level that the mutation changes."""
-  level: SettingLevel!
+  """
+  The level that the mutation changes. Omit it for the narrowest level that the call reaches: SESSION when a working directory applies, else USER. A wider level must be named.
+  """
+  level: SettingLevel
 
   """
   The absolute path of the working directory of the session. It names the session level. A call of the settings endpoint can omit it: then a read gives the USER level over the builtin layers, a USER change needs no cwd, and a SESSION change is refused. The settings tool of a session can omit it: the folder of that session applies, and a different folder is refused.
@@ -147,9 +218,9 @@ input UpdateSettingInput {
 """The key and the level of a clearSetting mutation."""
 input ClearSettingInput {
   """
-  The keys from the root, for example ["compaction", "trigger"]. The first key is a section.
+  The id of the setting: its dotted key path from the root, for example compaction.trigger. The first key is a section.
   """
-  keyPath: [String!]!
+  id: ID!
 
   """The level that the mutation changes."""
   level: SettingLevel!
@@ -193,9 +264,9 @@ type Query {
   """
   setting(
     """
-    The keys from the root, for example ["compaction", "trigger"]. The first key is a section.
+    The id of the setting: its dotted key path from the root, for example compaction.trigger. The first key is a section.
     """
-    keyPath: [String!]!
+    id: ID!
 
     """
     The absolute path of the working directory of the session. It names the session level. A call of the settings endpoint can omit it: then a read gives the USER level over the builtin layers, a USER change needs no cwd, and a SESSION change is refused. The settings tool of a session can omit it: the folder of that session applies, and a different folder is refused.
@@ -204,21 +275,27 @@ type Query {
   ): Setting
 
   """
-  The load error of each level whose file changed and does not read, render or parse: USER, and SESSION when a cwd applies. Empty when each file is good. A change with no keyPath comes when an error starts, changes or clears.
+  The load error of each level whose file changed and does not read, render or parse: USER, and SESSION when a cwd applies, then each entry whose address is not the address that a person recorded. Empty when each file is good and each address is recorded. A change with no keyPath comes when an error starts, changes or clears.
   """
   problems(
     """
     The absolute path of the working directory of the session. It names the session level. A call of the settings endpoint can omit it: then a read gives the USER level over the builtin layers, a USER change needs no cwd, and a SESSION change is refused. The settings tool of a session can omit it: the folder of that session applies, and a different folder is refused.
     """
     cwd: String
-  ): [SettingsProblem!]!
+
+    """The most items of the page. The default is 10."""
+    first: Int = 10
+
+    """The nextCursor of the page before. Leave it out for the first page."""
+    after: String
+  ): SettingsProblemPage!
 
   """
   The cursor of the newest change of the settings. Read the state, read this cursor, then subscribe to changes(after:) with it for each change after the read.
   """
   cursor(
     """
-    The working directory whose session level the read starts to watch, thus an outside write of its file after the read is in the changes after the cursor. The absolute path of the working directory of the session. It names the session level. A call of the settings endpoint can omit it: then a read gives the USER level over the builtin layers, a USER change needs no cwd, and a SESSION change is refused. The settings tool of a session can omit it: the folder of that session applies, and a different folder is refused.
+    The working directory whose session level the read reads, thus an outside write of its file after the read is in the changes after the cursor. The absolute path of the working directory of the session. It names the session level. A call of the settings endpoint can omit it: then a read gives the USER level over the builtin layers, a USER change needs no cwd, and a SESSION change is refused. The settings tool of a session can omit it: the folder of that session applies, and a different folder is refused.
     """
     cwd: String
   ): String!
@@ -261,7 +338,7 @@ type Subscription {
   """
   changes(
     """
-    The cursor to resume after: the cursor query or the cursor of a change. Null for the new changes only. A cursor of another run of the agent, a cursor whose next change left the change log, or a cursor after the newest change ends the subscription with RESYNC_REQUIRED: read the state and the cursor again, then subscribe again.
+    The cursor to resume after: the cursor query or the cursor of a change. Null for the new changes only. A cursor far behind gives the newest change of each key. A cursor of another run of the agent, or a cursor after the newest change, ends the subscription with RESYNC_REQUIRED: read the state and the cursor again, then subscribe again.
     """
     after: String
 

@@ -57,7 +57,7 @@ import Testing
   /// - Returns: The body.
   /// - Throws: What the render of the skill throws.
   private static func sessionsSkillBody() async throws -> String {
-    try await SkillsRegistry(roots: [BuiltinSkills.directory], mode: .open)
+    try await SkillsRegistry(roots: [BuiltinSkills.directory], mode: .open, watch: .none)
       .call(id: sessionsSkillID)
       .trimmingCharacters(in: .whitespacesAndNewlines)
   }

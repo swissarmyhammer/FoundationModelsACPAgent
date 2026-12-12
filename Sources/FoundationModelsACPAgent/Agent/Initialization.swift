@@ -251,7 +251,7 @@ extension RoutedACPAgent {
   }
 
   /// The `_meta` of the `initialize` response: `_meta.sah` advertises the
-  /// SAH extensions and the endpoints of the GraphQL tunnel (ACP-5,
+  /// SAH extensions and the one endpoint `sah` of the GraphQL tunnel (ACP-5,
   /// ACPA-13), the same list as `_sah/graphql/endpoints`, and the tool mode
   /// of the agent in `_meta.sah.mode` (``toolMode``, ACPA-19b).
   ///
