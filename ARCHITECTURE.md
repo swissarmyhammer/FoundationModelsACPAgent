@@ -615,3 +615,32 @@ tunnel) and in `Tools/` (the catalog context and the surface).
 
 The dependency direction does not change: the agent depends on Rules, Extras, Multitool and Hooks,
 and none of them depends on the agent.
+
+## Schedule firings and the agent of a session
+
+A firing of a schedule opens a root session with no client (cards ^mjb8t4v, ^7d5gpam). The code is
+in `Schedules/` (`ProcessSchedules`, `DirectoryScheduleSessionHost`) and in `Agent/`
+(`SessionRootLaunch`, `SessionAgentResolution`).
+
+- **The shared starter.** `ProcessSchedules` owns the schedules of this Mac. A firing goes through
+  the `ScheduleSessionStarter` of FoundationModelsAgents: it reads the agent of the schedule from
+  the current catalog, applies the rule of the folder, and sends the `notify` mail. We keep no copy
+  of it. Only two steps need the host, and `DirectoryScheduleSessionHost` does them over the
+  `SessionDirectory`: it opens the new root session, and it sends the mail to an open session. The
+  mail is a user message with the client id `schedules`.
+- **The root launch.** `SessionDirectory.start(_:)` calls
+  `AgentSessionLauncher.launchRootSession(for:)`. The agent composes the session as `session/new`
+  does (`composeSession`, `makeRootSession`), and mounts it with no owner and with the user
+  presence `headless` (`activateSession`): no client can answer a question of the session, so each
+  question gets the cancel answer at once. A client can take the session later with
+  `session/resume`, and the session list shows it as each other session. A firing with no folder
+  gets a new empty folder, `<local>/schedules/folders/<schedule id>/`.
+- **The result of a firing.** The run ends at the first `idle` after a state with work. Its result
+  is the full text of the last reply of the session (`RouterSessionDirectory.lastReply(of:)`), and
+  not the cut summary of the session.
+- **An agent that is off is refused.** The catalog also holds an agent that the user turned off
+  (`isEnabled` false). `SessionAgentResolution.catalogAgent` takes the rule of Agents
+  (`AgentCatalog.sessionAgent(named:)`): `default` gives the default agent, and another id gives an
+  agent that is on and that a user can start. The rule holds for each path to a session agent: the
+  `agent` option of `session/new`, a root launch and a schedule firing. A restore of a session whose
+  recorded agent is gone, or is off now, gets the agent of a new session, with a warning in the log.
