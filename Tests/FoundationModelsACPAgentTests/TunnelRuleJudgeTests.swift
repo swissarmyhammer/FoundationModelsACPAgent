@@ -29,7 +29,7 @@ import Testing
 
   /// The secret store reference of a web API key that a setting edit stores.
   private static let apiKeyReference =
-    ConfiguredSecret.referencePrefix + SecretItemName.webAPIKey(.tavily)
+    ConfiguredSecret.referencePrefix + "web-tavily"
 
   /// A setting edit of a person that goes to the judge: an add of an MCP server with a secret
   /// header at a network address. The facts of its mark have `network`, so the builtin rule

@@ -8,16 +8,10 @@ import enum FoundationModelsExtras.ToolMode
 /// a server changes the server of each running session at once, and no connection keeps the old
 /// address or the old secret.
 ///
-/// The registry writes `tools.mcp` at the user level (``SettingsMCPServerStorage``), so the maker
-/// reads the user level only: the maker gets an entry and no session, and the session level of a
-/// folder does not apply (a decision of the lead, card `^zwscner`). Each connect
-/// attempt loads the user level again (``SettingsStore/mergedUserLevel()``), so a secret gets
-/// through the same guards as a load: the rules of the references that span more than one key, and
-/// the record of the addresses of the secrets (card `^m9df7c5`). The attempt uses the resolved
-/// server of the load only when it has the address of the edited entry. In each other case the
-/// server connects with no secret: only the literal values of the entry. Thus a model's edit of the
-/// `url`, `command` or `args` of a server, which records no address, connects with no secret; a
-/// person who enters the token again records the address, and the server connects with it.
+/// Each connect attempt gets the value of each `keychain:` reference of the edited entry from the
+/// secret store of the settings store. The registry writes `tools.mcp` at the user level
+/// (``SettingsMCPServerStorage``); the maker gets an entry and no session, and the session level of
+/// a folder does not apply (a decision of the lead, card `^zwscner`).
 enum MCPEditTransports {
   /// The maker of the transport factory of an edited entry.
   ///
@@ -30,31 +24,25 @@ enum MCPEditTransports {
   {
     { entry in
       {
-        let resolved = await resolvedServer(of: entry, settings: settings)
+        let resolved = resolvedServer(of: entry, settings: settings)
         return try await MCPComposition.transportFactory(of: resolved, mode: mode)()
       }
     }
   }
 
-  /// The server of an entry with each secret that the guards of a load allow.
+  /// The server of an entry with the value of each `keychain:` reference from the secret store.
+  /// A reference with no value stays out, as in a load.
   ///
   /// - Parameters:
   ///   - entry: The edited entry, with each secret as a `keychain:` reference or a literal.
   ///   - settings: The settings store.
-  /// - Returns: The resolved server of the load when it has the address of `entry`; else `entry`
-  ///   with its literal values only.
-  static func resolvedServer(of entry: MCPServerEntry, settings: SettingsStore) async
+  /// - Returns: The server of `entry` with its secrets.
+  static func resolvedServer(of entry: MCPServerEntry, settings: SettingsStore)
     -> MCPServerConfiguration
   {
-    let unresolved = MCPServerConfiguration(entry)
-    let loaded = try? await settings.mergedUserLevel()
-    if case .enabled(let servers)? = loaded?.configuration.tools.mcp,
-      let server = servers.first(where: { $0.name == entry.name }),
-      server.hasSameAddress(as: unresolved)
-    {
-      return server
-    }
-    return unresolved
+    var warnings: [ConfigurationWarning] = []
+    return MCPServerConfiguration(entry).resolvingSecrets(
+      through: settings.secretStore, warnings: &warnings)
   }
 }
 

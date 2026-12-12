@@ -23,13 +23,20 @@ import Testing
   /// The value of the reference in the secret store.
   private static let secretValue = "s3cret-value"
 
-  /// The `keychain:<name>` text of the reference of a secret: its own item
-  /// (card ^42v3rrv).
+  /// The name of the Keychain item of a secret.
+  ///
+  /// - Parameter key: The key of the secret.
+  /// - Returns: The name.
+  private static func item(_ key: ClusterConfiguration.CodingKeys) -> String {
+    "cluster-\(key.stringValue.lowercased())"
+  }
+
+  /// The `keychain:<name>` text of the reference of a secret.
   ///
   /// - Parameter key: The key of the secret.
   /// - Returns: The text.
   private static func reference(_ key: ClusterConfiguration.CodingKeys) -> String {
-    ConfiguredSecret.referencePrefix + SecretItemName.cluster(key)
+    ConfiguredSecret.referencePrefix + item(key)
   }
 
   /// The `sshKey` value of a key login.
@@ -56,11 +63,11 @@ import Testing
   private static func userSection(
     _ lines: [String],
     values: [String: String] = Dictionary(
-      uniqueKeysWithValues: secretKeys.map { (SecretItemName.cluster($0), secretValue) })
+      uniqueKeysWithValues: secretKeys.map { (item($0), secretValue) })
   ) throws -> ClusterConfiguration {
     let fixture = ConfigurationLoaderTests.Fixture()
     fixture.writeConfig(yaml(lines), in: fixture.userDirectory)
-    return try fixture.makeLoader(secretStore: InMemorySecretStore(values)).loadUserCluster().section
+    return try fixture.makeLoader(secretStore: InMemorySecretStore(values)).loadUserCluster()
   }
 
   /// The text of the error that the decode of a section throws.
@@ -112,7 +119,7 @@ import Testing
   @Test func aReferenceWithNoValueIsAnError() throws {
     #expect(
       throws: ConfigurationError.unresolvedSecret(
-        keyPath: "cluster.password", reference: SecretItemName.cluster(.password))
+        keyPath: "cluster.password", reference: Self.item(.password))
     ) {
       try Self.userSection(
         ["user: \(Self.user)", "password: \(Self.reference(.password))"], values: [:])

@@ -13,26 +13,11 @@ import Testing
   /// The viewer of a call of a person: the app of the user through the endpoint.
   private static let person = GraphQLViewer(clientId: "app-of-the-user")
 
-  /// The name of the MCP server of the tests.
-  private static let serverName = "github"
-
-  /// The header of the server that holds the token.
-  private static let headerName = "Authorization"
-
-  /// The key path of the MCP server list.
-  private static let mcpKeyPath = ["tools", "mcp"]
-
   /// The key path of the Trash of the MCP servers.
   private static let mcpTrashKeyPath = ["tools", "mcpTrash"]
 
-  /// An item name that two keys name in the shared item tests.
-  private static let sharedItem = "shared-token"
-
   /// The dotted key path of the Tavily key.
   private static let tavilyKeyPath = "tools.web.apiKeys.tavily"
-
-  /// The dotted key path of the header of the MCP server.
-  private static let headerKeyPath = "tools.mcp.github.headers.Authorization"
 
   /// The texts that tell a key path or a Keychain item name, which a person does not read.
   private static let keyAndItemTexts = ["tools.", ConfiguredSecret.referencePrefix]
@@ -44,27 +29,6 @@ import Testing
   private static func messageNamesNoKeyOrItem(_ reply: GraphQLReply) -> Bool {
     let message = reply.messages.first ?? ""
     return !keyAndItemTexts.contains { message.contains($0) }
-  }
-
-  /// The reference text of an item name.
-  ///
-  /// - Parameter item: The item name.
-  /// - Returns: `keychain:<item>`.
-  private static func reference(_ item: String) -> String {
-    ConfiguredSecret.referencePrefix + item
-  }
-
-  /// A list of one http server with one header.
-  ///
-  /// - Parameter header: The value of the header.
-  /// - Returns: The list.
-  private static func httpServers(header: String) -> Map {
-    .array([
-      .dictionary([
-        "name": .string(serverName), "url": .string("https://example.test/mcp"),
-        "headers": .dictionary([headerName: .string(header)]),
-      ])
-    ])
   }
 
   /// Sets one value at the user level through the endpoint for a person.
@@ -121,82 +85,6 @@ import Testing
   @Test func aLiteralSecretCorrectionNamesTheKeyPath() async throws {
     #expect(
       try await Self.literalSecretReply().corrections.first?.contains(Self.tavilyKeyPath) == true)
-  }
-
-  // MARK: - SECRET_NOT_OWN_ITEM
-
-  /// A person writes a reference to the own item of an MCP server to a web API key.
-  ///
-  /// - Returns: The response.
-  /// - Throws: What ``personSet(_:_:at:)`` throws.
-  private static func notOwnItemReply() async throws -> GraphQLReply {
-    let fixture = try SettingsGraphFixture(label: "person-message-not-own")
-    let item = SecretItemName.mcpServer(serverName, .header(headerName))
-    return try await personSet(
-      fixture, .string(reference(item)), at: SettingsGraphFixture.tavilyKeyPath)
-  }
-
-  /// A reference to the own item of another key gives `SECRET_NOT_OWN_ITEM`.
-  @Test func theOwnItemOfAnotherKeyGivesItsCode() async throws {
-    #expect(try await Self.notOwnItemReply().codes.first == "SECRET_NOT_OWN_ITEM")
-  }
-
-  /// A reference to the own item of another key gives the message for a person.
-  @Test func theOwnItemOfAnotherKeyGivesThePersonMessage() async throws {
-    #expect(
-      try await Self.notOwnItemReply().messages.first
-        == "This secret names the Keychain item of another setting.")
-  }
-
-  /// The message of a reference to the own item of another key names no key path and no
-  /// Keychain item.
-  @Test func theOwnItemOfAnotherKeyMessageNamesNoKeyOrItem() async throws {
-    #expect(Self.messageNamesNoKeyOrItem(try await Self.notOwnItemReply()))
-  }
-
-  /// The correction of a reference to the own item of another key names the key path.
-  @Test func theOwnItemOfAnotherKeyCorrectionNamesTheKeyPath() async throws {
-    #expect(
-      try await Self.notOwnItemReply().corrections.first?.contains(Self.tavilyKeyPath) == true)
-  }
-
-  // MARK: - SECRET_SHARED_ITEM
-
-  /// A person writes a header reference to an item that the Tavily key names already.
-  ///
-  /// - Returns: The response.
-  /// - Throws: What ``personSet(_:_:at:)`` throws, or the error of the first write.
-  private static func sharedItemReply() async throws -> GraphQLReply {
-    let fixture = try SettingsGraphFixture(label: "person-message-shared")
-    try await fixture.store.set(
-      .string(reference(sharedItem)), at: SettingsGraphFixture.tavilyKeyPath, level: .user,
-      byChildRun: false)
-    return try await personSet(
-      fixture, httpServers(header: reference(sharedItem)), at: mcpKeyPath)
-  }
-
-  /// A reference to an item that another key names gives `SECRET_SHARED_ITEM`.
-  @Test func anItemOfTwoKeysGivesItsCode() async throws {
-    #expect(try await Self.sharedItemReply().codes.first == "SECRET_SHARED_ITEM")
-  }
-
-  /// A reference to an item that another key names gives the message for a person.
-  @Test func anItemOfTwoKeysGivesThePersonMessage() async throws {
-    #expect(
-      try await Self.sharedItemReply().messages.first
-        == "Two settings name the same Keychain item.")
-  }
-
-  /// The message of a reference to an item that another key names names no key path and no
-  /// Keychain item.
-  @Test func anItemOfTwoKeysMessageNamesNoKeyOrItem() async throws {
-    #expect(Self.messageNamesNoKeyOrItem(try await Self.sharedItemReply()))
-  }
-
-  /// The correction of a reference to an item that another key names names the two keys.
-  @Test func anItemOfTwoKeysCorrectionNamesTheTwoKeyPaths() async throws {
-    let correction = try await Self.sharedItemReply().corrections.first ?? ""
-    #expect([Self.headerKeyPath, Self.tavilyKeyPath].allSatisfy { correction.contains($0) })
   }
 
   // MARK: - MCP_TRASH_READ_ONLY

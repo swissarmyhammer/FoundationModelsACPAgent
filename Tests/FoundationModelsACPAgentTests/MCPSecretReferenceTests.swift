@@ -27,11 +27,10 @@ import Testing
   private static let stdioServerName = "github-local"
 
   /// The reference name of the header token.
-  private static let headerReference = SecretItemName.mcpServer(
-    httpServerName, .header(headerName))
+  private static let headerReference = MCPSecretKey.header(headerName).keychainItemName(server: httpServerName)
 
   /// The reference name of the env token.
-  private static let envReference = SecretItemName.mcpServer(stdioServerName, .env(envName))
+  private static let envReference = MCPSecretKey.env(envName).keychainItemName(server: stdioServerName)
 
   /// The value that the store holds for ``headerReference``.
   private static let headerValue = "mcp-header-secret-value-51c7e2"
@@ -97,8 +96,7 @@ import Testing
 
   // MARK: - Helpers
 
-  /// Loads ``serversYAML`` as the user `config.yaml` over `store`: a
-  /// reference of the user level resolves (card ^m9df7c5).
+  /// Loads ``serversYAML`` as the user `config.yaml` over `store`.
   ///
   /// - Parameter store: The store of the load.
   /// - Returns: The load.

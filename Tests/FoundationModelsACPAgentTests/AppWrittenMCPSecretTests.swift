@@ -10,15 +10,11 @@ import Testing
 /// The Keychain item of an MCP server that the app writes itself (D100 d,
 /// card ^ze9xa92): no secret value goes through the endpoint or the tool.
 ///
-/// The app writes the token into the secret store of the agent under
-/// ``SecretItemName/mcpServer(_:_:)``, and it sends only the `keychain:`
-/// reference through the `mcpServers` or the `settings` endpoint. Each test
-/// starts with the item in the store, and with one load before the write,
-/// so that the first record of the home (trust on first use) is done before
-/// the write. A write of a person (a `userDevice` connection of the
-/// tunnel) records the address of the server, and the next load resolves
-/// the item. The same write of a model run (no viewer, in a `ToolContext`)
-/// records nothing, and the next load does not resolve the item.
+/// The app writes the token into the secret store of the agent under the item name of Multitool
+/// (`MCPSecretKey.keychainItemName(server:)`), and it sends only the `keychain:` reference through
+/// the `mcpServers` or the `settings` endpoint. Each test starts with the item in the store. After
+/// the write, the next load resolves the item, whether the write came through the tunnel of a
+/// device of the user or from a model run (no viewer, in a `ToolContext`).
 @Suite(.closesHarnesses) struct AppWrittenMCPSecretTests {
   /// The name of the server that the app adds.
   private static let serverName = "app-remote"
@@ -27,7 +23,7 @@ import Testing
   private static let headerName = "Authorization"
 
   /// The item that the app writes: the own item of the header.
-  private static let item = SecretItemName.mcpServer(serverName, .header(headerName))
+  private static let item = MCPSecretKey.header(headerName).keychainItemName(server: serverName)
 
   /// The reference that the app sends in place of the value.
   private static let reference = ConfiguredSecret.referencePrefix + item
@@ -88,26 +84,14 @@ import Testing
     case settings
   }
 
-  // MARK: - A person
+  // MARK: - A write through the tunnel
 
-  /// A person who sends only the reference records the address of the
-  /// server.
+  /// After the write through the tunnel, the next load resolves the item that the app wrote.
   @Test(arguments: Route.allCases)
-  func aPersonWriteOfTheReferenceRecordsTheAddress(route: Route) async throws {
+  func aWriteOfTheReferenceResolvesTheItemOfTheApp(route: Route) async throws {
     let fixture = try await AppItemFixture.make()
 
-    try await fixture.personWrite(route)
-
-    #expect(fixture.recordedNames().contains(Self.serverName))
-  }
-
-  /// After the write of a person, the next load resolves the item that the
-  /// app wrote.
-  @Test(arguments: Route.allCases)
-  func aPersonWriteOfTheReferenceResolvesTheItemOfTheApp(route: Route) async throws {
-    let fixture = try await AppItemFixture.make()
-
-    try await fixture.personWrite(route)
+    try await fixture.tunnelWrite(route)
 
     #expect(
       try fixture.loadedTransport()
@@ -118,31 +102,24 @@ import Testing
 
   // MARK: - A model
 
-  /// The same write of a model run records nothing.
+  /// After the write of a model run, the next load resolves the item that the app wrote.
   @Test(arguments: Route.allCases)
-  func aModelWriteOfTheReferenceDoesNotRecordTheAddress(route: Route) async throws {
+  func aModelWriteOfTheReferenceResolvesTheItemOfTheApp(route: Route) async throws {
     let fixture = try await AppItemFixture.make()
 
     try await fixture.modelWrite(route)
 
-    #expect(!fixture.recordedNames().contains(Self.serverName))
-  }
-
-  /// After the write of a model run, the next load does not resolve the
-  /// item: the server does not connect.
-  @Test(arguments: Route.allCases)
-  func aModelWriteOfTheReferenceDoesNotResolveTheItemOfTheApp(route: Route) async throws {
-    let fixture = try await AppItemFixture.make()
-
-    try await fixture.modelWrite(route)
-
-    #expect(try fixture.loadedTransport() == nil)
+    #expect(
+      try fixture.loadedTransport()
+        == .http(
+          url: Self.url,
+          headers: [Self.headerName: ConfiguredSecret(reference: Self.item, value: Self.token)]))
   }
 
   // MARK: - The fixture
 
   /// One agent whose secret store holds the item that the app wrote, with
-  /// one bound and initialized `userDevice` connection, and one load done.
+  /// one bound and initialized `userDevice` connection.
   private struct AppItemFixture {
     /// The agent.
     let agent: RoutedACPAgent
@@ -154,7 +131,7 @@ import Testing
     let workingDirectory: URL
 
     /// Makes the agent over a store that holds the item of the app, binds
-    /// and initializes the connection, and loads one time.
+    /// and initializes the connection.
     ///
     /// - Returns: The fixture.
     /// - Throws: Whatever the agent start, the wire or the load throws.
@@ -169,11 +146,9 @@ import Testing
       let device = await AgentClientHarness.makeRecording(
         agent: agent, connectionInfo: .makeHTTP(bearerToken: TestBearerToken.userDevice))
       _ = try await device.connection.initialize(AgentClientHarness.makeInitializeRequest())
-      let fixture = AppItemFixture(
+      return AppItemFixture(
         agent: agent, device: device,
         workingDirectory: makeResolvedDirectory(label: "AppWrittenMCPSecretTests-cwd"))
-      _ = try fixture.load()
-      return fixture
     }
 
     /// Sends the reference through the tunnel of the `userDevice`
@@ -182,7 +157,7 @@ import Testing
     /// - Parameter route: The endpoint of the write.
     /// - Throws: Whatever the wire throws, or an issue for an error of the
     ///   endpoint.
-    func personWrite(_ route: Route) async throws {
+    func tunnelWrite(_ route: Route) async throws {
       let result =
         switch route {
         case .mcpServers:
@@ -239,13 +214,6 @@ import Testing
       case .disabled:
         nil
       }
-    }
-
-    /// The names of the entries in the address record of the home.
-    ///
-    /// - Returns: The names, or none when the record cannot be read.
-    func recordedNames() -> [String] {
-      agent.settingsStore.secretAddressBook.recordedEntries()?.map(\.name) ?? []
     }
   }
 }

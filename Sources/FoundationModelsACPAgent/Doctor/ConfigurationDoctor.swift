@@ -116,16 +116,7 @@ public struct ConfigurationDoctor: Doctorable {
   /// The fix of one loader warning. A secret reference with no item is
   /// repaired in the secret store, or by the removal of its key. A secret
   /// reference whose lookup failed is repaired when the store can read the
-  /// item, or by the removal of its key. A secret reference that names the
-  /// own item of another key, or an item that another key names too, is
-  /// repaired by an item of its own (``SecretItemName``), or by the removal
-  /// of its key. Two MCP servers with one name are repaired by a name for
-  /// each one. A project MCP server that the project rules refuse is
-  /// repaired by another name or an item of its own, or by its removal. An
-  /// entry whose address is not the recorded address is repaired when a
-  /// person enters its secret again in the app, or by its removal; the app
-  /// has no place for the cluster, thus a changed cluster is repaired by
-  /// its removal. A profile name that no layer has is repaired by the name of an available
+  /// item, or by the removal of its key. A profile name that no layer has is repaired by the name of an available
   /// profile, or by the removal of the key. A load with no profile at all is
   /// repaired by the first clone of the marketplace, or by a profile file.
   /// Each other warning is repaired by the removal of its key.
@@ -140,32 +131,6 @@ public struct ConfigurationDoctor: Doctorable {
     case .unreadableSecret(_, let reference):
       return
         "unlock the secret store and let this app read the item for the reference \"\(reference)\", or \(removal)"
-    case .otherItemSecret(_, _, let ownItem?):
-      return "\(SecretItemName.ownItemHint(ownItem)); or \(removal)"
-    case .otherItemSecret(_, _, nil):
-      return "\(SecretItemName.ownItemHint(nil)); or \(removal)"
-    case .sharedSecret:
-      return "\(SecretItemName.sharedItemHint); or \(removal)"
-    case .duplicateServerName(let name):
-      return
-        "give each MCP server a name of its own: keep one server \"\(name)\" in "
-        + "\(ConfigurationLoader.configFileName), and enter its secret again in Tools of the app"
-    case .projectServerChanged(let name):
-      return
-        "give the server of the project another name than \"\(name)\", or remove it from the "
-        + "\(ConfigurationLoader.configFileName) of the project"
-    case .projectUserItem:
-      return "give the server of the project a Keychain item of its own, or \(removal)"
-    case .secretAddressChanged(_, .cluster, _, _):
-      return removal
-    case .secretAddressChanged(let keyPath, .clusterItem, _, let item):
-      return
-        "if you chose \"\(ConfiguredSecret.referencePrefix)\(item)\" yourself, write it to \"\(keyPath)\" "
-        + "again in the app, which records it; or give \"\(keyPath)\" its own Keychain item; or \(removal)"
-    case .secretAddressChanged(let keyPath, _, _, _):
-      return
-        "enter the secret of \"\(keyPath)\" again in Tools of the app, which ties it to the "
-        + "address of now; or \(removal)"
     case .retiredKey(let section, _) where section == AgentConfiguration.CodingKeys.profile.stringValue:
       return removal + ", and select a profile with \"profile: <name>\""
     case .unknownProfile(_, let available, _):

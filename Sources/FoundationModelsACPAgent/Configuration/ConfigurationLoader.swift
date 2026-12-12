@@ -85,53 +85,6 @@ public enum ConfigurationWarning: Equatable, Sendable, CustomStringConvertible {
   /// and it does not hold the error of the store.
   case unreadableSecret(keyPath: String, reference: String)
 
-  /// A secret reference `keychain:<name>` that names the Keychain item of
-  /// another key (card ^42v3rrv), such as an MCP header that names the
-  /// item of another server. The loader does not resolve it: a web API key
-  /// acts as not set, and an MCP server with such a reference is not
-  /// connected. `keyPath` is the dotted key path of the secret, `reference`
-  /// is the name, and `ownItem` is the one item that the key can name
-  /// (``SecretItemName``), or `nil` for a key that can name no item. The
-  /// warning never holds a value.
-  case otherItemSecret(keyPath: String, reference: String, ownItem: String?)
-
-  /// A secret reference `keychain:<name>` that names an item that another
-  /// key of the configuration names too (card ^42v3rrv). The loader does
-  /// not resolve it for any of the keys: a web API key acts as not set, and
-  /// an MCP server with such a reference is not connected. `keyPath` is the
-  /// dotted key path of the secret, and `reference` is the name.
-  case sharedSecret(keyPath: String, reference: String)
-
-  /// A server with a `keychain:` reference whose name another server of the
-  /// `tools.mcp` list has too: it gets no secret, and it is not connected.
-  /// `name` is the name.
-  case duplicateServerName(name: String)
-
-  /// A server of a project `tools.mcp` list that has the name of a server
-  /// of the user configuration and another address (card ^42v3rrv): it does
-  /// not get the secrets of the user server, and it is not connected. `name`
-  /// is the name of the server.
-  case projectServerChanged(name: String)
-
-  /// A secret reference `keychain:<name>` of a server of a project
-  /// `tools.mcp` list that names an item that a server of the user
-  /// configuration owns or names (card ^42v3rrv). The server is not
-  /// connected. `keyPath` is the dotted key path of the secret, and
-  /// `reference` is the name.
-  case projectUserItem(keyPath: String, reference: String)
-
-  /// An entry with a `keychain:` reference whose address now is not the
-  /// address that a person last wrote (``SecretAddressBook``, card
-  /// ^m9df7c5): for example a model changed the url of an MCP server, or
-  /// gave the item of a cleared key to a new server. The entry gets no
-  /// secret: an MCP server is not connected, and a web API key acts as not
-  /// set. `keyPath` is the dotted key path of the entry, such as
-  /// `tools.mcp.github`, `kind` is its kind, `name` is its name, and
-  /// `address` is the text of its address now. The description is the
-  /// text that a person reads.
-  case secretAddressChanged(
-    keyPath: String, kind: SecretAddressEntry.Kind, name: String, address: String)
-
   /// A key that the section had before and does not decode now, such as
   /// `profile.standard` or `profile.kvBits` of the old map form of
   /// `profile`. The loader ignores the key.
@@ -215,31 +168,6 @@ public enum ConfigurationWarning: Equatable, Sendable, CustomStringConvertible {
     case .unreadableSecret(let keyPath, let reference):
       return
         "\(ConfigurationLoader.configFileName): the secret store could not read the item for the reference \"\(ConfiguredSecret.referencePrefix)\(reference)\" of \"\(keyPath)\"; the lookup failed and the key is not set"
-    case .otherItemSecret(let keyPath, let reference, let ownItem):
-      return
-        "\(ConfigurationLoader.configFileName): \"\(keyPath)\" names \"\(ConfiguredSecret.referencePrefix)\(reference)\", "
-        + "the own Keychain item of another key; the agent does not read it, the key is not set, and an "
-        + "MCP server with the key is not connected; " + SecretItemName.ownItemHint(ownItem)
-    case .sharedSecret(let keyPath, let reference):
-      return
-        "\(ConfigurationLoader.configFileName): \"\(keyPath)\" names \"\(ConfiguredSecret.referencePrefix)\(reference)\", "
-        + "a Keychain item that another key names; the agent does not read it for either key, the key is "
-        + "not set, and an MCP server with the key is not connected; " + SecretItemName.sharedItemHint
-    case .duplicateServerName(let name):
-      return
-        "The configuration has two MCP servers with the name \u{201C}\(name)\u{201D}. "
-        + "No server of that name gets a secret or connects with one."
-    case .projectServerChanged(let name):
-      return
-        "A project configuration names the MCP server \u{201C}\(name)\u{201D} with another address. "
-        + "It does not get the token of your server \u{201C}\(name)\u{201D} and does not connect."
-    case .projectUserItem(let keyPath, let reference):
-      return
-        "\(ConfigurationLoader.configFileName) of the project: \"\(keyPath)\" names "
-        + "\"\(ConfiguredSecret.referencePrefix)\(reference)\", a Keychain item of your user configuration; "
-        + "the server is not connected"
-    case .secretAddressChanged(_, let kind, let name, let address):
-      return kind.changedText(name: name, address: address)
     case .retiredKey(let section, let key):
       return
         "\(ConfigurationLoader.configFileName): the key \"\(section).\(key)\" is no longer used and is ignored"
@@ -293,24 +221,6 @@ public enum ConfigurationWarning: Equatable, Sendable, CustomStringConvertible {
 }
 
 extension ConfigurationWarning {
-  /// `true` for ``otherItemSecret(keyPath:reference:ownItem:)``: a
-  /// reference to the Keychain item of another key.
-  var isOtherItemSecret: Bool {
-    guard case .otherItemSecret = self else {
-      return false
-    }
-    return true
-  }
-
-  /// `true` for ``sharedSecret(keyPath:reference:)``: a reference to an
-  /// item that another key names too.
-  var isSharedSecret: Bool {
-    guard case .sharedSecret = self else {
-      return false
-    }
-    return true
-  }
-
   /// Writes the log record of this warning: one `warning` record with a
   /// fixed message, and the section name in its metadata. The record never
   /// holds a value of the section, because a value can be a secret.
@@ -333,18 +243,6 @@ extension ConfigurationWarning {
       "The secret store has no item for a secret reference of the configuration. The key is not set."
     case .unreadableSecret:
       "The secret store could not read the item for a secret reference of the configuration. The key is not set."
-    case .otherItemSecret:
-      "A secret reference of the configuration names the Keychain item of another key. The key is not set."
-    case .sharedSecret:
-      "Two keys of the configuration name one Keychain item. Neither key is set."
-    case .duplicateServerName:
-      "Two MCP servers of the configuration have one name. A server of that name with a secret is not connected."
-    case .projectServerChanged:
-      "A project MCP server has the name of a user server and another address. It is not connected."
-    case .projectUserItem:
-      "A project MCP server names a Keychain item of the user configuration. It is not connected."
-    case .secretAddressChanged:
-      "The address of an entry with a secret is not the address that a person recorded. The entry gets no secret."
     case .retiredKey, .retiredSection:
       "The configuration has a key that is no longer used. The loader ignored the key."
     case .replacedKey:
@@ -369,16 +267,12 @@ extension ConfigurationWarning {
     case .unknownToolSection(let name), .cannotDisable(let name):
       ToolsConfiguration.dottedSection(name)
     case .unresolvedSecret(let keyPath, _), .unreadableSecret(let keyPath, _),
-      .otherItemSecret(let keyPath, _, _), .sharedSecret(let keyPath, _),
-      .projectUserItem(let keyPath, _), .replacedKey(let keyPath, _, _),
-      .secretAddressChanged(let keyPath, _, _, _):
+      .replacedKey(let keyPath, _, _):
       keyPath
     case .retiredKey(let section, let key):
       section + LoadedConfiguration.keyPathSeparator + key
     case .retiredSection(let name):
       name
-    case .projectServerChanged(let name), .duplicateServerName(let name):
-      MCPServerConfiguration.keyPath(ofServer: name)
     case .unknownProfile, .noProfile, .noDefaultProfile:
       AgentConfiguration.CodingKeys.profile.stringValue
     case .unknownEffort(let profile, _, _, _):
@@ -446,15 +340,6 @@ public struct ConfigurationLoader: Sendable {
   /// The working directory of the stack: the project layer of the
   /// configuration and of the profile files.
   public let workingDirectory: URL
-
-  /// The record of the addresses of the secrets of the home of
-  /// ``settingsFolders`` (card ^m9df7c5). Each load resolves a `keychain:`
-  /// reference only for an entry whose address now is in the record. The
-  /// first load of a home with no record file makes the first record
-  /// (``SecretAddressFirstUse``).
-  public var secretAddressBook: SecretAddressBook {
-    SecretAddressBook(home: settingsFolders.home)
-  }
 
   /// The profile files of the layers of ``settingsFolders``, with the
   /// merged marketplace list of the working directory of each read. A load
@@ -740,14 +625,8 @@ public struct ConfigurationLoader: Sendable {
   /// reach the Router. ``load()`` still checks and decodes the section of
   /// each layer, and gives the same warnings.
   ///
-  /// A section that the rules of the secrets refuse never fails the read,
-  /// thus it never stops the launch (card ^m9df7c5): the read gives the
-  /// default section (the cluster off) for this start, and the warnings
-  /// (``userClusterRefusals(of:in:recorded:)``).
-  ///
-  /// - Returns: The section and the warnings of the read; the default
-  ///   section (the cluster off) when no layer sets it, when it is null, as
-  ///   ``load()`` reads a null section, or when the read refuses it.
+  /// - Returns: The section; the default section (the cluster off) when no
+  ///   layer sets it, or when it is null, as ``load()`` reads a null section.
   /// - Throws: ``ConfigurationError/unknownKey(section:key:)`` for a key
   ///   that the section does not have; `YAMLValueDecodingError` for a value
   ///   that does not decode, such as a `policy` that is not a policy, or a
@@ -756,59 +635,17 @@ public struct ConfigurationLoader: Sendable {
   ///   login secret whose reference has no value in ``secretStore``; the
   ///   error of the store for a reference it cannot read; what ``load()``
   ///   throws for a layer that cannot be read.
-  public func loadUserCluster() throws -> LoadedCluster {
+  public func loadUserCluster() throws -> ClusterConfiguration {
     let userStack = DotfolderStack(layers: stack.layers.filter { $0.source != .project })
     let settings = try mergedSettings(of: userStack)
     let sectionKey = ClusterConfiguration.sectionKey
     guard let body = try layeredRoot(over: settings.root).value(at: [sectionKey]), body != .null
     else {
-      return LoadedCluster(section: ClusterConfiguration())
+      return ClusterConfiguration()
     }
     try ConfigurationError.checkKeys(
       of: body, against: ClusterConfiguration.knownKeys, section: sectionKey)
-    let section = try body.decoded(as: ClusterConfiguration.self)
-    let warnings = Self.userClusterRefusals(
-      of: section, in: settings,
-      recorded: secretAddressBook.recordedEntries(
-        firstUse: SecretAddressEntries.entries(in: settings, project: nil)))
-    guard warnings.isEmpty else {
-      Self.log(warnings)
-      return LoadedCluster(section: ClusterConfiguration(), warnings: warnings)
-    }
-    return LoadedCluster(section: try section.resolvingSecrets(through: secretStore))
-  }
-
-  /// The warnings of the `cluster:` section of the user level that turn the
-  /// cluster off for a start: the one rule of ``loadUserCluster()`` and
-  /// ``load()``.
-  ///
-  /// - The section has a `keychain:` reference, and its address now (its
-  ///   hosts, its user and its key file) is not in the record of the
-  ///   addresses of the secrets (``SecretAddressBook``, card ^m9df7c5):
-  ///   ``ConfigurationWarning/secretAddressChanged(keyPath:kind:name:address:)``.
-  /// - A login secret names a free item that is not in the record for its
-  ///   key (``SecretAddressEntry/Kind/clusterItem``): a file edit or a model
-  ///   put another item in the key. The warning has the key path of the key.
-  /// - A login secret names the own item of another key, or an item that
-  ///   another key of the user level names too (card ^42v3rrv)
-  ///   (``ClusterConfiguration/secretRefusals(sharedNames:)``).
-  ///
-  /// - Parameters:
-  ///   - section: The decoded section of the user level.
-  ///   - settings: The merged levels of the read.
-  ///   - recorded: The recorded entries, or `nil` when the record cannot be
-  ///     read: then each entry is refused.
-  /// - Returns: The warnings, or none for a section that the read resolves.
-  static func userClusterRefusals(
-    of section: ClusterConfiguration, in settings: MergedSettings,
-    recorded: Set<SecretAddressEntry>?
-  ) -> [ConfigurationWarning] {
-    SecretAddressEntries.clusterEntries(in: settings)
-      .filter { recorded?.contains($0) != true }
-      .map(\.changedWarning)
-      + section.secretRefusals(
-        sharedNames: SettingsSecretKeys.sharedReferenceNames(
-          in: SecretAddressEntries.userLevels(of: settings).root))
+    return try body.decoded(as: ClusterConfiguration.self).resolvingSecrets(through: secretStore)
   }
 
   /// Checks, decodes and resolves a merged dotfolder tree: the steps of
@@ -828,16 +665,7 @@ public struct ConfigurationLoader: Sendable {
     var warnings = try settings.warnings + Self.schemaWarnings(in: root)
     let profiled = try resolvingProfile(
       of: Self.configuration(from: root), in: root, warnings: &warnings)
-    let entries = SecretAddressEntries.entries(in: settings, project: workingDirectory)
-    let recorded = secretAddressBook.recordedEntries(firstUse: entries)
-    let decoded = resolvingSecrets(
-      of: profiled,
-      secretGuard: SecretReferenceGuard(
-        settings: settings, unrecorded: entries.filter { recorded?.contains($0) != true }),
-      warnings: &warnings)
-    if let cluster = SecretAddressEntries.userCluster(in: settings) {
-      warnings += Self.userClusterRefusals(of: cluster, in: settings, recorded: recorded)
-    }
+    let decoded = resolvingSecrets(of: profiled, warnings: &warnings)
     Self.log(warnings)
     return LoadedConfiguration(
       configuration: resolvingDotfolderDefaults(of: decoded),
@@ -951,8 +779,6 @@ public struct ConfigurationLoader: Sendable {
   ///
   /// - Parameters:
   ///   - configuration: The decoded configuration.
-  ///   - secretGuard: The rules of the references that span more than one
-  ///     key (card ^42v3rrv).
   ///   - warnings: The warnings of the load. This adds one
   ///     ``ConfigurationWarning/unresolvedSecret(keyPath:reference:)`` for
   ///     each reference with no item, and one
@@ -961,17 +787,15 @@ public struct ConfigurationLoader: Sendable {
   /// - Returns: The configuration with each reference resolved, and each
   ///   reference with no value left out.
   private func resolvingSecrets(
-    of configuration: AgentConfiguration, secretGuard: SecretReferenceGuard,
-    warnings: inout [ConfigurationWarning]
+    of configuration: AgentConfiguration, warnings: inout [ConfigurationWarning]
   ) -> AgentConfiguration {
     var resolved = configuration
     if case .enabled(let options) = configuration.tools.web {
       resolved.tools.web = .enabled(
-        options.resolvingSecrets(
-          through: secretStore, secretGuard: secretGuard, warnings: &warnings))
+        options.resolvingSecrets(through: secretStore, warnings: &warnings))
     }
     resolved.tools.mcp = configuration.tools.mcp.resolvingSecrets(
-      through: secretStore, secretGuard: secretGuard, warnings: &warnings)
+      through: secretStore, warnings: &warnings)
     return resolved
   }
 

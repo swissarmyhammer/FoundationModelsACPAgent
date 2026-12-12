@@ -72,14 +72,6 @@ public struct AgentHome: Sendable, Equatable {
   /// (``reasoningEffortLevelsFile``).
   static let reasoningEffortLevelsFileName = "levels.json"
 
-  /// The folder, in ``local``, of the record of the addresses of the
-  /// secrets (``secretAddressesFile``).
-  static let secretsFolderName = "secrets"
-
-  /// The name of the file of the record of the addresses of the secrets
-  /// (``secretAddressesFile``).
-  static let secretAddressesFileName = "addresses.json"
-
   /// The folder of the metadata cache of the router in the local root of a
   /// custom home.
   static let routerFolderName = "router"
@@ -186,16 +178,6 @@ public struct AgentHome: Sendable, Equatable {
   public var reasoningEffortLevelsFile: URL {
     local.appendingPathComponent(Self.reasoningEffortFolderName, isDirectory: true)
       .appendingPathComponent(Self.reasoningEffortLevelsFileName, isDirectory: false)
-  }
-
-  /// The file of the record of the addresses of the secrets
-  /// (``SecretAddressBook``, card ^m9df7c5): `secrets/addresses.json` in
-  /// ``local``. The record is the state of this machine, thus it never
-  /// syncs: a second Mac makes its own record. It is not in
-  /// `config.yaml` and not in a project folder.
-  public var secretAddressesFile: URL {
-    local.appendingPathComponent(Self.secretsFolderName, isDirectory: true)
-      .appendingPathComponent(Self.secretAddressesFileName, isDirectory: false)
   }
 
   /// The folder of the transcript search index of this server (D207): the

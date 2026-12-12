@@ -39,7 +39,7 @@ public struct ClusterRouterDoctor: Doctorable {
   // MARK: - Types
 
   /// Reads the `cluster:` section of the user level, with each login secret resolved.
-  typealias SectionSource = @Sendable () throws -> LoadedCluster
+  typealias SectionSource = @Sendable () throws -> ClusterConfiguration
 
   /// Gives the cluster report of a Router built with a section.
   typealias ReportSource = @Sendable (ClusterConfiguration) async throws -> ClusterReport
@@ -102,13 +102,7 @@ public struct ClusterRouterDoctor: Doctorable {
   ///   does not load or the Router cannot be built.
   public func runHealthChecks() async -> [HealthCheck] {
     do {
-      let loaded = try loadSection()
-      // A refused cluster (hotfix 3b) is off for this start: each warning of its load is an
-      // error of the doctor, and the cluster gets no report.
-      guard loaded.warnings.isEmpty else {
-        return loaded.warnings.map { Self.sectionError(String(describing: $0)) }
-      }
-      let cluster = loaded.section
+      let cluster = try loadSection()
       guard cluster.enabled else {
         return []
       }

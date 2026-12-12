@@ -97,7 +97,7 @@ import Testing
   private static let leafText = "HOT-RESUME-LEAF-TEXT"
 
   /// The name of the secret reference that the project configuration of a gated tree holds.
-  private static let gatedReference = SecretItemName.webAPIKey(.tavily)
+  private static let gatedReference = "web-tavily"
 
   /// The value that the gate of a gated tree gives for its reference.
   private static let gatedSecret = "hot-resume-gate-value"

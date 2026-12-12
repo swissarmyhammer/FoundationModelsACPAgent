@@ -164,7 +164,6 @@ extension AcpAgentCommand {
       let outcome = ConfigurationLoadOutcome(of: loader)
       return [
         ConfigurationDoctor(stack: loader.stack, outcome: outcome),
-        SecretAddressDoctor(home: home),
         HomeDoctor(home: home),
         MarketplacesDoctor(home: home),
         ProfileDoctor(

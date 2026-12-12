@@ -965,8 +965,7 @@ extension RoutedACPAgent {
   }
 }
 
-/// The record of a notice of a model change in the retained history. The notice of the first
-/// record of the addresses of the secrets (``SecretAddressNotice``) is kept with it too.
+/// The record of a notice of a model change in the retained history.
 ///
 /// A `notice` is not history in ACP: the merge engine does not keep it. A model change is a fact
 /// of the session, so the history keeps its notice as an entry of a private update type, at its

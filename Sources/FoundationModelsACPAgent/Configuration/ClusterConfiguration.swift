@@ -203,31 +203,7 @@ public struct ClusterConfiguration: Codable, Equatable, Sendable, KeyCheckedSect
   /// ``ConfiguredSecret``.
   static let secretKeys: [CodingKeys] = ClusterConfiguration().loginSecrets.map(\.key)
 
-  /// The warnings of the login secrets that a read of the section does not resolve (card
-  /// ^42v3rrv): a reference to the own Keychain item of another key (``SecretItemName``), and a
-  /// reference to an item that another key names too. A section with a warning is off for the
-  /// start (``ConfigurationLoader/loadUserCluster()``).
-  ///
-  /// - Parameter sharedNames: The items that two or more keys of the configuration name
-  ///   (``SettingsSecretKeys/sharedReferenceNames(in:)``).
-  /// - Returns: One ``ConfigurationWarning/otherItemSecret(keyPath:reference:ownItem:)`` or
-  ///   ``ConfigurationWarning/sharedSecret(keyPath:reference:)`` for each such secret, or none.
-  func secretRefusals(sharedNames: Set<String>) -> [ConfigurationWarning] {
-    loginSecrets.compactMap { key, secret in
-      guard let secret, let name = secret.reference else {
-        return nil
-      }
-      let ownItem = SecretItemName.cluster(key)
-      if secret.namesOtherItem(than: ownItem) {
-        return .otherItemSecret(keyPath: Self.keyPath(of: key), reference: name, ownItem: ownItem)
-      }
-      return sharedNames.contains(name)
-        ? .sharedSecret(keyPath: Self.keyPath(of: key), reference: name) : nil
-    }
-  }
-
-  /// This section with each login secret resolved through `store`. The caller first checks
-  /// ``secretRefusals(sharedNames:)``.
+  /// This section with each login secret resolved through `store`.
   ///
   /// - Parameter store: The secret store of the loader.
   /// - Returns: The section, whose secrets have their values.
@@ -249,39 +225,6 @@ public struct ClusterConfiguration: Codable, Equatable, Sendable, KeyCheckedSect
     section.password = try resolved(password, .password)
     return section
   }
-
-  /// The address of the section for the record of the addresses of the secrets
-  /// (``SecretAddress``, card ^m9df7c5), or `nil` when no login secret is a reference: the
-  /// hosts, the user and the key file, and each login secret. A person reads the host names.
-  var secretAddress: SecretAddress? {
-    let secrets = Dictionary(
-      uniqueKeysWithValues: loginSecrets.compactMap { key, secret in
-        secret.map { (key.stringValue, $0) }
-      })
-    guard secrets.values.contains(where: { $0.reference != nil }) else {
-      return nil
-    }
-    let shownHosts = hosts.map { $0.joined(separator: Self.hostSeparator) } ?? Self.bonjourHostsText
-    return SecretAddress(
-      text: shownHosts,
-      facts: SecretAddress.facts(of: secrets, prefix: Self.sectionKey).merging([
-        CodingKeys.hosts.stringValue: hosts?.joined(separator: SecretAddress.listSeparator)
-          ?? Self.bonjourHostsText,
-        CodingKeys.user.stringValue: user ?? "",
-        CodingKeys.sshKey.stringValue: sshKey ?? "",
-      ]) { _, fact in fact })
-  }
-
-  /// The keys of the address of the section: a write of a person at one of them records the
-  /// address of the section (``SecretAddressWriteRecord``, card ^m9df7c5). A write of a secret
-  /// key, of `enabled`, of `policy` or of `workerDirectory` does not.
-  static let addressKeys: [CodingKeys] = [.hosts, .user, .sshKey]
-
-  /// The separator of the host names in the text of the hosts that a person reads.
-  private static let hostSeparator = ", "
-
-  /// The text of the hosts of a section with no `hosts` key.
-  private static let bonjourHostsText = "the Macs that Bonjour finds"
 
   /// The cluster mode of the Router: `.off` when the section is not enabled; a password login
   /// when ``password`` is set; else an SSH login with the key file of ``sshKey`` and its

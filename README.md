@@ -361,7 +361,7 @@ pass. The output is the output of plain decoding, and it comes faster.
 The first run downloads the weights of each slot, which is many gigabytes.
 The weights stay in the Hugging Face cache, so a later run starts from
 disk. `acp-agent doctor` is the command that checks a configuration before
-the first run. It checks the configuration, the addresses of the secrets, the
+the first run. It checks the configuration, the
 home, the marketplaces, the profile (its download against the memory and the
 free disk), the transcripts, the runtime, the cluster, the rule watches, the
 GraphQL groups, the kanban board of the working folder and the machine id of
@@ -1501,82 +1501,10 @@ code gives the local detail.
   value shows as it is. `/config export` writes the references and no literal
   header value. A value of a client server of `session/new` is always a
   literal.
-- **A secret follows its address.** For each entry with a `keychain:`
-  reference (an MCP server, a web API key, the `cluster` section), the agent
-  records the address that the entry had when a person last wrote it: the
-  `url` of an http server; the `command`, the `args` and the `env` of a stdio
-  server; the provider of a web key; the `hosts`, the `user` and the `sshKey`
-  of the cluster; and the references of the entry. The record is the file
-  `secrets/addresses.json` in the local root of the home (`<local>/secrets/`,
-  `$XDG_DATA_HOME/acp-agent/secrets/` for the CLI). It is not in
-  `config.yaml`, and it does not sync. A reference resolves only when the
-  entry and its address now are in the record. Else the MCP server does not
-  connect, the web key is not set, and the read of the cluster fails, with
-  the warning "The address of the MCP server “github” changed to <address>.
-  Enter its token again in Tools." (`doctor` shows it). The text of an address
-  (in the warning, the notice, the history, `doctor` and the log) shows only
-  what cannot hold a secret by its shape: the scheme, the host and the port
-  of a url; the name of the program of a stdio server and the numbers of its
-  arguments and of its environment names (`npx, 3 arguments, 1 environment
-  name`); the host names of the cluster; the provider of a web key. The
-  record compares a digest of the full address, so a change of a part that
-  the text does not show still gives the warning. A person
-  writes an entry through the app (a call of the GraphQL tunnel with a viewer
-  of a device of the user): a write of the `settings` endpoint, a change of
-  the `mcpServers` endpoint, or a token that the person enters again. Such a
-  write records an entry only when it sets, changes or confirms an address
-  key or a secret key of that entry: not a write of `enabled` or `policy`,
-  not a write that changes nothing, and not a rename or a restore of a
-  server whose address had no record. The cluster is recorded only by a write
-  that sets its `hosts`, `user` or `sshKey`, or by a write of the whole
-  section that changes it; a write of its password only never records it,
-  and its warning reads "The hosts of the cluster changed to <hosts>. Check
-  the hosts in Settings and save them." A secret key of the cluster that names
-  a free Keychain item (not `cluster-<key>`) has one more record, of the item
-  name. Only a write that names that key, or a write of the whole section
-  that changes its reference, records it. Thus a person who saves the hosts
-  does not confirm an item that a file edit or a model put in the key. A
-  write that is not a person's can name only `cluster-<key>` in a secret key
-  of the cluster (`SECRET_NOT_OWN_ITEM`). A new session of a device of the
-  user shows the notice "The cluster is off." when the section is refused. A
-  save of `tools.mcp` that gives two servers one name is refused
-  (`INVALID_VALUE`), and no server of a name that two servers have gets a
-  secret. A person who moves a server to the Trash keys its
-  record to the Trash record, and a restore records the server only when
-  the Trash record still has that address. A save of the `mcpServers`
-  endpoint moves a Keychain item only with its server, at a rename, a move to
-  the Trash or a restore, and only the own item of that server. A server whose
-  name holds a `.` owns no item. A write with no viewer (a model, the
-  `settings` tool) never makes a record, and drops the record of each entry
-  that it adds, changes or removes. The first load of a home with no record
-  file records each entry of the user level one time (trust on first use),
-  writes the list to the log, writes a mark beside the record, and the first
-  new session of a device of the user shows the list in one notice: "Tokens
-  are now tied to these addresses:". A first record that cannot be saved, a
-  record that cannot be read, and a record that is gone after its mark all
-  fail closed: no reference resolves. A project entry gets no first
-  record. `doctor` lists each recorded entry and its address.
-  After a hand edit of `config.yaml`, a person enters the secret again in
-  Tools of the app (or through the MCP server registry of the app), which
-  records the address of now. The command line has no such path: it comes
-  with the decision of the user on a bind in the Keychain, because a shell
-  can edit the record file itself. The limits of the record: a process of
-  the user, such as a command of the shell tool of a model, can edit or
-  remove the record file; a stdio server can keep its command, its
-  arguments and its `env` and change what it runs (a script file,
-  `npx <package>@latest`); the working folder of a stdio server is not in
-  its address; the record is for one Mac, so a second Mac trusts its first
-  load too; and each ACP connection over stdio or in memory counts as a
-  device of the user, so a shell of a model can start `acp-agent` and write
-  as a person, or start it with `--home` of its own folder, whose first load
-  trusts that configuration (the Keychain service does not depend on the
-  home). The shell is the boundary. The files tool of a session whose folder
-  holds the local root of the home (for example a session in `~`) can read
-  and write the record file by its path; its search verbs skip the folder.
-  Only a bind that the Keychain holds closes these limits. A write
-  of `tools.mcpTrash` through the `settings` endpoint or tool is refused for
-  each caller (`MCP_TRASH_READ_ONLY`): the Trash changes through the
-  `mcpServers` endpoint and tool only.
+- **The MCP Trash changes only through the `mcpServers` endpoint.** A write of
+  `tools.mcpTrash` through the `settings` endpoint or tool is refused for each
+  caller (`MCP_TRASH_READ_ONLY`). A save of the `mcpServers` endpoint moves a
+  Keychain item with its server at a rename, a move to the Trash or a restore.
 - **An external client reads and changes no setting.** A client with the
   trust `external` gets `UNTRUSTED_CLIENT` for each read of the `settings`
   endpoint (`setting`, `sections`, `problems`, `cursor`, `reasoningEffort` and

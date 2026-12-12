@@ -23,12 +23,11 @@ import GraphQL
 /// Each call gets the `GraphQLViewer` of its connection
 /// (``ConnectionTable/viewer(of:)``). The gate of each call
 /// (``startEndpoint(of:)``) has the rule gate of its session, or of the
-/// process for a call with no session; the folder check of the agent
+/// process for a call with no session; and the folder check of the agent
 /// (EXTRAS-9 rule 4: an `external` viewer sees only the folders of the
 /// sessions that it owns or started, so a call that names an other session
 /// gets `NOT_FOUND` before any rule of that session is read, also for a
-/// group of the server scope); and the person mark of the viewer for each
-/// group (``SettingsPersonWrite``). A call that cannot run gets a GraphQL
+/// group of the server scope). A call that cannot run gets a GraphQL
 /// result with one coded error.
 extension RoutedACPAgent {
   /// The handlers of the `_sah/graphql/*` methods for one connection. Each

@@ -44,7 +44,7 @@ import Testing
 
   /// The reference name of the Tavily key: the own item of the key (card
   /// ^42v3rrv).
-  private static let referenceName = SecretItemName.webAPIKey(.tavily)
+  private static let referenceName = "web-tavily"
 
   /// The value that the secret store holds for ``referenceName``.
   private static let secretValue = "settings-store-secret-5e19c3"

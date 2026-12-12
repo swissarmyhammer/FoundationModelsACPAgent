@@ -11,8 +11,7 @@ import ULID
 ///
 /// The caller of an endpoint says who it is: a person gives a viewer (``PersonViewer``), and a
 /// model run calls with no viewer inside its `ToolContext`. A test that changes a setting as a
-/// model runs the call in ``context``. A write of a model records no address of a secret (card
-/// ^m9df7c5).
+/// model runs the call in ``context``.
 enum ModelRun {
   /// The context of one tool call of a root model run in an interactive session.
   static let context = context(of: ULID())

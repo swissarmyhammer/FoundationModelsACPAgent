@@ -56,8 +56,8 @@ import GraphQL
 /// Each client can read and change the settings: a device of the user, and a
 /// call with no viewer (the agent, and the ``SettingsTool`` of a session).
 ///
-/// A secret key holds only a `keychain:<name>` reference to its own Keychain
-/// item (``SecretItemName``), and no secret value goes through the endpoint
+/// A secret key holds only a `keychain:<name>` reference to a Keychain item,
+/// and no secret value goes through the endpoint
 /// (``SettingsSecretKeys``). ``SettingsTool`` runs each call of the model on
 /// this same endpoint.
 public final class SettingsGraph: GraphQLEndpoint, Sendable {

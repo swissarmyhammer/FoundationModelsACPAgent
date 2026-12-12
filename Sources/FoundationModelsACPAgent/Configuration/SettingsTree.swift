@@ -156,11 +156,6 @@ struct MergedSettings {
   /// The level that set each key path of ``root``.
   private let sourcesByKeyPath: [[String]: DotfolderStack.Source]
 
-  /// The tree of each level, lowest precedence first, as the merge got it.
-  /// The secret rules of the load read the levels that are not the project
-  /// level (``SecretReferenceGuard``).
-  let levels: [LevelTree]
-
   /// Merges `levels`, lowest precedence first.
   ///
   /// - Parameter levels: The tree of each level and its source.
@@ -183,7 +178,6 @@ struct MergedSettings {
     root = merged
     self.warnings = warnings
     sourcesByKeyPath = sources
-    self.levels = levels
   }
 
   /// The level that set `keyPath`.

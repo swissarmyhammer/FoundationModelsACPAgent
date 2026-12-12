@@ -229,8 +229,7 @@ struct SettingsGraphFixture {
   }
 
   /// Runs one document against the endpoint as a model: with no viewer, inside the tool call of
-  /// a model run (``ModelRun``). A write of a model records no address of a secret (card
-  /// ^m9df7c5).
+  /// a model run (``ModelRun``).
   ///
   /// - Parameters:
   ///   - document: The GraphQL document.

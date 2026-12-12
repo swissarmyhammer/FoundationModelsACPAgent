@@ -119,7 +119,7 @@ import Testing
       "cluster:\n  enabled: true\n  user: ml\n  password: keychain:\(Self.item)\n",
       in: fixture.userDirectory)
 
-    let section = try fixture.makeLoader(secretStore: Self.store).loadUserCluster().section
+    let section = try fixture.makeLoader(secretStore: Self.store).loadUserCluster()
 
     #expect(section.password?.value == Self.token)
   }
@@ -136,7 +136,7 @@ import Testing
       "cluster:\n  enabled: true\n  hosts: [second.local]\n  user: ml\n  password: keychain:\(Self.item)\n",
       in: fixture.userDirectory)
 
-    let section = try loader.loadUserCluster().section
+    let section = try loader.loadUserCluster()
 
     #expect(section.hosts == ["second.local"])
   }

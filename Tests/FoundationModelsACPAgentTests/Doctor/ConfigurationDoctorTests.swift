@@ -31,7 +31,7 @@ struct ConfigurationDoctorTests {
   private static let loadFixCommand = "config show"
 
   /// The reference name of the secret reference cases.
-  private static let referenceName = SecretItemName.webAPIKey(.tavily)
+  private static let referenceName = "web-tavily"
 
   /// The value that the store of the secret reference cases holds.
   private static let referenceValue = "doctor-secret-value-5e2b17"
@@ -217,9 +217,6 @@ struct ConfigurationDoctorTests {
   }
 
   // MARK: - The secret references
-
-  // Each test writes the reference at the user level: a reference of the
-  // project level gets no first record of its address (card ^m9df7c5).
 
   /// A reference with no item is one `.warning` whose message names the
   /// reference and the key path, and whose fix names the reference.

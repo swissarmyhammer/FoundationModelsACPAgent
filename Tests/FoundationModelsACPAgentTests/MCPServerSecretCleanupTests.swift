@@ -176,28 +176,27 @@ import Testing
     #expect(try secrets.value(forReference: "mcp.remote.header.Authorization") == "t1")
   }
 
-  /// A new server that names the item of a live server is refused (card
-  /// ^42v3rrv), and no value is copied into an item of the new server.
-  @Test func aServerThatNamesTheItemOfALiveServerIsRefused() async throws {
+  /// A new server that names the item of a live server keeps that reference: the save copies no
+  /// value into an item of the new server, and the item of the live server stays.
+  @Test func aServerThatNamesTheItemOfALiveServerKeepsTheReference() async throws {
     let secrets = InMemoryWritableSecretStore()
     let (registry, _) = try Self.registry(label: "mcp-cleanup-copy-live", secrets: secrets)
     try await registry.add(Self.http("remote"), secrets: [.header("Authorization"): "t1"])
 
-    await #expect(throws: (any Error).self) {
-      try await registry.add(
-        MCPServerEntry(
-          name: "mirror",
-          transport: .http(
-            url: "https://example.com/mirror",
-            headers: ["Authorization": "keychain:mcp.remote.header.Authorization"])))
-    }
+    try await registry.add(
+      MCPServerEntry(
+        name: "mirror",
+        transport: .http(
+          url: "https://example.com/mirror",
+          headers: ["Authorization": "keychain:mcp.remote.header.Authorization"])))
+
     #expect(try secrets.value(forReference: "mcp.mirror.header.Authorization") == nil)
+    #expect(try secrets.value(forReference: "mcp.remote.header.Authorization") == "t1")
   }
 
-  /// A new server that names the item of a record that stays in the Trash
-  /// is refused (card ^42v3rrv): the save does not copy the value of the
-  /// record into an item of the new server.
-  @Test func aServerThatNamesTheItemOfATrashRecordIsRefused() async throws {
+  /// A new server that names the item of a record that stays in the Trash keeps that reference:
+  /// the save does not copy the value of the record into an item of the new server.
+  @Test func aServerThatNamesTheItemOfATrashRecordKeepsTheReference() async throws {
     let secrets = InMemoryWritableSecretStore()
     let (registry, storage) = try Self.registry(label: "mcp-cleanup-copy-trash", secrets: secrets)
     try await registry.add(Self.http("remote"), secrets: [.header("Authorization"): "t1"])
@@ -206,14 +205,14 @@ import Testing
     let item = MCPSecretKey.header("Authorization").keychainItemName(
       server: SettingsMCPServerStorage.trashOwner(of: record.trashID))
 
-    await #expect(throws: (any Error).self) {
-      try await registry.add(
-        MCPServerEntry(
-          name: "thief",
-          transport: .http(
-            url: "https://example.com/thief", headers: ["Authorization": "keychain:\(item)"])))
-    }
+    try await registry.add(
+      MCPServerEntry(
+        name: "thief",
+        transport: .http(
+          url: "https://example.com/thief", headers: ["Authorization": "keychain:\(item)"])))
+
     #expect(try secrets.value(forReference: "mcp.thief.header.Authorization") == nil)
+    #expect(try secrets.value(forReference: item) == "t1")
   }
 
   /// The writer deletes a value, and a delete of a missing value is not an

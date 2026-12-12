@@ -52,7 +52,7 @@ struct ConfigShowTests {
   private static let webKeyYAML = "tools:\n  web:\n    apiKeys:\n      tavily: \(webKeyValue)\n"
 
   /// The reference name that ``webReferenceYAML`` names.
-  private static let webReferenceName = SecretItemName.webAPIKey(.tavily)
+  private static let webReferenceName = "web-tavily"
 
   /// A project `config.yaml` that sets the Tavily key as a `keychain:`
   /// reference.
@@ -60,8 +60,7 @@ struct ConfigShowTests {
     "tools:\n  web:\n    apiKeys:\n      tavily: keychain:\(webReferenceName)\n"
 
   /// The reference name of the MCP header token.
-  private static let mcpReferenceName = SecretItemName.mcpServer(
-    "remote", .header("Authorization"))
+  private static let mcpReferenceName = MCPSecretKey.header("Authorization").keychainItemName(server: "remote")
 
   /// The value that the store gives for ``mcpReferenceName``.
   private static let mcpReferenceValue = "show-mcp-secret-value-6a20f9"
@@ -456,8 +455,7 @@ struct ConfigShowTests {
 
   /// A `keychain:` reference shows as its reference in the YAML, the JSON
   /// and the annotated report, and the value that the store gives never
-  /// shows. The reference is at the user level: a reference of the project
-  /// level gets no first record of its address (card ^m9df7c5).
+  /// shows.
   @Test(arguments: [[], ["--json"], ["--source"]])
   func aSecretReferenceShowsAsItsReference(arguments: [String]) async throws {
     let fixture = ConfigCommandFixture(label: "ConfigShowTests-web-reference")
@@ -476,7 +474,7 @@ struct ConfigShowTests {
 
   /// An MCP header reference shows as its reference, and a literal header
   /// is redacted, in the YAML, the JSON and the annotated report. No value
-  /// shows. The server is at the user level (card ^m9df7c5).
+  /// shows.
   @Test(arguments: [[], ["--json"], ["--source"]])
   func anMCPHeaderShowsAsItsReferenceOrRedacted(arguments: [String]) async throws {
     let fixture = ConfigCommandFixture(label: "ConfigShowTests-mcp-secrets")

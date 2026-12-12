@@ -585,7 +585,7 @@ public struct ComposedAgent: Sendable {
     try makeRouter(
       for: modelSource, gatedBy: chunkGate, scriptedBy: stubScript,
       recordingInto: recordingsDirectory, hooks: hooks, home: home,
-      huggingFaceTokenProvider: huggingFaceTokenProvider, cluster: loader.loadUserCluster().section,
+      huggingFaceTokenProvider: huggingFaceTokenProvider, cluster: loader.loadUserCluster(),
       modelLoader: modelLoader)
   }
 

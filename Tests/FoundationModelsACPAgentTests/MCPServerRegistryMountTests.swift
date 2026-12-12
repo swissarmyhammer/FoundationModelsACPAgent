@@ -114,11 +114,7 @@ import Testing
       name: "remote", transport: .http(url: "https://example.com/mcp", headers: [:]))
     let registry = composed.agent.mcpServerRegistry
 
-    // A person adds the server (the app through the tunnel): only a write of
-    // a person records the address of its secret (card ^m9df7c5).
-    try await SettingsPersonWrite.run(as: GraphQLViewer(clientId: "app-of-the-user")) {
-      _ = try await registry.add(entry, secrets: [.header("Authorization"): "token-2"])
-    }
+    _ = try await registry.add(entry, secrets: [.header("Authorization"): "token-2"])
     let cwd = makeResolvedDirectory(label: "MCPServerRegistryMountTests-agent-cwd")
     let merged = try await composed.agent.settingsStore.merged(for: cwd).configuration
     await composed.closeOpenSessions()

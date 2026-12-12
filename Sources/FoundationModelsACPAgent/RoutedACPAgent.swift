@@ -974,8 +974,8 @@ public actor RoutedACPAgent: Agent {
       storage: SettingsMCPServerStorage(
         store: settingsStore, secrets: self.secretStore as? any SecretStore & SecretWriter),
       reservedNames: ToolCatalog.reservedMCPServerNames,
-      secrets: (self.secretStore as? any SecretWriter).map { [settingsStore] writer in
-        AgentMCPServerSecrets(writer: writer, settings: settingsStore)
+      secrets: (self.secretStore as? any SecretWriter).map { writer in
+        AgentMCPServerSecrets(writer: writer)
       },
       connections: mcpConnections)
     self.mcpServersEndpoint = MCPServersGraph.endpoint(of: mcpServerRegistry)

@@ -135,9 +135,7 @@ struct ScriptedPromptFixture {
   ///   - projectConfigYAML: The project `config.yaml` to write under
   ///     `<cwd>/.<name>/` before `session/new`, or `nil` for none.
   ///   - userConfigYAML: The user `config.yaml` to write in the user layer,
-  ///     or `nil` to write none. A `keychain:` reference resolves only here:
-  ///     a reference of the project level gets no first record of its
-  ///     address (card ^m9df7c5).
+  ///     or `nil` to write none.
   ///   - mcpServers: The client's per-session MCP servers to pass in
   ///     `session/new`, or `nil` for none.
   ///   - additionalDirectories: The `session/new` additional roots, or
@@ -265,9 +263,7 @@ struct ScriptedPromptFixture {
   ///   - projectConfigYAML: The project `config.yaml` to write under
   ///     `<cwd>/.<name>/` before `session/new`, or `nil` for none.
   ///   - userConfigYAML: The user `config.yaml` to write in the user layer,
-  ///     or `nil` to write none. A `keychain:` reference resolves only here:
-  ///     a reference of the project level gets no first record of its
-  ///     address (card ^m9df7c5).
+  ///     or `nil` to write none.
   ///   - mcpServers: The client's per-session MCP servers to pass in
   ///     `session/new`, or `nil` for none.
   ///   - additionalDirectories: The `session/new` additional roots, or

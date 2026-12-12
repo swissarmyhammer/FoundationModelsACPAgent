@@ -6,8 +6,8 @@ import FoundationModelsRules
 import GraphQL
 
 /// One call on the start schema of the one endpoint `sah` (step 5, card ^4gj3a0j): the agent
-/// binds the store of each group at the call, and gives the gate, the folder check and the
-/// person mark of the call to each group.
+/// binds the store of each group at the call, and gives the gate and the folder check
+/// of the call to each group.
 ///
 /// - A call WITH a session reaches each group: the groups of the agent itself, then the groups
 ///   of the registry of that session.
@@ -39,8 +39,7 @@ extension RoutedACPAgent {
   }
 
   /// Runs one query or mutation document on the start schema of `sah`, with the viewer of the
-  /// call, after the check of the document (``requireRunnableDocument(of:)``). The person mark of the viewer (``SettingsPersonWrite``) applies to each group of the
-  /// document.
+  /// call, after the check of the document (``requireRunnableDocument(of:)``).
   ///
   /// - Parameters:
   ///   - call: The document, its variables, its operation and its session.
@@ -53,11 +52,9 @@ extension RoutedACPAgent {
     let groups = CallGroups(groups: try callGroups(of: call.sessionId))
     try requireRunnableDocument(of: call)
     return try await CallGroups.$current.withValue(groups) {
-      try await SettingsPersonWrite.run(as: viewer) {
-        try await endpoint.execute(
-          query: call.query, variables: call.variables, operationName: call.operationName,
-          viewer: viewer)
-      }
+      try await endpoint.execute(
+        query: call.query, variables: call.variables, operationName: call.operationName,
+        viewer: viewer)
     }
   }
 

@@ -114,32 +114,6 @@ public enum SettingsStoreError: Error, Equatable, Sendable, CustomStringConverti
   /// of the change.
   case templateChange(keyPath: String)
 
-  /// The change writes a `keychain:<name>` reference that names the
-  /// Keychain item of another key (card ^42v3rrv). `keyPath` is the dotted
-  /// key path of the secret key, `reference` is the name, and `ownItem` is
-  /// the one item that the key can name (``SecretItemName``), or `nil` when
-  /// it can name no item.
-  case secretNotOwnItem(keyPath: String, reference: String, ownItem: String?)
-
-  /// The change writes a `keychain:<name>` reference to an item that
-  /// another key of the settings names already (card ^42v3rrv). `keyPath`
-  /// is the dotted key path of the secret key, `otherKeyPath` is the dotted
-  /// key path of another key that names the item, and `reference` is the
-  /// name.
-  case secretSharedItem(keyPath: String, otherKeyPath: String, reference: String)
-
-  /// The change gives the `tools.mcp` list of the level two servers with
-  /// one name. `name` is the name.
-  case duplicateServerName(name: String)
-
-  /// A write that is not a person's (a model, a tool call) gives a secret
-  /// key of the `cluster` section a `keychain:<name>` reference that is not
-  /// the own item of that key (``SecretItemName/modelOwnItemKeyPaths``).
-  /// `keyPath` is the dotted key path of the secret key, `reference` is the
-  /// name, and `ownItem` is the one item that the write can name. It has the
-  /// code of ``secretNotOwnItem(keyPath:reference:ownItem:)``.
-  case modelSecretNotOwnItem(keyPath: String, reference: String, ownItem: String)
-
   /// A human-readable reason that names the level or the key.
   public var description: String {
     switch self {
@@ -155,22 +129,6 @@ public enum SettingsStoreError: Error, Equatable, Sendable, CustomStringConverti
     case .templateChange(let keyPath):
       return
         "the change of \"\(keyPath)\" changes the template syntax of the file, and the caller cannot change it"
-    case .secretNotOwnItem(let keyPath, let reference, let ownItem):
-      return
-        "\"\(keyPath)\" names \"\(ConfiguredSecret.referencePrefix)\(reference)\", the own Keychain item "
-        + "of another key; " + SecretItemName.ownItemHint(ownItem)
-    case .secretSharedItem(let keyPath, _, let reference):
-      return
-        "\"\(keyPath)\" names \"\(ConfiguredSecret.referencePrefix)\(reference)\", a Keychain item that "
-        + "another key names; " + SecretItemName.sharedItemHint
-    case .duplicateServerName(let name):
-      return
-        "two MCP servers of \"\(SecretAddressEntries.mcpKeyPath.joined(separator: LoadedConfiguration.keyPathSeparator))\" "
-        + "have the name \"\(name)\"; give each server a name of its own"
-    case .modelSecretNotOwnItem(let keyPath, let reference, let ownItem):
-      return
-        "\"\(keyPath)\" names \"\(ConfiguredSecret.referencePrefix)\(reference)\"; "
-        + SecretItemName.modelOwnItemCorrection(keyPath: keyPath, ownItem: ownItem)
     case .noLayer(.user):
       return "the settings folders give no folder for the user level"
     case .noLayer(.session(let workingDirectory)):
@@ -461,17 +419,6 @@ public actor SettingsStore {
     return try loader.loadedConfiguration(from: merged)
   }
 
-  /// The merged settings of the user level only (no session level), from the levels in memory,
-  /// with the steps of ``merged(for:)``: each secret reference resolved by the same guards
-  /// (``SecretReferenceGuard``), also the record of the addresses of the secrets.
-  ///
-  /// - Returns: The decoded configuration, its warnings, and the layer that set each key.
-  /// - Throws: What ``merged(for:)`` throws.
-  func mergedUserLevel() throws -> LoadedConfiguration {
-    let (merged, loader) = try mergedSettings(for: nil)
-    return try loader.loadedConfiguration(from: merged)
-  }
-
   /// The merged value of one key for a working directory, or for the user
   /// level only, and the layer that set it. A secret reference stays a
   /// reference. The old key path of the marketplace list reads the new key path
@@ -538,31 +485,6 @@ public actor SettingsStore {
       } catch let error as SettingsLoadError {
         return error
       }
-    }
-  }
-
-  /// Each entry of the merged levels of a working directory whose address
-  /// now is not the address that a person recorded (card ^m9df7c5): the
-  /// entries that a load of the same levels refuses, with the warning that
-  /// it gives. A home with no record file first gets its first record, as a
-  /// load does (``SecretAddressBook/recordedEntries(firstUse:)``).
-  ///
-  /// - Parameter cwd: The working directory of the session level, or `nil`
-  ///   for the user level only.
-  /// - Returns: The changed entries, in the order of the load: the MCP
-  ///   servers, the web API keys, then the cluster.
-  /// - Throws: What ``startWatching(cwd:)`` throws, with a level file that does
-  ///   not load given as its ``SettingsLoadError``.
-  public func secretAddressProblems(cwd: URL?) throws -> [SecretAddressProblem] {
-    let settings = try settingsToRead(for: cwd)
-    let entries = SecretAddressEntries.entries(in: settings, project: cwd)
-    let recorded = secretAddressBook.recordedEntries(firstUse: entries)
-    let hosts = SecretAddressEntries.userCluster(in: settings)?.hosts
-    return try entries.filter { recorded?.contains($0) != true }.map { entry in
-      let level = cwd.flatMap { entry.scope == .user ? nil : SettingsLevel.session($0) } ?? .user
-      return SecretAddressProblem(
-        level: level, path: try levelState(of: level).file.path, entry: entry,
-        hosts: entry.kind == .cluster ? hosts : nil)
     }
   }
 
@@ -967,9 +889,7 @@ public actor SettingsStore {
     byChildRun: Bool,
     transform: (YAMLValue) throws -> (tree: YAMLValue, ids: ChangedIDs)
   ) async throws {
-    let isPersonWrite = SettingsPersonWrite.isCurrent
     var state = try levelState(of: level)
-    let oldRoot = state.root
     let source = try SettingsSourceText(text: state.text, keyPath: keyPath)
     try source.requireKeepable(keyPath)
     var tree = source.tree
@@ -979,9 +899,6 @@ public actor SettingsStore {
     }
     let (changed, ids) = try transform(tree)
     guard changed != source.tree else {
-      if isPersonWrite {
-        recordWrite(at: keyPath, level: level, from: oldRoot, to: oldRoot, byPerson: true)
-      }
       return
     }
     if source.addsTokens(changed) {
@@ -1006,234 +923,18 @@ public actor SettingsStore {
     {
       throw SettingsStoreError.marketplacesChange(keyPath: SettingsTreeDifference.id(of: keyPath))
     }
-    let merged = try check(root, of: level, requiresKnownProfile: requiresKnownProfile)
-    try Self.requireUniqueServerNames(changedBy: state.root, to: root)
-    try Self.requireOwnItems(
-      addedBy: state.root, to: root, merged: merged, byPerson: isPersonWrite)
+    try check(root, of: level, requiresKnownProfile: requiresKnownProfile)
     try Self.write(text, to: state.file)
     let clearsLoadError = state.loadError != nil
     state.root = root
     state.text = text
     state.loadError = nil
     keep(state)
-    recordWrite(at: keyPath, level: level, from: oldRoot, to: root, byPerson: isPersonWrite)
     await record(
       SettingsLoggedChange(change: SettingsChange(level: level, keyPath: keyPath), ids: ids))
     if clearsLoadError {
       await record(
         SettingsLoggedChange(change: SettingsChange(level: level, keyPath: nil), ids: ChangedIDs()))
-    }
-  }
-
-  // MARK: - The addresses of the secrets
-
-  /// The record of the addresses of the secrets of the home of this store
-  /// (card ^m9df7c5).
-  public nonisolated var secretAddressBook: SecretAddressBook {
-    SecretAddressBook(home: settingsFolders.home)
-  }
-
-  /// Changes the record of the addresses of the secrets for one write of
-  /// `level` (``SecretAddressWriteRecord``, card ^m9df7c5): a write of a
-  /// person records the entries whose address or secret it sets, changes or
-  /// confirms; each other write drops the record of each entry that it
-  /// adds, changes or removes. A home with no record file first gets the
-  /// first record of the entries of the user level before the write.
-  ///
-  /// The write of the level is saved before this call, so a read that
-  /// fails here does not fail the write: the log gets an error, and the
-  /// entries keep their old records (a person write then fails closed).
-  ///
-  /// - Parameters:
-  ///   - keyPath: The key path of the write.
-  ///   - level: The level of the write.
-  ///   - before: The rendered tree of the level before the write.
-  ///   - after: The rendered tree of the level after the write.
-  ///   - byPerson: `true` for a write of a person (``SettingsPersonWrite``).
-  private func recordWrite(
-    at keyPath: [String], level: SettingsLevel, from before: YAMLValue, to after: YAMLValue,
-    byPerson: Bool
-  ) {
-    do {
-      try recordWriteNow(at: keyPath, level: level, from: before, to: after, byPerson: byPerson)
-    } catch {
-      Self.logUnrecordedPersonWrite(error)
-    }
-  }
-
-  /// The work of ``recordWrite(at:level:from:to:byPerson:)``.
-  ///
-  /// - Parameters:
-  ///   - keyPath: The key path of the write.
-  ///   - level: The level of the write.
-  ///   - before: The rendered tree of the level before the write.
-  ///   - after: The rendered tree of the level after the write.
-  ///   - byPerson: `true` for a write of a person.
-  /// - Throws: What a read of the user level or of the defaults layer
-  ///   throws.
-  private func recordWriteNow(
-    at keyPath: [String], level: SettingsLevel, from before: YAMLValue, to after: YAMLValue,
-    byPerson: Bool
-  ) throws {
-    let lower = level == .user ? [] : [try levelState(of: .user).tree]
-    let project = level.workingDirectory
-    let scope = project.map(SecretAddressScope.project(of:)) ?? .user
-    let mergedBefore = try mergedSettings(over: lower + [(source: level.source, root: before)])
-    let mergedAfter = try mergedSettings(over: lower + [(source: level.source, root: after)])
-    let change = SecretAddressWriteRecord.Change(
-      before: SecretAddressEntries.entries(in: mergedBefore, project: project)
-        .filter { $0.scope == scope },
-      after: SecretAddressEntries.entries(in: mergedAfter, project: project)
-        .filter { $0.scope == scope },
-      serversBefore: MCPToolSection.servers(in: mergedBefore.root),
-      serversAfter: MCPToolSection.servers(in: mergedAfter.root),
-      clusterItemsBefore: SecretAddressEntries.clusterItems(in: mergedBefore),
-      clusterItemsAfter: SecretAddressEntries.clusterItems(in: mergedAfter),
-      trashBefore: Self.trashRecords(in: before),
-      trashAfter: Self.trashRecords(in: after))
-    let record =
-      byPerson
-      ? SecretAddressWriteRecord.ofPersonWrite(
-        change, at: keyPath, recorded: Set(secretAddressBook.recordedEntries() ?? []))
-      : SecretAddressWriteRecord.ofOtherWrite(change)
-    let userEntries =
-      level == .user
-      ? change.before
-      : SecretAddressEntries.entries(in: try mergedSettings(over: lower), project: nil)
-    secretAddressBook.update(
-      recording: record.written, dropping: record.dropped, firstUse: userEntries)
-  }
-
-  /// The records of the Trash of the MCP servers of a level tree: the
-  /// Trash ID and the server of each one.
-  ///
-  /// - Parameter root: The tree of the level.
-  /// - Returns: The records, or none when the level has no Trash or its
-  ///   Trash does not decode.
-  private static func trashRecords(in root: YAMLValue) -> [SecretAddressWriteRecord.TrashRecord] {
-    guard let list = root.value(at: SettingsMCPServerStorage.trashKeyPath),
-      let records = try? list.decoded(as: [TrashedItem<MCPServerConfiguration>].self)
-    else {
-      return []
-    }
-    return records.map { ($0.trashID, $0.item) }
-  }
-
-  /// Records the address now of the user server `name`, after a person
-  /// wrote one of its secrets through the MCP server registry (card
-  /// ^m9df7c5): a person who enters the token again confirms the address
-  /// that the server has now. A call that is not a person records nothing.
-  ///
-  /// A read that fails gives an error in the log, and the server keeps its
-  /// old record (fail closed): the value of the secret is written already.
-  ///
-  /// - Parameter name: The name of the server.
-  func recordPersonSecret(ofServer name: String) {
-    guard SettingsPersonWrite.isCurrent else {
-      return
-    }
-    do {
-      let entries = try userSecretEntries()
-      let keyPath = MCPServerConfiguration.keyPath(ofServer: name)
-      secretAddressBook.update(
-        recording: entries.filter { $0.keyPath == keyPath }, dropping: [], firstUse: entries)
-    } catch {
-      Self.logUnrecordedPersonWrite(error)
-    }
-  }
-
-  /// The entries of the user level with a `keychain:` reference, with their
-  /// addresses now.
-  ///
-  /// - Returns: The entries.
-  /// - Throws: What a read of the user level or of the defaults layer
-  ///   throws.
-  private func userSecretEntries() throws -> [SecretAddressEntry] {
-    SecretAddressEntries.entries(
-      in: try mergedSettings(over: [try levelState(of: .user).tree]), project: nil
-    ).filter { $0.scope == .user }
-  }
-
-  /// Writes the log record of a write of a person whose address the store
-  /// could not record. The record holds the case of the error, never a
-  /// value.
-  ///
-  /// - Parameter error: The error of the read.
-  private static func logUnrecordedPersonWrite(_ error: any Error) {
-    ACPAgentTelemetry.logger(.configuration).error(
-      "The address of a secret that a person wrote was not recorded. The entry gets no secret.",
-      metadata: ACPAgentTelemetry.errorMetadata(error))
-  }
-
-  /// Refuses a change of the `tools.mcp` list of a level that leaves two
-  /// servers with one name: the record of the addresses of the secrets
-  /// knows a server by its name only. A change that keeps the list as it is
-  /// passes, so an old file does not stop the change of another key; the
-  /// configuration load gives no secret to a server of such a name.
-  ///
-  /// - Parameters:
-  ///   - before: The rendered tree of the level before the change.
-  ///   - after: The rendered tree of the level after the change.
-  /// - Throws: ``SettingsStoreError/duplicateServerName(name:)``.
-  private static func requireUniqueServerNames(changedBy before: YAMLValue, to after: YAMLValue)
-    throws
-  {
-    guard MCPToolSection.servers(in: before) != MCPToolSection.servers(in: after),
-      let name = MCPToolSection.repeatedNames(in: after).sorted().first
-    else {
-      return
-    }
-    throw SettingsStoreError.duplicateServerName(name: name)
-  }
-
-  /// Refuses a change that writes a `keychain:<name>` reference to the
-  /// Keychain item of another key (card ^42v3rrv), from each caller: the
-  /// `settings` endpoint, the MCP server registry and each other writer of
-  /// the store. The item of another key is its own item name
-  /// (``SecretItemName/namesOtherItem(_:ownItem:)``), or an item that
-  /// another key of the merged settings names already
-  /// (``SettingsSecretKeys/sharedReferenceNames(in:)``). A free item name
-  /// (D101) passes, except in a secret key of the `cluster` section for a
-  /// write that is not a person's: that write can name only the own item of
-  /// the key (``SecretItemName/modelOwnItemKeyPaths``). A reference that the
-  /// level held before the change does not refuse it, so an old file does
-  /// not stop the change of another key; the configuration load does not
-  /// resolve such a reference.
-  ///
-  /// - Parameters:
-  ///   - before: The rendered tree of the level before the change.
-  ///   - after: The rendered tree of the level after the change.
-  ///   - merged: The merged tree of the levels after the change.
-  ///   - byPerson: `true` for a write of a person (``SettingsPersonWrite``).
-  /// - Throws: ``SettingsStoreError/secretNotOwnItem(keyPath:reference:ownItem:)``
-  ///   for the first added reference to the own item of another key;
-  ///   ``SettingsStoreError/modelSecretNotOwnItem(keyPath:reference:ownItem:)``
-  ///   for the first added reference of a cluster key to another item than
-  ///   its own, in a write that is not a person's; or
-  ///   ``SettingsStoreError/secretSharedItem(keyPath:otherKeyPath:reference:)``
-  ///   for the first added reference to an item that another key names.
-  private static func requireOwnItems(
-    addedBy before: YAMLValue, to after: YAMLValue, merged: YAMLValue, byPerson: Bool
-  ) throws {
-    let added = SettingsSecretKeys.addedReferenceSlots(addedBy: before, to: after)
-    if let slot = added.first(where: \.namesOtherItem) {
-      throw SettingsStoreError.secretNotOwnItem(
-        keyPath: slot.keyPath, reference: slot.referenceName ?? "", ownItem: slot.ownItem)
-    }
-    if !byPerson, let slot = added.first(where: \.refusesModelReference) {
-      throw SettingsStoreError.modelSecretNotOwnItem(
-        keyPath: slot.keyPath, reference: slot.referenceName ?? "", ownItem: slot.ownItem ?? "")
-    }
-    let shared = SettingsSecretKeys.sharedReferenceNames(in: merged)
-    let sharedSlot = added.first { slot in
-      slot.checksOwnItem && shared.contains(slot.referenceName ?? "")
-    }
-    if let slot = sharedSlot {
-      let reference = slot.referenceName ?? ""
-      throw SettingsStoreError.secretSharedItem(
-        keyPath: slot.keyPath,
-        otherKeyPath: SettingsSecretKeys.otherKeyPath(naming: reference, besides: slot, in: merged),
-        reference: reference)
     }
   }
 
@@ -1740,16 +1441,6 @@ public actor SettingsStore {
 }
 
 extension SettingsStoreError: CodedError {
-  /// The code of ``secretNotOwnItem(keyPath:reference:ownItem:)``.
-  public static let secretNotOwnItemCode = "SECRET_NOT_OWN_ITEM"
-
-  /// The code of ``secretSharedItem(keyPath:otherKeyPath:reference:)``.
-  public static let secretSharedItemCode = "SECRET_SHARED_ITEM"
-
-  /// The code of ``duplicateServerName(name:)``: the code of each value that
-  /// the `settings` endpoint refuses as not valid.
-  public static let invalidValueCode = "INVALID_VALUE"
-
   /// The code of ``noLayer(_:)`` and ``retiredKey(keyPath:)``: the code that
   /// the `settings` endpoint gives for them too.
   public static let noLevelCode = "NO_LEVEL"
@@ -1762,40 +1453,11 @@ extension SettingsStoreError: CodedError {
     switch self {
     case .noLayer, .retiredKey: Self.noLevelCode
     case .marketplacesChange, .templateChange: ChildAgentRun.refusalCode
-    case .secretNotOwnItem, .modelSecretNotOwnItem: Self.secretNotOwnItemCode
-    case .secretSharedItem: Self.secretSharedItemCode
-    case .duplicateServerName: Self.invalidValueCode
     }
   }
 
-  /// The message of the error. For a refused secret item it is the text
-  /// for a person, and ``correction`` is the text for a model; each other
-  /// case has one text, its ``description``.
+  /// The message of the error: its ``description``.
   public var message: String {
-    switch self {
-    case .secretNotOwnItem:
-      SecretItemName.notOwnItemMessage
-    case .secretSharedItem:
-      SecretItemName.sharedItemMessage
-    case .modelSecretNotOwnItem:
-      SecretItemName.modelNotOwnItemMessage
-    case .noLayer, .retiredKey, .marketplacesChange, .templateChange, .duplicateServerName:
-      description
-    }
-  }
-
-  /// The text for a model of a refused secret item: the key paths, and
-  /// which item to name next. `nil` for each other case.
-  public var correction: String? {
-    switch self {
-    case .secretNotOwnItem(let keyPath, _, let ownItem):
-      SecretItemName.ownItemCorrection(keyPath: keyPath, ownItem: ownItem)
-    case .secretSharedItem(let keyPath, let otherKeyPath, _):
-      SecretItemName.sharedItemCorrection(keyPath: keyPath, otherKeyPath: otherKeyPath)
-    case .modelSecretNotOwnItem(let keyPath, _, let ownItem):
-      SecretItemName.modelOwnItemCorrection(keyPath: keyPath, ownItem: ownItem)
-    case .noLayer, .retiredKey, .marketplacesChange, .templateChange, .duplicateServerName:
-      nil
-    }
+    description
   }
 }

@@ -127,7 +127,7 @@ import Testing
 
   /// The `keychain:` reference of the Tavily key, which the store holds:
   /// the own item of the key (card ^42v3rrv).
-  private static let secretReferenceName = SecretItemName.webAPIKey(.tavily)
+  private static let secretReferenceName = "web-tavily"
 
   /// The value that the store gives for ``secretReferenceName``.
   private static let secretValue = "tcs-secret-value-3b8e51"
@@ -139,12 +139,11 @@ import Testing
 
   /// The `keychain:` reference of ``secretEnvName``, which the store holds
   /// with ``secretValue``: the own item of the env variable.
-  private static let secretEnvReferenceName = SecretItemName.mcpServer(
-    elicitingServerName, .env(secretEnvName))
+  private static let secretEnvReferenceName = MCPSecretKey.env(secretEnvName).keychainItemName(server: elicitingServerName)
 
   /// The `keychain:` reference of the Exa key, which no store holds. Its
   /// warning writes a log record.
-  private static let missingReferenceName = SecretItemName.webAPIKey(.exa)
+  private static let missingReferenceName = "web-exa"
 
   /// The number of prompts that the suite sends.
   private static let promptCount = 4
@@ -366,8 +365,7 @@ import Testing
     ]
   }
 
-  /// The user `config.yaml` (a `keychain:` reference of the project level
-  /// gets no first record of its address, card ^m9df7c5): the loopback MCP
+  /// The user `config.yaml`: the loopback MCP
   /// server with an `env`
   /// value and an `env` value that is a `keychain:` reference, a
   /// `keychain:` reference that the store holds, a `keychain:` reference

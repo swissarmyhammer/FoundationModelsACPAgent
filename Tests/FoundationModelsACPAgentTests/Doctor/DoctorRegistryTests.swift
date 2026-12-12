@@ -27,7 +27,7 @@ struct DoctorRegistryTests {
   private static let toolsCategory = "tools"
 
   /// The number of components the registry states.
-  private static let registeredComponentCount = 12
+  private static let registeredComponentCount = 11
 
   // MARK: - Helpers
 
@@ -54,8 +54,7 @@ struct DoctorRegistryTests {
 
   // MARK: - The registry
 
-  /// The registry states the configuration component, the component of the addresses of the
-  /// secrets, the home component, the marketplaces component, the profile component, the
+  /// The registry states the configuration component, the home component, the marketplaces component, the profile component, the
   /// transcripts component, the runtime component, the cluster component, the folder watch
   /// component of the rules, the component of the GraphQL groups, the component of the kanban
   /// files that Empty Trash removed and the component of the machine id, in that order.
@@ -67,7 +66,7 @@ struct DoctorRegistryTests {
     #expect(components.count == Self.registeredComponentCount)
     #expect(
       components.map(\.doctorCategory) == [
-        ConfigurationDoctor.category, SecretAddressDoctor.category, HomeDoctor.category,
+        ConfigurationDoctor.category, HomeDoctor.category,
         MarketplacesDoctor.category,
         ProfileDoctor.category, TranscriptsDoctor.category, RuntimeDoctor.category, ClusterRouterDoctor.category,
         FolderWatchDoctor.category, ComposedGraphQLDoctor.category, KanbanPurgedFilesDoctor.category,

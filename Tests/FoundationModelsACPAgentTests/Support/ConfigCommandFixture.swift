@@ -19,8 +19,8 @@ struct ConfigCommandFixture {
   let configHome: URL
 
   /// The injected `XDG_DATA_HOME` root; the local root of the home roots
-  /// under it, so a load writes its record of the addresses of the secrets
-  /// (card ^m9df7c5) here and never into the real home.
+  /// under it, so a load writes its files here and never into the real
+  /// home.
   let dataHome: URL
 
   /// Makes the two directories under `/private/tmp`.

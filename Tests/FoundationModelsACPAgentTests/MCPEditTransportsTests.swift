@@ -6,17 +6,14 @@ import Testing
 
 @testable import FoundationModelsACPAgent
 
-/// The transports of an MCP server after an edit (card ^zwscner): a connect gets a secret only
-/// through the guards of a load, and only for the address of the load.
+/// The transports of an MCP server after an edit (card ^zwscner): a connect gets the value of
+/// each `keychain:` reference of the entry.
 @Suite struct MCPEditTransportsTests {
   /// The address of the server of the user level.
   private static let url = "https://mcp.example.test/one"
 
-  /// Another address, for example after a model's edit of the url.
-  private static let otherURL = "https://other.example.test/two"
-
   /// The own item of the `Authorization` header of the server.
-  private static let item = SecretItemName.mcpServer("remote", .header("Authorization"))
+  private static let item = MCPSecretKey.header("Authorization").keychainItemName(server: "remote")
 
   /// The value of the item.
   private static let value = "mcp-edit-transport-secret-5d1"
@@ -71,22 +68,12 @@ import Testing
     return headers.resolvedValues
   }
 
-  /// An entry with the address of the load connects with the secret of the load.
-  @Test func theAddressOfTheLoadGetsTheSecret() async throws {
+  /// An entry connects with the secret of its reference.
+  @Test func anEntryGetsTheSecretOfItsReference() async throws {
     let store = try Self.makeStore(label: "same")
 
-    let server = await MCPEditTransports.resolvedServer(of: Self.entry(url: Self.url), settings: store)
+    let server = MCPEditTransports.resolvedServer(of: Self.entry(url: Self.url), settings: store)
 
     #expect(Self.sentHeaders(of: server) == ["Authorization": Self.value, "X-Mode": Self.literalValue])
-  }
-
-  /// An entry with another address connects with no secret: only its literal values.
-  @Test func anotherAddressGetsNoSecret() async throws {
-    let store = try Self.makeStore(label: "other")
-
-    let server = await MCPEditTransports.resolvedServer(
-      of: Self.entry(url: Self.otherURL), settings: store)
-
-    #expect(Self.sentHeaders(of: server) == ["X-Mode": Self.literalValue])
   }
 }

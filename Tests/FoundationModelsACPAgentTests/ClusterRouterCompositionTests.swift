@@ -102,7 +102,7 @@ import Testing
     let fixture = ConfigurationLoaderTests.Fixture()
     fixture.writeConfig(Self.enabledYAML, in: fixture.userDirectory)
 
-    #expect(try fixture.makeLoader().loadUserCluster().section == Self.enabledSection())
+    #expect(try fixture.makeLoader().loadUserCluster() == Self.enabledSection())
   }
 
   /// The section of the session level of a folder does not reach the Router.
@@ -110,7 +110,7 @@ import Testing
     let fixture = ConfigurationLoaderTests.Fixture()
     fixture.writeConfig(Self.enabledYAML, in: fixture.projectDirectory)
 
-    #expect(try fixture.makeLoader().loadUserCluster().section == ClusterConfiguration())
+    #expect(try fixture.makeLoader().loadUserCluster() == ClusterConfiguration())
   }
 
   /// A key that the section does not have is an error of the read of the user level.

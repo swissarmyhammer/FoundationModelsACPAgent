@@ -60,9 +60,7 @@ import Testing
     ///   - projectConfigYAML: The `config.yaml` to write under
     ///     `<cwd>/.<name>/`, or `nil` to write none.
     ///   - userConfigYAML: The `config.yaml` to write in the user layer, or
-    ///     `nil` to write none. A `keychain:` reference resolves only here:
-    ///     a reference of the project level gets no first record of its
-    ///     address (card ^m9df7c5).
+    ///     `nil` to write none.
     ///   - agentsMarkdown: The `AGENTS.md` to write in `cwd`, or `nil`.
     ///   - secretStore: The store that gives the value of each secret
     ///     reference of the configuration. The default is an empty
@@ -483,7 +481,7 @@ import Testing
   }
 
   /// The reference name of the `keychain:` cases.
-  private static let referenceName = SecretItemName.webAPIKey(.kagi)
+  private static let referenceName = "web-kagi"
 
   /// The value that the store of the `keychain:` cases holds.
   private static let referenceValue = "builtin-secret-value-9d03c4"
@@ -531,12 +529,11 @@ import Testing
   /// A literal MCP header value of the `keychain:` cases.
   /// The reference of the `TOKEN` variable of the MCP server of the
   /// `keychain:` cases: the own item of the variable (card ^42v3rrv).
-  private static let envReferenceName = SecretItemName.mcpServer("echoer", .env("TOKEN"))
+  private static let envReferenceName = MCPSecretKey.env("TOKEN").keychainItemName(server: "echoer")
 
   /// The reference of the `Authorization` header of the MCP server of the
   /// `keychain:` cases: the own item of the header.
-  private static let headerReferenceName = SecretItemName.mcpServer(
-    "remote", .header("Authorization"))
+  private static let headerReferenceName = MCPSecretKey.header("Authorization").keychainItemName(server: "remote")
 
   private static let literalHeaderValue = "builtin-literal-header-2c58d1"
 

@@ -39,8 +39,8 @@ enum ComposedPromptFixture {
 
   /// The environment a suite composes the CLI agent over: the stub model,
   /// the user layer rooted at `configHome`, the local root of the home in a
-  /// folder of `configHome` (so the record of the addresses of the secrets,
-  /// card ^m9df7c5, never goes into the real home), and the defaults layer
+  /// folder of `configHome` (so no file of the agent goes into the real
+  /// home), and the defaults layer
   /// of `StubAgentDefaultsLayer`, which turns the code context and the
   /// skills marketplaces off for each session.
   ///

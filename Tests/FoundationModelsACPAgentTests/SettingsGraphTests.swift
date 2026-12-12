@@ -24,7 +24,7 @@ import Testing
 
   /// The reference name of the Tavily key: the one Keychain item that the
   /// key can name (card ^42v3rrv).
-  private static let referenceName = SecretItemName.webAPIKey(.tavily)
+  private static let referenceName = "web-tavily"
 
   /// The reference of the Tavily key, as the file holds it.
   private static let reference = "keychain:\(referenceName)"
