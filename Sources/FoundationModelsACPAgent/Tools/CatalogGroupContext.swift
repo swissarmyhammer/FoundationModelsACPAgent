@@ -135,13 +135,6 @@ public struct CatalogGroupContext: Sendable {
   /// external session fields of the `sessions` endpoint and group. With no host, they give `EXTERNAL_SESSIONS_UNAVAILABLE`.
   public let externalSessionHost: (any ExternalSessionHost)?
 
-  /// The sessions of each client now (the connection table of the agent),
-  /// or `nil` for a catalog that has no agent. The `sessions` tool and the
-  /// `snapshots` capability give it to their endpoints. No endpoint reads it
-  /// now, because each client sees each session; Multitool keeps the
-  /// parameter until the external client goes from Extras (step B).
-  public let sessionAccessSource: (any SessionAccessSource)?
-
   /// The one folder watcher of the host, which each part of the session that watches folders
   /// gets (the change feed of the `files` capability, and through ``dotfolderWatch`` the skills
   /// and the agents registries of the session), or `nil` for no watch: then a change of a folder
@@ -234,8 +227,6 @@ public struct CatalogGroupContext: Sendable {
   ///     (``sessionSharer``).
   ///   - externalSessionHost: The host of the external sessions of other agents, or `nil` (the
   ///     default) for none (``externalSessionHost``).
-  ///   - sessionAccessSource: The sessions of each client now, or `nil` (the
-  ///     default) for no access check of a subscription (``sessionAccessSource``).
   ///   - folderWatcher: The one folder watcher of the host, or `nil` (the default) for no
   ///     watch (``folderWatcher``).
   ///   - mcpServerRegistry: The MCP server registry of the agent, or `nil`
@@ -263,7 +254,6 @@ public struct CatalogGroupContext: Sendable {
     transcriptSearcher: (any SessionQuerySearcher)? = nil,
     sessionSharer: (any SessionSharer)? = nil,
     externalSessionHost: (any ExternalSessionHost)? = nil,
-    sessionAccessSource: (any SessionAccessSource)? = nil,
     folderWatcher: FolderWatcher? = nil,
     mcpServerRegistry: MCPServerRegistry? = nil,
     marketplaceStores: MarketplaceStoreTable? = nil,
@@ -286,7 +276,6 @@ public struct CatalogGroupContext: Sendable {
     self.transcriptSearcher = transcriptSearcher
     self.sessionSharer = sessionSharer
     self.externalSessionHost = externalSessionHost
-    self.sessionAccessSource = sessionAccessSource
     self.folderWatcher = folderWatcher
     self.mcpServerRegistry = mcpServerRegistry
     self.marketplaceStores = marketplaceStores

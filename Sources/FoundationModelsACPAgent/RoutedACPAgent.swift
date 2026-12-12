@@ -981,7 +981,7 @@ public actor RoutedACPAgent: Agent {
     // Router session that owns the store, from the one map that the
     // `snapshots` capability of each session reads too.
     self.snapshotsEndpoint = SnapshotSessionKeys.shared.makeEndpoint(
-      over: hooks.snapshotStore, accessSource: connections, directory: sessionDirectory)
+      over: hooks.snapshotStore, directory: sessionDirectory)
     self.hostFolderWatcher = folderWatcher
     ruleRootWatches = await Self.watchRuleRootsTogether(
       settingsFolders: settingsFolders, folderWatcher: folderWatcher)

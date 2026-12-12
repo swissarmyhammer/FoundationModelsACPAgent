@@ -118,9 +118,6 @@ public struct CatalogContext: Sendable {
   /// The ``CatalogGroupContext/externalSessionHost`` of ``groups``.
   public var externalSessionHost: (any ExternalSessionHost)? { groups.externalSessionHost }
 
-  /// The ``CatalogGroupContext/sessionAccessSource`` of ``groups``.
-  public var sessionAccessSource: (any SessionAccessSource)? { groups.sessionAccessSource }
-
   /// The ``CatalogGroupContext/folderWatcher`` of ``groups``.
   public var folderWatcher: FolderWatcher? { groups.folderWatcher }
 
@@ -203,8 +200,6 @@ public struct CatalogContext: Sendable {
   ///     default) for none (``externalSessionHost``).
   ///   - folderWatcher: The one folder watcher of the host, or `nil` (the default) for no
   ///     watch (``folderWatcher``).
-  ///   - sessionAccessSource: The sessions of each client now, or `nil` (the
-  ///     default) for no access check of a subscription (``sessionAccessSource``).
   ///   - modelsEndpoint: The `models` endpoint of the agent, or `nil` (the
   ///     default) for no `models` tool (``modelsEndpoint``).
   ///   - mcpServerRegistry: The MCP server registry of the agent, or `nil`
@@ -238,7 +233,6 @@ public struct CatalogContext: Sendable {
     transcriptSearcher: (any SessionQuerySearcher)? = nil,
     sessionSharer: (any SessionSharer)? = nil,
     externalSessionHost: (any ExternalSessionHost)? = nil,
-    sessionAccessSource: (any SessionAccessSource)? = nil,
     folderWatcher: FolderWatcher? = nil,
     modelsEndpoint: ModelsGraph? = nil,
     mcpServerRegistry: MCPServerRegistry? = nil,
@@ -264,7 +258,6 @@ public struct CatalogContext: Sendable {
       transcriptSearcher: transcriptSearcher,
       sessionSharer: sessionSharer,
       externalSessionHost: externalSessionHost,
-      sessionAccessSource: sessionAccessSource,
       folderWatcher: folderWatcher,
       mcpServerRegistry: mcpServerRegistry,
       marketplaceStores: marketplaceStores,

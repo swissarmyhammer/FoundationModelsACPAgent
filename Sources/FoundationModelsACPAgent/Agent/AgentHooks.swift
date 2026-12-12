@@ -27,12 +27,12 @@ public struct AgentHooks: Sendable {
   /// The dispatcher that each Router session sends its hook events to.
   public let dispatcher: HookDispatcher
 
-  /// The hooks that each router of the agent gets: ``dispatcher``, and the
-  /// view of the arguments that each tool event (`PreToolUse`, `PreToolResult`
-  /// and `PostToolUse`) carries. The view is the arguments as the model gave
-  /// them, so the rule check at `PreToolUse` reads the whole call.
+  /// The hooks that each router of the agent gets: ``dispatcher``. Each tool
+  /// event (`PreToolUse`, `PreToolResult` and `PostToolUse`) carries the
+  /// arguments as the model gave them, so the rule check at `PreToolUse` reads
+  /// the whole call.
   public var routerSetup: RouterHookSetup {
-    RouterHookSetup(dispatcher: dispatcher) { $0 }
+    RouterHookSetup(dispatcher: dispatcher)
   }
 
   /// The store of the workspace snapshots, which `SnapshotHook` and the
@@ -142,41 +142,31 @@ final class SnapshotSessionKeys: Sendable {
   /// Makes the agent `snapshots` endpoint over `store` with the key
   /// resolver of this map.
   ///
-  /// The endpoint does not read `accessSource`, because each client sees
-  /// each session; Multitool keeps the parameter until the external client
-  /// goes from Extras (step B). Each endpoint and capability over one store
-  /// gets the same `directory`.
+  /// Each endpoint and capability over one store gets the same `directory`.
   ///
   /// - Parameters:
   ///   - store: The store of the endpoint.
-  ///   - accessSource: The sessions of each client now (the connection table).
   ///   - directory: The session directory of the agent.
   /// - Returns: The endpoint.
   func makeEndpoint(
-    over store: SnapshotStore, accessSource: any SessionAccessSource,
-    directory: any SessionDirectory
+    over store: SnapshotStore, directory: any SessionDirectory
   ) -> SnapshotsGraph {
-    SnapshotsGraph(
-      store: store, sessionKey: sessionKey(of:), accessSource: accessSource, directory: directory)
+    SnapshotsGraph(store: store, sessionKey: sessionKey(of:), directory: directory)
   }
 
   /// Makes the `snapshots` capability of a session over `store` with the
-  /// key resolver of this map, the access source and the directory of
-  /// ``makeEndpoint(over:accessSource:directory:)``.
+  /// key resolver of this map and the directory of
+  /// ``makeEndpoint(over:directory:)``.
   ///
   /// - Parameters:
   ///   - store: The store of the capability.
-  ///   - accessSource: The sessions of each client now, or `nil` for a
-  ///     catalog that has no agent.
   ///   - directory: The session directory of the agent, or `nil` for a
   ///     catalog that has no agent.
   /// - Returns: The capability.
   /// - Throws: The error of the capability of Multitool.
   func makeCapability(
-    over store: SnapshotStore, accessSource: (any SessionAccessSource)?,
-    directory: (any SessionDirectory)?
+    over store: SnapshotStore, directory: (any SessionDirectory)?
   ) throws -> SnapshotsCapability {
-    try SnapshotsCapability(
-      store: store, sessionKey: sessionKey(of:), accessSource: accessSource, directory: directory)
+    try SnapshotsCapability(store: store, sessionKey: sessionKey(of:), directory: directory)
   }
 }

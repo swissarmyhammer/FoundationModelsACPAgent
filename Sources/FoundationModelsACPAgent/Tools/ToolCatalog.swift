@@ -783,8 +783,7 @@ public enum ToolCatalog {
     let tool = try SessionsTool(
       directory: directory, exporter: context.transcriptExporter,
       searcher: context.transcriptSearcher, sharer: context.sessionSharer,
-      externalSessionHost: context.externalSessionHost,
-      accessSource: context.sessionAccessSource)
+      externalSessionHost: context.externalSessionHost)
     return tool
   }
 
@@ -805,7 +804,7 @@ public enum ToolCatalog {
   /// Builds the Multitool registry over the enabled capability modules.
   ///
   /// Each enabled section becomes one builder call:
-  /// `files` is confined to the session root set through
+  /// `files` works on the session root set through
   /// `withFiles(root:additionalRoots:folderWatch:)`, its change feed watches with the
   /// folder watcher of the host (``CatalogContext/folderWatcher``), and its
   /// search verbs skip each path that `tools.files.exclude` names (an exclude list that is
@@ -815,7 +814,7 @@ public enum ToolCatalog {
   /// mounts `tools.web.search` and `tools.web.read` with the providers
   /// that ``CatalogContext/environment`` and `tools.web.apiKeys` select (see
   /// ``WebComposition``), `git` mounts the read-only `tools.git` verbs
-  /// over the session working directory through `withGit(root:deniedPaths:)`,
+  /// over the session working directory through `withGit(root:)`,
   /// `environment` mounts the read-only `tools.environment` verbs
   /// (`variables`, `os` and `now`) through `withEnvironment()`, and
   /// `mcp` composes the config-derived servers with the client's
@@ -899,16 +898,11 @@ public enum ToolCatalog {
       // folder watcher of the host, so the process has one FSEvents stream.
       // A context with no watcher gives `.none`: no watch of the disk, and a
       // change through the tools still reaches the change feed.
-      // Multitool requires `deniedPaths`. The agent denies no path: the OS protects the files.
-      // Multitool removes the parameter (card 0kth8ya).
       try builder.withFiles(
         root: context.workingDirectory,
         additionalRoots: Set(context.additionalRoots),
-        readOnly: options.readOnly,
-        allowSymlinks: options.allowSymlinks,
         recordsChanges: options.recordsChanges,
         excludePatterns: options.exclude ?? [],
-        deniedPaths: .none,
         folderWatch: context.folderWatcher.map(FilesFolderWatch.watcher) ?? .none)
     }
     let shell = try await composeShell(into: builder, context: context)
@@ -1032,8 +1026,7 @@ public enum ToolCatalog {
   ) async throws -> BuiltRegistry {
     try WebComposition.compose(into: builder, context: context)
     // The `git` group is always on (card ^zrrkt8x): the rules gate each change.
-    // Multitool requires `deniedPaths`; the agent denies no path (card 0kth8ya of Multitool).
-    builder.withGit(root: context.workingDirectory, deniedPaths: .none)
+    builder.withGit(root: context.workingDirectory)
     if context.configuration.tools.environment.mountedOptions != nil {
       // The field `variables` of the group `environment` reads the environment of the
       // process, not the context environment: Multitool gives no public
@@ -1049,8 +1042,7 @@ public enum ToolCatalog {
     if let snapshotStore = context.snapshotStore {
       builder.withCapability(
         try SnapshotSessionKeys.shared.makeCapability(
-          over: snapshotStore, accessSource: context.sessionAccessSource,
-          directory: context.sessionDirectory))
+          over: snapshotStore, directory: context.sessionDirectory))
     }
     if let settingsTool = settingsTool(in: context) {
       builder.withOperationTool(noun: SettingsGraph.endpointName, tool: settingsTool)

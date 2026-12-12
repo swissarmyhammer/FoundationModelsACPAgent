@@ -19,9 +19,8 @@ extension TranscriptSearchIndex {
   /// session. This method writes no filter and no order of its own. Its parts:
   ///
   /// - The access rule goes to the registry as `visible:`, through the session of each item: the
-  ///   sessions of ``TranscriptIndexSearchRequest/sessions`` that the index holds. The same
-  ///   sessions go to `canSeeTarget:`, so a reference to another session is not there for any
-  ///   term.
+  ///   sessions of ``TranscriptIndexSearchRequest/sessions`` that the index holds. Each
+  ///   reference comes back as it is.
   /// - Each list (the sessions, and the sessions of other agents) is one group, or two groups
   ///   with a preferred folder: first the sessions of that folder, then the others. Each group is
   ///   one search, in the order of the registry, over all the pages, with one cursor
@@ -50,7 +49,7 @@ extension TranscriptSearchIndex {
     let scope = scope(of: request, preferredPath: preferredPath)
     let search = TranscriptGroupSearch(
       searcher: searcher, query: request.query, filter: request.filter,
-      canSeeTarget: scope.canSeeTarget, cursorText: request.cursor ?? "")
+      cursorText: request.cursor ?? "")
     do {
       if let session = request.session {
         return try await hitPage(
@@ -147,8 +146,7 @@ extension TranscriptSearchIndex {
     }
     let externalFolders = externalItems.mapValues { $0.externalSummary?.cwd }
     return TranscriptSearchScope(
-      sessionFolders: folders, externalFolders: externalFolders, preferredPath: preferredPath,
-      limitsTargets: request.sessions != nil)
+      sessionFolders: folders, externalFolders: externalFolders, preferredPath: preferredPath)
   }
 
   /// The page of a request with no `session`: the two lists, each in its groups, and the number
@@ -318,10 +316,6 @@ struct TranscriptSearchScope: Sendable {
   /// preferred folder.
   let externalList: TranscriptSearchList
 
-  /// The rule of the registry for the target of a reference (`canSeeTarget:`), or `nil` when
-  /// the request can see each session.
-  let canSeeTarget: TargetVisibility?
-
   /// Makes the scope.
   ///
   /// - Parameters:
@@ -329,10 +323,8 @@ struct TranscriptSearchScope: Sendable {
   ///   - externalFolders: The folder of each session of another agent, by item id, or `nil`
   ///     for a session with no folder.
   ///   - preferredPath: The standard path of the preferred folder, or `nil`.
-  ///   - limitsTargets: True when the request can see only some sessions.
   init(
-    sessionFolders: [String: URL], externalFolders: [String: URL?], preferredPath: String?,
-    limitsTargets: Bool
+    sessionFolders: [String: URL], externalFolders: [String: URL?], preferredPath: String?
   ) {
     sessionList = TranscriptSearchList(
       groups: Self.groups(
@@ -341,11 +333,6 @@ struct TranscriptSearchScope: Sendable {
     externalList = TranscriptSearchList(
       groups: Self.groups(of: externalFolders, preferredPath: preferredPath),
       member: { id in id.hasPrefix(TranscriptSearchItem.externalIDPrefix) ? id : nil })
-    let keys = Set(sessionFolders.keys)
-    let rule: TargetVisibility = { reference in
-      reference.noun != SessionQueryRequest.sessionNoun || keys.contains(reference.id)
-    }
-    canSeeTarget = limitsTargets ? rule : nil
   }
 
   /// The groups of the members of a list: one group with no preferred folder, else first the
@@ -381,9 +368,6 @@ struct TranscriptGroupSearch: Sendable {
 
   /// The filter of the request, or `nil` for none.
   let filter: SearchQuery?
-
-  /// The rule of the registry for the target of a reference, or `nil`.
-  let canSeeTarget: TargetVisibility?
 
   /// The text of the cursor of the request, for the error of a cursor that does not read.
   let cursorText: String
@@ -425,8 +409,7 @@ struct TranscriptGroupSearch: Sendable {
       let page = try await searcher.searchGroups(
         query: query, filter: filter, limit: wanted, hitsPerGroup: hitsPerGroup,
         snippet: snippet,
-        cursor: try place.searchCursor(of: cursorText), visible: visible,
-        canSeeTarget: canSeeTarget)
+        cursor: try place.searchCursor(of: cursorText), visible: visible)
       found += page.groups
       if let next = page.next {
         return (
@@ -460,8 +443,7 @@ struct TranscriptGroupSearch: Sendable {
     }
     let page = try await searcher.search(
       query: query, filter: filter, limit: limit, snippet: snippet,
-      cursor: try start.searchCursor(of: cursorText), visible: list.visible(group: 0),
-      canSeeTarget: canSeeTarget)
+      cursor: try start.searchCursor(of: cursorText), visible: list.visible(group: 0))
     return (
       page.hits,
       page.next.map { TranscriptSearchCursor.Place(group: 0, registryCursor: $0.description) },
@@ -478,7 +460,7 @@ struct TranscriptGroupSearch: Sendable {
   func hitCount(of list: TranscriptSearchList) async throws -> Int {
     let page = try await searcher.searchGroups(
       query: query, filter: filter, limit: 1, hitsPerGroup: 0, snippet: nil,
-      visible: list.visible(group: 0), canSeeTarget: canSeeTarget)
+      visible: list.visible(group: 0))
     return page.groups.first?.hitCount ?? 0
   }
 
@@ -498,7 +480,7 @@ struct TranscriptGroupSearch: Sendable {
     }
     return try await searcher.searchGroups(
       query: query, filter: filter, limit: members, hitsPerGroup: 0, snippet: nil,
-      visible: list.everyItem, canSeeTarget: canSeeTarget
+      visible: list.everyItem
     ).groups.count
   }
 
@@ -510,8 +492,7 @@ struct TranscriptGroupSearch: Sendable {
   /// - Throws: The errors of the searcher.
   func unknownKeys(visible: @escaping @Sendable (String) -> Bool) async throws -> [String] {
     try await searcher.search(
-      query: query, filter: filter, limit: 0, snippet: nil, visible: visible,
-      canSeeTarget: canSeeTarget
+      query: query, filter: filter, limit: 0, snippet: nil, visible: visible
     ).unknownKeys
   }
 
@@ -522,8 +503,7 @@ struct TranscriptGroupSearch: Sendable {
   /// - Throws: The errors of the searcher.
   private func hasMatch(visible: @escaping @Sendable (String) -> Bool) async throws -> Bool {
     try await !searcher.searchGroups(
-      query: query, filter: filter, limit: 1, hitsPerGroup: 0, snippet: nil, visible: visible,
-      canSeeTarget: canSeeTarget
+      query: query, filter: filter, limit: 1, hitsPerGroup: 0, snippet: nil, visible: visible
     ).groups.isEmpty
   }
 }
