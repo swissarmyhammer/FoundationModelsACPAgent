@@ -60,7 +60,8 @@ enum ClusterRefusalNotice {
       SecretItemName.sharedItemMessage
     case .unknownSection, .unknownToolSection, .cannotDisable, .unresolvedSecret,
       .unreadableSecret, .duplicateServerName, .projectServerChanged, .projectUserItem,
-      .retiredKey, .replacedKey, .retiredSection, .unknownProfile, .noProfile, .unknownEffort:
+      .retiredKey, .replacedKey, .retiredSection, .unknownProfile, .noProfile, .noDefaultProfile,
+      .unknownEffort:
       nil
     }
   }
