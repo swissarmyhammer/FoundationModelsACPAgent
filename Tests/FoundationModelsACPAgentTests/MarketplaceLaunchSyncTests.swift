@@ -64,8 +64,8 @@ import Testing
     /// Starts the first model choice of a launch in a task.
     ///
     /// - Parameter launch: The launch.
-    /// - Returns: The task. Its value is the chosen name.
-    func choose(with launch: MarketplaceLaunchSync) -> Task<String, Never> {
+    /// - Returns: The task. Its value is the chosen name, or `nil` for no default profile.
+    func choose(with launch: MarketplaceLaunchSync) -> Task<String?, Never> {
       Task {
         await marketplaces.firstModelChoice(
           cwd: nil, using: ProfileFitStub.allFit, launch: launch, transport: transport)
