@@ -309,8 +309,8 @@ enum AgentComposition {
       stubScript: stubScript(),
       sessionToolFactories: [try KanbanOperationTool.sessionToolFactory],
       reporting: progress,
-      marketplaceLaunch: MarketplaceLaunchSync(reporting: reportMarketplaceProgress),
       defaultProfileListing: defaultProfileListing,
+      marketplaceLaunch: MarketplaceLaunchSync(reporting: reportMarketplaceProgress),
       importRoots: compositionImportRoots(environment: environment, homeDirectory: homeDirectory),
       ruleJudgeModel: compositionRuleJudge())
     // The boards of the content catalog (D214) read the folders through the one host of the
