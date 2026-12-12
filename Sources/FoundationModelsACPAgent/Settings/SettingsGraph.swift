@@ -92,7 +92,7 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
   ///   does not agree with the schema.
   public init(store: SettingsStore) throws {
     api = try SettingsGraphAPI(engine: SettingsEngine(store: store))
-    nameHints = try Self.oldNameHints(schema: api.sdl)
+    nameHints = try Self.builtNameHints.get()
     door = GraphQLToolDoor(schemaSource: api.sdl)
   }
 
@@ -112,10 +112,18 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
   /// it has its own hints (``groupNameHints``).
   public let nameHints: [String: String]
 
-  /// The name hints of the endpoint with no store, for the schema-only group: the same table as
-  /// ``nameHints``, built one time.
-  public static let endpointNameHints = AgentGroupNameHints.orNone(group: endpointName) {
+  /// The table of ``nameHints``, built one time for the process. The check of the hints builds a
+  /// GraphQL schema from the SDL, and the GraphQL library never frees such a schema, so a table
+  /// for each endpoint would grow the memory of the process with each agent (card ^68jh0c1). The
+  /// SDL does not depend on the store, so all endpoints share the table.
+  private static let builtNameHints = Result {
     try oldNameHints(schema: SettingsGraphAPI.schemaText())
+  }
+
+  /// The name hints of the endpoint with no store, for the schema-only group: the same table as
+  /// ``nameHints``.
+  public static let endpointNameHints = AgentGroupNameHints.orNone(group: endpointName) {
+    try builtNameHints.get()
   }
 
   /// Builds the table of ``nameHints``: only the old names that the nearest-name search of Extras
