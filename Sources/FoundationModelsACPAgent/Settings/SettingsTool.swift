@@ -173,7 +173,7 @@ public struct SettingsTool: GraphQLEndpointTool, OperationDescribing {
       }
       return try await endpoint.execute(
         query: query, variables: variables, operationName: operationName,
-        sessionDirectory: sessionDirectory, viewer: nil)
+        sessionDirectory: sessionDirectory, caller: .modelRun)
     }
   }
 

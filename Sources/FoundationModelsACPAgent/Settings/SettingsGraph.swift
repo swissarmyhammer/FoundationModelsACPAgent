@@ -171,7 +171,7 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
   ) async throws -> String {
     try await execute(
       query: query, variables: variables, operationName: operationName, sessionDirectory: nil,
-      viewer: viewer)
+      caller: GraphQLCaller(viewer: viewer))
   }
 
   /// Runs one GraphQL document for the folder of one session, or for no
@@ -189,16 +189,17 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
   ///   - sessionDirectory: The absolute path of the session folder, or
   ///     `nil` for a call of the endpoint, where a field with no `cwd`
   ///     works on the user level only.
-  ///   - viewer: The client that makes the call: a person gives a viewer, and
-  ///     a model run (for example the ``SettingsTool`` of a session) gives
-  ///     `nil` and calls inside its `ToolContext`. A mutation with neither
-  ///     gets `UNKNOWN_CALLER` (``KnownCallerGate``).
+  ///   - caller: Who makes the call: a person with a viewer, or a model run (for
+  ///     example the ``SettingsTool`` of a session), which calls inside its
+  ///     `ToolContext`. A mutation of a model run outside its `ToolContext` gets
+  ///     `UNKNOWN_CALLER` (``KnownCallerGate``).
   /// - Returns: The GraphQL response as JSON text.
   /// - Throws: A fault that is not a GraphQL error.
   func execute(
     query: String, variables: [String: Map], operationName: String?, sessionDirectory: String?,
-    viewer: GraphQLViewer?
+    caller: GraphQLCaller
   ) async throws -> String {
+    let viewer = caller.viewer
     if let denial = try await KnownCallerGate.denial(
       of: query, variables: variables, operationName: operationName, on: self,
       schema: gateSchema, viewer: viewer, isChildRun: ChildAgentRun.isCurrent())
