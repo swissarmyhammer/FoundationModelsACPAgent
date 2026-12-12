@@ -13,7 +13,7 @@ import GraphQL
 ///
 /// - `Query.setting` gives the merged value of a key for a session, and the
 ///   layer that set it. With no `cwd`, it gives the user level over the
-///   builtin layers. `Query.sections` gives the first key of each key path:
+///   builtin layers. `Query.sections` gives a page of the first key of each key path:
 ///   the sections of ``AgentConfiguration``.
 /// - `Query.problems` gives the load error of each level whose file changed
 ///   from outside and does not read, render or parse

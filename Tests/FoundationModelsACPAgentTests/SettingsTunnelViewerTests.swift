@@ -48,7 +48,7 @@ import Testing
   /// variable and no working directory.
   static let readDocuments = [
     #"query { settings { show(id: "tools.mcp") { value level } } }"#,
-    "query { settings { sections } }",
+    "query { settings { sections { items { name } } } }",
     "query { settings { diagnostics { items { level path } } } }",
     "query { settings { cursor } }",
     "query { settings { reasoningEffort { level } } }",

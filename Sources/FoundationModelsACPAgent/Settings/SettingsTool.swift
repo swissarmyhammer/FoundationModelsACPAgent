@@ -63,8 +63,8 @@ public struct SettingsTool: GraphQLEndpointTool, OperationDescribing {
 
   /// The description of the tool for the model.
   static let toolDescription = """
-    Reads and changes the agent settings with GraphQL. Query `sections` for the first key of each key \
-    path. The id of a setting is its dotted key path, such as compaction.trigger. Query `setting(id:)` \
+    Reads and changes the agent settings with GraphQL. Query `sections { items { name } nextCursor }` for the first key of each key \
+    path, in pages of 10. The id of a setting is its dotted key path, such as compaction.trigger. Query `setting(id:)` \
     for the merged value of a key in the session folder and the level that set it. Change a key with \
     the mutation `updateSetting(input: {id:, value:, level:})` or `clearSetting(input: {id:, level:})`, \
     where level is USER or SESSION. SESSION changes the settings of the session folder only, and an \

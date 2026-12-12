@@ -202,15 +202,23 @@ import Testing
     #expect(reply.data?["setting"] is NSNull)
   }
 
+  /// The names of the sections in a reply of the `sections` query.
+  ///
+  /// - Parameter reply: The reply of a query with `items { name }`.
+  /// - Returns: The names, in order.
+  private static func sectionNames(in reply: GraphQLReply) -> [String] {
+    let page = reply.data?["sections"] as? [String: Any]
+    return (page?["items"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
+  }
+
   /// The `sections` query gives the top-level keys of the configuration.
   @Test func theSectionsAreTheKeysOfTheConfiguration() async throws {
     let fixture = try SettingsGraphFixture(label: "sections")
 
-    let reply = try await fixture.run("{ sections }")
+    let reply = try await fixture.run("{ sections(first: 100) { items { name } } }")
 
     #expect(
-      reply.data?["sections"] as? [String]
-        == AgentConfiguration.CodingKeys.allCases.map(\.stringValue))
+      Self.sectionNames(in: reply) == AgentConfiguration.CodingKeys.allCases.map(\.stringValue))
   }
 
   /// The `tools` setting offers no `git` key and no `kanban` key: the two groups are always on
@@ -237,9 +245,9 @@ import Testing
   @Test func theSectionsNameTheTheme() async throws {
     let fixture = try SettingsGraphFixture(label: "theme-section")
 
-    let reply = try await fixture.run("{ sections }")
+    let reply = try await fixture.run("{ sections(first: 100) { items { name } } }")
 
-    #expect((reply.data?["sections"] as? [String])?.contains("theme") == true)
+    #expect(Self.sectionNames(in: reply).contains("theme"))
   }
 
   /// With no file, a read gives `system` from the builtin layer.

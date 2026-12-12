@@ -241,6 +241,30 @@ struct SettingsGraphSecretAddress: Codable, Sendable {
   }
 }
 
+/// The `SettingsSection` object: one section of the settings, the first key of each key path.
+struct SettingsGraphSection: Codable, Sendable {
+  /// The name of the section: its key in `config.yaml`. It is the id of the item in a page.
+  let name: String
+}
+
+/// The arguments of `Query.sections`.
+struct SettingsGraphSectionsArguments: Codable, Sendable {
+  /// The size of the page, or `nil` for the default size
+  /// (`ListPaging.defaultSize`).
+  var first: Int?
+
+  /// The cursor of the page, or `nil` for the first page.
+  var after: String?
+
+  /// The page request of `first` and `after`.
+  ///
+  /// - Returns: The request.
+  /// - Throws: `PageError` for a size or a cursor that does not read.
+  func pageRequest() throws -> PageRequest {
+    try PageArguments(first: first, after: after).request()
+  }
+}
+
 /// The `SettingsProblem` object: the load error of one level, whose file did
 /// not read, render or parse after an outside write, or an entry of a level
 /// whose address is not the recorded address. It holds no text of the file
@@ -518,10 +542,17 @@ struct SettingsGraphResolver: Sendable {
 
   /// Resolves `Query.sections`.
   ///
-  /// - Parameter context: The context of the call.
-  /// - Returns: The sections of the settings.
-  func sections(context _: SettingsGraphContext, arguments _: NoArguments) -> [String] {
-    SettingsEngine.sections
+  /// - Parameters:
+  ///   - context: The context of the call.
+  ///   - arguments: The size and the cursor of the page.
+  /// - Returns: A page of the sections of the settings, in the order of the configuration.
+  /// - Throws: `PageError` for a size or a cursor that does not read.
+  func sections(
+    context _: SettingsGraphContext, arguments: SettingsGraphSectionsArguments
+  ) throws -> Page<SettingsGraphSection> {
+    try ListPaging.page(
+      of: SettingsEngine.sections.map(SettingsGraphSection.init), id: \.name, order: nil,
+      request: arguments.pageRequest(), list: PageList("sections"))
   }
 
   /// Resolves `Query.setting`.
@@ -937,6 +968,11 @@ struct SettingsGraphAPI: API {
             + "settings of the level stay the last good values until a good write. Or an entry of the "
             + "level whose address is not the address that a person recorded: it gets no secret.")
         GraphQLPage.objectType(of: SettingsGraphProblem.self, itemType: "SettingsProblem")
+        Type(SettingsGraphSection.self, as: "SettingsSection") {
+          Field("name", at: \.name).description("The name of the section: its key in config.yaml.")
+        }
+        .description("One section of the settings: the first key of a key path.")
+        GraphQLPage.objectType(of: SettingsGraphSection.self, itemType: "SettingsSection")
         Enum(SettingsGraphSecretAddressKind.self, as: "SecretAddressKind") {
           Value(.mcpServer).description("A server of tools.mcp.")
           Value(.webAPIKey).description("A key of tools.web.apiKeys.")
@@ -996,8 +1032,12 @@ struct SettingsGraphAPI: API {
             + "settings tool of a session reads and sets it.")
       }
       .addQuery {
-        Field("sections", at: SettingsGraphResolver.sections)
-          .description("The sections of the settings: the first key of each key path.")
+        Field("sections", at: SettingsGraphResolver.sections) {
+          Argument(GraphQLPage.firstArgument, at: \.first).defaultValue(ListPaging.defaultSize)
+            .description(ListPaging.firstText)
+          Argument(GraphQLPage.afterArgument, at: \.after).description(ListPaging.afterText)
+        }
+        .description("The sections of the settings: the first key of each key path.")
         Field("setting", at: SettingsGraphResolver.setting) {
           Argument("id", at: \.id).description(Self.idDescription)
           Argument("cwd", at: \.cwd).description(Self.cwdDescription)

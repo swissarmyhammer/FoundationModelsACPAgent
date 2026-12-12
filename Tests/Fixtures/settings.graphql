@@ -156,6 +156,33 @@ type SettingsProblemPage {
   total: Int
 }
 
+"""One section of the settings: the first key of a key path."""
+type SettingsSection {
+  """The name of the section: its key in config.yaml."""
+  name: String!
+}
+
+"""One page of a list of SettingsSection items."""
+type SettingsSectionPage {
+  """The items of the page, in the order of the list."""
+  items: [SettingsSection!]!
+
+  """
+  The cursor of the next page, for the argument after. Null on the last page.
+  """
+  nextCursor: String
+
+  """
+  The filter keys that no item of the list has, sorted. Empty unless a filtered first page is empty.
+  """
+  unknownKeys: [String!]!
+
+  """
+  The count of the items that match the request, when the list can count them with no extra read. Null when it cannot.
+  """
+  total: Int
+}
+
 """The kind of an entry whose secret is tied to its address."""
 enum SecretAddressKind {
   """A server of tools.mcp."""
@@ -257,7 +284,13 @@ type ReasoningEffort {
 
 type Query {
   """The sections of the settings: the first key of each key path."""
-  sections: [String!]!
+  sections(
+    """The most items of the page. The default is 10."""
+    first: Int = 10
+
+    """The nextCursor of the page before. Leave it out for the first page."""
+    after: String
+  ): SettingsSectionPage!
 
   """
   The merged value of one key for a session, or of the USER level when no cwd applies, or null when no layer has the key.

@@ -648,7 +648,7 @@ that fails gives a warning in the log of the agent, and the session continues.
 A client reads and changes the data of the agent with the `_sah/graphql/*`
 methods of ACP. The agent has one GraphQL endpoint, `sah`, with one schema. A
 request names no endpoint. Its document selects a group, for example
-`{ settings { sections } }` or `{ rules { list { items { id } } } }`, and a
+`{ settings { sections { items { name } } } }` or `{ rules { list { items { id } } } }`, and a
 subscription selects the feed of a group, for example
 `subscription { settingsChanged { cursor } }`. The groups are `agents`,
 `code`, `environment`, `files`, `git`, `marketplaces`, `mcpServers`,
