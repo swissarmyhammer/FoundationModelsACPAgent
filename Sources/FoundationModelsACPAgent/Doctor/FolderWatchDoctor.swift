@@ -2,6 +2,7 @@ import FolderWatch
 import Foundation
 import FoundationModelsExtras
 import FoundationModelsRules
+import FoundationModelsSkills
 
 /// The `doctor` component of the folder watches of one agent: it names each watch that could not
 /// start, and its folder (card `^4nkzmfx`). It also proves that the process has ONE folder watcher
@@ -30,6 +31,9 @@ public struct FolderWatchDoctor: Doctorable {
 
   /// The name of the row of a folder of a rule book of an open session whose watch did not start.
   public static let ruleBookWatchName = "the watch of the rule folders of a session"
+
+  /// The name of the row of a skills folder whose watch did not start.
+  public static let skillFoldersWatchName = "the watch of the skills folders"
 
   /// The name of the pass row, when each watch started.
   private static let checkName = "the folder watches"
@@ -94,6 +98,10 @@ public struct FolderWatchDoctor: Doctorable {
   /// no row here.
   public let ruleBookDiagnostics: [RuleDiagnostic]
 
+  /// The skills folders whose watch did not start (`SkillsRegistry.watchFailures`). Each entry
+  /// names a folder and the reason; a registry whose watch runs gives none.
+  public let skillWatchFailures: [SkillsRegistry.WatchFailure]
+
   /// Reads the counts of the folder watchers and the streams of the process when the report runs.
   private let processCounts: @Sendable () -> ProcessCounts
 
@@ -112,14 +120,17 @@ public struct FolderWatchDoctor: Doctorable {
   ///     process. The default is none.
   ///   - ruleBookDiagnostics: The diagnostics of the rule books of the open sessions. The default
   ///     is none.
+  ///   - skillWatchFailures: The skills folders whose watch did not start. The default is none.
   ///   - processCounts: Reads the counts of the folder watchers and the streams of the process. The
   ///     default reads FolderWatch (``ProcessCounts/live``). A test gives fixed counts.
   public init(
     ruleRegistryDiagnostics: [RuleDiagnostic] = [], ruleBookDiagnostics: [RuleDiagnostic] = [],
+    skillWatchFailures: [SkillsRegistry.WatchFailure] = [],
     processCounts: @escaping @Sendable () -> ProcessCounts = { .live }
   ) {
     self.ruleRegistryDiagnostics = ruleRegistryDiagnostics
     self.ruleBookDiagnostics = ruleBookDiagnostics
+    self.skillWatchFailures = skillWatchFailures
     self.processCounts = processCounts
   }
 
@@ -169,6 +180,14 @@ public struct FolderWatchDoctor: Doctorable {
     let rows =
       Self.failedFolderRows(in: ruleRegistryDiagnostics, name: Self.ruleFoldersWatchName, restart: "agent")
       + Self.failedFolderRows(in: ruleBookDiagnostics, name: Self.ruleBookWatchName, restart: "session")
+      + skillWatchFailures.map { failure in
+        HealthCheck.warning(
+          name: Self.skillFoldersWatchName,
+          message:
+            "The watch of the skills folder \(failure.folder.path) did not start: \(failure.reason). "
+            + "A change is not read until the session starts again.",
+          fix: Self.fix, category: Self.category)
+      }
     guard rows.isEmpty else { return rows }
     return [.ok(name: Self.checkName, message: "each folder watch started", category: Self.category)]
   }

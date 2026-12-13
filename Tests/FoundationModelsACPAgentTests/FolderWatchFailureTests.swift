@@ -90,7 +90,7 @@ import Testing
 
   /// A skills registry whose watch cannot start still reads its skills one time: the start of the
   /// watch gives no error, and the skills tool of a session runs. (The doctor row of a skills
-  /// watch that failed waits for the failure API of Skills: card `^4nkzmfx`.)
+  /// watch that failed is in `RuleFolderWatchDoctorTests`.)
   @Test
   func theSkillsAreLoadedWhenTheWatchCannotStart() async throws {
     let root = makeResolvedDirectory(label: "FolderWatchFailureTests-skills")
@@ -102,8 +102,10 @@ import Testing
       watch: .service(HostDotfolderWatch.service(over: watcher)))
 
     await registry.watchStarted()
+    let failures = await registry.watchFailures
     await registry.stopWatching()
 
     #expect(await registry.commands(workingDirectory: root).contains { $0.name == "greet" })
+    #expect(failures.map(\.folder.path) == [root.path])
   }
 }

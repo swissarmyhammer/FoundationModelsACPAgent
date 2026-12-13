@@ -2,6 +2,7 @@ import FolderWatch
 import Foundation
 import FoundationModelsExtras
 import FoundationModelsRules
+import FoundationModelsSkills
 
 /// The folder watch rows of the rules of one working directory, for the `doctor` command (card
 /// ^ae15rp3, Part C).
@@ -28,6 +29,11 @@ public struct RuleFolderWatchDoctor: Doctorable {
   /// The folder watcher of the host.
   let folderWatcher: FolderWatcher
 
+  /// Returns when the start of the watch of a skills registry is complete. The default returns at
+  /// once: the public API of Skills has no such wait, thus a report that reads the failures
+  /// before the start task ends sees none. A test gives the wait of its package access.
+  let awaitSkillsWatch: @Sendable (SkillsRegistry) async -> Void
+
   /// What this component is called in the doctor report.
   public let doctorName = FolderWatchDoctor.category
 
@@ -41,9 +47,26 @@ public struct RuleFolderWatchDoctor: Doctorable {
   ///   - workingDirectory: The working directory whose rule book the component opens.
   ///   - folderWatcher: The folder watcher of the host.
   public init(settingsFolders: SettingsFolders, workingDirectory: URL, folderWatcher: FolderWatcher) {
+    self.init(
+      settingsFolders: settingsFolders, workingDirectory: workingDirectory,
+      folderWatcher: folderWatcher, awaitSkillsWatch: { _ in })
+  }
+
+  /// Makes the component with a wait for the start of the skills watch.
+  ///
+  /// - Parameters:
+  ///   - settingsFolders: The settings folders whose rules and skills stacks the component reads.
+  ///   - workingDirectory: The working directory whose rule book the component opens.
+  ///   - folderWatcher: The folder watcher of the host.
+  ///   - awaitSkillsWatch: Returns when the start of the skills watch is complete.
+  init(
+    settingsFolders: SettingsFolders, workingDirectory: URL, folderWatcher: FolderWatcher,
+    awaitSkillsWatch: @escaping @Sendable (SkillsRegistry) async -> Void
+  ) {
     self.settingsFolders = settingsFolders
     self.workingDirectory = workingDirectory
     self.folderWatcher = folderWatcher
+    self.awaitSkillsWatch = awaitSkillsWatch
   }
 
   /// Loads the registry, reads the diagnostics of the rule book of the working directory, and
@@ -61,8 +84,10 @@ public struct RuleFolderWatchDoctor: Doctorable {
           sessionKey: Self.ruleBookKey, workingFolder: workingDirectory, agent: nil))
       let diagnostics = book.diagnostics
       await book.stopWatching()
+      let skillWatchFailures = await skillsWatchFailures()
       return FolderWatchDoctor(
-        ruleRegistryDiagnostics: registry.catalog().diagnostics, ruleBookDiagnostics: diagnostics
+        ruleRegistryDiagnostics: registry.catalog().diagnostics, ruleBookDiagnostics: diagnostics,
+        skillWatchFailures: skillWatchFailures
       ).watchStartChecks()
     } catch {
       return [
@@ -72,6 +97,21 @@ public struct RuleFolderWatchDoctor: Doctorable {
           fix: Self.loadFix, category: FolderWatchDoctor.category)
       ]
     }
+  }
+
+  /// The skills folders of the working directory whose watch does not start: the component makes
+  /// the skills registry of the stack over the watcher of the host, reads its failures, and stops
+  /// its watch. The catalog of the registry loads once, as in a session.
+  ///
+  /// - Returns: One failure for each folder.
+  private func skillsWatchFailures() async -> [SkillsRegistry.WatchFailure] {
+    let registry = SkillsRegistry(
+      stack: settingsFolders.stack(for: .skills, workingDirectory: workingDirectory), mode: .open,
+      watch: .service(HostDotfolderWatch.service(over: folderWatcher)))
+    await awaitSkillsWatch(registry)
+    let failures = await registry.watchFailures
+    await registry.stopWatching()
+    return failures
   }
 
   /// The fix of a registry or a book that does not load.
