@@ -33,7 +33,7 @@ final class FrameHoldingTransport: ACPTransport {
     var phase: Phase
 
     /// The callers of ``waitUntilHolding()`` that wait for the kept frame.
-    var watchers: [CheckedContinuation<Void, Never>] = []
+    var watchers: [OneShot] = []
   }
 
   /// The wrapped end.
@@ -91,44 +91,46 @@ final class FrameHoldingTransport: ACPTransport {
   /// Waits until the transport keeps the marked frame. Returns at once when it keeps it now, or
   /// when the test released the hold.
   func waitUntilHolding() async {
-    await withCheckedContinuation { (watcher: CheckedContinuation<Void, Never>) in
-      let waits = state.withLock { state -> Bool in
-        switch state.phase {
-        case .disarmed, .armed:
-          state.watchers.append(watcher)
-          return true
-        case .holding, .released:
-          return false
-        }
+    let watcher = OneShot()
+    let waits = state.withLock { state -> Bool in
+      switch state.phase {
+      case .disarmed, .armed:
+        state.watchers.append(watcher)
+        return true
+      case .holding, .released:
+        return false
       }
-      if !waits {
-        watcher.resume()
-      }
+    }
+    if waits {
+      await watcher.waitOrRecord(
+        for: "the transport holds the first frame with the marker \(marker)")
     }
   }
 
   /// Lets the kept frame go, and each later frame. A release before the marked frame comes means
   /// that no frame waits, and each caller of ``waitUntilHolding()`` resumes.
   func release() {
-    let waiting = state.withLock { state -> [CheckedContinuation<Void, Never>] in
+    let (writer, watchers) = state.withLock {
+      state -> (CheckedContinuation<Void, Never>?, [OneShot]) in
       defer {
         state.phase = .released
         state.watchers = []
       }
       guard case .holding(let writer) = state.phase else {
-        return state.watchers
+        return (nil, state.watchers)
       }
-      return [writer]
+      return (writer, [])
     }
-    for continuation in waiting {
-      continuation.resume()
+    writer?.resume()
+    for watcher in watchers {
+      watcher.fire(true)
     }
   }
 
   /// Keeps the caller when its frame is the first marked frame. Else returns at once.
   private func waitIfFirstMarkedFrame() async {
     await withCheckedContinuation { (writer: CheckedContinuation<Void, Never>) in
-      let watchers = state.withLock { state -> [CheckedContinuation<Void, Never>]? in
+      let watchers = state.withLock { state -> [OneShot]? in
         guard case .armed = state.phase else {
           return nil
         }
@@ -141,7 +143,7 @@ final class FrameHoldingTransport: ACPTransport {
         return
       }
       for watcher in watchers {
-        watcher.resume()
+        watcher.fire(true)
       }
     }
   }

@@ -1,5 +1,6 @@
 import ACPImport
 import Foundation
+import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
 
 @testable import FoundationModelsACPAgent
@@ -216,9 +217,11 @@ enum ExternalSessionIndexWaits {
   ///   - index: The index.
   ///   - count: The number of files.
   static func untilRead(_ index: ExternalSessionIndex, atLeast count: Int) async {
-    for await change in index.externalSessionChanges(folder: nil)
-    where change.indexState.filesRead >= count {
-      return
+    await TestWait.guarding("the index has read \(count) file(s)") {
+      for await change in index.externalSessionChanges(folder: nil)
+      where change.indexState.filesRead >= count {
+        return
+      }
     }
   }
 
@@ -228,9 +231,11 @@ enum ExternalSessionIndexWaits {
   ///   - index: The index.
   ///   - count: The number of files.
   static func untilFound(_ index: ExternalSessionIndex, atLeast count: Int) async {
-    for await change in index.externalSessionChanges(folder: nil)
-    where change.indexState.filesFound >= count {
-      return
+    await TestWait.guarding("the index has found \(count) file(s)") {
+      for await change in index.externalSessionChanges(folder: nil)
+      where change.indexState.filesFound >= count {
+        return
+      }
     }
   }
 
@@ -242,8 +247,10 @@ enum ExternalSessionIndexWaits {
   static func untilRemoved(
     _ changes: inout AsyncStream<ExternalSessionChange>.Iterator, id: String
   ) async {
-    while let change = await changes.next() {
-      if change.removed.contains(where: { $0.sourceID == id }) { return }
+    await TestWait.guarding("the index publishes the removal of the session \(id)") {
+      while let change = await changes.next() {
+        if change.removed.contains(where: { $0.sourceID == id }) { return }
+      }
     }
   }
 
@@ -252,9 +259,13 @@ enum ExternalSessionIndexWaits {
   /// - Parameters:
   ///   - changes: The changes of the index.
   ///   - count: The number of files.
-  static func untilRead(_ changes: inout AsyncStream<ExternalSessionChange>.Iterator, atLeast count: Int) async {
-    while let change = await changes.next() {
-      if change.indexState.filesRead >= count { return }
+  static func untilRead(
+    _ changes: inout AsyncStream<ExternalSessionChange>.Iterator, atLeast count: Int
+  ) async {
+    await TestWait.guarding("the stream of the index shows \(count) file(s) read") {
+      while let change = await changes.next() {
+        if change.indexState.filesRead >= count { return }
+      }
     }
   }
 

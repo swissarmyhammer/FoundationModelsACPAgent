@@ -200,8 +200,10 @@ struct SyntheticExecution: Sendable {
     let origin = Origin.mail([mailId])
     let forward = Task {
       do {
-        for try await event in events {
-          input.yield(SessionOutput(origin: origin, event: event))
+        try await TestWait.guarding("the stream loop over event in events") {
+          for try await event in events {
+            input.yield(SessionOutput(origin: origin, event: event))
+          }
         }
         input.yield(
           SessionOutput(origin: origin, event: .answered(.makeSynthetic(answering: mailId))))
@@ -215,8 +217,10 @@ struct SyntheticExecution: Sendable {
       }
     }
     var reason = StopReason.endTurn
-    for await ended in ends {
-      reason = ended
+    await TestWait.guarding("the stream loop over ended in ends") {
+      for await ended in ends {
+        reason = ended
+      }
     }
     forward.cancel()
     input.finish()
@@ -452,7 +456,9 @@ enum RoutedPrompt {
       modelName: syntheticModelName)
     execution.modelPrompt = prompt
     await execution.run(session: session, projector: projector) { _ in end.finish() }
-    for await _ in ends {}
+    await TestWait.guarding("the stream loop over _ in ends") {
+      for await _ in ends {}
+    }
     // The answer that the mail of a background run starts comes after
     // the end of the prompt. The test reads the updates of all the work:
     // it waits until the session has no work, then closes it. The close

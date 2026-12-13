@@ -3,8 +3,9 @@ import Synchronization
 /// The error of a wait for a condition that ended before the condition came:
 /// the task of the wait was cancelled.
 ///
-/// A test has no time limit. A wait for a condition that never comes thus
-/// ends only when its task is cancelled, and then it throws this error.
+/// A wait for a condition that never comes ends when its task is cancelled,
+/// and then it throws this error. It also ends at ``TestWait/deadline``, and
+/// then it throws ``ConditionWaitTimedOut``.
 public struct ConditionWaitCancelled: Error, CustomStringConvertible {
   /// The name of the condition that did not come.
   public let condition: String
@@ -60,11 +61,21 @@ public final class WatchedValue<Value: Sendable>: Sendable {
   /// can come from different tasks.
   private let state: Mutex<State>
 
+  /// Describes a value for the message of a wait that passed its deadline.
+  private let describe: @Sendable (Value) -> String
+
   /// Makes a watched value.
   ///
-  /// - Parameter initialValue: The value before the first change.
-  public init(_ initialValue: Value) {
+  /// - Parameters:
+  ///   - initialValue: The value before the first change.
+  ///   - describe: Describes the value for the failure of a wait that passed its deadline. The
+  ///     default is the description of the value.
+  public init(
+    _ initialValue: Value,
+    describe: @escaping @Sendable (Value) -> String = { TestWait.lastSeen($0) }
+  ) {
     state = Mutex(State(value: initialValue))
+    self.describe = describe
   }
 
   /// The value of now.
@@ -104,6 +115,14 @@ public final class WatchedValue<Value: Sendable>: Sendable {
   public func waitUntilKept(atLeast count: Int) async throws {
     let condition = "\(count) kept wait(s)"
     let token = nextWaitToken()
+    let timer = TestWait.timer { [self] in
+      let (watcher, kept) = state.withLock { state in
+        (state.keptWatchers.removeValue(forKey: token), state.waits.count)
+      }
+      watcher?.continuation.resume(
+        throwing: ConditionWaitTimedOut(condition: condition, lastSeen: "\(kept) kept wait(s)"))
+    }
+    defer { timer.cancel() }
     try await withTaskCancellationHandler {
       try await withCheckedThrowingContinuation {
         (continuation: CheckedContinuation<Void, any Error>) in
@@ -151,11 +170,20 @@ public final class WatchedValue<Value: Sendable>: Sendable {
   ///   - isMet: Tells if the condition is true for a value.
   /// - Returns: The first value for which `isMet` is true.
   /// - Throws: ``ConditionWaitCancelled`` when the task of the wait is
-  ///   cancelled before the condition comes.
+  ///   cancelled before the condition comes, and ``ConditionWaitTimedOut``
+  ///   when ``TestWait/deadline`` passes first.
   public func wait(
     for condition: String, until isMet: @escaping @Sendable (Value) -> Bool
   ) async throws -> Value {
     let token = nextWaitToken()
+    let timer = TestWait.timer { [self] in
+      let (wait, seen) = state.withLock { state in
+        (state.waits.removeValue(forKey: token), state.value)
+      }
+      wait?.continuation.resume(
+        throwing: ConditionWaitTimedOut(condition: condition, lastSeen: describe(seen)))
+    }
+    defer { timer.cancel() }
     return try await withTaskCancellationHandler {
       try await withCheckedThrowingContinuation { continuation in
         admit(Wait(isMet: isMet, continuation: continuation), token: token, condition: condition)

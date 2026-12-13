@@ -1,6 +1,7 @@
 import Dispatch
 import Foundation
 import FoundationModelsACPAgentTestSupport
+import Testing
 
 /// The wait for the exit of a process of this machine.
 ///
@@ -39,6 +40,16 @@ enum ProcessExitWatch {
       exited.fire(true)
     }
     defer { source.cancel() }
+    let timer = TestWait.timer {
+      Issue.record(
+        Comment(
+          rawValue: ConditionWaitTimedOut(
+            condition: "the exit of process \(pid)",
+            lastSeen: "the process is not gone"
+          ).description))
+      exited.fire(false)
+    }
+    defer { timer.cancel() }
     return await withTaskCancellationHandler {
       await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
         exited.arm(continuation)

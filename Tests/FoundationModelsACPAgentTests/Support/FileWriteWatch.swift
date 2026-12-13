@@ -42,6 +42,12 @@ enum FileWriteWatch {
       close(descriptor)
     }
     defer { source.cancel() }
+    let expired = Mutex(false)
+    let timer = TestWait.timer {
+      expired.withLock { $0 = true }
+      result.fire(false)
+    }
+    defer { timer.cancel() }
     let met = await withTaskCancellationHandler {
       await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
         result.arm(continuation)
@@ -58,6 +64,13 @@ enum FileWriteWatch {
       result.fire(false)
     }
     guard met else {
+      if expired.withLock({ $0 }) {
+        throw ConditionWaitTimedOut(
+          condition: condition,
+          lastSeen:
+            "the file \(url.path) holds \(TestWait.lastSeen((try? String(contentsOf: url, encoding: .utf8)) ?? "no readable text"))"
+        )
+      }
       throw ConditionWaitCancelled(condition: condition)
     }
   }

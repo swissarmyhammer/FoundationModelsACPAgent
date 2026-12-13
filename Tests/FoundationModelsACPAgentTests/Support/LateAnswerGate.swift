@@ -1,3 +1,6 @@
+import FoundationModelsACPAgentTestSupport
+import Testing
+
 /// The gate that holds the answer of a silent doctor probe until the test
 /// opens it.
 ///
@@ -29,6 +32,17 @@ actor LateAnswerGate {
   /// Waits until the gate is open. Returns at once when it is open.
   func wait() async {
     guard case .closed = state else { return }
+    // The deadline of a test wait: a gate that nobody opened fails the test and opens, so the
+    // waiter and the test do not hold the run.
+    let timer = TestWait.timer {
+      Issue.record(
+        Comment(
+          rawValue: ConditionWaitTimedOut(
+            condition: "the gate to open", lastSeen: "the gate stayed closed"
+          ).description))
+      Task { await self.open() }
+    }
+    defer { timer.cancel() }
     await withCheckedContinuation { continuation in
       addWaiter(continuation)
     }

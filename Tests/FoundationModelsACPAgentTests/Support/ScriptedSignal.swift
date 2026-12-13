@@ -1,3 +1,5 @@
+import FoundationModelsACPAgentTestSupport
+
 /// One scripted arrival of a signal watch, which also tells when the reader of the watch handled
 /// it.
 ///
@@ -35,7 +37,9 @@ struct ScriptedSignal<Element: Sendable>: Sendable {
   /// Returns when the reader handled the arrival, or at once when the task of the caller is
   /// cancelled.
   func waitUntilHandled() async {
-    for await _ in handled {}
+    await TestWait.guarding("the stream loop over _ in handled") {
+      for await _ in handled {}
+    }
   }
 
   /// The arrival that did not come yet.

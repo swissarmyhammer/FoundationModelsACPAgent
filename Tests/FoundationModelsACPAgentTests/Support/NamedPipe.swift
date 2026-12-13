@@ -162,6 +162,15 @@ struct NamedPipeSignal: Sendable {
     try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
       let reader = Thread {
         do {
+          // The poll is the deadline of the wait: a pipe with no byte at the deadline fails.
+          var request = pollfd(fd: handle.fileDescriptor, events: Int16(POLLIN), revents: 0)
+          let milliseconds = Int32(clamping: TestWait.deadline.components.seconds * 1000)
+          guard poll(&request, 1, milliseconds) != 0 else {
+            continuation.resume(
+              throwing: ConditionWaitTimedOut(
+                condition: "one byte on the named pipe", lastSeen: "no byte came"))
+            return
+          }
           let byte = try handle.read(upToCount: 1)
           continuation.resume(with: byte?.isEmpty == false ? .success(()) : .failure(NamedPipeSignalError.ended))
         } catch {

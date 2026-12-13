@@ -12,7 +12,21 @@ import FoundationModelsACPClient
 /// now true, so the wait uses no clock and no poll.
 public actor UpdateCollector {
   /// The collected notifications, in arrival order, with their waits.
-  private let collected = WatchedValue<[UpdateSessionNotification]>([])
+  private let collected = WatchedValue<[UpdateSessionNotification]>(
+    [], describe: { UpdateCollector.summary(of: $0) })
+
+  /// The last updates of a sequence, one line each, with the count: what a wait that passed its
+  /// deadline saw last.
+  ///
+  /// - Parameter updates: The collected updates.
+  /// - Returns: The summary.
+  static func summary(of updates: [UpdateSessionNotification]) -> String {
+    let last = updates.enumerated().suffix(30).map { index, notification in
+      "\n  \(index) \(notification.sessionId.rawValue): "
+        + String(String(describing: notification.update).prefix(300))
+    }
+    return "\(updates.count) update(s), the last \(last.count):" + last.joined()
+  }
 
   /// The collected notifications, in arrival order.
   public var updates: [UpdateSessionNotification] {

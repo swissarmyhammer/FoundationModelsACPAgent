@@ -142,9 +142,11 @@ final class PathRecordingTool: Tool, Sendable {
         update: .agentMessageChunk(
           ContentChunk(content: .text(TextContent(text: chunkText)), messageId: messageId))))
     var chunkArrived = false
-    for await case .agentMessageChunk in arrivals {
-      chunkArrived = true
-      break
+    await TestWait.guarding("the stream loop over case .agentMessageChunk in arrivals") {
+      for await case .agentMessageChunk in arrivals {
+        chunkArrived = true
+        break
+      }
     }
     // The end of the tap stream before the chunk is a failure. A cancel of the test is not that failure.
     guard chunkArrived else {
@@ -211,8 +213,12 @@ final class PathRecordingTool: Tool, Sendable {
     let backend = container.makeSession(instructions: nil, tools: [recorder])
 
     var deltas: [String] = []
-    for try await delta in backend.streamResponse(to: "any prompt", maxTokens: nil) {
-      deltas.append(delta)
+    try await TestWait.guarding(
+      "the stream loop over delta in backend.streamResponse(to: 'any prompt', maxTokens: nil)"
+    ) {
+      for try await delta in backend.streamResponse(to: "any prompt", maxTokens: nil) {
+        deltas.append(delta)
+      }
     }
 
     #expect(deltas == Self.scriptedDeltas)
