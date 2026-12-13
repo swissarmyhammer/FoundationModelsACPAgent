@@ -100,18 +100,22 @@ enum ElicitationWait {
   ///
   /// - Parameters:
   ///   - session: The session model that receives the elicitations.
+  ///   - settlesToTolerate: How many settles of the run pass before the wait fails. The default
+  ///     is none. A snippet that opens a question answers with the pending envelope at once, so
+  ///     the run settles one time before the question reaches the client: the wait for it
+  ///     tolerates that one settle.
   ///   - sourceLocation: The line a failed read is reported at.
   /// - Returns: The first pending elicitation of the session.
   /// - Throws: ``WaitEndedOnFailure`` when the session closed or the run
   ///   settled first, and ``ConditionWaitCancelled`` when the test is
   ///   cancelled first.
   static func firstPendingElicitation(
-    in session: SessionModel,
+    in session: SessionModel, toleratingSettles settlesToTolerate: Int = 0,
     sourceLocation: SourceLocation = #_sourceLocation
   ) async throws -> PendingElicitation {
     let sessionId = session.sessionId
     let condition = "an elicitation of \(sessionId.rawValue) reaches the client"
-    let settle = await RunSettleWatch()
+    let settle = await RunSettleWatch(settlesToTolerate: settlesToTolerate)
     try await ObservedValue.wait(for: condition) {
       !session.pendingElicitations.isEmpty || session.isClosed || settle.settled(session.agentState)
     }
@@ -220,8 +224,20 @@ final class RunSettleWatch {
   /// How far the reads came.
   private var progress = ReadProgress.unread
 
+  /// How many settles of the run the watch lets pass before it reports one.
+  private let settlesToTolerate: Int
+
+  /// How many settles the watch saw while it tolerated them.
+  private var toleratedSettles = 0
+
   /// Makes a watch with no read.
-  init() {}
+  ///
+  /// - Parameter settlesToTolerate: How many settles pass before the watch reports one. A call
+  ///   that answers with the pending envelope settles the run once, and its question comes in the
+  ///   run that goes on with the result mail, so a wait for that question tolerates one settle.
+  init(settlesToTolerate: Int = 0) {
+    self.settlesToTolerate = settlesToTolerate
+  }
 
   /// Reads one state of the session model.
   ///
@@ -243,6 +259,11 @@ final class RunSettleWatch {
       progress = .sawWork
       return false
     }
-    return progress == .sawWork
+    guard progress == .sawWork else { return false }
+    guard toleratedSettles < settlesToTolerate else { return true }
+    // A tolerated settle counts once: the next one needs new work first.
+    toleratedSettles += 1
+    progress = .idleOnly
+    return false
   }
 }

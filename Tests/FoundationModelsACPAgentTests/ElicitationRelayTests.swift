@@ -248,8 +248,11 @@ import Testing
     try await ScriptedPromptFixture.waitForUpdates(
       of: collector, toReach: "an idle update and the result \"\(text)\""
     ) { updates in
-      ScriptedPromptFixture.idleCount(in: updates) >= 1
-        && ((try? encodedWireText(of: updates))?.contains(text) == true)
+      // Two idle updates end the wait too: the call settled (first) and the turn of the result
+      // mail ended (second). A result that is not in the updates then fails the caller's check
+      // of the text at once, and the wait does not go on for ever.
+      let idles = ScriptedPromptFixture.idleCount(in: updates)
+      return idles >= 2 || (idles >= 1 && ((try? encodedWireText(of: updates))?.contains(text) == true))
     }
   }
 
@@ -327,7 +330,10 @@ import Testing
 
     #expect(creates.count == 1)
     #expect(ScriptedPromptFixture.idleStopReason(in: updates) == .endTurn)
-    #expect(Self.stateMarkers(in: updates) == ["running", "requires_action", "running", "idle"])
+    // The result of the call comes as mail and starts one more turn, so a `running` can follow
+    // the first `idle`.
+    #expect(
+      Self.stateMarkers(in: updates).prefix(4) == ["running", "requires_action", "running", "idle"])
     let wireText = try encodedWireText(of: updates)
     #expect(wireText.contains(Self.acceptedAnswer))
     #expect(wireText.contains(Self.acceptedResultText))
@@ -621,17 +627,11 @@ import Testing
     return toolCallId.rawValue
   }
 
-  /// The tool result that the model reads for the `runCode` run
-  /// `runToken` when a cancel of only that run ended it (Extras
-  /// ^jbj5vzp). The answer of the model goes on, and the prompt ends
-  /// `end_turn` (defect ^x1s9yqv).
-  ///
-  /// - Parameter runToken: The completion token of the run.
-  /// - Returns: The text.
-  private static func cancelledRunText(of runToken: String) -> String {
-    BackgroundToolRunner<GeneratedContent>.cancelledRunText(
-      completionToken: runToken, tool: "runCode")
-  }
+  /// The wire text of a tool call update with the status `cancelled`: what the client shows
+  /// when a cancel of only that run ended it. A snippet that opens a question answers with the
+  /// pending envelope at once (Router f7220cf8), so the cancel comes after the call returned,
+  /// and the cancelled run shows as this status of its call and no longer as the inline result.
+  private static let cancelledCallStatus = #""status":"cancelled""#
 
   /// A URL-mode question at the client that is not scoped to a tool call.
   private struct URLQuestionNotScoped: Error {
@@ -651,7 +651,8 @@ import Testing
         code: Self.urlSnippet, label: "ElicitationRelayTests-url-accept")
       try await Self.prompt(fixture)
 
-      let pending = try await ElicitationWait.firstPendingElicitation(in: fixture.session)
+      let pending = try await ElicitationWait.firstPendingElicitation(
+        in: fixture.session, toleratingSettles: 1)
       #expect(pending.request.message == ScriptedServer.elicitURLMessage)
       #expect(pending.url?.absoluteString == ScriptedServer.elicitURLLink)
       let elicitationId = try #require(pending.elicitationId)
@@ -706,7 +707,7 @@ import Testing
 
       let actor = try await Self.sessionActor(of: fixture)
       _ = await actor.runPlane.cancel(completionToken: runToken)
-      let updates = try await Self.waitForIdle(fixture.collector, afterTheResult: Self.cancelledRunText(of: runToken))
+      let updates = try await ScriptedPromptFixture.waitForIdle(fixture.collector)
       let completions = try await Self.recordedCompletions(of: fixture)
       await fixture.close()
       return (
@@ -720,7 +721,7 @@ import Testing
     #expect(ScriptedPromptFixture.idleStopReason(in: captured.updates) == .endTurn)
     #expect(
       try encodedWireText(of: captured.updates).contains(
-        Self.cancelledRunText(of: captured.runToken)))
+        Self.cancelledCallStatus))
     #expect(
       Self.stateMarkers(in: captured.updates) == ["running", "requires_action", "running", "idle"])
   }
@@ -873,7 +874,7 @@ import Testing
       await Self.waitForTheEndOfTheElicitationSpan(in: context)
       try await Self.sendMarkerAndWait(through: fixture)
       let completions = try await Self.recordedCompletions(of: fixture)
-      let updates = try await Self.waitForIdle(fixture.collector, afterTheResult: Self.cancelledRunText(of: runToken))
+      let updates = try await ScriptedPromptFixture.waitForIdle(fixture.collector)
       await fixture.close()
       return (
         elicitationId: elicitationId, runToken: runToken, completionsInHold: completionsInHold,
@@ -886,7 +887,7 @@ import Testing
     #expect(ScriptedPromptFixture.idleStopReason(in: captured.updates) == .endTurn)
     #expect(
       try encodedWireText(of: captured.updates).contains(
-        Self.cancelledRunText(of: captured.runToken)))
+        Self.cancelledCallStatus))
   }
 
   // MARK: - Cancellation
@@ -930,6 +931,35 @@ import Testing
     #expect(
       ends.first?.metadata[ACPAgentTelemetry.LogMetadataKey.elicitationEndReason]
         == .string(RunPlane.runCancelledReason))
+  }
+
+  /// A person cancels the turn while a question of a snippet is open (form mode): the question
+  /// leaves the client at once (the client shows no open question and the answer has no place to
+  /// go), the turn ends `cancelled`, and the relay sent the one `elicitation/create` only. A late
+  /// accept of the old question changes nothing.
+  @Test
+  func aSessionCancelRemovesTheOpenQuestionFromTheClient() async throws {
+    let fixture = try await Self.makeLoopbackFixture(
+      code: Self.formSnippet, label: "ElicitationRelayTests-cancel-form", hasToolLayers: true)
+    try await Self.prompt(fixture)
+    let pending = try await ElicitationWait.firstPendingElicitation(in: fixture.session)
+
+    try await fixture.harness.connection.sessionCancel(
+      CancelSessionNotification(sessionId: fixture.sessionId))
+    let updates = try await ScriptedPromptFixture.waitForIdle(fixture.collector)
+    try await ElicitationWait.waitUntilNoPendingElicitation(in: fixture.session)
+    await MainActor.run {
+      fixture.session.acceptElicitation(
+        pending.id, content: .object([ScriptedServer.elicitEchoAnswerField: .string("late")]))
+    }
+    let creates = await Self.recordedCreates(of: fixture)
+    let stillPending = await ElicitationWait.pendingElicitations(in: fixture.session)
+    await fixture.close()
+
+    #expect(ScriptedPromptFixture.idleStopReason(in: updates) == .cancelled)
+    #expect(stillPending.isEmpty)
+    #expect(creates.count == 1)
+    #expect(Self.stateMarkers(in: updates).last == "idle")
   }
 
   /// The records of the relay for a question that Router ended: the
@@ -983,7 +1013,7 @@ import Testing
 
       let actor = try await Self.sessionActor(of: fixture)
       _ = await actor.runPlane.cancel(completionToken: toolCallId.rawValue)
-      let updates = try await Self.waitForIdle(fixture.collector, afterTheResult: Self.cancelledRunText(of: toolCallId.rawValue))
+      let updates = try await ScriptedPromptFixture.waitForIdle(fixture.collector)
       let endsAtIdle = Self.endRecords(in: context.logRecords)
       try #require(endsAtIdle.count == 1, "the relay did not end the client request: \(endsAtIdle)")
       try await ElicitationWait.waitUntilNoPendingElicitation(in: fixture.session)
@@ -999,7 +1029,7 @@ import Testing
     #expect(ScriptedPromptFixture.idleStopReason(in: captured.updates) == .endTurn)
     #expect(
       try encodedWireText(of: captured.updates).contains(
-        Self.cancelledRunText(of: captured.runToken)))
+        Self.cancelledCallStatus))
     let record = try #require(Self.endRecords(in: captured.records).first)
     #expect(record.level == .notice)
     #expect(

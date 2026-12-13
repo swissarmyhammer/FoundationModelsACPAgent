@@ -315,7 +315,10 @@ import Testing
       selection: ToolCatalog.makeSearchSelection(profile: context.profile),
       embedder: ProfileEmbedding(embedder: context.profile.embedding))
 
-    #expect(tools.map(\.name) == [NoOpToolCall.runCodeToolName, ToolCatalog.graphQLToolName])
+    // The doors come first; the mount then adds the direct tool of each noun (`ask` here).
+    #expect(
+      tools.map(\.name).prefix(2) == [NoOpToolCall.runCodeToolName, ToolCatalog.graphQLToolName])
+    #expect(!tools.map(\.name).contains("searchTools"))
   }
 
   /// The config cannot turn the skills tool off: a session with the

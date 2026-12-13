@@ -644,8 +644,17 @@ public enum ToolCatalog {
   ) async throws -> SessionSurface {
     let selection = makeSearchSelection(profile: context.profile)
     let embedder = ProfileEmbedding(embedder: context.profile.embedding)
-    let mounted = try built.registry.makeSessionToolsAndStaging(
+    let mountedAll = try built.registry.makeSessionToolsAndStaging(
       selection: selection, embedder: embedder)
+    // Multitool 9bdf5c4a mounts a direct tool after the three doors for each noun that the host
+    // registered with `withOperationTool` and that has a tool operation (`skills`, `mcpServers`,
+    // `sessions`, ...). The session makes those tools itself (the standalone tools below), so the
+    // surface keeps the three doors of the mount only: the tool surface of a session does not
+    // change with the pin. The always-on names of the new mount are the lane `mount2`.
+    let mounted = (
+      tools: mountedAll.tools.filter { Self.mountDoorNames.contains($0.name) },
+      staging: mountedAll.staging
+    )
     // The messages of the surface show each message that the session directory delivers to a
     // session of the surface (ACPA-6).
     let runCallJoins = RunCallJoinTable(
@@ -685,6 +694,10 @@ public enum ToolCatalog {
       ruleGate: context.ruleGate,
       mountCloses: context.sessionOperationTools.compactMap(\.close))
   }
+
+  /// The names of the three doors of the Multitool mount: the tools of `makeSessionTools` that are
+  /// no direct tool of a noun.
+  static let mountDoorNames: Set<String> = ["searchTools", "runCode", "graphql"]
 
   /// Starts the background connect of the MCP servers of a built registry. Each server that
   /// connects goes into the pool of the session and into the registry through a surface refresher
@@ -813,7 +826,9 @@ public enum ToolCatalog {
   /// host (``CatalogContext/sessionSharer``) for its `share session`,
   /// `update share` and `stop sharing` operations (D208), and the host of
   /// the external sessions (``CatalogContext/externalSessionHost``) for the
-  /// external session operations and fields (D212).
+  /// external session operations and fields (D212), and the host of the reasoning effort
+  /// (``CatalogContext/reasoningEffortHost``) for the `reasoningEffort` of `edit session` and
+  /// of the `Session` type.
   ///
   /// The registry of the session mounts the same tool under the noun
   /// `sessions` (``CatalogMounts``, card ^z45pcx5), so the model tool
@@ -830,7 +845,8 @@ public enum ToolCatalog {
       directory: directory, exporter: context.transcriptExporter,
       searcher: context.transcriptSearcher, sharer: context.sessionSharer,
       externalSessionHost: context.externalSessionHost,
-      messageSource: context.transcriptMessageSource)
+      messageSource: context.transcriptMessageSource,
+      reasoningEffortHost: context.reasoningEffortHost)
     return tool
   }
 

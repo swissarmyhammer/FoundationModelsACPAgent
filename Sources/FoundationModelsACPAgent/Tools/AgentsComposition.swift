@@ -447,8 +447,11 @@ enum AgentsComposition {
     mounted: [any Tool]
   ) -> FoundationModelsAgents::ToolCatalog {
     var tools = FoundationModelsAgents::ToolCatalog()
-    let mountedNames = mounted.map(\.name)
-    for probe in mounted {
+    // Only the three doors are kept tools of a run: the mount also gives the direct tool of each
+    // noun, and a run gets those from its own composition.
+    let doors = mounted.filter { ToolCatalog.mountDoorNames.contains($0.name) }
+    let mountedNames = doors.map(\.name)
+    for probe in doors {
       let name = probe.name
       tools.registerKept(
         name,

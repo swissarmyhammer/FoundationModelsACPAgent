@@ -26,6 +26,20 @@ enum ElicitationAskerMeta {
   /// The key of the source.
   static let sourceKey = "source"
 
+  /// The name that a typed source gives to the wire: the name of the tool or of the MCP server,
+  /// and `model` for a question that the model asked. The host has no name: the wire then names
+  /// the tool of the run.
+  ///
+  /// - Parameter source: The typed source of the request.
+  /// - Returns: The name, or `nil` for the host.
+  private static func name(of source: ElicitationSource) -> String? {
+    switch source {
+    case .model: "model"
+    case .tool(let name), .mcpServer(let name): name
+    case .host: nil
+    }
+  }
+
   /// The `_meta` value that names who asks `request`.
   ///
   /// - Parameters:
@@ -39,7 +53,7 @@ enum ElicitationAskerMeta {
     if !request.agentPath.isEmpty {
       members[agentPathKey] = .array(request.agentPath.map { .string($0) })
     }
-    let source = request.source ?? tool
+    let source = request.source.flatMap(Self.name(of:)) ?? tool
     if !source.isEmpty {
       members[sourceKey] = .string(source)
     }

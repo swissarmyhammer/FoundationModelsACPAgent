@@ -60,7 +60,7 @@ import Testing
   ///   - source: The source of the request, or `nil`.
   /// - Returns: The request.
   /// - Throws: When ``requestLink`` does not parse as a URL.
-  private static func makeRequest(_ mode: RequestMode = .form, source: String? = nil) throws
+  private static func makeRequest(_ mode: RequestMode = .form, source: ElicitationSource? = nil) throws
     -> ElicitationRequest
   {
     switch mode {
@@ -158,7 +158,7 @@ import Testing
   /// server.
   @Test func theSourceOfTheRequestWinsOverTheToolOfTheRun() throws {
     let members = try #require(
-      try Self.metaMembers(of: try Self.makeRequest(source: Self.serverSource)))
+      try Self.metaMembers(of: try Self.makeRequest(source: .mcpServer(Self.serverSource))))
 
     #expect(members[ElicitationAskerMeta.sourceKey] == .string(Self.serverSource))
   }
