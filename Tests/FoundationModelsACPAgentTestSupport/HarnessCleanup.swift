@@ -1,4 +1,6 @@
 import Foundation
+import FoundationModelsACP
+import FoundationModelsACPClient
 @_spi(Testing) import FoundationModelsACPAgent
 import Synchronization
 import Testing
@@ -430,7 +432,7 @@ public final class HarnessRegistry: Sendable {
   /// never settled and why.
   ///
   /// - Returns: The text. A part that could not be read in ``dumpLimit`` says so.
-  func describeState() async -> String {
+  public func describeState() async -> String {
     let harnesses = self.harnesses.withLock { $0 }
     if harnesses.isEmpty { return "the test made no harness yet" }
     let parts = Mutex<[Int: String]>([:])
@@ -440,8 +442,11 @@ public final class HarnessRegistry: Sendable {
         for (index, harness) in harnesses.enumerated() {
           group.addTask {
             let seen = await harness.collector?.updates ?? []
-            let state = await harness.agent.stateDump()
-            let text = "harness \(index)\n" + UpdateCollector.summary(of: seen) + "\n" + state
+            let lead = await harness.agent.stateLead()
+            let clientLead = await Self.clientLead(of: harness, updates: seen)
+            let details = await harness.agent.stateDetails()
+            let text = "harness \(index)\nLEAD\n" + lead + "\n" + clientLead + "\nDETAILS\n"
+              + UpdateCollector.summary(of: seen) + "\n" + details
             parts.withLock { $0[index] = text }
             done.withLock { $0 += 1 }
           }
@@ -466,6 +471,29 @@ public final class HarnessRegistry: Sendable {
     return harnesses.indices.map { index in
       read[index] ?? "harness \(index): not read in \(Self.dumpLimit): its agent or its collector holds its actor"
     }.joined(separator: "\n")
+  }
+
+  /// The number of the last updates that the lead of a state dump names.
+  static let leadUpdateCount = 5
+
+  /// The lead lines of the client side of one harness in a state dump: the open questions with
+  /// their text, and the last updates that the client saw.
+  ///
+  /// - Parameters:
+  ///   - harness: The harness.
+  ///   - updates: The updates that its collector holds.
+  /// - Returns: The lines.
+  static func clientLead(of harness: AgentClientHarness, updates: [UpdateSessionNotification]) async -> String {
+    let questions = await MainActor.run {
+      harness.client.openSessions.flatMap { session in
+        session.pendingElicitations.map { "\"\($0.request.message)\" (\(session.sessionId.rawValue))" }
+      }
+    }
+    let last = updates.suffix(leadUpdateCount).map { notification in
+      "  " + String(String(describing: notification.update).prefix(200))
+    }
+    return "open questions at the client: \(questions.count) \(questions)\nthe last \(last.count) update(s) the client saw:\n"
+      + last.joined(separator: "\n")
   }
 
   /// Lets go of each kept harness. The tasks of an agent keep the task

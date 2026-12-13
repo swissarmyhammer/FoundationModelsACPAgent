@@ -12,6 +12,31 @@ extension RoutedACPAgent {
   ///
   /// - Returns: The text, one block for each session.
   @_spi(Testing) public func stateDump() async -> String {
+    let lead = await stateLead()
+    return lead + "\ndetails:\n" + (await stateDetails())
+  }
+
+  /// The first lines of ``stateDump()``: that the agent is made and answers (the init is done),
+  /// the number of sessions that `session/new` made, and the reported status and the open
+  /// questions of each session. A reader of a hung test sees there, before any detail, whether
+  /// the start finished and whether a question is open.
+  ///
+  /// - Returns: The lead lines.
+  @_spi(Testing) public func stateLead() async -> String {
+    let entries = sessions.map { ($0.key, $0.value) }.sorted(by: { $0.0.rawValue < $1.0.rawValue })
+    var lines = [
+      "init: done (the agent exists and answers); session/new: finished for \(entries.count) session(s)"
+    ]
+    for (id, entry) in entries {
+      lines.append("session \(id.rawValue): " + (await entry.stateLedger.leadDescription()))
+    }
+    return lines.joined(separator: "\n")
+  }
+
+  /// The details of ``stateDump()``, one block for each session.
+  ///
+  /// - Returns: The text.
+  @_spi(Testing) public func stateDetails() async -> String {
     let entries = sessions.map { ($0.key, $0.value) }
     var blocks: [String] = []
     for (id, entry) in entries.sorted(by: { $0.0.rawValue < $1.0.rawValue }) {

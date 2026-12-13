@@ -113,7 +113,7 @@ import Testing
   ///
   /// - Parameter clock: The clock of the settle period of the run.
   private static func endTheSettlePeriod(of clock: ManualRunClock) async {
-    await clock.waitForSleepers(atLeast: 1)
+    await clock.waitForSleepersWithDeadline(atLeast: 1)
     clock.advance(by: .seconds(pastTheSettlePeriod))
   }
 

@@ -159,6 +159,14 @@ actor SessionStateLedger {
       + "background=\(book.list)"
   }
 
+  /// The short reading of the state for the first lines of a state dump: the reported state and
+  /// the ids of the open questions.
+  ///
+  /// - Returns: The status and the open questions, in one line.
+  func leadDescription() -> String {
+    "status=\(reported) open questions: \(waitingQuestions.count) \(waitingQuestions.sorted())"
+  }
+
   /// Whether a prompt is open now.
   var hasOpenPrompt: Bool {
     openCount > 0

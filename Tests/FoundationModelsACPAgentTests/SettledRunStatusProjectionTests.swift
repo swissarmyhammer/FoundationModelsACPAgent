@@ -178,7 +178,7 @@ import Testing
         script: Self.callScript(StallingTool.toolName), tools: [StallingTool()],
         label: "SettledRunStatusProjectionTests-inline", runClock: clock)
     }
-    await clock.waitForSleepers(atLeast: 2)
+    await clock.waitForSleepersWithDeadline(atLeast: 2)
     clock.advance(by: .seconds(StallingTool.timeoutSeconds))
     let updates = try await prompt.value
 

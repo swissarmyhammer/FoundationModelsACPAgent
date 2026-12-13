@@ -27,19 +27,9 @@ import Testing
     let value: URLSessionConfiguration
   }
 
-  /// Workaround, card ^v2cjdg4: the first agent of the process hangs in its model load when a
-  /// loopback was started before it, and an agent made before the loopback does not hang. The cause
-  /// is not found. A test that starts a loopback calls this before.
-  private static func makeAgentBeforeTheLoopback() async throws {
-    let warmUp = try await ScriptedPromptFixture.make(
-      loader: makeScriptedModelLoader(script: []), label: "HTTPElicitationTests-warm-up")
-    await warmUp.close()
-  }
-
   /// The first call to an HTTP server that elicits, over a loopback that holds its event stream
   /// until the call arrives, ends with the answer of the person.
   @Test func anElicitationBeforeTheEventStreamIsOpenGetsItsAnswer() async throws {
-    try await Self.makeAgentBeforeTheLoopback()
     let scripted = ScriptedServer(name: Self.serverName)
     await scripted.addLoopbackTools()
     let (release, releaseEnd) = AsyncStream<Void>.makeStream()
@@ -97,7 +87,6 @@ import Testing
   /// loopback drops each question of the server (``QuestionDroppingTransport``), so it plays that
   /// server. The test cancels when the call reached the server.
   @Test func aCancelEndsACallWhoseQuestionNeverArrives() async throws {
-    try await Self.makeAgentBeforeTheLoopback()
     let scripted = ScriptedServer(name: Self.serverName)
     await scripted.addLoopbackTools()
     let (callArrived, callArrivedEnd) = AsyncStream<Void>.makeStream()

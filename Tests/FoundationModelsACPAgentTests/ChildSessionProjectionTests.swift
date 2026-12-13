@@ -258,7 +258,7 @@ import Testing
         }
         return AnnouncedChild.first(in: updates, on: child) != nil
       }
-      await clock.waitForSleepers(atLeast: 2)
+      await clock.waitForSleepersWithDeadline(atLeast: 2)
       leafHold.release()
     }
     _ = try await prompt.value
@@ -463,7 +463,7 @@ import Testing
       ScriptedPromptFixture.agentText(in: updates.filter { $0.sessionId != fixture.sessionId })
         .contains(startedText)
     }
-    await clock.waitForSleepers(atLeast: 1)
+    await clock.waitForSleepersWithDeadline(atLeast: 1)
     clock.advance(by: .seconds(pastTheSettlePeriod))
     _ = try await prompt.value
     await fixture.harness.agent.historySink(for: fixture.sessionId)(

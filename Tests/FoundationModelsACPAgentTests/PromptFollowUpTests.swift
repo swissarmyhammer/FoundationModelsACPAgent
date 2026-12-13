@@ -235,13 +235,6 @@ import Tracing
   /// The marker of the prompt that starts the asking background run.
   private static let askMarker = "Ask in the background"
 
-  /// The waits that sleep on the run clock while the snippet waits for its
-  /// answer inside the settle period of the call: the settle period of the
-  /// call only. A `runCode` call has no timeout when the host sets no
-  /// `executionTimeLimit` (Multitool cdebdcc9), so no timeout window sleeps.
-  /// A wait for more sleepers than this never ends.
-  private static let sleepersInTheSettlePeriod = 1
-
   /// The snippet that asks the person one question. The run goes to the
   /// background when the settle period of the call ends.
   private static let askingSnippet =
@@ -266,11 +259,12 @@ import Tracing
   /// until the question reaches the client and the session reports `requires_action` for it. It
   /// also waits until the prompt ended.
   ///
-  /// The run clock of the session is a `ManualRunClock`. The snippet waits
-  /// for the answer inside the settle period of the call, so the test
-  /// waits until that period sleeps on the clock, and then moves the clock
-  /// past it. Thus the run goes to the background at a fixed point, with
-  /// no real timer.
+  /// The run clock of the session is a `ManualRunClock`. A run that waits on an open question
+  /// ends its settle wait at once (`WaitOutcome.blocked`), so no sleeper registers on the clock
+  /// for a script that asks, and the test neither waits for a sleeper nor moves the clock. The
+  /// run goes to the background when the question opens, with no real timer. A test of a script
+  /// that asks no question waits for the sleeper with
+  /// ``ManualRunClock/waitForSleepersWithDeadline(atLeast:)``.
   ///
   /// - Parameters:
   ///   - label: The directory label of the proof.
@@ -301,8 +295,6 @@ import Tracing
     _ = try await fixture.harness.connection.prompt(
       AgentClientHarness.makePromptRequest(sessionId: fixture.sessionId, text: askMarker))
     let question = try await ElicitationWait.firstPendingElicitation(in: fixture.session)
-    await clock.waitForSleepers(atLeast: Self.sleepersInTheSettlePeriod)
-    clock.advance(by: .seconds(CatalogContext.defaultInlineSettleGrace))
     let updates = try await fixture.collector.wait(for: "the requires_action update") { updates in
       updates.contains { isRequiresActionState($0.update) }
     }
