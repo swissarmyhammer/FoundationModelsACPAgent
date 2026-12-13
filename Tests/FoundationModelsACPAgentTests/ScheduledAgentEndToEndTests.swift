@@ -82,14 +82,25 @@ import Testing
   private static func stateAfterTheFiring(of fixture: Fixture) async throws -> ScheduleState {
     let runner = fixture.schedules.runner
     let changes = runner.changes
-    for await _ in fixture.clock.sleeps {
-      break
+    await TestWait.guarding("the stream loop over _ in fixture.clock.sleeps") {
+      for await _ in fixture.clock.sleeps {
+        break
+      }
     }
     fixture.clock.advance(to: ScheduleTestFiles.fireTime)
-    for await _ in changes {
-      if let state = await runner.state(of: scheduleID), state.lastResult != nil, state.liveRunID == nil {
-        return state
+    let fired = await TestWait.guarding("the schedule \(scheduleID) has a result and no live run") {
+      () -> ScheduleState? in
+      for await _ in changes {
+        if let state = await runner.state(of: scheduleID), state.lastResult != nil,
+          state.liveRunID == nil
+        {
+          return state
+        }
       }
+      return nil
+    }
+    if let fired {
+      return fired
     }
     return try #require(await runner.state(of: scheduleID))
   }

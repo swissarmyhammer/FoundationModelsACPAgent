@@ -84,9 +84,7 @@ import Testing
 
     /// Waits until a call of the transport holds.
     func waitForTheHeldCall() async {
-      for await _ in transport.waiting {
-        return
-      }
+      _ = await TestWait.first(of: transport.waiting, "a call of the transport holds")
     }
 
     /// The names of the profiles that the disk has now.

@@ -87,8 +87,12 @@ import Testing
       let changes = composed.agent.mcpConnections.changes()
       _ = try await registry.update(named: MCPEditReconnectTests.serverName, with: update)
       if !(await isReady(recordingTo: record)) {
-        for await name in changes where name == MCPEditReconnectTests.serverName {
-          if await isReady(recordingTo: record) { break }
+        await TestWait.guarding(
+          "the stream loop over name in changes where name == MCPEditReconnectTests.serverName"
+        ) {
+          for await name in changes where name == MCPEditReconnectTests.serverName {
+            if await isReady(recordingTo: record) { break }
+          }
         }
       }
       return try String(contentsOf: record, encoding: .utf8)

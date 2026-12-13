@@ -263,7 +263,9 @@ import Testing
     let work = Task { await child.stateLedger.workStarted(on: ULID()) }
     do {
       let end = await gate.waitForKeep(keptWithTheChange, whileRunning: work)
-      try #require(end != .keepsEnded, "the keeps of the gate of the child ended first")
+      try #require(
+        end != .keepsEnded && end != .deadlinePassed,
+        "the keeps of the gate of the child ended first, or the deadline passed: \(end)")
       try #require(await !child.stateLedger.isIdle)
     } catch {
       work.cancel()

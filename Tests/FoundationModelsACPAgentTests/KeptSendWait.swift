@@ -1,3 +1,4 @@
+import FoundationModelsACPAgentTestSupport
 import Testing
 
 @testable import FoundationModelsACPAgent
@@ -12,6 +13,9 @@ enum KeepWaitEnd {
 
   /// The stream of the keeps ended first, so no keep can come.
   case keepsEnded
+
+  /// ``TestWait/deadline`` passed before any of the other events.
+  case deadlinePassed
 }
 
 extension SessionAnnouncementGate {
@@ -55,7 +59,9 @@ extension SessionAnnouncementGate {
       await call.value
       end.yield(.callEnded)
     }
+    let timer = TestWait.timer { end.yield(.deadlinePassed) }
     defer {
+      timer.cancel()
       watch.cancel()
       callEnd.cancel()
     }

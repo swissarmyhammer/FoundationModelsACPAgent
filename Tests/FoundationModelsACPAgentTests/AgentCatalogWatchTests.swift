@@ -244,7 +244,9 @@ import Testing
     events.give(changeAt: layer.appendingPathComponent(id, isDirectory: true))
     var catalogs = reloads.makeAsyncIterator()
     var catalog = registry.metadata()
-    while !catalog.contains(where: { $0.id == id }), let next = await catalogs.next() {
+    while !catalog.contains(where: { $0.id == id }),
+      let next = await catalogs.nextWithDeadline("the next element of catalogs")
+    {
       catalog = next
     }
     try #require(catalog.contains { $0.id == id })

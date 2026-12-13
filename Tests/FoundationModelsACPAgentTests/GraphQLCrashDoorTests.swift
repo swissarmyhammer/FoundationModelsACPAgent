@@ -41,8 +41,10 @@ import Testing
     let stream = try await fixture.graph.subscribe(
       query: Self.typeDefinition, variables: [:], operationName: nil, viewer: nil)
     var responses: [String] = []
-    for try await response in stream {
-      responses.append(response)
+    try await TestWait.guarding("the stream loop over response in stream") {
+      for try await response in stream {
+        responses.append(response)
+      }
     }
 
     #expect(responses.count == 1)

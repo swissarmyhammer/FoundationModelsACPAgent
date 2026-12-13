@@ -25,10 +25,7 @@ import Testing
   private static func firstChange(of stream: AsyncStream<SpotlightSettingChange>) async
     -> SpotlightSettingChange?
   {
-    for await change in stream {
-      return change
-    }
-    return nil
+    await TestWait.first(of: stream, "the first change of the spotlight setting")
   }
 
   /// A folder with no setting gives the default: on.

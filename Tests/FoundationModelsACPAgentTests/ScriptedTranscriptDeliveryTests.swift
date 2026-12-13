@@ -187,9 +187,11 @@ private actor UpdateReader {
   /// - Returns: The count of values read.
   func readUntilEnd(signalling valueRead: DispatchSemaphore) async -> Int {
     var count = 0
-    for await _ in updates {
-      count += 1
-      valueRead.signal()
+    await TestWait.guarding("the stream loop over _ in updates") {
+      for await _ in updates {
+        count += 1
+        valueRead.signal()
+      }
     }
     return count
   }

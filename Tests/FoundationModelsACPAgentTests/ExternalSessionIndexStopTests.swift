@@ -1,5 +1,6 @@
 import ACPImport
 import Foundation
+import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
 import Testing
 
@@ -136,7 +137,9 @@ import Testing
       hold.wait()
     }
     await index.replaceRoots(store.roots)
-    for await _ in entered { break }
+    await TestWait.guarding("the stream loop over _ in entered") {
+      for await _ in entered { break }
+    }
     // The find of the start of the root waits in the hook. The find of an import runs now
     // and ends.
     _ = await index.session(matching: "no-such-session", of: .claudeCode)

@@ -331,7 +331,9 @@ import Testing
     try await store.save(text: Self.customText, as: "custom", level: .user)
 
     var iterator = changes.makeAsyncIterator()
-    #expect(await iterator.next() == ProfileChange(level: .user, name: "custom"))
+    #expect(
+      await iterator.nextWithDeadline("the next element of iterator")
+        == ProfileChange(level: .user, name: "custom"))
   }
 
   /// A delete sends a change that names the profile and the level.
@@ -343,6 +345,8 @@ import Testing
     try await store.delete("custom", level: .user)
 
     var iterator = changes.makeAsyncIterator()
-    #expect(await iterator.next() == ProfileChange(level: .user, name: "custom"))
+    #expect(
+      await iterator.nextWithDeadline("the next element of iterator")
+        == ProfileChange(level: .user, name: "custom"))
   }
 }

@@ -72,14 +72,13 @@ import Testing
   /// - Returns: The ids that the pass changed.
   private static func passAtTheFiringTime(of fixture: Fixture) async -> ChangedIDs? {
     let changes = fixture.schedules.runner.changes
-    for await _ in fixture.clock.sleeps {
-      break
+    await TestWait.guarding("the stream loop over _ in fixture.clock.sleeps") {
+      for await _ in fixture.clock.sleeps {
+        break
+      }
     }
     fixture.clock.advance(to: ScheduleTestFiles.fireTime)
-    for await change in changes {
-      return change
-    }
-    return nil
+    return await TestWait.first(of: changes, "the pass of the firing time changes the states")
   }
 
   /// Gives the text of each file under `folder`.
@@ -93,9 +92,12 @@ import Testing
 
   /// No firing comes before the clock reaches the time of the schedule.
   @Test func noFiringComesBeforeTheTime() async throws {
-    let fixture = try await Self.started(label: "before", machines: [Self.ownID: ScheduleTestFiles.machine])
-    for await _ in fixture.clock.sleeps {
-      break
+    let fixture = try await Self.started(
+      label: "before", machines: [Self.ownID: ScheduleTestFiles.machine])
+    await TestWait.guarding("the stream loop over _ in fixture.clock.sleeps") {
+      for await _ in fixture.clock.sleeps {
+        break
+      }
     }
 
     let sessions = try await fixture.directory.sessions(matching: SessionQuery())

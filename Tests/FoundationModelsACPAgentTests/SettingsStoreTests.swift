@@ -526,7 +526,9 @@ import Testing
     try await fixture.store.set(
       .double(Self.userTrigger), at: Self.triggerKeyPath, level: .user)
 
-    #expect(await changes.next() == SettingsChange(level: .user, keyPath: Self.triggerKeyPath))
+    #expect(
+      await changes.nextWithDeadline("the next element of changes")
+        == SettingsChange(level: .user, keyPath: Self.triggerKeyPath))
   }
 
   /// Writes ``sessionTriggerYAML`` to the session file of the first
@@ -552,7 +554,7 @@ import Testing
       _ = try await fixture.store.merged(for: fixture.firstDirectory)
       return fixture.store.changes().makeAsyncIterator()
     } nextChange: { changes in
-      await changes.next()
+      await changes.nextWithDeadline("the next element of changes")
     }
   }
 
@@ -567,7 +569,9 @@ import Testing
     #expect(try await fixture.mergedTrigger(for: fixture.firstDirectory) == Self.outsideTrigger)
     try await fixture.store.set(
       .double(Self.userTrigger), at: Self.triggerKeyPath, level: .user)
-    #expect(await changes.next() == SettingsChange(level: .user, keyPath: Self.triggerKeyPath))
+    #expect(
+      await changes.nextWithDeadline("the next element of changes")
+        == SettingsChange(level: .user, keyPath: Self.triggerKeyPath))
   }
 
   // MARK: - Load errors
@@ -648,7 +652,9 @@ import Testing
 
     try await fixture.store.set(
       .double(Self.userTrigger), at: Self.triggerKeyPath, level: .user)
-    #expect(await changes.next() == SettingsChange(level: .user, keyPath: Self.triggerKeyPath))
+    #expect(
+      await changes.nextWithDeadline("the next element of changes")
+        == SettingsChange(level: .user, keyPath: Self.triggerKeyPath))
   }
 
   /// A good outside write after a bad one clears the load error.
@@ -660,7 +666,8 @@ import Testing
     try ConfigFileFixture.write(Self.outsideTriggerYAML, in: sessionRoot)
 
     #expect(
-      await changes.next() == SettingsChange(level: .session(fixture.firstDirectory), keyPath: nil))
+      await changes.nextWithDeadline("the next element of changes")
+        == SettingsChange(level: .session(fixture.firstDirectory), keyPath: nil))
     #expect(try await fixture.store.loadErrors(cwd: fixture.firstDirectory).isEmpty)
   }
 
@@ -672,7 +679,7 @@ import Testing
 
     try ConfigFileFixture.write(Self.outsideTriggerYAML, in: sessionRoot)
 
-    _ = await changes.next()
+    _ = await changes.nextWithDeadline("the next element of changes")
     #expect(try await fixture.mergedTrigger(for: fixture.firstDirectory) == Self.outsideTrigger)
   }
 
@@ -687,7 +694,8 @@ import Testing
     try ConfigFileFixture.write(Self.sessionTriggerYAML, in: sessionRoot)
 
     #expect(
-      await changes.next() == SettingsChange(level: .session(fixture.firstDirectory), keyPath: nil))
+      await changes.nextWithDeadline("the next element of changes")
+        == SettingsChange(level: .session(fixture.firstDirectory), keyPath: nil))
     #expect(try await fixture.store.loadErrors(cwd: fixture.firstDirectory).isEmpty)
   }
 
@@ -713,8 +721,12 @@ import Testing
     try await fixture.store.set(
       .double(Self.userTrigger), at: Self.triggerKeyPath, level: session)
 
-    #expect(await changes.next() == SettingsChange(level: session, keyPath: Self.triggerKeyPath))
-    #expect(await changes.next() == SettingsChange(level: session, keyPath: nil))
+    #expect(
+      await changes.nextWithDeadline("the next element of changes")
+        == SettingsChange(level: session, keyPath: Self.triggerKeyPath))
+    #expect(
+      await changes.nextWithDeadline("the next element of changes")
+        == SettingsChange(level: session, keyPath: nil))
   }
 
   // MARK: - Stop
@@ -726,7 +738,7 @@ import Testing
 
     await fixture.store.stopWatching()
 
-    #expect(await changes.next() == nil)
+    #expect(await changes.nextWithDeadline("the next element of changes") == nil)
   }
 
   /// After `stopWatching()`, the store watches no folder of a level, so an
@@ -751,7 +763,9 @@ import Testing
     #expect(HarnessRegistry.watchedFolders(under: [sessionRoot]).isEmpty)
     try await fixture.store.set(
       .double(Self.userTrigger), at: Self.triggerKeyPath, level: .user)
-    #expect(await changes.next() == SettingsChange(level: .user, keyPath: Self.triggerKeyPath))
+    #expect(
+      await changes.nextWithDeadline("the next element of changes")
+        == SettingsChange(level: .user, keyPath: Self.triggerKeyPath))
     #expect(try await fixture.mergedTrigger(for: fixture.firstDirectory) == Self.outsideTrigger)
   }
 
@@ -772,7 +786,7 @@ import Testing
       try await fixture.store.startWatching(cwd: fixture.firstDirectory)
       return changes
     } nextChange: { changes in
-      await changes.next()
+      await changes.nextWithDeadline("the next element of changes")
     }
   }
 

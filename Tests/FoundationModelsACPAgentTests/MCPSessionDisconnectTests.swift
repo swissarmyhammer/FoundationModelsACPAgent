@@ -99,9 +99,12 @@ import Testing
     }
     var states = await fixture.connections.map(\.state)
     if !hasEnded(states) {
-      for await name in changes where name == Self.serverName {
-        states = await fixture.connections.map(\.state)
-        if hasEnded(states) { break }
+      await TestWait.guarding("the stream loop over name in changes where name == Self.serverName")
+      {
+        for await name in changes where name == Self.serverName {
+          states = await fixture.connections.map(\.state)
+          if hasEnded(states) { break }
+        }
       }
     }
     await fixture.composed.closeOpenSessions()
@@ -139,9 +142,11 @@ import Testing
     }
     var states = await composed.agent.mcpConnections.connections(of: server.name).map(\.state)
     if !hasEnded(states) {
-      for await name in changes where name == server.name {
-        states = await composed.agent.mcpConnections.connections(of: server.name).map(\.state)
-        if hasEnded(states) { break }
+      await TestWait.guarding("the stream loop over name in changes where name == server.name") {
+        for await name in changes where name == server.name {
+          states = await composed.agent.mcpConnections.connections(of: server.name).map(\.state)
+          if hasEnded(states) { break }
+        }
       }
     }
     await composed.closeOpenSessions()

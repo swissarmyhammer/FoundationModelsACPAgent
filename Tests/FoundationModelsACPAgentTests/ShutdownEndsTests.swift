@@ -76,7 +76,7 @@ import Testing
 
     let shutdown = Task { await agent.shutdownAfterConnectionTeardown() }
 
-    #expect(await Self.closesTheConnection(after: shutdown, of: harness))
+    #expect(try await Self.closesTheConnection(after: shutdown, of: harness))
   }
 
   /// A cancelled shutdown closes the agent side of a connection that the host did not close.
@@ -84,7 +84,7 @@ import Testing
   func aCancelledShutdownClosesTheConnectionThatTheHostDidNotClose() async throws {
     let harness = try await AgentClientHarness.make()
 
-    #expect(await Self.cancelledShutdownClosesTheConnection(of: harness))
+    #expect(try await Self.cancelledShutdownClosesTheConnection(of: harness))
   }
 
   /// The teardown that a cancelled shutdown started ends: the row of the connection is gone.
@@ -92,7 +92,7 @@ import Testing
   func theTeardownThatACancelledShutdownStartedEnds() async throws {
     let harness = try await AgentClientHarness.make()
     // An open agent side has no teardown that ends. The check stops the test before that wait.
-    try #require(await Self.cancelledShutdownClosesTheConnection(of: harness))
+    try #require(try await Self.cancelledShutdownClosesTheConnection(of: harness))
 
     await harness.agent.waitForTeardown(of: harness.routedConnection.id)
 
@@ -260,7 +260,8 @@ import Testing
       await shutdown.value
       ends.fire(await Self.isAgentSideClosed(fixture.harness))
     }
-    try #require(await withCheckedContinuation { ends.arm($0) })
+    try #require(
+      try await ends.wait(for: "the request or the shutdown ended"))
     let outcome = try await visitor.outcome.wait(for: "the request ended") { $0 != .waiting }
     await shutdown.value
 
@@ -319,7 +320,7 @@ import Testing
   /// - Returns: `true` when the agent closed the connection.
   private static func closesTheConnection(
     after shutdown: Task<Void, Never>, of harness: AgentClientHarness
-  ) async -> Bool {
+  ) async throws -> Bool {
     let closed = OneShot()
     let agent = harness.agent
     let id = harness.routedConnection.id
@@ -331,7 +332,7 @@ import Testing
       await shutdown.value
       closed.fire(await isAgentSideClosed(harness))
     }
-    return await withCheckedContinuation { closed.arm($0) }
+    return try await closed.wait(for: "the teardown or the shutdown closed the connection")
   }
 
   /// Runs the shutdown of the host, cancels it at once, and tells whether it closed the
@@ -342,13 +343,14 @@ import Testing
   ///
   /// - Parameter harness: The harness of the connection.
   /// - Returns: `true` when the agent closed the connection.
-  private static func cancelledShutdownClosesTheConnection(of harness: AgentClientHarness) async
+  private static func cancelledShutdownClosesTheConnection(of harness: AgentClientHarness)
+    async throws
     -> Bool
   {
     let agent = harness.agent
     let shutdown = Task { await agent.shutdownAfterConnectionTeardown() }
     cancel(shutdown)
-    return await closesTheConnection(after: shutdown, of: harness)
+    return try await closesTheConnection(after: shutdown, of: harness)
   }
 
   /// Runs the shutdown of the host, cancels it at once, and waits for its end.
@@ -445,7 +447,7 @@ import Testing
       ScriptedPromptFixture.idleStopReason(in: updates) != nil
     }
     cancel(shutdown)
-    let isClosed = await closesTheConnection(after: shutdown, of: harness)
+    let isClosed = try await closesTheConnection(after: shutdown, of: harness)
     return HeldPromptEnd(
       stopReason: ScriptedPromptFixture.idleStopReason(in: updates), isClosed: isClosed)
   }

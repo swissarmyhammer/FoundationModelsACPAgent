@@ -250,8 +250,10 @@ import ULID
       end.finish()
     }
     var reason: StopReason?
-    for await ended in ends {
-      reason = ended
+    await TestWait.guarding("the stream loop over ended in ends") {
+      for await ended in ends {
+        reason = ended
+      }
     }
     let transcript = await entry.session.transcript
     await fixture.close()

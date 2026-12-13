@@ -1009,6 +1009,15 @@ final class SummarizerGate: Sendable {
       state.nextToken += 1
       return state.nextToken
     }
+    let timer = TestWait.timer { [self] in
+      let (waiter, arrivals) = state.withLock {
+        ($0.arrivalWaiters.removeValue(forKey: token), $0.arrivals)
+      }
+      waiter?.resume(
+        throwing: ConditionWaitTimedOut(
+          condition: condition, lastSeen: "\(arrivals) summarizer call(s) arrived at the gate"))
+    }
+    defer { timer.cancel() }
     try await withTaskCancellationHandler {
       try await withCheckedThrowingContinuation { (waiter: CheckedContinuation<Void, any Error>) in
         let outcome = state.withLock { state -> Result<Void, any Error>? in

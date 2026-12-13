@@ -111,8 +111,10 @@ extension SubagentAnnouncerTests {
     /// - Returns: The outputs, in order.
     private static func drain(_ source: SubagentSource) async -> [SessionOutput] {
       var outputs: [SessionOutput] = []
-      for await next in source.outputs {
-        outputs.append(next)
+      await TestWait.guarding("the stream loop over next in source.outputs") {
+        for await next in source.outputs {
+          outputs.append(next)
+        }
       }
       return outputs
     }

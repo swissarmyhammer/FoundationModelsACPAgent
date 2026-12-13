@@ -89,7 +89,9 @@ struct HostProcessEndOrderTests {
     await log.record("the test releases the shutdown")
     await gate.release()
     await ending.value
-    for await _ in kanbanRuns {}
+    await TestWait.guarding("the stream loop over _ in kanbanRuns") {
+      for await _ in kanbanRuns {}
+    }
 
     let names = await log.names
     #expect(
@@ -147,7 +149,7 @@ struct HostProcessEndOrderTests {
     private var held: CheckedContinuation<Void, Never>?
 
     /// The wait of the test for the step to arrive at the gate.
-    private var arrivalWaiter: CheckedContinuation<Void, Never>?
+    private var arrivalWaiter: OneShot?
 
     /// `true` after the step arrived at the gate.
     private var hasArrived = false
@@ -155,7 +157,7 @@ struct HostProcessEndOrderTests {
     /// Holds the calling step until ``release()``, with no end at a cancel.
     func hold() async {
       hasArrived = true
-      arrivalWaiter?.resume()
+      arrivalWaiter?.fire(true)
       arrivalWaiter = nil
       await withCheckedContinuation { held = $0 }
     }
@@ -165,7 +167,9 @@ struct HostProcessEndOrderTests {
       if hasArrived {
         return
       }
-      await withCheckedContinuation { arrivalWaiter = $0 }
+      let waiter = OneShot()
+      arrivalWaiter = waiter
+      await waiter.waitOrRecord(for: "the held step of the host arrives")
     }
 
     /// Lets the held step go on, so that its task ends.

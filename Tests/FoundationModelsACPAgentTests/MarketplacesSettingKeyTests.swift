@@ -181,7 +181,7 @@ import Testing
     ])
     #expect(try YAMLValue.parse(Self.userText(in: fixture)) == expected)
     #expect(
-      await changes.next()
+      await changes.nextWithDeadline("the next element of changes")
         == SettingsChange(level: .user, keyPath: MarketplacesSettingKey.keyPath))
   }
 

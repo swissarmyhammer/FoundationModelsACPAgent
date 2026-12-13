@@ -231,9 +231,7 @@ import Testing
     let snapshot = Task { await ledger.announceCurrentState() }
     await sink.firstReached.wait()
     let change = Task { await ledger.promptStarted() }
-    while await !ledger.hasOpenPrompt {
-      await Task.yield()
-    }
+    await TestWait.yieldUntil("the ledger has an open prompt") { await ledger.hasOpenPrompt }
 
     await sink.gate.open()
     await snapshot.value

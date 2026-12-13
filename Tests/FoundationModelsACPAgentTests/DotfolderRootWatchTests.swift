@@ -50,7 +50,7 @@ import Testing
     let root = makeResolvedDirectory(label: "\(Self.label)-release")
     let holder = Holder()
     var changes = Self.startWatch(of: root, in: holder).makeAsyncIterator()
-    _ = await changes.next()
+    _ = await changes.nextWithDeadline("the next element of changes")
 
     holder.watch = nil
     await Self.waitForTheEnd(of: &changes)
@@ -63,7 +63,7 @@ import Testing
     let root = makeResolvedDirectory(label: "\(Self.label)-cancel")
     let holder = Holder()
     var changes = Self.startWatch(of: root, in: holder).makeAsyncIterator()
-    _ = await changes.next()
+    _ = await changes.nextWithDeadline("the next element of changes")
 
     holder.watch?.cancel()
     await Self.waitForTheEnd(of: &changes)
@@ -110,6 +110,6 @@ import Testing
   ///
   /// - Parameter changes: The iterator of the changes.
   private static func waitForTheEnd(of changes: inout AsyncStream<Void>.Iterator) async {
-    while await changes.next() != nil {}
+    while await changes.nextWithDeadline("the next element of changes") != nil {}
   }
 }

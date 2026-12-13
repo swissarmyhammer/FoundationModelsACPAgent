@@ -1173,9 +1173,7 @@ extension SubagentAnnouncerTests {
 ///
 /// - Parameter joins: The table.
 func waitForWaiter(in joins: RunCallJoinTable) async {
-  while joins.waiterCount == 0 {
-    await Task.yield()
-  }
+  await TestWait.yieldUntil("a waiter joins the run call table") { joins.waiterCount != 0 }
 }
 
 extension SubagentAnnouncerTests {

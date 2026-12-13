@@ -1,5 +1,6 @@
 import ACPImport
 import Foundation
+import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
 import Testing
 
@@ -74,7 +75,9 @@ import Testing
         try await ExternalSessionIndexWaits.untilCancelled()
       }
     }
-    for await _ in followStarted { break }
+    await TestWait.guarding("the stream loop over _ in followStarted") {
+      for await _ in followStarted { break }
+    }
     let readsBeforeTheQuery = store.fileSystem.readCount
     findHold.signal()
     await index.waitUntilIdle()
@@ -243,7 +246,9 @@ import Testing
         try await ExternalSessionIndexWaits.untilCancelled()
       }
     }
-    for await _ in followStarted { break }
+    await TestWait.guarding("the stream loop over _ in followStarted") {
+      for await _ in followStarted { break }
+    }
     try #require(await index.queuedCounts.folder > 0)
 
     follow.cancel()

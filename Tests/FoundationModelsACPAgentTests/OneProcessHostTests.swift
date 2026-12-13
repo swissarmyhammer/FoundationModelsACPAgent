@@ -252,9 +252,8 @@ private enum FullSessionMeasurement {
   ///
   /// - Parameter paths: The standardized paths.
   static func waitUntilWatched(_ paths: Set<String>) async {
-    for await states in HostFolderWatcher.shared.stateChanges()
-    where paths.isSubset(of: Set(states.keys.map(\.standardizedFileURL.path))) {
-      return
-    }
+    _ = await TestWait.first(
+      of: HostFolderWatcher.shared.stateChanges(), "the host watcher watches \(paths)"
+    ) { states in paths.isSubset(of: Set(states.keys.map(\.standardizedFileURL.path))) }
   }
 }

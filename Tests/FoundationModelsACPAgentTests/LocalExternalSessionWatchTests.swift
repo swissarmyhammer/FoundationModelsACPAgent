@@ -25,15 +25,17 @@ import Testing
     var isProven = false
     var isFileSeen = false
 
-    for await batch in batches {
-      if !isProven {
-        isProven = batch.contains { $0.lastPathComponent == folder.lastPathComponent }
-        if isProven {
-          try Data("{}".utf8).write(to: folder.appendingPathComponent(Self.fileName))
+    try await TestWait.guarding("the stream loop over batch in batches") {
+      for await batch in batches {
+        if !isProven {
+          isProven = batch.contains { $0.lastPathComponent == folder.lastPathComponent }
+          if isProven {
+            try Data("{}".utf8).write(to: folder.appendingPathComponent(Self.fileName))
+          }
+        } else if batch.contains(where: { $0.lastPathComponent == Self.fileName }) {
+          isFileSeen = true
+          break
         }
-      } else if batch.contains(where: { $0.lastPathComponent == Self.fileName }) {
-        isFileSeen = true
-        break
       }
     }
 

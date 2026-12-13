@@ -161,10 +161,12 @@ import ULID
     try writeSkillFixture(id: "lion-feeding", markdown: Self.skillMarkdown("lion-feeding"), under: root)
 
     var names: [String] = []
-    for await change in changes {
-      if case .changed(domain, let records) = change {
-        names = records.map(\.id.name)
-        if names.count == 2 { break }
+    await TestWait.guarding("the stream loop over change in changes") {
+      for await change in changes {
+        if case .changed(domain, let records) = change {
+          names = records.map(\.id.name)
+          if names.count == 2 { break }
+        }
       }
     }
     #expect(names == ["lion-feeding", Self.skillID])

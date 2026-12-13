@@ -237,7 +237,7 @@ import Testing
     try await fixture.store.set(
       .double(Self.triggers[0]), at: Self.triggerKeyPath, level: .user)
 
-    let change = try #require(await changes.next())
+    let change = try #require(await changes.nextWithDeadline("the next element of changes"))
     #expect(change == SettingsChange(level: .user, keyPath: Self.triggerKeyPath))
     let shown = String(describing: change)
     for secret in Self.literalValues + Array(Self.storeValues.values) {

@@ -56,9 +56,8 @@ import Testing
     /// - Parameter folder: The folder.
     func waitUntilWatched(_ folder: URL) async {
       let path = folder.standardizedFileURL.path
-      for await states in watcher.stateChanges()
-      where states.keys.contains(where: { $0.standardizedFileURL.path == path }) {
-        return
+      _ = await TestWait.first(of: watcher.stateChanges(), "\(path) is a watched folder") {
+        states in states.keys.contains(where: { $0.standardizedFileURL.path == path })
       }
     }
 
@@ -67,9 +66,8 @@ import Testing
     /// - Parameter folder: The folder.
     func waitUntilNotWatched(_ folder: URL) async {
       let path = folder.standardizedFileURL.path
-      for await states in watcher.stateChanges()
-      where !states.keys.contains(where: { $0.standardizedFileURL.path == path }) {
-        return
+      _ = await TestWait.first(of: watcher.stateChanges(), "\(path) is not a watched folder") {
+        states in !states.keys.contains(where: { $0.standardizedFileURL.path == path })
       }
     }
   }
@@ -193,7 +191,9 @@ import Testing
         query: SettingsGraphFixture.changesSubscription,
         variables: ["after": .string(await fixture.store.changeCursor()), "cwd": .string(cwd.path)],
         operationName: nil, viewer: nil)
-      for try await _ in stream {}
+      try await TestWait.guarding("the stream loop over _ in stream") {
+        for try await _ in stream {}
+      }
     }
     await fixture.watcher.waitUntilWatched(root)
 

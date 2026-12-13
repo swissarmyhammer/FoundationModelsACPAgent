@@ -125,7 +125,9 @@ import Testing
     let session = try #require(await fixture.harness.agent.sessions[fixture.sessionId]?.session)
     let events = await session.streamSessionEvents()
     let drained = Task {
-      for await _ in events {}
+      await TestWait.guarding("the stream loop over _ in events") {
+        for await _ in events {}
+      }
     }
 
     _ = try await fixture.harness.connection.closeSession(
@@ -152,7 +154,9 @@ import Testing
     await fixture.harness.agent.adoptDescendant(child, of: fixture.sessionId)
     let childEvents = await child.streamSessionEvents()
     let drainedChild = Task {
-      for await _ in childEvents {}
+      await TestWait.guarding("the stream loop over _ in childEvents") {
+        for await _ in childEvents {}
+      }
     }
 
     _ = try await fixture.harness.connection.closeSession(

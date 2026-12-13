@@ -42,7 +42,7 @@ import Testing
       first.fire(false)
     }
 
-    let joined = await withCheckedContinuation { first.arm($0) }
+    let joined = try await first.wait(for: "the teardown join gate or the end of the call")
 
     held.hold.release()
     _ = try await held.closing.value
@@ -67,7 +67,7 @@ import Testing
       first.fire(false)
     }
 
-    let joined = await withCheckedContinuation { first.arm($0) }
+    let joined = try await first.wait(for: "the teardown join gate or the end of the call")
 
     held.hold.release()
     _ = try await held.closing.value

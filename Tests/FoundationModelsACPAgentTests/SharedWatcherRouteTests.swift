@@ -142,7 +142,7 @@ import Testing
       of: LibraryDomain(kind: .agent, level: .folder(folder)), root: root
     ) { continuation.yield() }
     var iterator = changes.makeAsyncIterator()
-    _ = await iterator.next()
+    _ = await iterator.nextWithDeadline("the next element of iterator")
 
     await watches.release(folder: folder)
 
@@ -285,10 +285,9 @@ import Testing
   ///
   /// - Parameter folder: The folder.
   private static func waitUntilWatched(_ folder: URL) async {
-    for await _ in HostFolderWatcher.shared.stateChanges()
-    where !HarnessRegistry.watchedFolders(under: [folder]).isEmpty {
-      return
-    }
+    _ = await TestWait.first(
+      of: HostFolderWatcher.shared.stateChanges(), "the shared watcher watches \(folder.path)"
+    ) { _ in !HarnessRegistry.watchedFolders(under: [folder]).isEmpty }
   }
 
   /// Expects that the shared watcher watches no folder of the test.

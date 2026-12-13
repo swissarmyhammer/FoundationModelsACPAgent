@@ -768,8 +768,8 @@ extension SubagentAnnouncerTests {
       let kept = Task {
         await entry.projector.commandSink(SessionSetupNestedTests.makeMessageUpdate())
       }
-      while entry.announcement.pendingCount == 0 {
-        await Task.yield()
+      await TestWait.yieldUntil("the announcement gate keeps a send") {
+        entry.announcement.pendingCount != 0
       }
 
       let updates = try await Self.barrier(fixture, count: 1)

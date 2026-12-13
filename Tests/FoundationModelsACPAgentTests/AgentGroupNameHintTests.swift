@@ -1,4 +1,5 @@
 import Foundation
+import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
 import FoundationModelsMultitool
 import Testing
@@ -36,7 +37,8 @@ import Testing
       query: oldName.document, variables: [:], operationName: nil, viewer: nil
     ).makeAsyncIterator()
 
-    let reply = try GraphQLReply(try #require(try await events.next()))
+    let reply = try GraphQLReply(
+      try #require(try await events.nextWithDeadline("the next element of events")))
 
     oldName.expectCorrection(in: reply)
   }
@@ -50,7 +52,8 @@ import Testing
       query: oldName.document, variables: [:], operationName: nil, viewer: nil
     ).makeAsyncIterator()
 
-    let reply = try GraphQLReply(try #require(try await events.next()))
+    let reply = try GraphQLReply(
+      try #require(try await events.nextWithDeadline("the next element of events")))
 
     #expect(Set(reply.codes) == [GraphQLReply.validationFailedCode], "\(reply.text)")
     withKnownIssue("Extras: GraphQLNameHints(group:) has no position for a feed of a group") {

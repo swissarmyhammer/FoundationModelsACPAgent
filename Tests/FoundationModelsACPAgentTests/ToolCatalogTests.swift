@@ -981,7 +981,9 @@ import Testing
         Self.skillsProjectLayerName, isDirectory: true))
     var commandSets = updates.makeAsyncIterator()
     var names: [String] = []
-    while !names.contains(Self.lateSkillID), let next = await commandSets.next() {
+    while !names.contains(Self.lateSkillID),
+      let next = await commandSets.nextWithDeadline("the next element of commandSets")
+    {
       names = next.map(\.name)
     }
 

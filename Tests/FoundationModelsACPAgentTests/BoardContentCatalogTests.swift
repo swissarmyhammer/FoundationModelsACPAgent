@@ -57,7 +57,9 @@ import FoundationModelsACPAgentKanban
     }
 
     func changes(inFolder folder: URL) async throws -> AsyncStream<BoardSourceChange> {
-      for await _ in gate {}
+      await TestWait.guarding("the stream loop over _ in gate") {
+        for await _ in gate {}
+      }
       return stream
     }
 
@@ -108,10 +110,7 @@ import FoundationModelsACPAgentKanban
     of stream: AsyncStream<ContentCatalogChange<URL, TaskContentRecord>>,
     where matches: (ContentCatalogChange<URL, TaskContentRecord>) -> Bool
   ) async -> ContentCatalogChange<URL, TaskContentRecord>? {
-    for await change in stream where matches(change) {
-      return change
-    }
-    return nil
+    await TestWait.first(of: stream, "a change of the catalog that matches", where: matches)
   }
 
   // MARK: - The seam

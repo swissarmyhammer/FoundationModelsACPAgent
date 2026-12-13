@@ -205,7 +205,7 @@ import Testing
   static func next(
     _ events: inout AsyncThrowingStream<String, Error>.AsyncIterator
   ) async throws -> [String: Any] {
-    let text = try #require(try await events.next())
+    let text = try #require(try await events.nextWithDeadline("the next element of events"))
     let reply = try GraphQLReply(text)
     return try #require(reply.data?["changes"] as? [String: Any], "\(text)")
   }

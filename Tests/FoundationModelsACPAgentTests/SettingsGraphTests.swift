@@ -1019,7 +1019,8 @@ struct SettingsOldName: Sendable, CustomTestStringConvertible {
       var events = try await fixture.graph.subscribe(
         query: document, variables: declared, operationName: nil, viewer: nil
       ).makeAsyncIterator()
-      return try GraphQLReply(try #require(try await events.next()))
+      return try GraphQLReply(
+        try #require(try await events.nextWithDeadline("the next element of events")))
     }
     return try await fixture.run(document, variables: declared)
   }

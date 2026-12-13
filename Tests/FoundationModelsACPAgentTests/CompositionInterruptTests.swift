@@ -150,7 +150,7 @@ private struct ParkingDownloadLoader: ModelLoader {
   /// - Throws: `CancellationError` when the task of the wait is cancelled
   ///   first, and ``WaitEndedOnFailure`` when the stream ends with no stop.
   private static func awaitParkedDownload(_ parked: AsyncStream<Void>) async throws {
-    for await _ in parked {
+    if await TestWait.first(of: parked, "the download stops in the transfer") != nil {
       return
     }
     // The end of the stream before the stop is a failure. A cancel of the task is not that failure.
@@ -306,7 +306,9 @@ private struct ParkingDownloadLoader: ModelLoader {
       ) {
         arrival.yield()
         // The stream gets no element: the wait ends at the cancel.
-        for await _ in holds {}
+        await TestWait.guarding("the stream loop over _ in holds") {
+          for await _ in holds {}
+        }
         return Self.composedValue
       }
     }

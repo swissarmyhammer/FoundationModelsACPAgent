@@ -68,8 +68,13 @@ import Testing
     let fastGate = try await fast.waitUntilItWaits()
 
     try Self.open(fastGate)
-    for await outcome in connect.updates(includingCurrent: false) where outcome.name == fast.name {
-      break
+    await TestWait.guarding(
+      "the stream loop over outcome in connect.updates(includingCurrent: false) where outcome.name == fast.name"
+    ) {
+      for await outcome in connect.updates(includingCurrent: false) where outcome.name == fast.name
+      {
+        break
+      }
     }
     let whileSlowWaits = connect.outcomes.map(\.result)
     try Self.open(slowGate)
@@ -100,9 +105,13 @@ import Testing
     let aliveGate = try await alive.waitUntilItWaits()
 
     try Self.open(exitingGate)
-    for await outcome in connect.updates(includingCurrent: false)
-    where outcome.name == exiting.name {
-      if case .failed = outcome.result { break }
+    await TestWait.guarding(
+      "the stream loop over outcome in connect.updates(includingCurrent: false) where outcome.name == exiting.name"
+    ) {
+      for await outcome in connect.updates(includingCurrent: false)
+      where outcome.name == exiting.name {
+        if case .failed = outcome.result { break }
+      }
     }
     let whileTheSiblingWaits = connect.outcomes.map(\.result)
     try Self.open(aliveGate)
@@ -333,10 +342,12 @@ private final class SilentListener: Sendable {
     let count = await withCheckedContinuation { (continuation: CheckedContinuation<Int32, Never>) in
       Thread { [self] in
         var request = pollfd(fd: descriptor, events: Int16(POLLIN), revents: 0)
-        // A negative time is no limit.
-        continuation.resume(returning: poll(&request, 1, -1))
+        // The time is the deadline of a test wait, in milliseconds. A poll that returns 0 timed
+        // out.
+        let deadline = TestWait.deadline.components.seconds * 1000
+        continuation.resume(returning: poll(&request, 1, Int32(clamping: deadline)))
       }.start()
     }
-    try #require(count == 1)
+    try #require(count == 1, "no connection came to the listener before the test wait deadline")
   }
 }

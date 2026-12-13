@@ -125,7 +125,9 @@ import Testing
       .toolCall(
         tool: endMarkTool, op: nil, argumentsJSON: "{}", isReadOnly: true, facts: []))
     var records: [RuleCheckRecord] = []
-    while let record = await iterator.next(), record.calls.first?.tool != endMarkTool {
+    while let record = await iterator.nextWithDeadline("the next element of iterator"),
+      record.calls.first?.tool != endMarkTool
+    {
       records.append(record)
     }
     return records

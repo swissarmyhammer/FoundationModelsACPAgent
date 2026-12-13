@@ -157,7 +157,9 @@ import Testing
           stopGate.finish()
         }
       ) {
-        for await _ in stopped {}
+        await TestWait.guarding("the stream loop over _ in stopped") {
+          for await _ in stopped {}
+        }
       }
     }
 

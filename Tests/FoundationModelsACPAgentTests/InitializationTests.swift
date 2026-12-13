@@ -212,7 +212,7 @@ import Testing
     try await clientEnd.write(NDJSONCodec.encode(request))
 
     var iterator = frames.makeAsyncIterator()
-    let frame = try #require(try await iterator.next())
+    let frame = try #require(try await iterator.nextWithDeadline("the next element of iterator"))
     let fields = try #require(
       Self.messageFields(in: frame),
       "expected a successful initialize response, got \(frame)")

@@ -555,7 +555,9 @@ import Testing
 
     _ = try await Self.runTurn(Self.writePromptText, in: fixture)
 
-    let reply = try Self.decode(try #require(try await changes.next()), as: ChangesPayload.self)
+    let reply = try Self.decode(
+      try #require(try await changes.nextWithDeadline("the next element of changes")),
+      as: ChangesPayload.self)
     #expect(reply.errors == nil)
     let acpSession = fixture.sessionId.rawValue
     #expect(reply.data?.changes == SessionChange(sessionId: acpSession, owner: acpSession))

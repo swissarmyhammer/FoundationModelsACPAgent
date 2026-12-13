@@ -111,8 +111,10 @@ struct CommandRegistryTests {
     let invocation = SlashCommand.Invocation(
       arguments: "", workingDirectory: URL(fileURLWithPath: "/", isDirectory: true))
     var streamed = ""
-    for try await text in action(invocation) {
-      streamed += text
+    try await TestWait.guarding("the stream loop over text in action(invocation)") {
+      for try await text in action(invocation) {
+        streamed += text
+      }
     }
     #expect(streamed == "BUILTIN STATUS")
   }

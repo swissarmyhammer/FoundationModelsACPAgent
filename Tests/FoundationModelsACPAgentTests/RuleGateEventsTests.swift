@@ -254,7 +254,7 @@ private struct EventsFixture {
   func record(of action: () async -> Void) async -> RuleCheckRecord? {
     var records = gate.records.makeAsyncIterator()
     await action()
-    return await records.next()
+    return await records.nextWithDeadline("the next element of records")
   }
 
   /// Closes the session and the harness.

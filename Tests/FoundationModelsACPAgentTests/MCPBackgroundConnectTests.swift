@@ -1,4 +1,5 @@
 import FoundationModelsACP
+import FoundationModelsACPAgentTestSupport
 import Testing
 
 @testable import FoundationModelsACPAgent
@@ -42,8 +43,10 @@ import Testing
     let connect = Self.makeConnect()
     var names: [String] = []
 
-    for await outcome in connect.updates().prefix(2) {
-      names.append(outcome.name)
+    await TestWait.guarding("the stream loop over outcome in connect.updates().prefix(2)") {
+      for await outcome in connect.updates().prefix(2) {
+        names.append(outcome.name)
+      }
     }
 
     #expect(names == [Self.firstName, Self.secondName])
@@ -57,8 +60,10 @@ import Testing
 
     connect.start { _, _ in }
     var results: [MCPComposition.ServerOutcome.Result] = []
-    for await outcome in updates {
-      results.append(outcome.result)
+    await TestWait.guarding("the stream loop over outcome in updates") {
+      for await outcome in updates {
+        results.append(outcome.result)
+      }
     }
 
     #expect(results == Array(repeating: .failed(reason: .commandNotAbsolute), count: 2))
@@ -107,8 +112,10 @@ import Testing
 
     await connect.stop()
     var count = 0
-    for await _ in updates {
-      count += 1
+    await TestWait.guarding("the stream loop over _ in updates") {
+      for await _ in updates {
+        count += 1
+      }
     }
 
     #expect(connect.outcomes.map(\.result) == Array(repeating: .failed(reason: .connectCancelled), count: 2))

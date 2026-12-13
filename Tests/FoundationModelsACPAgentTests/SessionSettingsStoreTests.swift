@@ -47,7 +47,7 @@ import Testing
     await harness.close()
     await agent.closeOpenSessions()
 
-    #expect(await changes.next() == nil)
+    #expect(await changes.nextWithDeadline("the next element of changes") == nil)
   }
 
   /// The agent has one `settings` endpoint over its one store

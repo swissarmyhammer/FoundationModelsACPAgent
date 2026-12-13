@@ -33,9 +33,9 @@ import Testing
   ///   - gate: The gate.
   ///   - count: The number of kept sends.
   private static func waitForPending(in gate: SessionAnnouncementGate, count: Int) async {
-    while gate.pendingCount < count {
-      await Task.yield()
-    }
+    await TestWait.yieldUntil(
+      "\(count) pending sends in the gate", seen: { "\(gate.pendingCount) pending" }
+    ) { gate.pendingCount >= count }
   }
 
   /// Starts a submit in a task of its own, and waits until the gate kept it. A submit to a gate
@@ -162,9 +162,10 @@ import Testing
         group.addTask { await gate.submit(sent.send(number)) }
       }
       // A submit waits in the gate, or the gate dropped it.
-      while gate.pendingCount + gate.droppedSendCount < Self.manySends {
-        await Task.yield()
-      }
+      await TestWait.yieldUntil(
+        "\(Self.manySends) sends pending or dropped",
+        seen: { "\(gate.pendingCount) pending, \(gate.droppedSendCount) dropped" }
+      ) { gate.pendingCount + gate.droppedSendCount >= Self.manySends }
       await gate.open()
     }
 

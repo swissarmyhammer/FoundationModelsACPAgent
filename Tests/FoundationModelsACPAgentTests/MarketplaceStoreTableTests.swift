@@ -263,8 +263,10 @@ import Testing
     guard !isComplete(lease) else {
       return
     }
-    for await _ in updates where isComplete(lease) {
-      return
+    await TestWait.guarding("the layers of the session have the value") {
+      for await _ in updates where isComplete(lease) {
+        return
+      }
     }
   }
 
@@ -274,11 +276,15 @@ import Testing
   ///   - name: The name of the skill.
   ///   - updates: The command sets of the registry, from before the change.
   /// - Returns: `true` when the skill came, and `false` when the stream ended.
-  static func waitForSkill(named name: String, in updates: AsyncStream<[SlashCommand]>) async -> Bool {
-    for await commands in updates where commands.map(\.name).contains(name) {
-      return true
+  static func waitForSkill(named name: String, in updates: AsyncStream<[SlashCommand]>) async
+    -> Bool
+  {
+    await TestWait.guarding("the skill \(name) comes to the registry") {
+      for await commands in updates where commands.map(\.name).contains(name) {
+        return true
+      }
+      return false
     }
-    return false
   }
 
   // MARK: - The list in force
@@ -423,7 +429,9 @@ import Testing
     events.give(
       changeAt: CatalogItemFacts.fileURL(layerRoot: layerRoot, nouns: MarketplacesGraph.endpointName))
 
-    let change = try GraphQLReply(try #require(try await changes.next())).object("changes")
+    let change = try GraphQLReply(
+      try #require(try await changes.nextWithDeadline("the next element of changes"))
+    ).object("changes")
     #expect(change["changed"] as? [String] == [id])
     markers.cancel()
     await fixture.stop()
@@ -437,9 +445,12 @@ import Testing
   ///   - watcher: The folder watcher.
   static func waitUntilLive(_ folder: URL, in watcher: FolderWatcher) async {
     let path = folder.standardizedFileURL.path
-    for await states in watcher.stateChanges()
-    where states.contains(where: { $0.key.standardizedFileURL.path == path && $0.value == .live }) {
-      return
+    await TestWait.guarding("the watch of \(path) is live") {
+      for await states in watcher.stateChanges()
+      where states.contains(where: { $0.key.standardizedFileURL.path == path && $0.value == .live })
+      {
+        return
+      }
     }
   }
 
@@ -520,7 +531,7 @@ import Testing
 
     let second = await fixture.start(folder)
     var waiting = transport.waiting.makeAsyncIterator()
-    try #require(await waiting.next() != nil)
+    try #require(await waiting.nextWithDeadline("the next element of waiting") != nil)
     await second.stop()
     await fixture.table.stop()
 

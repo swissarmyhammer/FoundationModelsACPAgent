@@ -72,7 +72,7 @@ import Testing
     var catalogs = reloads.makeAsyncIterator()
     var catalog = second.ruleRegistry.catalog()
     while !catalog.rules.contains(where: { $0.name == Self.ruleName }),
-      let next = await catalogs.next()
+      let next = await catalogs.nextWithDeadline("the next element of catalogs")
     {
       catalog = next
     }

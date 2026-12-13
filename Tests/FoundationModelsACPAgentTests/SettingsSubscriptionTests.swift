@@ -85,7 +85,9 @@ import Testing
       async throws
       -> [String: Any]
     {
-      let text = try #require(try await iterator.next(), "the subscription ended")
+      let text = try #require(
+        try await iterator.nextWithDeadline("the next element of iterator"),
+        "the subscription ended")
       return try GraphQLReply(text).object("changes")
     }
 
@@ -487,9 +489,11 @@ import Testing
 
     var changes = try await fixture.changes(cwd: nil, after: cursor)
 
-    let text = try #require(try await changes.next(), "the subscription gave no response")
+    let text = try #require(
+      try await changes.nextWithDeadline("the next element of changes"),
+      "the subscription gave no response")
     #expect(try GraphQLReply(text).codes == [GraphQLToolkitError.resyncRequired(reason: "").code])
-    #expect(try await changes.next() == nil)
+    #expect(try await changes.nextWithDeadline("the next element of changes") == nil)
   }
 
   /// The number of the trigger changes of the test of an old cursor: more than one change of

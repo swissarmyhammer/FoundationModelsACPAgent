@@ -1,3 +1,4 @@
+import FoundationModelsACPAgentTestSupport
 import FoundationModelsMultitool
 import MCP
 import Testing
@@ -34,7 +35,9 @@ import Testing
     /// - Throws: `CancellationError` after the gate opens, so no transport comes.
     func factory() async throws -> any Transport {
       enter.yield()
-      for await _ in opened { break }
+      await TestWait.guarding("the stream loop over _ in opened") {
+        for await _ in opened { break }
+      }
       throw CancellationError()
     }
 
@@ -52,7 +55,9 @@ import Testing
     let connect = Task {
       try await MCPComposition.connectUntilCancelled(server, via: { try await gate.factory() })
     }
-    for await _ in gate.entered { break }
+    await TestWait.guarding("the stream loop over _ in gate.entered") {
+      for await _ in gate.entered { break }
+    }
 
     // The disconnect ends after the transport of the attempt closed, thus it waits for the
     // factory. The connect itself ends at once, before the gate opens.

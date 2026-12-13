@@ -1,5 +1,6 @@
 import Foundation
 import FoundationModelsACP
+import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
 import Synchronization
 import Testing
@@ -129,8 +130,8 @@ import Testing
   ///   - name: The name of the step.
   ///   - steps: The steps of the test.
   private static func waitForStep(_ name: String, in steps: Steps) async {
-    while !steps.recorded.contains(name) {
-      await Task.yield()
-    }
+    await TestWait.yieldUntil(
+      "the step \(name)", seen: { "recorded: \(steps.recorded)" }
+    ) { steps.recorded.contains(name) }
   }
 }

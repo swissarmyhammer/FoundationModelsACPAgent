@@ -1,5 +1,6 @@
 import ACPImport
 import Foundation
+import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
 import Testing
 
@@ -189,7 +190,7 @@ import Testing
       removalSeen.wait()
     }
     var changes = index.externalSessionChanges(folder: nil).makeAsyncIterator()
-    _ = await changes.next()
+    _ = await changes.nextWithDeadline("the next element of changes")
 
     store.fileSystem.change(url, growth: Self.growth)
     store.fileSystem.emit([url])
@@ -216,7 +217,7 @@ import Testing
     }
     let index = store.makeIndex()
     var changes = index.externalSessionChanges(folder: nil).makeAsyncIterator()
-    _ = await changes.next()
+    _ = await changes.nextWithDeadline("the next element of changes")
 
     await index.replaceRoots(store.roots)
     await ExternalSessionIndexWaits.untilRead(&changes, atLeast: 1)
@@ -453,11 +454,11 @@ import Testing
     let url = store.url(of: number)
     let changes = index.externalSessionChanges(folder: store.folder(ofProject: store.project(of: number)))
     var iterator = changes.makeAsyncIterator()
-    _ = await iterator.next()
+    _ = await iterator.nextWithDeadline("the next element of iterator")
 
     store.fileSystem.add(store.file(number), at: url)
     store.fileSystem.emit([url])
-    let change = await iterator.next()
+    let change = await iterator.nextWithDeadline("the next element of iterator")
 
     #expect(change?.changed.map(\.sourceID) == [store.id(of: number)])
   }

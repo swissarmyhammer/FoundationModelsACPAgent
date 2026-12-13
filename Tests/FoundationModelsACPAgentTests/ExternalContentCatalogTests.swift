@@ -49,10 +49,7 @@ import Testing
     of stream: AsyncStream<ContentCatalogChange<ImportSourceAgent, ExternalSessionContentRecord>>,
     where matches: (ContentCatalogChange<ImportSourceAgent, ExternalSessionContentRecord>) -> Bool
   ) async -> ContentCatalogChange<ImportSourceAgent, ExternalSessionContentRecord>? {
-    for await change in stream where matches(change) {
-      return change
-    }
-    return nil
+    await TestWait.first(of: stream, "a change of the catalog that matches", where: matches)
   }
 
   /// A typed session of a root gives a record with its facts, and its source has a stamp.

@@ -1,5 +1,6 @@
 import ACPImport
 import Foundation
+import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
 import Logging
 import Synchronization
@@ -153,7 +154,7 @@ import Testing
     let index = store.makeIndex()
     var changes = index.externalSessionChanges(folder: nil).makeAsyncIterator()
 
-    let first = await changes.next()
+    let first = await changes.nextWithDeadline("the next element of changes")
     let counts = try await index.externalSessionCounts(source: nil, folder: nil)
     let folderCounts = try await index.externalSessionCounts(
       source: nil, folder: store.folder(ofProject: 0))

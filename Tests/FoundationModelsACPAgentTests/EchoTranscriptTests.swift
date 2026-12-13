@@ -1,6 +1,7 @@
 import Foundation
 import FoundationModels
 import FoundationModelsACP
+import FoundationModelsACPAgentTestSupport
 import FoundationModelsRouter
 import Synchronization
 import Testing
@@ -158,7 +159,11 @@ final class RestoreKeepingEchoContainer: LoadedLLMContainer {
   @Test func twoStreamedAnswersWriteTwoTurns() async throws {
     let backend = EchoSessionBackend()
     for prompt in [Self.firstPrompt, Self.secondPrompt] {
-      for try await _ in backend.streamResponse(to: prompt, maxTokens: nil) {}
+      try await TestWait.guarding(
+        "the stream loop over _ in backend.streamResponse(to: prompt, maxTokens: nil)"
+      ) {
+        for try await _ in backend.streamResponse(to: prompt, maxTokens: nil) {}
+      }
     }
 
     #expect(EchoTurns(of: backend.transcriptEntries()) == Self.twoTurnEntries)

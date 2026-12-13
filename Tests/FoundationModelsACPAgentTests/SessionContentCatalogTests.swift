@@ -47,10 +47,7 @@ import ULID
     of stream: AsyncStream<ContentCatalogChange<ULID, SessionContentRecord>>,
     where matches: (ContentCatalogChange<ULID, SessionContentRecord>) -> Bool
   ) async -> ContentCatalogChange<ULID, SessionContentRecord>? {
-    for await change in stream where matches(change) {
-      return change
-    }
-    return nil
+    await TestWait.first(of: stream, "a change of the catalog that matches", where: matches)
   }
 
   // MARK: - The reads

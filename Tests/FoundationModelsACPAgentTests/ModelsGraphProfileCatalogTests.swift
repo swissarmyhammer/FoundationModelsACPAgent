@@ -640,7 +640,8 @@ import Testing
       query: alias.document, variables: [:], operationName: nil, viewer: nil
     ).makeAsyncIterator()
 
-    let reply = try GraphQLReply(try #require(try await events.next()))
+    let reply = try GraphQLReply(
+      try #require(try await events.nextWithDeadline("the next element of events")))
 
     alias.expectCorrection(in: reply)
   }

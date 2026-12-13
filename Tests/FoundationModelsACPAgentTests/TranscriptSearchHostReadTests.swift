@@ -114,12 +114,18 @@ import Testing
   private static func indexedTurns(
     of session: SessionId, in stream: AsyncStream<TranscriptSearchChange>
   ) async -> [TranscriptSearchTurn] {
-    for await change in stream {
+    let indexedChange = await TestWait.first(of: stream, "the index holds the prompt of \(session)")
+    {
+      change in
       if case .indexed(let indexed, let turns) = change, indexed == session,
         holdThePrompt(turns, of: session)
       {
-        return turns
+        return true
       }
+      return false
+    }
+    if case .indexed(_, let turns) = indexedChange {
+      return turns
     }
     return []
   }
@@ -145,7 +151,9 @@ import Testing
     of composed: ComposedAgent, session: SessionId, turnEnds: AsyncStream<SessionId>,
     _ read: () async -> [TranscriptSearchTurn]
   ) async throws -> [TranscriptSearchTurn] {
-    for await ended in turnEnds where ended == session {
+    if await TestWait.first(of: turnEnds, "the turn end of \(session)", where: { $0 == session })
+      != nil
+    {
       await composed.waitUntilTheSearchIndexApplied()
       return await read()
     }

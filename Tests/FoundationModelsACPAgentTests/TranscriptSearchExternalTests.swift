@@ -91,7 +91,7 @@ import Testing
     func until(_ condition: () async throws -> Bool) async rethrows {
       var iterator = applied.makeAsyncIterator()
       while try await !condition() {
-        guard await iterator.next() != nil else {
+        guard await iterator.nextWithDeadline("the next element of iterator") != nil else {
           return
         }
       }

@@ -235,7 +235,9 @@ import Testing
 
     let ended = try await TimedRead.value(
       of: {
-        for await _ in stream {}
+        await TestWait.guarding("the stream loop over _ in stream") {
+          for await _ in stream {}
+        }
         return !Task.isCancelled
       }, timeout: Self.readTimeout, whileRunning: {})
 

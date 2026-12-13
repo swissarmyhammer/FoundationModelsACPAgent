@@ -127,7 +127,9 @@ import Testing
       mcpHTTPConfiguration: { _ in shared.value })
 
     let run = try await ScriptedPromptFixture.runPrompt(on: fixture, text: Self.promptText) {
-      for await _ in callArrived {}
+      await TestWait.guarding("the stream loop over _ in callArrived") {
+        for await _ in callArrived {}
+      }
       try await fixture.harness.connection.sessionCancel(
         CancelSessionNotification(sessionId: fixture.sessionId))
     }

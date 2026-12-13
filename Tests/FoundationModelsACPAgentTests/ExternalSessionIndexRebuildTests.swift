@@ -1,5 +1,6 @@
 import ACPImport
 import Foundation
+import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
 import Testing
 
@@ -52,11 +53,13 @@ import Testing
     await index.replaceRoots(store.roots)
     await index.waitUntilIdle()
     var changes = index.externalSessionChanges(folder: nil).makeAsyncIterator()
-    _ = await changes.next()
+    _ = await changes.nextWithDeadline("the next element of changes")
 
     await index.rebuild(.claudeCode)
     var removed: Set<String> = []
-    while removed.count < Self.fileCount, let change = await changes.next() {
+    while removed.count < Self.fileCount,
+      let change = await changes.nextWithDeadline("the next element of changes")
+    {
       removed.formUnion(change.removed.map(\.sourceID))
     }
 

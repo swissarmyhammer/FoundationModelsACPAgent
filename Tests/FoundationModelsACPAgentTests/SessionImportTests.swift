@@ -127,11 +127,12 @@ import ULID
     ///
     /// - Throws: An issue when the follow ended before it applied a complete index.
     func waitUntilTheFollowAppliedTheReadSessions() async throws {
-      for await change in agent.transcriptSearchUpdates.externalChangesApplied() {
-        let state = change.indexState
-        if state.isComplete && state.filesFound > 0 {
-          return
-        }
+      let complete = await TestWait.first(
+        of: agent.transcriptSearchUpdates.externalChangesApplied(),
+        "a complete external index with files"
+      ) { change in change.indexState.isComplete && change.indexState.filesFound > 0 }
+      if complete != nil {
+        return
       }
       try #require(
         Bool(false), "the follow of the external sessions ended before it applied a complete index")

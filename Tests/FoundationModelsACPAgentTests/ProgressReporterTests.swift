@@ -203,7 +203,7 @@ import Testing
     }
 
     try await reporter.report(on: progress) {
-      for await _ in readStarts { return }
+      if await TestWait.first(of: readStarts, "a read of the progress starts") != nil { return }
       // The end of the stream before a read starts is a failure. A cancel of the task is not that failure.
       try Task.checkCancellation()
       throw WaitEndedOnFailure(

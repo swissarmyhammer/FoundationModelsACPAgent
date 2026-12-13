@@ -612,10 +612,7 @@ import Testing
         if await relay.withdrawnQuestionCount > 0 {
           return true
         }
-        for await _ in withdrawals {
-          return true
-        }
-        return false
+        return await TestWait.first(of: withdrawals, "a withdrawal of the question") != nil
       }
       defer { group.cancelAll() }
       return try await group.next() == true
@@ -667,7 +664,7 @@ import Testing
       }
       defer { resume.cancel() }
       var signals = entries.makeAsyncIterator()
-      if await signals.next() == true {
+      if await signals.nextWithDeadline("the next element of signals") == true {
         gatedTree.window.release()
         try await waitUntilAGrandchildRecorded(
           leafText, under: child, in: tree.fixture.harness.agent)
@@ -769,7 +766,9 @@ import Testing
   ) async throws {
     var registrations = agent.registrations().makeAsyncIterator()
     var grandchild = await agent.sessions[child]?.children.first
-    while grandchild == nil, await registrations.next() != nil {
+    while grandchild == nil,
+      await registrations.nextWithDeadline("the next element of registrations") != nil
+    {
       grandchild = await agent.sessions[child]?.children.first
     }
     let registered = try #require(
@@ -795,7 +794,7 @@ import Testing
     let history = try #require(await agent.sessions[sessionId]?.retainedHistory)
     var changes = history.changes().makeAsyncIterator()
     var isRecorded = recordedText(in: history).contains(text)
-    while !isRecorded, await changes.next() != nil {
+    while !isRecorded, await changes.nextWithDeadline("the next element of changes") != nil {
       isRecorded = recordedText(in: history).contains(text)
     }
     try #require(isRecorded, "the changes of the history of \(sessionId) ended with no \(text)")

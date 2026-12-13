@@ -162,7 +162,7 @@ import Testing
       try await fixture.store.startWatching(cwd: workingDirectory)
       return fixture.store.changes().makeAsyncIterator()
     } nextChange: { changes in
-      await changes.next()
+      await changes.nextWithDeadline("the next element of changes")
     }
 
     #expect(fixture.store.isSessionRecapOnNow(for: workingDirectory) == false)

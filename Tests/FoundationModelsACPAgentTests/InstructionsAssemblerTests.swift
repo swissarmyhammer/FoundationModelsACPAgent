@@ -552,7 +552,9 @@ import Testing
     // time.
     var after = try await assembler.assemble(skills: registry)
     var reloadEvents = reloads.makeAsyncIterator()
-    while !after.text.contains("PRELOADED-BODY-V2"), await reloadEvents.next() != nil {
+    while !after.text.contains("PRELOADED-BODY-V2"),
+      await reloadEvents.nextWithDeadline("the next element of reloadEvents") != nil
+    {
       after = try await assembler.assemble(skills: registry)
     }
     #expect(after.text.contains("PRELOADED-BODY-V2"))

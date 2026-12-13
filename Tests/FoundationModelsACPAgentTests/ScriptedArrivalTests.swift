@@ -1,3 +1,4 @@
+import FoundationModelsACPAgentTestSupport
 import Testing
 
 @testable import acp_agent
@@ -13,8 +14,10 @@ import Testing
     let arrival = ScriptedArrival.after({ throw GateFailure() }, giving: 1)
 
     var elements: [Int] = []
-    for await element in arrival.arrivals {
-      elements.append(element)
+    await TestWait.guarding("the stream loop over element in arrival.arrivals") {
+      for await element in arrival.arrivals {
+        elements.append(element)
+      }
     }
 
     #expect(elements.isEmpty)
@@ -25,8 +28,10 @@ import Testing
     let arrival = ScriptedArrival.after({}, giving: 1)
 
     var elements: [Int] = []
-    for await element in arrival.arrivals {
-      elements.append(element)
+    await TestWait.guarding("the stream loop over element in arrival.arrivals") {
+      for await element in arrival.arrivals {
+        elements.append(element)
+      }
     }
 
     #expect(elements == [1])

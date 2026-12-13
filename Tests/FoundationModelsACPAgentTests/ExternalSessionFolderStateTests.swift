@@ -1,5 +1,6 @@
 import ACPImport
 import Foundation
+import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
 import Testing
 
@@ -77,7 +78,7 @@ import Testing
     var changes = index.externalSessionChanges(folder: store.folder(ofProject: Self.queriedProject))
       .makeAsyncIterator()
 
-    let first = await changes.next()
+    let first = await changes.nextWithDeadline("the next element of changes")
 
     #expect(first?.folderIndexState?.filesFound == Self.filesOfAProject)
     #expect(first?.folderIndexState?.isComplete == true)

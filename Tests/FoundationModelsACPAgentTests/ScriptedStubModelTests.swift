@@ -265,16 +265,18 @@ import Testing
   private static func waitForReasoning(
     of backend: ScriptedSessionBackend, seededCount: Int = 0
   ) async -> Bool {
-    for await entries in backend.transcriptUpdates() {
-      for entry in entries.dropFirst(seededCount) {
-        switch entry {
-        case .reasoning: return true
-        case .response: return false
-        default: continue
+    await TestWait.guarding("the first new transcript entry after \(seededCount) seeded") {
+      for await entries in backend.transcriptUpdates() {
+        for entry in entries.dropFirst(seededCount) {
+          switch entry {
+          case .reasoning: return true
+          case .response: return false
+          default: continue
+          }
         }
       }
+      return false
     }
-    return false
   }
 
   @Test func aGateWaitsUntilTheFileExists() async throws {

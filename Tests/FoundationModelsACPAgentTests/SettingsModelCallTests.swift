@@ -136,7 +136,9 @@ import Testing
       operationName: nil,
       viewer: nil
     ).makeAsyncIterator()
-    let change = try GraphQLReply(try #require(try await changes.next())).object("changes")
+    let change = try GraphQLReply(
+      try #require(try await changes.nextWithDeadline("the next element of changes"))
+    ).object("changes")
     #expect(change["cursor"] as? String == after)
     #expect(change["keyPath"] as? [String] == SettingsGraphFixture.triggerKeyPath)
   }

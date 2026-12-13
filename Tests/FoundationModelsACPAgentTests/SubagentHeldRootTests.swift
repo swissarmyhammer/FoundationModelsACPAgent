@@ -166,9 +166,11 @@ import Testing
   ) async throws {
     let started = WatchedValue(false)
     let signal = Task {
-      for await output in rootOutputs {
-        if case .signalDone = output.event {
-          started.update { $0 = true }
+      await TestWait.guarding("the stream loop over output in rootOutputs") {
+        for await output in rootOutputs {
+          if case .signalDone = output.event {
+            started.update { $0 = true }
+          }
         }
       }
     }

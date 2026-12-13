@@ -138,8 +138,12 @@ import Testing
     let host: any ExternalSessionHost = fixture.harness.agent.sessionImporter
 
     var entries: [SessionTranscriptEntry] = []
-    for try await batch in host.externalSessionUpdates(of: Self.session) {
-      entries += batch.entries
+    try await TestWait.guarding(
+      "the stream loop over batch in host.externalSessionUpdates(of: Self.session)"
+    ) {
+      for try await batch in host.externalSessionUpdates(of: Self.session) {
+        entries += batch.entries
+      }
     }
 
     let user = try #require(entries.first { $0.kind == "user_message_chunk" }, "\(entries)")
@@ -159,7 +163,11 @@ import Testing
     let unknown = ExternalSessionID(source: ImportSourceAgent.claudeCode.rawValue, sourceID: "none")
 
     await #expect(throws: ExternalSessionError.unknownSession(unknown)) {
-      for try await _ in host.externalSessionUpdates(of: unknown) {}
+      try await TestWait.guarding(
+        "the stream loop over _ in host.externalSessionUpdates(of: unknown)"
+      ) {
+        for try await _ in host.externalSessionUpdates(of: unknown) {}
+      }
     }
   }
 
@@ -329,11 +337,12 @@ import Testing
     defer { await fixture.close() }
     let host: any ExternalSessionHost = fixture.harness.agent.sessionImporter
     var changes = host.externalSessionChanges(folder: nil).makeAsyncIterator()
-    _ = await changes.next()
+    _ = await changes.nextWithDeadline("the next element of changes")
 
     try await host.rebuildExternalSessionIndex(source: ImportSourceAgent.claudeCode.rawValue)
     var changed: ExternalSessionSummary?
-    while changed == nil, let change = await changes.next() {
+    while changed == nil, let change = await changes.nextWithDeadline("the next element of changes")
+    {
       changed = change.changed.first { $0.id == Self.session }
     }
 
@@ -348,14 +357,15 @@ import Testing
     defer { await fixture.close() }
     let host: any ExternalSessionHost = fixture.harness.agent.sessionImporter
     var changes = host.externalSessionChanges(folder: folder).makeAsyncIterator()
-    _ = await changes.next()
+    _ = await changes.nextWithDeadline("the next element of changes")
 
     let copy = try await host.continueExternalSession(
       ExternalSessionContinueRequest(
         session: Self.session,
         folder: makeResolvedDirectory(label: "\(Self.label)-copy-change-folder")))
     var changed: ExternalSessionSummary?
-    while changed == nil, let change = await changes.next() {
+    while changed == nil, let change = await changes.nextWithDeadline("the next element of changes")
+    {
       changed = change.changed.first { $0.id == Self.session && !$0.continuedSessions.isEmpty }
     }
 

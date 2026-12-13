@@ -272,8 +272,8 @@ import Testing
 
     // A send to a closed gate waits for its own send, so the update runs in a task.
     let kept = Task { await child.projector.commandSink(Self.makeMessageUpdate()) }
-    while child.announcement.pendingCount == 0 {
-      await Task.yield()
+    await TestWait.yieldUntil("the announcement gate of the child keeps a send") {
+      child.announcement.pendingCount != 0
     }
 
     let sent = await fixture.collector.updates.contains { $0.sessionId == childId }

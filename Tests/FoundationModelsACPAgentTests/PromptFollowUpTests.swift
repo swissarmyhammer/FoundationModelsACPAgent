@@ -526,8 +526,10 @@ import Tracing
       outputs.finish()
       await projector.stop(after: [sourceId])
       var reason: StopReason?
-      for await ended in ends {
-        reason = ended
+      await TestWait.guarding("the stream loop over ended in ends") {
+        for await ended in ends {
+          reason = ended
+        }
       }
       return (reason, await recorder.updates)
     }

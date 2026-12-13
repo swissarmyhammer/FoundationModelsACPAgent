@@ -131,13 +131,9 @@ import Testing
   }
 
   /// Waits until the runner holds a run, and gives it.
-  private static func firstRun(of runner: AgentRunner) async -> AgentRun {
-    var run = await runner.runs.first
-    while run == nil {
-      await Task.yield()
-      run = await runner.runs.first
-    }
-    return run!
+  private static func firstRun(of runner: AgentRunner) async throws -> AgentRun {
+    await TestWait.yieldUntil("the runner holds a run") { await runner.runs.first != nil }
+    return try #require(await runner.runs.first, "the runner holds no run")
   }
 
   /// Whether a notification is a state of the root that lists `child` as background work.
@@ -277,7 +273,7 @@ import Testing
     let entry = try #require(await agent.sessions[response.sessionId])
     _ = try await entry.session.respond(to: AgentsToolTests.rootSlowPrompt, maxTokens: nil)
     let runner = try #require(entry.surface.agents?.runner)
-    let run = await Self.firstRun(of: runner)
+    let run = try await Self.firstRun(of: runner)
 
     await agent.sessionCancel(CancelSessionNotification(sessionId: response.sessionId))
     _ = try? await run.result()

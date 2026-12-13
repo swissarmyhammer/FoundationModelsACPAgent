@@ -1007,10 +1007,12 @@ import Testing
       }
     }
     var recorded: Set<String> = []
-    for await outcome in updates {
-      recorded.insert(outcome.name)
-      if recorded == [Self.gammaName, Self.deltaName] {
-        break
+    await TestWait.guarding("the stream loop over outcome in updates") {
+      for await outcome in updates {
+        recorded.insert(outcome.name)
+        if recorded == [Self.gammaName, Self.deltaName] {
+          break
+        }
       }
     }
     #expect(connect.outcomes.first?.result == .connecting)

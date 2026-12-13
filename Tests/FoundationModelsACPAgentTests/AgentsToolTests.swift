@@ -745,7 +745,9 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
     let run = try await runner.start(Self.slowAgent, prompt: Self.slowRunPrompt)
     let events = await entry.session.streamSessionEvents()
     let stateAtRootClose = Task { () -> AgentRunState in
-      for await _ in events {}
+      await TestWait.guarding("the stream loop over _ in events") {
+        for await _ in events {}
+      }
       return run.state
     }
 

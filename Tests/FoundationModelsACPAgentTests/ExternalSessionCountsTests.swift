@@ -1,5 +1,6 @@
 import ACPImport
 import Foundation
+import FoundationModelsACPAgentTestSupport
 import FoundationModelsExtras
 import Testing
 
@@ -75,7 +76,7 @@ import Testing
     let automated = try #require(store.numbers(of: .automated).first)
     let before = try await index.externalSessionCounts(source: nil, folder: nil)
     var changes = index.externalSessionChanges(folder: nil).makeAsyncIterator()
-    _ = await changes.next()
+    _ = await changes.nextWithDeadline("the next element of changes")
 
     for number in [typed, automated] {
       store.fileSystem.removeFile(store.url(of: number))

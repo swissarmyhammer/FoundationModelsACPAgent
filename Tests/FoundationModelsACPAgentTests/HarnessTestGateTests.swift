@@ -51,8 +51,10 @@ import Testing
       try await gate.acquire(whenQueued: { signal.yield() })
       log.record("entered")
     }
-    for await _ in queued {
-      break
+    await TestWait.guarding("the stream loop over _ in queued") {
+      for await _ in queued {
+        break
+      }
     }
     return caller
   }

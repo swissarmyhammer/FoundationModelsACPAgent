@@ -983,7 +983,7 @@ import Testing
     var notifications: [[String: FoundationModelsACP.JSONValue]] = []
     var iterator = frames.makeAsyncIterator()
     while notifications.count < Self.rawWireNotificationCount,
-      let frame = try await iterator.next()
+      let frame = try await iterator.nextWithDeadline("the next element of iterator")
     {
       guard case .message(.object(let fields)) = frame,
         jsonString(of: fields["method"]) == "session/update",

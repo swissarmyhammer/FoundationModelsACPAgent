@@ -144,7 +144,9 @@ struct ConfigInitTests {
       arguments: exportHomeArguments, workingDirectory: fixture.workspace)
     switch command.body {
     case .action(let body):
-      for try await _ in body(invocation) {}
+      try await TestWait.guarding("the stream loop over _ in body(invocation)") {
+        for try await _ in body(invocation) {}
+      }
     case .prompt, .rendered:
       Issue.record("the \(configCommandName) builtin is not an action command")
     }

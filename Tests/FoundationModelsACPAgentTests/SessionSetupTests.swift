@@ -161,7 +161,7 @@ import Testing
     try await clientEnd.write(NDJSONCodec.encode(request))
 
     var iterator = frames.makeAsyncIterator()
-    let frame = try #require(try await iterator.next())
+    let frame = try #require(try await iterator.nextWithDeadline("the next element of iterator"))
     let errorFields: [String: FoundationModelsACP.JSONValue]? = {
       guard case .message(.object(let fields)) = frame,
         case .object(let error) = fields["error"] ?? .null

@@ -75,12 +75,12 @@ import Testing
     var inbound = transport.bytes.makeAsyncIterator()
 
     try await peer.write(Data(Self.probeFrame.utf8))
-    let forwarded = try await inbound.next()
+    let forwarded = try await inbound.nextWithDeadline("the next element of inbound")
     #expect(forwarded.map { String(decoding: $0, as: UTF8.self) } == Self.probeFrame)
 
     peer.close()
     await transport.waitForInboundEnd()
-    let afterEnd = try await inbound.next()
+    let afterEnd = try await inbound.nextWithDeadline("the next element of inbound")
 
     #expect(afterEnd == nil)
   }
@@ -128,13 +128,20 @@ import Testing
   /// The first framed line that a transport receives, decoded.
   private static func firstFrame(of peer: InMemoryTransport) async throws -> [String: Any] {
     var received = Data()
-    for try await chunk in peer.bytes {
-      received.append(chunk)
-      if let end = received.firstIndex(of: UInt8(ascii: "\n")) {
-        let line = received[received.startIndex..<end]
-        return try #require(
-          try JSONSerialization.jsonObject(with: Data(line)) as? [String: Any])
+    let framed = try await TestWait.guarding("the first framed line of the transport") {
+      () async throws -> [String: Any]? in
+      for try await chunk in peer.bytes {
+        received.append(chunk)
+        if let end = received.firstIndex(of: UInt8(ascii: "\n")) {
+          let line = received[received.startIndex..<end]
+          return try #require(
+            try JSONSerialization.jsonObject(with: Data(line)) as? [String: Any])
+        }
       }
+      return nil
+    }
+    if let framed {
+      return framed
     }
     throw EarlyInitializeError.noFrame
   }

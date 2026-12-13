@@ -84,7 +84,9 @@ import Testing
         onNoReaderYet: { missedAttempt.yield() })
     }
     defer { opener.cancel() }
-    for await _ in missedAttempts { break }
+    await TestWait.guarding("the stream loop over _ in missedAttempts") {
+      for await _ in missedAttempts { break }
+    }
 
     opener.cancel()
 

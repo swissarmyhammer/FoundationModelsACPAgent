@@ -40,8 +40,8 @@ import Testing
     let kept = Task {
       await child.projector.commandSink(SessionSetupNestedTests.makeMessageUpdate())
     }
-    while child.announcement.pendingCount == 0 {
-      await Task.yield()
+    await TestWait.yieldUntil("the announcement gate of the child keeps a send") {
+      child.announcement.pendingCount != 0
     }
     let report = SubagentReport(
       runID: child.session.id, caller: nil, title: "worker", description: nil,

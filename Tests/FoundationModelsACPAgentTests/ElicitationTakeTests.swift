@@ -109,7 +109,7 @@ import Testing
     await relay.withdrawOpenQuestions()
     hold.release()
 
-    let askedOnTheNewOwner = await Self.firstToGetACreate(
+    let askedOnTheNewOwner = try await Self.firstToGetACreate(
       old: try #require(fixture.harness.elicitations), new: try #require(second.elicitations))
 
     await relay.drainOpenRoundTrips()
@@ -155,7 +155,7 @@ import Testing
   /// - Returns: `true` when the new owner got it first.
   private static func firstToGetACreate(
     old: ElicitationWireRecorder, new: ElicitationWireRecorder
-  ) async -> Bool {
+  ) async throws -> Bool {
     let first = OneShot()
     let onOld = Task {
       _ = try await old.waitForCreates(count: requestsOfOneQuestion)
@@ -165,7 +165,7 @@ import Testing
       _ = try await new.waitForCreates(count: requestsOfOneQuestion)
       first.fire(true)
     }
-    let askedOnTheNewOwner = await withCheckedContinuation { first.arm($0) }
+    let askedOnTheNewOwner = try await first.wait(for: "a create on the old or the new owner")
     onOld.cancel()
     onNew.cancel()
     return askedOnTheNewOwner
