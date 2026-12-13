@@ -220,7 +220,7 @@ extension RecordedHistory {
     from journal: Result<[TranscriptEvent], any Error>, in directory: URL, sessionId: SessionId,
     fileError: (any Error)?
   ) async -> RecordedHistory {
-    var history = SessionMergeEngine()
+    var history = TerminalOutputFiles.engine()
     var failure = fileError
     switch journal {
     case .success(let events):

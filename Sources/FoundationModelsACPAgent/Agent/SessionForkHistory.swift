@@ -203,7 +203,7 @@ extension SessionMergeEngine {
   /// - Parameter end: The number of entries to keep.
   /// - Returns: The copied history.
   func copiedHistory(endingAt end: Int) -> SessionMergeEngine {
-    SessionMergeEngine(replaying: entryUpdates.forkCopy(endingAt: end))
+    TerminalOutputFiles.engine(replaying: entryUpdates.forkCopy(endingAt: end))
   }
 
   /// The position of the last completed compaction entry, or `nil` when the history has none.

@@ -162,7 +162,7 @@ struct AgentSessionImporter: Sendable {
   /// - Throws: The error of the write.
   private func writeHistory(of imported: ImportedSession, for summary: SessionSummary) throws {
     do {
-      try historyStore.writeHistory(SessionMergeEngine(replaying: imported.updates), of: summary)
+      try historyStore.writeHistory(TerminalOutputFiles.engine(replaying: imported.updates), of: summary)
     } catch {
       historyStore.removeFolder(of: summary)
       throw error

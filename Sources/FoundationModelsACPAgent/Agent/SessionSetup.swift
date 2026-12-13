@@ -827,7 +827,7 @@ extension RoutedACPAgent {
       placement: SessionPlacement(
         workingDirectory: workingDirectory, additionalRoots: additionalRoots,
         userPresence: userPresence, clientMCPServers: params.mcpServers ?? []),
-      history: SessionMergeEngine())
+      history: TerminalOutputFiles.engine())
 
     let response = NewSessionResponse(
       sessionId: activation.sessionId,

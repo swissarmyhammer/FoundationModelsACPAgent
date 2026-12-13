@@ -365,6 +365,11 @@ Extras.
   restores the recording with the normal cold restore, which gives the instructions of the
   agent.
 
+The output of each terminal is in a private file, not in memory. Each `SessionMergeEngine` of the agent comes from
+`TerminalOutputFiles.engine`. The files are in `terminal-output` in the folder of the process (`ProcessThrowawayFolder`).
+The engine deletes a file when no copy of the history uses it, so no file outlives its session. The next process removes
+the folder of a process that ended without cleanup.
+
 ## Settings
 
 The agent settings live in memory in one `SettingsStore` (in

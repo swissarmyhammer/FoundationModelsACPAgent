@@ -70,7 +70,7 @@ enum RecordedHistoryMerge {
     guard !read.recordsModelOrder || !missing.isEmpty else {
       return read.history
     }
-    return SessionMergeEngine(
+    return TerminalOutputFiles.engine(
       replaying: items.flatMap(\.updates) + missing + read.history.stateUpdates)
   }
 

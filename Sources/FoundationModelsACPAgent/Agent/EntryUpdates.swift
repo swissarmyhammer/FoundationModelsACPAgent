@@ -26,7 +26,7 @@ struct EntryUpdates {
   /// - Returns: One element for each entry, in the order of the entries. An update that changes no
   ///   entry is in no element.
   static func pairs(of entries: [SessionEntry], with updates: [SessionUpdate]) -> [EntryUpdates] {
-    var replay = SessionMergeEngine()
+    var replay = TerminalOutputFiles.engine()
     var updatesByID: [SessionEntry.ID: [SessionUpdate]] = [:]
     for update in updates {
       guard let id = replay.apply(update).entryID else { continue }

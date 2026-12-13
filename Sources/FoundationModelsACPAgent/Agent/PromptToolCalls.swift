@@ -14,7 +14,7 @@ import FoundationModelsACP
 /// and `cancelUnfinishedToolCalls()` decides which status is not terminal.
 actor PromptToolCalls {
   /// The merged tool-call updates of the prompt.
-  private var merged = SessionMergeEngine()
+  private var merged = TerminalOutputFiles.engine()
 
   /// A sink that records each tool-call update and then gives each update
   /// to `send`.

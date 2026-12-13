@@ -275,7 +275,7 @@ extension RoutedACPAgent {
         .end(of: .lastCompletedTurn)
       : sourceHistory.forkEnd(keepingToolCalls: forkTranscript.toolCallIds)
     guard let end else {
-      return SessionMergeEngine()
+      return TerminalOutputFiles.engine()
     }
     return sourceHistory.copiedHistory(endingAt: end)
   }

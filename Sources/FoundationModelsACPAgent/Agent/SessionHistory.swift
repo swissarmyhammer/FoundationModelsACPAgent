@@ -146,7 +146,7 @@ enum SessionHistoryFile {
       return nil
     }
     let contents = try JSONDecoder().decode(Contents.self, from: Data(contentsOf: file))
-    let history = SessionMergeEngine(replaying: contents.updates.map(withoutRepeatedToolOutput))
+    let history = TerminalOutputFiles.engine(replaying: contents.updates.map(withoutRepeatedToolOutput))
     let recordsMailDelivery = contents.recordsMailDelivery == true
     return Read(
       history: recordsMailDelivery ? history : history.withEarlierBuildDeliveryRecords(),
@@ -224,7 +224,7 @@ final class RetainedHistory: Sendable {
   ///   - history: The first state of the history.
   ///   - now: The clock of the dates that the history records. The default is the system clock.
   init(
-    _ history: SessionMergeEngine = SessionMergeEngine(),
+    _ history: SessionMergeEngine = TerminalOutputFiles.engine(),
     now: @escaping @Sendable () -> Date = Date.init
   ) {
     engine = Mutex(history)

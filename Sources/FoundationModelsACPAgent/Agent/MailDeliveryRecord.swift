@@ -232,7 +232,7 @@ extension SessionMergeEngine {
   ///
   /// - Returns: The history with the records.
   func withEarlierBuildDeliveryRecords() -> SessionMergeEngine {
-    SessionMergeEngine(replaying: entryUpdates.withEarlierBuildDeliveryRecords() + stateUpdates)
+    TerminalOutputFiles.engine(replaying: entryUpdates.withEarlierBuildDeliveryRecords() + stateUpdates)
   }
 }
 

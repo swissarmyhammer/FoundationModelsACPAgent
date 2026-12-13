@@ -125,7 +125,7 @@ struct SessionBuild {
   ///   - history: The history that the retained history of the nested session
   ///     starts from. A session that starts new has none. A session that a
   ///     resume restores has the history of its file.
-  init(borrowingFrom parent: ActiveSession, history: SessionMergeEngine = SessionMergeEngine()) {
+  init(borrowingFrom parent: ActiveSession, history: SessionMergeEngine = TerminalOutputFiles.engine()) {
     configuration = parent.configuration
     instructions = parent.instructions
     // The instructions of a sub-agent run are its own preamble and agent
@@ -402,7 +402,7 @@ extension RoutedACPAgent {
   @discardableResult
   func registerNestedSession(
     _ session: any RoutedSession, parent: SessionId, events: AsyncStream<SessionOutput>? = nil,
-    history: SessionMergeEngine = SessionMergeEngine()
+    history: SessionMergeEngine = TerminalOutputFiles.engine()
   ) async throws -> SessionId {
     guard let parentEntry = sessions[parent] else {
       throw RequestError.unknownSession(id: parent)

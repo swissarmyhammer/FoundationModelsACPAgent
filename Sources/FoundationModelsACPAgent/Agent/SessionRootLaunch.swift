@@ -67,7 +67,7 @@ extension RoutedACPAgent {
       composition: composition, workingDirectory: workingDirectory,
       userPresence: placement.userPresence, start: request)
     _ = try await activateSession(
-      session, composition: composition, placement: placement, history: SessionMergeEngine())
+      session, composition: composition, placement: placement, history: TerminalOutputFiles.engine())
     return session
   }
 

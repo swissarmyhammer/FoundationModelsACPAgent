@@ -106,7 +106,7 @@ extension RoutedACPAgent {
       replayedTree(of: $0)
     }
     return ReplayedSession(
-      sessionId: sessionId, history: history ?? entry?.history ?? SessionMergeEngine(),
+      sessionId: sessionId, history: history ?? entry?.history ?? TerminalOutputFiles.engine(),
       children: children)
   }
 
