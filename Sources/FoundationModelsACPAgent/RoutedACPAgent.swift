@@ -263,9 +263,9 @@ public actor RoutedACPAgent: Agent {
 
   /// The one `settings` endpoint of the agent over ``settingsStore``
   /// (EXTRAS-9 rule 9): the initializer makes it next to the store, and
-  /// each session composition gives this same instance to its
-  /// ``SettingsTool`` (``CatalogContext/settingsEndpoint``). Thus the
-  /// schema is built one time for the agent, and each tool gives one cursor
+  /// each session composition gives this same instance to the group
+  /// `settings` of its registry (``CatalogContext/settingsEndpoint``). Thus the
+  /// schema is built one time for the agent, and each session gives one cursor
   /// sequence.
   nonisolated let settingsEndpoint: SettingsGraph
 

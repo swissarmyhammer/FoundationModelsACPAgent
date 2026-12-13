@@ -7,7 +7,7 @@ import Testing
 @testable import FoundationModelsACPAgent
 
 /// A `settings` endpoint over a ``SettingsStore`` in temporary folders, for
-/// the suites of the endpoint, its subscription and ``SettingsTool``.
+/// the suites of the endpoint and its subscription.
 ///
 /// The store reads a temporary custom home from
 /// ``SettingsFoldersFixture`` and an ``InMemorySecretStore``, or a different

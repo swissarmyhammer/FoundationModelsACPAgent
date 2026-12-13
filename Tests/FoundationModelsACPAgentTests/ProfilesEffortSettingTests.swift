@@ -105,19 +105,18 @@ import Testing
     #expect(set.codes == [Self.invalidValueCode], "\(set.text)")
   }
 
-  // MARK: - The settings tool
+  // MARK: - The settings group
 
-  /// The `settings` tool of a session writes the key at the session level
-  /// of its folder.
-  @Test func theToolWritesTheKeyAtTheSessionLevel() async throws {
+  /// A model call of the group `settings` writes the key at the session level
+  /// of the folder that it names.
+  @Test func aModelCallWritesTheKeyAtTheSessionLevel() async throws {
     let fixture = try SettingsGraphFixture(label: "profiles-effort-tool")
-    let tool = SettingsTool(endpoint: fixture.graph, sessionDirectory: fixture.firstDirectory)
-    var variables = SettingsGraphFixture.variables(keyPath: Self.keyPath, cwd: nil)
+    var variables = SettingsGraphFixture.variables(keyPath: Self.keyPath, cwd: fixture.firstDirectory)
     variables["value"] = .string(Self.lowLevel)
     variables["level"] = .string(SettingsGraphFixture.sessionLevel)
 
     let set = try GraphQLReply(
-      await tool.callAsModel(
+      await fixture.graph.callAsModel(
         arguments: GraphQLArguments(query: SettingsGraphFixture.setMutation, variables: variables)))
     let read = try await fixture.setting(Self.keyPath, cwd: fixture.firstDirectory)
 
@@ -127,16 +126,16 @@ import Testing
       "\(read.text)")
   }
 
-  /// The description of the `settings` tool describes the section.
-  @Test func theToolDescriptionDescribesTheSection() {
-    #expect(SettingsTool.toolDescription.contains(ProfilesConfiguration.help))
+  /// The help of the keys describes the section.
+  @Test func theKeyHelpDescribesTheSection() {
+    #expect(SettingsKeyHelp.text.contains(ProfilesConfiguration.help))
   }
 
-  /// The settings tool does not set the reasoning effort of a session: its description sends the
+  /// The group `settings` does not set the reasoning effort of a session: the help sends the
   /// model to `edit session` of the `sessions` tool, the one way.
-  @Test func theToolDescriptionPointsToEditSession() {
-    #expect(SettingsTool.toolDescription.contains("edit session"))
-    #expect(!SettingsTool.toolDescription.contains("setReasoningEffort"))
+  @Test func theKeyHelpPointsToEditSession() {
+    #expect(SettingsKeyHelp.text.contains("edit session"))
+    #expect(!SettingsKeyHelp.text.contains("setReasoningEffort"))
   }
 
   // MARK: - The start level of a new session

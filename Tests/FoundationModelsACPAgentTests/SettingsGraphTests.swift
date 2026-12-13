@@ -70,7 +70,6 @@ import Testing
     .invalidKeyPath(detail: ""),
     .relativeWorkingDirectory(path: relativeDirectory),
     .missingWorkingDirectory,
-    .otherSessionWorkingDirectory(path: relativeDirectory),
     .templateNotKept(keyPath: ""),
     .invalidValue(detail: ""),
     .noLevel(detail: ""),

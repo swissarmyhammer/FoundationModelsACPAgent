@@ -3,7 +3,7 @@ import FoundationModelsExtras
 
 /// A settings call that the `settings` engine refuses (ACPA-17).
 ///
-/// The `settings` endpoint and ``SettingsTool`` give each case in the
+/// The `settings` endpoint gives each case in the
 /// `errors` list of a response, with its ``code`` in `extensions.code`. A
 /// case with a ``correction`` has a ``message`` for a person, which tells
 /// what happened with no key path and no Keychain item name, and the
@@ -25,14 +25,8 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
   case relativeWorkingDirectory(path: String)
 
   /// `MISSING_CWD`: a change of the session level gives no working
-  /// directory, and the endpoint has no session folder that applies in its
-  /// place. A read and a user level change need no working directory.
+  /// directory. A read and a user level change need no working directory.
   case missingWorkingDirectory
-
-  /// `NOT_SESSION_CWD`: the call to the ``SettingsTool`` of a session gives
-  /// a working directory that is not the folder of that session. The value
-  /// is the path that the call gave.
-  case otherSessionWorkingDirectory(path: String)
 
   /// `TEMPLATE_NOT_KEPT`: the file of the level holds a template construct
   /// that a write cannot keep, thus the change would lose it. The value is
@@ -80,7 +74,6 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
     case .invalidKeyPath: "INVALID_KEY_PATH"
     case .relativeWorkingDirectory: "INVALID_CWD"
     case .missingWorkingDirectory: "MISSING_CWD"
-    case .otherSessionWorkingDirectory: "NOT_SESSION_CWD"
     case .templateNotKept: "TEMPLATE_NOT_KEPT"
     case .invalidValue: "INVALID_VALUE"
     case .noLevel: SettingsStoreError.noLevelCode
@@ -107,9 +100,6 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
     case .missingWorkingDirectory:
       "A SESSION change needs a working directory, and the call gives none. Give the absolute path of the "
         + "session folder in cwd, or change the USER level."
-    case .otherSessionWorkingDirectory(let path):
-      "The working directory \"\(path)\" is not the folder of this session. Give no cwd: the folder of this "
-        + "session applies."
     case .templateNotKept(let keyPath):
       "The change of \(keyPath) is refused: the config.yaml of the level holds a template construct that a "
         + "write cannot keep. Edit the file by hand."
@@ -143,7 +133,7 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
         + (error.line.map { " (line \($0))" } ?? "") + ": \(error.message) "
         + "Correct the file, then read the setting again. The problems query lists this error."
     case .unknownSection, .invalidKeyPath, .relativeWorkingDirectory, .missingWorkingDirectory,
-      .otherSessionWorkingDirectory, .templateNotKept, .invalidValue, .noLevel, .unreadableSecret,
+      .templateNotKept, .invalidValue, .noLevel, .unreadableSecret,
       .nullValue:
       nil
     }

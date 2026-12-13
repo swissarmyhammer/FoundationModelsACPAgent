@@ -25,11 +25,11 @@ import Testing
   ///   - keyPath: The key path.
   ///   - value: The new value.
   ///   - level: The `SettingLevel` name.
-  /// - Returns: The arguments. They give no `cwd`: the folder of the session of the tool applies.
-  private static func setArguments(_ keyPath: [String], _ value: Bool, level: String)
-    -> GraphQLArguments
-  {
-    var variables = SettingsGraphFixture.variables(keyPath: keyPath, cwd: nil)
+  /// - Returns: The arguments. They give the `cwd` when the caller gives one.
+  private static func setArguments(
+    _ keyPath: [String], _ value: Bool, level: String, cwd: URL? = nil
+  ) -> GraphQLArguments {
+    var variables = SettingsGraphFixture.variables(keyPath: keyPath, cwd: cwd)
     variables["value"] = .bool(value)
     variables["level"] = .string(level)
     return GraphQLArguments(query: SettingsGraphFixture.setMutation, variables: variables)
@@ -138,17 +138,17 @@ import Testing
   /// The code of a change of a key that a checked section does not know.
   private static let unknownKeyCode = "INVALID_VALUE"
 
-  // MARK: - The settings tool
+  // MARK: - The settings group
 
-  /// The `settings` tool of a session writes a key at the session level of its folder.
-  @Test func theToolWritesAKeyAtTheSessionLevel() async throws {
+  /// A model call of the group `settings` writes a key at the session level of the folder that it names.
+  @Test func aModelCallWritesAKeyAtTheSessionLevel() async throws {
     let fixture = try SettingsGraphFixture(label: "spotlight-tool-folder")
-    let tool = SettingsTool(endpoint: fixture.graph, sessionDirectory: fixture.firstDirectory)
 
     let set = try GraphQLReply(
-      await tool.callAsModel(
+      await fixture.graph.callAsModel(
         arguments: Self.setArguments(
-          Self.keyPath(.enabled), false, level: SettingsGraphFixture.sessionLevel)))
+          Self.keyPath(.enabled), false, level: SettingsGraphFixture.sessionLevel,
+          cwd: fixture.firstDirectory)))
     let read = try await fixture.setting(Self.keyPath(.enabled), cwd: fixture.firstDirectory)
 
     #expect(set.codes.isEmpty, "\(set.text)")
@@ -156,8 +156,8 @@ import Testing
       try Self.reading(of: read) == (false, SettingsGraphFixture.sessionLevel), "\(read.text)")
   }
 
-  /// The description of the `settings` tool describes the section.
-  @Test func theToolDescriptionDescribesTheSection() {
-    #expect(SettingsTool.toolDescription.contains(SpotlightConfiguration.help))
+  /// The help of the keys describes the section.
+  @Test func theKeyHelpDescribesTheSection() {
+    #expect(SettingsKeyHelp.text.contains(SpotlightConfiguration.help))
   }
 }

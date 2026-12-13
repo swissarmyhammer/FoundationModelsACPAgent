@@ -264,9 +264,7 @@ struct SettingsGraphSettingArguments: Codable, Sendable {
   let id: ToolkitID
 
   /// The absolute path of the working directory of the session, or `nil`
-  /// for the session folder of the call, or for the user level only when
-  /// the call has no session folder
-  /// (``SettingsGraphContext/workingDirectory(given:)``).
+  /// for the user level only.
   let cwd: String?
 }
 
@@ -286,9 +284,7 @@ struct SettingsGraphUpdateInput: Codable, Sendable {
   let level: SettingsGraphLevel?
 
   /// The absolute path of the working directory of the session, or `nil`
-  /// for the session folder of the call, or for no working directory when
-  /// the call has no session folder: then only a user level change works
-  /// (``SettingsGraphContext/workingDirectory(given:)``).
+  /// for no working directory: then only a user level change works.
   let cwd: String?
 }
 
@@ -307,9 +303,7 @@ struct SettingsGraphClearInput: Codable, Sendable {
   let level: SettingsGraphLevel
 
   /// The absolute path of the working directory of the session, or `nil`
-  /// for the session folder of the call, or for no working directory when
-  /// the call has no session folder: then only a user level change works
-  /// (``SettingsGraphContext/workingDirectory(given:)``).
+  /// for no working directory: then only a user level change works.
   let cwd: String?
 }
 
@@ -332,9 +326,7 @@ struct SettingsGraphChangesArguments: Codable, Sendable {
 /// The arguments of `Query.cursor`.
 struct SettingsGraphCursorArguments: Codable, Sendable {
   /// The absolute path of the working directory whose session level the
-  /// read reads, or `nil` for the session folder of the call, or
-  /// for the user level only when the call has no session folder
-  /// (``SettingsGraphContext/workingDirectory(given:)``).
+  /// read reads, or `nil` for the user level only.
   let cwd: String?
 }
 
@@ -342,9 +334,7 @@ struct SettingsGraphCursorArguments: Codable, Sendable {
 /// group `settings`.
 struct SettingsGraphProblemsArguments: Codable, Sendable {
   /// The absolute path of the working directory whose session level the
-  /// read gives with the user level, or `nil` for the session folder of the
-  /// call, or for the user level only when the call has no session folder
-  /// (``SettingsGraphContext/workingDirectory(given:)``).
+  /// read gives with the user level, or `nil` for the user level only.
   let cwd: String?
 
   /// The size of the page, or `nil` for the default size
@@ -371,56 +361,8 @@ struct SettingsGraphContext: GraphQLRunContext {
   let warnings = ResponseWarnings()
 
   /// The client that makes the call, or `nil` for the agent, for example
-  /// the ``SettingsTool`` of a session.
+  /// a model run.
   let viewer: GraphQLViewer?
-
-  /// The absolute path of the session folder of a call of the
-  /// ``SettingsTool`` of a session, or `nil` for a call of the endpoint,
-  /// which serves each session.
-  let sessionDirectory: String?
-
-  /// Gives the working directory of one field of the call.
-  ///
-  /// A call of the endpoint can omit `cwd`: then no working directory
-  /// applies, a read gives the user level, and the engine refuses a session
-  /// level change (``SettingsGraphError/missingWorkingDirectory``). A call
-  /// of the tool of a session can omit `cwd`, and then the session folder
-  /// applies. A `cwd` that the tool of a session gets must name its session
-  /// folder, thus a session level write always goes to the cwd of that
-  /// session. A relative `cwd` goes to the engine as it is, and the engine
-  /// refuses it.
-  ///
-  /// - Parameter cwd: The `cwd` argument of the field, or `nil`.
-  /// - Returns: The path of the working directory, or `nil` when a call of
-  ///   the endpoint gives no `cwd`.
-  /// - Throws: ``SettingsGraphError/otherSessionWorkingDirectory(path:)``
-  ///   when the `cwd` is an absolute path of a folder that is not the
-  ///   session folder.
-  func workingDirectory(given cwd: String?) throws -> String? {
-    guard let sessionDirectory else {
-      return cwd
-    }
-    guard let cwd else {
-      return sessionDirectory
-    }
-    guard SessionSetup.isAbsolute(cwd) else {
-      return cwd
-    }
-    guard Self.resolvedPath(of: cwd) == Self.resolvedPath(of: sessionDirectory) else {
-      throw SettingsGraphError.otherSessionWorkingDirectory(path: cwd)
-    }
-    return sessionDirectory
-  }
-
-  /// Gives the path of a folder with each symbolic link resolved, so that
-  /// two spellings of one folder (for example with and with no `/private`)
-  /// compare equal.
-  ///
-  /// - Parameter path: The absolute path of the folder.
-  /// - Returns: The resolved path.
-  private static func resolvedPath(of path: String) -> String {
-    URL(fileURLWithPath: path, isDirectory: true).resolvingSymlinksInPath().path
-  }
 }
 
 /// The root resolver of the `settings` endpoint over the engine.
@@ -432,8 +374,7 @@ struct SettingsGraphResolver: Sendable {
   /// The level of an update that names no level: the narrowest level that
   /// the call reaches. A wider write must name its level.
   ///
-  /// - Parameter cwd: The working directory of the call
-  ///   (``SettingsGraphContext/workingDirectory(given:)``), or `nil`.
+  /// - Parameter cwd: The working directory of the call, or `nil`.
   /// - Returns: The session level when a working directory applies, else the
   ///   user level.
   static func defaultLevel(cwd: String?) -> SettingsGraphLevel {
@@ -461,35 +402,31 @@ struct SettingsGraphResolver: Sendable {
   /// Resolves `Query.setting`.
   ///
   /// - Parameters:
-  ///   - context: The context of the call, which gives the working
-  ///     directory when the call gives no `cwd`.
+  ///   - context: The context of the call.
   ///   - arguments: The key path and the working directory.
   /// - Returns: The setting, or `nil` when no layer has the key.
   /// - Throws: What
-  ///   ``SettingsGraphContext/workingDirectory(given:)`` and
-  ///   ``SettingsEngine/setting(at:cwd:)`` throw.
+  ///   ``SettingsEngine/setting(at:cwd:)`` throws.
   func setting(
     context: SettingsGraphContext, arguments: SettingsGraphSettingArguments
   ) async throws -> SettingsGraphSetting? {
     return try await mergedSetting(
       at: SettingsKeyPathID.keyPath(of: arguments.id),
-      cwd: context.workingDirectory(given: arguments.cwd))
+      cwd: arguments.cwd)
   }
 
   /// Resolves `Query.problems`.
   ///
   /// - Parameters:
-  ///   - context: The context of the call, which gives the working
-  ///     directory when the call gives no `cwd`.
+  ///   - context: The context of the call.
   ///   - arguments: The working directory.
   /// - Returns: The load error of each level, the user level first.
   /// - Throws: What
-  ///   ``SettingsGraphContext/workingDirectory(given:)`` and
-  ///   ``SettingsEngine/problems(cwd:)`` throw.
+  ///   ``SettingsEngine/problems(cwd:)`` throws.
   func problems(
     context: SettingsGraphContext, arguments: SettingsGraphProblemsArguments
   ) async throws -> Page<SettingsGraphProblem> {
-    let cwd = try context.workingDirectory(given: arguments.cwd)
+    let cwd = arguments.cwd
     let problems = try await engine.problems(cwd: cwd).map(SettingsGraphProblem.init)
     // The working directory is a part of the identity of the list: a cursor of another session
     // level gives INVALID_CURSOR.
@@ -505,16 +442,15 @@ struct SettingsGraphResolver: Sendable {
   /// unknown part, as ``settingAfterChange(at:cwd:context:)`` tells.
   ///
   /// - Parameters:
-  ///   - context: The context of the call, which gives the working
-  ///     directory when the call gives no `cwd`, and gets the warning of a
+  ///   - context: The context of the call, which gets the warning of a
   ///     read after the change that did not complete.
   ///   - arguments: The input object: the key path, the value, the level
   ///     and the working directory.
   /// - Returns: The merged setting after the change, or `nil` when no layer
   ///   has the key or when the read after the change failed as a whole.
   /// - Throws: ``SettingsGraphError/nullValue(keyPath:)`` for a `null`
-  ///   value, and what ``SettingsGraphContext/workingDirectory(given:)`` and
-  ///   ``SettingsEngine/set(_:at:level:cwd:)`` throw. The change is then not
+  ///   value, and what
+  ///   ``SettingsEngine/set(_:at:level:cwd:)`` throws. The change is then not
   ///   saved.
   func updateSetting(
     context: SettingsGraphContext, arguments: SettingsGraphUpdateArguments
@@ -524,7 +460,7 @@ struct SettingsGraphResolver: Sendable {
     guard let value = input.value, value != .null else {
       throw SettingsGraphError.nullValue(keyPath: input.id.text)
     }
-    let cwd = try context.workingDirectory(given: input.cwd)
+    let cwd = input.cwd
     let level = input.level ?? Self.defaultLevel(cwd: cwd)
     try await engine.set(YAMLValue(graphQLMap: value), at: keyPath, level: level, cwd: cwd)
     return await settingAfterChange(at: keyPath, cwd: cwd, context: context)
@@ -537,23 +473,21 @@ struct SettingsGraphResolver: Sendable {
   /// unknown part, as ``settingAfterChange(at:cwd:context:)`` tells.
   ///
   /// - Parameters:
-  ///   - context: The context of the call, which gives the working
-  ///     directory when the call gives no `cwd`, and gets the warning of a
+  ///   - context: The context of the call, which gets the warning of a
   ///     read after the change that did not complete.
   ///   - arguments: The input object: the key path, the level and the
   ///     working directory.
   /// - Returns: The merged setting after the change, or `nil` when no layer
   ///   has the key or when the read after the change failed as a whole.
   /// - Throws: What
-  ///   ``SettingsGraphContext/workingDirectory(given:)`` and
-  ///   ``SettingsEngine/clear(at:level:cwd:)`` throw. The change is then not
+  ///   ``SettingsEngine/clear(at:level:cwd:)`` throws. The change is then not
   ///   saved.
   func clearSetting(
     context: SettingsGraphContext, arguments: SettingsGraphClearArguments
   ) async throws -> SettingsGraphSetting? {
     let input = arguments.input
     let keyPath = try SettingsKeyPathID.keyPath(of: input.id)
-    let cwd = try context.workingDirectory(given: input.cwd)
+    let cwd = input.cwd
     try await engine.clear(at: keyPath, level: input.level, cwd: cwd)
     return await settingAfterChange(at: keyPath, cwd: cwd, context: context)
   }
@@ -628,17 +562,15 @@ struct SettingsGraphResolver: Sendable {
   /// Resolves `Query.cursor`.
   ///
   /// - Parameters:
-  ///   - context: The context of the call, which gives the working
-  ///     directory when the call gives no `cwd`.
+  ///   - context: The context of the call.
   ///   - arguments: The working directory to watch.
   /// - Returns: The cursor of the newest change.
   /// - Throws: What
-  ///   ``SettingsGraphContext/workingDirectory(given:)`` and
-  ///   ``SettingsEngine/cursor(cwd:)`` throw.
+  ///   ``SettingsEngine/cursor(cwd:)`` throws.
   func cursor(context: SettingsGraphContext, arguments: SettingsGraphCursorArguments) async throws
     -> String
   {
-    return try await engine.cursor(cwd: context.workingDirectory(given: arguments.cwd))
+    return try await engine.cursor(cwd: arguments.cwd)
   }
 
   /// Resolves the source of `Subscription.changes`.
@@ -861,7 +793,8 @@ struct SettingsGraphAPI: API {
         Field("updateSetting", at: SettingsGraphResolver.updateSetting) {
           Argument("input", at: \.input).description("The key, the new value and the level.")
         }
-        .description("Sets the value of one key on one level. \(Self.resultDescription)")
+        .description(
+          "Sets the value of one key on one level. \(Self.resultDescription) \(SettingsKeyHelp.text)")
         Field("clearSetting", at: SettingsGraphResolver.clearSetting) {
           Argument("input", at: \.input).description("The key and the level.")
         }

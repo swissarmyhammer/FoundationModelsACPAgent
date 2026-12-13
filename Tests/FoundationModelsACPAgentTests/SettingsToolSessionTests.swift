@@ -5,8 +5,8 @@ import Testing
 
 @testable import FoundationModelsACPAgent
 
-/// The `settings` group in a session (ACPA-17, D100 (f), card ^hz0xypm): the session mounts its
-/// `SettingsTool` under the noun `settings` as a group only, with no verb, thus the model reaches
+/// The `settings` group in a session (ACPA-17, D100 (f), card ^hz0xypm): the session mounts the
+/// group `settings` with no verb, thus the model reaches
 /// the settings with `tools.graphql` and the group `settings`, as it reaches each other group.
 ///
 /// The proof reads the file system: the `config.yaml` of the session level

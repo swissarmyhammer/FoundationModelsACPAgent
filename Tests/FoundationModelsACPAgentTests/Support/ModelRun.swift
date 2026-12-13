@@ -1,4 +1,5 @@
 import Foundation
+import GraphQL
 import FoundationModelsACP
 import FoundationModelsExtras
 import Testing
@@ -68,16 +69,20 @@ enum ModelRun {
   }
 }
 
-extension SettingsTool {
-  /// Calls the tool as the tool call of a model run (``ModelRun/context``), as a session of the
-  /// agent calls it.
+extension SettingsGraph {
+  /// Calls the endpoint as the tool call of a model run (``ModelRun/context``), as a session of
+  /// the agent calls it through the `graphql` tool: with no viewer.
   ///
   /// - Parameter arguments: The arguments of the call.
   /// - Returns: The GraphQL response as JSON text.
-  /// - Throws: What ``call(arguments:)`` throws.
+  /// - Throws: What ``execute(query:variables:operationName:viewer:)`` throws.
   func callAsModel(arguments: GraphQLArguments) async throws -> String {
-    try await ModelRun.run { [self] in
-      try await call(arguments: arguments)
+    let query = arguments.query
+    let variables = arguments.variables
+    let operationName = arguments.operationName
+    return try await ModelRun.run { [self] in
+      try await execute(
+        query: query, variables: variables, operationName: operationName, viewer: nil)
     }
   }
 }

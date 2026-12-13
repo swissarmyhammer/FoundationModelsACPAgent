@@ -816,20 +816,6 @@ public enum ToolCatalog {
     return tool
   }
 
-  /// The `settings` mount of a session: a ``SettingsTool`` over the one
-  /// endpoint of the agent (``CatalogContext/settingsEndpoint``) and the
-  /// working directory of the session. The tool builds no schema of its
-  /// own, thus each session of an agent runs on one endpoint instance and
-  /// one cursor sequence.
-  ///
-  /// - Parameter context: The catalog context of the session.
-  /// - Returns: The tool, or `nil` when the context has no endpoint.
-  static func settingsTool(in context: CatalogGroupContext) -> SettingsTool? {
-    context.settingsEndpoint.map { endpoint in
-      SettingsTool(endpoint: endpoint, sessionDirectory: context.workingDirectory)
-    }
-  }
-
   /// Builds the Multitool registry over the enabled capability modules.
   ///
   /// Each enabled section becomes one builder call:
@@ -858,11 +844,9 @@ public enum ToolCatalog {
   /// snapshot store of the agent. It has no config section.
   /// The `tools.graphql` call inside a `runCode` snippet passes the door of Multitool
   /// (``GraphQLDocumentDoor``) before it runs.
-  /// With a ``CatalogContext/settingsEndpoint``, the session gets its own
-  /// ``SettingsTool`` over that one endpoint and its working directory,
-  /// under the noun `settings` (ACPA-17, D100 (f); ``settingsTool(in:)``).
-  /// The operation of the tool is GraphQL only (card ^hz0xypm): the mount gives the group
-  /// `settings` and no verb, and a model uses the `graphql` tool.
+  /// With a ``CatalogContext/settingsEndpoint``, the session mounts the group `settings` of
+  /// that one endpoint (ACPA-17, D100 (f); card ^hz0xypm) and no verb: a model uses the `graphql`
+  /// tool and gives the `cwd` of its session.
   /// It has no config section.
   ///
   /// When a person is present (``CatalogContext/userPresence`` is not
@@ -1079,8 +1063,8 @@ public enum ToolCatalog {
         try SnapshotSessionKeys.shared.makeCapability(
           over: snapshotStore, directory: context.sessionDirectory))
     }
-    if let settingsTool = settingsTool(in: context) {
-      builder.withOperationTool(noun: SettingsGraph.endpointName, tool: settingsTool)
+    if let settings = context.settingsEndpoint {
+      builder.withCapability(CatalogGroupCapability(group: settings.catalogGroup))
     }
     CatalogMounts.queue(context.sessionOperationTools, in: builder)
     // The `elicitations` group of the session directory (card ^vh8mfsh): Router supplies it, the

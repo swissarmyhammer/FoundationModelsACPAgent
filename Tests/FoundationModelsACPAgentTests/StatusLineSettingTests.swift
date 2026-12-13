@@ -146,9 +146,9 @@ import Testing
     #expect(keys == keys.sorted { $0.joined(separator: ".") < $1.joined(separator: ".") })
   }
 
-  /// The tool description names the presets and the modules.
-  @Test func theToolDescriptionNamesThePresetsAndTheModules() {
-    let description = SettingsTool.toolDescription
+  /// The help of the keys names the presets and the modules.
+  @Test func theKeyHelpNamesThePresetsAndTheModules() {
+    let description = SettingsKeyHelp.text
 
     for name in StatusLineConfiguration.presets + StatusLineConfiguration.moduleNames {
       #expect(description.contains(name))

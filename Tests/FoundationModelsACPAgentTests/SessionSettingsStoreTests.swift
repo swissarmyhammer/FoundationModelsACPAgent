@@ -51,9 +51,9 @@ import Testing
   }
 
   /// The agent has one `settings` endpoint over its one store
-  /// (EXTRAS-9 rule 9): the ``SettingsTool`` of each session composition
+  /// (EXTRAS-9 rule 9): the group `settings` of each session composition
   /// runs on that same endpoint instance, and builds no schema of its own.
-  @Test func eachSessionSettingsToolUsesTheOneEndpointOfTheAgent() async throws {
+  @Test func eachSessionSettingsGroupUsesTheOneEndpointOfTheAgent() async throws {
     let agent = try await AgentClientHarness.makeInitializedAgent(
       label: "SessionSettingsStoreTests-endpoint")
     let directories = ["first", "second"].map { name in
@@ -67,8 +67,7 @@ import Testing
       let context = await agent.catalogContext(
         from: loaded, workingDirectory: directory, additionalRoots: [], clientMCPServers: [],
         userPresence: .headless)
-      let tool = try #require(ToolCatalog.settingsTool(in: context.groups))
-      endpoints.append(try #require(tool.graphQLEndpoints.first as? SettingsGraph))
+      endpoints.append(try #require(context.settingsEndpoint))
     }
 
     #expect(endpoints.count == directories.count)

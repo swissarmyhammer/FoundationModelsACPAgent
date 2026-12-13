@@ -96,9 +96,7 @@ public struct CatalogGroupContext: Sendable {
   /// The one `settings` endpoint of the agent over its settings store
   /// (``RoutedACPAgent/settingsEndpoint``), or `nil` for a catalog that has
   /// no agent. With an endpoint, the Multitool registry of the session gets
-  /// a ``SettingsTool`` over this same instance and over
-  /// ``workingDirectory``, under the noun `settings`
-  /// (``ToolCatalog/settingsTool(in:)``).
+  /// the group `settings` over this same instance, with no verb.
   public let settingsEndpoint: SettingsGraph?
 
   /// The `models` endpoint of the agent (``RoutedACPAgent/modelsEndpoint``), or `nil` for a

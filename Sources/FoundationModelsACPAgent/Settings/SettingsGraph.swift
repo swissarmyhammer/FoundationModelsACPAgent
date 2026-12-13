@@ -8,8 +8,7 @@ import GraphQL
 /// The endpoint has the server scope: one endpoint serves each session, and
 /// a call names the working directory of its session (`cwd`). A call with no
 /// `cwd` works on the user level only, for example the Settings scene of the
-/// app, which has no working directory. A call of the ``SettingsTool`` of a
-/// session can omit `cwd`: the folder of that session applies.
+/// app, which has no working directory. A model gives the folder of its session in `cwd`.
 ///
 /// - `Query.setting` gives the merged value of a key for a session, and the
 ///   layer that set it. With no `cwd`, it gives the user level over the
@@ -30,7 +29,7 @@ import GraphQL
 ///   ``SettingsGraphError/missingWorkingDirectory``. A clear on the session
 ///   level makes the user value apply again.
 /// - `Subscription.changes(after:)` gives each change of the store after a
-///   cursor, from a mutation, from ``SettingsTool``, or from a change of a
+///   cursor, from a mutation, or from a change of a
 ///   file, in the shape of EXTRAS-9 rule 9: `cursor`, `at`, and the dotted
 ///   key paths in `added`, `changed` and `removed` (``SettingsLoggedChange``).
 ///   A change with no key path also comes when the load error of a level
@@ -43,17 +42,15 @@ import GraphQL
 /// The change log is the log of the store
 /// (``SettingsStore/loggedChanges(after:where:)``), and the agent makes one
 /// endpoint instance over its one store (``RoutedACPAgent/settingsEndpoint``)
-/// next to the store: the ``SettingsTool`` of each session runs on that
-/// instance, thus each one gives one cursor sequence and no tool builds a
+/// next to the store: the group `settings` of each session runs on that
+/// instance, thus each one gives one cursor sequence and no session builds a
 /// schema of its own. The endpoint is a class, so that this one instance has
 /// an identity.
 ///
 /// Each client can read and change the settings: a device of the user, and a
-/// call with no viewer (the agent, and the ``SettingsTool`` of a session).
+/// call with no viewer (the agent, and the model through the `graphql` tool).
 ///
 /// A secret key holds a `keychain:<name>` reference to a Keychain item.
-/// ``SettingsTool`` runs each call of the model on
-/// this same endpoint.
 public final class SettingsGraph: GraphQLEndpoint, Sendable {
   /// The name of the endpoint.
   public static let endpointName = "settings"
@@ -84,12 +81,7 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
   public init(store: SettingsStore) throws {
     api = try SettingsGraphAPI(engine: SettingsEngine(store: store))
     nameHints = try Self.builtNameHints.get()
-    door = GraphQLToolDoor(schemaSource: api.sdl)
   }
-
-  /// The door of Extras for a call of ``SettingsTool``. It builds the schema one time, when the
-  /// first call needs it.
-  let door: GraphQLToolDoor
 
   /// The schema of the endpoint in SDL.
   public var schema: String {
@@ -158,40 +150,9 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
     {
       return refusal
     }
-    return try await execute(
-      query: query, variables: variables, operationName: operationName, sessionDirectory: nil,
-      viewer: viewer)
-  }
-
-  /// Runs one GraphQL document for the folder of one session, or for no
-  /// session.
-  ///
-  /// ``SettingsTool`` calls this with its session folder, after the door of its own call
-  /// (``door``). Then a field with
-  /// no `cwd` reads or writes the levels of that folder, and a field whose
-  /// `cwd` names a different folder is refused
-  /// (``SettingsGraphContext/workingDirectory(given:)``).
-  ///
-  /// - Parameters:
-  ///   - query: The GraphQL document.
-  ///   - variables: The values of the variables of the document.
-  ///   - operationName: The operation of the document to run, or `nil`.
-  ///   - sessionDirectory: The absolute path of the session folder, or
-  ///     `nil` for a call of the endpoint, where a field with no `cwd`
-  ///     works on the user level only.
-  ///   - viewer: The client that makes the call: a person gives a viewer, and
-  ///     a model run (for example the ``SettingsTool`` of a session) gives
-  ///     `nil`.
-  /// - Returns: The GraphQL response as JSON text.
-  /// - Throws: A fault that is not a GraphQL error.
-  func execute(
-    query: String, variables: [String: Map], operationName: String?, sessionDirectory: String?,
-    viewer: GraphQLViewer?
-  ) async throws -> String {
     return try await api.respond(
       to: query, variables: variables, operationName: operationName, nameHints: nameHints,
-      formattedWith: .sortedKeys,
-      context: SettingsGraphContext(viewer: viewer, sessionDirectory: sessionDirectory))
+      formattedWith: .sortedKeys, context: SettingsGraphContext(viewer: viewer))
   }
 
   /// Starts one GraphQL subscription.
@@ -215,6 +176,6 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
     return try await api.subscribe(
       to: query, variables: variables, operationName: operationName, nameHints: nameHints,
       formattedWith: .sortedKeys,
-      context: SettingsGraphContext(viewer: viewer, sessionDirectory: nil))
+      context: SettingsGraphContext(viewer: viewer))
   }
 }

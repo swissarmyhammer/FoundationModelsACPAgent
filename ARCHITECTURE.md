@@ -375,7 +375,7 @@ the folder of a process that ended without cleanup.
 The agent settings live in memory in one `SettingsStore` (in
 `Sources/FoundationModelsACPAgent/Configuration/`). The store keeps one tree for each level: the
 user level and the session level of each working directory. Each level has its own
-`config.yaml`. The `settings` GraphQL endpoint and its session mount `SettingsTool` (in
+`config.yaml`. The `settings` GraphQL endpoint and its group `settings` in each session registry (in
 `Sources/FoundationModelsACPAgent/Settings/`) read and write the store through `SettingsEngine`.
 The endpoint does not read the files. The store does.
 

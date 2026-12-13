@@ -42,8 +42,7 @@ struct SettingsReading: Equatable, Sendable {
 }
 
 /// The one engine of the agent settings under the `settings` GraphQL
-/// endpoint and ``SettingsTool`` (ACPA-17, D100, D75), over a
-/// ``SettingsStore``.
+/// endpoint (ACPA-17, D100, D75), over a ``SettingsStore``.
 ///
 /// The engine adds the rules of the endpoint to the store: a key path starts
 /// with a section of ``AgentConfiguration``, a working directory is an

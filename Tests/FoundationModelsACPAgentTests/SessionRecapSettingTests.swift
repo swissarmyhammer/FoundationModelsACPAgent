@@ -98,16 +98,15 @@ import Testing
     #expect(try await fixture.store.isSessionRecapOn(for: fixture.secondDirectory) == true)
   }
 
-  /// The `settings` tool turns the recap off for a folder, and the next
+  /// A model call of the `settings` group turns the recap off for a folder, and the next
   /// call of the folder function gives the new value with no restart.
-  @Test func theSettingsToolChangeAppliesAtTheNextCall() async throws {
+  @Test func aModelChangeAppliesAtTheNextCall() async throws {
     let fixture = try SettingsGraphFixture(label: "recap-tool")
-    let tool = SettingsTool(endpoint: fixture.graph, sessionDirectory: fixture.firstDirectory)
     _ = try await fixture.store.isSessionRecapOn(for: fixture.firstDirectory)
 
     let arguments = Self.setRecapArguments(false, cwd: fixture.firstDirectory)
 
-    let reply = try GraphQLReply(await ModelRun.run { try await tool.call(arguments: arguments) })
+    let reply = try GraphQLReply(await fixture.graph.callAsModel(arguments: arguments))
 
     #expect(reply.codes.isEmpty, "\(reply.text)")
     #expect(try await fixture.store.isSessionRecapOn(for: fixture.firstDirectory) == false)
@@ -135,17 +134,16 @@ import Testing
     #expect(fixture.store.isSessionRecapOnNow(for: fixture.secondDirectory) == true)
   }
 
-  /// The `settings` tool turns the recap off for a folder whose level the
+  /// A model call of the `settings` group turns the recap off for a folder whose level the
   /// store holds, and the synchronous read gives the new value with no
   /// restart.
-  @Test func theNowReadGivesTheValueOfTheSettingsTool() async throws {
+  @Test func theNowReadGivesTheValueOfAModelChange() async throws {
     let fixture = try SettingsGraphFixture(label: "recap-now-tool")
-    let tool = SettingsTool(endpoint: fixture.graph, sessionDirectory: fixture.firstDirectory)
     try await fixture.store.startWatching(cwd: fixture.firstDirectory)
 
     let arguments = Self.setRecapArguments(false, cwd: fixture.firstDirectory)
 
-    let reply = try GraphQLReply(await ModelRun.run { try await tool.call(arguments: arguments) })
+    let reply = try GraphQLReply(await fixture.graph.callAsModel(arguments: arguments))
 
     #expect(reply.codes.isEmpty, "\(reply.text)")
     #expect(fixture.store.isSessionRecapOnNow(for: fixture.firstDirectory) == false)
@@ -255,8 +253,8 @@ import Testing
       "\(read.text)")
   }
 
-  /// The description of the `settings` tool describes the key.
-  @Test func theToolDescriptionDescribesTheKey() {
-    #expect(SettingsTool.toolDescription.contains(SessionsConfiguration.recapDescription))
+  /// The help of the keys describes the key.
+  @Test func theKeyHelpDescribesTheKey() {
+    #expect(SettingsKeyHelp.text.contains(SessionsConfiguration.recapDescription))
   }
 }
