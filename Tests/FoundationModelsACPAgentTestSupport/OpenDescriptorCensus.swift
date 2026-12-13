@@ -53,6 +53,29 @@ public struct OpenDescriptorCensus: Sendable, Equatable, CustomStringConvertible
     }
   }
 
+  /// The numbers of the open descriptors of another process, from the same table. The table of
+  /// a child is complete when `Process.run()` returns: the spawn returns after the exec, and the
+  /// exec closed each close-on-exec descriptor.
+  ///
+  /// - Parameter pid: The process, a child of this process or a process of the same user.
+  /// - Returns: The sorted numbers, or `nil` when the system gives no table.
+  public static func descriptors(ofProcess pid: pid_t) -> [Int32]? {
+    let entrySize = MemoryLayout<proc_fdinfo>.stride
+    var capacity = Int(proc_pidinfo(pid, PROC_PIDLISTFDS, 0, nil, 0)) / entrySize + spareEntryCount
+    while true {
+      var entries = [proc_fdinfo](repeating: proc_fdinfo(), count: capacity)
+      let bytes = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, &entries, Int32(capacity * entrySize))
+      guard bytes > 0 else {
+        return nil
+      }
+      let used = Int(bytes) / entrySize
+      if used < capacity {
+        return entries.prefix(used).map(\.proc_fd).sorted()
+      }
+      capacity *= 2
+    }
+  }
+
   /// Whether a descriptor has a number that a spawn refuses: `OPEN_MAX` or more.
   public var hasDescriptorBeyondTheSpawnLimit: Bool {
     highest >= OPEN_MAX
