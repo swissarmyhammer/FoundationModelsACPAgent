@@ -101,7 +101,7 @@ import Testing
       roots: [root], mode: .open,
       watch: .service(HostDotfolderWatch.service(over: watcher)))
 
-    await registry.watchStarted()
+    await registry.awaitWatchStart()
     let failures = await registry.watchFailures
     await registry.stopWatching()
 

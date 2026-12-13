@@ -26,8 +26,7 @@ import Testing
       settingsFolders: try SettingsFoldersFixture.make(label: "RuleFolderWatchDoctorTests-\(label)"),
       workingDirectory: makeResolvedDirectory(label: "RuleFolderWatchDoctorTests-\(label)-cwd"),
       folderWatcher: FolderWatcher(
-        events: QuietFolderEvents(refusingStarts: refusesStarts), clock: GivenClock()),
-      awaitSkillsWatch: { await $0.watchStarted() })
+        events: QuietFolderEvents(refusingStarts: refusesStarts), clock: GivenClock()))
   }
 
   /// With each watch started, the component gives the one pass of ``FolderWatchDoctor``.
