@@ -74,6 +74,7 @@ struct StartedSessionParts: Sendable {
   func stop() async {
     await agentRuns?.announcer.stop()
     await agentRuns?.runner.stop()
+    agentRuns?.late?.release()
     await agentRegistry?.stopWatching()
     await skillsRegistry?.stopWatching()
     await ruleBook?.stopWatching()

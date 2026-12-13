@@ -224,8 +224,52 @@ import Testing
     #expect(Array(surface.tools.map(\.name).prefix(3)).sorted() == ToolCatalog.mountDoorNames.sorted())
     // The doors and the direct tools are the names of the affordances of the registry.
     let affordances = Set(runCode.currentRegistry.affordances)
-    #expect(affordances == Set(MountOrder.withCodeToolNames).subtracting(["agents"]))
+    #expect(affordances == Set(MountOrder.withCodeToolNames))
     #expect(ToolCatalog.alwaysOnToolNames == ToolCatalog.mountDoorNames)
+    await surface.shutdown()
+  }
+
+  /// The model sees `agents` as a direct tool, and not as a verb of `runCode`: the registry holds
+  /// it as a direct-only tool, so no `tools.agents` verb, no catalog entry and no mention in the
+  /// description of `runCode`.
+  @Test func theAgentsToolIsADirectToolAndNotAVerbOfRunCode() async throws {
+    let context = try await Self.makeContext()
+
+    let surface = try await ToolCatalog.sessionSurface(context: context)
+    let runCode = try #require(surface.tools.compactMap { $0 as? MultiTool }.first)
+    let registry = runCode.currentRegistry
+
+    #expect(surface.tools.map(\.name).contains(ToolCatalog.agentsToolName))
+    #expect(registry.directOnlyTools.map(\.name) == [ToolCatalog.agentsToolName])
+    #expect(!registry.directTools.map(\.name).contains(ToolCatalog.agentsToolName))
+    #expect(!registry.surface.entries.contains { $0.path.hasPrefix("agents.") })
+    #expect(!runCode.description.contains("tools.agents"), "\(runCode.description)")
+    await surface.shutdown()
+  }
+
+  /// A session whose registry no longer offers the `agents` tool gets the corrective error of
+  /// Multitool for a call, with no fallback to the tool that was mounted.
+  @Test func aSessionThatDropsTheAgentsToolFailsTheCall() async throws {
+    let context = try await Self.makeContext()
+    let surface = try await ToolCatalog.sessionSurface(context: context)
+    let runCode = try #require(surface.tools.compactMap { $0 as? MultiTool }.first)
+    let staging = try #require(surface.registryStaging)
+    let current = runCode.currentRegistry
+    let without = MultiTool.Registry(
+      surface: current.surface, tools: current.tools, isDirectMode: current.isDirectMode,
+      graphQLGroups: current.graphQLGroups, innerCallCheck: current.innerCallCheck,
+      directTools: current.directTools, directOnlyTools: [])
+    let mounted = try #require(
+      surface.tools.first { $0.name == ToolCatalog.agentsToolName } as? any OperationDescribing)
+
+    staging.stage(without)
+    await runCode.submissionWillBegin()
+
+    let error = await #expect(throws: (any Error).self) {
+      _ = try await mounted.perform(try GeneratedContent(json: #"{"op":"list agents"}"#))
+    }
+    #expect("\(String(describing: error))".contains("no longer offers"), "\(String(describing: error))")
+    #expect(mounted.operationDescriptors.isEmpty)
     await surface.shutdown()
   }
 

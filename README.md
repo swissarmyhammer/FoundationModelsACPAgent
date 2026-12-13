@@ -378,10 +378,12 @@ The model-facing surface is the one mount of `FoundationModelsMultitool`
 (`Registry.makeSessionTools`): the three doors `searchTools`, `runCode` and
 `graphql`, then the direct tool of each noun that the registry holds with
 `withOperationTool` and that has an operation with tool exposure (`ask`, `skills`,
-`sessions` and `mcpServers`, each when the session has it), plus the `agents` tool
-of the host. A direct tool is the same instance that the verbs of its noun call.
-The `agents` tool is not in the mount, because its `start agent` call must not be a verb
-of `runCode`, and a grant of the session agent makes a new tool. A `runCode` run that does not settle
+`sessions` and `mcpServers`, each when the session has it), then the `agents` tool. A direct tool
+is the same instance that the verbs of its noun call. The `agents` tool is a direct-only tool
+(`withDirectOnlyTool`): its `start agent` call is not a verb of `runCode`, and it is in no catalog
+of `searchTools`. A grant of the session agent makes a new `agents` tool of the same type, and the
+session stages a registry with it: the next call reaches the new tool. The description that the model
+reads stays that of the first registration. A `runCode` run that does not settle
 in its inline grace continues in the background. When the run settles, its
 result is injected into the session as a new message, and that message starts
 the model working again. While the run continues, the model does other work

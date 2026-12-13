@@ -70,8 +70,8 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
     /// The embedder that `searchTools` and `runCode` rank with.
     let embedder: FoundationModelsACPAgent.ProfileEmbedding
 
-    /// The pair of session tools that the session mounts from `registry`.
-    let mounted: [any Tool]
+    /// What the runs read after the mount, bound to the mount of `registry`.
+    let late: LateMount
   }
 
   /// Builds the registry of a fresh session, and mounts its pair of session
@@ -85,9 +85,14 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
     let built = try await SurfaceCatalog.makeRegistry(context: context)
     let selection = SurfaceCatalog.makeSearchSelection(profile: context.profile)
     let embedder = ProfileEmbedding(embedder: context.profile.embedding)
-    let mounted = try built.registry.makeSessionTools(selection: selection, embedder: embedder)
+    let mounted = try built.registry.makeSessionToolsAndStaging(
+      selection: selection, embedder: embedder)
+    let late = LateMount()
+    late.bind(
+      registry: built.registry, staging: SessionRegistryStaging(wrapping: mounted.staging),
+      mcpServerNames: [], doors: mounted.tools)
     return MountedRegistry(
-      registry: built.registry, selection: selection, embedder: embedder, mounted: mounted)
+      registry: built.registry, selection: selection, embedder: embedder, late: late)
   }
 
   /// Resolves the tools of a run of an agent with the frontmatter `keys`
@@ -102,8 +107,7 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
   private static func resolvedRun(keys: [String], name: String) async throws -> ResolvedRun {
     let session = try await mountedRegistry(name: name)
     let runTools = AgentsComposition.makeRunTools(
-      registry: { session.registry }, mcpServerNames: [], selection: session.selection,
-      embedder: session.embedder, mounted: session.mounted)
+      late: session.late, selection: session.selection, embedder: session.embedder)
     let definition = try SessionAgentToolsTests.definition(keys: keys)
     let resolved = try await ToolResolver(agent: definition.id, provenance: definition.provenance)
       .resolve(definition, catalog: runTools, agentsTool: nil)
@@ -180,7 +184,7 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
     let session = try await mountedRegistry(name: name)
     let definition = try SessionAgentToolsTests.definition(keys: keys)
     let rule = AgentsComposition.runRegistrySelection(
-      of: definition, mountedNames: session.mounted.map(\.name), mcpServerNames: [])
+      of: definition, mountedNames: ToolCatalog.mountDoorNames.sorted(), mcpServerNames: [])
     return definition.toolSelection(
       over: rule.selectionNames(of: session.registry), hasAgentsTool: true
     ).diagnostics

@@ -6,6 +6,7 @@ import FoundationModelsMarketplaces
 import FoundationModelsMultitool
 import FoundationModelsSkills
 import Logging
+import Synchronization
 
 /// The mounted `agents` tool of one session. It has the tool of the root
 /// session, the runner of its agent runs, and their environment.
@@ -39,6 +40,10 @@ struct AgentsMount: Sendable {
   /// The marketplace layers of the session, or `nil`. The shutdown of the
   /// surface stops them.
   var marketplaces: (any SessionMarketplaceStore)? = nil
+
+  /// What the catalog of the runs reads after the mount of the registry. The shutdown of the
+  /// surface releases it (``LateMount/release()``).
+  var late: LateMount? = nil
 }
 
 /// The one `skills` tool of a session, and the selection model that it was made with (card
@@ -101,7 +106,7 @@ struct SessionSkillsTool: Sendable {
 /// `searchTools` and `runCode`, as kept tools. They come from the registry of
 /// the root session, with the `tools` and `disallowedTools` keys of the agent
 /// of the run applied to its capabilities, by the rule of the root session
-/// (``makeRunTools(registry:mcpServerNames:selection:embedder:mounted:)``).
+/// (``makeRunTools(late:selection:embedder:)``).
 /// It also gets the `skills` tool. A run reaches the marketplaces through the
 /// group `marketplaces` of its `graphql` tool (Marketplaces step 5).
 ///
@@ -429,42 +434,37 @@ enum AgentsComposition {
   /// records it.
   ///
   /// - Parameters:
-  ///   - registry: Gives the Multitool registry of the root session now: the registry of the build,
-  ///     or the newest registry that a refresh staged, so a run that starts after a late MCP server
-  ///     connected has its verbs.
-  ///   - mcpServerNames: The names of the MCP servers of the session: the nouns
-  ///     of their tools in the registry.
+  ///   - late: What the registry gives after the mount: the registry of the root session now (the
+  ///     registry of the build, or the newest registry that a refresh staged, so a run that starts
+  ///     after a late MCP server connected has its verbs), the names of the MCP servers, and the
+  ///     three doors that the session mounted. The catalog reads it when a run starts, never
+  ///     before ``LateMount/bind(registry:staging:mcpServerNames:doors:)``.
   ///   - selection: The selection tier of `searchTools`.
   ///   - embedder: The embedder that `searchTools` and `runCode` rank with.
-  ///   - mounted: The pair of session tools that the session mounted from
-  ///     `registry` with the same `selection` and `embedder`.
   /// - Returns: The tool catalog of the runs.
   static func makeRunTools(
-    registry: @escaping @Sendable () -> MultiTool.Registry,
-    mcpServerNames: Set<String>,
+    late: LateMount,
     selection: @escaping SearchToolsTool.SelectionFactory,
-    embedder: any PooledEmbedding,
-    mounted: [any Tool]
+    embedder: any PooledEmbedding
   ) -> FoundationModelsAgents::ToolCatalog {
     var tools = FoundationModelsAgents::ToolCatalog()
     // Only the three doors are kept tools of a run: the mount also gives the direct tool of each
     // noun, and a run gets those from its own composition.
-    let doors = mounted.filter { ToolCatalog.mountDoorNames.contains($0.name) }
-    let mountedNames = doors.map(\.name)
-    for probe in doors {
-      let name = probe.name
+    let mountedNames = ToolCatalog.mountDoorNames.sorted()
+    for name in mountedNames {
       tools.registerKept(
         name,
         vocabulary: {
-          RegistrySelection.capabilityNames(of: registry(), mcpServerNames: mcpServerNames)
+          RegistrySelection.capabilityNames(
+            of: late.registry(), mcpServerNames: late.mcpServerNames())
         }
       ) { definition in
         let selected = runRegistrySelection(
-          of: definition, mountedNames: mountedNames, mcpServerNames: mcpServerNames
-        ).applied(to: registry())
+          of: definition, mountedNames: mountedNames, mcpServerNames: late.mcpServerNames()
+        ).applied(to: late.registry())
         return freshSessionTool(
           named: name, registry: selected, selection: selection, embedder: embedder,
-          fallback: probe)
+          fallback: late.door(named: name))
       }
     }
     return tools
@@ -510,7 +510,7 @@ enum AgentsComposition {
   /// Makes a new pair of session tools over `registry`, and gives the tool
   /// of the name `name` from that pair.
   ///
-  /// The mounted pair of ``makeRunTools(registry:mcpServerNames:selection:embedder:mounted:)``
+  /// The mounted pair of ``makeRunTools(late:selection:embedder:)``
   /// proves that the call succeeds for the registry of the root session and
   /// gives a tool of this name. A registry with the keys of a run applied
   /// keeps the endpoint nouns of that registry.
@@ -556,5 +556,81 @@ enum AgentsComposition {
       return fallback
     }
     return tool
+  }
+}
+
+/// What the tool catalog of the agent runs reads after the mount of the session.
+///
+/// The `agents` tool is a direct-only tool of the registry, so the session makes it before the
+/// registry. The tool needs the runner, the runner needs the environment, and the environment
+/// needs the tool catalog of the runs, which reads the registry. So the catalog reads this box,
+/// and the session binds it once, after it mounted the registry. A run starts only after that
+/// (``SessionSurface`` is complete), so a read before the bind is a defect.
+final class LateMount: Sendable {
+  /// What the bind gives.
+  private struct Bound: Sendable {
+    /// The registry of the build.
+    let registry: MultiTool.Registry
+
+    /// The staging of the surface, which holds the newest registry that a refresh staged.
+    let staging: SessionRegistryStaging
+
+    /// The names of the MCP servers of the session.
+    let mcpServerNames: Set<String>
+
+    /// The three doors of the mount.
+    let doors: [any Tool]
+  }
+
+  /// The bound parts, or `nil` before the bind.
+  private let bound = Mutex<Bound?>(nil)
+
+  /// Binds the parts. A second call replaces the first.
+  ///
+  /// - Parameters:
+  ///   - registry: The registry of the build.
+  ///   - staging: The staging of the surface.
+  ///   - mcpServerNames: The names of the MCP servers of the session.
+  ///   - doors: The tools of the mount: the doors are kept, and each other tool is dropped.
+  func bind(
+    registry: MultiTool.Registry, staging: SessionRegistryStaging, mcpServerNames: Set<String>,
+    doors: [any Tool]
+  ) {
+    let kept = doors.filter { ToolCatalog.mountDoorNames.contains($0.name) }
+    bound.withLock {
+      $0 = Bound(
+        registry: registry, staging: staging, mcpServerNames: mcpServerNames, doors: kept)
+    }
+  }
+
+  /// Lets go of what the bind gave. The registry holds the `agents` tool, the tool holds the
+  /// runner, the runner holds the catalog of the runs, and the catalog holds this box: without
+  /// the release, the runner would never go away. The shutdown of the surface calls it after it
+  /// stopped the runs, so no run starts later. A read after the release gets an empty registry.
+  func release() {
+    bound.withLock { $0 = nil }
+  }
+
+  /// The registry that a run reads now.
+  func registry() -> MultiTool.Registry {
+    let parts = bound.withLock { $0 }
+    guard let parts else {
+      return MultiTool.Registry(surface: APISurface(entries: []), tools: [:])
+    }
+    return parts.staging.newest(or: parts.registry)
+  }
+
+  /// The names of the MCP servers of the session.
+  func mcpServerNames() -> Set<String> {
+    bound.withLock { $0?.mcpServerNames } ?? []
+  }
+
+  /// The mounted door of the name `name`.
+  func door(named name: String) -> any Tool {
+    let found = bound.withLock { $0?.doors.first { $0.name == name } }
+    guard let found else {
+      preconditionFailure("A run read the door \(name) before the session mounted it.")
+    }
+    return found
   }
 }

@@ -1,5 +1,6 @@
 import FoundationModels
 import FoundationModelsAgents
+import FoundationModelsExtras
 import FoundationModelsMultitool
 import FoundationModelsRouter
 import Synchronization
@@ -151,7 +152,7 @@ struct RegistrySelection: Sendable {
       isDirectMode: registry.isDirectMode,
       graphQLGroups: registry.graphQLGroups,
       innerCallCheck: registry.innerCallCheck,
-      directTools: registry.directTools)
+      directTools: registry.directTools, directOnlyTools: registry.directOnlyTools)
   }
 
   /// The names that the selection reads over `registry`: the top-level
@@ -174,7 +175,7 @@ struct RegistrySelection: Sendable {
   /// The distinct capability names of the entries of `registry`, with no
   /// session agent: the names that a `tools:` or `disallowedTools:` entry can
   /// name in the registry. The run catalog gives them as the vocabulary of
-  /// its kept tools (``AgentsComposition/makeRunTools(registry:mcpServerNames:selection:embedder:mounted:)``).
+  /// its kept tools (``AgentsComposition/makeRunTools(late:selection:embedder:)``).
   ///
   /// - Parameters:
   ///   - registry: The registry.
@@ -254,6 +255,10 @@ final class SessionRegistryStaging: RegistryStaging {
 
     /// The newest full registry that a caller staged, or `nil` when none.
     var newest: MultiTool.Registry?
+
+    /// The tools that replace the direct-only tools of the same name in each staged registry: the
+    /// `agents` tool of a grant.
+    var replacements: [any OperationDescribing] = []
   }
 
   /// The staging of the mounted `runCode`.
@@ -277,29 +282,67 @@ final class SessionRegistryStaging: RegistryStaging {
     state.withLock { $0.newest ?? base }
   }
 
-  /// Sets the selection, and stages the filtered form of the newest full
+  /// Sets the selection and the replacement tools, and stages the filtered form of the newest full
   /// registry: the registry that a refresh staged last, else `current`.
   ///
   /// - Parameters:
   ///   - selection: The selection of the session agent.
+  ///   - replacing: The tools that replace the direct-only tools of the same name. Each one has the
+  ///     type of the tool that it replaces (`MultiTool.DirectOnlyTool` refuses another type). They
+  ///     stay for each registry that a refresh stages later.
   ///   - current: The registry that the mounted `runCode` reads now.
-  func select(_ selection: RegistrySelection, current: MultiTool.Registry) {
+  func select(
+    _ selection: RegistrySelection, replacing replacements: [any OperationDescribing] = [],
+    current: MultiTool.Registry
+  ) {
     let base = state.withLock { state in
       state.selection = selection
+      state.replacements = replacements
       return state.newest ?? current
     }
-    inner.stage(selection.applied(to: base))
+    inner.stage(Self.shaped(base, selection: selection, replacements: replacements))
   }
 
-  /// Stages `registry`, filtered by the selection when there is one.
+  /// Stages `registry`, filtered by the selection when there is one, with the replacement tools.
   ///
   /// - Parameter registry: The full registry.
   func stage(_ registry: MultiTool.Registry) {
-    let selection = state.withLock { state in
+    let (selection, replacements) = state.withLock { state in
       state.newest = registry
-      return state.selection
+      return (state.selection, state.replacements)
     }
-    inner.stage(selection?.applied(to: registry) ?? registry)
+    inner.stage(Self.shaped(registry, selection: selection, replacements: replacements))
+  }
+
+  /// `registry` with the selection applied and the replacement tools swapped in.
+  private static func shaped(
+    _ registry: MultiTool.Registry, selection: RegistrySelection?,
+    replacements: [any OperationDescribing]
+  ) -> MultiTool.Registry {
+    (selection?.applied(to: registry) ?? registry).replacingDirectOnly(with: replacements)
+  }
+}
+
+extension MultiTool.Registry {
+  /// This registry with each direct-only tool that has a tool of the same name in `replacements`
+  /// replaced by that tool. A replacement with no tool of its name in the registry adds nothing:
+  /// the registry offers only the tools that it was built with.
+  ///
+  /// - Parameters:
+  ///   - replacements: The replacement tools.
+  ///   - keeping: `false` drops each direct-only tool instead.
+  /// - Returns: The registry.
+  func replacingDirectOnly(
+    with replacements: [any OperationDescribing], keeping: Bool = true
+  ) -> MultiTool.Registry {
+    guard !replacements.isEmpty || !keeping else { return self }
+    let swapped =
+      keeping
+      ? directOnlyTools.map { tool in replacements.first { $0.name == tool.name } ?? tool }
+      : []
+    return MultiTool.Registry(
+      surface: surface, tools: tools, isDirectMode: isDirectMode, graphQLGroups: graphQLGroups,
+      innerCallCheck: innerCallCheck, directTools: directTools, directOnlyTools: swapped)
   }
 }
 
@@ -314,7 +357,7 @@ extension SessionSurface {
   /// stay. Each warning of the selection goes to the log. The keys of the
   /// session agent do not apply to the agent runs: each run applies the keys
   /// of its own agent to the full registry, with the same rule
-  /// (``AgentsComposition/makeRunTools(registry:mcpServerNames:selection:embedder:mounted:)``).
+  /// (``AgentsComposition/makeRunTools(late:selection:embedder:)``).
   ///
   /// - Parameter definition: The session agent, or `nil` for the builtin
   ///   floor, which keeps the full surface.
@@ -336,14 +379,18 @@ extension SessionSurface {
     for warning in selection.warnings {
       ACPAgentTelemetry.logger(.session).warning("\(warning)")
     }
+    let mount = try await agents.granting(selection.agentsGrant)
+    // A grant makes a new `agents` tool of the same type. The mounted tool reads the tool of the
+    // current registry, so the staged registry carries the new tool, and the call after the swap
+    // reaches it. The staging keeps the tool for each later refresh.
+    let replacements: [any OperationDescribing] = [mount.tool]
     if let runCode, let registryStaging {
-      registryStaging.select(registrySelection, current: runCode.currentRegistry)
+      registryStaging.select(
+        registrySelection, replacing: replacements, current: runCode.currentRegistry)
       await runCode.submissionWillBegin()
     }
-    let mount = try await agents.granting(selection.agentsGrant)
     let kept = tools.filter { $0.name == agentsName || selection.keptNames.contains($0.name) }
-    return replacing(
-      tools: kept.map { $0.name == agentsName ? mount.tool : $0 }, agents: mount)
+    return replacing(tools: kept, agents: mount)
   }
 
   /// The names of the MCP servers of this surface: the nouns of their tools
@@ -369,6 +416,7 @@ extension AgentsMount {
     return AgentsMount(
       tool: try await AgentsTool.make(
         context: AgentsToolContext(runner: runner, allowedNames: allowedNames)),
-      runner: runner, registry: registry, environment: environment, announcer: announcer)
+      runner: runner, registry: registry, environment: environment, announcer: announcer,
+      marketplaces: marketplaces, late: late)
   }
 }

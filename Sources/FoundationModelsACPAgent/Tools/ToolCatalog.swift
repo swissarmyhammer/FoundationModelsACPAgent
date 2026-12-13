@@ -306,6 +306,7 @@ public struct SessionSurface: Sendable {
   /// still need.
   public func shutdown() async {
     await stopAgentRuns()
+    agents?.late?.release()
     await StartedSessionParts(
       agentRegistry: agents?.registry, skillsRegistry: agents?.environment.skills,
       ruleBook: ruleGate?.book, marketplaces: agents?.marketplaces,
@@ -470,9 +471,8 @@ public enum ToolCatalog {
   }
 
   /// Builds the composed session surface: the Multitool session tools —
-  /// `searchTools` and `runCode`, in that mount order — the
-  /// appended standalone `skills` tool, the appended
-  /// standalone `agents` tool (``AgentsComposition``), and the server pool
+  /// `searchTools` and `runCode`, in that mount order — the direct tools of the nouns,
+  /// the direct-only `agents` tool (``AgentsComposition``), and the server pool
   /// behind the mounted MCP verbs.
   ///
   /// A session with a person also gets the standalone `ask` tool, the same
@@ -540,13 +540,35 @@ public enum ToolCatalog {
     do {
       let parts = try await makeCatalogParts(
         context: context, skills: skills, agentRegistry: agentRegistry, started: &started)
+      // The `agents` tool is a direct-only tool of the registry, so it exists before the build.
+      // Its runs read the registry through the late mount, which the surface binds after the
+      // build.
+      let selection = makeSearchSelection(profile: context.profile)
+      let embedder = ProfileEmbedding(embedder: context.profile.embedding)
+      let late = LateMount()
+      // The messages of the surface show each message that the session directory delivers to a
+      // session of the surface (ACPA-6).
+      let runCallJoins = RunCallJoinTable(
+        messages: SubagentMessageProjector(directory: context.sessionDirectory))
+      var agents = try await AgentsComposition.compose(
+        context: context, skills: parts.skills, skillsTool: parts.skillsTool,
+        agentRegistry: parts.agentRegistry,
+        runTools: AgentsComposition.makeRunTools(
+          late: late, selection: selection, embedder: embedder),
+        runCallJoins: runCallJoins)
+      agents.late = late
+      started.agentRuns = agents
+      var catalog = try CatalogMounts.make(context: context.groups, parts: parts)
+      catalog.directOnlyTools = [agents.tool]
       let built = try await makeRegistry(
-        context: context,
-        catalog: try CatalogMounts.make(context: context.groups, parts: parts),
-        connecting: .inBackground)
+        context: context, catalog: catalog, connecting: .inBackground)
       started.add(built)
       return try await composeSurface(
-        context: context, built: built, parts: parts, started: &started)
+        context: context, built: built,
+        mount: SurfaceMount(
+          agents: agents, late: late, runCallJoins: runCallJoins, selection: selection,
+          embedder: embedder),
+        started: &started)
     } catch {
       await started.stop()
       throw error
@@ -618,55 +640,57 @@ public enum ToolCatalog {
       sessions: try makeSessionsTool(context: context.groups))
   }
 
+  /// What the surface composition gets from the steps before the registry build: the `agents`
+  /// mount, which the registry holds as a direct-only tool, and the parts that its runs read.
+  struct SurfaceMount {
+    /// The `agents` mount of the session.
+    let agents: AgentsMount
+
+    /// What the runs read after the mount of the registry.
+    let late: LateMount
+
+    /// The join table of the session.
+    let runCallJoins: RunCallJoinTable
+
+    /// The selection tier of `searchTools`.
+    let selection: SearchToolsTool.SelectionFactory
+
+    /// The embedder that `searchTools` and `runCode` rank with.
+    let embedder: ProfileEmbedding
+  }
+
   /// Builds the session surface over a built registry
-  /// (``sessionSurface(context:skills:agentRegistry:)``). It adds each part
-  /// that it starts to `started`.
+  /// (``sessionSurface(context:skills:agentRegistry:)``).
   ///
   /// - Parameters:
   ///   - context: The session whose tools the surface composes.
-  ///   - built: The built registry of the session.
-  ///   - parts: The catalog parts of the session, which the registry mounts
-  ///     too.
+  ///   - built: The built registry of the session, which holds the `agents` tool of `mount`.
+  ///   - mount: The `agents` mount and the parts that its runs read.
   ///   - started: The parts that the surface composition started.
   /// - Returns: The surface.
-  /// - Throws: Whatever the session tools, the agents composition, the
-  ///   `sessions` tool or the schema build of the
-  ///   `codeContext` endpoint throws.
+  /// - Throws: Whatever the session tools throw.
   private static func composeSurface(
-    context: CatalogContext, built: BuiltRegistry, parts: CatalogParts,
+    context: CatalogContext, built: BuiltRegistry, mount: SurfaceMount,
     started: inout StartedSessionParts
   ) async throws -> SessionSurface {
-    let selection = makeSearchSelection(profile: context.profile)
-    let embedder = ProfileEmbedding(embedder: context.profile.embedding)
     // The mount gives the three doors, then the direct tool of each noun that the registry holds
     // with `withOperationTool` and that has a tool operation (`skills`, `sessions`,
-    // `mcpServers`, `ask`). The surface takes the whole mount.
+    // `mcpServers`, `ask`), then the direct-only tools (`agents`). The surface takes the whole
+    // mount.
     let mounted = try built.registry.makeSessionToolsAndStaging(
-      selection: selection, embedder: embedder)
-    // The messages of the surface show each message that the session directory delivers to a
-    // session of the surface (ACPA-6).
-    let runCallJoins = RunCallJoinTable(
-      messages: SubagentMessageProjector(directory: context.sessionDirectory))
+      selection: mount.selection, embedder: mount.embedder)
     // The refresher and the runs stage and read through the staging of the surface, so a refresh
     // after the session agent is known keeps its selection, and a run that starts after a late MCP
     // server connected has its verbs.
     let staging = SessionRegistryStaging(wrapping: mounted.staging)
-    let mcpServerNames = await RegistrySelection.serverNames(of: built.mcpConnect.allServers)
-    let agents = try await AgentsComposition.compose(
-      context: context, skills: parts.skills, skillsTool: parts.skillsTool,
-      agentRegistry: parts.agentRegistry,
-      runTools: AgentsComposition.makeRunTools(
-        registry: { staging.newest(or: built.registry) }, mcpServerNames: mcpServerNames,
-        selection: selection, embedder: embedder, mounted: mounted.tools),
-      runCallJoins: runCallJoins)
-    started.agentRuns = agents
-    // The `agents` tool follows the mount: a grant of the session agent makes a new tool of the
-    // mount of the agents, and the registry holds no instance of it (``AgentsMount/granting(_:)``).
-    let tools = mounted.tools + [agents.tool as any FoundationModels.Tool]
+    mount.late.bind(
+      registry: built.registry, staging: staging,
+      mcpServerNames: await RegistrySelection.serverNames(of: built.mcpConnect.allServers),
+      doors: mounted.tools)
     // Nothing after this call throws, so a failed composition leaves no connect that runs.
     await startMCPConnect(of: built, staging: staging)
     return SessionSurface(
-      tools: tools,
+      tools: mounted.tools,
       serverPool: built.pool,
       filesReadVerb: built.registry.tools[Self.filesReadVerbPath],
       shellOutput: built.shellOutput,
@@ -674,8 +698,8 @@ public enum ToolCatalog {
       shellStoreLease: built.shellStoreLease,
       mcpConnect: built.mcpConnect,
       inlineSettleGrace: context.inlineSettleGrace,
-      agents: agents,
-      runCallJoins: runCallJoins,
+      agents: mount.agents,
+      runCallJoins: mount.runCallJoins,
       registryStaging: staging,
       ruleGate: context.ruleGate,
       mountCloses: context.sessionOperationTools.compactMap(\.close))
@@ -1430,7 +1454,7 @@ public enum ToolCatalog {
   /// The selection also reads the names of the resolved tools of the run. In
   /// this host they are the kept tools `searchTools` and `runCode`, then
   /// `skills` and `agents`
-  /// (``AgentsComposition/makeRunTools(registry:mcpServerNames:selection:embedder:mounted:)``);
+  /// (``AgentsComposition/makeRunTools(late:selection:embedder:)``);
   /// each tool group is a noun of the registry of `runCode`, and the kept
   /// `runCode` of the run applies the same keys with the same rule to that
   /// registry, thus a value tells what the run can do. The keys of the

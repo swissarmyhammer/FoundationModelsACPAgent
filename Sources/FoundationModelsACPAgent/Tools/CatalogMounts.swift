@@ -30,6 +30,10 @@ struct CatalogMounts: Sendable {
   /// and `schedules`.
   var groups: [GraphQLCatalogGroup] = []
 
+  /// The tools that the registry mounts as direct-only tools (`Builder.withDirectOnlyTool(_:)`):
+  /// the model calls them directly, and they are no verb of `runCode`: `agents`.
+  var directOnlyTools: [any OperationDescribing] = []
+
   /// The mounts of a session.
   ///
   /// The group of `agents` has the endpoint of the folder of the session, the one endpoint of
@@ -97,6 +101,9 @@ struct CatalogMounts: Sendable {
   /// - Parameter builder: The builder of the registry of the session.
   func queue(in builder: MultiTool.Builder) {
     Self.queue(operationTools, in: builder)
+    for tool in directOnlyTools {
+      builder.withDirectOnlyTool(tool)
+    }
     for group in groups {
       builder.withCapability(CatalogGroupCapability(group: group))
     }

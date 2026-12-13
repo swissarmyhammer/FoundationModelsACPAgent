@@ -70,6 +70,40 @@ import Testing
     #expect(snippetOperation?.opString == directOperation?.opString)
   }
 
+  /// A direct call of the direct-only `agents` tool gets exactly one rule check, with its
+  /// operation.
+  @Test func aDirectCallOfTheAgentsToolGetsOneCheck() async throws {
+    let fixture = try await RuleGateFixture.make(
+      script: [
+        .onPrompt(
+          containing: Self.agentsPrompt,
+          play: [
+            .toolCall(name: ToolCatalog.agentsToolName, argumentsJSON: Self.agentsArguments),
+            .endPass,
+          ]),
+        .textDelta("done"), .endPass,
+      ],
+      label: "RuleGateMountedToolTests-agents", judge: .never)
+    let session = try #require(await fixture.prompts.harness.agent.sessions[fixture.prompts.sessionId])
+    let gate = try #require(session.surface.ruleGate)
+
+    let records = try await Self.records(of: gate, during: {
+      _ = try await ScriptedPromptFixture.runPrompt(on: fixture.prompts, text: Self.agentsPrompt)
+    })
+    await fixture.prompts.close()
+
+    let checks = records.filter { $0.event == .preToolUse }
+    #expect(checks.count == 1, "\(records)")
+    #expect(checks.first?.calls.first?.tool == ToolCatalog.agentsToolName, "\(records)")
+    #expect(checks.first?.calls.first?.op == "list agents", "\(records)")
+  }
+
+  /// The prompt that makes the model call the `agents` tool.
+  private static let agentsPrompt = "List the agents with the agents tool."
+
+  /// The arguments of the `agents` call.
+  private static let agentsArguments = #"{"op":"list agents"}"#
+
   /// The tool of the check that ends a read of records.
   private static let endMarkTool = "end-of-records"
 

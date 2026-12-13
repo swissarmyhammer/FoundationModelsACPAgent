@@ -540,9 +540,12 @@ not change with the live sessions.
   `Registry.makeSessionToolsAndStaging`: the three doors (`ToolCatalog.mountDoorNames`), then the
   direct tool of each noun that the registry holds with `withOperationTool` and `withAsk` and that has
   an operation with tool exposure (`ask`, `skills`, `sessions`, `mcpServers`). The host has no list of
-  these tools. Only the `agents` tool follows the mount: its calls must not be verbs of `runCode`, and
-  a grant of the session agent (`AgentsMount.granting`) makes a new tool, but the registry holds one
-  instance. `ToolCatalog.alwaysOnToolNames` is the three doors; a `tools:` or `disallowedTools:` key of
+  these tools. The `agents` tool is a direct-only tool of the registry (`withDirectOnlyTool`, queued by
+  `CatalogMounts.directOnlyTools`): its calls are no verbs of `runCode`. The session makes it before the
+  registry, and its runs read the registry through `LateMount`, which the surface binds after the mount. A
+  grant of the session agent (`AgentsMount.granting`) makes a new tool of the same type, and
+  `SessionRegistryStaging` stages the registry with that tool (`replacingDirectOnly`), also for each later
+  refresh. `ToolCatalog.alwaysOnToolNames` is the three doors; a `tools:` or `disallowedTools:` key of
   a session agent can remove a direct tool, and the groups of the registry (the endpoints of the
   clients) stay. The rule gate checks a call of a mounted tool one time, at `PreToolUse`, because
   Multitool does not ask `InnerCallCheck` for a direct call (`RuleGateMountedToolTests`).

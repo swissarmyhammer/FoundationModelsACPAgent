@@ -287,7 +287,7 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
 
     #expect(surface.tools.map(\.name) == MountOrder.defaultToolNames)
     #expect(!built.registry.surface.entries.contains { $0.path.hasPrefix(Self.agentsToolName) })
-    let agents = try #require(surface.tools.first { $0.name == Self.agentsToolName } as? AgentsTool)
+    let agents = try #require(surface.agents?.tool)
     let agentNames = await agents.launchableAgents().map(\.name)
     #expect(agentNames.contains(Self.quickAgent))
     #expect(agentNames.contains(Self.slowAgent))
@@ -367,12 +367,14 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
       return try base(ids)
     }
     let mounted = try built.registry.makeSessionToolsAndStaging(
-      selection: counting, embedder: embedder
-    ).tools
+      selection: counting, embedder: embedder)
+    let late = LateMount()
+    late.bind(
+      registry: built.registry, staging: SessionRegistryStaging(wrapping: mounted.staging),
+      mcpServerNames: [], doors: mounted.tools)
 
     let runTools = AgentsComposition.makeRunTools(
-      registry: { built.registry }, mcpServerNames: [], selection: counting, embedder: embedder,
-      mounted: mounted)
+      late: late, selection: counting, embedder: embedder)
 
     #expect(pairs.count == 1)
     #expect(

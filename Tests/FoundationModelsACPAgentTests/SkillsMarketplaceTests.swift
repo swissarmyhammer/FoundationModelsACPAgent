@@ -48,9 +48,6 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
   /// `agents/<name>/AGENT.md`.
   static let agentDocumentPath = "agents/\(agentName)/AGENT.md"
 
-  /// The name of the `agents` tool.
-  static let agentsToolName = "agents"
-
   /// The scheme prefix of a marketplace URL that names a folder of this
   /// computer.
   static let fileURLPrefix = "file://"
@@ -226,7 +223,7 @@ private typealias SurfaceCatalog = FoundationModelsACPAgent.ToolCatalog
     let skills = await SurfaceCatalog.makeSkillsSource(context: context)
     let surface = try await SurfaceCatalog.sessionSurface(context: context, skills: skills)
 
-    let agents = try #require(surface.tools.first { $0.name == Self.agentsToolName } as? AgentsTool)
+    let agents = try #require(surface.agents?.tool)
     #expect(skills.marketplaces != nil)
     #expect(skills.registry.metadata().map(\.id).contains(Self.skillName))
     #expect(await agents.launchableAgents().map(\.name).contains(Self.agentName))

@@ -455,9 +455,45 @@ import Testing
 
     let entry = try await Self.openSession(in: cwd, on: routed)
 
-    let agentsTool = try #require(entry.surface.tools.first { $0.name == Self.agentsName })
+    // The mounted tool keeps the description of its first registration (Multitool): the grant
+    // replaces the tool behind the name, so the replacement has the limited description.
+    let agentsTool = try #require(entry.surface.agents?.tool)
     #expect(agentsTool.description.contains(Self.grantedAgentID), "\(agentsTool.description)")
     #expect(!agentsTool.description.contains(Self.otherAgentID), "\(agentsTool.description)")
+  }
+
+  /// The `list agents` call of a mounted `agents` tool, as the model makes it: the tool of the
+  /// surface, which reads the tool of the current registry.
+  private static func listAgents(on entry: ActiveSession) async throws -> String {
+    let mounted = try #require(entry.surface.tools.first { $0.name == agentsName })
+    let tool = try #require(mounted as? any OperationDescribing)
+    return try await tool.perform(try GeneratedContent(json: #"{"op":"list agents"}"#))
+  }
+
+  /// `agents` is a direct-only tool of the one registry: a grant of the session agent replaces
+  /// the instance through the staged registry swap, and the next call of the mounted tool reaches
+  /// the replacement. A session with no grant lists both agents.
+  @Test func aGrantReplacesTheAgentsToolAndTheNextCallUsesTheReplacement() async throws {
+    let routed = try await AgentClientHarness.makeInitializedAgent(label: Self.label)
+    let ids = [Self.grantedAgentID, Self.otherAgentID]
+    let plainFolder = makeResolvedDirectory(label: "\(Self.label)-replace-plain")
+    let grantedFolder = makeResolvedDirectory(label: "\(Self.label)-replace-granted")
+    for folder in [plainFolder, grantedFolder] {
+      for id in ids {
+        try AgentFolderFixture.writeProjectAgent(id: id, in: folder, description: "The \(id) agent.")
+      }
+    }
+    try Self.writeSessionAgent(
+      keys: ["tools: [web, \"Agent(\(Self.grantedAgentID))\"]"], in: grantedFolder)
+
+    let plain = try await Self.openSession(in: plainFolder, on: routed)
+    let granted = try await Self.openSession(in: grantedFolder, on: routed)
+
+    let plainList = try await Self.listAgents(on: plain)
+    let grantedList = try await Self.listAgents(on: granted)
+    #expect(ids.allSatisfy { plainList.contains($0) }, "\(plainList)")
+    #expect(grantedList.contains(Self.grantedAgentID), "\(grantedList)")
+    #expect(!grantedList.contains(Self.otherAgentID), "\(grantedList)")
   }
 
   // MARK: - The skills template values
