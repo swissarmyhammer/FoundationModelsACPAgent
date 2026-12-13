@@ -1264,6 +1264,7 @@ extension RoutedACPAgent {
       sessionDirectory: sessionDirectory,
       transcriptExporter: AgentTranscriptExporter(agent: self),
       transcriptMessageSource: AgentTranscriptMessageSource(agent: self),
+      reasoningEffortHost: AgentReasoningEffortHost(agent: self),
       transcriptSearcher: AgentTranscriptSearcher(agent: self),
       sessionSharer: sessionSharer(),
       externalSessionHost: sessionImporter,

@@ -346,6 +346,45 @@ extension RoutedACPAgent {
       .configOptionUpdate(ConfigOptionUpdate(configOptions: options)), in: sessionId)
   }
 
+  /// The reasoning effort of a session now: the level of its select, read live from the Router
+  /// session, with no copy.
+  ///
+  /// - Parameter sessionId: The ACP session.
+  /// - Returns: The level, or `nil` when this process holds no such session or its model has no
+  ///   levels.
+  func currentReasoningEffort(of sessionId: SessionId) -> String? {
+    sessions[sessionId].flatMap { ConfigOptions.EffortOption(session: $0.session)?.current }
+  }
+
+  /// Sets the reasoning effort of a session for a host seam (``AgentReasoningEffortHost``): it
+  /// checks the level against the levels of the model, gives it to the Router session
+  /// (``applyReasoningEffort(_:to:)``), and tells the owner of the session with one
+  /// `config_option_update`, the same as `session/set_config_option` does.
+  ///
+  /// - Parameters:
+  ///   - level: The level to set.
+  ///   - sessionId: The ACP session.
+  /// - Returns: The level that the session has after the set.
+  /// - Throws: `unknownSession` or `closedSession` for a session that cannot take it,
+  ///   `invalidConfigOptionValue` for a level that the model does not have (nothing changed), and
+  ///   the error of ``applyReasoningEffort(_:to:)``.
+  func setReasoningEffort(byHost level: String, of sessionId: SessionId) async throws -> String {
+    guard let entry = sessions[sessionId] else {
+      throw RequestError.unknownSession(id: sessionId)
+    }
+    if entry.isClosed {
+      throw RequestError.closedSession(id: sessionId)
+    }
+    guard let effort = ConfigOptions.EffortOption(session: entry.session),
+      effort.levels.contains(level)
+    else {
+      throw RequestError.invalidConfigOptionValue(id: ConfigOptions.effortOptionId)
+    }
+    try await applyReasoningEffort(level, to: sessionId)
+    await announceSetConfigOptions(configOptions(of: sessionId), for: sessionId)
+    return currentReasoningEffort(of: sessionId) ?? level
+  }
+
   /// Gives a reasoning effort level to the Router session of an ACP
   /// session (D218). Router fits the level to the model of the session and
   /// writes it to the `index.md` of the session. The level applies from the

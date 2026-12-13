@@ -33,7 +33,8 @@ extension RoutedACPAgent {
   }
 
   /// Gives the endpoint of `directory` the values of the host that its calls read: the exporter,
-  /// the searcher, the sharer, the host of the external sessions and the source of the messages, the same values that the
+  /// the searcher, the sharer, the host of the external sessions, the source of the messages and the host of the reasoning
+  /// effort, the same values that the
   /// `sessions` tool of each session gets. Thus a call with no session has them before the first
   /// session exists.
   ///
@@ -43,7 +44,8 @@ extension RoutedACPAgent {
       of: directory, exporter: AgentTranscriptExporter(agent: self),
       searcher: AgentTranscriptSearcher(agent: self), sharer: sessionSharer(),
       externalSessionHost: sessionImporter,
-      messageSource: AgentTranscriptMessageSource(agent: self))
+      messageSource: AgentTranscriptMessageSource(agent: self),
+      reasoningEffortHost: AgentReasoningEffortHost(agent: self))
   }
 
   /// Runs one query or mutation document on the start schema of `sah`, with the viewer of the

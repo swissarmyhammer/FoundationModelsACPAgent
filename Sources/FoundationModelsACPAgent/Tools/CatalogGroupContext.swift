@@ -128,6 +128,12 @@ public struct CatalogGroupContext: Sendable {
   /// `export session`.
   public let transcriptMessageSource: (any SessionTranscriptMessageSource)?
 
+  /// The host of the reasoning effort of the sessions of the agent, or `nil` for a catalog that
+  /// has no agent. The `sessions` tool gives it to the `reasoningEffort` of `edit session` and to
+  /// the `reasoningEffort` field of the `sessions` endpoint. With no host, a set gives
+  /// `REASONING_EFFORT_UNAVAILABLE`.
+  public let reasoningEffortHost: (any SessionReasoningEffortHost)?
+
   /// The searcher of the transcripts of the sessions of the agent (D207), or `nil` for a catalog
   /// that has no agent. The `sessions` tool gives it to the `search sessions` operation and to the
   /// `searchSessions` field of the `sessions` endpoint. It takes the query of the metadata
@@ -267,6 +273,7 @@ public struct CatalogGroupContext: Sendable {
     sessionDirectory: (any SessionDirectory)? = nil,
     transcriptExporter: (any SessionTranscriptExporter)? = nil,
     transcriptMessageSource: (any SessionTranscriptMessageSource)? = nil,
+    reasoningEffortHost: (any SessionReasoningEffortHost)? = nil,
     transcriptSearcher: (any SessionQuerySearcher)? = nil,
     sessionSharer: (any SessionSharer)? = nil,
     externalSessionHost: (any ExternalSessionHost)? = nil,
@@ -291,6 +298,7 @@ public struct CatalogGroupContext: Sendable {
     self.sessionDirectory = sessionDirectory
     self.transcriptExporter = transcriptExporter
     self.transcriptMessageSource = transcriptMessageSource
+    self.reasoningEffortHost = reasoningEffortHost
     self.transcriptSearcher = transcriptSearcher
     self.sessionSharer = sessionSharer
     self.externalSessionHost = externalSessionHost
