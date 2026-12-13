@@ -364,8 +364,10 @@ import Testing
     _ = try await fixture.harness.connection.prompt(
       AgentClientHarness.makePromptRequest(sessionId: fixture.sessionId, text: "/compact"))
     await ScriptedPromptFixture.waitForPromptsFinished(fixture.harness.agent, fixture.sessionId)
-    let atPromptEnd = await fixture.collector.updates
-    _ = try await ScriptedPromptFixture.waitForIdle(fixture.collector)
+    // The wire delivers the notifications later than the end of the prompt, so the sequence is
+    // read at the `idle`: it comes after the start and the text on the wire, and the order of the
+    // wire is the order of the session.
+    let atPromptEnd = try await ScriptedPromptFixture.waitForIdle(fixture.collector)
     await fixture.close()
 
     let started = try #require(
