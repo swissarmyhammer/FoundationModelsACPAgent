@@ -95,6 +95,14 @@ public final class HarnessRegistry: Sendable {
   /// Whether the test holds a slot of ``gate`` now.
   private let holdsSlot = Mutex(false)
 
+  /// Whether the test waits for the slot of ``gate`` now. The deadline of the body does not count
+  /// this wait: a full run queues the tests behind the width of the gate, and a test in the queue
+  /// has not started its work.
+  private let waitsForSlot = Mutex(false)
+
+  /// Whether the test waits for the slot of the gate now.
+  var isWaitingForSlot: Bool { waitsForSlot.withLock { $0 } }
+
   /// Makes an empty registry that holds no slot.
   ///
   /// - Parameter gate: The gate that the test takes a slot of when it
@@ -128,6 +136,8 @@ public final class HarnessRegistry: Sendable {
   /// with no slot: a cancelled test ends soon, and a release then finds no
   /// slot to give back.
   func holdSlot() async {
+    waitsForSlot.withLock { $0 = true }
+    defer { waitsForSlot.withLock { $0 = false } }
     do {
       try await slotTaker.acquire()
     } catch {
@@ -406,6 +416,58 @@ public final class HarnessRegistry: Sendable {
     registry.endAfterTheTest(agent)
   }
 
+  /// The limit of the dump of ``describeState()``: a part of the state that is not read after this
+  /// time is named as not read.
+  ///
+  /// SOURCE: a read of the state waits on the actor of a session. A session that hangs can hold
+  /// its actor, so the read needs a limit. A read of a free actor takes microseconds; 5 s is the
+  /// room of a loaded machine.
+  static let dumpLimit = Duration.seconds(5)
+
+  /// A text that names the state of each harness of the test: for each, what the client saw last
+  /// (the last updates), and the state of each session of its agent (the ledger, the queued mail,
+  /// the open questions). A test whose body does not end prints it, so one failure says which run
+  /// never settled and why.
+  ///
+  /// - Returns: The text. A part that could not be read in ``dumpLimit`` says so.
+  func describeState() async -> String {
+    let harnesses = self.harnesses.withLock { $0 }
+    if harnesses.isEmpty { return "the test made no harness yet" }
+    let parts = Mutex<[Int: String]>([:])
+    let done = Mutex(0)
+    let reading = Task {
+      await withTaskGroup(of: Void.self) { group in
+        for (index, harness) in harnesses.enumerated() {
+          group.addTask {
+            let seen = await harness.collector?.updates ?? []
+            let state = await harness.agent.stateDump()
+            let text = "harness \(index)\n" + UpdateCollector.summary(of: seen) + "\n" + state
+            parts.withLock { $0[index] = text }
+            done.withLock { $0 += 1 }
+          }
+        }
+      }
+    }
+    let waitEnded = AsyncStream<Void>.makeStream()
+    let timer = Task {
+      try? await Task.sleep(for: Self.dumpLimit)
+      waitEnded.continuation.yield()
+      waitEnded.continuation.finish()
+    }
+    let finished = Task {
+      await reading.value
+      waitEnded.continuation.yield()
+      waitEnded.continuation.finish()
+    }
+    for await _ in waitEnded.stream { break }
+    timer.cancel()
+    finished.cancel()
+    let read = parts.withLock { $0 }
+    return harnesses.indices.map { index in
+      read[index] ?? "harness \(index): not read in \(Self.dumpLimit): its agent or its collector holds its actor"
+    }.joined(separator: "\n")
+  }
+
   /// Lets go of each kept harness. The tasks of an agent keep the task
   /// local of the test, and with it this registry. Thus the registry must
   /// not keep a harness, and its agent and models, after the test.
@@ -439,12 +501,20 @@ public struct ClosesHarnessesTrait: SuiteTrait, TestTrait, TestScoping {
   /// The gate that a test takes a slot of when it makes its first harness.
   private let gate: SlotQueue
 
+  /// How long the body of a test can run, counted from its start. The time that the test waits for
+  /// the slot of the gate does not count.
+  private let deadline: Duration
+
   /// Makes the trait.
   ///
-  /// - Parameter gate: The gate that a test takes a slot of when it makes
-  ///   its first harness.
-  public init(gate: SlotQueue = HarnessTestGate.shared) {
+  /// - Parameters:
+  ///   - gate: The gate that a test takes a slot of when it makes its first harness.
+  ///   - deadline: The longest time that the body can run. The default is ``TestWait/limit``: a
+  ///     body is a number of waits, each of which has that limit, and a body that is not done
+  ///     after one limit waits on a product call that does not return.
+  public init(gate: SlotQueue = HarnessTestGate.shared, deadline: Duration = TestWait.limit) {
     self.gate = gate
+    self.deadline = deadline
   }
 
   /// Gives a scope to each test case only, and not to the suite: a
@@ -471,6 +541,11 @@ public struct ClosesHarnessesTrait: SuiteTrait, TestTrait, TestScoping {
   /// (``HarnessRegistry/runAtTheEndOfTheTest(_:)``). At the end, it releases
   /// the slot of the gate that the first harness took, also when it throws.
   ///
+  /// A watch counts the time of the body from its start, without the wait for the gate. When the
+  /// body is not done after the deadline, the watch records an issue with the name of the test
+  /// and the state of its harnesses, runs the end actions, closes the harnesses and ends the
+  /// agents. The close path of the product then ends the waits of a hung body.
+  ///
   /// A test that returns closes its own harnesses. Some tests keep a run
   /// open on purpose until the test ends, and a close of such a harness
   /// waits for that run. Thus the scope does not close after a function that
@@ -484,6 +559,8 @@ public struct ClosesHarnessesTrait: SuiteTrait, TestTrait, TestScoping {
   public func run(_ function: @Sendable () async throws -> Void) async throws {
     let registry = HarnessRegistry(gate: gate)
     defer { registry.releaseSlot() }
+    let watch = Self.watchDeadline(of: registry, deadline: deadline)
+    defer { watch.cancel() }
     do {
       try await HarnessRegistry.$current.withValue(registry) {
         try await function()
@@ -502,6 +579,46 @@ public struct ClosesHarnessesTrait: SuiteTrait, TestTrait, TestScoping {
     await registry.waitForTheEndOfTheWatches()
     registry.recordLeakedWatches()
     registry.removeAll()
+  }
+}
+
+extension ClosesHarnessesTrait {
+  /// Starts the watch of the deadline of a test body. The deadline counts only the time in which
+  /// the test does not wait for the slot of the gate: when the timer runs out while the test
+  /// waits for the slot, it starts again.
+  ///
+  /// On the deadline the watch records an issue with the name of the test and the state of its
+  /// harnesses (``HarnessRegistry/describeState()``). Then it runs the end actions of the test,
+  /// closes its harnesses and ends its agents: the close path of the product ends the prompts
+  /// and the waits of a hung body, so the body ends with an error and the test ends. The body
+  /// has no copy in the watch, because the closure of the scope cannot escape.
+  ///
+  /// - Parameters:
+  ///   - registry: The registry of the test.
+  ///   - deadline: The longest time of the body.
+  /// - Returns: The watch. Cancel it when the body ends.
+  fileprivate static func watchDeadline(of registry: HarnessRegistry, deadline: Duration) -> Task<
+    Void, Never
+  > {
+    let name = Test.current?.name ?? "a test"
+    return Task {
+      while true {
+        do {
+          try await Task.sleep(for: deadline)
+        } catch {
+          return
+        }
+        if registry.isWaitingForSlot { continue }
+        let state = await registry.describeState()
+        let head = "The body of \(name) did not end in \(deadline), counted without the wait for the gate."
+        let cause = "It waits on a product call that does not return. State of its harnesses:"
+        Issue.record(Comment(rawValue: "\(head) \(cause)\n\(state)"))
+        registry.runEndActions()
+        await registry.closeAll()
+        await registry.endAgents()
+        return
+      }
+    }
   }
 }
 

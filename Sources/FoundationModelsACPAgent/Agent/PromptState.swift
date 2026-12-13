@@ -149,6 +149,16 @@ actor SessionStateLedger {
     self.announce = announce ?? send
   }
 
+  /// A text that names the state of the ledger: what a test that does not end prints.
+  ///
+  /// - Returns: The reported state, the open prompts, the working sources, the open questions,
+  ///   the answers that resume a run, and the list of the work that runs apart.
+  func stateDescription() -> String {
+    "reported=\(reported) openPrompts=\(openCount) workingSources=\(workingSources.count) "
+      + "waitingQuestions=\(waitingQuestions.sorted()) answersResuming=\(answersResuming) "
+      + "background=\(book.list)"
+  }
+
   /// Whether a prompt is open now.
   var hasOpenPrompt: Bool {
     openCount > 0
