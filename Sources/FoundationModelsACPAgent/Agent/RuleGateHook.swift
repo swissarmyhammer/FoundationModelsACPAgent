@@ -67,7 +67,9 @@ final class RuleGateHook: HookVisitor, @unchecked Sendable {
     let work = RuleGateWork.work(
       ofToolCall: context.event.toolName, argumentsJSON: context.event.argumentsJSON,
       among: scope.tools, lookup: scope.lookup)
-    let verdict = await RuleGateWork.check(work, with: scope.gate, lookup: scope.lookup)
+    let verdict = await RuleJudgingNotice.$sink.withValue(agent.judgingSink(of: context.session)) {
+      await RuleGateWork.check(work, with: scope.gate, lookup: scope.lookup)
+    }
     guard let denial = verdict.denial else {
       return .proceed
     }
@@ -129,7 +131,9 @@ final class RuleGateHook: HookVisitor, @unchecked Sendable {
     let work = RuleGateWork.work(
       ofToolCall: context.event.toolName, argumentsJSON: context.event.argumentsJSON,
       among: scope.tools, lookup: scope.lookup)
-    _ = await scope.gate.check(.postToolUse, payload: .tool(work), lookup: scope.lookup)
+    _ = await RuleJudgingNotice.$sink.withValue(agent.judgingSink(of: context.session)) {
+      await scope.gate.check(.postToolUse, payload: .tool(work), lookup: scope.lookup)
+    }
   }
 
   /// Checks the start of a compaction against the rules of its session. The payload is the reason
@@ -167,7 +171,9 @@ final class RuleGateHook: HookVisitor, @unchecked Sendable {
       return Self.agentGoneReason
     }
     let scope = await agent.ruleGateScope(of: session)
-    let verdict = await scope.gate.check(event, payload: payload)
+    let verdict = await RuleJudgingNotice.$sink.withValue(agent.judgingSink(of: session)) {
+      await scope.gate.check(event, payload: payload)
+    }
     return verdict.denial.map(RuleRefusalText.message(of:))
   }
 
@@ -185,7 +191,9 @@ final class RuleGateHook: HookVisitor, @unchecked Sendable {
       return
     }
     let scope = await agent.ruleGateScope(of: session)
-    _ = await scope.gate.check(event, payload: payload)
+    _ = await RuleJudgingNotice.$sink.withValue(agent.judgingSink(of: session)) {
+      await scope.gate.check(event, payload: payload)
+    }
   }
 }
 

@@ -137,18 +137,28 @@ extension RoutedACPAgent {
   ) -> RuleChecker {
     let decider: @Sendable (DecisionState) -> DecisionSession
     let stateLimit: DecisionStateLimit
+    // Router has no query of the residency of the decision slot: the decision model loads at its
+    // first question, so the checker tells the person that it loads until the judge asked once.
+    let asked = RuleJudgingNotice.AskedFlag()
+    let isModelLoaded: (@Sendable () -> Bool)?
     if let judgeModel {
       decider = { DecisionSession(model: judgeModel, state: $0) }
       stateLimit = judgeStateLimit
+      isModelLoaded = nil
     } else {
-      decider = { profile.decision.makeSession(state: $0) }
+      decider = {
+        asked.markAsked()
+        return profile.decision.makeSession(state: $0)
+      }
       stateLimit = DecisionStateLimit(modelCap: profile.decision.maximumStateTokens)
+      isModelLoaded = { asked.hasAsked }
     }
     // The audit records live as long as the checker, which is one for each agent: no count is
     // named, because no source gives one (card ^eww6mv5).
     return RuleChecker(
-      judge: RuleJudge(decider: decider, stateLimit: stateLimit),
-      embedder: ProfileEmbedding(embedder: profile.embedding))
+      judge: RuleJudge(decider: decider, stateLimit: stateLimit, isModelLoaded: isModelLoaded),
+      embedder: ProfileEmbedding(embedder: profile.embedding),
+      onJudging: { RuleJudgingNotice.sink?($0) })
   }
 
   /// Makes the gate of a call with no session (Q3): the built-in, user and
