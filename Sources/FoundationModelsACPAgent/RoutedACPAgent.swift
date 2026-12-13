@@ -476,10 +476,11 @@ public actor RoutedACPAgent: Agent {
   var hostTools: [any FoundationModels.Tool] = []
 
   /// Registers tools of the host for the sessions that this agent opens
-  /// or resumes after this call. It exists for the tests and for an
-  /// in-process host that adds its own tools; the production composition
-  /// does not call it. Each tool comes after the tools of the catalog, in
-  /// the order of the calls.
+  /// or resumes after this call. It is the documented direct seam of the
+  /// tests (card ^zrqfmah): only tests call it, and no production code or
+  /// host does. A host that adds tools in production uses a session tool
+  /// factory (``registerSessionToolFactories(_:)``). Each tool comes after
+  /// the tools of the catalog, in the order of the calls.
   ///
   /// - Parameter tools: The tools to append, in order.
   func registerHostTools(_ tools: [any FoundationModels.Tool]) {

@@ -682,6 +682,10 @@ needs it, not at the start of the agent. In the Rules measurement, that first
 check took 36 s. Each judge call takes some seconds (3 to 7 s in the Rules
 measurement). A check has no time limit. A stop of the turn ends it, and the
 work is then denied. A judge that fails denies the work; it never allows it.
+Before the judge is asked, the session shows one live notice (`info`): "Checking rule
+`<id>`". While the judge model has not answered yet in this process, the notice also says
+that the judge model is loading, so the person sees why the call waits. The history does not
+keep the notice.
 
 Know the cost of a rule with no hint. Such a rule goes to the judge for each new
 action that changes something: 30 new command texts are 30 judge calls. A
@@ -1023,6 +1027,13 @@ the order of the probe, with the names of the model. The values have no "Off"
 level. Its current value is the level of the Router session. A set with `session/set_config_option` changes the level from the next
 turn. A model with no levels gives no such option. When the model of the session
 changes, the next announcement gives the levels of the new model.
+
+A model can change the level of its own session through the `sessions` tool (`edit session`
+with `reasoningEffort`) or the `updateSession` mutation of the `sessions` group. The agent checks
+the level against the levels of the model, then does the same as a set of the option: the
+Router session takes it from the next turn, and the client gets one `config_option_update`. A
+level that the model does not have gives `REASONING_EFFORT_FAILED` and changes nothing. The
+`reasoningEffort` field of a session shows the live level.
 
 The `profiles.<name>.effort` key of `config.yaml` is the default level of the
 new sessions on the profile `<name>`. `session/new` gives it to the Router
