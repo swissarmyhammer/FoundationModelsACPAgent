@@ -536,6 +536,16 @@ not change with the live sessions.
   value with the schema-only group of its tools and the closure that makes them, so a registered
   factory is always in the start schema. A registration after the first connection throws
   `START_SCHEMA_CLOSED`.
+- **The one tool mount.** `ToolCatalog.composeSurface` takes the tools of a session from
+  `Registry.makeSessionToolsAndStaging`: the three doors (`ToolCatalog.mountDoorNames`), then the
+  direct tool of each noun that the registry holds with `withOperationTool` and `withAsk` and that has
+  an operation with tool exposure (`ask`, `skills`, `sessions`, `mcpServers`). The host has no list of
+  these tools. Only the `agents` tool follows the mount: its calls must not be verbs of `runCode`, and
+  a grant of the session agent (`AgentsMount.granting`) makes a new tool, but the registry holds one
+  instance. `ToolCatalog.alwaysOnToolNames` is the three doors; a `tools:` or `disallowedTools:` key of
+  a session agent can remove a direct tool, and the groups of the registry (the endpoints of the
+  clients) stay. The rule gate checks a call of a mounted tool one time, at `PreToolUse`, because
+  Multitool does not ask `InnerCallCheck` for a direct call (`RuleGateMountedToolTests`).
 - **The MCP servers connect in the background.** `ToolCatalog.sessionSurface` builds the registry
   with no MCP server, and `Tools/MCPBackgroundConnect.swift` connects each server of the roster at
   the same time (`Tools/StdioSpawnLine.swift` puts the spawns of the stdio processes in one line,

@@ -212,12 +212,20 @@ import Testing
 
   // MARK: The session tools
 
-  @Test func aDefaultContextMountsTheFourSessionTools() async throws {
+  /// The mount gives the three doors, then the direct tool of each noun of the registry that has
+  /// a tool operation, then the `agents` tool of the host. The doors are the always-on names.
+  @Test func aDefaultContextMountsTheDoorsTheDirectToolsAndTheAgentsTool() async throws {
     let context = try await Self.makeContext(keepsCodeContext: true)
 
     let surface = try await ToolCatalog.sessionSurface(context: context)
+    let runCode = try #require(surface.tools.compactMap { $0 as? MultiTool }.first)
 
-    #expect(surface.tools.map(\.name) == MountOrder.defaultToolNames)
+    #expect(surface.tools.map(\.name) == MountOrder.withCodeToolNames)
+    #expect(Array(surface.tools.map(\.name).prefix(3)).sorted() == ToolCatalog.mountDoorNames.sorted())
+    // The doors and the direct tools are the names of the affordances of the registry.
+    let affordances = Set(runCode.currentRegistry.affordances)
+    #expect(affordances == Set(MountOrder.withCodeToolNames).subtracting(["agents"]))
+    #expect(ToolCatalog.alwaysOnToolNames == ToolCatalog.mountDoorNames)
     await surface.shutdown()
   }
 
@@ -335,7 +343,7 @@ import Testing
     let surface = try await ToolCatalog.sessionSurface(context: context)
 
     #expect(loaded.warnings == [.cannotDisable(section: ToolsConfiguration.skillsKey)])
-    #expect(surface.tools.map(\.name) == MountOrder.defaultToolNames)
+    #expect(surface.tools.map(\.name) == MountOrder.withCodeToolNames)
     await surface.shutdown()
   }
 

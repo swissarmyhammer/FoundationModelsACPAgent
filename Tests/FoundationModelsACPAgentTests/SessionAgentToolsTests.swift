@@ -90,15 +90,12 @@ import Testing
   /// The name of the `agents` tool.
   private static let agentsName = "agents"
 
-  /// The names that always stay on the surface of a root session: the tools
-  /// that give an endpoint (D90 (c)), `searchTools`, the discovery half of
-  /// `runCode`, and `graphql`, the model tool of the GraphQL groups of the
-  /// session. `files` is not one of them: a session agent can deny it.
-  /// The test keeps its own copy of the list.
-  private static let alwaysOnNames: Set<String> = [
-    "agents", "skills", "sessions", "kanban", "rules", "settings", "models", "marketplaces", "mcpServers",
-    "runCode", "searchTools", "graphql",
-  ]
+  /// The names that always stay on the surface of a root session: the three doors of the mount
+  /// (`searchTools`, the discovery half of `runCode`, `runCode`, and `graphql`, the model tool of the
+  /// GraphQL groups of the session) and the `agents` tool of the host. A direct tool of the mount
+  /// (`skills`, `sessions`, `mcpServers`, `ask`) is not one of them: a session agent can deny it,
+  /// and the group of its endpoint stays in the registry. The test keeps its own copy of the list.
+  private static let alwaysOnNames: Set<String> = ["agents", "runCode", "searchTools", "graphql"]
 
   /// The names of a surface for the unit tests of the selection, with no
   /// `agents`: the selection gets the `agents` tool through its flag.
@@ -323,15 +320,17 @@ import Testing
     #expect(sessions.agent.surface.tools.map(\.name).contains(Self.agentsName))
   }
 
-  /// A session agent with `disallowedTools: [skills]` still has the `skills`
-  /// tool: `skills` gives an endpoint (D90 (c)), thus the selection of a root
-  /// session cannot remove it. A run has no endpoint, and loses the tool.
-  @Test func disallowedSkillsStaysInTheRootSession() async throws {
+  /// A session agent with `disallowedTools: [skills]` has no `skills` tool: the tool is a direct
+  /// tool of the mount, and the selection removes it like any tool that is not a door. The group
+  /// `skills` of the registry stays, so the endpoint of the clients stays.
+  @Test func disallowedSkillsRemovesTheSkillsToolAndKeepsItsEndpoint() async throws {
     let skills = SkillOutputProtection.skillsToolName
     let sessions = try await Self.openSessions(
       keys: [AgentToolKeys.noSkills], name: "skills")
 
-    #expect(sessions.agent.surface.tools.map(\.name).contains(skills))
+    #expect(!sessions.agent.surface.tools.map(\.name).contains(skills))
+    let runCode = try #require(sessions.agent.surface.tools.compactMap { $0 as? MultiTool }.first)
+    #expect(runCode.currentRegistry.graphQLGroups.map(\.name).contains(skills))
   }
 
   /// A session agent with ``sourceGroupsDenial`` has no `files`, `shell`,

@@ -374,9 +374,14 @@ of the CLI (see [The home](#the-home)).
 
 ## Tools
 
-The model-facing surface is two code-mode tools from
-`FoundationModelsMultitool` — `searchTools` and `runCode` — plus the
-standalone `skills` and `agents` tools. A `runCode` run that does not settle
+The model-facing surface is the one mount of `FoundationModelsMultitool`
+(`Registry.makeSessionTools`): the three doors `searchTools`, `runCode` and
+`graphql`, then the direct tool of each noun that the registry holds with
+`withOperationTool` and that has an operation with tool exposure (`ask`, `skills`,
+`sessions` and `mcpServers`, each when the session has it), plus the `agents` tool
+of the host. A direct tool is the same instance that the verbs of its noun call.
+The `agents` tool is not in the mount, because its `start agent` call must not be a verb
+of `runCode`, and a grant of the session agent makes a new tool. A `runCode` run that does not settle
 in its inline grace continues in the background. When the run settles, its
 result is injected into the session as a new message, and that message starts
 the model working again. While the run continues, the model does other work
@@ -398,18 +403,18 @@ and `kanban` groups have no switch: they are always on.
 | `kanban` | The `kanban` group of the `graphql` tool: the task board of the session working directory, the same schema as the `kanban` endpoint. The tool has no verb of its own: each kanban operation is GraphQL only. Each session has its own actor, so `undoChange` of one session does not reverse the change of another session. The `acp-agent` executable has this tool. A host that composes the agent in its process gives `KanbanOperationTool.sessionToolFactory` of the product `FoundationModelsACPAgentKanban` to `ComposedAgent.compose(..., sessionToolFactories:)` | none: always on |
 | `snapshots` | The `tools.snapshots.*` verbs — `take` and `rollback` — and the GraphQL group `snapshots`, which lists them, over the workspace snapshots of the session. Each tool call that changes a file of a git work tree makes one checkpoint. A rollback returns the work tree to a checkpoint and adds a new checkpoint, so the history is append only. The snapshots are in the `snapshot` folder of the hook data of the home: `<local>/hooks/snapshot` of a custom home, and `$XDG_DATA_HOME/<name>/hooks/snapshot` (default `~/.local/share/acp-agent/hooks/snapshot`) of the XDG home of the CLI. The folder of a session stays after the session ends, and the agent removes no folder at start, because another process can run the session of a folder. Empty Trash (`_sah/session/emptyTrash`) removes the folder of a deleted session when no other session of its working directory is left. `acp-agent snapshots list` shows the folders, and `acp-agent snapshots remove` removes the ones that you name, or each `unrecorded` one with `--unrecorded`. A folder is `recorded` when the recording root of a registered project has the session folder, with its `index.md`, of its session. Always on | none |
 | `settings` | The `settings` group of the `graphql` tool, over the agent settings, the same schema as the `settings` endpoint. The group has no verb of `runCode` (each operation of its session mount is GraphQL only). A query gives the merged value of a key for the session folder and the level that set it. A mutation sets or clears a key on the `USER` level or on the `SESSION` level of the session folder. The verb takes no `cwd`: the session folder applies, and a `cwd` of a different folder is refused. It is only in the registry, not a top-level tool. Always on | none |
-| `skills` | The standalone `skills` tool, over the `skills` dotfolder stack and the `marketplaces` list. Always on | none |
+| `skills` | The `skills` tool (a direct tool of the mount), over the `skills` dotfolder stack and the `marketplaces` list. The tool is on unless a `tools:` or `disallowedTools:` key of the session agent removes it; the `skills` group of `graphql` stays | none |
 | `marketplaces` | The `marketplaces` group of the `graphql` tool and the `marketplaces` GraphQL endpoint of `FoundationModelsMarketplaces`, over the marketplace list of the folder of the session. A session has no `marketplaces` model tool. See [The marketplaces group](#the-marketplaces-group). An empty list sets the marketplaces off, and the group stays on | `tools.marketplaces` |
 | `marketplacesTrash` | Not a tool: the Trash of the marketplace list of the level. `trash marketplace` moves a marketplace from `tools.marketplaces` to this list, `restore marketplace` puts it back, and `empty trash` removes it for good. A session reads no marketplace of the Trash | `tools.marketplacesTrash` |
 | `marketplaceFetchTimeoutSeconds` | Not a tool: the time limit, in seconds, of one fetch of a marketplace. The default is 60, and there is no value that sets the limit off: the value is above 0 | `tools.marketplaceFetchTimeoutSeconds` |
 | `settleSeconds` | Not a tool: the settle period of each session, in seconds: how long a background call (a snippet of `runCode`, `start agent`) waits for its own work before it answers with the pending envelope and delivers its result later as mail. The wait also ends at once, with no timer, when a question of the call opens, or when an inner run goes to the background; the period is the fallback. The default is 6, and there is no value that sets the period off: the value is above 0. The source of the default is the 6 s that Multitool used until 2026-12-12; the number is not measured | `tools.settleSeconds` |
 | `mcpTrash` | Not a tool: the Trash of the MCP servers of the user level. `trash mcp server` moves a server from `tools.mcp` to this list, `restore mcp server` puts it back, and `empty trash` removes it for good. A session connects no server of the Trash. A secret of a server in the Trash is in the Keychain item of its trash ID (`mcp.trash.<trashID>.header.<name>`), so a new server with the same name does not read it | `tools.mcpTrash` |
-| `ask` | The `ask` tool of `FoundationModelsMultitool`: ask the person a question and wait for the answer. The operations are `text`, `number`, `confirm`, `choose`, `choose many` and `form`. The model calls the standalone tool (`ask({ op: "confirm", message })`) or a verb in a snippet (`tools.ask.confirm({ message })`). Each answer is `{ action, content, reason }`. Only a session with a person has the tool. A headless session (a schedule firing, `acp-agent run`, or a client with no elicitation capability) does not have it. A skill reads `tools.ask.enabled` | none |
+| `ask` | The `ask` tool of `FoundationModelsMultitool`: ask the person a question and wait for the answer. The operations are `text`, `number`, `confirm`, `choose`, `choose many` and `form`. The model calls the direct tool (`ask({ op: "confirm", message })`) or a verb in a snippet (`tools.ask.confirm({ message })`). Each answer is `{ action, content, reason }`. Only a session with a person has the tool. A headless session (a schedule firing, `acp-agent run`, or a client with no elicitation capability) does not have it. A skill reads `tools.ask.enabled` | none |
 | `agents` | The standalone `agents` tool of `FoundationModelsAgents` — `start agent`, `check agent`, `cancel agent`, `send agent`, `search agents` and `send caller`, with each other operation on agents and schedules in the `graphql` tool — over the agent folders `<id>/AGENT.md` and `agents/<id>/AGENT.md` of the `agents` dotfolder stack. Always on | none |
 
-The `skills` tool, the `marketplaces` group and the `agents` tool are always on. A config that sets
+The `skills` tool, the `marketplaces` group and the `agents` tool have no switch in the config. A config that sets
 `tools.skills: false`, `tools.agents: false` or `tools.agents.enabled: false`
-still loads: the loader gives a warning, and the tool stays on.
+still loads: the loader gives a warning, and the tool stays on. A `tools:` or `disallowedTools:` key of a session agent can remove the `skills` tool from the list of the model, and the endpoint of the group stays.
 
 A skill and an agent body read two families of flags (card ^v49kqhc):
 

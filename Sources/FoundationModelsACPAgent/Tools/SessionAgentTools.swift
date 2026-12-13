@@ -13,7 +13,7 @@ import Synchronization
 /// `agents` tool, thus the names do not hold `agents`: the selection gives it
 /// through its flag, and a plain `agents` entry gives the grant.
 ///
-/// The tools in ``ToolCatalog/alwaysOnToolNames`` always stay. When the agent
+/// The three doors in ``ToolCatalog/alwaysOnToolNames`` always stay. When the agent
 /// names one of them in `disallowedTools:`, or leaves it out of `tools:`, the
 /// selection keeps it and gives one warning that names each such tool.
 struct SessionToolSelection: Sendable, Equatable {
@@ -55,7 +55,7 @@ struct SessionToolSelection: Sendable, Equatable {
   ///
   /// The selection reads the key of each noun tool as a tool name, the
   /// match that ``SessionSurface/applying(agent:)`` uses. Thus a noun that
-  /// the agent removes is `false`, and the groups in ``ToolCatalog/alwaysOnToolNames``
+  /// the agent removes is `false`, and the doors in ``ToolCatalog/alwaysOnToolNames``
   /// and the `agents` group keep their values. The `mcp` group reads one
   /// probe name `mcp__<server>__` for each configured server, or the probe
   /// `mcp__` when the configuration names no server. It stays `true` when
@@ -109,7 +109,7 @@ struct SessionToolSelection: Sendable, Equatable {
   ///   - kept: The names of the tools that stay.
   /// - Returns: The warning text.
   private static func keptWarning(agent: String, kept: [String]) -> String {
-    "The session agent `\(agent)` cannot remove a tool that gives an endpoint (D90). "
+    "The session agent `\(agent)` cannot remove a door of the tool mount (D90). "
       + "These tools stay: \(kept.map { "`\($0)`" }.joined(separator: ", "))."
   }
 }
@@ -150,7 +150,8 @@ struct RegistrySelection: Sendable {
       tools: registry.tools.filter { paths.contains($0.key) },
       isDirectMode: registry.isDirectMode,
       graphQLGroups: registry.graphQLGroups,
-      innerCallCheck: registry.innerCallCheck)
+      innerCallCheck: registry.innerCallCheck,
+      directTools: registry.directTools)
   }
 
   /// The names that the selection reads over `registry`: the top-level
@@ -309,7 +310,7 @@ extension SessionSurface {
   /// The registry of the root `runCode` keeps only the selected
   /// capabilities, the top-level tools keep only the selected tools, and a
   /// grant `Agent(a, b)` makes a root `agents` tool that can start only
-  /// those agents. The tools in ``ToolCatalog/alwaysOnToolNames`` always
+  /// those agents. The doors in ``ToolCatalog/alwaysOnToolNames`` always
   /// stay. Each warning of the selection goes to the log. The keys of the
   /// session agent do not apply to the agent runs: each run applies the keys
   /// of its own agent to the full registry, with the same rule

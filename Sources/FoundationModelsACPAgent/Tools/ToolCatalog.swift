@@ -374,15 +374,12 @@ public enum ToolCatalog {
   /// (``skillsTemplateContext(_:mode:sessionAgent:)``).
   static let mcpGroupName = "mcp"
 
-  /// The tools that give an endpoint (D90 (c)). The `tools:` and
-  /// `disallowedTools:` keys of a session agent cannot remove them
-  /// (``SessionToolSelection``). `settings` and `kanban` are nouns in the
-  /// registry of `runCode`; `sessions` is a top-level tool
-  /// (``makeSessionsTool(context:)``); `rules` is a group of the registry of
-  /// each session and no model tool (``CatalogMounts``, card ^4gj3a0j), so the
-  /// name keeps that group.
-  /// `files` is not one of them (``filesGroupName``).
-  static let endpointToolNames: Set<String> = [
+  /// The nouns and groups that give an endpoint to the one schema of a session (D90 (c)). A
+  /// name of this set is not free for an MCP server (``reservedMCPServerNames``). The set does
+  /// not make a tool stay: a `tools:` or `disallowedTools:` key of a session agent removes a direct
+  /// tool of the mount, and the endpoint stays, because the groups of the registry are not the
+  /// tools of the model (``SessionToolSelection``).
+  static let endpointNounNames: Set<String> = [
     agentsToolName, SkillOutputProtection.skillsToolName, "sessions", "kanban", RulesTool.toolName,
     SettingsGraph.endpointName, ModelsGraph.endpointName, NoOpToolCall.runCodeToolName,
     MarketplacesGraph.endpointName, mcpServersToolName,
@@ -399,9 +396,11 @@ public enum ToolCatalog {
   /// (``makeRegistry(context:catalog:)``). No host tool of ours has this name.
   static let graphQLToolName = "graphql"
 
-  /// The tools that a session agent cannot remove: the endpoint tools,
-  /// `searchTools` and `graphql`.
-  static let alwaysOnToolNames = endpointToolNames.union([searchToolsName, graphQLToolName])
+  /// The tools that a session agent cannot remove: the three doors of the Multitool mount
+  /// (``mountDoorNames``). The direct tools of the mount (`skills`, `sessions`, `mcpServers`,
+  /// `ask`) and the `agents` tool are not in this set, and the endpoint of each one stays in the
+  /// groups of the registry when the agent removes its tool.
+  static var alwaysOnToolNames: Set<String> { mountDoorNames }
 
   /// How a registry build treats the MCP servers.
   enum MCPConnecting: Sendable {
@@ -458,11 +457,6 @@ public enum ToolCatalog {
     /// The lease of the build on the shared shell store of its store
     /// directory, or `nil` when the shell section is off.
     let shellStoreLease: ShellStoreLease?
-
-    /// The `ask` tool that the build mounts under the noun `ask`, or `nil`
-    /// in a headless session (``makeAskTool(context:)``). The session gives
-    /// the same instance as a direct tool.
-    let askTool: AskTool?
   }
 
   /// What the shell mount of one session holds: the live output stream
@@ -644,17 +638,11 @@ public enum ToolCatalog {
   ) async throws -> SessionSurface {
     let selection = makeSearchSelection(profile: context.profile)
     let embedder = ProfileEmbedding(embedder: context.profile.embedding)
-    let mountedAll = try built.registry.makeSessionToolsAndStaging(
+    // The mount gives the three doors, then the direct tool of each noun that the registry holds
+    // with `withOperationTool` and that has a tool operation (`skills`, `sessions`,
+    // `mcpServers`, `ask`). The surface takes the whole mount.
+    let mounted = try built.registry.makeSessionToolsAndStaging(
       selection: selection, embedder: embedder)
-    // Multitool 9bdf5c4a mounts a direct tool after the three doors for each noun that the host
-    // registered with `withOperationTool` and that has a tool operation (`skills`, `mcpServers`,
-    // `sessions`, ...). The session makes those tools itself (the standalone tools below), so the
-    // surface keeps the three doors of the mount only: the tool surface of a session does not
-    // change with the pin. The always-on names of the new mount are the lane `mount2`.
-    let mounted = (
-      tools: mountedAll.tools.filter { Self.mountDoorNames.contains($0.name) },
-      staging: mountedAll.staging
-    )
     // The messages of the surface show each message that the session directory delivers to a
     // session of the surface (ACPA-6).
     let runCallJoins = RunCallJoinTable(
@@ -672,11 +660,9 @@ public enum ToolCatalog {
         selection: selection, embedder: embedder, mounted: mounted.tools),
       runCallJoins: runCallJoins)
     started.agentRuns = agents
-    let tools =
-      mounted.tools
-      + makeStandaloneTools(
-        agents: agents, sessions: parts.sessions, mcpServers: parts.mcpServers,
-        ask: built.askTool)
+    // The `agents` tool follows the mount: a grant of the session agent makes a new tool of the
+    // mount of the agents, and the registry holds no instance of it (``AgentsMount/granting(_:)``).
+    let tools = mounted.tools + [agents.tool as any FoundationModels.Tool]
     // Nothing after this call throws, so a failed composition leaves no connect that runs.
     await startMCPConnect(of: built, staging: staging)
     return SessionSurface(
@@ -696,8 +682,8 @@ public enum ToolCatalog {
   }
 
   /// The names of the three doors of the Multitool mount: the tools of `makeSessionTools` that are
-  /// no direct tool of a noun.
-  static let mountDoorNames: Set<String> = ["searchTools", "runCode", "graphql"]
+  /// no direct tool of a noun. A test compares them with a real mount.
+  static let mountDoorNames: Set<String> = [searchToolsName, NoOpToolCall.runCodeToolName, graphQLToolName]
 
   /// Starts the background connect of the MCP servers of a built registry. Each server that
   /// connects goes into the pool of the session and into the registry through a surface refresher
@@ -728,26 +714,6 @@ public enum ToolCatalog {
       }
       try await refresher.addServer(server)
     }
-  }
-
-  /// The standalone tools that follow the Multitool session tools, in
-  /// mount order: the `skills` tool of the agent environment, the `agents`
-  /// tool, then the `sessions` tool, the `mcpServers`
-  /// tool and the `ask` tool when the session has them.
-  ///
-  /// - Parameters:
-  ///   - agents: The `agents` mount of the session.
-  ///   - sessions: The `sessions` tool of the session, or `nil` for none.
-  ///   - mcpServers: The `mcpServers` tool of the session, or `nil` for none.
-  ///   - ask: The `ask` tool that the registry of the session mounts, or
-  ///     `nil` for none (a headless session).
-  /// - Returns: The standalone tools, in mount order.
-  static func makeStandaloneTools(
-    agents: AgentsMount, sessions: SessionsTool? = nil,
-    mcpServers: MCPServersTool? = nil, ask: AskTool? = nil
-  ) -> [any FoundationModels.Tool] {
-    let optional: [(any FoundationModels.Tool)?] = [sessions, mcpServers, ask]
-    return [agents.environment.skillsTool, agents.tool] + optional.compactMap { $0 }
   }
 
   /// The `marketplaces` endpoint of a session, the endpoint of the marketplaces
@@ -781,7 +747,7 @@ public enum ToolCatalog {
   /// The names that an MCP server cannot have: the top-level tools, the
   /// tool groups of the agent, and the catalog groups of the registry
   /// (``CatalogMounts``), whose nouns the registry owns.
-  static let reservedMCPServerNames: Set<String> = alwaysOnToolNames.union([
+  static let reservedMCPServerNames: Set<String> = endpointNounNames.union(mountDoorNames).union([
     filesGroupName, "shell", "git", "web", "environment", codeContextGroupName, mcpGroupName, mcpServersToolName, SchedulesGraph.endpointName,
     askToolName,
   ])
@@ -800,7 +766,7 @@ public enum ToolCatalog {
   ///
   /// The registry mounts the tool under its noun
   /// (`MultiTool.Builder.withAsk(_:)`), and the session gives the same
-  /// instance as a direct tool (``makeStandaloneTools(agents:sessions:mcpServers:ask:)``).
+  /// instance as a direct tool of the mount (`MultiTool.Registry.directTools`).
   ///
   /// - Parameter context: The parts of the session that the registry needs.
   /// - Returns: The tool, or `nil` in a headless session.
@@ -902,8 +868,8 @@ public enum ToolCatalog {
   /// When a person is present (``CatalogContext/userPresence`` is not
   /// `headless`), the registry mounts the `ask` tool of Multitool under the
   /// noun `ask` (`tools.ask.confirm`, card ^s5ars3s;
-  /// ``makeAskTool(context:)``), and ``BuiltRegistry/askTool`` gives the
-  /// same instance for the direct tool of the session. A headless session
+  /// ``makeAskTool(context:)``), and the mount gives the same instance as a
+  /// direct tool of the session. A headless session
   /// has no `ask` noun. It has no config section.
   ///
   /// The builder gets the tool mode and the sandbox probe of the context,
@@ -1149,8 +1115,7 @@ public enum ToolCatalog {
       mcpConnect: mcpConnect,
       shellOutput: shell?.output,
       codeContextLease: codeContextLease,
-      shellStoreLease: shell?.storeLease,
-      askTool: ask)
+      shellStoreLease: shell?.storeLease)
   }
 
   /// Connects the MCP servers of a build that waits for them, and mounts the connected ones in
@@ -1470,7 +1435,7 @@ public enum ToolCatalog {
   /// The values of a run follow the `tools:` and `disallowedTools:` keys of
   /// its own agent, with the rules of the root session
   /// (``SessionToolSelection/templateGroups(_:of:mcpServerNames:toolNames:)``):
-  /// the groups in ``alwaysOnToolNames`` stay on, the shell and the code
+  /// the shell and the code
   /// context are off in the `sandboxed` mode, the selection names the code
   /// context noun `code`, and an MCP name keeps the `mcp` group on.
   /// The selection also reads the names of the resolved tools of the run. In
