@@ -118,6 +118,40 @@ import Testing
     }
   }
 
+  /// Waits until the child has played `text`, the text after its question.
+  ///
+  /// The call that opens the question answers pending at once, so the first end of the turn of the
+  /// child comes before the answer. The answer reaches the child as mail, and the run of that mail
+  /// plays the next steps. The wait ends on that text, so it needs no clock. A second end of the
+  /// turn of the child ends it too, and the caller's check of the text then fails at once.
+  ///
+  /// - Parameters:
+  ///   - text: The text that the child plays after the answer.
+  ///   - run: The run.
+  /// - Returns: The notifications, in wire order.
+  /// - Throws: Whatever the wait throws.
+  private static func waitForTheChildToPlay(_ text: String, in run: AskingRun) async throws
+    -> [UpdateSessionNotification]
+  {
+    let child = run.childId
+    return try await run.fixture.collector.wait(for: "the child plays \"\(text)\"") { updates in
+      let own = updates.filter { $0.sessionId == child }
+      return ScriptedPromptFixture.agentText(in: own).contains(text)
+        || Self.endsOfTheTurn(in: own) >= 2
+    }
+  }
+
+  /// The number of `idle` updates that carry a stop reason, one for each end of a turn.
+  ///
+  /// - Parameter updates: The notifications.
+  /// - Returns: The count.
+  private static func endsOfTheTurn(in updates: [UpdateSessionNotification]) -> Int {
+    updates.count { notification in
+      if case .stateUpdate(.idle(let idle)) = notification.update { return idle.stopReason != nil }
+      return false
+    }
+  }
+
   /// The stop reason of the end of the turn. The state ledger of a child sends a first `idle`
   /// with no stop reason when the work ends, and the end of the turn sends the `idle` with it.
   ///
@@ -187,7 +221,7 @@ import Testing
       $0.acceptElicitation($1, content: .object([Self.answerField: .string(Self.answer)]))
     }
 
-    let updates = try await Self.waitForTheEndOfTheChild(run)
+    let updates = try await Self.waitForTheChildToPlay(Self.afterText, in: run)
 
     let childText = ScriptedPromptFixture.agentText(
       in: updates.filter { $0.sessionId == run.childId })

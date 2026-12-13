@@ -129,15 +129,46 @@ public final class ScriptedPlaybook: Sendable {
   /// it.
   private let progress: Mutex<Progress>
 
+  /// The steps after a question step whose call answered pending. The run of the result mail plays
+  /// them (or ends with the refusal of the answer). Siblings share it: Router can continue the
+  /// session on a new backend between the question and its answer.
+  private let heldRest: HeldRest
+
+  /// The steps held for the answer of a question, under one lock. A class, so that siblings share it.
+  private final class HeldRest: Sendable {
+    /// The held steps, or `nil`.
+    let steps = Mutex<[ScriptedPassStep]?>(nil)
+  }
+
   /// Makes a playbook of a plan.
   ///
   /// - Parameters:
   ///   - plan: The plan.
   ///   - progress: The progress to start from. The default is the
   ///     progress of a new backend.
-  private init(plan: Plan, progress: Progress = Progress()) {
+  private init(
+    plan: Plan, progress: Progress = Progress(), heldRest: HeldRest = HeldRest()
+  ) {
     self.plan = plan
     self.progress = Mutex(progress)
+    self.heldRest = heldRest
+  }
+
+  /// Keeps the steps that follow a question whose call answered pending, for the run of the result.
+  ///
+  /// - Parameter steps: The steps after the question, in order.
+  func hold(rest steps: [ScriptedPassStep]) {
+    heldRest.steps.withLock { $0 = steps }
+  }
+
+  /// Takes the steps that ``hold(rest:)`` kept, one time.
+  ///
+  /// - Returns: The steps, or `nil` when no question waits for its answer.
+  func takeHeldRest() -> [ScriptedPassStep]? {
+    heldRest.steps.withLock { held in
+      defer { held = nil }
+      return held
+    }
   }
 
   /// Makes a playbook that plays `steps` from the start at every call.
@@ -182,7 +213,8 @@ public final class ScriptedPlaybook: Sendable {
       self
     case .sessions(let script):
       ScriptedPlaybook(
-        plan: .sessions(script), progress: Progress(continuing: seededEntries, of: script))
+        plan: .sessions(script), progress: Progress(continuing: seededEntries, of: script),
+        heldRest: heldRest)
     }
   }
 

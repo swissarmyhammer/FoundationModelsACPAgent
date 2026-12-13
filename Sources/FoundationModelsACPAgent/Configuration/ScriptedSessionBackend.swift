@@ -472,9 +472,27 @@ public final class ScriptedSessionBackend: LanguageModelSessionBackend {
     defer { turn?.end() }
     appendPromptEntry(prompt: prompt)
     var text = ""
-    _ = try await play(playbook.steps(forPrompt: prompt), prompt: prompt, turn: turn) { delta in
+    func emit(_ delta: String) {
       text += delta
       yield(delta)
+    }
+    if ScriptedElicitation.answerAction(inPrompt: prompt) != nil || ScriptedElicitation.isPending(output: prompt),
+      let rest = playbook.takeHeldRest()
+    {
+      // The answer to the question of a step starts this pass (the answer is mail). The call of the
+      // question answered pending, so the steps after the question were held. This pass plays them,
+      // or ends with the text of the refusal. The run of the call settles by itself: no pass holds it.
+      switch ScriptedElicitation.answerAction(inPrompt: prompt) {
+      case .some("accept"):
+        _ = try await play(rest, prompt: prompt, turn: turn, yield: { emit($0) })
+      case .some(let action):
+        emit((ScriptedElicitation.Refusal(rawValue: action) ?? .cancel).text)
+      case .none:
+        // No answer yet: the steps stay held for the pass of the answer.
+        playbook.hold(rest: rest)
+      }
+    } else {
+      _ = try await play(playbook.steps(forPrompt: prompt), prompt: prompt, turn: turn, yield: { emit($0) })
     }
     appendResponseEntry(text: text)
     return text
@@ -602,7 +620,7 @@ public final class ScriptedSessionBackend: LanguageModelSessionBackend {
     _ steps: [ScriptedPassStep], prompt: String, turn: (any ScriptedPassTurn)?,
     yield: (String) -> Void
   ) async throws -> Bool {
-    for step in steps {
+    for (index, step) in steps.enumerated() {
       // Router stops a model call at a tool result with a cancel of its
       // task, and continues the answer on a new backend (task ^ptasrrj).
       // This backend must then play no more steps. If it plays the next
@@ -620,10 +638,18 @@ public final class ScriptedSessionBackend: LanguageModelSessionBackend {
         let argumentsJSON = try String(contentsOfFile: path, encoding: .utf8)
         try await invokeTool(named: name, argumentsJSON: argumentsJSON, turn: turn)
       case .elicit, .permission:
-        if let arguments = try Self.questionArguments(of: step),
-          try await askUser(runCodeArguments: arguments, turn: turn, yield: yield)
-        {
-          return true
+        if let arguments = try Self.questionArguments(of: step) {
+          switch try await askUser(runCodeArguments: arguments, turn: turn, yield: yield) {
+          case .answered:
+            break
+          case .refused:
+            return true
+          case .pending:
+            // The call answered pending: the pass ends here, and the run of the result mail plays
+            // the steps after the question.
+            playbook.hold(rest: Array(steps[(index + 1)...]))
+            return true
+          }
         }
       case .fail(let failure):
         throw failure.error
@@ -638,6 +664,11 @@ public final class ScriptedSessionBackend: LanguageModelSessionBackend {
       case .onPrompt(let marker, let branch):
         if prompt.contains(marker), try await play(branch, prompt: prompt, turn: turn, yield: yield)
         {
+          // A question inside the branch holds the steps of the branch after it. The steps after
+          // the branch follow them.
+          if let held = playbook.takeHeldRest() {
+            playbook.hold(rest: held + Array(steps[(index + 1)...]))
+          }
           return true
         }
       case .endPass:
@@ -670,20 +701,38 @@ public final class ScriptedSessionBackend: LanguageModelSessionBackend {
   ///     that takes no model lock.
   ///   - yield: Receives the text that ends a pass whose question got no
   ///     answer.
-  /// - Returns: `true` when the question got no answer, also when the call
-  ///   failed. The text of the refusal was then yielded, and the pass must
-  ///   end. `false` when the user answered.
+  /// - Returns: ``QuestionEnd/refused`` when the question got no answer, also
+  ///   when the call failed: the text of the refusal was then yielded, and the
+  ///   pass must end. ``QuestionEnd/pending`` when the call answered pending:
+  ///   the pass ends, and the answer comes later as mail.
+  ///   ``QuestionEnd/answered`` when the user answered.
   /// - Throws: What ``invokeTool(named:argumentsJSON:turn:)`` throws.
   private func askUser(
     runCodeArguments: String, turn: (any ScriptedPassTurn)?, yield: (String) -> Void
-  ) async throws -> Bool {
+  ) async throws -> QuestionEnd {
     let output = try await invokeTool(
       named: NoOpToolCall.runCodeToolName, argumentsJSON: runCodeArguments, turn: turn)
-    guard let refusal = ScriptedElicitation.refusal(inOutput: String(describing: output)) else {
-      return false
+    let text = String(describing: output)
+    if ScriptedElicitation.isPending(output: text) {
+      return .pending
+    }
+    guard let refusal = ScriptedElicitation.refusal(inOutput: text) else {
+      return .answered
     }
     yield(refusal.text)
-    return true
+    return .refused
+  }
+
+  /// How the call of a question step ended.
+  private enum QuestionEnd {
+    /// The user answered, and the pass goes on.
+    case answered
+
+    /// The question got no answer: the text of the refusal was yielded, and the pass ends.
+    case refused
+
+    /// The call answered pending: the answer comes later as mail.
+    case pending
   }
 
   /// Suspends until the surrounding task is cancelled, then throws

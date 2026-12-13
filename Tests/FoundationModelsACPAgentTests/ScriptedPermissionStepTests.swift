@@ -23,7 +23,7 @@ import Testing
   private static let title = "Run the build?"
 
   /// The text that the pass plays after the request.
-  private static let afterText = "TEXT-AFTER-THE-PERMISSION"
+  fileprivate static let afterText = "TEXT-AFTER-THE-PERMISSION"
 
   /// The number of requests that one `permission` step makes at the client.
   private static let requestsOfOneStep = 1
@@ -45,6 +45,14 @@ import Testing
 
     /// The user cancels the request.
     case cancel
+
+    /// The text that the run plays after this answer.
+    var followingText: String {
+      switch self {
+      case .select: ScriptedPermissionStepTests.afterText
+      case .cancel: ScriptedElicitation.cancelledText
+      }
+    }
   }
 
   /// Sends the asking prompt, waits until the client holds the request,
@@ -69,7 +77,9 @@ import Testing
     case .cancel:
       await session.cancelPermission(pending.id)
     }
-    let updates = try await ScriptedPromptFixture.waitForIdle(fixture.collector)
+    await ScriptedPromptFixture.waitForPromptsFinished(fixture.harness.agent, fixture.sessionId)
+    let updates = try await ScriptedPromptFixture.waitForIdle(
+      fixture.collector, afterTheText: resolution.followingText)
     return (fixture, updates)
   }
 
@@ -279,6 +289,32 @@ import Testing
     return updates
   }
 
+  /// Waits until the child has played `text`, the text after its request.
+  ///
+  /// The call that opens the request answers pending at once, so the first end of the turn of the
+  /// child comes before the answer. The answer reaches the child as mail, and the run of that mail
+  /// plays the next steps. A second end of the turn of the child ends the wait too, so a text that
+  /// never comes fails the caller's check at once.
+  ///
+  /// - Parameters:
+  ///   - text: The text that the child plays after the answer.
+  ///   - run: The run.
+  /// - Returns: The notifications, in wire order.
+  /// - Throws: Whatever the wait throws.
+  private static func waitForTheChildToPlay(_ text: String, in run: AskingRun) async throws
+    -> [UpdateSessionNotification]
+  {
+    let child = run.childId
+    return try await run.fixture.collector.wait(for: "the child plays \"\(text)\"") { updates in
+      let own = updates.filter { $0.sessionId == child }
+      let ends = own.count { notification in
+        if case .stateUpdate(.idle(let idle)) = notification.update { return idle.stopReason != nil }
+        return false
+      }
+      return ScriptedPromptFixture.agentText(in: own).contains(text) || ends >= 2
+    }
+  }
+
   /// The stop reason of the first `idle` that has one.
   ///
   /// - Parameter updates: The notifications.
@@ -328,7 +364,7 @@ import Testing
     await run.child.selectPermission(
       pending.id, option: PermissionOptionId(rawValue: ScriptedPermission.allowOptionId))
 
-    let updates = try await Self.waitForTheEndOfTheChild(run)
+    let updates = try await Self.waitForTheChildToPlay(Self.afterText, in: run)
 
     let childText = ScriptedPromptFixture.agentText(
       in: updates.filter { $0.sessionId == run.childId })

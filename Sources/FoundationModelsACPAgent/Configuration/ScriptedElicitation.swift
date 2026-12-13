@@ -29,6 +29,14 @@ enum ScriptedElicitation {
   /// The text that begins the value of a snippet that got no answer.
   static let refusalMarker = "SCRIPTED-ELICIT-REFUSED:"
 
+  /// The JavaScript expression that builds ``refusalMarker`` from two pieces. The source of a snippet
+  /// never holds the marker whole: the pending envelope of a call echoes the source, and the backend
+  /// must not read that echo as a refusal.
+  private static var refusalMarkerExpression: String {
+    let split = refusalMarker.index(refusalMarker.startIndex, offsetBy: refusalMarker.count / 2)
+    return "(\"\(refusalMarker[..<split])\" + \"\(refusalMarker[split...])\")"
+  }
+
   /// Why a question got no answer.
   enum Refusal: String, CaseIterable {
     /// The user declined the question.
@@ -113,15 +121,38 @@ enum ScriptedElicitation {
       requestedSchema.map { "tools.ask.form({ message: \(literal), requestedSchema: \($0) })" }
       ?? "tools.ask.text({ message: \(literal) })"
     return """
-      if (typeof tools.ask?.text !== "function") { return "\(refusalMarker)\(Refusal.unavailable.rawValue)"; }
+      if (typeof tools.ask?.text !== "function") { return \(refusalMarkerExpression) + "\(Refusal.unavailable.rawValue)"; }
       let reply;
       try {
         reply = await \(call);
       } catch (error) {
-        throw new Error("\(refusalMarker)\(Refusal.failed.rawValue) " + error.message);
+        throw new Error(\(refusalMarkerExpression) + "\(Refusal.failed.rawValue) " + error.message);
       }
-      return reply.action === "accept" ? \(acceptedValue) : "\(refusalMarker)" + reply.action;
+      return reply.action === "accept" ? \(acceptedValue) : \(refusalMarkerExpression) + reply.action;
       """
+  }
+
+  /// Whether the output of the `runCode` call of a question is the pending envelope: the question is
+  /// open, the call answered at once, and the answer comes later as mail.
+  ///
+  /// - Parameter output: The output of the call.
+  /// - Returns: `true` for a pending envelope.
+  static func isPending(output: String) -> Bool {
+    output.contains("\"pending\":true") && output.contains("completionToken")
+  }
+
+  /// The action of the answer mail in a prompt: Router renders an answer to a question as
+  /// `[answer to elicitation <id>] <action>: ...`.
+  ///
+  /// - Parameter prompt: The prompt of a pass.
+  /// - Returns: The action (`accept`, `decline` or `cancel`), or `nil` when the prompt holds no
+  ///   answer mail.
+  static func answerAction(inPrompt prompt: String) -> String? {
+    guard let head = prompt.range(of: "[answer to elicitation ") else { return nil }
+    guard let close = prompt[head.upperBound...].range(of: "] ") else { return nil }
+    let rest = prompt[close.upperBound...]
+    guard let colon = rest.firstIndex(of: ":") else { return nil }
+    return String(rest[..<colon])
   }
 
   /// Reads the output of the `runCode` call of a question.

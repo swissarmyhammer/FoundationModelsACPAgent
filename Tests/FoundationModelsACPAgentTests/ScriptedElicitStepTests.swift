@@ -29,7 +29,7 @@ import Testing
   private static let answer = "blue"
 
   /// The text that the pass plays after the question.
-  private static let afterText = "TEXT-AFTER-THE-QUESTION"
+  fileprivate static let afterText = "TEXT-AFTER-THE-QUESTION"
 
   /// How the client ends the question.
   private enum Resolution {
@@ -41,6 +41,15 @@ import Testing
 
     /// The user cancels.
     case cancel
+
+    /// The text that the run plays after this answer.
+    var followingText: String {
+      switch self {
+      case .accept: ScriptedElicitStepTests.afterText
+      case .decline: ScriptedElicitation.declinedText
+      case .cancel: ScriptedElicitation.cancelledText
+      }
+    }
   }
 
   /// What one run of the asking pass gave.
@@ -91,7 +100,8 @@ import Testing
         session.cancelElicitation(pending.id)
       }
     }
-    let updates = try await ScriptedPromptFixture.waitForIdle(fixture.collector)
+    let updates = try await ScriptedPromptFixture.waitForIdle(
+      fixture.collector, afterTheText: resolution.followingText)
     return Run(fixture: fixture, pending: pending, updates: updates)
   }
 
@@ -201,7 +211,8 @@ import Testing
       script: Self.askingScript(), label: Self.label)
     _ = try await fixture.harness.connection.prompt(
       AgentClientHarness.makePromptRequest(sessionId: fixture.sessionId, text: Self.askMarker))
-    let updates = try await ScriptedPromptFixture.waitForIdle(fixture.collector)
+    let updates = try await ScriptedPromptFixture.waitForIdle(
+      fixture.collector, afterTheText: ScriptedElicitation.cancelledText)
 
     #expect(ScriptedPromptFixture.agentText(in: updates) == ScriptedElicitation.cancelledText)
     #expect(await fixture.harness.elicitations?.creates.count == 1)

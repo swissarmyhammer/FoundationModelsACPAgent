@@ -596,6 +596,30 @@ struct ScriptedPromptFixture {
     }
   }
 
+  /// Waits until the prompt is idle and the agent text of the updates is `text`, the text that the
+  /// run plays after a question was answered.
+  ///
+  /// A call that opens a question answers pending at once, so the first `idle` comes before the
+  /// answer. The answer reaches the pass as mail, and a second run plays the steps after the
+  /// question. A second `idle` ends the wait too, so a text that never comes fails the check of the
+  /// caller at once, and a wrong order cannot hang the test.
+  ///
+  /// - Parameters:
+  ///   - collector: The collector to watch.
+  ///   - text: The agent text that the run plays after the answer.
+  /// - Returns: The collected sequence.
+  /// - Throws: ``ConditionWaitCancelled`` when the test is cancelled first.
+  static func waitForIdle(
+    _ collector: UpdateCollector, afterTheText text: String
+  ) async throws -> [UpdateSessionNotification] {
+    try await waitForUpdates(
+      of: collector, toReach: "an idle update and the text \"\(text)\""
+    ) { updates in
+      let idles = idleCount(in: updates)
+      return idles >= 2 || (idles >= 1 && agentText(in: updates) == text)
+    }
+  }
+
   /// Waits for the running state update that starts a prompt.
   ///
   /// The running update always comes before the idle update of its run,

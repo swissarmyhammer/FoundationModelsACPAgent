@@ -1260,6 +1260,37 @@ import ULID
     #expect(ScriptedPromptFixture.idleCount(in: updatesOfA) == 0)
   }
 
+  /// The slot of the model is free while a question waits: no pass holds the model and no pass
+  /// waits for it, from the end of the pass that read the pending envelope to the answer. The
+  /// counts are the own counts of the slot (``ScriptedPassCounter``): before the question, with the
+  /// question open and the turn ended, and after the answer.
+  @Test
+  func theModelSlotIsFreeWhileAQuestionWaits() async throws {
+    let fixture = try await QueuedScriptedFixture.make(
+      script: ScriptedPromptFixture.makeToolPromptScript(
+        code: Self.elicitingSnippet, onPromptContaining: Self.promptText),
+      label: "PromptExecutionTests-slot-free",
+      resolvesRequests: true)
+    let counter = fixture.passCounter
+    let before = (counter.runningCount, counter.waitingCount)
+
+    try await fixture.prompt(fixture.firstSessionId, text: Self.promptText)
+    let question = try await ElicitationWait.firstPendingElicitation(in: fixture.firstSession)
+    await ScriptedPromptFixture.waitForPromptsFinished(fixture.base.harness.agent, fixture.firstSessionId)
+    let whileOpen = (counter.runningCount, counter.waitingCount)
+
+    await MainActor.run {
+      fixture.firstSession.acceptElicitation(question.id, content: ElicitationWait.acceptedContent)
+    }
+    _ = try await fixture.waitForIdle(of: fixture.firstSessionId)
+    let after = (counter.runningCount, counter.waitingCount)
+    try await fixture.closeSessions()
+
+    #expect(before == (0, 0))
+    #expect(whileOpen == (0, 0))
+    #expect(after == (0, 0))
+  }
+
   /// Session A waits in a tool body: a shell read of a named pipe that
   /// nothing writes. Session B prompts on the same model, and its prompt
   /// ends with `end_turn` while the tool body of A still waits.
