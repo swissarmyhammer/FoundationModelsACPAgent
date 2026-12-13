@@ -873,8 +873,8 @@ public struct ToolsConfiguration: Codable, Equatable, Sendable, KeyCheckedSectio
   /// for each server that `trash mcp server` took out of ``mcp``, with its
   /// trash ID, its index in the list and its trash time (`TrashedItem` of
   /// Extras). `restore mcp server` puts it back, and `empty trash` removes
-  /// its record. A session connects no server of the Trash. Each secret of a
-  /// record is an item of its trash ID (`mcp.trash.<trashID>.header.<n>`).
+  /// its record. A session connects no server of the Trash. A secret of a
+  /// record is a `keychain:<name>` reference, as in the live list.
   ///
   /// ```yaml
   /// tools:

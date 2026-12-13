@@ -9,8 +9,7 @@ import Testing
 @testable import FoundationModelsACPAgent
 
 /// The mount of the MCP server registry of Multitool: the storage port over
-/// `tools.mcp` at the USER level, the secrets port over the secret store,
-/// the `enabled` key, and the `mcpServers` tool and endpoint of the agent.
+/// `tools.mcp` at the USER level, the `enabled` key, and the `mcpServers` tool and endpoint of the agent.
 @Suite(.closesHarnesses) struct MCPServerRegistryMountTests {
   /// A stdio server with one plain env value.
   static let stdio = MCPServerEntry(
@@ -77,49 +76,30 @@ import Testing
     #expect(roster.entries.map(\.configuration.name) == [Self.stdio.name])
   }
 
-  // MARK: - The secrets port
-
-  /// A stored value goes to the store under the item name of Multitool, and
-  /// the port gives the reference.
-  @Test func aStoredSecretGivesItsReference() async throws {
-    let secrets = InMemoryWritableSecretStore()
-    let port = AgentMCPServerSecrets(writer: secrets)
-
-    let reference = try await port.store("token-1", server: "remote", key: .header("Authorization"))
-
-    #expect(reference == "keychain:mcp.remote.header.Authorization")
-    #expect(try secrets.value(forReference: "mcp.remote.header.Authorization") == "token-1")
-  }
-
-  /// With no tool call that runs, the port cannot ask the user, and it
-  /// gives no reference. `MCPSecretElicitationTests` asks in a session.
-  @Test func aRequestOutsideAToolCallGivesNoReference() async throws {
-    let port = AgentMCPServerSecrets(writer: InMemoryWritableSecretStore())
-
-    #expect(try await port.request(server: "remote", key: .env("TOKEN")) == nil)
-  }
-
   // MARK: - The agent
 
-  /// The registry of the agent writes the user settings and the secret
-  /// store: the file holds the reference, the store holds the value, and
-  /// the merged configuration resolves the header of a server that a person
-  /// added.
+  /// The registry of the agent writes the user settings: the file holds the
+  /// `keychain:` reference that the app gave, and the merged configuration
+  /// resolves the header of a server that a person added from the item that
+  /// the app wrote to the secret store.
   @Test func theRegistryOfTheAgentWritesTheSettingsAndTheSecretStore() async throws {
     let secrets = InMemoryWritableSecretStore()
     let composed = try await composeStubAgent(
       name: "MCPServerRegistryMountTests", label: "MCPServerRegistryMountTests-agent",
       secretStore: secrets)
     let entry = MCPServerEntry(
-      name: "remote", transport: .http(url: "https://example.com/mcp", headers: [:]))
+      name: "remote",
+      transport: .http(
+        url: "https://example.com/mcp",
+        headers: ["Authorization": "keychain:mcp.remote.header.Authorization"]))
     let registry = composed.agent.mcpServerRegistry
+    try secrets.setValue("token-2", forReference: "mcp.remote.header.Authorization")
 
-    _ = try await registry.add(entry, secrets: [.header("Authorization"): "token-2"])
+    _ = try await registry.add(entry)
     let cwd = makeResolvedDirectory(label: "MCPServerRegistryMountTests-agent-cwd")
     let merged = try await composed.agent.settingsStore.merged(for: cwd).configuration
     await composed.closeOpenSessions()
 
-    #expect(try secrets.value(forReference: "mcp.remote.header.Authorization") == "token-2")
     guard case .enabled(let servers) = merged.tools.mcp,
       case .http(_, let headers) = servers.first?.transport
     else {

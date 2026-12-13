@@ -139,8 +139,7 @@ import Testing
 
   /// The `keychain:` reference of ``secretEnvName``, which the store holds
   /// with ``secretValue``: the own item of the env variable.
-  private static let secretEnvReferenceName = MCPSecretKey.env(secretEnvName).keychainItemName(
-    server: elicitingServerName)
+  private static let secretEnvReferenceName = "mcp.\(elicitingServerName).env.\(secretEnvName)"
 
   /// The `keychain:` reference of the Exa key, which no store holds. Its
   /// warning writes a log record.

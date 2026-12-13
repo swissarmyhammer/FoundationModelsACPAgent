@@ -60,7 +60,7 @@ struct ConfigShowTests {
     "tools:\n  web:\n    apiKeys:\n      tavily: keychain:\(webReferenceName)\n"
 
   /// The reference name of the MCP header token.
-  private static let mcpReferenceName = MCPSecretKey.header("Authorization").keychainItemName(server: "remote")
+  private static let mcpReferenceName = "mcp.remote.header.Authorization"
 
   /// The value that the store gives for ``mcpReferenceName``.
   private static let mcpReferenceValue = "show-mcp-secret-value-6a20f9"

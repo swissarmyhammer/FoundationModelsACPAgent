@@ -75,7 +75,7 @@ import Testing
 
   /// A server whose header names the item of another server gets the value.
   @Test func aServerGetsTheItemOfAnotherServer() throws {
-    let otherItem = MCPSecretKey.header("Authorization").keychainItemName(server: "github")
+    let otherItem = "mcp.github.header.Authorization"
     let loaded = try ConfigurationLoaderTests.Fixture().loadProjectConfig(
       """
       tools:

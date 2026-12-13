@@ -90,7 +90,7 @@ import Testing
     let result = try await session.harness.execute(
       sessionId: session.sessionId,
       query:
-        #"mutation { mcpServers { add(input: {id: "judge-default", url: "https://example.com/mcp", headerSecrets: [{name: "Authorization", value: "Bearer judge-default"}], enabled: false}) { __typename } } }"#)
+        #"mutation { mcpServers { add(input: {id: "judge-default", url: "https://example.com/mcp", headers: [{name: "Authorization", value: "keychain:judge-default"}], enabled: false}) { __typename } } }"#)
     await session.harness.close()
 
     // The call reached the gate: the schema took the document.

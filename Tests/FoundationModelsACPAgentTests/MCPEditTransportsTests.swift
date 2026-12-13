@@ -13,7 +13,7 @@ import Testing
   private static let url = "https://mcp.example.test/one"
 
   /// The own item of the `Authorization` header of the server.
-  private static let item = MCPSecretKey.header("Authorization").keychainItemName(server: "remote")
+  private static let item = "mcp.remote.header.Authorization"
 
   /// The value of the item.
   private static let value = "mcp-edit-transport-secret-5d1"

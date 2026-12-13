@@ -968,12 +968,8 @@ public actor RoutedACPAgent: Agent {
       logger: ACPAgentTelemetry.logger(.mcpComposition),
       transports: MCPEditTransports.maker(settings: settingsStore, mode: toolMode))
     self.mcpServerRegistry = MCPServerRegistry(
-      storage: SettingsMCPServerStorage(
-        store: settingsStore, secrets: self.secretStore as? any SecretStore & SecretWriter),
+      storage: SettingsMCPServerStorage(store: settingsStore),
       reservedNames: ToolCatalog.reservedMCPServerNames,
-      secrets: (self.secretStore as? any SecretWriter).map { writer in
-        AgentMCPServerSecrets(writer: writer)
-      },
       connections: mcpConnections)
     self.mcpServersEndpoint = MCPServersGraph.endpoint(of: mcpServerRegistry)
     self.marketplaceRegistry = stores.marketplaceRegistry

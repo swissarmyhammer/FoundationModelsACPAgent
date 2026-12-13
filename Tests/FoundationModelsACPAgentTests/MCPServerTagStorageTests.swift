@@ -21,9 +21,6 @@ import Testing
     /// The settings of the fixture.
     let settings: SettingsGraphFixture
 
-    /// The secret store of the fixture.
-    let secrets = InMemoryWritableSecretStore()
-
     /// Makes the settings and adds one http server with no tag.
     ///
     /// - Parameter label: The label of the folders.
@@ -42,8 +39,7 @@ import Testing
     /// - Returns: The registry.
     func makeRegistry() -> MCPServerRegistry {
       MCPServerRegistry(
-        storage: SettingsMCPServerStorage(store: settings.store, secrets: secrets),
-        reservedNames: [], secrets: AgentMCPServerSecrets(writer: secrets))
+        storage: SettingsMCPServerStorage(store: settings.store), reservedNames: [])
     }
 
     /// The tags of the server, read through a new registry.

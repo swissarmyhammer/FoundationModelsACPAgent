@@ -10,8 +10,8 @@ import Testing
 /// The Keychain item of an MCP server that the app writes itself (D100 d,
 /// card ^ze9xa92): no secret value goes through the endpoint or the tool.
 ///
-/// The app writes the token into the secret store of the agent under the item name of Multitool
-/// (`MCPSecretKey.keychainItemName(server:)`), and it sends only the `keychain:` reference through
+/// The app writes the token into the secret store of the agent under an item name that it
+/// chooses, and it sends only the `keychain:` reference through
 /// the `mcpServers` or the `settings` endpoint. Each test starts with the item in the store. After
 /// the write, the next load resolves the item, whether the write came through the tunnel of a
 /// device of the user or from a model run (no viewer, in a `ToolContext`).
@@ -23,7 +23,7 @@ import Testing
   private static let headerName = "Authorization"
 
   /// The item that the app writes: the own item of the header.
-  private static let item = MCPSecretKey.header(headerName).keychainItemName(server: serverName)
+  private static let item = "mcp.\(serverName).header.\(headerName)"
 
   /// The reference that the app sends in place of the value.
   private static let reference = ConfiguredSecret.referencePrefix + item

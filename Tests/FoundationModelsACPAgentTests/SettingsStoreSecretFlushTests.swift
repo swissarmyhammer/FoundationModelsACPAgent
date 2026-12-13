@@ -47,11 +47,11 @@ import Testing
 
   /// The reference name of the MCP header token: the own item of the
   /// header (card ^42v3rrv).
-  private static let headerReference = MCPSecretKey.header("Authorization").keychainItemName(server: "github-remote")
+  private static let headerReference = "mcp.github-remote.header.Authorization"
 
   /// The reference name of the MCP env token: the own item of the env
   /// variable.
-  private static let envReference = MCPSecretKey.env("GITHUB_TOKEN").keychainItemName(server: "github-local")
+  private static let envReference = "mcp.github-local.env.GITHUB_TOKEN"
 
   /// A literal MCP header value in the session file.
   private static let literalHeaderValue = "mcp-literal-header-value-3b07f9"

@@ -19,7 +19,7 @@ import Testing
   private static let serverName = "edit_loopback"
 
   /// The own item of the `TOKEN` variable of the server.
-  private static let item = MCPSecretKey.env("TOKEN").keychainItemName(server: serverName)
+  private static let item = "mcp.\(serverName).env.TOKEN"
 
   /// The value of the item.
   private static let token = "mcp-edit-reconnect-token-8b2"

@@ -529,11 +529,11 @@ import Testing
   /// A literal MCP header value of the `keychain:` cases.
   /// The reference of the `TOKEN` variable of the MCP server of the
   /// `keychain:` cases: the own item of the variable (card ^42v3rrv).
-  private static let envReferenceName = MCPSecretKey.env("TOKEN").keychainItemName(server: "echoer")
+  private static let envReferenceName = "mcp.echoer.env.TOKEN"
 
   /// The reference of the `Authorization` header of the MCP server of the
   /// `keychain:` cases: the own item of the header.
-  private static let headerReferenceName = MCPSecretKey.header("Authorization").keychainItemName(server: "remote")
+  private static let headerReferenceName = "mcp.remote.header.Authorization"
 
   private static let literalHeaderValue = "builtin-literal-header-2c58d1"
 

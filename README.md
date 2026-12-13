@@ -408,7 +408,7 @@ and `kanban` groups have no switch: they are always on.
 | `marketplacesTrash` | Not a tool: the Trash of the marketplace list of the level. `trash marketplace` moves a marketplace from `tools.marketplaces` to this list, `restore marketplace` puts it back, and `empty trash` removes it for good. A session reads no marketplace of the Trash | `tools.marketplacesTrash` |
 | `marketplaceFetchTimeoutSeconds` | Not a tool: the time limit, in seconds, of one fetch of a marketplace. The default is 60, and there is no value that sets the limit off: the value is above 0 | `tools.marketplaceFetchTimeoutSeconds` |
 | `settleSeconds` | Not a tool: the settle period of each session, in seconds: how long a background call (a snippet of `runCode`, `start agent`) waits for its own work before it answers with the pending envelope and delivers its result later as mail. The wait also ends at once, with no timer, when a question of the call opens, or when an inner run goes to the background; the period is the fallback. The default is 6, and there is no value that sets the period off: the value is above 0. The source of the default is the 6 s that Multitool used until 2026-12-12; the number is not measured | `tools.settleSeconds` |
-| `mcpTrash` | Not a tool: the Trash of the MCP servers of the user level. `trash mcp server` moves a server from `tools.mcp` to this list, `restore mcp server` puts it back, and `empty trash` removes it for good. A session connects no server of the Trash. A secret of a server in the Trash is in the Keychain item of its trash ID (`mcp.trash.<trashID>.header.<name>`), so a new server with the same name does not read it | `tools.mcpTrash` |
+| `mcpTrash` | Not a tool: the Trash of the MCP servers of the user level. `trash mcp server` moves a server from `tools.mcp` to this list, `restore mcp server` puts it back, and `empty trash` removes it for good. A session connects no server of the Trash. The record of a server in the Trash keeps its `keychain:<name>` references as they are; the Trash never moves or deletes a Keychain item | `tools.mcpTrash` |
 | `ask` | The `ask` tool of `FoundationModelsMultitool`: ask the person a question and wait for the answer. The operations are `text`, `number`, `confirm`, `choose`, `choose many` and `form`. The model calls the direct tool (`ask({ op: "confirm", message })`) or a verb in a snippet (`tools.ask.confirm({ message })`). Each answer is `{ action, content, reason }`. Only a session with a person has the tool. A headless session (a schedule firing, `acp-agent run`, or a client with no elicitation capability) does not have it. A skill reads `tools.ask.enabled` | none |
 | `agents` | The standalone `agents` tool of `FoundationModelsAgents` — `start agent`, `check agent`, `cancel agent`, `send agent`, `search agents` and `send caller`, with each other operation on agents and schedules in the `graphql` tool — over the agent folders `<id>/AGENT.md` and `agents/<id>/AGENT.md` of the `agents` dotfolder stack. Always on | none |
 
@@ -1486,8 +1486,16 @@ code gives the local detail.
   literal.
 - **The MCP Trash changes only through the `mcpServers` endpoint.** A write of
   `tools.mcpTrash` through the `settings` endpoint or tool is refused for each
-  caller (`MCP_TRASH_READ_ONLY`). A save of the `mcpServers` endpoint moves a
-  Keychain item with its server at a rename, a move to the Trash or a restore.
+  caller (`MCP_TRASH_READ_ONLY`). 
+- **The agent never writes a secret value of an MCP server.** The `mcpServers`
+  endpoint and tool take no secret value (`headerSecrets`, `envSecrets`,
+  `secretHeaderNames` and `secretEnvNames` are gone). The app writes the secret
+  to the Keychain under a name of its choice, and sends only the reference
+  `keychain:<name>` in a `headers` or `env` value. The agent reads the item
+  when it connects the server. A save, a rename, a move to the Trash or a
+  restore keeps the reference as it is and never writes, moves or deletes a
+  Keychain item. A `headers` value that is not a `keychain:` reference is
+  refused.
 - **A secret key holds a reference.** Through the endpoint and through the tool, a read of a
   secret key gives its `keychain:<name>` reference, or `<redacted>` for a literal of a file. The
   secret keys are `tools.web.apiKeys.<provider>`, the `headers` of each `tools.mcp` server,

@@ -153,8 +153,8 @@ extension ToolCatalog {
   private static func doctorMCPServerRegistry(_ context: CatalogGroupContext) -> MCPServerRegistry {
     MCPServerRegistry(
       storage: SettingsMCPServerStorage(
-        store: SettingsStore(settingsFolders: context.settingsFolders), secrets: nil),
-      reservedNames: reservedMCPServerNames, secrets: nil)
+        store: SettingsStore(settingsFolders: context.settingsFolders)),
+      reservedNames: reservedMCPServerNames)
   }
 
   /// The `rules` tool of the doctor: the rule book of the working directory, with a checker that

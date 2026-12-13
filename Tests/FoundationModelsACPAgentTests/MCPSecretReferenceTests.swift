@@ -27,10 +27,10 @@ import Testing
   private static let stdioServerName = "github-local"
 
   /// The reference name of the header token.
-  private static let headerReference = MCPSecretKey.header(headerName).keychainItemName(server: httpServerName)
+  private static let headerReference = "mcp.\(httpServerName).header.\(headerName)"
 
   /// The reference name of the env token.
-  private static let envReference = MCPSecretKey.env(envName).keychainItemName(server: stdioServerName)
+  private static let envReference = "mcp.\(stdioServerName).env.\(envName)"
 
   /// The value that the store holds for ``headerReference``.
   private static let headerValue = "mcp-header-secret-value-51c7e2"

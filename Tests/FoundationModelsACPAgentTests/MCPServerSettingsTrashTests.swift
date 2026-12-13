@@ -10,9 +10,8 @@ import Testing
 /// the records of the Trash in `tools.mcpTrash`, beside `tools.mcp`, and the registry of
 /// Multitool moves a server to the Trash, puts it back and empties the Trash through it.
 ///
-/// A secret of a trashed server moves to an item of its trash id
-/// (`mcp.trash.<trashID>.header.<n>`), so a new live server of the same name never reads it,
-/// and a restore moves it back.
+/// The header of the server is a `keychain:<name>` reference. A trash, a restore and an empty
+/// of the Trash keep the reference as it is, and they never touch the Keychain item.
 @Suite struct MCPServerSettingsTrashTests {
   /// The name of the server that goes to the Trash.
   private static let name = "remote"
@@ -20,23 +19,17 @@ import Testing
   /// The header of the secret of the server.
   private static let header = "Authorization"
 
-  /// The value of the secret.
-  private static let secret = "t1"
-
-  /// The item of the secret under the live name of the server.
-  private static let liveItem = "mcp.remote.header.Authorization"
+  /// The reference of the header of the server.
+  private static let reference = "keychain:mcp.remote.header.Authorization"
 
   /// The time of the trash in each test.
   private static let trashTime = Date(timeIntervalSince1970: 1_800_000_000)
 
-  /// The settings store, the secret store and a registry over the user level, with one http
-  /// server whose header is a secret.
+  /// The settings store and a registry over the user level, with one http
+  /// server whose header is a `keychain:` reference.
   private struct Fixture {
     /// The settings of the fixture.
     let settings: SettingsGraphFixture
-
-    /// The secret store.
-    let secrets: InMemoryWritableSecretStore
 
     /// The registry over the storage of the user level.
     let registry: MCPServerRegistry
@@ -45,18 +38,17 @@ import Testing
     ///
     /// - Parameters:
     ///   - label: The label of the folders.
-      /// - Throws: The error of the add.
+    /// - Throws: The error of the add.
     init(_ label: String) async throws {
       settings = try SettingsGraphFixture(label: "mcp-trash-\(label)")
-      secrets = InMemoryWritableSecretStore()
       registry = MCPServerRegistry(
-        storage: SettingsMCPServerStorage(store: settings.store, secrets: secrets),
-        reservedNames: [], secrets: AgentMCPServerSecrets(writer: secrets))
+        storage: SettingsMCPServerStorage(store: settings.store), reservedNames: [])
       _ = try await registry.add(
         MCPServerEntry(
           name: MCPServerSettingsTrashTests.name,
-          transport: .http(url: "https://example.com/mcp", headers: [:])),
-        secrets: [.header(MCPServerSettingsTrashTests.header): MCPServerSettingsTrashTests.secret])
+          transport: .http(
+            url: "https://example.com/mcp",
+            headers: [MCPServerSettingsTrashTests.header: MCPServerSettingsTrashTests.reference])))
     }
 
     /// Moves the server to the Trash.
@@ -67,14 +59,6 @@ import Testing
     func trash() async throws -> TrashedItem<MCPServerEntry> {
       try await registry.trash(
         named: MCPServerSettingsTrashTests.name, at: MCPServerSettingsTrashTests.trashTime)
-    }
-
-    /// The item of the secret of a record of the Trash.
-    ///
-    /// - Parameter record: The record.
-    /// - Returns: The item name.
-    static func trashItem(of record: TrashedItem<MCPServerEntry>) -> String {
-      "mcp.trash.\(record.trashID).header.\(MCPServerSettingsTrashTests.header)"
     }
   }
 
@@ -87,56 +71,23 @@ import Testing
     #expect(try await fixture.registry.list().isEmpty)
   }
 
-  /// A trash keeps the secret of the server, under an item of its trash id.
-  @Test func aTrashKeepsTheSecretUnderItsTrashID() async throws {
+  /// A trash keeps the reference of the header in the record.
+  @Test func aTrashKeepsTheReferenceInTheRecord() async throws {
     let fixture = try await Fixture("keep")
 
     let record = try await fixture.trash()
 
-    #expect(try fixture.secrets.value(forReference: Fixture.trashItem(of: record)) == Self.secret)
+    #expect(record.item.transport == .http(url: "https://example.com/mcp", headers: [Self.header: Self.reference]))
   }
 
-  /// After a trash, no secret stays readable under the live name of the server.
-  @Test func aTrashLeavesNoSecretUnderTheLiveName() async throws {
-    let fixture = try await Fixture("live-name")
-
-    try await fixture.trash()
-
-    #expect(try fixture.secrets.value(forReference: Self.liveItem) == nil)
-  }
-
-  /// A new live server of the same name does not read the secret of the trashed server.
-  @Test func aNewServerOfTheSameNameDoesNotSeeTheTrashedSecret() async throws {
-    let fixture = try await Fixture("same-name")
-    try await fixture.trash()
-
-    let reference = MCPSecretKey.header(Self.header).keychainReference(server: Self.name)
-    _ = try await fixture.registry.add(
-      MCPServerEntry(
-        name: Self.name,
-        transport: .http(url: "https://example.com/other", headers: [Self.header: reference])))
-
-    #expect(try fixture.secrets.value(forReference: Self.liveItem) == nil)
-  }
-
-  /// Put Back gives the secret back under the live name of the server.
-  @Test func aRestoreGivesTheSecretBack() async throws {
+  /// Put Back gives the server back with the same reference.
+  @Test func aRestoreGivesTheReferenceBack() async throws {
     let fixture = try await Fixture("restore")
     let record = try await fixture.trash()
 
-    _ = try await fixture.registry.restore(named: Self.name, trashID: record.trashID)
+    let restored = try await fixture.registry.restore(named: Self.name, trashID: record.trashID)
 
-    #expect(try fixture.secrets.value(forReference: Self.liveItem) == Self.secret)
-  }
-
-  /// Empty Trash deletes the secret of the record.
-  @Test func anEmptyTrashDeletesTheSecret() async throws {
-    let fixture = try await Fixture("empty")
-    let record = try await fixture.trash()
-
-    try await fixture.registry.emptyTrash()
-
-    #expect(try fixture.secrets.value(forReference: Fixture.trashItem(of: record)) == nil)
+    #expect(restored.transport == .http(url: "https://example.com/mcp", headers: [Self.header: Self.reference]))
   }
 
   /// The Trash survives a reload: a new store over the same files reads the record from
@@ -151,5 +102,4 @@ import Testing
 
     #expect(records.map(\.trashID) == [record.trashID])
   }
-
 }
