@@ -38,6 +38,12 @@ final class MCPBackgroundConnect: Sendable, Stoppable {
       FoundationModelsMultitool.MCPServer, [StdioServerProcess.ShutdownHandle]
     ) async throws -> Void
 
+  /// What the host does with a server whose connect a disable ended (``MCPComposition/ServerOutcome/FailureReason/connectReplaced``):
+  /// it adds the server and its processes to the pool of the session, so the close of the session
+  /// shuts them down, also when an enable connected the server after the disable. The server is
+  /// not in the registry, and it has no outcome `connected`.
+  typealias Kept = Connected
+
   /// One entry of the roster and its server. The server exists before it connects, so the
   /// `mcpServers` endpoint can turn it off while it connects.
   private struct Slot: Sendable {
@@ -141,10 +147,10 @@ final class MCPBackgroundConnect: Sendable, Stoppable {
   }
 
   /// The servers that connect now or are connected, in roster order. A server that failed is not
-  /// one of them. The `mcpServers` endpoint reaches these servers.
+  /// one of them, except a server whose connect a disable ended: an enable connects it again. The `mcpServers` endpoint reaches these servers.
   var attachableServers: [FoundationModelsMultitool.MCPServer] {
     state.withLock { state in
-      slots.indices.filter { !state.outcomes[$0].result.isFailed }.map { slots[$0].server }
+      slots.indices.filter { !state.outcomes[$0].result.isLost }.map { slots[$0].server }
     }
   }
 
@@ -250,7 +256,11 @@ final class MCPBackgroundConnect: Sendable, Stoppable {
   ///     the session, whose `connected` closure adds the servers.
   ///   - connected: What the host does with a server that connected, before its outcome is
   ///     `connected`.
-  func start(owning owned: (any Stoppable)? = nil, connected: @escaping Connected) {
+  ///   - kept: What the host does with a server whose connect a disable ended.
+  func start(
+    owning owned: (any Stoppable)? = nil, connected: @escaping Connected,
+    kept: @escaping Kept = { _, _ in }
+  ) {
     state.withLock { state in
       guard state.task == nil, !state.isStopped else {
         return
@@ -259,7 +269,7 @@ final class MCPBackgroundConnect: Sendable, Stoppable {
       state.task = Task { [self] in
         await withTaskGroup(of: Void.self) { group in
           for index in slots.indices {
-            group.addTask { await self.connect(index, connected: connected) }
+            group.addTask { await self.connect(index, connected: connected, kept: kept) }
           }
         }
       }
@@ -303,7 +313,8 @@ final class MCPBackgroundConnect: Sendable, Stoppable {
   /// - Parameters:
   ///   - index: The index of the entry in the roster.
   ///   - connected: What the host does with the server after the connect.
-  private func connect(_ index: Int, connected: Connected) async {
+  ///   - kept: What the host does with the server when a disable ended the connect.
+  private func connect(_ index: Int, connected: Connected, kept: Kept) async {
     let slot = slots[index]
     var spawned: [StdioServerProcess.ShutdownHandle] = []
     let result: Outcome.Result
@@ -314,6 +325,15 @@ final class MCPBackgroundConnect: Sendable, Stoppable {
       try await connected(slot.server, spawned)
       state.withLock { $0.processes += spawned }
       result = .connected
+    } catch MCPCompositionError.connectReplaced {
+      // A disable ended the connect, and an enable can connect the server again with its
+      // transport factory. So the server and its processes stay, and the pool closes them.
+      do {
+        try await kept(slot.server, spawned)
+      } catch {
+        await MCPComposition.shutDown(servers: [slot.server], processes: spawned)
+      }
+      result = .failed(reason: .connectReplaced)
     } catch {
       await MCPComposition.shutDown(servers: [slot.server], processes: spawned)
       result = .failed(reason: Outcome.FailureReason(connectError: error))
@@ -356,9 +376,10 @@ final class MCPBackgroundConnect: Sendable, Stoppable {
 }
 
 extension MCPComposition.ServerOutcome.Result {
-  /// Whether the server did not connect and does not connect now.
-  fileprivate var isFailed: Bool {
-    if case .failed = self { true } else { false }
+  /// Whether the server did not connect and does not connect now, and no enable can connect it:
+  /// a failure other than a disable that ended the connect.
+  fileprivate var isLost: Bool {
+    if case .failed(let reason) = self { reason != .connectReplaced } else { false }
   }
 }
 

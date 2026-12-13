@@ -16,53 +16,6 @@ import Testing
 /// shell that waits for a line in a named pipe before it starts the `mcp-test-server` executable
 /// (``GatedServer``). So the test knows that the server runs, and decides when it can answer.
 @Suite(.closesHarnesses) struct MCPConnectEndTests {
-  // MARK: - The server with a gate
-
-  /// A stdio MCP server that does not answer before the test opens its gate.
-  private struct GatedServer {
-    /// The name of the server.
-    let name: String
-
-    /// The script of the server. Its arguments are the pipe and the executable.
-    private static let script = #"read line < "$1"; exec "$2" "$3" "$4""#
-
-    /// The script of a server that exits at its gate and never starts the executable.
-    private static let exitingScript = #"read line < "$1"; exit 0"#
-
-    /// The pipe that the shell reads.
-    private let pipe: URL
-
-    /// The server, as the client gives it in `session/new`.
-    let clientServer: FoundationModelsACP.MCPServer
-
-    /// Makes the pipe and the server.
-    ///
-    /// - Parameters:
-    ///   - name: The name of the server.
-    ///   - exitsAtTheGate: Whether the process ends at the open of its gate, before it answers.
-    /// - Throws: When the pipe cannot be made, or when the executable is not there.
-    init(name: String = "gated", exitsAtTheGate: Bool = false) throws {
-      self.name = name
-      pipe = makeResolvedDirectory(label: "MCPConnectEndTests-gate").appendingPathComponent("gate")
-      try BlockingFIFO.makePipe(at: pipe)
-      clientServer = .stdio(
-        MCPServerStdio(
-          command: AbsolutePath(rawValue: "/bin/sh"), name: name,
-          args: [
-            "-c", exitsAtTheGate ? Self.exitingScript : Self.script, "sh", pipe.path, try BuiltProductLocator.mcpTestServerURL().path,
-            ServerMode.flagName, ServerMode.echo.rawValue,
-          ]))
-    }
-
-    /// Waits until the process of the server runs and waits at its gate.
-    ///
-    /// - Returns: The gate.
-    /// - Throws: When the process does not come.
-    func waitUntilItWaits() async throws -> FileHandle {
-      try await BlockingFIFO.openWriteEnd(at: pipe)
-    }
-  }
-
   /// Opens a gate.
   ///
   /// - Parameter gate: The gate.

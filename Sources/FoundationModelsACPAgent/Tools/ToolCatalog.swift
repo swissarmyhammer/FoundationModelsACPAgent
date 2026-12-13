@@ -707,13 +707,18 @@ public enum ToolCatalog {
     refresher.start()
     let pool = built.pool
     await pool.attach(attachment: connect)
-    connect.start(owning: refresher) { server, processes in
+    let keep: MCPBackgroundConnect.Kept = { server, processes in
       await pool.add(server: server)
       for process in processes {
         await pool.add(process: process)
       }
-      try await refresher.addServer(server)
     }
+    connect.start(
+      owning: refresher,
+      connected: { server, processes in
+        try await keep(server, processes)
+        try await refresher.addServer(server)
+      }, kept: keep)
   }
 
   /// The `marketplaces` endpoint of a session, the endpoint of the marketplaces

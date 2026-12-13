@@ -108,6 +108,47 @@ import Testing
     #expect(states == [.ready])
   }
 
+  /// A disable during the first connect, and then an enable, connects the server. The disable ends
+  /// the first connect, the server stays attached with the state `disconnected`, and the enable
+  /// starts a new process of the server: it answers when its gate opens.
+  @Test func anEnableAfterADisableDuringTheFirstConnectConnectsTheServer() async throws {
+    let server = try GatedServer()
+    let composed = try await composeStubAgent(
+      name: "MCPSessionDisconnectTests", label: "MCPSessionDisconnectTests-first-connect")
+    _ = try await composed.agent.mcpServerRegistry.add(server.registryEntry)
+    _ = try await composed.agent.initialize(AgentClientHarness.makeInitializeRequest())
+    let sessionId = try await composed.agent.newSession(
+      AgentClientHarness.makeNewSessionRequest(
+        cwd: makeResolvedDirectory(label: "MCPSessionDisconnectTests-first-connect-cwd"))
+    ).sessionId
+    let firstGate = try await server.waitUntilItWaits()
+    let surface = try #require(await composed.agent.sessions[sessionId]?.surface)
+
+    _ = try await composed.agent.mcpServerRegistry.setEnabled(false, named: server.name)
+    try await surface.waitForMCPServers()
+    let afterTheDisable = await composed.agent.mcpConnections.connections(of: server.name).map(\.state)
+    let changes = composed.agent.mcpConnections.changes()
+    _ = try await composed.agent.mcpServerRegistry.setEnabled(true, named: server.name)
+    // The new process waits at the same gate. The end of the first process closed its reader.
+    let secondGate = try await server.waitUntilItWaits()
+    try secondGate.write(contentsOf: Data("go\n".utf8))
+    withExtendedLifetime(firstGate) {}
+
+    func hasEnded(_ states: [MCPServerState]) -> Bool {
+      states == [.ready] || states.contains(where: { if case .faulted = $0 { true } else { false } })
+    }
+    var states = await composed.agent.mcpConnections.connections(of: server.name).map(\.state)
+    if !hasEnded(states) {
+      for await name in changes where name == server.name {
+        states = await composed.agent.mcpConnections.connections(of: server.name).map(\.state)
+        if hasEnded(states) { break }
+      }
+    }
+    await composed.closeOpenSessions()
+    #expect(afterTheDisable == [.disconnected])
+    #expect(states == [.ready])
+  }
+
   /// The close of a session detaches its servers: the port has no connection of the server.
   @Test func aCloseDetachesTheSession() async throws {
     let fixture = try await Fixture(label: "close")
