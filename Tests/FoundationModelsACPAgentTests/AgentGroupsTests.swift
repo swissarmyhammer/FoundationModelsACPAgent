@@ -13,10 +13,9 @@ import Testing
   /// The fields of the group `settings`, by the root type, as the contract names them.
   private static let settingsFields = GraphQLCatalogGroup.Fields(
     query: [
-      "show": "setting", "diagnostics": "problems", "sections": "sections",
-      "reasoningEffort": "reasoningEffort", "cursor": "cursor",
+      "show": "setting", "diagnostics": "problems", "sections": "sections", "cursor": "cursor",
     ],
-    mutation: ["update": "updateSetting", "clear": "clearSetting", "setReasoningEffort": "setReasoningEffort"])
+    mutation: ["update": "updateSetting", "clear": "clearSetting"])
 
   /// The fields of the group `profiles`, by the root type, as the contract names them.
   private static let profilesFields = GraphQLCatalogGroup.Fields(

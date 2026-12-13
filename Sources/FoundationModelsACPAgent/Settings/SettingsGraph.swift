@@ -39,11 +39,6 @@ import GraphQL
 ///   subscription gives the changes of the user level only. A cursor far
 ///   behind gives the newest change of each key. A cursor of another run or
 ///   after the newest change ends it with `RESYNC_REQUIRED`.
-/// - `Query.reasoningEffort` and `Mutation.setReasoningEffort(input:)` read
-///   and set the reasoning effort level of the session of a ``SettingsTool``
-///   call (D218): the agent changes the level of its own session. A call of
-///   the endpoint has no session, and both give `NO_SESSION`
-///   (``SettingsGraphError/noSessionReasoningEffort``).
 ///
 /// The change log is the log of the store
 /// (``SettingsStore/loggedChanges(after:where:)``), and the agent makes one
@@ -80,10 +75,6 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
 
   /// The Graphiti engine of the endpoint.
   private let api: SettingsGraphAPI
-
-  /// The reasoning effort control of the agent, which the agent binds after
-  /// it makes the endpoint (``bind(reasoningEffort:)``).
-  private let reasoningEffort = SessionReasoningEffortBinding()
 
   /// Makes the endpoint over a store.
   ///
@@ -148,15 +139,6 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
     return hints.table
   }
 
-  /// Binds the reasoning effort control of the agent (D218), so that the
-  /// ``SettingsTool`` of each session reads and sets the level of its
-  /// session. The agent calls it one time, in its initializer.
-  ///
-  /// - Parameter control: The control of the agent.
-  func bind(reasoningEffort control: any SessionReasoningEffortControl) {
-    reasoningEffort.bind(control)
-  }
-
   /// Runs one GraphQL document.
   ///
   /// - Parameters:
@@ -209,9 +191,7 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
     return try await api.respond(
       to: query, variables: variables, operationName: operationName, nameHints: nameHints,
       formattedWith: .sortedKeys,
-      context: SettingsGraphContext(
-        viewer: viewer, sessionDirectory: sessionDirectory,
-        reasoningEffort: reasoningEffort.access(sessionDirectory: sessionDirectory)))
+      context: SettingsGraphContext(viewer: viewer, sessionDirectory: sessionDirectory))
   }
 
   /// Starts one GraphQL subscription.
@@ -235,6 +215,6 @@ public final class SettingsGraph: GraphQLEndpoint, Sendable {
     return try await api.subscribe(
       to: query, variables: variables, operationName: operationName, nameHints: nameHints,
       formattedWith: .sortedKeys,
-      context: SettingsGraphContext(viewer: viewer, sessionDirectory: nil, reasoningEffort: nil))
+      context: SettingsGraphContext(viewer: viewer, sessionDirectory: nil))
   }
 }

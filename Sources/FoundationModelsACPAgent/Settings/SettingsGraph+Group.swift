@@ -15,17 +15,14 @@ extension SettingsGraph {
     GraphQLCatalogGroup.Standard.show: "setting",
     GraphQLCatalogGroup.Standard.diagnostics: "problems",
     "sections": "sections",
-    "reasoningEffort": "reasoningEffort",
     GraphQLCatalogGroup.Standard.cursor: GraphQLCatalogGroup.Standard.cursor,
   ]
 
   /// The fields of the group in `Mutation`, by the name in the group, with the root field of the
-  /// endpoint: `updateSetting` → `update` and `clearSetting` → `clear` drop the noun `setting`;
-  /// `setReasoningEffort` is on another noun and keeps its name.
+  /// endpoint: `updateSetting` → `update` and `clearSetting` → `clear` drop the noun `setting`.
   static let groupMutationFields = [
     GraphQLCatalogGroup.Standard.update: "updateSetting",
     "clear": "clearSetting",
-    "setReasoningEffort": "setReasoningEffort",
   ]
 
   /// The name hints of the group (``AgentGroupNameHints``), built one time.

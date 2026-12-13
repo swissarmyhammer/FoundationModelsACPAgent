@@ -1057,9 +1057,6 @@ public actor RoutedACPAgent: Agent {
     // Empty Trash deletes the files of the agent of each deleted session through the agent
     // (card ^q293d42).
     await router.sessionDirectory.use(deletionHost: AgentSessionDeletionHost(agent: self))
-    // The settings tool of each session reads and sets the reasoning effort of that session
-    // through the agent (D218).
-    settingsEndpoint.bind(reasoningEffort: AgentReasoningEffortControl(agent: self))
     // The Pinned and Recent lists of this server are in a file of the state of this machine,
     // not in the recording of each session (D118 (e)).
     await router.sessionDirectory.use(

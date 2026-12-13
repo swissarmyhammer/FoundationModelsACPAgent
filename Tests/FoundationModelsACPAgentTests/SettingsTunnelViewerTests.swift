@@ -40,13 +40,7 @@ import Testing
     "query { settings { sections { items { name } } } }",
     "query { settings { diagnostics { items { level path } } } }",
     "query { settings { cursor } }",
-    "query { settings { reasoningEffort { level } } }",
   ]
-
-  /// The documents of ``readDocuments`` that a connection with
-  /// no session gets an answer for: `reasoningEffort` is a fact of a
-  /// session, and a call with no session gets `NO_SESSION`.
-  static let deviceReadDocuments = readDocuments.filter { !$0.contains("reasoningEffort") }
 
   /// The key path of the MCP servers of the user.
   private static let mcpKeyPath = ["tools", "mcp"]
@@ -85,7 +79,7 @@ import Testing
   }
 
   /// A connection keeps each read of the settings.
-  @Test(arguments: deviceReadDocuments)
+  @Test(arguments: readDocuments)
   func aUserDeviceReadOfEachFieldIsAnswered(document: String) async throws {
     let fixture = try await ViewerFixture.make()
 

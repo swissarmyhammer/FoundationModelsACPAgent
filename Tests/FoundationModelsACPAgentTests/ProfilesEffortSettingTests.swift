@@ -132,14 +132,11 @@ import Testing
     #expect(SettingsTool.toolDescription.contains(ProfilesConfiguration.help))
   }
 
-  /// A call of the endpoint has no session, thus it cannot read the
-  /// reasoning effort of a session.
-  @Test func theEndpointHasNoSessionReasoningEffort() async throws {
-    let fixture = try SettingsGraphFixture(label: "profiles-effort-no-session")
-
-    let read = try await fixture.run("{ reasoningEffort { level } }")
-
-    #expect(read.codes == [SettingsGraphError.noSessionReasoningEffort.code], "\(read.text)")
+  /// The settings tool does not set the reasoning effort of a session: its description sends the
+  /// model to `edit session` of the `sessions` tool, the one way.
+  @Test func theToolDescriptionPointsToEditSession() {
+    #expect(SettingsTool.toolDescription.contains("edit session"))
+    #expect(!SettingsTool.toolDescription.contains("setReasoningEffort"))
   }
 
   // MARK: - The start level of a new session

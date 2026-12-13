@@ -56,16 +56,6 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
   /// is the dotted key path of the change.
   case nullValue(keyPath: String)
 
-  /// `NO_SESSION`: a call reads or sets the reasoning effort of a session
-  /// (D218), and the call is not a call of the ``SettingsTool`` of a live
-  /// session. A client sets the level with `session/set_config_option`.
-  case noSessionReasoningEffort
-
-  /// `UNKNOWN_EFFORT`: a `setReasoningEffort` call gave a level that is not
-  /// a level of the model of the session (D218). `levels` is each level
-  /// that the session can take, and is empty for a model with no levels.
-  case unknownReasoningEffort(level: String, levels: [String])
-
   /// `MCP_TRASH_READ_ONLY`: a change of the settings writes the Trash of the
   /// MCP servers, `tools.mcpTrash` (card ^m9df7c5). The endpoint and the
   /// tool refuse it for each caller: a record of the Trash and a restore go
@@ -96,8 +86,6 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
     case .noLevel: SettingsStoreError.noLevelCode
     case .unreadableSecret: "SECRET_UNREADABLE"
     case .nullValue: "NULL_VALUE"
-    case .noSessionReasoningEffort: "NO_SESSION"
-    case .unknownReasoningEffort: "UNKNOWN_EFFORT"
     case .mcpTrashWrite: "MCP_TRASH_READ_ONLY"
     case .levelNotLoaded: Self.levelNotLoadedCode
     }
@@ -134,14 +122,6 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
     case .nullValue(let keyPath):
       "The value of \(keyPath) is null, and updateSetting does not take null. To remove the key from the "
         + "level, call clearSetting with the same id and level."
-    case .noSessionReasoningEffort:
-      "The reasoning effort is a fact of a live session. Only a call of that session reads and "
-        + "sets it. A client sets it with session/set_config_option."
-    case .unknownReasoningEffort(let level, let levels) where levels.isEmpty:
-      "\"\(level)\" is not a reasoning effort level: the model of this session has no levels."
-    case .unknownReasoningEffort(let level, let levels):
-      "\"\(level)\" is not a reasoning effort level of the model of this session. Give one of these levels: "
-        + "\(levels.joined(separator: ", "))."
     case .mcpTrashWrite:
       "The MCP Trash changes only through the MCP servers."
     case .levelNotLoaded:
@@ -164,7 +144,7 @@ public enum SettingsGraphError: StoreCodedError, Equatable {
         + "Correct the file, then read the setting again. The problems query lists this error."
     case .unknownSection, .invalidKeyPath, .relativeWorkingDirectory, .missingWorkingDirectory,
       .otherSessionWorkingDirectory, .templateNotKept, .invalidValue, .noLevel, .unreadableSecret,
-      .nullValue, .noSessionReasoningEffort, .unknownReasoningEffort:
+      .nullValue:
       nil
     }
   }

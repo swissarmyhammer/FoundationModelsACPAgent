@@ -81,11 +81,11 @@ public struct SettingsTool: GraphQLEndpointTool, GraphQLCatalogGroupProviding, O
     \(SettingsTool.reasoningEffortHelp)
     """
 
-  /// The help of the reasoning effort of the session of the tool (D218).
+  /// The help that points to the one way to change the reasoning effort of a session.
   static let reasoningEffortHelp =
-    "Query `reasoningEffort { level levels defaultLevel }` for the reasoning effort level of this session "
-    + "and the levels of its model. Change it with the mutation `setReasoningEffort(input: {level:})` and one of "
-    + "those levels; the change applies from the next turn of this session."
+    "The reasoning effort of this session is not a setting: read and change it with the `sessions` tool, "
+    + "the operation `edit session` with `reasoningEffort` and one of the levels of the model of the session; "
+    + "the change applies from the next turn."
 
   /// The name of the tool: `settings`.
   public let name = SettingsGraph.endpointName

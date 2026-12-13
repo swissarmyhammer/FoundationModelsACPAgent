@@ -1049,10 +1049,9 @@ profiles:
     effort: low
 ```
 
-The `settings` tool of a session also reads the level of its own session with
-the query `reasoningEffort { level levels defaultLevel }`, and changes it with
-the mutation `setReasoningEffort(input: {level:})`. A call of the `settings` endpoint has
-no session and gets `NO_SESSION`.
+The reasoning effort is a field of the session, not a setting: the `settings`
+endpoint and tool have no field for it. The description of the `settings` tool
+sends a model to `edit session` of the `sessions` tool.
 
 The `models` endpoint gives the levels, the default level and the Off flag of
 each model (`reasoningEffort`), and of the `standard` model of each profile. The
