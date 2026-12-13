@@ -433,10 +433,10 @@ import Testing
     pgrep.arguments = ["-f", path]
     let output = Pipe()
     pgrep.standardOutput = output
-    let exit = ProcessExitEvent(watching: pgrep)
+    let capture = ProcessOutputCapture(watching: pgrep, readingOutputOf: output)
+    defer { capture.stop() }
     try pgrep.run()
-    let data = output.fileHandleForReading.readDataToEndOfFile()
-    try await exit.wait()
+    let data = try await capture.output()
     guard pgrep.terminationStatus == pgrepMatchStatus else { return [] }
     return String(decoding: data, as: UTF8.self).split(separator: "\n").compactMap { pid_t($0) }
   }

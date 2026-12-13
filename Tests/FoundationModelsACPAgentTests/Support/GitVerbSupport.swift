@@ -263,17 +263,18 @@ enum GitVerbSupport {
     process.arguments = arguments
     process.currentDirectoryURL = directory
     process.standardOutput = output
+    process.standardInput = FileHandle.nullDevice
     process.environment = ProcessInfo.processInfo.environment.merging(isolatedConfiguration) {
       _, isolated in isolated
     }
-    let exit = ProcessExitEvent(watching: process)
+    let capture = ProcessOutputCapture(watching: process, readingOutputOf: output)
+    defer { capture.stop() }
     do {
       try process.run()
     } catch {
       throw SpawnFailure(error)
     }
-    let data = output.fileHandleForReading.readDataToEndOfFile()
-    try await exit.wait()
+    let data = try await capture.output()
     try #require(process.terminationStatus == 0, "git \(arguments) exited with an error")
     return String(decoding: data, as: UTF8.self)
   }
