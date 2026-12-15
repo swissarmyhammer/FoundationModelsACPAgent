@@ -1541,5 +1541,91 @@ class ARepeatIsCountedInOneSession(ScanTestCase):
         self.assertIn(f"{FIRST}: none", out.split("== repeated test runs")[1])
 
 
+# The snippet form of the coder of django__django-13933 (default24b, session
+# ...04E2C1, row 390): the script is a template-string variable, and the
+# command joins it into a python heredoc with +.
+CONCAT_EDIT = """const script = `
+p = 'django/forms/models.py'
+src = open(p).read()
+src = src.replace('a', 'b')
+open(p, 'w').write(src)
+print('done')
+`;
+const r = await tools.shell.run({ command: "python3 - <<'EOF'\\n" + script + "\\nEOF" });
+return r;"""
+# Row 446 of the same session: the script writes through a helper that it defines.
+HELPER_EDIT = """const script = `
+def sub_once(path, old, new):
+    src = open(path).read()
+    open(path, 'w').write(src.replace(old, new))
+
+sub_once('tests/admin_widgets/tests.py', 'a', 'b')
+`;
+const r = await tools.shell.run({ command: "python3 - <<'EOF'\\n" + script + "\\nEOF" });
+return r;"""
+
+
+class ACommandBuiltFromVariablesIsRead(ScanTestCase):
+    """On bench default24b, django__django-13933 said "no edit", although its
+    patch changes 5 files, and its repeated test runs ("no edit between")
+    were false. The coder built each command with + from a template-string
+    variable, and the scan read the first string literal of the command only."""
+
+    PASSED = ["Ran 9 tests in 0.017s", "", "OK"]
+    NOT_LOADED = ["Ran 1 test in 0.000s", "", "FAILED (errors=1)"]
+    COMMAND = "cd tests && python3 runtests.py model_forms.test_modelchoicefield 2>&1 | tail -5"
+
+    def commands(self, code):
+        """Give the command texts that the scan finds in the code."""
+        return [command for _, command in scan.shell_commands(code)]
+
+    def test_a_variable_joined_with_plus_is_part_of_the_command(self):
+        """`"python3 - <<'EOF'\\n" + script + "\\nEOF"` gives the whole heredoc."""
+        self.assertEqual(self.commands(CONCAT_EDIT), [
+            "python3 - <<'EOF'\n\np = 'django/forms/models.py'\nsrc = open(p).read()\n"
+            "src = src.replace('a', 'b')\nopen(p, 'w').write(src)\nprint('done')\n\nEOF"])
+
+    def test_a_template_part_is_resolved(self):
+        """`${name}` in a template literal of the command is the value of the variable."""
+        code = ('const t = "model_forms";\nconst r = await tools.shell.run({ command: `cd tests && python3 '
+                'runtests.py ${t}` });')
+        self.assertEqual(self.commands(code), ["cd tests && python3 runtests.py model_forms"])
+
+    def test_a_variable_set_with_plus_is_resolved(self):
+        """`const cmd = "a" + b;` gives the whole value to the command."""
+        code = ('const t = "model_forms";\nconst cmd = "cd tests && python3 runtests.py " + t;\n'
+                "const r = await tools.shell.run({ command: cmd });")
+        self.assertEqual(self.commands(code), ["cd tests && python3 runtests.py model_forms"])
+
+    def test_the_joined_heredoc_and_the_helper_are_edits(self):
+        """Both forms of the coder of django__django-13933 write a file."""
+        for code in (CONCAT_EDIT, HELPER_EDIT):
+            with self.subTest(code=code[:40]):
+                self.assertEqual([kind for _, kind, _ in scan.call_events(code)[0]], ["edit"])
+
+    def test_a_redirect_to_a_source_file_is_an_edit(self):
+        """`cat > tests/model_forms/test_zz_debug.py <<'EOF'` (row 434) creates a test module."""
+        command = "cat > tests/model_forms/test_zz_debug.py <<'EOF'\nfrom django.test import TestCase\nEOF"
+        self.assertEqual(scan.shell_events(command), ([("edit", None)], []))
+
+    def test_a_redirect_to_a_log_or_a_temp_file_is_no_edit(self):
+        """A log, a text, an out file, a file with no extension, or a file under /tmp keeps output, not code."""
+        for target in ("run.log", "notes.txt", "x.out", "out", "/tmp/check.py", "/private/tmp/check.py"):
+            with self.subTest(target=target):
+                self.assertEqual(scan.shell_events(f"python3 tests/runtests.py a > {target} 2>&1"),
+                                 ([("run", "runtests.py a")], [target]))
+
+    def test_a_joined_heredoc_edit_between_two_test_runs_is_no_repeat(self):
+        """Rows 386, 390 and 394 of session ...04E2C1: test, edit, the same test."""
+        code = run_code(self.COMMAND, "{ exit: r.exitCode, out: r.output }")
+        rows = (plain_call(10, code, awaited_report(self.NOT_LOADED, exit_code=1))
+                + plain_call(20, CONCAT_EDIT, inline_report(["done"]))
+                + plain_call(30, code, awaited_report(self.PASSED)))
+        out = self.scan_rows(FIRST, rows)
+        self.assertIn(f"{FIRST}: before the last edit: Ran 1 test in 0.000s FAILED (errors=1); "
+                      f"after it: Ran 9 tests in 0.017s OK  (last edit at seq 21)", out)
+        self.assertIn(f"{FIRST}: none", out.split("== repeated test runs")[1])
+
+
 if __name__ == "__main__":
     unittest.main()

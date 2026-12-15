@@ -178,6 +178,11 @@ RETURN_OBJECT_RE = re.compile(r"\breturn\s*\{")
 JS_ESCAPES = {"n": "\n", "t": "\t", "r": "\r"}
 # The JavaScript quote characters.
 JS_QUOTES = ("'", '"', "`")
+# A ${name} part of a template literal.
+TEMPLATE_PART_RE = re.compile(r"\$\{\s*([A-Za-z_$][\w$]*)\s*\}")
+# The levels of variables that the scan resolves in a string expression: a
+# variable whose value names a variable, and so on.
+JS_DEPTH = 4
 # A call of a verb that changes a file: a verb of EDIT_VERBS.
 EDIT_CALL_RE = re.compile(rf"\btools\.(?:{'|'.join(re.escape(v) for v in sorted(EDIT_VERBS))})\b")
 # The paths of an edit call: a path property, or a file line of a patch. A
@@ -188,6 +193,10 @@ EDIT_PATH_RE = re.compile(r"""\bpath\s*:\s*["'`]([^"'`]+)["'`]|\*\*\* (?:(?:Add|
 REDIRECT_RE = re.compile(r"^(\d*|&)(>>?|<)(.*)$")
 # The redirect target that keeps no output.
 DEV_NULL = "/dev/null"
+# The extensions of a redirect target that keeps output, not code: a log, a text, an out file.
+OUTPUT_EXTENSIONS = frozenset({".log", ".txt", ".out"})
+# The dirs of temporary files. A redirect into one keeps output, not code.
+TEMP_DIRS = ("/tmp/", "/private/tmp/", "/var/folders/", "/private/var/folders/")
 # A variable setting before a command: NAME=value.
 ASSIGN_RE = re.compile(r"^[A-Za-z_]\w*=")
 # The commands that run the command after them, and the options of each
@@ -1089,22 +1098,76 @@ def js_literal(code, i):
     return "".join(out), j + 1
 
 
-def string_value(code, name, before):
-    """Give the text of the last string literal that the snippet puts in the variable name before the index, or None."""
+def string_value(code, name, before, depth=0):
+    """Give the text of the last string value that the snippet puts in the variable name before the index, or None.
+
+    The value is a string expression (see js_expression): literals and
+    variables joined with +, with the ${name} parts of a template resolved.
+    """
     found = None
     for m in VAR_DEF_RE.finditer(code, 0, before):
-        lit = js_literal(code, m.end()) if m.group(1) == name else None
-        if lit:
-            found = lit[0]
+        value = js_expression(code, m.end(), m.start(), depth + 1) if m.group(1) == name else None
+        if value is not None:
+            found = value
     return found
+
+
+def resolve_template(code, text, before, depth):
+    """Put the value of each variable of a ${name} part of a template literal in its place.
+
+    A part that is not a variable with a string value stays as it is.
+    """
+    def value(m):
+        found = string_value(code, m.group(1), before, depth)
+        return m.group(0) if found is None else found
+    return TEMPLATE_PART_RE.sub(value, text)
+
+
+def js_expression(code, i, before, depth=0):
+    """Give the text of the string expression at code[i], or None when it starts with no string.
+
+    The expression is string literals and variable names joined with +, for
+    example `"python3 - <<'EOF'\\n" + script + "\\nEOF"` (django__django-13933,
+    bench default24b). A variable gets the last string value that the snippet
+    puts in it before the index before; a variable with no such value adds
+    nothing. A template literal gets the values of its ${name} parts.
+    Variables resolve to JS_DEPTH levels only.
+    """
+    if depth > JS_DEPTH:
+        return None
+    parts, j = [], i
+    while True:
+        while j < len(code) and code[j].isspace():
+            j += 1
+        lit = js_literal(code, j)
+        name = None if lit else re.match(r"[A-Za-z_$][\w$]*", code[j:])
+        if lit:
+            text = lit[0]
+            parts.append(resolve_template(code, text, before, depth) if code[j] == "`" else text)
+            j = lit[1]
+        elif name:
+            parts.append(string_value(code, name.group(0), before, depth) or "")
+            j += name.end()
+        else:
+            break
+        k = j
+        while k < len(code) and code[k].isspace():
+            k += 1
+        if code[k:k + 1] != "+":
+            break
+        j = k + 1
+    if not parts or not any(parts):
+        return None
+    return "".join(parts)
 
 
 def shell_commands(code):
     """Give (the position, the command) of each call of a shell verb (tools.shell.run, ...) of a snippet.
 
-    The command is a string literal in the call, or a variable that the
-    snippet sets to a string literal before the call (`command: cmd`, or the
-    shorthand `{ command }`). A call with another form of command is not given.
+    The command is a string expression in the call (see js_expression:
+    literals and variables joined with +, `${name}` parts of a template), or
+    the shorthand `{ command }` of a variable that the snippet sets before the
+    call. A call with another form of command is not given.
     """
     out = []
     for call in EXECUTE_CALL_RE.finditer(code):
@@ -1112,12 +1175,10 @@ def shell_commands(code):
         prop = COMMAND_PROP_RE.search(code, call.end(), end.start() if end else len(code))
         if not prop:
             continue
-        lit = js_literal(code, prop.end()) if prop.group(1) else None
-        if lit:
-            out.append((call.start(), lit[0]))
-            continue
-        name = re.match(r"\w+", code[prop.end():]) if prop.group(1) else None
-        command = string_value(code, name.group(0) if name else "command", call.start())
+        if prop.group(1):
+            command = js_expression(code, prop.end(), call.start())
+        else:
+            command = string_value(code, "command", call.start())
         if command is not None:
             out.append((call.start(), command))
     return out
@@ -1162,6 +1223,17 @@ def segment_words(segment):
         words[0] = words[0].lstrip("({")
         words[-1] = words[-1].rstrip(")}")
     return [w for w in words if w]
+
+
+def is_source_path(path):
+    """Tell whether a file that a redirect writes looks like code: a file with an extension that is not
+    a log, text or out file, and not under a temp dir.
+
+    `cat > tests/model_forms/test_zz_debug.py <<'EOF'` (django__django-13933,
+    bench default24b) creates a test module, so it is an edit.
+    """
+    extension = os.path.splitext(path)[1].lower()
+    return bool(extension) and extension not in OUTPUT_EXTENSIONS and not path.startswith(TEMP_DIRS)
 
 
 def split_redirects(words):
@@ -1324,10 +1396,14 @@ def shell_events(command):
     for segment in shell_segments(command):
         body = bodies.pop(0) if HEREDOC_RE.search(segment) and bodies else None
         words, written = split_redirects(segment_words(segment))
-        outputs += written
         words = command_words(words)
         if words and os.path.basename(words[0]) == "tee":
-            outputs += [w for w in words[1:] if not w.startswith("-")]
+            written += [w for w in words[1:] if not w.startswith("-")]
+        # A write of a file that looks like code is an edit; a write of an
+        # other file keeps output (the log of a test run).
+        outputs += [w for w in written if not is_source_path(w)]
+        if any(is_source_path(w) for w in written):
+            events.append(("edit", None))
         if body is not None and words and os.path.basename(words[0]) in SHELLS:
             found, more = shell_events(body)
             events += found
