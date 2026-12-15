@@ -42,15 +42,30 @@ import Testing
     let table = owner.harness.agent.connections
     #expect(table.owner(of: owner.sessionId) == taker.routedConnection.id)
     #expect(table.starter(of: owner.sessionId) == owner.harness.routedConnection.id)
+    // The answer of the first question reaches the pass as mail, and the run
+    // that plays the steps after it may still be at work when the resume
+    // takes the session: its updates then go to the taker, and the sync of
+    // the resume says `running`, not `idle`. So the test counts no `idle`
+    // of the sync. What reaches the owner from here is counted.
+    let ownerUpdates = await owner.collector.updates.count
     _ = try await taker.connection.prompt(
       AgentClientHarness.makePromptRequest(sessionId: owner.sessionId, text: Self.promptText))
-    // The first `idle` of the taker is the current-state sync of its
-    // resume, and the second one ends the prompt.
-    _ = try await ScriptedPromptFixture.waitForIdle(try #require(taker.collector), count: 2)
+    // The `idle` that ends the prompt of the taker comes after the message of
+    // its prompt.
+    _ = try await ScriptedPromptFixture.waitForUpdates(
+      of: try #require(taker.collector), toReach: "the idle after the prompt of the taker"
+    ) { updates in
+      guard
+        let prompted = updates.firstIndex(where: { notification in
+          if case .userMessage = notification.update { true } else { false }
+        })
+      else { return false }
+      return ScriptedPromptFixture.idleCount(in: Array(updates[prompted...])) >= 1
+    }
 
     #expect(await takerCreates.creates.count == 1)
     #expect(await ownerCreates.creates.count == 1)
-    #expect(ScriptedPromptFixture.idleCount(in: await owner.collector.updates) == 1)
+    #expect(await owner.collector.updates.count == ownerUpdates)
     await owner.close()
   }
 

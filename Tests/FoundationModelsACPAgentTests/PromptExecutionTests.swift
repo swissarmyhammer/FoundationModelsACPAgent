@@ -1248,16 +1248,23 @@ import ULID
       fixture.secondSession.acceptElicitation(
         questionOfB.id, content: ElicitationWait.acceptedContent)
     }
-    let updatesOfB = try await fixture.waitForIdle(of: fixture.secondSessionId)
+    // The prompt of B ends when its snippet goes to the background, and the
+    // answer reaches the pass as mail: the run that plays the result comes
+    // after the first `idle`. So the wait is for the `idle` and the text of
+    // the result.
+    let updatesOfB = try await fixture.waitForUpdates(
+      of: fixture.secondSessionId, toReach: "an idle update and the accepted action text"
+    ) { updates in
+      ScriptedPromptFixture.idleCount(in: updates) >= 1
+        && SkillsLibraryTests.toolCallText(in: updates)
+          .filter { !$0.isWhitespace }
+          .contains(ElicitationWait.acceptedActionText)
+    }
     let pendingOfA = await fixture.pendingElicitations(of: fixture.firstSession)
     let updatesOfA = await fixture.updates(of: fixture.firstSessionId)
     try await fixture.closeSessions()
 
     #expect(ScriptedPromptFixture.idleStopReason(in: updatesOfB) == .endTurn)
-    #expect(
-      SkillsLibraryTests.toolCallText(in: updatesOfB)
-        .filter { !$0.isWhitespace }
-        .contains(ElicitationWait.acceptedActionText))
     #expect(pendingOfA.count == 1)
     #expect(ScriptedPromptFixture.idleCount(in: updatesOfA) == 0)
   }

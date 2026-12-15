@@ -94,6 +94,24 @@ struct QueuedScriptedFixture {
     return updates.filter { $0.sessionId == sessionId }
   }
 
+  /// Waits until the updates of one session meet a condition.
+  ///
+  /// - Parameters:
+  ///   - sessionId: The session whose updates the condition reads.
+  ///   - label: What the wait is for, for the failure text.
+  ///   - condition: The condition on the updates of the session.
+  /// - Returns: The updates of the session when the condition held.
+  /// - Throws: ``ConditionWaitCancelled`` when the test is cancelled first.
+  func waitForUpdates(
+    of sessionId: SessionId, toReach label: String,
+    _ condition: @escaping @Sendable ([UpdateSessionNotification]) -> Bool
+  ) async throws -> [UpdateSessionNotification] {
+    let updates = try await base.collector.wait(for: "\(label) of \(sessionId.rawValue)") { updates in
+      condition(updates.filter { $0.sessionId == sessionId })
+    }
+    return updates.filter { $0.sessionId == sessionId }
+  }
+
   /// Waits until `count` passes of the model wait for the model lock,
   /// thus until that many submissions wait behind the pass that holds the
   /// model.
