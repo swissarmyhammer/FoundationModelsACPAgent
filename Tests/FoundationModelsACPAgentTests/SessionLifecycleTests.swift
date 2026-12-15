@@ -176,7 +176,13 @@ import Testing
       script: [.endPass],
       label: "SessionLifecycleTests-process",
       projectConfigYAML: Self.mcpConfigYAML(serverCommand: serverPath))
-    let serverProcesses = try await Self.serverProcessIDs(matching: serverPath)
+    // The server starts after the session came, and a loaded Mac starts it late: the wait is for
+    // the process to appear (a fact with no event of its own), and has the deadline of a wait.
+    var serverProcesses: [pid_t] = []
+    await TestWait.yieldUntil("the stdio server process of the session starts") {
+      serverProcesses = (try? await Self.serverProcessIDs(matching: serverPath)) ?? []
+      return !serverProcesses.isEmpty
+    }
     #expect(!serverProcesses.isEmpty)
 
     _ = try await fixture.harness.connection.closeSession(

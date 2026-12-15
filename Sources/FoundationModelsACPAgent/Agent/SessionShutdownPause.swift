@@ -18,18 +18,42 @@ extension RoutedACPAgent {
   /// connections while it runs. Without this step, a session that is not paused yet would get the
   /// close as the failure of its open question: the model would get a `cancel` that no person
   /// gave, and the call would end for good.
+  ///
+  /// The open tool calls of each session pause here too, after the inbox of its projector drained
+  /// (``SessionProjector/drain(within:)``, bounded), and the history of the session is written: the
+  /// file is the status that a list of sessions shows until a resume. A cancel that comes before
+  /// ``shutdown()`` closed a session thus leaves the call `paused` in its file, and never
+  /// `in_progress` for a call that nobody runs. A session whose inbox does not drain within the
+  /// limit pauses what its history holds, and the log names it.
   func interruptOpenSessions() async {
     sessionDirectory.suspendLiveSessions()
-    let open = sessions.values.filter { !$0.isClosed }
-    for entry in open {
+    let open = sessions.filter { !$0.value.isClosed }
+    for (_, entry) in open {
       entry.projector.interruption.begin()
     }
-    for entry in open {
+    for (_, entry) in open {
       for owner in entry.openPrompts {
         await owner.noteInterrupted()
       }
     }
+    for (sessionId, entry) in open {
+      if await !entry.projector.drain(within: Self.inboxDrainLimit) {
+        ACPAgentTelemetry.logger(.session).notice(
+          "The inbox of a session did not drain before the shutdown paused its calls.",
+          metadata: ["session.id": "\(sessionId.rawValue)"])
+      }
+    }
+    for (sessionId, entry) in open {
+      await pauseOpenToolCalls(of: sessionId)
+      for update in entry.history.runningToolCallPauses {
+        recordInHistory(.toolCallUpdate(update), of: sessionId)
+      }
+      writeHistory(of: sessionId, indexesSearch: false)
+    }
   }
+
+  /// The longest wait for the inbox of one session to drain at the start of a shutdown.
+  static var inboxDrainLimit: Duration { .seconds(2) }
 
   /// Sends a `tool_call_update` with the status `paused` for each tool call of the session that
   /// runs, and then does the same for each session nested in it. The updates go through the
@@ -98,6 +122,16 @@ final class InterruptedToolCalls: Sendable {
       if case .toolCallUpdate(let call) = update, BackgroundWatch.isFinal(call.status),
         self.hasBegun
       {
+        return
+      }
+      // A call that reports `in_progress` after the shutdown began would undo the pause that
+      // came before it (the update was still on its way to the history), and the history would
+      // show a call that nobody runs as running. The shutdown stops each run, so it reads `paused`.
+      if case .toolCallUpdate(var call) = update, call.status == .value(.inProgress),
+        self.hasBegun
+      {
+        call.status = .value(.paused)
+        await send(.toolCallUpdate(call))
         return
       }
       await send(update)

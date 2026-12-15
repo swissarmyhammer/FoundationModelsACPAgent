@@ -53,17 +53,36 @@ import Testing
     #expect(sent.isEmpty)
   }
 
-  /// After the shutdown began, the pause and a status that is not final still go out, with the
-  /// updates that are no tool call update.
+  /// After the shutdown began, the pause and the updates that are no tool call update still go out.
   @Test
   func theStatusPausedGoesOutAfterTheShutdownBegan() async {
     let interruption = InterruptedToolCalls()
     interruption.begin()
     let idle = SessionUpdate.stateUpdate(.idle(IdleStateUpdate(stopReason: .endTurn)))
-    let updates = [Self.update(.paused), Self.update(.inProgress), idle]
+    let updates = [Self.update(.paused), idle]
 
     let sent = await Self.sent(updates, through: interruption)
 
     #expect(sent == updates)
+  }
+
+  /// After the shutdown began, a call that reports `in_progress` reads `paused`: the shutdown
+  /// stops each run, and an `in_progress` that was still on its way would undo the pause.
+  @Test
+  func anInProgressStatusReadsPausedAfterTheShutdownBegan() async {
+    let interruption = InterruptedToolCalls()
+    interruption.begin()
+
+    let sent = await Self.sent([Self.update(.inProgress)], through: interruption)
+
+    #expect(sent == [Self.update(.paused)])
+  }
+
+  /// Before the shutdown began, `in_progress` goes out as it is.
+  @Test
+  func anInProgressStatusGoesOutBeforeTheShutdownBegan() async {
+    let sent = await Self.sent([Self.update(.inProgress)], through: InterruptedToolCalls())
+
+    #expect(sent == [Self.update(.inProgress)])
   }
 }

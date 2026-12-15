@@ -201,9 +201,9 @@ import Testing
 
   /// A cancelled shutdown closes the connection while a child, which the shutdown pauses after
   /// its root, waits for the answer of a permission request. The call of the child is not ended
-  /// with a `cancel`: its status in the history file is `paused`, or `in_progress` when the cancel
-  /// came before the shutdown closed the child (the file is written at that close, and the run
-  /// is orphaned in the journal, so a resume restores it). A final status is the failure.
+  /// with a `cancel`: its status in the history file is `paused`: the shutdown drains the inbox of each open
+  /// session, pauses its open calls and writes its history before the cancel can cut it, so no
+  /// call that nobody runs reads `in_progress`.
   @Test
   func aCancelledShutdownPausesTheCallOfAChildThatWaitsForTheClient() async throws {
     let run = try await ChildPermissionTests.startAskingRun(runClock: ManualRunClock())
@@ -213,10 +213,7 @@ import Testing
     await Self.shutDownAndCancel(agent)
 
     let history = try #require(try SessionHistoryFile.read(from: childDirectory))
-    let statuses = history.toolCalls.map(\.status)
-    #expect(
-      statuses == [.value(.paused)] || statuses == [.value(.inProgress)],
-      "a final status ended the call for good: \(statuses)")
+    #expect(history.toolCalls.map(\.status) == [.value(.paused)])
   }
 
   /// The run of that child stays restorable: it is orphaned in the journal of the root, and it

@@ -2,6 +2,7 @@ import FoundationModelsACP
 import FoundationModelsExtras
 import FoundationModelsRouter
 import Logging
+import Synchronization
 
 /// The one reader of the events of one ACP session, from the open of the
 /// session to its close.
@@ -144,6 +145,10 @@ actor SessionProjector {
 
     /// The task of the wait `token` was cancelled, so the wait ends.
     case compactionWaitCancelled(token: ULID)
+
+    /// A caller waits until the projector handled each item that came before this one
+    /// (``SessionProjector/drain(within:)``). It changes nothing.
+    case barrier(handled: CheckedContinuation<Void, Never>)
   }
 
   /// The relay of the elicitations of the session, or `nil` when the agent
@@ -511,6 +516,32 @@ actor SessionProjector {
     await Self.yieldAndWait(to: inbox) { .runEnded(idle, handled: $0) }
   }
 
+  /// Waits until the projector handled each item that is in its inbox now, or until `limit` passes.
+  ///
+  /// The inbox keeps its order, so the wait ends after the items that came before it: a tool call
+  /// update that is still in the inbox is in the history when this returns `true`. The wait
+  /// ignores a cancel of its task: a cancelled shutdown still reads a history that holds what the
+  /// session sent. A stopped projector has nothing left to handle, and the wait ends at once.
+  ///
+  /// - Parameter limit: The longest wait. A stuck session cannot hold the quit.
+  /// - Returns: `true` when the inbox was drained, `false` at the limit.
+  func drain(within limit: Duration) async -> Bool {
+    let outcome = DrainRace()
+    let inbox = inbox
+    return await withCheckedContinuation { (result: CheckedContinuation<Bool, Never>) in
+      outcome.install(result)
+      // Unstructured tasks: they do not inherit the cancel of the caller.
+      Task {
+        await Self.yieldAndWait(to: inbox) { .barrier(handled: $0) }
+        outcome.finish(true)
+      }
+      Task {
+        try? await Task.sleep(for: limit)
+        outcome.finish(false)
+      }
+    }
+  }
+
   /// Ends the hold on the final status of the `agents` call of a run.
   /// It also sends the statuses that the hold kept.
   /// They go through the inbox.
@@ -759,6 +790,8 @@ struct ProjectionState {
     case .update(let update, let sent):
       await send(update)
       sent?.resume()
+    case .barrier(let handled):
+      handled.resume()
     case .runEnded(let idle, let handled):
       await endRun(with: idle)
       handled.resume()
@@ -1233,5 +1266,24 @@ struct ProjectionState {
     return AgentMessage(
       messageId: ending.tally.lastAgentMessageId ?? ACPEventTranslator.makeMessageId(),
       meta: .value(meta))
+  }
+}
+
+/// The first of two outcomes wins: the drain of an inbox, or its limit.
+private final class DrainRace: Sendable {
+  private let continuation = Mutex<CheckedContinuation<Bool, Never>?>(nil)
+
+  /// Keeps the continuation that the winner resumes.
+  func install(_ result: CheckedContinuation<Bool, Never>) {
+    continuation.withLock { $0 = result }
+  }
+
+  /// Resumes the continuation with `drained`, one time only.
+  func finish(_ drained: Bool) {
+    let taken = continuation.withLock { state -> CheckedContinuation<Bool, Never>? in
+      defer { state = nil }
+      return state
+    }
+    taken?.resume(returning: drained)
   }
 }
