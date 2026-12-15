@@ -62,8 +62,10 @@ layer before a launch: a section left from a cluster bench makes a
   crashes.
 - Use `--timeout 9000` and a new NAME for each run (the harness appends to
   `bench/preds.NAME.jsonl`).
-- Put `PIP_CONSTRAINT=bench/pip-constraints.txt` in the environment of the
-  harness (`PIP_CONSTRAINT=... uv run bench/swebench_run.py ...`). Without it
+- Put `PIP_CONSTRAINT=$PWD/bench/pip-constraints.txt` in the environment of
+  the harness (`PIP_CONSTRAINT=... uv run bench/swebench_run.py ...`). The
+  path must be absolute: pip runs in the clone, and a relative path gives
+  `Could not open requirements file`. Without it
   the django env install builds pylibmc 1.7 from source, fails on the missing
   `libmemcached/memcached.h`, and the instance ends `NO ENVIRONMENT`.
 - Launch detached with `nohup` (the skill has the command), then watch the
