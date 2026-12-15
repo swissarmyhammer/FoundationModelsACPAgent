@@ -1241,5 +1241,114 @@ class EmptyRecordingsDirsDoNotHideTheRun(unittest.TestCase):
         self.assertEqual(found, [str(run)])
 
 
+def run_code(command, returned="r"):
+    """Give the code of a snippet that runs the shell command with the run verb, and returns the expression returned.
+
+    Since Multitool renamed the shell verb, the model calls `tools.shell.run`
+    (bench default24b, django__django-13447: 314 calls, no `execute` call).
+    """
+    return execute_code(command, returned).replace("tools.shell.execute", "tools.shell.run")
+
+
+class TheRunVerbIsAShellCommand(ScanTestCase):
+    """The canonical shell verb of Multitool is now `tools.shell.run`, with
+    the aliases execute, exec, runCommand, command, sh and bash
+    (ShellNames.swift). On bench default24b, django__django-13447, the model
+    made 314 `tools.shell.run` calls, and the scan said "no edit" and found no
+    test run, because it read `tools.shell.execute` only."""
+
+    # The names of the shell verb: the canonical verb and its aliases.
+    VERBS = ("run", "execute", "exec", "runCommand", "command", "sh", "bash")
+    # The output of a test run that did not load, and of one that passed.
+    NOT_LOADED = ["Ran 1 test in 0.000s", "", "FAILED (errors=1)"]
+    PASSED = ["Ran 9 tests in 0.017s", "", "OK"]
+    COMMAND = "./tests/runtests.py admin_views.test_adminsite 2>&1 | tail -8"
+
+    def test_each_name_of_the_shell_verb_gives_its_command(self):
+        """Each verb name of the shell runs a command, so the scan reads the command of each."""
+        for verb in self.VERBS:
+            with self.subTest(verb=verb):
+                code = f"const r = await tools.shell.{verb}({{ command: 'python tests/runtests.py a' }});"
+                self.assertEqual([c for _, c in scan.shell_commands(code)], ["python tests/runtests.py a"])
+
+    def test_the_values_of_a_run_result_are_found(self):
+        """The returned object reads the result of the run call in `exit`."""
+        code = run_code("python tests/runtests.py a", "{ exit: r.exitCode, n: 1 }")
+        self.assertEqual(scan.run_keys(code), ["exit"])
+
+    def test_a_test_run_by_the_run_verb_is_a_test_result(self):
+        """The coder of django__django-13447 (default24b) ran runtests.py with
+        `tools.shell.run` before and after its edit."""
+        code = run_code(self.COMMAND, "{ exitCode: r.exitCode, out: r.stdout || r.output }")
+        rows = (plain_call(10, code, awaited_report(self.NOT_LOADED, exit_code=1)) + edit(20)
+                + plain_call(30, code, awaited_report(self.PASSED)))
+        out = self.scan_rows(FIRST, rows)
+        self.assertIn(f"{FIRST}: before the last edit: Ran 1 test in 0.000s FAILED (errors=1); "
+                      f"after it: Ran 9 tests in 0.017s OK", out)
+
+    def test_a_repeated_test_run_by_the_run_verb_is_found(self):
+        """The same test run two times with the run verb and no edit between is a repeat."""
+        rows = (plain_call(10, run_code(self.COMMAND), plain_pending(ulid(3)))
+                + plain_call(20, run_code(self.COMMAND), inline_report(self.PASSED)))
+        out = self.scan_rows(FIRST, rows)
+        self.assertIn(f"{FIRST}: seq 10 -> 20 runtests.py admin_views.test_adminsite (the earlier result: pending)",
+                      out)
+
+    def test_a_git_checkout_by_the_run_verb_is_an_edit(self):
+        """The reviewer of django__django-13447 (default24b) ran
+        `git checkout HEAD~1 -- django/contrib/admin/sites.py` with the run verb.
+        It changes the work tree, so it is an edit, and the next run is no repeat."""
+        rows = (plain_call(10, run_code(self.COMMAND), plain_pending(ulid(3)))
+                + plain_call(15, run_code("git checkout HEAD~1 -- django/contrib/admin/sites.py"), inline_report([]))
+                + plain_call(20, run_code(self.COMMAND), inline_report(self.PASSED)))
+        out = self.scan_rows(FIRST, rows)
+        self.assertIn(f"{FIRST}: before the last edit: no test run; after it: Ran 9 tests in 0.017s OK  "
+                      f"(last edit at seq 16)", out)
+        self.assertIn(f"{FIRST}: none", out)
+
+    def test_a_run_call_that_the_snippet_rejects_does_not_start_a_test_run(self):
+        """An argument of the run call that is not valid stops the snippet
+        before the command starts. The next run is then the first run."""
+        rejected = 'The snippet failed: __tool1: Tool "run" argument "command" must be string, got a number instead.'
+        rows = (plain_call(10, run_code(self.COMMAND), rejected)
+                + plain_call(20, run_code(self.COMMAND), inline_report(self.PASSED)))
+        out = self.scan_rows(FIRST, rows)
+        self.assertIn(f"{FIRST}: none", out.split("== repeated test runs")[1])
+
+    def test_an_operation_event_of_the_run_tool_is_a_shell_result(self):
+        """The final operation event of a shell command can name the tool `run`."""
+        rows = [completed_row("01OPRUN", 5, OLD_START, tool="run")]
+        rows[0]["text"] = '[run] run shell (01OPRUN) completed: {"exitCode":1}'
+        rows[0]["entry"]["segments"] = [{"contentJSON": json.dumps({"correlationID": "01OPRUN",
+                                                                    "detail": '{"exitCode":1}'})}]
+        write_transcript(self.transcripts, FIRST, rows)
+        quiet(self.scan_kept_transcripts)
+        out = quiet(scan.report_tools, self.R)
+        self.assertIn("shell: nonzero exit (normal work: tests, scripts), not counted as errors: 1", out)
+
+    def test_a_shell_result_in_a_runcode_result_is_counted(self):
+        """default24b writes no operation event of a shell command: the result
+        of the run call is in the runCode result only. The scan counts it as
+        a shell result, and its nonzero exit code as normal work."""
+        rows = (plain_call(10, run_code(self.COMMAND), inline_report(self.NOT_LOADED, exit_code=1))
+                + plain_call(20, run_code("git status"), inline_report([])))
+        write_transcript(self.transcripts, FIRST, rows)
+        quiet(self.scan_kept_transcripts)
+        out = quiet(scan.report_tools, self.R)
+        self.assertRegex(out, r"shell \(in runCode\)\s+2 / 0")
+        self.assertIn("shell: nonzero exit (normal work: tests, scripts), not counted as errors: 1", out)
+
+    def test_a_shell_result_with_an_operation_event_is_counted_once(self):
+        """When the transcript has the operation event of the shell command,
+        the scan counts that event, and not the runCode result again."""
+        rows = (plain_call(10, run_code("git status"), inline_report([]))
+                + [completed_row("01OPRUN", 12, OLD_START, tool="run")])
+        write_transcript(self.transcripts, FIRST, rows)
+        quiet(self.scan_kept_transcripts)
+        out = quiet(scan.report_tools, self.R)
+        self.assertNotRegex(out, r"(?m)^\s+shell \(in runCode\)")
+        self.assertRegex(out, r"(?m)^\s+run\s+1 / 0$")
+
+
 if __name__ == "__main__":
     unittest.main()

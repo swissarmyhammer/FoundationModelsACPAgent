@@ -113,8 +113,19 @@ RUNNING_ID_KEYS = (r'completionToken\\*"\s*:', r"commandID")
 # The id of a command that runs in the background. The notice can be JSON in a
 # JSON string, so a quote can have a backslash before it.
 TOKEN_RE = re.compile(rf'(?:{"|".join(RUNNING_ID_KEYS)})\s*\\*"([0-9A-HJKMNP-TV-Z]{{26}})')
-# The verb that runs a shell command. Only a shell command can start a test run.
-SHELL_VERB = "tools.shell.execute"
+# The names of the verb that runs a shell command: the canonical verb `run`
+# and its aliases (Multitool ShellNames.swift; `execute` was the canonical verb
+# before). Only a shell command can start a test run.
+SHELL_VERBS = ("run", "execute", "exec", "runCommand", "command", "sh", "bash")
+# A call of a shell verb in the code of a snippet: tools.shell.run, tools.shell.execute, ...
+SHELL_VERB = rf"\btools\.shell\.(?:{'|'.join(SHELL_VERBS)})\b"
+SHELL_VERB_RE = re.compile(SHELL_VERB)
+# The tool names of the operation events of a shell command:
+#   [execute] execute shell (01M45...) completed: {...}
+SHELL_TOOLS = frozenset(SHELL_VERBS)
+# The key of the per-tool count of the shell results that only a runCode
+# result holds: the transcript has no operation event of the command.
+SHELL_IN_RUNCODE = "shell (in runCode)"
 # The verbs that change a file.
 EDIT_VERBS = frozenset({"files.edit", "files.patch", "files.write"})
 # The line number that getLines puts before each output line: "12: text".
@@ -144,9 +155,10 @@ PENDING_INNER = "did not finish. They continue in the background"
 EMPTY_RESULTS = frozenset({"", "null", "undefined", "{}", "[]", '""'})
 # A snippet failure that comes before the execute call starts its command: the
 # parser rejects the snippet, or the execute call gets an argument that is not valid.
-NOT_STARTED_RE = re.compile(re.escape(SNIPPET_FAIL) + r'\s*(?:Unexpected|SyntaxError|__tool\d*: Tool "execute" argument)')
-# A call of the execute verb with an argument object.
-EXECUTE_CALL_RE = re.compile(rf"\b{re.escape(SHELL_VERB)}\s*\(\s*\{{")
+NOT_STARTED_RE = re.compile(re.escape(SNIPPET_FAIL)
+                            + rf'\s*(?:Unexpected|SyntaxError|__tool\d*: Tool "(?:{"|".join(SHELL_VERBS)})" argument)')
+# A call of a shell verb with an argument object.
+EXECUTE_CALL_RE = re.compile(rf"{SHELL_VERB}\s*\(\s*\{{")
 # The end of the argument object of a call: "})".
 CALL_END_RE = re.compile(r"\}\s*\)")
 # The command property of an argument object: `command: <value>`, or `command` alone.
@@ -154,7 +166,7 @@ COMMAND_PROP_RE = re.compile(r"\bcommand\b\s*(:)?\s*")
 # The start of a variable that the snippet sets: `const name = `.
 VAR_DEF_RE = re.compile(r"\b(?:const|let|var)\s+(\w+)\s*=\s*")
 # A variable that holds the result of an execute call.
-EXECUTE_VAR_RE = re.compile(rf"\b(?:const|let|var)\s+(\w+)\s*=\s*await\s+{re.escape(SHELL_VERB)}\b")
+EXECUTE_VAR_RE = re.compile(rf"\b(?:const|let|var)\s+(\w+)\s*=\s*await\s+{SHELL_VERB}")
 # The object that a snippet returns: `return {`.
 RETURN_OBJECT_RE = re.compile(r"\breturn\s*\{")
 # The escapes of a JavaScript string literal that give another character.
@@ -984,7 +996,7 @@ def track_tests(timeline, test_ids, seq, code, result, edited):
     """
     if edited:
         timeline.append((seq, "edit", ""))
-    starts_tests = SHELL_VERB in code and bool(TEST_CMD_RE.search(code))
+    starts_tests = bool(SHELL_VERB_RE.search(code)) and bool(TEST_CMD_RE.search(code))
     if starts_tests:
         test_ids.update(TOKEN_RE.findall(result or ""))
     if starts_tests or any(i in code for i in test_ids):
@@ -1043,7 +1055,7 @@ def string_value(code, name, before):
 
 
 def shell_commands(code):
-    """Give (the position, the command) of each tools.shell.execute call of a snippet.
+    """Give (the position, the command) of each call of a shell verb (tools.shell.run, ...) of a snippet.
 
     The command is a string literal in the call, or a variable that the
     snippet sets to a string literal before the call (`command: cmd`, or the
@@ -1520,6 +1532,10 @@ def scan_transcripts(dirs, gap_s, R):
         # The final operation events: correlation id -> detail. A runCode
         # result that is still pending gets its final detail from here.
         ops = {}
+        # True when the transcript has an operation event of a shell command.
+        # Then the scan counts the shell results from these events, else from
+        # the runCode results that call a shell verb (default24b has none).
+        shell_ops = False
         for r in rows:
             if r.get("kind") == "toolCalls":
                 for c in (r.get("entry") or {}).get("toolCalls") or []:
@@ -1533,10 +1549,12 @@ def scan_transcripts(dirs, gap_s, R):
                 m = STATUS_RE.match(r.get("text", "") or "")
                 if m and m.group(4) != "running":
                     ops[m.group(3)] = detail_of(r.get("entry")) or r.get("text", "")
+                if m and ((r.get("entry") or {}).get("toolName") or m.group(1)) in SHELL_TOOLS:
+                    shell_ops = True
 
         # The made-up verbs that wait for a recovery: the next snippet that
         # succeeds and no longer calls the verb. The correct verb is often in
-        # another group (tools.code.runShell -> tools.shell.execute).
+        # another group (tools.code.runShell -> tools.shell.run).
         last_err = set()
         for r in sorted(rows, key=lambda r: r.get("seq") if isinstance(r.get("seq"), int) else -1):
             kind = r.get("kind")
@@ -1559,26 +1577,17 @@ def scan_transcripts(dirs, gap_s, R):
             if cid not in calls and not cid.startswith("call_"):
                 # An operation event: "[tool] op (ULID) running|completed|failed: ...".
                 # The model gets the runCode result in its own toolOutput line
-                # (see below), so count only the execute (shell) results here.
+                # (see below), so count only the shell results here.
                 m = STATUS_RE.match(r.get("text", "") or "")
                 status = m.group(4) if m else "other"
                 if status == "running":
                     # One operation can write many notices: count them by operation id.
                     T["running"][inst][m.group(3)] += 1
                     continue
-                if tool != "execute":
+                if tool not in SHELL_TOOLS:
                     continue
-                det = detail_of(e) or r.get("text", "")
-                T["tool"][tool] += 1
                 T["per_inst"][inst] += 1
-                sort, why = execute_result(status, det)
-                if sort == "nonzero":
-                    T["exec_nonzero"] += 1
-                    if len(T["nonzero_samples"]) < 2:
-                        T["nonzero_samples"].append(f"{where}: {det[:160]!r}")
-                elif sort == "failure":
-                    T["tool_err"][tool] += 1
-                    add_sample(T, f"execute: {why}", f"{where}: {det[:200]!r}")
+                count_shell_result(T, tool, status, detail_of(e) or r.get("text", ""), where)
                 continue
 
             # The result of one tool call of the model. Pair it with its call by the id.
@@ -1628,6 +1637,9 @@ def scan_transcripts(dirs, gap_s, R):
                     T["web"][v] += 1
             if not verbs:
                 T["verb"]["runCode(no tools verb)" if cid in calls else "runCode(call not in transcript)"] += 1
+            if not shell_ops and seen is None and SHELL_VERB_RE.search(code):
+                # The shell result is in the runCode result only: count it here, one for each call.
+                count_shell_result(T, SHELL_IN_RUNCODE, "completed", detail, where)
             groups = {v.split(".")[0] for v in verbs}
             if "code_context" in groups:
                 T["code_context"] += 1
@@ -1641,8 +1653,9 @@ def scan_transcripts(dirs, gap_s, R):
             add_result(T["results"][inst], (tool, code), got)
             # A pending notice with no final result keeps the completion token
             # of the command, so the scan can find a later getLines read of it.
-            track_tests(T["timeline"][inst], T["test_ids"][inst], r.get("seq"), code, got,
-                        bool(EDIT_VERBS.intersection(verbs)) and not cls)
+            # An edit: a files.* edit verb, or a shell command that changes the work tree.
+            edited = any(kind == "edit" for _, kind, _ in call_events(code)[0])
+            track_tests(T["timeline"][inst], T["test_ids"][inst], r.get("seq"), code, got, edited and not cls)
             track_repeats(T["repeat_state"][inst], call_seq.get(cid, r.get("seq")), code,
                           repeat_result(text, detail, isinstance(c, dict) and bool(c.get("pending"))))
             if cls:
@@ -1665,13 +1678,34 @@ def scan_transcripts(dirs, gap_s, R):
                     last_err.discard(full)
 
 
+def count_shell_result(T, tool, status, detail, where):
+    """Count one shell result for the tool in the per-tool counts.
+
+    - tool: the tool name of the operation event (execute, run, ...), or
+      SHELL_IN_RUNCODE for a result that only a runCode result holds.
+    - status: the status of the operation event (completed or failed).
+    - detail: the result of the shell command.
+    - where: the instance and the row of the result, for the samples.
+    """
+    T["tool"][tool] += 1
+    sort, why = execute_result(status, detail)
+    if sort == "nonzero":
+        T["exec_nonzero"] += 1
+        if len(T["nonzero_samples"]) < 2:
+            T["nonzero_samples"].append(f"{where}: {detail[:160]!r}")
+    elif sort == "failure":
+        T["tool_err"][tool] += 1
+        add_sample(T, f"shell: {why}", f"{where}: {detail[:200]!r}")
+
+
 def report_tools(R):
     """Write the TOOLS part: the calls and errors of each tool and verb, and the counts of the transcripts."""
     T = R["tools"]
-    print("== per tool (one result for each call of the model; execute: the shell commands): calls / errors")
+    print(f"== per tool (one result for each call of the model; {', '.join(SHELL_VERBS[:2])}, ... and "
+          f"{SHELL_IN_RUNCODE}: the shell commands): calls / errors")
     for k, n in T["tool"].most_common():
         print(f"   {k:30} {n:5} / {T['tool_err'][k]}")
-    print(f"   execute: nonzero exit (normal work: tests, scripts), not counted as errors: {T['exec_nonzero']}")
+    print(f"   shell: nonzero exit (normal work: tests, scripts), not counted as errors: {T['exec_nonzero']}")
     for s in T["nonzero_samples"]:
         print(f"     e.g. {s}")
     run = T["running"]
