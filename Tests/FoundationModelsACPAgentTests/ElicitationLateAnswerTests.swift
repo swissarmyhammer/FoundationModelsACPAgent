@@ -16,9 +16,11 @@ import Testing
 /// that starts a further run, and the turn goes on with the answer. No scripted permission step
 /// is involved: the tool is the eliciting tool of the loopback `mcp-test-server`.
 ///
-/// No test waits for a time. Each wait is an update or an event, and the suite has a time limit
-/// that fails a lost wakeup.
-@Suite(.closesHarnesses, .timeLimit(.minutes(2))) struct ElicitationLateAnswerTests {
+/// No test waits for a time. Each wait is an update or an event with a deadline (`TestWait`, five
+/// times longer on a CI runner), which fails a lost wakeup. The suite has no `.timeLimit`: Swift Testing
+/// starts that clock before the test takes its turn at the gate, so a loaded runner spent the limit on
+/// the queue (run 49522922949: 6 tests failed at 120 s while nothing waited on a lost wakeup).
+@Suite(.closesHarnesses) struct ElicitationLateAnswerTests {
   // MARK: - Constants
 
   /// The prompt that runs the eliciting tool.
