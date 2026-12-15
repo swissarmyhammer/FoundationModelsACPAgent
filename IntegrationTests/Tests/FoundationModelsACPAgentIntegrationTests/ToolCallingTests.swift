@@ -166,10 +166,10 @@ struct ToolCallingTests {
       label: "ToolCalling", userConfigYAML: userConfigYAML)
     do {
       let run = try await prompt(over: harness, in: workspace)
-      await harness.close()
+      await LiveAgent.end(harness)
       return run
     } catch {
-      await harness.close()
+      await LiveAgent.end(harness)
       throw error
     }
   }

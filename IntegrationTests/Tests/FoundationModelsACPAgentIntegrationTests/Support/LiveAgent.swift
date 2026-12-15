@@ -30,11 +30,14 @@ enum LiveAgent {
   ///   - label: The directory label of the calling suite, so a leftover
   ///     directory says where it came from.
   ///   - userConfigYAML: The user-layer `config.yaml` of the agent.
+  ///   - profileFiles: Profile files of the user layer, by profile name
+  ///     (`profiles/<name>.yaml`), for a test that names its own small model.
   /// - Returns: The wired harness. No `initialize` went over it yet.
   /// - Throws: Whatever the write, the configuration load or the agent
   ///   throws.
-  static func makeHarness(label: String, userConfigYAML: String) async throws -> AgentClientHarness
-  {
+  static func makeHarness(
+    label: String, userConfigYAML: String, profileFiles: [String: String] = [:]
+  ) async throws -> AgentClientHarness {
     // Under `swift test`, mlx-swift does not find its shader library
     // beside the test binary. Router's bootstrap symlinks it once per
     // process, and it must run before the first model load.
@@ -43,6 +46,16 @@ enum LiveAgent {
     try userConfigYAML.write(
       to: userDirectory.appendingPathComponent(ConfigurationLoader.configFileName),
       atomically: true, encoding: .utf8)
+    if !profileFiles.isEmpty {
+      let profilesDirectory = userDirectory.appendingPathComponent("profiles", isDirectory: true)
+      try FileManager.default.createDirectory(
+        at: profilesDirectory, withIntermediateDirectories: true)
+      for (name, text) in profileFiles {
+        try text.write(
+          to: profilesDirectory.appendingPathComponent("\(name).yaml"),
+          atomically: true, encoding: .utf8)
+      }
+    }
     let home = AgentHomeFixture.make(label: label, synced: userDirectory)
     let environment = try StubAgentDefaultsLayer.makeEnvironment(
       name: AgentClientHarness.dotfolderName, base: [:],
@@ -83,5 +96,21 @@ enum LiveAgent {
       fallbackProfile: .chosen(fallbackProfileName),
       launchStores: launchStores)
     return await AgentClientHarness.makeRecording(agent: agent)
+  }
+
+  /// Ends a live agent at the end of its run, so its models can leave the pool.
+  ///
+  /// The close of the wire frees the sessions, and the shutdown stops each
+  /// watch and store of the agent. The trait of the suite keeps each agent of
+  /// the test until the test ends (``HarnessRegistry``), thus the agent is
+  /// handed back here: a test that asserts that the pool is empty
+  /// (``ProcessModelPool``) before its end would else read the hold of the
+  /// trait. No reference to the harness may stay after this call.
+  ///
+  /// - Parameter harness: The harness of ``makeHarness(label:userConfigYAML:profileFiles:)``.
+  static func end(_ harness: AgentClientHarness) async {
+    await harness.close()
+    await harness.agent.shutdown()
+    HarnessRegistry.current?.letGo(of: harness.agent)
   }
 }

@@ -126,7 +126,7 @@ struct SkillTriggerSubject {
     do {
       _ = try await harness.connection.initialize(AgentClientHarness.makeInitializeRequest())
     } catch {
-      await harness.close()
+      await LiveAgent.end(harness)
       throw error
     }
     guard let collector = harness.collector else {
@@ -139,7 +139,7 @@ struct SkillTriggerSubject {
   /// goes, no reference to the agent stays, and the agent gives back the
   /// hold of each model of its profile.
   func close() async {
-    await harness.close()
+    await LiveAgent.end(harness)
   }
 
   /// The skills library of the root package.
