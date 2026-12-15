@@ -462,6 +462,33 @@ import Testing
     #expect(!agentsTool.description.contains(Self.otherAgentID), "\(agentsTool.description)")
   }
 
+  /// The description of the mounted `agents` tool is what the model reads: a session that has no
+  /// grant reads both agents, and a session whose grant restricts the agents reads the RESTRICTED
+  /// description of the replaced tool, not the description of its first registration.
+  @Test func theModelReadsTheRestrictedDescriptionOfTheReplacedAgentsTool() async throws {
+    let routed = try await AgentClientHarness.makeInitializedAgent(label: Self.label)
+    let ids = [Self.grantedAgentID, Self.otherAgentID]
+    let plainFolder = makeResolvedDirectory(label: "\(Self.label)-read-plain")
+    let grantedFolder = makeResolvedDirectory(label: "\(Self.label)-read-granted")
+    for folder in [plainFolder, grantedFolder] {
+      for id in ids {
+        try AgentFolderFixture.writeProjectAgent(id: id, in: folder, description: "The \(id) agent.")
+      }
+    }
+    try Self.writeSessionAgent(
+      keys: ["tools: [web, \"Agent(\(Self.grantedAgentID))\"]"], in: grantedFolder)
+
+    let plain = try await Self.openSession(in: plainFolder, on: routed)
+    let granted = try await Self.openSession(in: grantedFolder, on: routed)
+
+    let mountedPlain = try #require(plain.surface.tools.first { $0.name == Self.agentsName })
+    let mountedGranted = try #require(granted.surface.tools.first { $0.name == Self.agentsName })
+    #expect(ids.allSatisfy { mountedPlain.description.contains($0) }, "\(mountedPlain.description)")
+    #expect(mountedGranted.description.contains(Self.grantedAgentID), "\(mountedGranted.description)")
+    #expect(
+      !mountedGranted.description.contains(Self.otherAgentID), "\(mountedGranted.description)")
+  }
+
   /// The `list agents` call of a mounted `agents` tool, as the model makes it: the tool of the
   /// surface, which reads the tool of the current registry.
   private static func listAgents(on entry: ActiveSession) async throws -> String {

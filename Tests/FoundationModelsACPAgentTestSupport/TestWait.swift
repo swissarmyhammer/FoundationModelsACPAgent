@@ -24,7 +24,24 @@ public enum TestWait {
   /// factor is the room for a full run, where about 3000 tests share the cooperative pool and a
   /// wait takes a multiple of its time in a filtered run. A wait that is not done after 120 s
   /// does not wait for work: it waits for an event that does not come.
-  public static let limit = Duration.seconds(120)
+  ///
+  /// On a CI runner (the environment names `CI`) the limit is five times as long: the runners are
+  /// shared, and the full run took 983 s there against 193 s on an idle Mac, so a wait of 1 s took
+  /// more than 120 s with no fault of the test. A local run keeps 120 s and fails fast.
+  public static let limit: Duration = {
+    let seconds = isCI ? 120 * ciFactor : 120
+    return .seconds(seconds)
+  }()
+
+  /// How many times longer a wait may take on a CI runner than on a developer Mac.
+  public static let ciFactor = 5
+
+  /// Whether the process runs on a CI runner: the environment has a `CI` variable that is not
+  /// empty, `false` or `0`.
+  public static var isCI: Bool {
+    guard let value = ProcessInfo.processInfo.environment["CI"]?.lowercased() else { return false }
+    return !["", "false", "0"].contains(value)
+  }
 
   /// A shorter deadline for the tests of the waits themselves. It is a task local, so a wait
   /// that a test starts inside ``withDeadline(_:operation:)`` reads it, and no other test does.
