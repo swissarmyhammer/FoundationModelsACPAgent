@@ -85,6 +85,13 @@ LIVE_MARGIN_S = 300
 # this window, in seconds, is of another run. The log has whole seconds only.
 SAME_RUN_EARLY_S = 5
 SAME_RUN_LATE_S = 300
+# A gap whose following output has at least this many characters for each
+# second of the gap is the generation of that output (about 4 tokens/s), not a stall.
+LONG_OUTPUT_RATE = 15
+# The characters of one token, to compare a token count with a character count.
+CHARS_PER_TOKEN = 4
+# The rows that end a gap come in one burst of this many seconds.
+OUTPUT_BURST_S = 2
 # A run-log clock that goes back by more than this many seconds went past midnight.
 DAY_CHANGE_S = 3600
 # The lsof access modes of a process that can write a file.
@@ -1852,6 +1859,28 @@ def row_label(path, n, row):
     return f"{os.path.basename(os.path.dirname(path))[-SESSION_TAG:]}#{n}"
 
 
+def gap_output(rows, j):
+    """Give (the characters, a text) of the model output that the rows written with rows[j] carry.
+
+    The rows that end a gap come in one burst, within OUTPUT_BURST_S of
+    rows[j]. A generationCall row gives its tokensOut (CHARS_PER_TOKEN
+    characters each); else the output is the longest argumentsJSON of a
+    toolCallStarted or toolCalls row, or the longest prompt row (the prompt
+    that a model wrote for a child agent). Give (0, "") for no output.
+    """
+    end = rows[j]["ts"] + OUTPUT_BURST_S
+    burst = [r for r in rows[j:] if r["ts"] <= end]
+    tokens = [r["tokensOut"] for r in burst if r.get("kind") == "generationCall"
+              and isinstance(r.get("tokensOut"), int) and r["tokensOut"] > 0]
+    if tokens:
+        return max(tokens) * CHARS_PER_TOKEN, f"{max(tokens)} tokens out"
+    sizes = [len(c.get("argumentsJSON") or "") for r in burst if r.get("kind") in ("toolCallStarted", "toolCalls")
+             for c in (r.get("entry") or {}).get("toolCalls") or []]
+    sizes += [len(content_of(r)) for r in burst if r.get("kind") == "prompt"]
+    chars = max(sizes, default=0)
+    return chars, f"{chars} chars"
+
+
 def scan_transcripts(dirs, gap_s, R):
     """Read each transcript: stalls, tool results and errors, 'running' notices, start times.
 
@@ -1908,7 +1937,7 @@ def scan_transcripts(dirs, gap_s, R):
             if R.get("live_dirs") and any(f.startswith(d) for d in R["live_dirs"]):
                 # check_live_idle decides, after the recordings show the child sessions.
                 R.setdefault("live_idle", []).append((idle, f))
-        for r0, r1 in zip(rows_t, rows_t[1:]):
+        for j, (r0, r1) in enumerate(zip(rows_t, rows_t[1:]), start=1):
             g = r1["ts"] - r0["ts"]
             if g < gap_s:
                 continue
@@ -1927,6 +1956,13 @@ def scan_transcripts(dirs, gap_s, R):
             seq = r1.get("seq") if isinstance(r1.get("seq"), int) else -1
             if any(s[1] == inst and abs(s[0] - g) < 2 and abs((s[2] if isinstance(s[2], int) else -1) - seq) <= 20
                    for s in T["stalls"]):
+                continue
+            # A gap that ends with a long model output is the generation of
+            # that output, not a stall.
+            chars, what = gap_output(rows_t, j)
+            if chars / g >= LONG_OUTPUT_RATE:
+                print(f"   long output before seq {r1[ROW_LABEL]}: {what} in {g:.0f}s")
+                T["long_outputs"].append((g, inst, r1[ROW_LABEL], what))
                 continue
             tok = r1.get("tokensOut")
             print(f"   stall {g:.0f}s before seq {r1[ROW_LABEL]} ({r1.get('kind')}"
@@ -2141,6 +2177,9 @@ def report_tools(R):
     print(f"== runCode results that use code_context: {T['code_context']}")
     print(f"== 'instructions' lines: transcripts={T['instructions']} recordings={R['rec']['kinds'].get('instructions', 0)}")
     print(f"== generations: {T['gen']}, tokens out {T['tokens_out']}")
+    print("== long model outputs (a gap that is the generation of a long output, not a stall): "
+          + ("; ".join(f"{inst} before seq {seq}: long output: {what} in {g:.0f}s"
+                       for g, inst, seq, what in T["long_outputs"]) or "none"))
     print("== made-up verbs ('is not a function'): " + (", ".join(
         f"{k} x{n} (hint {T['made_up_hint'][k]}; recovered {T['recovered'][k]})" for k, n in T["made_up"].items()) or "none"))
     print(f"== files.grep results with .acp-agent/transcripts lines (self-matches): {len(T['self_grep'])} {T['self_grep'][:6]}")
@@ -2452,7 +2491,7 @@ def new_result():
                       "kinds": collections.Counter(), "per_inst": collections.Counter(), "web": collections.Counter(),
                       "skills": collections.Counter(), "offered": collections.Counter(), "made_up": collections.Counter(),
                       "made_up_hint": {}, "made_up_ev": {}, "recovered": collections.Counter(), "self_grep": [],
-                      "stalls": [], "upstream": [], "nonzero_samples": [],
+                      "stalls": [], "long_outputs": [], "upstream": [], "nonzero_samples": [],
                       "running": collections.defaultdict(collections.Counter), "code_context": 0,
                       "results": collections.defaultdict(dict), "timeline": collections.defaultdict(list),
                       "test_ids": collections.defaultdict(set),

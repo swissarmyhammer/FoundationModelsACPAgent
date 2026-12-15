@@ -1206,6 +1206,54 @@ class AWaitForAChildAgentIsNotAGenerationStall(ScanTestCase):
         self.assertEqual(len(self.scan_gap('[execute] execute shell (01OPB) completed: {"exitCode":0}')), 1)
 
 
+class ALongModelOutputIsNotAStall(ScanTestCase):
+    """default24b reported three "generation stall ... no token count"
+    problems that were long model outputs: django__django-14017 1V42Y9#306
+    (a toolCallStarted of a graphql addComment with a long body, and a
+    generationCall of 8043 tokens right after it), django__django-14155
+    RYCJM3#215 (an instructions row, then a prompt of 6939 characters for a
+    child agent) and 9QK147#35 (a toolCallStarted of runCode, and a
+    generationCall of 7348 tokens). The scan read the token count of the row
+    after the gap only."""
+
+    GAP = 68
+
+    def scan_gap(self, *after):
+        """Scan a transcript with a gap of GAP s before the rows after (dicts with no ts; all get the end time)."""
+        later = OLD_START + dt.timedelta(seconds=self.GAP)
+        rows = [running_row("01OPA", 1, OLD_START)]
+        rows += [dict(row, ts=apple_time(later)) for row in after]
+        write_transcript(self.transcripts, FIRST, rows)
+        quiet(self.scan_kept_transcripts)
+        return quiet(scan.problems, self.R)
+
+    @staticmethod
+    def started(arguments):
+        return {"kind": "toolCallStarted", "entry": {"entryId": "started-call_1", "toolCalls": [
+            {"argumentsJSON": json.dumps(arguments), "id": "call_1", "toolName": "graphql"}]}}
+
+    def test_a_long_tool_call_is_a_long_output(self):
+        out = self.scan_gap(self.started({"query": "x" * 6000}))
+        self.assertEqual(self.problems_with("generation stall"), [])
+        self.assertIn("long output", out + quiet(scan.report_tools, self.R))
+
+    def test_the_tokens_of_the_generation_after_the_gap_count(self):
+        generation = {"kind": "generationCall", "tokensOut": 8043, "decodeMs": 64410,
+                      "text": "fed 125713 tokens (123856 cached), generated 8043 tokens"}
+        self.scan_gap(self.started({"query": "short"}), generation)
+        self.assertEqual(self.problems_with("generation stall"), [])
+
+    def test_a_long_prompt_for_a_child_is_a_long_output(self):
+        instructions = {"kind": "instructions", "entry": {"segments": [{"content": "# Style"}]}, "text": "# Style"}
+        prompt = {"kind": "prompt", "entry": {"segments": [{"content": "p" * 6939}]}, "text": "p" * 6939}
+        self.scan_gap(instructions, prompt)
+        self.assertEqual(self.problems_with("generation stall"), [])
+
+    def test_a_gap_with_a_short_output_is_still_a_stall(self):
+        self.scan_gap(self.started({"query": "{ kanban { show } }"}))
+        self.assertEqual(len(self.problems_with("generation stall")), 1, self.problem_texts())
+
+
 class AnIdleRootWhileItsChildWorksIsNotAStall(ScanTestCase):
     """bench24-1023b, django__django-15061: 879 s between seq 24294 and seq
     25133 of the root. Seq 24294 is the `answerEnded` mail: the root ended its
