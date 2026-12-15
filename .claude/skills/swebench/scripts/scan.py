@@ -1302,13 +1302,13 @@ def segment_words(segment):
 
 def is_source_path(path):
     """Tell whether a file that a redirect writes looks like code: a file with an extension that is not
-    a log, text or out file, and not under a temp dir.
+    a log, text or out file, and not under a temp dir outside the clone (see is_outside).
 
     `cat > tests/model_forms/test_zz_debug.py <<'EOF'` (django__django-13933,
     bench default24b) creates a test module, so it is an edit.
     """
     extension = os.path.splitext(path)[1].lower()
-    return bool(extension) and extension not in OUTPUT_EXTENSIONS and not path.startswith(TEMP_DIRS)
+    return bool(extension) and extension not in OUTPUT_EXTENSIONS and not is_outside(path, ())
 
 
 def split_redirects(words):
@@ -1548,7 +1548,49 @@ def writes_files(words, body):
     if not (PYTHON_RE.match(name) or name in SCRIPT_INTERPRETERS):
         return False
     code = [body or ""] + [words[i + 1] for i in range(1, len(words) - 1) if words[i] in CODE_OPTIONS]
-    return any(WRITE_CODE_RE.search(c) for c in code)
+    return any(writes_code_file(c) for c in code)
+
+
+def writes_code_file(code):
+    """Tell whether script code has a write call (WRITE_CODE_RE) of a file that can be code.
+
+    A write whose target is a string literal, or a variable that the code
+    sets to a string literal, that is not a source path (is_source_path: a
+    .txt / .log / .out file, or a file in a temp dir outside the clone) is
+    no edit: django__django-14787 wrote its commit message to
+    /tmp/commit_msg.txt. A write with a target that the scan cannot read is an edit.
+    """
+    for m in WRITE_CODE_RE.finditer(code):
+        target = write_target(code, m)
+        if target is None or is_source_path(target):
+            return True
+    return False
+
+
+def write_target(code, m):
+    """Give the path of the write call m of the script code, or None when the scan cannot read it.
+
+    `open(<path>, ...)` and `Path(<path>).write_text(...)` / `<name>.write_text(...)`
+    name the path as a string literal or as a variable set to one.
+    """
+    text = m.group(0)
+    if text.startswith("open("):
+        arg = code[m.start() + len("open("):]
+    elif text.startswith(".write_"):
+        before = code[:m.start()]
+        path_call = re.search(r"""Path\(\s*((?:['"]).*?['"]|\w+)\s*\)$""", before)
+        name = re.search(r"(\w+)$", before)
+        arg = path_call.group(1) if path_call else name.group(1) if name else ""
+    else:
+        return None
+    lit = re.match(r"""\s*(['"])(.*?)\1""", arg)
+    if lit:
+        return lit.group(2)
+    name = re.match(r"\s*([A-Za-z_]\w*)", arg)
+    if not name:
+        return None
+    sets = re.findall(rf"""^\s*{re.escape(name.group(1))}\s*=\s*(['"])(.*?)\1\s*$""", code[:m.start()], re.M)
+    return sets[-1][1] if sets else None
 
 
 def shell_events(command):

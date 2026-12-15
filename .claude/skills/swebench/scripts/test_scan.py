@@ -1881,5 +1881,57 @@ class ARunThatDidNotStartIsNoRun(ScanTestCase):
         self.assertIn(f"{FIRST}: none", out.split("== repeated test runs")[1])
 
 
+class AWriteOfAnOutputFileInCodeIsNoEdit(ScanTestCase):
+    """django__django-14787 of bench default24b (session ...6E45G0, row 215):
+    a python heredoc wrote the commit message to /tmp/commit_msg.txt and ran
+    `git commit -F`. The scan took open(..., "w") as an edit of the repo, so
+    the last edit came after the last test run, and it reported "the test
+    result is the same before and after the last edit"."""
+
+    OK = ["Ran 21 tests in 0.010s", "", "OK"]
+
+    def edits(self, script):
+        """Give the kinds of the events of a python heredoc with the script."""
+        return [kind for kind, _ in scan.shell_events("python3 - <<'EOF'\n" + script + "\nEOF")[0]]
+
+    def test_a_commit_message_in_tmp_is_no_edit(self):
+        script = ('import subprocess\nmsg = "fix"\nopen("/tmp/commit_msg.txt", "w").write(msg)\n'
+                  'subprocess.run(["git", "commit", "--amend", "-F", "/tmp/commit_msg.txt"], check=True)')
+        self.assertEqual(self.edits(script), [])
+
+    def test_an_output_file_in_the_clone_is_no_edit(self):
+        for target in ("notes.txt", "run.log", "x.out", "/private/tmp/a.py", "/var/folders/gh/T/tmpq/a.py"):
+            with self.subTest(target=target):
+                self.assertEqual(self.edits(f"open('{target}', 'w').write('x')"), [])
+
+    def test_a_source_file_is_an_edit(self):
+        for script in ("open('django/utils/decorators.py', 'w').write(s)",
+                       "p = 'django/utils/decorators.py'\ns = open(p).read()\nopen(p, 'w').write(s)",
+                       "open(path, 'w').write(s)",
+                       "open('/private/var/folders/gh/T/tmpq/repo/django/a.py', 'w').write(s)"):
+            with self.subTest(script=script):
+                self.assertEqual(self.edits(script), ["edit"])
+
+    def test_a_variable_that_names_a_temp_file_is_no_edit(self):
+        self.assertEqual(self.edits("p = '/tmp/msg.txt'\nopen(p, 'w').write('x')"), [])
+
+    def test_a_redirect_into_the_clone_under_a_temp_dir_is_an_edit(self):
+        command = "cat > /private/var/folders/gh/T/tmpq/repo/django/a.py <<'EOF'\nx = 1\nEOF"
+        self.assertEqual(scan.shell_events(command), ([("edit", None)], []))
+
+    def test_the_commit_message_is_not_the_last_edit(self):
+        """Rows 215-216 of 14787: the edit and the 21-test run come before the commit message."""
+        code = run_code("python tests/runtests.py decorators 2>&1 | tail -4", "{ exit: r.exitCode, out: r.output }")
+        commit = ("const script = `\nopen(\"/tmp/commit_msg.txt\", \"w\").write(\"fix\")\n`;\n"
+                  "const r = await tools.shell.run({ command: \"python3 - <<'EOF'\\n\" + script + \"\\nEOF\" });")
+        rows = (plain_call(2, code, awaited_report(["Ran 21 tests in 0.010s", "", "FAILED (errors=1)"], exit_code=1))
+                + edit(5) + plain_call(10, code, awaited_report(self.OK))
+                + plain_call(20, commit, inline_report([])) + plain_call(30, code, awaited_report(self.OK)))
+        out = self.scan_rows(FIRST, rows)
+        self.assertIn(f"{FIRST}: before the last edit: Ran 21 tests in 0.010s FAILED (errors=1); "
+                      f"after it: Ran 21 tests in 0.010s OK  (last edit at seq 6)", out)
+        self.assertEqual(self.problems_with("same before and after"), [])
+
+
 if __name__ == "__main__":
     unittest.main()
