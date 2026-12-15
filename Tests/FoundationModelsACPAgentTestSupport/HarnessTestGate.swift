@@ -24,10 +24,12 @@ public enum HarnessTestGate {
   /// test process.
   ///
   /// A test with a harness holds about ten descriptors, and a large one
-  /// holds a few tens. Thus this count keeps the descriptors of the tests
+  /// holds a few tens. A test also holds about 150 routes of the one `FolderWatcher`, each with a
+  /// directory descriptor (measured on 2026-12-14 with `SWT_FD_PROBE`: 9553 routes at 64 slots, and
+  /// 13718 descriptors, 99.5 % of them directories), so 32 slots halve that peak. Thus this count keeps the descriptors of the tests
   /// with harnesses far below `OPEN_MAX`, with room for the tests with no
   /// harness.
-  static let width = 64
+  static let width = 32
 
   /// The gate of the test process, which ``ClosesHarnessesTrait`` uses.
   public static let shared: SlotQueue = {
