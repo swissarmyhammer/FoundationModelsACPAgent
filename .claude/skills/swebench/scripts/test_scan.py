@@ -1933,5 +1933,45 @@ class AWriteOfAnOutputFileInCodeIsNoEdit(ScanTestCase):
         self.assertEqual(self.problems_with("same before and after"), [])
 
 
+class ASamePassIsNoProblem(ScanTestCase):
+    """django__django-14787 of bench default24b (6E45G0#200): the coder moved
+    its new test in tests/decorators/tests.py after the fix. The 21 tests
+    passed before and after that edit, and the scan reported "the test result
+    is the same before and after the last edit". The check is for an edit
+    that does not change a failing result; OK -> OK is a test move or a
+    refactor. The line keeps SAME; only a result after the edit that is not
+    a pass is a problem."""
+
+    COMMAND = "python tests/runtests.py decorators 2>&1 | tail -4"
+
+    def scan_same(self, before, after):
+        code = run_code(self.COMMAND, "{ exit: r.exitCode, out: r.output }")
+        rows = (plain_call(2, code, awaited_report(before)) + edit(5) + plain_call(10, code, awaited_report(after)))
+        return self.scan_rows(FIRST, rows)
+
+    def test_a_pass_before_and_after_is_marked_but_no_problem(self):
+        out = self.scan_same(["Ran 21 tests in 0.001s", "", "OK"], ["Ran 21 tests in 0.002s", "", "OK"])
+        self.assertIn("SAME", out.split("== the test result before")[1])
+        self.assertEqual(self.problems_with("same before and after"), [])
+
+    def test_a_pytest_pass_before_and_after_is_no_problem(self):
+        self.scan_same(["3 passed in 0.12s"], ["3 passed in 0.10s"])
+        self.assertEqual(self.problems_with("same before and after"), [])
+
+    def test_a_failure_before_and_after_is_a_problem(self):
+        self.scan_same(["Ran 1 test in 0.000s", "", "FAILED (errors=1)"],
+                       ["Ran 1 test in 0.001s", "", "FAILED (errors=1)"])
+        self.assertEqual(len(self.problems_with("same before and after")), 1, self.problem_texts())
+
+    def test_the_pass_check(self):
+        for summary, passed in (("Ran 9 tests in 0.017s OK", True), ("Ran 75 tests in 0.7s OK (skipped=12)", True),
+                                ("3 passed in 0.12s", True), ("3 passed, 1 skipped in 0.1s", True),
+                                ("Ran 1 test in 0.0s FAILED (errors=1)", False), ("1 failed, 2 passed in 0.1s", False),
+                                ("1 error in 0.1s", False), ("Ran 3 tests in 0.1s", False), (scan.CRASHED, False),
+                                ("no tests ran in 0.01s", False)):
+            with self.subTest(summary=summary):
+                self.assertEqual(scan.is_pass(summary), passed)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1141,6 +1141,14 @@ def before_after(timeline):
     return timeline[last], before, after
 
 
+def is_pass(summary):
+    """Tell whether a test summary is a pass: unittest `OK` (with or without
+    skips), or a pytest summary with passed tests and no failure or error."""
+    if summary.startswith("Ran "):
+        return bool(re.search(r" OK\b", summary))
+    return bool(re.search(r"\bpassed\b", summary)) and not re.search(r"\b(failed|errors?)\b", summary)
+
+
 def same_test_result(before, after):
     """Tell whether two test items have the same summary. The run time does not count."""
     return bool(before and after) and RUN_TIME_RE.sub("", before[2]) == RUN_TIME_RE.sub("", after[2])
@@ -2272,7 +2280,9 @@ def loop_problems(R):
                                   f"largest group: {largest['n']} x {largest['call'][:160]}"))
     for inst, timeline in T["timeline"].items():
         found = before_after(timeline)
-        if found and same_test_result(found[1], found[2]):
+        # OK -> OK is a test move or a refactor; only a result after the
+        # edit that is not a pass is a problem.
+        if found and same_test_result(found[1], found[2]) and not is_pass(found[2][2]):
             edit, before, after = found
             R["problems"].append((56, f"{inst}: the test result is the same before and after the last edit",
                                   f"seq {before[0]}: {before[2]}; last edit at seq {edit[0]}; seq {after[0]}: {after[2]}"))
