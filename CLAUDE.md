@@ -18,3 +18,50 @@ A remote run forwards `SWT_*` from the caller, so put it before
 
 `SWT_FD_PROBE=1` prints a `fdprobe` line every half second: descriptors by type
 beside the live FolderWatch routes and the held harness slots.
+
+# Running SWE-bench
+
+The `swebench` skill (`.claude/skills/swebench/SKILL.md`) runs and watches a
+bench, and `swebench-score` scores it. `bench/README.md` has the harness
+basics. The notes below are the setup rules on top of those.
+
+**A default run has no `--agent-config`.** The harness starts the agent in a
+fresh temp dir, so with no `--agent-config` the only layers are the user
+layer (`~/.config/acp-agent/`) and the code defaults. Each tool group is on,
+the skills marketplace is `https://github.com/swissarmyhammer/skills.git`,
+and `tools.codeContext.semanticSearch` is `true`. Many old
+`bench/*.config.yaml` files set `semanticSearch: false` and pin a
+`profile:`, so do not copy one of them for a default run. A config file is
+only for a run that tests a change from the defaults: state each key that
+differs and why in the file's top comment.
+
+**The default model.** When no layer sets `profile:`, the agent takes the
+first profile of `defaultProfiles: [large, medium, small]` (the skills repo,
+`MARKETPLACE.md`) whose memory fit says it fits this Mac, else the last one
+(`SettingsProfileMarketplaces.fallbackName`). The profiles are
+`../skills/profiles/*.yaml`: all Qwen4-35B-A3B with built-in MTP and
+`kvBits: 8` (large affine8, medium oQ4e, small oQ3e). On a 96 GB Mac this is
+`large`. Before a launch, check that the user layer `config.yaml` has no
+`profile:` and that `~/.config/acp-agent/profiles/` holds no profile with
+the name of a default profile.
+
+**Cluster is off by default** (`ClusterConfiguration.enabled = false`). It is
+on only when the user layer has `cluster: enabled: true`. Check the user
+layer before a launch: a section left from a cluster bench makes a
+"default" run a cluster run.
+
+**Before a launch:**
+- `swift package update` after new commits of sibling packages, then
+  `swift build -c release`. The harness takes `.build/release/acp-agent`
+  first.
+- No other `swebench_run.py` or `acp-agent acp` process may run; one agent
+  uses the GPU.
+- Take the shared GPU lock: wait until
+  `/private/tmp/claude-501/-Users-wballard-github-swissarmyhammer-mlx-swift-lm/49a08566-0602-419c-8d53-fb325aafef7c/scratchpad/bench.lock`
+  is gone, then `mkdir -p` it. `rmdir` it when the run ends, stops or
+  crashes.
+- Use `--timeout 9000` and a new NAME for each run (the harness appends to
+  `bench/preds.NAME.jsonl`).
+- Launch detached with `nohup` (the skill has the command), then watch the
+  log with a Monitor and do the deep scan
+  (`.claude/skills/swebench/scripts/scan.py --name NAME`).
