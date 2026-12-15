@@ -20,7 +20,7 @@ extension RoutedACPAgent {
   /// gave, and the call would end for good.
   ///
   /// The open tool calls of each session pause here too, after the inbox of its projector drained
-  /// (``SessionProjector/drain(within:)``, bounded), and the history of the session is written: the
+  /// (``SessionProjector/drain(_:within:)``, all at once under one bound), and the history of the session is written: the
   /// file is the status that a list of sessions shows until a resume. A cancel that comes before
   /// ``shutdown()`` closed a session thus leaves the call `paused` in its file, and never
   /// `in_progress` for a call that nobody runs. A session whose inbox does not drain within the
@@ -36,12 +36,13 @@ extension RoutedACPAgent {
         await owner.noteInterrupted()
       }
     }
-    for (sessionId, entry) in open {
-      if await !entry.projector.drain(within: Self.inboxDrainLimit) {
-        ACPAgentTelemetry.logger(.session).notice(
-          "The inbox of a session did not drain before the shutdown paused its calls.",
-          metadata: ["session.id": "\(sessionId.rawValue)"])
-      }
+    let ordered = Array(open)
+    let drained = await SessionProjector.drain(
+      ordered.map(\.value.projector), within: Self.inboxDrainLimit)
+    for ((sessionId, _), done) in zip(ordered, drained) where !done {
+      ACPAgentTelemetry.logger(.session).notice(
+        "The inbox of a session did not drain before the shutdown paused its calls.",
+        metadata: ["session.id": "\(sessionId.rawValue)"])
     }
     for (sessionId, entry) in open {
       await pauseOpenToolCalls(of: sessionId)

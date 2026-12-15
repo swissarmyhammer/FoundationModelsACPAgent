@@ -542,6 +542,28 @@ actor SessionProjector {
     }
   }
 
+  /// Drains the inboxes of all `projectors` at the same time, under one limit.
+  ///
+  /// A person who quits with many busy sessions waits for the slowest one, at most `limit` in
+  /// total, and never for the sum of the limits.
+  ///
+  /// - Parameters:
+  ///   - projectors: The projectors to drain.
+  ///   - limit: The longest wait, for all of them together.
+  /// - Returns: For each projector, in order, `true` when its inbox was drained and `false` at the limit.
+  static func drain(_ projectors: [SessionProjector], within limit: Duration) async -> [Bool] {
+    await withTaskGroup(of: (Int, Bool).self) { group in
+      for (index, projector) in projectors.enumerated() {
+        group.addTask { (index, await projector.drain(within: limit)) }
+      }
+      var drained = [Bool](repeating: false, count: projectors.count)
+      for await (index, outcome) in group {
+        drained[index] = outcome
+      }
+      return drained
+    }
+  }
+
   /// Ends the hold on the final status of the `agents` call of a run.
   /// It also sends the statuses that the hold kept.
   /// They go through the inbox.
