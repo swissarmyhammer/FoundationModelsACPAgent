@@ -2223,18 +2223,33 @@ def find_recordings(since):
 
 
 def check_live_idle(R, gap_s):
-    """Report a live root transcript with no new line, when no child session works.
+    """Report a live clone whose session transcripts have no new line, when no child session works.
 
-    A child agent session (the `agents` tool) writes its transcript in the
-    recordings dir, not in the root transcript. While it works, the root
-    transcript waits with no new line, and that is not a stall.
+    The clone keeps one transcript for the root session and one for each
+    child agent session. A child that ended stays quiet while the root and
+    the other children work (default24b, django__django-14017), so the check
+    takes the newest line of all session transcripts of each live transcripts
+    dir. A child agent session can also write its transcript in the
+    recordings dir; while it works, that is not a stall either.
     """
-    child_idle = time.time() - R["rec_newest"] if R.get("rec_newest") else None
+    rec_idle = time.time() - R["rec_newest"] if R.get("rec_newest") else None
+    # The live transcripts dir of each transcript -> [(idle, transcript)].
+    by_dir = {}
     for idle, f in R.get("live_idle", []):
-        quiet_s = idle if child_idle is None else min(idle, child_idle)
-        if quiet_s > max(gap_s, 300):
-            child = "no child session" if child_idle is None else f"newest child session line {child_idle:.0f}s ago"
-            R["problems"].append((72, f"live transcript has no new line for {idle:.0f}s ({child})", f))
+        d = next((d for d in R.get("live_dirs") or [] if f.startswith(d)), os.path.dirname(os.path.dirname(f)))
+        by_dir.setdefault(d, []).append((idle, f))
+    for found in by_dir.values():
+        idle, f = min(found)
+        quiet_s = idle if rec_idle is None else min(idle, rec_idle)
+        if quiet_s <= max(gap_s, 300):
+            continue
+        if rec_idle is not None:
+            child = f"newest child session line {rec_idle:.0f}s ago"
+        elif len(found) > 1:
+            child = f"newest of {len(found)} session transcripts"
+        else:
+            child = "no child session"
+        R["problems"].append((72, f"live transcript has no new line for {idle:.0f}s ({child})", f))
 
 
 def scan_recordings(dirs, R):

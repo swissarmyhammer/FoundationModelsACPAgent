@@ -1139,6 +1139,45 @@ class AChildSessionKeepsTheRunLive(ScanTestCase):
         self.assertEqual(len(self.problems_with("no new line")), 1, self.problem_texts())
 
 
+class AnEndedChildInTheCloneIsNotTheRoot(ScanTestCase):
+    """The live scan of default24b at 12:08: "live transcript has no new
+    line for 766s (no child session)", with the evidence of session
+    01M9XD0CK0C2W3H50K761V42Y9, a child that had ended. The clone of
+    django__django-14017 held 7 session transcripts; the root
+    01M9XCZ6AG9SMY6W3E5YCZT1C1 and two other children had lines from the
+    last 10 s. The scan checked each live transcript on its own."""
+
+    def scan_clone(self, ages):
+        """Scan a live clone transcripts dir with one session for each (name, age in s) of ages."""
+        now = dt.datetime.now()
+        live = Path(self.tmp.name) / "repo" / ".acp-agent" / "transcripts"
+        for n, (session, age) in enumerate(ages):
+            write_rows(live / session / "transcript.jsonl",
+                       [running_row(f"01OP{n}", 1, now - dt.timedelta(seconds=age))])
+        self.R["live_dirs"] = [str(live)]
+        quiet(scan.scan_transcripts, [str(live)], STALL_GAP, self.R)
+        quiet(scan.check_live_idle, self.R, STALL_GAP)
+
+    def test_an_ended_child_is_no_stall_while_the_root_writes(self):
+        self.scan_clone([("01M9XCZ6AG9SMY6W3E5YCZT1C1", 5), ("01M9XD0CK0C2W3H50K761V42Y9", 766),
+                         ("01M9XE23S0AAAAAAAAAAAAAAAA", 8), ("01M9XE7W9NAAAAAAAAAAAAAAAA", 3)])
+        self.assertEqual(self.problems_with("no new line"), [])
+
+    def test_a_clone_whose_sessions_are_all_quiet_is_one_stall(self):
+        self.scan_clone([("01M9XCZ6AG9SMY6W3E5YCZT1C1", 700), ("01M9XD0CK0C2W3H50K761V42Y9", 900)])
+        hits = self.problems_with("no new line")
+        self.assertEqual(len(hits), 1, self.problem_texts())
+        self.assertIn("no new line for 700s", hits[0][1])
+        self.assertIn("newest of 2 session transcripts", hits[0][1])
+        self.assertIn("01M9XCZ6AG9SMY6W3E5YCZT1C1", hits[0][2])
+
+    def test_a_clone_with_one_quiet_session_has_no_child_session(self):
+        self.scan_clone([("01M9XCZ6AG9SMY6W3E5YCZT1C1", 700)])
+        hits = self.problems_with("no new line")
+        self.assertEqual(len(hits), 1, self.problem_texts())
+        self.assertIn("(no child session)", hits[0][1])
+
+
 class AWaitForAChildAgentIsNotAGenerationStall(ScanTestCase):
     """bench24-1023, django__django-13710: 649 s between seq 776 and seq 1144,
     and seq 1144 is "[agents] agents (...) completed: Agent diagnose ...

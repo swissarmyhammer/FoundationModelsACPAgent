@@ -110,7 +110,7 @@ lsof -a -p $P -d cwd -Fn | sed -n 's/^n//p'          # the temporary clone dir
 - The harness command line gives the predictions path, so it gives NAME.
   The `tee` target is the run log.
 - The agent cwd is a temporary dir. The clone is `<cwd>/repo`.
-- The live transcript: `<cwd>/repo/.acp-agent/transcripts/<session>/transcript.jsonl`.
+- The live transcript: `<cwd>/repo/.acp-agent/transcripts/<session>/transcript.jsonl`. The root session and each child agent session have one there. The live stall check ("live transcript has no new line") takes the newest line of all session transcripts of the clone, so a child that ended is no stall while the root or an other child writes; "no child session" means the clone has one session transcript and the recordings dir has none.
   The harness copies it to `bench/preds.NAME.transcripts/<id>/` only when the
   instance ends.
 - The recordings of the tool-selection model: `$TMPDIR/acp-agent-recordings-*/`.
