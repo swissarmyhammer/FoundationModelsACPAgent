@@ -620,6 +620,40 @@ struct ScriptedPromptFixture {
     }
   }
 
+  /// Waits until the prompt is idle and the output of a tool call holds `text`: the result of an
+  /// answered question has arrived.
+  ///
+  /// An answered question reaches the pass as mail, and the run that plays its result comes after
+  /// the `idle` that ends the prompt, so the first `idle` does not say the answer was played. A
+  /// test that reads what the answer did waits here, not for the first `idle`.
+  ///
+  /// - Parameters:
+  ///   - collector: The collector of the updates.
+  ///   - text: The text of the result, without whitespace (for example
+  ///     ``ElicitationWait/acceptedActionText``).
+  /// - Returns: The collected sequence.
+  /// - Throws: ``ConditionWaitCancelled`` when the test is cancelled first.
+  static func waitForIdle(
+    _ collector: UpdateCollector, afterTheToolText text: String
+  ) async throws -> [UpdateSessionNotification] {
+    try await waitForUpdates(
+      of: collector, toReach: "an idle update and the tool output \"\(text)\""
+    ) { updates in
+      hasIdleAndToolText(updates, text)
+    }
+  }
+
+  /// Whether the updates hold an `idle` and a tool call output with `text`.
+  ///
+  /// - Parameters:
+  ///   - updates: The updates.
+  ///   - text: The text, without whitespace.
+  /// - Returns: Whether both are there.
+  static func hasIdleAndToolText(_ updates: [UpdateSessionNotification], _ text: String) -> Bool {
+    idleCount(in: updates) >= 1
+      && SkillsLibraryTests.toolCallText(in: updates).filter { !$0.isWhitespace }.contains(text)
+  }
+
   /// Waits for the running state update that starts a prompt.
   ///
   /// The running update always comes before the idle update of its run,

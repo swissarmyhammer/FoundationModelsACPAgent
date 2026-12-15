@@ -94,6 +94,22 @@ struct QueuedScriptedFixture {
     return updates.filter { $0.sessionId == sessionId }
   }
 
+  /// Waits until the session is idle and the output of a tool call holds `text`: the result of an
+  /// answered question has arrived (``ScriptedPromptFixture/waitForIdle(_:afterTheToolText:)``).
+  ///
+  /// - Parameters:
+  ///   - sessionId: The session.
+  ///   - text: The text of the result, without whitespace.
+  /// - Returns: The updates of the session.
+  /// - Throws: ``ConditionWaitCancelled`` when the test is cancelled first.
+  func waitForIdle(
+    of sessionId: SessionId, afterTheToolText text: String
+  ) async throws -> [UpdateSessionNotification] {
+    try await waitForUpdates(of: sessionId, toReach: "an idle update and the tool output \"\(text)\"") {
+      ScriptedPromptFixture.hasIdleAndToolText($0, text)
+    }
+  }
+
   /// Waits until the updates of one session meet a condition.
   ///
   /// - Parameters:

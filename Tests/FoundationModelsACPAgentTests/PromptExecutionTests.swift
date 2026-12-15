@@ -1252,14 +1252,8 @@ import ULID
     // answer reaches the pass as mail: the run that plays the result comes
     // after the first `idle`. So the wait is for the `idle` and the text of
     // the result.
-    let updatesOfB = try await fixture.waitForUpdates(
-      of: fixture.secondSessionId, toReach: "an idle update and the accepted action text"
-    ) { updates in
-      ScriptedPromptFixture.idleCount(in: updates) >= 1
-        && SkillsLibraryTests.toolCallText(in: updates)
-          .filter { !$0.isWhitespace }
-          .contains(ElicitationWait.acceptedActionText)
-    }
+    let updatesOfB = try await fixture.waitForIdle(
+      of: fixture.secondSessionId, afterTheToolText: ElicitationWait.acceptedActionText)
     let pendingOfA = await fixture.pendingElicitations(of: fixture.firstSession)
     let updatesOfA = await fixture.updates(of: fixture.firstSessionId)
     try await fixture.closeSessions()
@@ -1291,7 +1285,9 @@ import ULID
     await MainActor.run {
       fixture.firstSession.acceptElicitation(question.id, content: ElicitationWait.acceptedContent)
     }
-    _ = try await fixture.waitForIdle(of: fixture.firstSessionId)
+    // The run that plays the answer comes after the first `idle`.
+    _ = try await fixture.waitForIdle(
+      of: fixture.firstSessionId, afterTheToolText: ElicitationWait.acceptedActionText)
     let after = (counter.runningCount, counter.waitingCount)
     try await fixture.closeSessions()
 
