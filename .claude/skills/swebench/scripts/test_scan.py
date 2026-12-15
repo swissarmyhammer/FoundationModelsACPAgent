@@ -1627,5 +1627,76 @@ class ACommandBuiltFromVariablesIsRead(ScanTestCase):
         self.assertIn(f"{FIRST}: none", out.split("== repeated test runs")[1])
 
 
+class WorkOutsideTheCloneIsNotRepoWork(ScanTestCase):
+    """On bench default24b the reviewers checked the old code in a copy
+    outside the clone: django__django-13964 (session ...EXN4W5) made a git
+    worktree in /tmp/django-prefix-check, checked files out in it with
+    `git -C`, and ran the test there; django__django-13933 (session ...AY2RCJ)
+    ran the test in /tmp/django-old. The scan read these as edits and test
+    runs of the repo: a false "same before and after" and a false repeat."""
+
+    PASSED = ["Ran 1 test in 0.001s", "", "OK"]
+    TEST = "python tests/runtests.py many_to_one.tests.ManyToOneTests.test_a 2>&1 | tail -8"
+
+    def kinds(self, command):
+        """Give the kinds of the repo events of the shell command."""
+        return [kind for kind, _ in scan.shell_events(command)[0] if kind in ("edit", "run")]
+
+    def test_a_test_run_after_a_cd_into_a_temp_dir_is_no_repo_test_run(self):
+        for command in ("cd /tmp/django-old/tests && python3 runtests.py a",
+                        "cd /private/tmp/x; python3 tests/runtests.py a",
+                        "cd /var/folders/gh/T/tmpq/old && python3 tests/runtests.py a",
+                        "cd /tmp/x && cd tests && python3 runtests.py a"):
+            with self.subTest(command=command):
+                self.assertEqual(self.kinds(command), [])
+
+    def test_a_cd_into_the_clone_under_a_temp_dir_is_repo_work(self):
+        """The harness clone is <temp dir>/repo (django__django-13447 cd'd into it)."""
+        command = "cd /private/var/folders/gh/b8/T/tmpryzyqzw2/repo; ./tests/runtests.py admin_views"
+        self.assertEqual(self.kinds(command), ["run"])
+
+    def test_a_relative_cd_is_repo_work(self):
+        self.assertEqual(self.kinds("cd tests && python3 runtests.py a"), ["run"])
+
+    def test_a_git_command_on_an_other_tree_is_no_repo_edit(self):
+        for command in ("git -C /tmp/django-prefix-check checkout 17ccbeb7cd -- tests/many_to_one/models.py",
+                        "git --git-dir=/tmp/x/.git --work-tree=/tmp/x checkout -- a.py",
+                        "git --work-tree /tmp/x checkout -- a.py"):
+            with self.subTest(command=command):
+                self.assertEqual(self.kinds(command), [])
+
+    def test_work_in_a_new_worktree_is_no_repo_work(self):
+        """A worktree at a path that is not a temp dir is outside the clone too."""
+        command = ("git worktree add ../old-check f39634ff22 && cd ../old-check && "
+                   "git checkout HEAD~1 -- a.py && python tests/runtests.py a")
+        self.assertEqual(self.kinds(command), [])
+
+    def test_a_check_in_a_temp_worktree_is_no_edit_and_no_test_result(self):
+        """Rows 120, 124 and 128 of django__django-13964: a repo test run, a
+        worktree checkout in /tmp, and the same test in the worktree."""
+        check = ("git worktree add /tmp/django-prefix-check f39634ff22 2>&1 | tail -2 && "
+                 "git -C /tmp/django-prefix-check checkout 17ccbeb7cd -- tests/many_to_one/models.py")
+        rows = (edit(5)
+                + plain_call(10, run_code(self.TEST, 'r.output.join("\\n")'), json.dumps("\n".join(self.PASSED)))
+                + plain_call(20, run_code(check, 'r.output.join("\\n")'), json.dumps("done"))
+                + plain_call(30, run_code("cd /tmp/django-prefix-check && " + self.TEST, 'r.output.join("\\n")'),
+                             json.dumps("\n".join(self.PASSED))))
+        out = self.scan_rows(FIRST, rows)
+        self.assertIn(f"{FIRST}: before the last edit: no test run; after it: Ran 1 test in 0.001s OK  "
+                      f"(last edit at seq 6)", out)
+        self.assertEqual(self.problems_with("same before and after"), [])
+
+    def test_a_run_in_a_copy_is_no_repeat_of_a_repo_run(self):
+        """Rows 134, 142 and 146 of django__django-13933 (...AY2RCJ): the same
+        test in /tmp/django-old two times, then in the repo. None repeats."""
+        test = "python3 runtests.py model_forms.test_modelchoicefield 2>&1 | tail -5"
+        rows = (plain_call(10, run_code("cd /tmp/django-old/tests && " + test), inline_report(self.PASSED))
+                + plain_call(20, run_code("cd /tmp/django-old/tests && PYTHONPATH=/tmp/django-old " + test),
+                             inline_report(self.PASSED))
+                + plain_call(30, run_code("cd tests && " + test), inline_report(self.PASSED)))
+        out = self.scan_rows(FIRST, rows)
+        self.assertIn(f"{FIRST}: none", out.split("== repeated test runs")[1])
+
+
 if __name__ == "__main__":
     unittest.main()

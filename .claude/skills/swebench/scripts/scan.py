@@ -243,7 +243,14 @@ TEST_CMD_RE = re.compile("|".join(sorted(
 GIT_TREE_VERBS = frozenset({"stash", "checkout", "restore", "switch", "reset", "apply"})
 GIT_READ_ARGS = frozenset({"list", "show", "--check", "--stat"})
 # The git options before the sub-command that take a value.
-GIT_VALUE_OPTIONS = frozenset({"-C", "-c"})
+GIT_VALUE_OPTIONS = frozenset({"-C", "-c", "--git-dir", "--work-tree"})
+# The git options whose value is the dir that the command works on.
+GIT_DIR_OPTIONS = frozenset({"-C", "--git-dir", "--work-tree"})
+# The name of the dir of the clone of the harness: <temp dir>/repo.
+CLONE_DIR = "repo"
+# The kinds of the events of a test run and of an edit outside the clone: a
+# copy of the old code in /tmp, or a git worktree. They are not repo work.
+OUTSIDE_RUN, OUTSIDE_EDIT = "outside run", "outside edit"
 # The marker of a heredoc: <<EOF, <<'EOF', <<"EOF", <<-EOF. Group 2 is the delimiter.
 HEREDOC_RE = re.compile(r"""<<-?\s*(['"]?)([A-Za-z_][\w.-]*)\1""")
 # The shells that run the lines of a heredoc as commands.
@@ -1016,7 +1023,7 @@ def run_summary(result):
     return max(found)[1] if found else None
 
 
-def track_tests(timeline, test_ids, seq, code, result, edited, when=None, edit_last=False):
+def track_tests(timeline, test_ids, seq, code, result, edited, when=None, edit_last=False, outside_only=False):
     """Add the edit and the test result of one runCode call to the timeline of its instance.
 
     - timeline: the (seq, "edit" or "test", test summary, time) items of the
@@ -1030,13 +1037,16 @@ def track_tests(timeline, test_ids, seq, code, result, edited, when=None, edit_l
     - result: the result that the model got.
     - edited: True when the call changed a file.
     - when: the time of the result row (seconds since 2001-01-01 UTC), or None.
+    - outside_only: True when each test run that the scan reads in the
+      shell commands of the call runs outside the clone. Then the call
+      starts no repo test run.
     - edit_last: True when the call changes a file after its last test run
       (`git checkout HEAD~1 -- f && runtests.py; git checkout HEAD -- f`).
       Then the test result of the call comes before its edit.
     """
     if edited and not edit_last:
         timeline.append((seq, "edit", "", when))
-    starts_tests = bool(SHELL_VERB_RE.search(code)) and bool(TEST_CMD_RE.search(code))
+    starts_tests = bool(SHELL_VERB_RE.search(code)) and bool(TEST_CMD_RE.search(code)) and not outside_only
     if starts_tests:
         test_ids.update(TOKEN_RE.findall(result or ""))
     if starts_tests or any(i in code for i in test_ids):
@@ -1326,14 +1336,50 @@ def test_run_key(words):
     return " ".join([runner] + sorted(set(test_args(args))))
 
 
+def git_parts(words):
+    """Give (the dirs of the -C / --git-dir / --work-tree options, the sub-command and its arguments) of a git command."""
+    dirs, rest = [], words[1:]
+    while rest and rest[0].startswith("-"):
+        name, eq, value = rest[0].partition("=")
+        if name in GIT_DIR_OPTIONS:
+            if eq:
+                dirs.append(value)
+            elif len(rest) > 1:
+                dirs.append(rest[1])
+        rest = rest[2:] if rest[0] in GIT_VALUE_OPTIONS else rest[1:]
+    return dirs, rest
+
+
 def changes_tree(words):
     """Tell whether a simple command is a git command that changes the files of the work tree."""
     if not words or os.path.basename(words[0]) != "git":
         return False
-    rest = words[1:]
-    while rest and rest[0].startswith("-"):
-        rest = rest[2:] if rest[0] in GIT_VALUE_OPTIONS else rest[1:]
+    rest = git_parts(words)[1]
     return bool(rest) and rest[0] in GIT_TREE_VERBS and not GIT_READ_ARGS.intersection(rest[1:])
+
+
+def is_outside(path, worktrees):
+    """Tell whether a dir is outside the clone of the instance.
+
+    A dir under a temp dir is outside unless it is in the clone (a path with
+    a `repo` part: the harness clones into <temp dir>/repo). A git worktree
+    that the command adds, and each dir in it, is outside too.
+    """
+    norm = os.path.normpath(path)
+    if any(norm == w or norm.startswith(w + "/") for w in worktrees):
+        return True
+    return (path + "/").startswith(TEMP_DIRS) and CLONE_DIR not in norm.split("/")
+
+
+def worktree_path(words):
+    """Give the path of a `git worktree add <path>` command, or None."""
+    if not words or os.path.basename(words[0]) != "git":
+        return None
+    rest = git_parts(words)[1]
+    if rest[:2] != ["worktree", "add"]:
+        return None
+    args = [w for w in rest[2:] if not w.startswith("-")]
+    return os.path.normpath(args[0]) if args else None
 
 
 def split_heredocs(command):
@@ -1390,30 +1436,47 @@ def shell_events(command):
     or a command that writes a file in place (sed -i, python code that writes
     a file), or ("run", the normalized test run), in the order of the command.
     The body of a heredoc is not a command, but the body of `bash <<EOF` is.
+
+    Work in a dir outside the clone (see is_outside) gives OUTSIDE_EDIT and
+    OUTSIDE_RUN in place of "edit" and "run": after a `cd` into such a dir,
+    or a git command whose -C / --git-dir / --work-tree is such a dir.
     """
     events, outputs = [], []
     command, bodies = split_heredocs(command)
+    # The worktrees that the command adds, and whether the shell is in a dir outside the clone.
+    worktrees, outside = [], False
     for segment in shell_segments(command):
         body = bodies.pop(0) if HEREDOC_RE.search(segment) and bodies else None
         words, written = split_redirects(segment_words(segment))
         words = command_words(words)
+        if words and words[0] == "cd" and len(words) > 1:
+            # A relative cd stays in the dir that the shell is in.
+            target = words[1]
+            outside = is_outside(target, worktrees) or (outside and not target.startswith("/"))
+            continue
+        added = worktree_path(words)
+        if added:
+            worktrees.append(added)
+        git_dirs = git_parts(words)[0] if words and os.path.basename(words[0]) == "git" else []
+        here = outside or any(is_outside(d, worktrees) for d in git_dirs)
+        edit_kind, run_kind = (OUTSIDE_EDIT, OUTSIDE_RUN) if here else ("edit", "run")
         if words and os.path.basename(words[0]) == "tee":
             written += [w for w in words[1:] if not w.startswith("-")]
         # A write of a file that looks like code is an edit; a write of an
         # other file keeps output (the log of a test run).
         outputs += [w for w in written if not is_source_path(w)]
         if any(is_source_path(w) for w in written):
-            events.append(("edit", None))
+            events.append((edit_kind, None))
         if body is not None and words and os.path.basename(words[0]) in SHELLS:
             found, more = shell_events(body)
             events += found
             outputs += more
             continue
         if changes_tree(words) or writes_files(words, body):
-            events.append(("edit", None))
+            events.append((edit_kind, None))
         key = test_run_key(words)
         if key:
-            events.append(("run", key))
+            events.append((run_kind, key))
     return events, outputs
 
 
@@ -1854,8 +1917,9 @@ def scan_transcripts(dirs, gap_s, R):
             edited = "edit" in kinds
             last_run = max((i for i, kind in enumerate(kinds) if kind == "run"), default=None)
             edit_last = last_run is not None and "edit" in kinds[last_run + 1:]
+            outside_only = OUTSIDE_RUN in kinds and "run" not in kinds
             track_tests(T["timeline"][inst], T["test_ids"][inst], r[ROW_LABEL], code, got, edited and not cls,
-                        r.get("ts"), edit_last)
+                        r.get("ts"), edit_last, outside_only)
             track_repeats(T["repeat_state"][inst][session], call_seq.get(cid, r[ROW_LABEL]), code,
                           repeat_result(text, detail, isinstance(c, dict) and bool(c.get("pending"))))
             if cls:
