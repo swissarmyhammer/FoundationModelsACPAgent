@@ -8,10 +8,14 @@ import Testing
 //
 // The rule gate checks the call that asks the user. The decision slot of the stub profile
 // cannot judge, so the gate refuses the call. The `acp-agent-stub` binary thus gives the judge
-// that matches no rule. `ACP_AGENT_STUB_NO_JUDGE` takes that judge away, so a client can test
-// what it sees when the gate refuses a call.
+// that matches no rule.
+//
+// No test here takes the judge away (`ACP_AGENT_STUB_NO_JUDGE`) and expects a refusal of the
+// scripted question: a scripted question plays as a snippet that calls `tools.ask`, and a call
+// inside a snippet is not rule-checked by itself (decision of 2026-12-12: the rule hook sees the
+// snippet once, at `PreToolUse`). Without a judge the question reaches the client.
 
-/// A scripted question over the spawned `acp-agent-stub`, with and with no judge of its own.
+/// A scripted question over the spawned `acp-agent-stub`, over the judge of the stub.
 struct StubRuleJudgeTests {
   /// The marker of the prompt of the scripted stub model.
   private static let promptMarker = "ASK-THE-USER"
@@ -65,21 +69,5 @@ struct StubRuleJudgeTests {
     // The answer also comes back to the session as a message, which the stub model echoes
     // after the pass. So the reply begins with the text of the script.
     #expect(drive.read.text.hasPrefix(Self.afterText))
-  }
-
-  /// With `ACP_AGENT_STUB_NO_JUDGE`, the gate refuses the call that asks: no question comes,
-  /// and the pass ends with the text of the failure.
-  @Test func theStubBinaryWithNoJudgeRefusesTheScriptedQuestion() async throws {
-    let label = "StubRuleJudgeTests-no-judge"
-    let environment = try Self.askingEnvironment(label: label)
-      .merging([TierThreeFixture.stubNoJudgeVariable: "1"]) { _, value in value }
-
-    let drive = try await SpawnedAgentPromptDrive.run(
-      label: label,
-      environment: environment,
-      promptText: Self.promptMarker,
-      ending: { agent in try await agent.closeStandardInputAndWait() })
-
-    #expect(drive.read.text == ScriptedElicitation.failedText)
   }
 }
