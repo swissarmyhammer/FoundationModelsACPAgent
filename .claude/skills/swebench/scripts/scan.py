@@ -126,6 +126,11 @@ SHELL_TOOLS = frozenset(SHELL_VERBS)
 # The key of the per-tool count of the shell results that only a runCode
 # result holds: the transcript has no operation event of the command.
 SHELL_IN_RUNCODE = "shell (in runCode)"
+# The key of the name of a row in the report (see row_label).
+ROW_LABEL = "_label"
+# The count of the last characters of a session id that name the session in
+# the report. A session id is a ULID, whose last characters are random.
+SESSION_TAG = 6
 # The verbs that change a file.
 EDIT_VERBS = frozenset({"files.edit", "files.patch", "files.write"})
 # The line number that getLines puts before each output line: "12: text".
@@ -981,11 +986,12 @@ def run_summary(result):
     return max(found)[1] if found else None
 
 
-def track_tests(timeline, test_ids, seq, code, result, edited):
+def track_tests(timeline, test_ids, seq, code, result, edited, when=None):
     """Add the edit and the test result of one runCode call to the timeline of its instance.
 
-    - timeline: the (seq, "edit" or "test", test summary) items of the
-      instance, in the order of the calls of the model.
+    - timeline: the (seq, "edit" or "test", test summary, time) items of the
+      instance. The scan puts them in the order of time when it has read each
+      transcript of the instance (see order_timeline).
     - test_ids: the command ids of the test runs of the instance.
     - code: the code of the call. A shell command with a test command in it
       starts a test run; the name of the test runner in another call (for
@@ -993,22 +999,35 @@ def track_tests(timeline, test_ids, seq, code, result, edited):
       test run in the code (a getLines call) reads the output of that run.
     - result: the result that the model got.
     - edited: True when the call changed a file.
+    - when: the time of the result row (seconds since 2001-01-01 UTC), or None.
     """
     if edited:
-        timeline.append((seq, "edit", ""))
+        timeline.append((seq, "edit", "", when))
     starts_tests = bool(SHELL_VERB_RE.search(code)) and bool(TEST_CMD_RE.search(code))
     if starts_tests:
         test_ids.update(TOKEN_RE.findall(result or ""))
     if starts_tests or any(i in code for i in test_ids):
         summary = run_summary(result)
         if summary:
-            timeline.append((seq, "test", summary))
+            timeline.append((seq, "test", summary, when))
+
+
+def order_timeline(timeline):
+    """Put the items of the timeline of an instance in the order of time, in place.
+
+    The root session and each child session of an instance have their own
+    transcript, and their calls interleave in time. The sort is stable, so the
+    edit and the test result of one call keep their order. A timeline with an
+    item that has no time keeps the order of the transcripts.
+    """
+    if all(item[3] is not None for item in timeline):
+        timeline.sort(key=lambda item: item[3])
 
 
 def before_after(timeline):
     """Give (the last edit, the last test result before it, the first test result after it), or None.
 
-    Each item is a (seq, kind, summary) item of the timeline, or None when
+    Each item is a (seq, kind, summary, time) item of the timeline, or None when
     there is no such item. Give None when the timeline has no edit.
     """
     edits = [i for i, item in enumerate(timeline) if item[1] == "edit"]
@@ -1446,6 +1465,19 @@ def answer_ended(r):
                for s in (r.get("entry") or {}).get("segments") or [])
 
 
+def row_label(path, n, row):
+    """Give the name of a transcript row in the report: its seq, else <session>#<row>.
+
+    The transcripts of bench default24b and later have no seq. Then the name is
+    the last SESSION_TAG characters of the session dir of the transcript and
+    the number of the row in the file, from 1.
+    """
+    seq = row.get("seq")
+    if isinstance(seq, int):
+        return seq
+    return f"{os.path.basename(os.path.dirname(path))[-SESSION_TAG:]}#{n}"
+
+
 def scan_transcripts(dirs, gap_s, R):
     """Read each transcript: stalls, tool results and errors, 'running' notices, start times.
 
@@ -1465,9 +1497,10 @@ def scan_transcripts(dirs, gap_s, R):
     rows_of = {}
     for f in files:
         rows_of[f] = read_jsonl(f)
-        for r in rows_of[f]:
+        for n, r in enumerate(rows_of[f], start=1):
             if "ts" in r:
                 r["ts"] = apple_seconds(r["ts"])
+            r[ROW_LABEL] = row_label(f, n, r)
     # The row times of each transcript of an instance (the root and its child
     # sessions), to tell a session that waits from a session that stalls.
     times_of = {}
@@ -1520,9 +1553,9 @@ def scan_transcripts(dirs, gap_s, R):
                    for s in T["stalls"]):
                 continue
             tok = r1.get("tokensOut")
-            print(f"   stall {g:.0f}s before seq {r1.get('seq')} ({r1.get('kind')}"
+            print(f"   stall {g:.0f}s before seq {r1[ROW_LABEL]} ({r1.get('kind')}"
                   f"{', ' + str(tok) + ' tokens out' if tok is not None else ''}) at {ts(r1['ts']):%H:%M:%S}Z")
-            T["stalls"].append((g, inst, r1.get("seq"), tok))
+            T["stalls"].append((g, inst, r1[ROW_LABEL], tok))
 
         # The tool calls of the model: call id -> (tool name, arguments).
         # The runCode arguments keep the code of the snippet.
@@ -1544,7 +1577,7 @@ def scan_transcripts(dirs, gap_s, R):
                     except (TypeError, ValueError):
                         args = {}
                     calls[c.get("id")] = (c.get("toolName"), args if isinstance(args, dict) else {})
-                    call_seq[c.get("id")] = r.get("seq")
+                    call_seq[c.get("id")] = r[ROW_LABEL]
             elif r.get("kind") == "toolOutput":
                 m = STATUS_RE.match(r.get("text", "") or "")
                 if m and m.group(4) != "running":
@@ -1573,7 +1606,7 @@ def scan_transcripts(dirs, gap_s, R):
             e = r.get("entry", {}) or {}
             tool = e.get("toolName") or "?"
             cid = str(e.get("entryId") or "")
-            where = f"{inst} seq {r.get('seq')}"
+            where = f"{inst} seq {r[ROW_LABEL]}"
             if cid not in calls and not cid.startswith("call_"):
                 # An operation event: "[tool] op (ULID) running|completed|failed: ...".
                 # The model gets the runCode result in its own toolOutput line
@@ -1655,8 +1688,9 @@ def scan_transcripts(dirs, gap_s, R):
             # of the command, so the scan can find a later getLines read of it.
             # An edit: a files.* edit verb, or a shell command that changes the work tree.
             edited = any(kind == "edit" for _, kind, _ in call_events(code)[0])
-            track_tests(T["timeline"][inst], T["test_ids"][inst], r.get("seq"), code, got, edited and not cls)
-            track_repeats(T["repeat_state"][inst], call_seq.get(cid, r.get("seq")), code,
+            track_tests(T["timeline"][inst], T["test_ids"][inst], r[ROW_LABEL], code, got, edited and not cls,
+                        r.get("ts"))
+            track_repeats(T["repeat_state"][inst], call_seq.get(cid, r[ROW_LABEL]), code,
                           repeat_result(text, detail, isinstance(c, dict) and bool(c.get("pending"))))
             if cls:
                 T["tool_err"][tool] += 1
@@ -1676,6 +1710,8 @@ def scan_transcripts(dirs, gap_s, R):
                 for full in sorted(last_err - set(f"tools.{v}" for v in verbs)):
                     T["recovered"][full] += 1
                     last_err.discard(full)
+    for timeline in T["timeline"].values():
+        order_timeline(timeline)
 
 
 def count_shell_result(T, tool, status, detail, where):

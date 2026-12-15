@@ -111,9 +111,9 @@ def completed_row(op, seq, t, tool="execute"):
             "entry": {"entryId": f"01ENTRY{seq:019d}", "toolName": tool, "segments": []}}
 
 
-def write_transcript(transcripts, inst, rows):
-    """Write the one transcript of inst in a kept transcripts dir."""
-    write_rows(transcripts / inst / "01SESSION" / "transcript.jsonl", rows)
+def write_transcript(transcripts, inst, rows, session="01SESSION"):
+    """Write the transcript of the session of inst in a kept transcripts dir."""
+    write_rows(transcripts / inst / session / "transcript.jsonl", rows)
 
 
 def notices(op, count, start, first_seq=1):
@@ -1348,6 +1348,58 @@ class TheRunVerbIsAShellCommand(ScanTestCase):
         out = quiet(scan.report_tools, self.R)
         self.assertNotRegex(out, r"(?m)^\s+shell \(in runCode\)")
         self.assertRegex(out, r"(?m)^\s+run\s+1 / 0$")
+
+
+def no_seq(rows, start, step=1):
+    """Give the rows with no seq, as the transcripts of bench default24b and later.
+
+    Each row gets the local time start plus step seconds times its index.
+    """
+    out = []
+    for i, row in enumerate(rows):
+        row = dict(row)
+        row.pop("seq", None)
+        row["ts"] = apple_time(start + dt.timedelta(seconds=step * i))
+        out.append(row)
+    return out
+
+
+class RowsWithNoSeqKeepTheirOrder(ScanTestCase):
+    """The transcripts of bench default24b have no `seq` in their rows. The
+    scan named each call `seq None`, so two test runs were one call to the
+    repeat check, and the timeline of an instance took the order of the
+    files of its sessions, not the order of time."""
+
+    PASSED = ["Ran 9 tests in 0.017s", "", "OK"]
+    NOT_LOADED = ["Ran 1 test in 0.000s", "", "FAILED (errors=1)"]
+    COMMAND = "./tests/runtests.py admin_views.test_adminsite"
+
+    def test_a_repeated_test_run_in_rows_with_no_seq_is_found(self):
+        """Two runs of the same tests with no edit between are a repeat, also with no seq.
+        The report names each call by its session and its row."""
+        rows = no_seq(plain_call(10, run_code(self.COMMAND), plain_pending(ulid(3)))
+                      + plain_call(20, run_code(self.COMMAND), inline_report(self.PASSED)), OLD_START)
+        out = self.scan_rows(FIRST, rows)
+        self.assertIn(f"{FIRST}: seq ESSION#1 -> ESSION#3 runtests.py admin_views.test_adminsite "
+                      f"(the earlier result: pending)", out)
+        self.assertNotIn("seq None", out)
+
+    def test_the_timeline_of_an_instance_takes_the_order_of_time(self):
+        """The root session (its dir sorts first) edits at 100 s, and the child
+        session runs the tests at 50 s and at 150 s. The test result before the
+        edit is the run at 50 s, and the one after it is the run at 150 s."""
+        code = run_code(self.COMMAND, "{ exit: r.exitCode, out: r.output }")
+        root = no_seq(edit(1), OLD_START + dt.timedelta(seconds=100), step=0)
+        child = (no_seq(plain_call(1, code, awaited_report(self.NOT_LOADED, exit_code=1)),
+                        OLD_START + dt.timedelta(seconds=50), step=0)
+                 + no_seq(plain_call(3, code, awaited_report(self.PASSED)), OLD_START + dt.timedelta(seconds=150),
+                          step=0))
+        write_transcript(self.transcripts, FIRST, root, session="01AROOT")
+        write_transcript(self.transcripts, FIRST, child, session="01BCHILD")
+        quiet(self.scan_kept_transcripts)
+        out = quiet(scan.report_loops, self.R)
+        self.assertIn(f"{FIRST}: before the last edit: Ran 1 test in 0.000s FAILED (errors=1); "
+                      f"after it: Ran 9 tests in 0.017s OK  (last edit at seq 1AROOT#2)", out)
 
 
 if __name__ == "__main__":
