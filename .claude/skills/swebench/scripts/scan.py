@@ -763,6 +763,24 @@ def structured_error(j, depth=0):
     return None
 
 
+def graphql_error(text):
+    """Give the error class of a graphql result, or None.
+
+    A GraphQL answer tells of a failure with a non-empty top-level "errors"
+    list. The class is "graphql: <extensions.code>" of the first error, or
+    "graphql: errors" when it has no code.
+    """
+    j = json_value(text or "")
+    if not isinstance(j, dict):
+        return None
+    errors = j.get("errors")
+    if not isinstance(errors, list) or not errors:
+        return None
+    first = errors[0] if isinstance(errors[0], dict) else {}
+    code = (first.get("extensions") or {}).get("code") if isinstance(first.get("extensions"), dict) else None
+    return f"graphql: {code or 'errors'}"
+
+
 def runcode_error(detail):
     """Give the error class of a runCode result, or None.
 
@@ -1571,6 +1589,11 @@ def scan_transcripts(dirs, gap_s, R):
             T["per_inst"][inst] += 1
             if tool != "runCode":
                 add_result(T["results"][inst], (tool, json.dumps(args, sort_keys=True)), text)
+                if tool == "graphql":
+                    cls = graphql_error(text)
+                    if cls:
+                        T["tool_err"][tool] += 1
+                        add_sample(T, cls, f"{where}: {text[:200]!r}")
                 if tool == "skills":
                     T["skills"][skill_name(args, text)] += 1
                 continue

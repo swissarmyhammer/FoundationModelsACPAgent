@@ -524,6 +524,33 @@ class AMadeUpVerbRecoversInAnyGroup(ScanTestCase):
         self.assertEqual(self.R["tools"]["recovered"][self.MADE_UP], 0)
 
 
+class AGraphQLErrorIsAToolError(ScanTestCase):
+    """A graphql result with a non-empty "errors" list is an error of the
+    graphql tool. In default3 (2026-12-15) the double-check agent got 43
+    GRAPHQL_PARSE_FAILED results, and the scan said "graphql 63 / 0"."""
+
+    QUERY = {"query": 'mutation { kanban { addComment(input: { task: "t", body: "x" }) { author { name } } }'}
+    PARSE_FAILED = json.dumps({"errors": [{"message": "Syntax Error GraphQL request (1:93) Expected Name, found <EOF>",
+                                           "extensions": {"code": "GRAPHQL_PARSE_FAILED"}}]})
+    OK = json.dumps({"data": {"kanban": {"addComment": {"author": {"name": "agent"}}}}})
+
+    def test_a_result_with_errors_counts_as_an_error_with_its_code(self):
+        """Two failed calls and one good call: 3 calls, 2 errors, and the code in the samples."""
+        rows = (model_call(1, "graphql", self.QUERY, self.PARSE_FAILED)
+                + model_call(3, "graphql", self.QUERY, self.PARSE_FAILED)
+                + model_call(5, "graphql", self.QUERY, self.OK))
+        self.scan_rows(FIRST, rows)
+        self.assertEqual(self.R["tools"]["tool"]["graphql"], 3)
+        self.assertEqual(self.R["tools"]["tool_err"]["graphql"], 2)
+        self.assertIn("graphql: GRAPHQL_PARSE_FAILED", self.R["tools"]["samples"])
+
+    def test_data_with_an_empty_errors_list_is_not_an_error(self):
+        """An empty "errors" list beside the data is a success."""
+        ok = json.dumps({"data": {"code": {"grep": {"items": [], "total": 0}}}, "errors": []})
+        self.scan_rows(FIRST, model_call(1, "graphql", {"query": "{ code { grep(pattern: \"x\") { total } } }"}, ok))
+        self.assertEqual(self.R["tools"]["tool_err"]["graphql"], 0)
+
+
 class ConfigTestCase(ScanTestCase):
     """A scan test that writes an agent config and reads the config part of the scan."""
 

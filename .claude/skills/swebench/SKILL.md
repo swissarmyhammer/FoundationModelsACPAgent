@@ -212,6 +212,9 @@ The scan reports these items:
   `status`/`statusCode` of 400 or more or `failed`, or a web `correction`
   with no `results`). The words TypeError, Error or failed in a file or in
   grep output are not errors.
+- A `graphql` result is an error when it has a non-empty top-level `errors`
+  list. The sample class is `graphql: <extensions.code>` of the first error,
+  for example `graphql: GRAPHQL_PARSE_FAILED`.
 - An `execute` result with a nonzero `exitCode` is normal work (a test that
   fails, a script that stops). The scan shows it apart as "nonzero exit" and
   does not count it as a tool failure. A tool failure is a timeout, a
