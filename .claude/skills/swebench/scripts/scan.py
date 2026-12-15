@@ -938,24 +938,31 @@ def is_pending(result):
     return isinstance(j, dict) and j.get("pending") is True
 
 
-def add_result(groups, call, result):
+def add_result(groups, call, result, session=None):
     """Count one result of a model call in the groups of equal results of its instance.
 
-    - groups: the groups of the instance. Key: the tool, and the result with no
-      ULID and no time field. Value: {"n": the count, "call": the first call}.
+    - groups: the groups of the instance. Key: the session, the tool, and the
+      result with no ULID and no time field. Value: {"n": the count, "call":
+      the first call}.
     - call: (the tool, the text of the arguments) of the call. The group keeps
       the call on one line, so the report gives each instance on one line.
     - result: the result that the model got.
+    - session: the session of the call (the dir of its transcript). A
+      session does not see the results of an other session of the instance
+      (the root and each child agent), so a repeat counts in one session only.
     """
     if is_pending(result):
         return
-    key = (call[0], ELAPSED_RE.sub(r"\1<n>", ULID_RE.sub("<id>", result or "")))
+    key = (session, call[0], ELAPSED_RE.sub(r"\1<n>", ULID_RE.sub("<id>", result or "")))
     group = groups.setdefault(key, {"n": 0, "call": re.sub(r"\s+", " ", " ".join(call)).strip()})
     group["n"] += 1
 
 
 def repeats(groups):
-    """Give (the count of results that repeat an earlier result, the largest group) of one instance."""
+    """Give (the count of results that repeat an earlier result, the largest group) of one instance.
+
+    The count is the sum over the sessions of the instance of the repeats in each session.
+    """
     largest = max(groups.values(), key=lambda g: g["n"], default=None)
     return sum(g["n"] - 1 for g in groups.values()), largest
 
@@ -1482,7 +1489,7 @@ def is_edit(paths, outputs):
 def track_repeats(state, seq, code, result):
     """Add the edits and the test runs of one runCode call to the repeat state of its instance.
 
-    - state: the repeat state of the instance (see new_repeat_state).
+    - state: the repeat state of the session of the call (see new_repeat_state).
     - seq: the seq of the call row. The report names the call by it.
     - code: the code of the call.
     - result: the result that the model got for the call.
@@ -1516,9 +1523,12 @@ def add_run(state, seq, run, status, result):
     state["runs"][key] = {"seq": seq, "command": command, "state": status, "ids": set(ULID_RE.findall(result or ""))}
 
 
-def repeats_text(state):
-    """Give the text of the repeated test runs of one instance, or "none"."""
-    found = (state or {}).get("repeats") or []
+def repeats_text(states):
+    """Give the text of the repeated test runs of one instance, or "none".
+
+    - states: the repeat state of each session of the instance (session -> state).
+    """
+    found = [r for state in (states or {}).values() for r in state["repeats"]]
     return "; ".join(f"seq {r['first']} -> {r['again']} {r['key']} (the earlier result: {r['state']})"
                      for r in found) or "none"
 
@@ -1584,6 +1594,8 @@ def scan_transcripts(dirs, gap_s, R):
     for f in files:
         rows = rows_of[f]
         inst = instance_of(f)
+        # The session of the transcript: the root session or a child agent session.
+        session = os.path.dirname(f)
         print(f"-- {inst}: {f}  lines={len(rows)}")
         # Each instance gets a line in the loop report, also with no result.
         T["results"].setdefault(inst, {})
@@ -1705,7 +1717,7 @@ def scan_transcripts(dirs, gap_s, R):
             T["tool"][tool] += 1
             T["per_inst"][inst] += 1
             if tool != "runCode":
-                add_result(T["results"][inst], (tool, json.dumps(args, sort_keys=True)), text)
+                add_result(T["results"][inst], (tool, json.dumps(args, sort_keys=True)), text, session)
                 if tool == "graphql":
                     cls = graphql_error(text)
                     if cls:
@@ -1758,7 +1770,7 @@ def scan_transcripts(dirs, gap_s, R):
                 T["self_grep"].append(where)
             cls = runcode_error(detail) or ("outcome failed" if outcome == "failed" else None)
             got = detail if seen is None else seen
-            add_result(T["results"][inst], (tool, code), got)
+            add_result(T["results"][inst], (tool, code), got, session)
             # A pending notice with no final result keeps the completion token
             # of the command, so the scan can find a later getLines read of it.
             # An edit: a files.* edit verb, or a shell command that changes the work tree.
@@ -1768,7 +1780,7 @@ def scan_transcripts(dirs, gap_s, R):
             edit_last = last_run is not None and "edit" in kinds[last_run + 1:]
             track_tests(T["timeline"][inst], T["test_ids"][inst], r[ROW_LABEL], code, got, edited and not cls,
                         r.get("ts"), edit_last)
-            track_repeats(T["repeat_state"][inst], call_seq.get(cid, r[ROW_LABEL]), code,
+            track_repeats(T["repeat_state"][inst][session], call_seq.get(cid, r[ROW_LABEL]), code,
                           repeat_result(text, detail, isinstance(c, dict) and bool(c.get("pending"))))
             if cls:
                 T["tool_err"][tool] += 1
@@ -1867,8 +1879,8 @@ def before_after_text(timeline):
 def report_loops(R):
     """Write the loops of each instance: the repeated tool results, and the test result before and after the last edit."""
     T = R["tools"]
-    print(f"== repeated tool results (the same result as an earlier call of the instance; "
-          f"more than {REPEAT_LIMIT} is a loop)")
+    print(f"== repeated tool results (the same result as an earlier call of the same session; "
+          f"the sum over the sessions of the instance; more than {REPEAT_LIMIT} is a loop)")
     for inst, groups in T["results"].items():
         n, largest = repeats(groups)
         group = f"; largest group {largest['n']} x {largest['call'][:160]}" if n else ""
@@ -1876,7 +1888,8 @@ def report_loops(R):
     print("== the test result before and after the last edit (from the test runs that the model saw)")
     for inst, timeline in T["timeline"].items():
         print(f"   {inst}: {before_after_text(timeline)}")
-    print("== repeated test runs (the same test run again with no edit between, by the seq of the calls; "
+    print("== repeated test runs (the same test run again in the same session with no edit between, "
+          "by the seq of the calls; "
           "the earlier result as the model saw it: pending, no output or complete)")
     for inst in T["timeline"]:
         print(f"   {inst}: {repeats_text(T['repeat_state'].get(inst))}")
@@ -1896,8 +1909,8 @@ def loop_problems(R):
             edit, before, after = found
             R["problems"].append((56, f"{inst}: the test result is the same before and after the last edit",
                                   f"seq {before[0]}: {before[2]}; last edit at seq {edit[0]}; seq {after[0]}: {after[2]}"))
-    for inst, state in T["repeat_state"].items():
-        for rep in state["repeats"]:
+    for inst, states in T["repeat_state"].items():
+        for rep in (r for state in states.values() for r in state["repeats"]):
             if rep["state"] != COMPLETE:
                 first, again = rep["commands"]
                 R["problems"].append((59, f"{inst}: the test run of seq {rep['again']} repeats the test run of seq "
@@ -2142,7 +2155,7 @@ def new_result():
                       "running": collections.defaultdict(collections.Counter), "code_context": 0,
                       "results": collections.defaultdict(dict), "timeline": collections.defaultdict(list),
                       "test_ids": collections.defaultdict(set),
-                      "repeat_state": collections.defaultdict(new_repeat_state),
+                      "repeat_state": collections.defaultdict(lambda: collections.defaultdict(new_repeat_state)),
                       "instructions": 0, "gen": 0, "tokens_out": 0, "seq_missing": 0, "exec_nonzero": 0,
                       "pending": 0, "no_code": 0}}
 

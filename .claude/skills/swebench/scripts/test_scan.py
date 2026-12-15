@@ -1495,5 +1495,51 @@ class AShellCommandThatWritesAFileIsAnEdit(ScanTestCase):
                       f"after it: Ran 9 tests in 0.017s OK  (last edit at seq 11)", out)
 
 
+class ARepeatIsCountedInOneSession(ScanTestCase):
+    """The root session and each child agent session of an instance have
+    their own transcript. On bench default24b, django__django-13447, four
+    sessions each loaded the kanban skill one time, and the scan counted
+    that as repeats of the instance and marked it LOOP. A session does not
+    see the results of an other session, so a repeat is counted within one
+    session only. The line of the instance gives the sum over its sessions."""
+
+    USE_KANBAN = {"id": "kanban", "op": "use"}
+    KANBAN_TEXT = "Use skill kanban: the board is the plan."
+    REPEAT_TEXT = "repeat an earlier result"
+
+    def sessions(self, count, calls):
+        """Write count sessions of FIRST, each with calls `use kanban` calls."""
+        for n in range(count):
+            rows = [row for i in range(calls) for row in model_call(10 * i, "skills", self.USE_KANBAN, self.KANBAN_TEXT)]
+            write_transcript(self.transcripts, FIRST, rows, session=f"01SESSION{n:02d}")
+        quiet(self.scan_kept_transcripts)
+        return quiet(scan.report_loops, self.R) + quiet(scan.problems, self.R)
+
+    def test_one_skill_load_in_each_session_is_no_repeat(self):
+        """Twelve sessions that each load the skill one time repeat nothing."""
+        out = self.sessions(12, 1)
+        self.assertIn(f"{FIRST}: 0 repeated results", out)
+        self.assertEqual(self.problems_with(self.REPEAT_TEXT), [])
+
+    def test_the_repeats_of_the_sessions_are_summed(self):
+        """Two sessions with six equal results each repeat five times each:
+        ten repeats for the instance, more than the limit."""
+        out = self.sessions(2, 6)
+        self.assertIn(f"{FIRST}: 10 repeated results", out)
+        self.assertEqual(len(self.problems_with(self.REPEAT_TEXT)), 1, self.problem_texts())
+
+    def test_the_same_test_run_in_two_sessions_is_no_repeated_test_run(self):
+        """On default24b the coder ran admin_views.test_adminsite last, and then
+        the tester session ran it again. The tester did not see the result of
+        the coder, so its run is no repeat."""
+        code = run_code("./tests/runtests.py admin_views.test_adminsite", "{ exit: r.exitCode, out: r.output }")
+        result = awaited_report(["Ran 9 tests in 0.017s", "", "OK"])
+        write_transcript(self.transcripts, FIRST, plain_call(10, code, result), session="01SESSIONCODER")
+        write_transcript(self.transcripts, FIRST, plain_call(20, code, result), session="01SESSIONTESTER")
+        quiet(self.scan_kept_transcripts)
+        out = quiet(scan.report_loops, self.R)
+        self.assertIn(f"{FIRST}: none", out.split("== repeated test runs")[1])
+
+
 if __name__ == "__main__":
     unittest.main()
