@@ -871,7 +871,9 @@ public struct ConfigurationLoader: Sendable {
     guard root != .null else {
       return AgentConfiguration()
     }
-    return try root.decoded(as: AgentConfiguration.self)
+    return try StatusLineConfiguration.carrying(root) {
+      try root.decoded(as: AgentConfiguration.self)
+    }
   }
 
   /// The warnings a walk of the merged tree against

@@ -1737,6 +1737,6 @@ struct ACPEventTranslator {
   /// - Parameter json: The JSON text.
   /// - Returns: The value, or `nil`.
   private static func jsonValue(from json: String) -> FoundationModelsACP.JSONValue? {
-    try? JSONDecoder().decode(FoundationModelsACP.JSONValue.self, from: Data(json.utf8))
+    try? FoundationModelsACP.JSONValue(jsonData: Data(json.utf8))
   }
 }

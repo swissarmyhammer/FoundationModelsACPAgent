@@ -1,5 +1,6 @@
 import Foundation
 import FoundationModelsACP
+import FoundationModelsExtras
 
 /// The shape of the keys of the `statusline` setting: the same data as
 /// `StatusLineDefinition.settingsSchema` of AgentViewKit (AVK-10, D194 (g)).
@@ -64,6 +65,9 @@ public struct StatusLineConfiguration: Codable, Equatable, Sendable {
 
   /// The YAML spelling of the section when the decoder has no coding path.
   static let defaultSection = "statusline"
+
+  /// The YAML spelling of the bottom bar section.
+  static let barSection = "statusbar"
 
   /// The module names, in the order of the status line.
   static let moduleNames = [
@@ -167,6 +171,40 @@ public struct StatusLineConfiguration: Codable, Equatable, Sendable {
     + "composer with the same keys: `preset` is " + barPresets.joined(separator: ", ")
     + ", and a name that is not a preset gives the default bar."
 
+  /// The sections of the document that is being decoded, by section name, as
+  /// raw values.
+  ///
+  /// A decoder has no query for the kind of the value it holds, so
+  /// `JSONValue(from:)` tries each kind, and each wrong try is a thrown error
+  /// (up to four for one value). A caller that holds the parsed document
+  /// converts the sections once, from the parsed tree, and decodes inside ``carrying(_:operation:)``: the section then takes its
+  /// value from here and throws nothing.
+  @TaskLocal private static var carried: [String: JSONValue] = [:]
+
+  /// Runs a synchronous decode of a document with the raw value of each of
+  /// its status sections at hand.
+  ///
+  /// - Parameters:
+  ///   - root: The parsed document. A section that is missing, or is not a
+  ///     mapping or a scalar the YAML tree holds, is left to the decoder.
+  ///   - operation: The decode.
+  /// - Returns: The result of `operation`.
+  /// - Throws: The error of `operation`.
+  static func carrying<Result>(
+    _ root: YAMLValue, operation: () throws -> Result
+  ) rethrows -> Result {
+    guard case .dictionary(let fields) = root else {
+      return try operation()
+    }
+    var sections: [String: JSONValue] = [:]
+    for name in [defaultSection, barSection] {
+      if let field = fields[name] {
+        sections[name] = JSONValue(field)
+      }
+    }
+    return try $carried.withValue(sections, operation: operation)
+  }
+
   /// The raw value of the section.
   public var value: JSONValue
 
@@ -185,8 +223,8 @@ public struct StatusLineConfiguration: Codable, Equatable, Sendable {
   /// - Parameter decoder: The decoder of the section.
   /// - Throws: `DecodingError.dataCorrupted` for the first problem.
   public init(from decoder: any Decoder) throws {
-    let value = try JSONValue(from: decoder)
     let section = decoder.codingPath.last?.stringValue ?? Self.defaultSection
+    let value = try Self.carried[section] ?? JSONValue(from: decoder)
     if let problem = Self.problem(in: value, section: section) {
       throw DecodingError.dataCorrupted(
         DecodingError.Context(codingPath: decoder.codingPath, debugDescription: problem))
@@ -260,6 +298,24 @@ public struct StatusLineConfiguration: Codable, Equatable, Sendable {
       return nil
     case (.list, _):
       return "\(name) must be a list"
+    }
+  }
+}
+
+extension JSONValue {
+  /// The raw value of a parsed YAML value. The YAML tree has typed each
+  /// scalar, so no type is probed.
+  ///
+  /// - Parameter yaml: The parsed value.
+  fileprivate init(_ yaml: YAMLValue) {
+    switch yaml {
+    case .string(let text): self = .string(text)
+    case .int(let number): self = .number(Double(number))
+    case .double(let number): self = .number(number)
+    case .bool(let flag): self = .bool(flag)
+    case .null: self = .null
+    case .array(let items): self = .array(items.map(JSONValue.init))
+    case .dictionary(let fields): self = .object(fields.mapValues(JSONValue.init))
     }
   }
 }

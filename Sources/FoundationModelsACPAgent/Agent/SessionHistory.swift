@@ -819,7 +819,7 @@ enum ModelChangeNoticeRecord {
   /// - Returns: The update of the entry, or `nil` when the notice does not encode.
   static func record(of notice: Notice) -> SessionUpdate? {
     guard let data = try? JSONEncoder().encode(notice),
-      let payload = try? JSONDecoder().decode(FoundationModelsACP.JSONValue.self, from: data)
+      let payload = try? FoundationModelsACP.JSONValue(jsonData: data)
     else { return nil }
     return .unknown(updateType, payload)
   }
