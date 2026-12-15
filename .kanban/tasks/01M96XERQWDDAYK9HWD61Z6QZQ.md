@@ -72,8 +72,15 @@ comments:
   id: 01m9fvabq1k50xvyyc17mapqdt
   text: 'TRIAGE 2026-12-10: BLOCKED ON a coordinator/user decision: is the about 1.5x launch CPU of the one history read accepted (comment of 2026-12-07T14:38)? The work (1582e4b0, a476c123) is only on origin/wip/one-history-read: origin/main has no `Agent/RecordedHistory.swift` and no commit with ^61z6qzq. After the decision it needs a rebase onto current main (based on 68582cb2), then review.'
   timestamp: 2026-12-10T11:27:19.265701+00:00
-position_column: doing
-position_ordinal: '9280'
+- actor: claude-code
+  id: 01m9p6rg1jsatm8bn8nse15arb
+  text: |-
+    Landed on main: 16128a6c (one history read) and 161e4f14 (decode only the journal lines it needs), rebased from the two commits of wip/one-history-read onto main 0d0b2a5d. Conflicts in SessionTranscriptExport.swift and SessionForkLaunch.swift: I kept the fork-aware lookup of the recording folder (`recordedDirectory`) and the cut of the fork launcher of main, and put `RecordedHistory.read` in place of the old reads. Tests green on the remote Mac: RecordedHistoryReadTests, SessionTranscriptExportTests, SessionForkTests, SessionHistoryRebuildTests, TranscriptSearchReconcile (48 tests); then SessionsTool and TranscriptSearchTests too (39 tests, with the new suite).
+    Launch CPU decision (the coordinator asked me to decide): ACCEPTED, about 1.5x CPU of the search reconcile (about 9 ms more per session, 300 sessions: 8.5 s against 5.8 s warm). Reason: what the person experiences is the time until the session starts, and the reconcile does not block it. It runs as `Task(priority: .background)` (TranscriptSearchUpdates.swift:373). The faster journal read (a476c123) already cut the cost from 2.3x to 1.5x. The price of dropping the correct read would be a search index with other message numbers and ids than a resume and an export give (the three cases of the card), so the user would see hits that name the wrong message. Correctness wins where the cost is off the launch path.
+    The full `swift test` is run by the lead, not by this lane.
+  timestamp: 2026-12-12T22:42:43.378467+00:00
+position_column: done
+position_ordinal: ffffffffffb580
 title: Search, resume and export read a history with one function
 ---
 ## Why

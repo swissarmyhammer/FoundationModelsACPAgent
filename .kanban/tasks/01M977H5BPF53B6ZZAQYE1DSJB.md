@@ -40,8 +40,12 @@ comments:
   id: 01m9fxhbvgftycvqq1h3ma8ktp
   text: 'The lead accepted: (1) a failed live read sends every removal, also a repeat (doc on `BoardWatchTasks.unknown`); (2) `watchTasks(of:)` stays internal, with a doc line that the size test reads it. No local build. Waiting for the lead''s message that a remote runner accepts again, then one green run remote, commit, push lane/board-removal.'
   timestamp: 2026-12-10T12:06:05.936263+00:00
-position_column: doing
-position_ordinal: '9480'
+- actor: wballard
+  id: 01m9n3px1bdz5hb52ejeydwhr4
+  text: 'Root cause was Kanban; fixed in FoundationModelsKanban 508ac548, already in the pin on main. WIP 304c8fb8 NOT landed: its removal filter would drop removals a reader needs and it weakened the adapter test. Landed instead 62b91569: gated test theRemovalOfATaskThatTheCatchUpGaveReachesTheReader. BoardContentCatalogTests 5 tests green incl. the real-Kanban adapter test.'
+  timestamp: 2026-12-12T12:30:10.987752+00:00
+position_column: done
+position_ordinal: ffffffffff8780
 title: A board catalog reader gets the removal of a task that was made and deleted quickly
 ---
 ## Why

@@ -42,10 +42,18 @@ comments:
   id: 01m9g1s1e4htnrrh0jh2vva61p
   text: 'Extras main 9b6f914 adds `PersonNotice.Kind.notSaved` ("notSaved"): Agents posts it when the record of an ended call couldn''t be saved (e.g. full disk) — a FAULT for the person, not a model''s change. Our SessionPersonNoticeSink (watcher/one e6d43920) must show it as a fault notice (severity warning/error, not "the agent changed …") and must NOT record it as a model change in any D78 change audit. Test: a notSaved notice is shown as a fault and is not counted as a model change.'
   timestamp: 2026-12-10T13:20:11.716746+00:00
+- actor: wballard
+  id: 01m9n3thx8a6e1j635hc6pscb2
+  text: 'Lane settings (2026-12-12): picked up in worktree FoundationModelsACPAgent-settings (branch lane/settings, from main 7fc77ca7).'
+  timestamp: 2026-12-12T12:32:10.664760+00:00
+- actor: wballard
+  id: 01m9n5q1xgz2hv67emsgncs1ke
+  text: 'LANDED on main: 102929f1 (the rest was on main before: e6d43920, 57d4ae99). A PersonNotice of Kind.notSaved is shown as severity warning with _meta kind personFault, and is not kept in the history as a model change. Tests in SessionPersonNoticeSinkTests (severity, _meta, history).'
+  timestamp: 2026-12-12T13:05:13.136208+00:00
 depends_on:
 - 01M9EF2J449RKVJ24SS42V3RRV
-position_column: todo
-position_ordinal: ff9680
+position_column: done
+position_ordinal: ffffffffff9b80
 title: 'D78 regression: a model''s rule change through graphql shows no notice to the person'
 ---
 PRIORITY right after hotfix 2 (^42v3rrv). User decision D78 (TestudoApp/features/decisions.md:84): a model may add, edit and disable a rule with no gate; the control is visibility: each edit and disable shows to the user as a notice in the session, and goes into the audit. Since the rules tool became GraphQL only (Rules 78b50e1, 2026-12-08), a model's rule change goes through `graphql` and no notice is made: a model can turn a deny rule off and the person sees nothing. Rules puts the notice text in `extensions.notice` of the mutation response for a call with no viewer (shape from Rules). OURS: the host shows `extensions.notice` of a model's `graphql` call (direct, and `tools.graphql` inside runCode) to the person in the session, the way the old tool notice was shown, and records it in the history. Test in a composed session: a model disables a rule → the session shows the notice. Also: the other nouns that lost a person notice the same way (investigation running).

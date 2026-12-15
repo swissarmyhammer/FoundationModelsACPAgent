@@ -18,8 +18,28 @@ comments:
   id: 01m9fvax9s9k2zs9yqb25myk25
   text: 'TRIAGE 2026-12-10: BLOCKED ON its sub-cards — this is the umbrella of the #tool-surface work. Step 4 (each operation states its exposure) is on main (01881b34, 74f4ccee ^5ja8jya); still open: TS2 ^6c6gtmb, TS3 ^n4dje4q, TS4-TS10 and ^3q2q8t8 (step 5, which waits for the coordinator''s go). Close it when they are done.'
   timestamp: 2026-12-10T11:27:37.273577+00:00
-position_column: todo
-position_ordinal: c980
+- actor: wballard
+  id: 01m9p624c5kzv2xmnepg5wzv1f
+  text: 'toolmount lane: started on worktree lane/toolmount from main 0d0b2a5d'
+  timestamp: 2026-12-12T22:30:30.533128+00:00
+- actor: wballard
+  id: 01m9p79bgd7qc5vjhtbpb5886q
+  text: 'toolmount lane: parent of hz0xypm, 3q2q8t8, zrqfmah; see their comments. Landed ecb81d66: models tool removed, settings verb removed (group only). Open: the 3 doors (waits on Multitool generated noun tools), host tools (decision), SettingsTool type (help texts + session semantics).'
+  timestamp: 2026-12-12T22:51:55.789616+00:00
+- actor: wballard
+  id: 01m9qjwx8gxqtwabqj13ssh14b
+  text: 'Landed 4c9aeb30 (one mount, see ^3q2q8t8) and 67967a10 earlier. The parent stays open for the other #tool-surface sub-cards (hz0xypm in progress in lane mount2).'
+  timestamp: 2026-12-13T11:34:05.328454+00:00
+- actor: wballard
+  id: 01m9qprdx3b6qgd63s0e3hzde3
+  text: 'pins12: agents part of 3q2q8t8 landed (37091bb5). Umbrella stays open: TS2..TS10, zrqfmah, hz0xypm and the rest of 3q2q8t8 are not done.'
+  timestamp: 2026-12-13T12:41:32.835920+00:00
+- actor: wballard
+  id: 01m9qpsma9815029ag5m817hp1
+  text: 'Closed by the lead 2026-12-13: all parts hold on main (37091bb5): the session takes its tools whole from Multitool''s one mount (the 3 doors, then the direct tools: ask, skills, code, sessions, mcpServers; agents as a direct-only tool through withDirectOnlyTool); the hand list and standalone tools are gone; registerHostTools is the documented test-only seam (zrqfmah, decided: only tests call it); code stays a direct tool by the coordinator''s decision (CodeContext declares 3 of its 25 operations .both, the recorded design). Known limit: after a grant the model still reads the unrestricted agents description, because Multitool keeps the first registration''s description; the replacement tool refuses agents outside the grant at call time.'
+  timestamp: 2026-12-13T12:42:12.169416+00:00
+position_column: done
+position_ordinal: ffffffffffcc80
 title: The tool surface of 2026-12-08 (ACPAgent part)
 ---
 The user's decision (2026-12-08). Sources: TestudoApp `features/catalog-contract.md` main 1e06c3fd ("How a tool is offered to a model"); Extras `docs/SHARED-SURFACES.md` main 035050d ("The unified namespace"; part 9 = the order of the move: 1 Extras additive, 2 Multitool composer + `graphql` + generated noun tools, 3 each package gives its group (HELD), 4 Extras drops the old check (HELD), 5 the host and the app move to the one endpoint (HELD)).

@@ -14,8 +14,16 @@ comments:
   id: 01m9fva54hawx300ea7w43pack
   text: 'TRIAGE 2026-12-10: READY — the known-issue mark stays on origin/main (UserPresenceTests.swift:225-227, a6617426); the open-file limit raise of ^2x6wdc2 is on main (ProcessDescriptorLimit.swift, f1ec7962). Next: one full run on a raised limit; remove the mark if clean, or fix the outcome reason the test now prints.'
   timestamp: 2026-12-10T11:27:12.529394+00:00
-position_column: todo
-position_ordinal: e180
+- actor: wballard
+  id: 01m9n4a8c6az8829setkx6ha5b
+  text: 'Lane tests (landed 24d7a9b6): no failing sample was available, so the cause is not proven. Reading: the MCP connect of the resume is inline (ToolCatalog connectServers) with the time limit of the agent (nil in ScriptedPromptFixture), so it is not the limit and not a later refresher. The same OPEN_MAX descriptor cause as ^7jvqgkr is the leading candidate: a stdio spawn that gets a descriptor at or above OPEN_MAX does not give the child the right stdio, and the connect fails. The test now adds the OpenDescriptorCensus of the process to the message of each expectation beside the outcomes of the servers. The known-issue mark stays (the test is intermittent: no change that I can prove makes it deterministic). Card stays open until a failure prints the census.'
+  timestamp: 2026-12-12T12:40:45.190650+00:00
+- actor: claude-code
+  id: 01m9p05ty3wdppcbwvpwbnwvpq
+  text: 'Lane mcpset (c877e096): the cause is gone by design. The old resume composed the surface with the servers connected under a connect time limit; the limit is removed and the MCP servers now connect in the background with the surface read after the connect settles. UserPresenceTests reads the servers only after waitForMCPServers() (an event of the connect table, no clock). No failing sample was ever seen again; closing as resolved by the removal of the limit.'
+  timestamp: 2026-12-12T20:47:40.483832+00:00
+position_column: done
+position_ordinal: ffffffffffb080
 title: 'Race: after a resume under load, the session has no MCP server (UserPresenceTests)'
 ---
 `UserPresenceTests.theMCPServersOfASessionGetItsPresenceAlsoAfterResume` failed in the full runs of lane J and lane H (second Mac, 2026-12-08): after the resume, `agent.sessions[id]?.surface.mcpServers` was empty (`presences.resumed → []`, expected `[.headless]`/`[.interactive]`). It passes alone (6/6 in 1.5 s). The connect limit is NOT the cause: `ScriptedPromptFixture.make` sets `useMCPConnectTimeLimit(nil)`, and the resume uses the same `catalogContext(from:…)` (SessionSetup.swift:1191) which copies `mcpConnectTimeLimit`. Find the event: does the resume compose the surface with the servers connected, or does a refresher connect them later (`MCPComposition.startSurfaceRefresher`)? Did the connect fail under load (spawn of `mcp-test-server`)? Then gate the test on the connect event (or fix the product if a resumed session can start with no server). No repeat runs. #test-failure #mcp

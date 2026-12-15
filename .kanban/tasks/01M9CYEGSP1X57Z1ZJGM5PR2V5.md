@@ -78,8 +78,12 @@ comments:
   id: 01m9fvama6jbfp7n7n3vp7qtwp
   text: 'TRIAGE 2026-12-10: BLOCKED ON TS4 ^s7rg5cv (the tunnel''s one `sah` endpoint, step 5) for part (2), the wire group list from `ComposedGraphQLEndpoint.wireGroups` (no use of `wireGroups` on main or watcher/one). Part (1), the doctor rows, is DONE ON watcher/one (not main): Doctor/GraphQLGroupsDoctor.swift + GraphQLGroupsDoctorTests (1aa70fd0, ff43a5af, merge abd2ad29).'
   timestamp: 2026-12-10T11:27:28.070446+00:00
-position_column: todo
-position_ordinal: fd80
+- actor: wballard
+  id: 01m9n49ctbhm419rn7fskz5k6n
+  text: 'Landed on main 24d7a9b6. The product part was done earlier (GraphQLGroupsDoctor over ComposedGraphQLDoctor; wire list from wireGroups). Added the two tests: twoClashingGroupsGiveOneErrorRow (one group twice: one error row with the text of the composer, no pass) and eachLeftOutGroupGivesOneWarningRow. GraphQLGroupsDoctor got an internal init over a build closure for the tests. Green.'
+  timestamp: 2026-12-12T12:40:16.971238+00:00
+position_column: done
+position_ordinal: ffffffffff9580
 title: The sah doctor rows and the wire group list from Multitool 8e4c768b
 ---
 Multitool main 8e4c768b (one full run, 4818 tests; additive; its card ^rzvw336 is our need B):

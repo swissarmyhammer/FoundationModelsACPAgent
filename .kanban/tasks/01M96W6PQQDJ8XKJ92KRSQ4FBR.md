@@ -55,8 +55,12 @@ comments:
   id: 01m9fvaa10ap1nwthayf8zeehk
   text: 'TRIAGE 2026-12-10: BLOCKED ON ^61z6qzq — the Multitool port is in our checkout (`SessionTranscriptMessageSource.swift:60`), but origin/main gives no source (no `SessionTranscriptMessageSource` or `messageSource:` in Sources; only `messageNumber` of the hits, `TranscriptSearchHits.swift:25`). The card says that `read session` uses the one history read of ^61z6qzq, and that card''s work is not on main (only on origin/wip/one-history-read).'
   timestamp: 2026-12-10T11:27:17.536547+00:00
-position_column: todo
-position_ordinal: '9880'
+- actor: claude-code
+  id: 01m9p6rkeg7mbsvfz0cgg6rck3
+  text: 'Landed on main: 48d089af. `AgentTranscriptMessageSource` (Agent/SessionTranscriptMessages.swift) is given to the `sessions` tool (`ToolCatalog.makeSessionsTool`, via `CatalogGroupContext.transcriptMessageSource`, set in SessionSetup) and to the one `sessions` endpoint (`giveSources`). It reads the same history as an export (`transcriptHistory(of:)`, so the open session, else `RecordedHistory`). Number, entry id (`searchHitID`), author, date, title and text come from the search chunk, so a hit and a read agree; a compaction gives its summary; an entry with no text and an unknown entry give no message (numbers can have gaps, as for chunks). `messages(ofExternal:)` gives nil: the agent cannot count external messages (waits on nothing, left as the port allows). Search hits already had `messageNumber`. Tests (remote Mac, green): SessionTranscriptMessagesTests (open session = chunk numbers/ids/text with thoughts; closed session read from the recording by a second agent gives the same; unknown session throws, external gives nil). Not tested: a hit read by `read session` through the full tool (Multitool''s tests cover the page rules). ARCHITECTURE.md updated.'
+  timestamp: 2026-12-12T22:42:46.864170+00:00
+position_column: done
+position_ordinal: ffffffffffb680
 title: The sessions tool reads the messages of a transcript (read session)
 ---
 ## Why

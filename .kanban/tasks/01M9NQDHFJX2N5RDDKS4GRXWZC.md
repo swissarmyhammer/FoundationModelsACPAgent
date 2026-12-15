@@ -1,0 +1,15 @@
+---
+comments:
+- actor: wballard
+  id: 01m9p1d111v7bmravt1g6778f0
+  text: 'Measured 2026-12-12 on main 41de471c (pins6: Agents bfb4fec4, Router a52be70e, Multitool 6cf2da79, Skills 9e182488, Rules 67e3c0d5, Marketplaces a05fa625). Method: /usr/bin/heap on the test process; live GraphQLSchema / GraphQLObjectType / GraphQLFieldDefinition after the first session, after 5 more sessions of the agent, after a second agent, and 3 more sessions of it. pins6: 31 / 1024 / 5127 at every point (zero growth per session, zero per agent). pins5 (Agents d48168de): +20 object types and +103 field definitions per session, +3 schemas and +~150 types per new agent. Own builds (models, settings, name hints) stay at one (OwnSchemaBuildTests). Package schemas have no public build count, so the hand measure is the proof; ToolCatalogTests.theGroupsOfTwoSessionsHaveTheSameSDL and twoSessionsComposeOneSchema stay as the regression guard for the composed schema. Scope: the default agent config of the test fixture (agents, schedules, skills, rules, marketplaces, elicitations, models, settings, multitool groups); CodeContext and Kanban graphs were not mounted in that fixture.'
+  timestamp: 2026-12-12T21:09:04.673835+00:00
+position_column: done
+position_ordinal: ffffffffffb380
+title: 'Cache the Graphiti schema in each package Graph type: the GraphQL library never frees a built schema (card 68jh0c1)'
+---
+Owner of the memory growth of a full test run (68jh0c1): GraphQLSwift 4.4.0 never frees a schema built from SDL (extendSchemaImpl: GraphQLObjectType field closures capture the builder context whose typeMap holds the type), and a Graphiti schema with types that refer to each other never frees either (GraphQLField.type is strong). Each build of a schema therefore stays for the life of the process. Evidence: heap at 2.5 min of a full run: 27M Token, 3.1M GraphQLFieldDefinition (13 GB); 12394 live SchemaTypeProvider at 3.5 min.
+
+Fixed in ACPAgent (commit with this card): one StartComposition for each agent, library schema-only groups built one time per tool mode, settings schema built one time. Full run on m5u1: 359 s, 3861 tests, 0 failures, 5.6 GiB at the end (before: 26 min, 64.8 GiB).
+
+LEFT (other packages, each builds a Graphiti Schema in the init of each Graph instance, so one for each session): FoundationModelsAgents (AgentsGraph, SchedulesGraph), FoundationModelsSkills (SkillsGraph), FoundationModelsRules (RulesGraph), FoundationModelsMarketplaces (MarketplacesGraph), FoundationModelsCodeContext (CodeContextGraph), FoundationModelsKanban (KanbanGraph), Multitool capabilities (Files, Sessions, Snapshots, MCPServers, Git, Environment). Fix in each: a static built schema like ModelsGraphAPI.builtSchema; the resolver takes the store at the call. Also the library: report upstream to GraphQLSwift (the cycle in ExtendSchema.buildType) or freeze the types after the build.

@@ -26,8 +26,25 @@ comments:
   id: 01m9fvb1ghvh1pxgrfkm94nhh9
   text: 'TRIAGE 2026-12-10: READY — part is on origin/main: dcaaf8ed (models `profiles`/`diagnostics` are pages with first/after, the tool takes limit/cursor), a9282f06 (the external sessions keyset page), 533052fb (the search page), and `TranscriptStore.maximumPageSize` is gone. Still a plain list: settings `Query.sections` (`Settings/SettingsGraphSchema.swift:510`) and `Query.problems` (`:534-547`, its arguments are only `cwd`); check `Query.models` and the ACP `session/list` question of the audit. Size: medium. TS3 ^n4dje4q (the settings group) may take the settings rows.'
   timestamp: 2026-12-10T11:27:41.585306+00:00
-position_column: todo
-position_ordinal: aa80
+- actor: wballard
+  id: 01m9n3tbmv6x4b7d8j0w9gf5xq
+  text: 'Lane settings (2026-12-12): picked up in worktree FoundationModelsACPAgent-settings (branch lane/settings, from main 7fc77ca7).'
+  timestamp: 2026-12-12T12:32:04.251267+00:00
+- actor: wballard
+  id: 01m9n5q4ccdzkee5fxfxb1zsgn
+  text: 'PARTLY LANDED on main: 1bd4ae04. Query.sections is a SettingsSectionPage (first default 10, after, nextCursor) with SettingsSectionsPageTests (default page 10, nextCursor gives the next page, last page has no nextCursor, other size). Query.problems was a page already on main. LEFT OPEN: (1) the list of all operations with their default (the first work item) is not made here; (2) Query.models (fixed rows per slot) and the tool op ''list models'' still give each row; (3) a page test for settings problems (needs two levels with a bad file; the page code is the same ListPaging as sections); (4) the ACP session/list question of the audit (100 always, cursor only) for the coordinator; (5) README/tool descriptions of the other lists. The full swift test is the lead''s run.'
+  timestamp: 2026-12-12T13:05:15.660801+00:00
+- actor: wballard
+  id: 01m9ntkn3mgh332v3dgz5kmak4
+  text: |-
+    Landed on main dbe98c0e: Query.models is a SlotModelPage (first default 10, after, nextCursor) and the tool op 'list models' takes limit and cursor (tests: listModelsGivesPagesWithACursor, theModelsQueryGivesPagesWithACursor; golden models.graphql updated). Settings problems page tests: SettingsProblemsPageTests (default page, no nextCursor on a page that holds the rest, nextCursor gives the next page, last page has none). Filtered run: ModelsGraph*, ModelsTool*, ModelsConformance*, AgentGroup*, SettingsProblemsPage*, SettingsSectionsPage*: 160 tests green. README table of the models tool updated.
+
+    LIST OF EVERY LIST OPERATION OF THIS REPOSITORY, with its default now (all 10 with a stable cursor unless noted): models: Query.profiles / 'list profiles' (limit, cursor, filter); Query.diagnostics / 'list diagnostics'; Query.models / 'list models'. settings: Query.sections; Query.problems. Transcript search (search page, 533052fb) and external sessions (keyset page, a9282f06) page by the caller's count with a keyset cursor. ACP session/list: see below. NOT paged and NOT mine: Query.profileNotes (goes away with card ^zqztm1c, which waits for a decision); nested fields inside one object (ModelProfile.models, at most 4 slots) are not operations. Lists of other packages (marketplaces, mcpServers, skills, agents, rules, kanban, schedules, library catalog) belong to Marketplaces, Extras, Skills, Agents, Rules and Kanban and use ListPaging of Extras.
+
+    FOR THE COORDINATOR, ACP session/list: it already conforms. The ACP request has only a cursor (no page size), so the agent gives a fixed page of ListPaging.defaultSize = 10 sessions, sorted updatedAt descending with the session id as tiebreak, with a stable keyset cursor (the order value and the id of the last item, minted by ListPaging.page; a cursor of another filter gives the invalid-cursor refusal). By the ACP spec nothing more is possible or needed. No change.
+  timestamp: 2026-12-12T19:10:21.812243+00:00
+position_column: done
+position_ordinal: ffffffffffaf80
 title: Each list and search gives pages of 10 with a stable cursor
 ---
 ## Why

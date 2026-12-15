@@ -18,8 +18,16 @@ comments:
   id: 01m9fv8nwbzxdsxzfyqd3gxyxs
   text: 'TRIAGE 2026-12-10: BLOCKED ON the user''s decision whether the files tool and the git tool also deny the agent''s own config.yaml and home folders. The secrets-folder part is DONE ON watcher/one (not main): c0b2ffc0 passes the secrets folder to withFiles(deniedPaths:) and withGit(deniedPaths:). The round-3 item (move a Keychain item only on a rename, SettingsMCPServerStorage.swift:124) is not done; its fix is known, and it closes with this decision.'
   timestamp: 2026-12-10T11:26:24.139174+00:00
-position_column: todo
-position_ordinal: ff9a80
+- actor: wballard
+  id: 01m9n42mbjagad8axsxc85qcxv
+  text: 'Obsolete: user decision 2026-12-12 (no path or folder protection, no redundant security; the OS sandbox protects files; rule event per call).'
+  timestamp: 2026-12-12T12:36:35.314586+00:00
+- actor: wballard
+  id: 01m9n552nb6gb4hcp74vvprey5
+  text: 'obsolete: user decision 2026-12-12, no path protection. Removed on main a9f7da48 (deniedPaths passed as .none, no config.yaml/agent-home protection).'
+  timestamp: 2026-12-12T12:55:24.075494+00:00
+position_column: done
+position_ordinal: ffffffffff9680
 title: The files tool of a session in ~ can reach the user config.yaml and the secret address record
 ---
 #security design question (coordinator, 2026-12-09). From a session whose folder contains the user's home (e.g. a session in `~`), the model's files tool can read/write the user `config.yaml` (XDG config) and the agent's local home (`$XDG_DATA_HOME/acp-agent`, incl. `secrets/addresses.json` and the first-record mark). A model may change config through settings anyway (D100 (a)), and the address record (^m9df7c5) protects the secrets; the record and its mark are covered once Multitool's `withFiles(deniedPaths:)` (^qnrdaay) lands (pass the secrets folder). Open question for the user: should the files tool also deny the agent's own configuration and home folders (config.yaml edits then only through settings, with the rule gate and notices)?

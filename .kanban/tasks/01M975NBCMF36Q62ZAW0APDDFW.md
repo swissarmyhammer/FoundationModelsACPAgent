@@ -41,8 +41,12 @@ comments:
   id: 01m9g1dm14kxdnj190z4yhskys
   text: 'FoundationModelsACP main 463a98c (ykqr2z9 done): both readers give the contract''s `.gitPatch` (diff --git with absolute paths, no prefix, /dev/null; Codex move = .move with rename lines; unreadable apply_patch = plain text, skippedKinds `apply_patch:<reason>`). Lane K deletes our converter on lane/import-marks and updates the goldens. ACP''s step5-one-endpoint 8d1993f stays on 6c676b1 (not rebased), so lane E''s pin stays valid.'
   timestamp: 2026-12-10T13:13:57.540895+00:00
-position_column: todo
-position_ordinal: a180
+- actor: wballard
+  id: 01m9n3skanb0cf8ecyn6qrjcxy
+  text: 'Landed on main (878244ec, e74a5b8b). The readers (ACP e50b3c7, pinned) give gitPatch only; apply_patch converter removed. Marks: diff without patch, terminal, audio, resource link, embedded resource (text kept, uncut), unknown. Tests in ImportedTranscriptTests.'
+  timestamp: 2026-12-12T12:31:39.349776+00:00
+position_column: done
+position_ordinal: ffffffffff8b80
 title: The model transcript of an imported session leaves nothing out with no mark
 ---
 ## Why

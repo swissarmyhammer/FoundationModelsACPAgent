@@ -6,8 +6,12 @@ comments:
   id: 01m9fva6b1q6pvhkf1jk97bya2
   text: 'TRIAGE 2026-12-10: READY — the upstream parts are in: Router has `toolOutputFolder` (`Router.swift:127-133`, `Router.ToolOutputFolder`), and Extras `ToolContext`/`ToolMounting` have it. origin/main has no `toolOutputFolder` and no `tool-output` folder (git grep finds none in Sources), and there is no commit with ^zdqfmvf.'
   timestamp: 2026-12-10T11:27:13.761708+00:00
-position_column: todo
-position_ordinal: '9680'
+- actor: wballard
+  id: 01m9n3sj215w9wnxtya7c9hsqq
+  text: 'Landed on main (f518c3ad): AgentHome.toolOutputDirectory(of:session:) and toolOutputFolder; given to Router in makeLiveRouter and EchoModel.makeRouter; Empty Trash (deleteHostFiles) removes only the folder of each deleted session, error logged by type only. The tools make the folder 0700 and files 0600 (Extras contract). Child gets own id by Router. Tests: ToolOutputFolderTests.'
+  timestamp: 2026-12-12T12:31:38.049286+00:00
+position_column: done
+position_ordinal: ffffffffff8a80
 title: The agent gives each session a local folder for large tool outputs
 ---
 ## Why

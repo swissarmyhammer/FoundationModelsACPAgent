@@ -6,8 +6,16 @@ comments:
   id: 01m9n2wza1djv8e7r0g7e3ef39
   text: 'Lane rules (2026-12-12): picked up on main 7fc77ca7, worktree FoundationModelsACPAgent-rules, branch lane/rules. Reading the code first; a landing comment follows.'
   timestamp: 2026-12-12T12:16:01.345889+00:00
-position_column: todo
-position_ordinal: ffb680
+- actor: wballard
+  id: 01m9n6kfcbd229ydyy3e9crtfe
+  text: Landed on main 5b884ba2 by the rules lane (filtered tests green).
+  timestamp: 2026-12-12T13:20:44.427623+00:00
+- actor: claude-code
+  id: 01m9qgda23mdhvg5hzccpj610g
+  text: 'Detail of 5b884ba2: RuleRefusalText gives ''The rules check could not be made (reason: <errorType>). The call did not run.'' for a direct call and for a call inside a snippet. The GraphQL field path still uses Rules'' text (told foundationmodelsrules-33; the card''s -4d was not reachable). AskRefusalNotice (_meta kind askRefused, no question, no rule text) shows in the root session when a rule refuses an ask, root or child. Tests: RuleRefusalVisibilityTests (3).'
+  timestamp: 2026-12-13T10:50:36.995881+00:00
+position_column: done
+position_ordinal: ffffffffffc080
 title: A failed rule check says the truth, and a refused question to the person is visible
 ---
 ## What

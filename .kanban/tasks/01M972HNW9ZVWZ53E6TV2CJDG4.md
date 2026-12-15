@@ -64,8 +64,44 @@ comments:
     - A limit: a close that is not the double's own disconnect reaches the wait only after something called `receive()` after connect.
     Take it at the joined set's pin lane, or after it.
   timestamp: 2026-12-10T15:30:56.759509+00:00
-position_column: todo
-position_ordinal: 9f80
+- actor: wballard
+  id: 01m9n4ac572rz9bhhgd97t901y
+  text: 'Lane tests: left open. The pin swift-sdk 071ef766 holds the server fix (1d52968, the first GET gets the early server messages; 4db6a0f). A test needs a loopback HTTP MCP server with a gate before the event stream: Multitool''s MCPTestServer has LoopbackHTTPServer (beforeEventStream gate, URLProtocol based), but MCPComposition.httpTransportFactory builds HTTPClientTransport over URLSessionConfiguration.ephemeral with no seam for protocolClasses, so the composition cannot connect to the loopback. Needs a seam (a transport factory or protocol classes in the session configuration of MCPComposition) first.'
+  timestamp: 2026-12-12T12:40:49.063020+00:00
+- actor: claude-code
+  id: 01m9p05sftk39kgzdjxd0egmms
+  text: 'Lane mcpset, landed c877e096 (partly). DONE: the seam MCPComposition.HTTPConfiguration (agent.useMCPHTTPConfiguration, ScriptedPromptFixture.make(mcpHTTPConfiguration:)) routes an http MCP server to Multitool''s LoopbackHTTPServer; HTTPElicitationTests.anElicitationBeforeTheEventStreamIsOpenGetsItsAnswer holds the event stream until the first tools/call arrives and the call ends with the person''s answer (green). The pin of swift-sdk is 071ef766 (main) and no commit id was sent, so no pin move. LEFT: the old-SDK test (the event stream never opens, a cancel of the prompt must end the call). A test with Rig(releasesEventStream: never) hangs in ScriptedPromptFixture.make before any HTTP request, 100% reproducible, while the same rig with the release passes and a probe test that only builds and closes the rig passes: cause not found (idle threads, no CPU; looks like a lost continuation in agent start, not in the MCP code). Needs a person or a next lane to find it; then add the test (body: prompt, wait for the tools/call, session/cancel, expect idle cancelled).'
+  timestamp: 2026-12-12T20:47:39.002699+00:00
+- actor: wballard
+  id: 01m9p6221ysv0agx9vz84qps56
+  text: 'lane mcp: started'
+  timestamp: 2026-12-12T22:30:28.158403+00:00
+- actor: claude-code
+  id: 01m9qggchyzeaxqavsjs2jeph9
+  text: 'mcp2 lane started: running aCancelEndsAnElicitationThatNeverArrives (HTTPElicitationTests) with a 600 s timeout.'
+  timestamp: 2026-12-13T10:52:17.854917+00:00
+- actor: claude-code
+  id: 01m9qk25hb0z4ehqrz87x10edz
+  text: 'mcp2: findings so far. (1) The old-SDK cancel test never saw its call because its check read the body as "tools/call", and the client writes "tools\/call"; the test now parses the JSON. (2) The old-SDK server is now played by a transport double that drops each elicitation/create (QuestionDroppingTransport). (3) Separate fault: the first agent (ScriptedPromptFixture.make -> makeStubAgent, model load spans enter, never exit; process fully idle in `sample`) hangs when a LoopbackHTTPServer was started before it; one agent made before the loopback start avoids it. Cause not found yet; test helper has a marked workaround. Run in progress: HTTPElicitationTests, MCPSessionDisconnectTests, MCPConnectEndTests with a 300 s timeout.'
+  timestamp: 2026-12-13T11:36:57.643252+00:00
+- actor: claude-code
+  id: 01m9qkpv9f5bq75j59prv31r7g
+  text: 'Landed 5e1d1d25: aCancelEndsACallWhoseQuestionNeverArrives (QuestionDroppingTransport plays the old-SDK server; the call check parses the JSON, since the wire has tools\/call); anElicitationBefore... waits for the result by mail (idle with result, or 2 idles). LEFT OPEN: the hang you named. Evidence: first agent of the process, made after LoopbackHTTPServer.start(), hangs in makeStubAgent (3 model.load spans enter, none exit; `sample` of the helper: all threads idle, no cooperative thread, main thread in CFRunLoop). A control suite (MCPServerStatusReportTests) with no loopback is fine, and one agent made BEFORE the loopback start removes the hang (marked workaround makeAgentBeforeTheLoopback in HTTPElicitationTests). Tried: print bisect (stalls inside makeStubAgent, before ''stub agent made''); read LoopbackHTTPServer (process-wide ConcurrencyGate held from start() to stop(); no use of it in the agent code found). Not tried: a debugger on the suspended tasks; reading Router model-load code for a process-wide lock shared with the loopback gate. Test cause needed before the workaround can go.'
+  timestamp: 2026-12-13T11:48:15.279650+00:00
+- actor: wballard
+  id: 01m9qmhgj3wt15gr7kba3y9dsj
+  text: 'Closed as not reproducible. Fixed: (1) the cancel test searched tools/call but the wire writes tools\/call (now parsed as JSON, test aCancelEndsACallWhoseQuestionNeverArrives with QuestionDroppingTransport); (2) anElicitationBeforeTheEventStreamIsOpenGetsItsAnswer assumed one idle (a call that opens a question now answers pending at once; the result comes as mail). The hang in makeStubAgent after a LoopbackHTTPServer did not reproduce in 5 runs on m5u1 (lane hangrepro; Extras found no blocking primitive in model.load and closed its card). In the product the first model load always comes before any HTTP MCP connect (RoutedACPAgent.init resolveResident, then session/new createSession), so a person cannot meet it. The tests keep the marked workaround makeAgentBeforeTheLoopback (card v2cjdg4) so full runs stay stable. REOPEN IF: a process hangs on a named Mac: send sample <pid> 5 taken while hung, the pins, stub or real load, and what else ran in the process.'
+  timestamp: 2026-12-13T12:02:49.027544+00:00
+- actor: wballard
+  id: 01m9r50k3smkjv1k069atf4ban
+  text: 'Note for the next reader of the model-load logs (2026-12-13): the reading ''the decision model load never reaches StubModelLoader.loadLLM, a lost wakeup in the pool'' was WRONG. Extras reproduced the two PromptFollowUpTests hangs in a scratch copy: all three loads finish, init returns, the prompt posts its question; the test sits in its own clock.waitForSleepers inside askInTheBackground: since the settle-wait change (Extras 23808f5) a run that waits on an open question ends its settle wait at once, so no settle sleeper registers on the ManualRunClock; tools.shell.run asks nothing, so it still settles on the clock (that is why the script text mattered). The debug lines misled because the load spans for the embedding and decision models are printed when the loads start, and the last ''enter FoundationModelsExtras.model.load'' line is also the last model line of a passing stub run: a model-load line is NOT evidence of a pool hang. The earlier ''first agent hangs after a loopback HTTP server'' (workaround makeAgentBeforeTheLoopback) may have had the same cause: lane poolhang checks.'
+  timestamp: 2026-12-13T16:50:40.377144+00:00
+- actor: wballard
+  id: 01m9rhxg9q758vne74c9k9xmnf
+  text: 'Landed 4b6ecb19: makeAgentBeforeTheLoopback removed; HTTPElicitationTests|MCPSessionDisconnectTests|MCPConnectEndTests passed 3 of 3 runs (18 tests each). The hang was the same stale settle-sleeper wait (Extras 23808f5), not a model-load fault.'
+  timestamp: 2026-12-13T20:36:10.679650+00:00
+position_column: done
+position_ordinal: ffffffffffca80
 title: An elicitation in the first call to an HTTP MCP server does not hang
 ---
 ## Why

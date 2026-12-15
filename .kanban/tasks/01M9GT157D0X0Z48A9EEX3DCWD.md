@@ -6,8 +6,12 @@ comments:
   id: 01m9n2qn4pt6gye0ypq8z8f117
   text: 'lane lifecycle: started (worktree FoundationModelsACPAgent-lifecycle, from origin/main 7fc77ca7). Order: m1wzv1c, 1xa46ze, fx2rjdq, b4zf9hh, ex3dcwd, mmvyrnk.'
   timestamp: 2026-12-12T12:13:07.094240+00:00
-position_column: todo
-position_ordinal: ffa780
+- actor: claude-code
+  id: 01m9n6zy6v6a0qypgt9cvdnzpd
+  text: 'LANDED on main b682942f (lane lifecycle). SessionAgentResolution.restore: for the source option or defaultAgent, when the catalog gives no definition (the default floor counts as none) and holds a FAILED_READ or NOT_LOCAL diagnostic of that id, it throws RequestError.unreadableSessionAgent (AGENT_FILE_UNREADABLE). A recorded agent that is gone keeps the fallback. Tests (RecordedAgentUnreadableTests, 4): unreadable option agent, unreadable default agent, internal error kind, gone agent keeps the fallback. Fixture note: the agents/<id>/AGENT.md form is read with no coordinated read, so the test uses the agent folder form <layer>/<id>/AGENT.md (and the root AGENT.md for default) with bytes that are not UTF-8 (NOT_LOCAL). Red run first: the 3 error tests failed with ''an error was expected but none was thrown''.'
+  timestamp: 2026-12-12T13:27:32.827419+00:00
+position_column: done
+position_ordinal: ffffffffffa480
 title: A resume does not silently change the agent when the recorded catalog agent cannot be read
 ---
 Found by the review of port/read-ends 70c925f3 (finding 4), card ^bzk6xe7.

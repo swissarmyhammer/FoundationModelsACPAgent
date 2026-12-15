@@ -22,8 +22,12 @@ comments:
   id: 01m9fva0nnhp2epwdvpbw69z4c
   text: 'TRIAGE 2026-12-10: READY (step A) — Extras A0 25d493e and Multitool''s step A (4eb8bd06) are on their mains, but our `.external` checks remain on origin/main and watcher/one: ModelsGraph.swift:285, SettingsGraphSchema.swift:434, GraphQLTunnel.swift:284, ConnectionTable.swift:81/270/330/425 (closed-connection part is ^xh0zmsz on watcher/one). Step C stays BLOCKED ON Extras step B ^7z1abeh (Extras main still has `GraphQLViewer.Trust.external`, GraphQLViewer.swift:14).'
   timestamp: 2026-12-10T11:27:07.957972+00:00
-position_column: todo
-position_ordinal: d680
+- actor: claude-code
+  id: 01m9n742z5yzzkg06m94grz4ap
+  text: 'obsolete: user decision 2026-12-12 (no redundant security; rule event per call). Landed on main 27163f5a (lane defense): ConnectionTrust, userDeviceTokens, the bearer token split, the external branch and folder check of the tunnel, and their tests are removed.'
+  timestamp: 2026-12-12T13:29:48.773561+00:00
+position_column: done
+position_ordinal: ffffffffffa580
 title: Remove the "external client" concept (step A now-after-push, step C with Extras step B)
 ---
 USER DECISION (2026-12-08): the "external client" concept GOES ("that's a nonsense concept, and a nonsense rule"). One kind of connection: a valid token has full access; no token has none. No alias, no migration. Do it AFTER the step 3 push.

@@ -6,8 +6,20 @@ comments:
   id: 01m9fvas75xyx7n55w1qnvs6p1
   text: 'TRIAGE 2026-12-10: READY — Multitool (our pin tracks its main) has the new rules: `backoffExhausted(... reason)` in `BackoffPolicy.swift:161` and the `.faulted` state in `MCPServerIdentity.swift:57`. Not done on origin/main: the false comment is still at `Tools/MCPComposition.swift:912` ("`MCPServer.connect(via:)` does not read the cancel of its task"), and no test for a replaced connect or the fault after the last timeout. Do it after watcher/one merges (its `MCPSessionConnections` work touches `MCPComposition.swift`). Also covers the open `ConnectFailureReason` item of ^85vyvwt.'
   timestamp: 2026-12-10T11:27:33.093559+00:00
-position_column: todo
-position_ordinal: a280
+- actor: wballard
+  id: 01m9n3trb9adk78gtw5j3wyx08
+  text: 'Lane settings (2026-12-12): picked up in worktree FoundationModelsACPAgent-settings (branch lane/settings, from main 7fc77ca7).'
+  timestamp: 2026-12-12T12:32:17.257391+00:00
+- actor: wballard
+  id: 01m9nz7dcx69yxh23105g6cdhh
+  text: 'Lane mcpset: the open item (state .faulted after the last timeout) is obsolete. The connect time limit and every timeout of ours are gone (qrhr10r): the agent calls MCPServer.connect(via:) with one attempt and no backoff policy, so no attempt can time out and the state after a failed connect is .faulted then disconnected by our cleanup. The comment at connectUntilCancelled was corrected earlier (0b084eeb) and the replaced-connect test exists (MCPConnectReplacedTests; new: MCPConnectEndTests.aDisconnectOfAServerThatConnectsEndsItsConnectAsReplaced). Closed with that reason.'
+  timestamp: 2026-12-12T20:31:03.581739+00:00
+- actor: wballard
+  id: 01m9qgdbcpk7xp7kgrd0fchmq2
+  text: 'PARTLY LANDED on main: 0b084eeb. Comment at connectUntilCancelled corrected. A replaced connect (disconnect or newer connect) is no longer connectCancelled: connectUntilCancelled reads Task.isCancelled and throws MCPCompositionError.connectReplaced (own FailureReason). MCPConnectReplacedTests. LEFT OPEN: the status report showing the fault after the last timeout; our own timer ends the connect as disconnected, so do that test with qrhr10r when the timer goes away.'
+  timestamp: 2026-12-13T10:50:38.358924+00:00
+position_column: done
+position_ordinal: ffffffffffb280
 title: The MCP connect uses the new cancel and fault rules of Multitool
 ---
 ## Why

@@ -10,10 +10,18 @@ comments:
   id: 01m9fv8kz50fh83xbmj48qrf0e
   text: 'TRIAGE 2026-12-10: BLOCKED ON the user''s shell-boundary decision: a sandbox of the agent''s shell processes, or the Keychain-held record, or a proof for a person connection such as the App Group socket. The card and its comment give the options to the user. No commit names ^m3t79d4. On origin/main, ConnectionTable still gives every connection with no header the userDevice trust. Its dependency ^m9df7c5 is done.'
   timestamp: 2026-12-10T11:26:22.181273+00:00
+- actor: wballard
+  id: 01m9n42w46t0r3yvnc5qqvhbsy
+  text: 'Obsolete: user decision 2026-12-12 (no path or folder protection, no redundant security; the OS sandbox protects files; rule event per call).'
+  timestamp: 2026-12-12T12:36:43.270547+00:00
+- actor: wballard
+  id: 01m9n6cgfs5mz4hz7151s37sn4
+  text: 'obsolete: user decision 2026-12-12 (no redundant security). The address record, the person write mark (SettingsPersonWrite) and the cluster item binding are removed on main 10e37b42; nothing replaces them.'
+  timestamp: 2026-12-12T13:16:56.185825+00:00
 depends_on:
 - 01M9EKVBXDHQ93FGTX2M9DF7C5
-position_column: todo
-position_ordinal: ff9980
+position_column: done
+position_ordinal: ffffffffff9080
 title: A "person" write is any stdio ACP connection; a new --home has no record
 ---
 #security. From the hotfix 3 review (63066bce), separate from it. (a) ConnectionTable.swift:75-78: every stdio or in-memory ACP connection is `userDevice`, so a model's shell can start `acp-agent` over stdio and call settings/mcpServers through the tunnel as a PERSON (it records addresses). (b) `acp-agent --home /tmp/x` with its own config.yaml: that home has no record file, so first use trusts the model's entries, and the Keychain service does not depend on the home (KeychainSecretStore.swift:69), so the user's real items resolve. (c) Any app-side model that wraps SAHGraphQLEndpoint in a GraphQLTool would make its writes person writes (check the app). All need the shell (the known boundary); options belong to the user's decision (a sandbox of the agent's shell / the Keychain-held record). Possible cheap steps: the first-use marker per Keychain service (not per home); a person viewer only for the app's connection with a proof (e.g. the App Group socket) rather than any stdio peer.
