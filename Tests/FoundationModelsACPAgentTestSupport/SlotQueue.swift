@@ -54,6 +54,9 @@ public final class SlotQueue: Sendable {
     case queued
   }
 
+  /// The count of slots of the queue.
+  private let width: Int
+
   /// The state, under one lock.
   private let state: Mutex<State>
 
@@ -63,8 +66,12 @@ public final class SlotQueue: Sendable {
   ///   same time. It must be one or more.
   public init(width: Int) {
     precondition(width > 0, "a SlotQueue needs one slot or more")
+    self.width = width
     state = Mutex(State(freeSlots: width))
   }
+
+  /// How many slots callers hold now.
+  public var heldSlots: Int { state.withLock { width - $0.freeSlots } }
 
   /// Takes one slot when a slot is free, and does not wait.
   ///

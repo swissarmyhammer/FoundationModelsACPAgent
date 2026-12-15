@@ -85,4 +85,16 @@ public struct LaunchStores: Sendable {
       settings: settingsStore, user: userStore,
       watchService: watchService ?? HostDotfolderWatch.shared)
   }
+
+  /// Ends the stores of the launch: the marketplace stores with their syncs, and the watch of the
+  /// settings store. A host that opens the stores for the first model choice and then does not
+  /// start an agent calls it, so the stores do not live until the process ends. A host that gives
+  /// the stores to the agent does not call it: the shutdown of the agent ends them.
+  ///
+  /// The call is safe to make twice, and after the shutdown of the agent: a store that has ended
+  /// does nothing.
+  public func close() async {
+    await marketplaceStores.stop()
+    await settingsStore.stopWatching()
+  }
 }

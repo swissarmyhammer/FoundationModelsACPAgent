@@ -302,6 +302,7 @@ public actor MarketplaceStoreTable {
   /// libgit2 does not see a cancel while a remote does not answer. Thus a remote that
   /// hangs does not hold the shutdown.
   func stop() async {
+    guard !isStopped else { return }
     isStopped = true
     for pass in passes.values {
       pass.cancel()

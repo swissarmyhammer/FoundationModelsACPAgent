@@ -30,5 +30,11 @@ public enum HarnessTestGate {
   static let width = 64
 
   /// The gate of the test process, which ``ClosesHarnessesTrait`` uses.
-  public static let shared = SlotQueue(width: width)
+  public static let shared: SlotQueue = {
+    DescriptorProbe.startIfAsked()
+    return SlotQueue(width: width)
+  }()
+
+  /// How many tests hold a slot of the shared gate now.
+  static var heldSlots: Int { shared.heldSlots }
 }

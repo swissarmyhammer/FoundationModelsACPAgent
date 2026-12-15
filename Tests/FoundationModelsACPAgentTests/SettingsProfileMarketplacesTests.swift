@@ -34,6 +34,22 @@ import Marketplace
   /// The profile file of the local git marketplace.
   static let gitProfileFileName = "small.yaml"
 
+  /// A host that opened the stores of a launch and starts no agent ends them with ``LaunchStores/close()``:
+  /// the lease of a launch store is gone, and a second call, or a call after the stop of the table, is safe.
+  @Test func theLaunchStoresCloseOnceAndAgainWithNoHarm() async throws {
+    let folders = try Self.makeSettingsFolders(configYAML: "")
+    let stores = Self.makeLaunchStores(over: folders)
+    let folder = makeResolvedDirectory(label: "launch-stores-close")
+    _ = await stores.marketplaceStores.launchStore(of: folder)
+    #expect(await stores.marketplaceStores.leaseCount(of: folder) == 1)
+
+    await stores.close()
+    #expect(await stores.marketplaceStores.leaseCount(of: folder) == 0)
+    await stores.close()
+    await stores.marketplaceStores.stop()
+    #expect(await stores.marketplaceStores.leaseCount(of: folder) == 0)
+  }
+
   /// Makes settings folders whose user layer holds `configYAML`.
   ///
   /// - Parameter configYAML: The user-layer `config.yaml`.
@@ -127,8 +143,7 @@ import Marketplace
   ///
   /// - Parameter stores: The stores of the launch.
   static func stop(_ stores: LaunchStores) async {
-    await stores.marketplaceStores.stop()
-    await stores.settingsStore.stopWatching()
+    await stores.close()
   }
 
   /// Runs the sync at launch of a list and gives each step of its store.
