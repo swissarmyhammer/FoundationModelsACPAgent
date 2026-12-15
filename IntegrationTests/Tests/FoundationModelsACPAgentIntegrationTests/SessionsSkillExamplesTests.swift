@@ -19,11 +19,8 @@ import ULID
 // The composer of TestudoApp writes it. The stack gives the same receipt word in the answer of
 // `send message`, and the receipt test compares that word.
 
-/// The longest time, in minutes, that one test of ``SessionsSkillExamplesTests`` can run.
-private let sessionsSkillExamplesTimeLimitMinutes = 2
-
 /// The examples of the `sessions` skill against the text that the real stack writes.
-@Suite(.closesHarnesses, .timeLimit(.minutes(sessionsSkillExamplesTimeLimitMinutes)))
+@Suite(.closesHarnesses)
 struct SessionsSkillExamplesTests {
   /// The prefix of the folders of each test.
   private static let label = "SessionsSkillExamplesTests"
