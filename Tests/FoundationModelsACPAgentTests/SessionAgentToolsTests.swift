@@ -455,8 +455,8 @@ import Testing
 
     let entry = try await Self.openSession(in: cwd, on: routed)
 
-    // The mounted tool keeps the description of its first registration (Multitool): the grant
-    // replaces the tool behind the name, so the replacement has the limited description.
+    // The grant replaces the direct-only tool behind the name, and Multitool shows the model the
+    // replacement's description: a session that restricts the agents lists the restricted one.
     let agentsTool = try #require(entry.surface.agents?.tool)
     #expect(agentsTool.description.contains(Self.grantedAgentID), "\(agentsTool.description)")
     #expect(!agentsTool.description.contains(Self.otherAgentID), "\(agentsTool.description)")
