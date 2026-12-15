@@ -235,6 +235,20 @@ GIT_TREE_VERBS = frozenset({"stash", "checkout", "restore", "switch", "reset", "
 GIT_READ_ARGS = frozenset({"list", "show", "--check", "--stat"})
 # The git options before the sub-command that take a value.
 GIT_VALUE_OPTIONS = frozenset({"-C", "-c"})
+# The marker of a heredoc: <<EOF, <<'EOF', <<"EOF", <<-EOF. Group 2 is the delimiter.
+HEREDOC_RE = re.compile(r"""<<-?\s*(['"]?)([A-Za-z_][\w.-]*)\1""")
+# The shells that run the lines of a heredoc as commands.
+SHELLS = frozenset({"sh", "bash", "zsh"})
+# The interpreters whose code (a heredoc, or the value of -c / -e) can write a file.
+SCRIPT_INTERPRETERS = frozenset({"perl", "ruby", "node"})
+# The options of an interpreter whose value is code: python -c, perl -e / -E, node -e.
+CODE_OPTIONS = frozenset({"-c", "-e", "-E"})
+# Code that writes a file: open() with a write, append, create or update mode,
+# pathlib write_text / write_bytes, a shutil copy or move, an os rename or remove.
+WRITE_CODE_RE = re.compile(r"""\bopen\([^()]*,\s*(?:mode\s*=\s*)?['"][^'"]*[wax+]|\.write_(?:text|bytes)\(|"""
+                           r"""\bshutil\.(?:copy\w*|move)\(|\bos\.(?:rename|replace|remove|unlink)\(""")
+# The commands that change a file in place with -i: sed -i, sed -i.bak, perl -pi.
+IN_PLACE_COMMANDS = frozenset({"sed", "perl"})
 
 
 def note(msg):
@@ -986,7 +1000,7 @@ def run_summary(result):
     return max(found)[1] if found else None
 
 
-def track_tests(timeline, test_ids, seq, code, result, edited, when=None):
+def track_tests(timeline, test_ids, seq, code, result, edited, when=None, edit_last=False):
     """Add the edit and the test result of one runCode call to the timeline of its instance.
 
     - timeline: the (seq, "edit" or "test", test summary, time) items of the
@@ -1000,8 +1014,11 @@ def track_tests(timeline, test_ids, seq, code, result, edited, when=None):
     - result: the result that the model got.
     - edited: True when the call changed a file.
     - when: the time of the result row (seconds since 2001-01-01 UTC), or None.
+    - edit_last: True when the call changes a file after its last test run
+      (`git checkout HEAD~1 -- f && runtests.py; git checkout HEAD -- f`).
+      Then the test result of the call comes before its edit.
     """
-    if edited:
+    if edited and not edit_last:
         timeline.append((seq, "edit", "", when))
     starts_tests = bool(SHELL_VERB_RE.search(code)) and bool(TEST_CMD_RE.search(code))
     if starts_tests:
@@ -1010,6 +1027,8 @@ def track_tests(timeline, test_ids, seq, code, result, edited, when=None):
         summary = run_summary(result)
         if summary:
             timeline.append((seq, "test", summary, when))
+    if edited and edit_last:
+        timeline.append((seq, "edit", "", when))
 
 
 def order_timeline(timeline):
@@ -1238,20 +1257,76 @@ def changes_tree(words):
     return bool(rest) and rest[0] in GIT_TREE_VERBS and not GIT_READ_ARGS.intersection(rest[1:])
 
 
+def split_heredocs(command):
+    """Give (the command with no heredoc body, the bodies of its heredocs in their order).
+
+    The lines of a heredoc are the input of its command, not commands of the
+    shell. A body ends at the line that is its delimiter alone.
+    """
+    lines, kept, bodies, i = command.split("\n"), [], [], 0
+    while i < len(lines):
+        kept.append(lines[i])
+        markers = HEREDOC_RE.findall(lines[i])
+        i += 1
+        for _, delimiter in markers:
+            body = []
+            while i < len(lines) and lines[i].strip() != delimiter:
+                body.append(lines[i])
+                i += 1
+            i += 1
+            bodies.append("\n".join(body))
+    return "\n".join(kept), bodies
+
+
+def is_option_with(word, letter):
+    """Tell whether the word is a cluster of short options with the letter: -i, -pi, -i.bak, -ni."""
+    return word.startswith("-") and not word.startswith("--") and letter in word[1:].split(".")[0]
+
+
+def writes_files(words, body):
+    """Tell whether a simple command changes a file in place, or runs code that writes a file.
+
+    - words: the words of the command, with no redirect and no wrapper.
+    - body: the text of the heredoc of the command, or None.
+
+    `sed -i` and `perl -i` change their files. Python, perl, ruby or node
+    code in a heredoc or in the value of -c / -e writes a file when it has a
+    write call of WRITE_CODE_RE.
+    """
+    if not words:
+        return False
+    name = os.path.basename(words[0])
+    if name in IN_PLACE_COMMANDS and any(is_option_with(w, "i") or w.startswith("--in-place") for w in words[1:]):
+        return True
+    if not (PYTHON_RE.match(name) or name in SCRIPT_INTERPRETERS):
+        return False
+    code = [body or ""] + [words[i + 1] for i in range(1, len(words) - 1) if words[i] in CODE_OPTIONS]
+    return any(WRITE_CODE_RE.search(c) for c in code)
+
+
 def shell_events(command):
     """Give (the events, the files that the command writes) of one shell command.
 
-    Each event is ("edit", None) for a git command that changes the work tree,
-    or ("run", the normalized test run), in the order of the command.
+    Each event is ("edit", None) for a git command that changes the work tree
+    or a command that writes a file in place (sed -i, python code that writes
+    a file), or ("run", the normalized test run), in the order of the command.
+    The body of a heredoc is not a command, but the body of `bash <<EOF` is.
     """
     events, outputs = [], []
+    command, bodies = split_heredocs(command)
     for segment in shell_segments(command):
+        body = bodies.pop(0) if HEREDOC_RE.search(segment) and bodies else None
         words, written = split_redirects(segment_words(segment))
         outputs += written
         words = command_words(words)
         if words and os.path.basename(words[0]) == "tee":
             outputs += [w for w in words[1:] if not w.startswith("-")]
-        if changes_tree(words):
+        if body is not None and words and os.path.basename(words[0]) in SHELLS:
+            found, more = shell_events(body)
+            events += found
+            outputs += more
+            continue
+        if changes_tree(words) or writes_files(words, body):
             events.append(("edit", None))
         key = test_run_key(words)
         if key:
@@ -1687,9 +1762,12 @@ def scan_transcripts(dirs, gap_s, R):
             # A pending notice with no final result keeps the completion token
             # of the command, so the scan can find a later getLines read of it.
             # An edit: a files.* edit verb, or a shell command that changes the work tree.
-            edited = any(kind == "edit" for _, kind, _ in call_events(code)[0])
+            kinds = [kind for _, kind, _ in call_events(code)[0]]
+            edited = "edit" in kinds
+            last_run = max((i for i, kind in enumerate(kinds) if kind == "run"), default=None)
+            edit_last = last_run is not None and "edit" in kinds[last_run + 1:]
             track_tests(T["timeline"][inst], T["test_ids"][inst], r[ROW_LABEL], code, got, edited and not cls,
-                        r.get("ts"))
+                        r.get("ts"), edit_last)
             track_repeats(T["repeat_state"][inst], call_seq.get(cid, r[ROW_LABEL]), code,
                           repeat_result(text, detail, isinstance(c, dict) and bool(c.get("pending"))))
             if cls:

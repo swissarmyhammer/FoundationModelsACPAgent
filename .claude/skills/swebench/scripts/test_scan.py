@@ -1402,5 +1402,98 @@ class RowsWithNoSeqKeepTheirOrder(ScanTestCase):
                       f"after it: Ran 9 tests in 0.017s OK  (last edit at seq 1AROOT#2)", out)
 
 
+# The python heredoc of the coder of django__django-13447 (default24b, rows 127 and 143):
+# it changes django/contrib/admin/sites.py with str.replace and open(p, 'w').
+HEREDOC_EDIT = """python3 - <<'EOF'
+p = 'django/contrib/admin/sites.py'
+s = open(p).read()
+old = "            model_dict = {\\n"
+new = "            model_dict = {\\n                'model': model,\\n"
+assert s.count(old) == 1
+s = s.replace(old, new)
+open(p, 'w').write(s)
+print('fixed')
+EOF"""
+
+
+class AShellCommandThatWritesAFileIsAnEdit(ScanTestCase):
+    """On bench default24b, django__django-13447, the model changed the code
+    with shell commands only: a python heredoc that calls open(p, 'w'). The
+    scan saw files.* verbs and git commands as edits only, so it said that
+    the same test run came again with no edit between, and it put the last
+    edit at the wrong call."""
+
+    PASSED = ["Ran 9 tests in 0.017s", "", "OK"]
+    NOT_LOADED = ["Ran 1 test in 0.000s", "", "FAILED (errors=1)"]
+    COMMAND = "./tests/runtests.py admin_views.test_adminsite 2>&1 | tail -8"
+
+    def events(self, command):
+        """Give the events of the shell command."""
+        return scan.shell_events(command)[0]
+
+    def test_a_python_heredoc_that_writes_a_file_is_an_edit(self):
+        """The heredoc of the coder of django__django-13447 writes sites.py."""
+        self.assertEqual(self.events(HEREDOC_EDIT), [("edit", None)])
+
+    def test_a_python_heredoc_that_only_reads_is_not_an_edit(self):
+        """A heredoc that reads a file and prints changes nothing."""
+        command = "python3 - <<'EOF'\nprint(open('django/contrib/admin/sites.py').read()[:100])\nEOF"
+        self.assertEqual(self.events(command), [])
+
+    def test_the_body_of_a_heredoc_is_not_a_command(self):
+        """The lines of a heredoc are the input of its command, not commands
+        of the shell: a line that names a test runner starts no test run."""
+        command = "cat > notes.txt <<EOF\npython3 tests/runtests.py admin_views\nEOF\necho done"
+        self.assertEqual(scan.shell_events(command), ([], ["notes.txt"]))
+
+    def test_the_body_of_a_shell_heredoc_is_read_as_commands(self):
+        """`bash <<EOF` runs the lines of its body as shell commands."""
+        command = "bash <<'EOF'\ngit stash\npython3 tests/runtests.py admin_views\nEOF"
+        self.assertEqual(self.events(command), [("edit", None), ("run", "runtests.py admin_views")])
+
+    def test_a_python_c_that_writes_a_file_is_an_edit(self):
+        """`python3 -c` with open(p, "w") writes a file."""
+        command = """python3 -c "p='a.py'; s=open(p).read(); open(p, 'w').write(s.replace('x', 'y'))" """
+        self.assertEqual(self.events(command), [("edit", None)])
+
+    def test_an_in_place_sed_or_perl_is_an_edit(self):
+        """`sed -i`, `sed -i ''` (macOS), `sed -i.bak` and `perl -pi -e` change the file in place."""
+        for command in ("sed -i 's/a/b/' django/x.py", "sed -i '' 's/a/b/' django/x.py",
+                        "sed -i.bak -e 's/a/b/' django/x.py", "perl -pi -e 's/a/b/' django/x.py"):
+            with self.subTest(command=command):
+                self.assertEqual(self.events(command), [("edit", None)])
+
+    def test_a_sed_that_prints_is_not_an_edit(self):
+        """`sed -n '400,560p' file` reads the file only."""
+        self.assertEqual(self.events("sed -n '400,560p' django/contrib/admin/sites.py"), [])
+
+    def test_a_heredoc_edit_between_two_test_runs_is_no_repeat(self):
+        """The coder of django__django-13447 ran the tests, edited with a heredoc
+        in a string variable, and ran the same tests again."""
+        heredoc = "const cmd = " + json.dumps(HEREDOC_EDIT) + ";\nconst r = await tools.shell.run({ command: cmd });\nreturn r;"
+        code = run_code(self.COMMAND, "{ exit: r.exitCode, out: r.output }")
+        rows = (plain_call(10, code, awaited_report(self.NOT_LOADED, exit_code=1))
+                + plain_call(20, heredoc, inline_report(["fixed"]))
+                + plain_call(30, code, awaited_report(self.PASSED)))
+        out = self.scan_rows(FIRST, rows)
+        self.assertIn(f"{FIRST}: before the last edit: Ran 1 test in 0.000s FAILED (errors=1); "
+                      f"after it: Ran 9 tests in 0.017s OK  (last edit at seq 21)", out)
+        self.assertIn(f"{FIRST}: none", out.split("== repeated test runs")[1])
+
+    def test_a_restore_after_the_test_run_of_a_call_comes_after_its_test_result(self):
+        """The reviewer of django__django-13447 (default24b, row 92) checked out the
+        old file, ran the tests, and restored the file in one command. The test
+        result of that call is before its last edit, and the next run is after it."""
+        check = run_code("git checkout HEAD~1 -- django/contrib/admin/sites.py && " + self.COMMAND
+                         + "; git checkout HEAD -- django/contrib/admin/sites.py",
+                         "{ exit: r.exitCode, out: r.output }")
+        code = run_code(self.COMMAND, "{ exit: r.exitCode, out: r.output }")
+        rows = (plain_call(10, check, awaited_report(self.NOT_LOADED, exit_code=1))
+                + plain_call(20, code, awaited_report(self.PASSED)))
+        out = self.scan_rows(FIRST, rows)
+        self.assertIn(f"{FIRST}: before the last edit: Ran 1 test in 0.000s FAILED (errors=1); "
+                      f"after it: Ran 9 tests in 0.017s OK  (last edit at seq 11)", out)
+
+
 if __name__ == "__main__":
     unittest.main()
