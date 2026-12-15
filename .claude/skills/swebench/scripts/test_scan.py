@@ -1480,19 +1480,21 @@ class AShellCommandThatWritesAFileIsAnEdit(ScanTestCase):
                       f"after it: Ran 9 tests in 0.017s OK  (last edit at seq 21)", out)
         self.assertIn(f"{FIRST}: none", out.split("== repeated test runs")[1])
 
-    def test_a_restore_after_the_test_run_of_a_call_comes_after_its_test_result(self):
+    def test_a_checkout_and_its_restore_in_one_command_is_no_edit(self):
         """The reviewer of django__django-13447 (default24b, row 92) checked out the
-        old file, ran the tests, and restored the file in one command. The test
-        result of that call is before its last edit, and the next run is after it."""
+        old file, ran the tests, and restored the file in one command. The
+        checkout and its restore change nothing in the end, so they are no
+        edit, and the run between them tested a temporary state: it gives no
+        test result. The real last edit is the earlier one."""
         check = run_code("git checkout HEAD~1 -- django/contrib/admin/sites.py && " + self.COMMAND
                          + "; git checkout HEAD -- django/contrib/admin/sites.py",
                          "{ exit: r.exitCode, out: r.output }")
         code = run_code(self.COMMAND, "{ exit: r.exitCode, out: r.output }")
-        rows = (plain_call(10, check, awaited_report(self.NOT_LOADED, exit_code=1))
+        rows = (edit(5) + plain_call(10, check, awaited_report(self.NOT_LOADED, exit_code=1))
                 + plain_call(20, code, awaited_report(self.PASSED)))
         out = self.scan_rows(FIRST, rows)
-        self.assertIn(f"{FIRST}: before the last edit: Ran 1 test in 0.000s FAILED (errors=1); "
-                      f"after it: Ran 9 tests in 0.017s OK  (last edit at seq 11)", out)
+        self.assertIn(f"{FIRST}: before the last edit: no test run; "
+                      f"after it: Ran 9 tests in 0.017s OK  (last edit at seq 6)", out)
 
 
 class ARepeatIsCountedInOneSession(ScanTestCase):
@@ -1694,6 +1696,100 @@ class WorkOutsideTheCloneIsNotRepoWork(ScanTestCase):
                 + plain_call(20, run_code("cd /tmp/django-old/tests && PYTHONPATH=/tmp/django-old " + test),
                              inline_report(self.PASSED))
                 + plain_call(30, run_code("cd tests && " + test), inline_report(self.PASSED)))
+        out = self.scan_rows(FIRST, rows)
+        self.assertIn(f"{FIRST}: none", out.split("== repeated test runs")[1])
+
+
+class ATemporaryCheckoutIsNoEdit(ScanTestCase):
+    """django__django-14016 of bench default24b (session ...B550TA, row 82):
+    one command checked out the old query_utils.py, ran the tests (WITHOUT
+    FIX), restored the file with `git checkout HEAD --`, and ran them again.
+    The scan took that call as the last edit, and its last test result as the
+    result before it: a false "same before and after"."""
+
+    QUERY = "python tests/runtests.py queries.test_q 2>&1 | tail -4"
+    OLD = ["Ran 15 tests in 0.001s", "", "FAILED (errors=2)"]
+    OK = ["Ran 15 tests in 0.000s", "", "OK"]
+    VERIFY = ("git checkout 1710cdbe79 -- django/db/models/query_utils.py && echo '=== WITHOUT FIX ===' && "
+              "python tests/runtests.py queries.test_q 2>&1 | tail -12; git checkout HEAD -- "
+              "django/db/models/query_utils.py && echo '=== RESTORED, WITH FIX ===' && "
+              "python tests/runtests.py queries.test_q 2>&1 | tail -4 && git status --porcelain")
+
+    def events(self, command):
+        return scan.shell_events(command)[0]
+
+    def test_a_checkout_and_its_restore_give_a_temporary_run_and_a_run(self):
+        """The run between the checkout and the restore is temporary; the run after the restore is a run."""
+        self.assertEqual(self.events(self.VERIFY), [("temp run", "runtests.py queries.test_q"),
+                                                    ("run", "runtests.py queries.test_q")])
+
+    def test_a_stash_and_its_pop_are_no_edit(self):
+        command = "git stash && python tests/runtests.py a; git stash pop"
+        self.assertEqual(self.events(command), [("temp run", "runtests.py a")])
+
+    def test_a_checkout_with_no_restore_is_an_edit(self):
+        self.assertEqual(self.events("git checkout 1710cdbe79 -- a.py && python tests/runtests.py a"),
+                         [("edit", None), ("run", "runtests.py a")])
+
+    def test_a_restore_of_an_other_path_does_not_end_the_checkout(self):
+        command = "git checkout 1710cdbe79 -- a.py; git checkout HEAD -- b.py"
+        self.assertEqual(self.events(command), [("edit", None), ("edit", None)])
+
+    def test_the_verification_of_14016_is_no_last_edit(self):
+        """The real last edit is the edit of the coder; the result after it is the 15-test OK."""
+        code = run_code(self.QUERY, "r")
+        rows = (plain_call(2, code, inline_report(self.OLD, exit_code=1)) + edit(5)
+                + plain_call(10, code, inline_report(self.OK))
+                + plain_call(20, run_code(self.VERIFY), inline_report(
+                    ["=== WITHOUT FIX ===", "TypeError: cannot pickle 'dict_keys' object"] + self.OLD
+                    + ["=== RESTORED, WITH FIX ==="] + self.OK)))
+        out = self.scan_rows(FIRST, rows)
+        self.assertIn(f"{FIRST}: before the last edit: Ran 15 tests in 0.001s FAILED (errors=2); "
+                      f"after it: Ran 15 tests in 0.000s OK  (last edit at seq 6)", out)
+        self.assertEqual(self.problems_with("same before and after"), [])
+
+    def test_each_run_of_a_command_gets_its_own_result(self):
+        """A command with two runs and a real edit between them: the first
+        summary is the result before the edit, the second the one after it."""
+        command = ("python tests/runtests.py a 2>&1 | tail -3; sed -i 's/x/y/' django/a.py; "
+                   "python tests/runtests.py a 2>&1 | tail -3")
+        rows = plain_call(10, run_code(command), inline_report(self.OLD + self.OK))
+        out = self.scan_rows(FIRST, rows)
+        self.assertIn(f"{FIRST}: before the last edit: Ran 15 tests in 0.001s FAILED (errors=2); "
+                      f"after it: Ran 15 tests in 0.000s OK  (last edit at seq 11)", out)
+
+    def test_a_run_that_crashed_with_no_summary_is_a_failed_result(self):
+        """A test run whose output is a traceback with no `Ran N tests` line
+        failed before its summary. The scan names it as a crash."""
+        crash = ["Traceback (most recent call last):", '  File "tests/runtests.py", line 9', "ImportError: x"]
+        code = run_code(self.QUERY, "r")
+        rows = (plain_call(2, code, inline_report(crash, exit_code=1)) + edit(5)
+                + plain_call(10, code, inline_report(self.OK)))
+        out = self.scan_rows(FIRST, rows)
+        self.assertIn(f"{FIRST}: before the last edit: {scan.CRASHED}; after it: Ran 15 tests in 0.000s OK", out)
+
+
+class ARunThatDidNotStartIsNoRun(ScanTestCase):
+    """django__django-14016 of bench default24b (session ...B550TA, rows 74
+    and 78): `python /tmp/repro_q.py && python tests/runtests.py queries.test_q`.
+    The repro failed on an assertion, so `&&` did not start the tests: the
+    result is the traceback of the repro, with no test summary. The scan took
+    the traceback as a test crash, and row 78 as a repeat of a run that did
+    not happen."""
+
+    REPRO = "python /tmp/repro_q.py && echo '=== TESTS ===' && python tests/runtests.py queries.test_q 2>&1 | tail -5"
+    FAILED_REPRO = ["Traceback (most recent call last):", '  File "/tmp/repro_q.py", line 18, in <module>',
+                    "    assert r1.connector == 'OR' and not r1.negated", "AssertionError"]
+    OK = ["REPRO OK", "=== TESTS ===", "Ran 15 tests in 0.000s", "", "OK"]
+
+    def test_a_traceback_of_an_other_script_is_no_test_crash(self):
+        rows = edit(2) + plain_call(10, run_code(self.REPRO), inline_report(self.FAILED_REPRO, exit_code=1))
+        out = self.scan_rows(FIRST, rows)
+        self.assertIn(f"{FIRST}: before the last edit: no test run; after it: no test run", out)
+
+    def test_a_run_after_a_failed_command_is_no_earlier_run(self):
+        rows = (plain_call(10, run_code(self.REPRO), inline_report(self.FAILED_REPRO, exit_code=1))
+                + plain_call(20, run_code(self.REPRO), inline_report(self.OK)))
         out = self.scan_rows(FIRST, rows)
         self.assertIn(f"{FIRST}: none", out.split("== repeated test runs")[1])
 

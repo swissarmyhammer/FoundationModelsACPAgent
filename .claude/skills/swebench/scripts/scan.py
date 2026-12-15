@@ -251,6 +251,24 @@ CLONE_DIR = "repo"
 # The kinds of the events of a test run and of an edit outside the clone: a
 # copy of the old code in /tmp, or a git worktree. They are not repo work.
 OUTSIDE_RUN, OUTSIDE_EDIT = "outside run", "outside edit"
+# The kind of a test run between a temporary change and its undo in one
+# command (`git checkout <rev> -- f && runtests.py; git checkout HEAD -- f`,
+# or `git stash` ... `git stash pop`). It tests a state that the command
+# undoes, so it is not a repo test run, and the change and its undo are no edit.
+TEMP_RUN = "temp run"
+# The kinds of each test run of a command, in the repo, temporary, or outside.
+RUN_KINDS = ("run", TEMP_RUN, OUTSIDE_RUN)
+# The commands that do no work of their own in a `&&` chain: a run after them is not gated.
+NO_WORK_COMMANDS = frozenset({"cd", "echo", "export", "true", ":", "pwd", "set"})
+# The revisions that undo a checkout of the same paths.
+HEAD_REVS = frozenset({"HEAD", "@"})
+# The result of a test run whose output has a traceback and no summary: it
+# crashed before the test runner wrote its summary.
+CRASHED = "crashed: a traceback and no test summary"
+CRASH_RE = re.compile(r"^Traceback \(most recent call last\):", re.M)
+# A frame of a test runner in a traceback. A traceback with no such frame is
+# of an other script (a repro that `&&` runs before the tests), not a test crash.
+RUNNER_FRAME_RE = re.compile(r'File "[^"]*(?:runtests\.py|manage\.py|/unittest/|/_pytest/|/pytest/|django/test/)')
 # The marker of a heredoc: <<EOF, <<'EOF', <<"EOF", <<-EOF. Group 2 is the delimiter.
 HEREDOC_RE = re.compile(r"""<<-?\s*(['"]?)([A-Za-z_][\w.-]*)\1""")
 # The shells that run the lines of a heredoc as commands.
@@ -1008,22 +1026,45 @@ def output_text(result):
     return "\n".join(LINE_NO_RE.sub("", line) for s in string_values(j) for line in s.splitlines())
 
 
-def run_summary(result):
-    """Give the summary of the last test run in a shell result, or None.
-
-    For example "Ran 1 test in 0.000s FAILED (errors=1)" (unittest) or
-    "1 failed, 2 passed in 0.12s" (pytest).
-    """
+def run_summaries(result):
+    """Give the summary of each test run in a shell result, in the order of the output (see run_summary)."""
     text = output_text(result)
     found = []
     for ran in RAN_RE.finditer(text):
         verdict = VERDICT_RE.search(text, ran.end())
         found.append((ran.start(), f"{ran.group(0)} {verdict.group(0)}" if verdict else ran.group(0)))
     found += [(m.start(), m.group(1)) for m in PYTEST_RE.finditer(text)]
-    return max(found)[1] if found else None
+    return [summary for _, summary in sorted(found)]
 
 
-def track_tests(timeline, test_ids, seq, code, result, edited, when=None, edit_last=False, outside_only=False):
+def run_results(result, count):
+    """Give the result of each of the count test runs of one shell command, in their order, None when unknown.
+
+    The summaries of the output go to the runs in their order. With fewer
+    summaries than runs, they go to the last runs: a `tail` keeps the summary
+    of a run, and a run that stops early (a `&&` after a command that
+    failed) writes none. One run with no summary and a traceback with a
+    frame of a test runner crashed: CRASHED.
+    """
+    summaries = run_summaries(result)
+    text = output_text(result)
+    if not summaries and count == 1 and CRASH_RE.search(text) and RUNNER_FRAME_RE.search(text):
+        summaries = [CRASHED]
+    summaries = summaries[-count:]
+    return [None] * (count - len(summaries)) + summaries
+
+
+def run_summary(result):
+    """Give the summary of the last test run in a shell result, or None.
+
+    For example "Ran 1 test in 0.000s FAILED (errors=1)" (unittest) or
+    "1 failed, 2 passed in 0.12s" (pytest).
+    """
+    found = run_summaries(result)
+    return found[-1] if found else None
+
+
+def track_tests(timeline, test_ids, seq, code, result, edited, when=None, kinds=()):
     """Add the edit and the test result of one runCode call to the timeline of its instance.
 
     - timeline: the (seq, "edit" or "test", test summary, time) items of the
@@ -1035,26 +1076,35 @@ def track_tests(timeline, test_ids, seq, code, result, edited, when=None, edit_l
       example a files.grep of tests/runtests.py) does not. The command id of a
       test run in the code (a getLines call) reads the output of that run.
     - result: the result that the model got.
-    - edited: True when the call changed a file.
+    - edited: True when the edits of the call count (the call changed a file
+      and the snippet did not fail).
     - when: the time of the result row (seconds since 2001-01-01 UTC), or None.
-    - outside_only: True when each test run that the scan reads in the
-      shell commands of the call runs outside the clone. Then the call
-      starts no repo test run.
-    - edit_last: True when the call changes a file after its last test run
-      (`git checkout HEAD~1 -- f && runtests.py; git checkout HEAD -- f`).
-      Then the test result of the call comes before its edit.
+    - kinds: the kinds of the events of the call in their order (see
+      call_events). When the scan reads test runs in its shell commands,
+      each run gets its own result (see run_results), and the edits and the
+      repo test results go to the timeline in the order of the command. A
+      temporary run (TEMP_RUN) and a run outside the clone give no result.
     """
-    if edited and not edit_last:
-        timeline.append((seq, "edit", "", when))
-    starts_tests = bool(SHELL_VERB_RE.search(code)) and bool(TEST_CMD_RE.search(code)) and not outside_only
+    runs = [kind for kind in kinds if kind in RUN_KINDS]
+    starts_tests = bool(SHELL_VERB_RE.search(code)) and bool(TEST_CMD_RE.search(code)) and (not runs or "run" in runs)
     if starts_tests:
         test_ids.update(TOKEN_RE.findall(result or ""))
+    if runs:
+        results = run_results(result, len(runs))
+        for kind in kinds:
+            if kind == "edit" and edited:
+                timeline.append((seq, "edit", "", when))
+            elif kind in RUN_KINDS:
+                summary = results.pop(0)
+                if kind == "run" and summary:
+                    timeline.append((seq, "test", summary, when))
+        return
+    if edited:
+        timeline.append((seq, "edit", "", when))
     if starts_tests or any(i in code for i in test_ids):
         summary = run_summary(result)
         if summary:
             timeline.append((seq, "test", summary, when))
-    if edited and edit_last:
-        timeline.append((seq, "edit", "", when))
 
 
 def order_timeline(timeline):
@@ -1201,7 +1251,12 @@ def is_redirect_amp(command, i):
 
 def shell_segments(command):
     """Split a shell command into its simple commands at ;, &&, ||, |, & and new lines outside quotes."""
-    parts, cur, quote, i = [], [], None, 0
+    return [segment for segment, _ in shell_segments_ops(command)]
+
+
+def shell_segments_ops(command):
+    """Give (each simple command, the operator before it: "&&", "||", ";", "|", "&", a new line or "") of a shell command."""
+    parts, cur, quote, i, op, ops = [], [], None, 0, "", []
     while i < len(command):
         ch = command[i]
         if ch == "\\" and quote != "'":
@@ -1214,13 +1269,16 @@ def shell_segments(command):
             quote = ch
         elif ch in ";\n|" or (ch == "&" and not is_redirect_amp(command, i)):
             parts.append("".join(cur))
+            ops.append(op)
             cur = []
-            i += 2 if command[i:i + 2] in ("&&", "||") else 1
+            op = command[i:i + 2] if command[i:i + 2] in ("&&", "||") else ch
+            i += len(op)
             continue
         cur.append(ch)
         i += 1
     parts.append("".join(cur))
-    return [p.strip() for p in parts if p.strip()]
+    ops.append(op)
+    return [(p.strip(), o) for p, o in zip(parts, ops) if p.strip()]
 
 
 def segment_words(segment):
@@ -1358,6 +1416,63 @@ def changes_tree(words):
     return bool(rest) and rest[0] in GIT_TREE_VERBS and not GIT_READ_ARGS.intersection(rest[1:])
 
 
+def undo_marker(words):
+    """Give the mark of a git command that a later command of the same shell command can undo, or None.
+
+    - ("checkout", rev, paths): `git checkout <rev> -- <paths>`. A checkout
+      of HEAD of the same paths undoes a checkout of another revision.
+    - ("stash",): `git stash` or `git stash push`. `git stash pop` or
+      `git stash apply` (("pop",)) undoes it.
+    """
+    if not words or os.path.basename(words[0]) != "git":
+        return None
+    rest = git_parts(words)[1]
+    if rest[:1] == ["checkout"] and "--" in rest:
+        cut = rest.index("--")
+        revs = [w for w in rest[1:cut] if not w.startswith("-")]
+        if len(revs) == 1:
+            return ("checkout", revs[0], tuple(sorted(rest[cut + 1:])))
+    if rest[:1] == ["stash"]:
+        sub = rest[1:2]
+        if sub in ([], ["push"], ["save"]):
+            return ("stash",)
+        if sub in (["pop"], ["apply"]):
+            return ("pop",)
+    return None
+
+
+def undoes(first, later):
+    """Tell whether the git command marked later undoes the git command marked first (see undo_marker)."""
+    if first == ("stash",):
+        return later == ("pop",)
+    return (first is not None and later is not None and first[0] == later[0] == "checkout"
+            and first[1] not in HEAD_REVS and later[1] in HEAD_REVS and first[2] == later[2])
+
+
+def drop_undone(events):
+    """Give the events of one shell command with each temporary change and its undo taken out.
+
+    - events: (kind, key, mark) items; mark is the undo_marker of an edit, or
+      whether a run is gated (see command_events).
+
+    The change and its undo are no edit, and each repo test run between them
+    becomes TEMP_RUN: it tested a state that the command undoes.
+    """
+    events = list(events)
+    i = 0
+    while i < len(events):
+        kind, _, mark = events[i]
+        end = next((j for j in range(i + 1, len(events))
+                    if events[j][0] == kind == "edit" and undoes(mark, events[j][2])), None)
+        if end is None:
+            i += 1
+            continue
+        between = [((TEMP_RUN if k == "run" else k), key, m) for k, key, m in events[i + 1:end]]
+        events[i:end + 1] = between
+        i += len(between)
+    return [(kind, key, mark if kind in RUN_KINDS else None) for kind, key, mark in events]
+
+
 def is_outside(path, worktrees):
     """Tell whether a dir is outside the clone of the instance.
 
@@ -1430,6 +1545,15 @@ def writes_files(words, body):
 
 
 def shell_events(command):
+    """Give (the events, the files that the command writes) of one shell command (see command_events).
+
+    Each event is (kind, key): ("edit", None), ("run", the normalized test run), ...
+    """
+    events, outputs = command_events(command)
+    return [(kind, key) for kind, key, _ in events], outputs
+
+
+def command_events(command):
     """Give (the events, the files that the command writes) of one shell command.
 
     Each event is ("edit", None) for a git command that changes the work tree
@@ -1440,15 +1564,24 @@ def shell_events(command):
     Work in a dir outside the clone (see is_outside) gives OUTSIDE_EDIT and
     OUTSIDE_RUN in place of "edit" and "run": after a `cd` into such a dir,
     or a git command whose -C / --git-dir / --work-tree is such a dir.
+
+    Each event is (kind, key, gated). gated is True for a test run that `&&`
+    joins to an earlier command that does work (not cd, echo, export, true):
+    the run starts only when that command succeeds.
     """
     events, outputs = [], []
     command, bodies = split_heredocs(command)
+    # Each event is (kind, key, mark) until drop_undone takes out the temporary changes.
     # The worktrees that the command adds, and whether the shell is in a dir outside the clone.
     worktrees, outside = [], False
-    for segment in shell_segments(command):
+    # Whether the `&&` chain of the segment has an earlier command that does work.
+    chain_work = False
+    for segment, op in shell_segments_ops(command):
         body = bodies.pop(0) if HEREDOC_RE.search(segment) and bodies else None
         words, written = split_redirects(segment_words(segment))
         words = command_words(words)
+        gated = op == "&&" and chain_work
+        chain_work = (op == "&&" and chain_work) or bool(words and words[0] not in NO_WORK_COMMANDS)
         if words and words[0] == "cd" and len(words) > 1:
             # A relative cd stays in the dir that the shell is in.
             target = words[1]
@@ -1466,18 +1599,18 @@ def shell_events(command):
         # other file keeps output (the log of a test run).
         outputs += [w for w in written if not is_source_path(w)]
         if any(is_source_path(w) for w in written):
-            events.append((edit_kind, None))
+            events.append((edit_kind, None, None))
         if body is not None and words and os.path.basename(words[0]) in SHELLS:
-            found, more = shell_events(body)
+            found, more = command_events(body)
             events += found
             outputs += more
             continue
         if changes_tree(words) or writes_files(words, body):
-            events.append((edit_kind, None))
+            events.append((edit_kind, None, undo_marker(words)))
         key = test_run_key(words)
         if key:
-            events.append((run_kind, key))
-    return events, outputs
+            events.append((run_kind, key, gated))
+    return drop_undone(events), outputs
 
 
 def normalize_test_command(command):
@@ -1505,16 +1638,17 @@ def edit_calls(code):
 def call_events(code):
     """Give (the events in the order of the code, the files that the shell commands write) of one snippet.
 
-    Each event is (position, "edit", paths) or (position, "run", (key, command)).
+    Each event is (position, "edit", paths) or (position, "run", (key, command, gated)).
     The paths are None for a git command, as it can change any file.
+    gated: the run starts only when an earlier command of its `&&` chain succeeds.
     """
     events, outputs = [], []
     for pos, paths in edit_calls(code):
         events.append((pos, "edit", paths))
     for pos, command in shell_commands(code):
-        found, written = shell_events(command)
+        found, written = command_events(command)
         outputs += written
-        events += [(pos, kind, None if kind == "edit" else (key, command)) for kind, key in found]
+        events += [(pos, kind, None if kind == "edit" else (key, command, gated)) for kind, key, gated in found]
     return sorted(events, key=lambda e: e[0]), outputs
 
 
@@ -1625,6 +1759,15 @@ def is_edit(paths, outputs):
     return not paths or any(os.path.basename(p) not in outputs for p in paths)
 
 
+def exit_code(result):
+    """Give the exit code of a shell result or of a snippet result that returns it (exitCode, exit), or None."""
+    j = json_value(result)
+    if not isinstance(j, dict):
+        return None
+    code = j.get("exitCode", j.get("exit"))
+    return code if isinstance(code, int) and not isinstance(code, bool) else None
+
+
 def track_repeats(state, seq, code, result):
     """Add the edits and the test runs of one runCode call to the repeat state of its instance.
 
@@ -1637,11 +1780,18 @@ def track_repeats(state, seq, code, result):
     state["outputs"].update(os.path.basename(o) for o in outputs)
     started = not NOT_STARTED_RE.match((result or "").lstrip())
     status = seen_state(code, result)
+    # A gated run with no result in a call that ended with a nonzero exit
+    # code did not start: a command before it in its `&&` chain failed.
+    runs = [kind for _, kind, _ in events if kind in RUN_KINDS]
+    results = run_results(result, len(runs)) if runs else []
+    failed = (exit_code(result) or 0) != 0
     for _, kind, data in events:
         if kind == "edit" and is_edit(data, state["outputs"]):
             state["runs"].clear()
-        elif kind == "run" and started:
-            add_run(state, seq, data, status, result)
+        elif kind in RUN_KINDS:
+            ran = results.pop(0) is not None or status != COMPLETE or not failed or not data[2]
+            if kind == "run" and started and ran:
+                add_run(state, seq, data, status, result)
     if gives_output(result):
         for run in state["runs"].values():
             if run["seq"] != seq and run["ids"].intersection(ULID_RE.findall(code)):
@@ -1651,10 +1801,10 @@ def track_repeats(state, seq, code, result):
 def add_run(state, seq, run, status, result):
     """Add one test run of the call seq. Record a repeat when the same run came before in another call.
 
-    - run: (the normalized test run, the command).
+    - run: (the normalized test run, the command, gated).
     - status: what the model saw of the result of the call (see seen_state).
     """
-    key, command = run
+    key, command = run[:2]
     before = state["runs"].get(key)
     if before and before["seq"] != seq:
         state["repeats"].append({"first": before["seq"], "again": seq, "key": key, "state": before["state"],
@@ -1914,12 +2064,8 @@ def scan_transcripts(dirs, gap_s, R):
             # of the command, so the scan can find a later getLines read of it.
             # An edit: a files.* edit verb, or a shell command that changes the work tree.
             kinds = [kind for _, kind, _ in call_events(code)[0]]
-            edited = "edit" in kinds
-            last_run = max((i for i, kind in enumerate(kinds) if kind == "run"), default=None)
-            edit_last = last_run is not None and "edit" in kinds[last_run + 1:]
-            outside_only = OUTSIDE_RUN in kinds and "run" not in kinds
-            track_tests(T["timeline"][inst], T["test_ids"][inst], r[ROW_LABEL], code, got, edited and not cls,
-                        r.get("ts"), edit_last, outside_only)
+            track_tests(T["timeline"][inst], T["test_ids"][inst], r[ROW_LABEL], code, got,
+                        "edit" in kinds and not cls, r.get("ts"), kinds)
             track_repeats(T["repeat_state"][inst][session], call_seq.get(cid, r[ROW_LABEL]), code,
                           repeat_result(text, detail, isinstance(c, dict) and bool(c.get("pending"))))
             if cls:
