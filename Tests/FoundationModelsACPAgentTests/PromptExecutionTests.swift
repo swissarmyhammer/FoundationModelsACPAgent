@@ -262,6 +262,45 @@ import ULID
     #expect(!transcript.contains { if case .prompt = $0 { true } else { false } })
   }
 
+  /// A `session/cancel` that comes between the cancel check of a second prompt and its mail still
+  /// stops the work of that mail: the session ends with one `idle`, and has no work after it. The
+  /// `cancelAll()` of the cancel ran before the mail was in the session. The model holds each
+  /// answer until a cancel, so a mail that the cancel missed runs with no end, and the session
+  /// stays `running` with no prompt.
+  @Test
+  func aCancelBetweenTheCheckAndTheMailOfASecondPromptStopsItsWork() async throws {
+    let fixture = try await Self.makeFixture(script: [.hold])
+    let agent = fixture.harness.agent
+    let sessionId = fixture.sessionId
+    _ = try await fixture.harness.connection.prompt(Self.makePromptRequest(sessionId: sessionId))
+    try await ScriptedPromptFixture.waitForRunning(fixture.collector)
+    let entry = try #require(await agent.sessions[sessionId])
+    let owner = PromptStateOwner(ledger: entry.stateLedger)
+    var second = PromptExecution(
+      promptBlocks: [], promptState: owner, modelName: syntheticModelName,
+      modelPrompt: "sent after the cancel")
+    // The cancel of the person, at the one point that the check of the second prompt misses.
+    second.beforeMail = {
+      await owner.noteCancelRequested()
+      await agent.sessionCancel(CancelSessionNotification(sessionId: sessionId))
+    }
+
+    let mailId = MailID()
+    await second.run(mailId: mailId, session: entry.session, projector: entry.projector) { _ in }
+    // The mail of the second prompt ends: with a cancelled answer, or with the error of a mail
+    // that the cancel took from the queue. A mail that the cancel missed has no end.
+    await TestWait.guarding("the end of the mail of the second prompt") {
+      _ = try? await entry.session.awaitAnswer(of: mailId)
+    }
+    let updates = try await fixture.collector.wait(for: "the session is idle at its end") { updates in
+      updates.last { if case .stateUpdate = $0.update { true } else { false } }
+        .map { isIdleState($0.update) } ?? false
+    }
+    await fixture.close()
+
+    #expect(ScriptedPromptFixture.idleStopReason(in: updates) == .cancelled)
+  }
+
   /// A `session/cancel` with no prompt open sends `cancelAll()` to the
   /// session and no state update (task ^9xs24pn, decisions Q2 and G6).
   @Test
