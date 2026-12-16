@@ -121,8 +121,10 @@ public enum ConfigurationWarning: Equatable, Sendable, CustomStringConvertible {
   /// Only the marketplace that the host ships gives default profiles. There
   /// is none before the first clone of that marketplace, when that clone
   /// failed, when the marketplace list does not hold the marketplace (an
-  /// empty list, or a list of other marketplaces), when it is turned off, or
-  /// when its `MARKETPLACE.md` has no `defaultProfiles` list (D203, D226).
+  /// empty list, or a list of other marketplaces), when it is turned off,
+  /// when its `MARKETPLACE.md` has no `defaultProfiles` list, or when that
+  /// list cannot be used (D203, D226). ``ProfileChoices/defaults`` of
+  /// `choices` tells which.
   /// The profile of the load is not available
   /// (``ProfileConfiguration/isUnavailable``), and the agent does not start.
   /// `name` is the selected name, or `nil` when no layer sets `profile`, and
@@ -189,12 +191,12 @@ public enum ConfigurationWarning: Equatable, Sendable, CustomStringConvertible {
     case .noProfile(let name, let fallback, let choices):
       return
         "\(ConfigurationLoader.configFileName): no layer has the profile \"\(name)\" or the fallback "
-        + "profile \"\(fallback)\"; \(choices.sourceOfDefaults)"
+        + "profile \"\(fallback)\"; \(choices.cause)"
     case .noDefaultProfile(let name, let choices):
       return
         "\(ConfigurationLoader.configFileName): "
         + (name.map { "no layer has the profile \"\($0)\", and " } ?? "no profile is selected, and ")
-        + "there is no default profile; \(choices.sourceOfDefaults)"
+        + "there is no default profile; \(choices.cause)"
     case .unknownEffort(let profile, let value, let levels, let defaultLevel):
       return
         "\(ConfigurationLoader.configFileName): \"\(value)\" of \"\(sectionKeyPath)\" is not a reasoning "
@@ -251,7 +253,7 @@ extension ConfigurationWarning {
     case .noProfile:
       "No layer has the selected profile or the fallback profile. The profile is not available."
     case .noDefaultProfile:
-      "The marketplaces state no default profile, and no layer has the selected profile. The profile is not available."
+      "There is no default profile, and no layer has the selected profile. The profile is not available."
     case .unknownEffort:
       "The reasoning effort of a profile is not a level of the model. The session uses the default level."
     }
@@ -586,6 +588,25 @@ public struct ConfigurationLoader: Sendable {
     )
   }
 
+  /// The `config.yaml` that a change of one key must go to, so that the change applies: the file
+  /// of the project when the project layer sets the key, because that value wins over the value
+  /// of the user, else the file of the user.
+  ///
+  /// - Parameter keyPath: The keys from the root, such as `tools`, `marketplaces`.
+  /// - Returns: The file, or `nil` when the stack has no user layer.
+  /// - Throws: `LayeredYAMLDocumentError` for a layer that cannot be read, rendered or parsed.
+  func fileInEffect(of keyPath: [String]) throws -> ProfileChoices.File? {
+    func path(of source: DotfolderStack.Source) -> String? {
+      stack.layers.last { $0.source == source }?.root
+        .appendingPathComponent(Self.configFileName, isDirectory: false).path
+    }
+    let setter = try mergedSettings(of: stack).source(of: keyPath)
+    if setter == .project, let project = path(of: .project) {
+      return ProfileChoices.File(path: project, setsKey: true, overridden: path(of: .user))
+    }
+    return path(of: .user).map { ProfileChoices.File(path: $0, setsKey: setter == .user) }
+  }
+
   /// Reads, renders and merges `config.yaml` over the layers of `layers`: the one read path of
   /// ``load()`` and ``loadUserCluster()``.
   ///
@@ -746,15 +767,16 @@ public struct ConfigurationLoader: Sendable {
       return resolved
     }
     guard let fallbackProfileName else {
-      warnings.append(
-        .noDefaultProfile(name: resolved.profile.name, choices: layers.choices(cwd: workingDirectory)))
+      let choices = layers.choices(cwd: workingDirectory)
+      resolved.profile.choices = choices
+      warnings.append(.noDefaultProfile(name: resolved.profile.name, choices: choices))
       return resolved
     }
     let name = resolved.profile.name ?? fallbackProfileName
     guard available.contains(fallbackProfileName) else {
-      warnings.append(
-        .noProfile(
-          name: name, fallback: fallbackProfileName, choices: layers.choices(cwd: workingDirectory)))
+      let choices = layers.choices(cwd: workingDirectory)
+      resolved.profile.choices = choices
+      warnings.append(.noProfile(name: name, fallback: fallbackProfileName, choices: choices))
       return resolved
     }
     warnings.append(

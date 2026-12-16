@@ -263,15 +263,22 @@ public struct ProfileLayers: Sendable {
   }
 
   /// What can give the agent a profile when it has none: the marketplace of
-  /// the default profiles, and each profile of ``list(cwd:)`` that decodes.
+  /// the default profiles and why it gives none, each profile of
+  /// ``list(cwd:)`` that decodes, and the `config.yaml` that a change must go
+  /// to. The read makes no network request.
   ///
   /// - Parameter cwd: The working directory, or `nil`.
   /// - Returns: The choices.
   func choices(cwd: URL?) -> ProfileChoices {
     let marketplaces = SettingsProfileMarketplaces(settingsFolders: settingsFolders)
+    let marketplaceList = marketplaces.list(cwd: cwd)
+    let files = marketplaces.filesInEffect(cwd: cwd)
     return ProfileChoices(
       defaultMarketplace: marketplaces.shippedDefaultMarketplace()?.url,
-      found: list(cwd: cwd).filter { $0.error == nil }.map(\.name))
+      defaults: marketplaces.defaults(
+        of: marketplaceSources ?? marketplaceList.sources, projectRoot: marketplaceList.projectRoot),
+      found: list(cwd: cwd).filter { $0.error == nil }.map(\.name),
+      marketplacesFile: files.marketplaces, profileFile: files.profile)
   }
 
   /// The profile of a name: the file of the first layer that has it.

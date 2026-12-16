@@ -152,11 +152,31 @@ only checks the remotes. `acp-agent config show` and
 `acp-agent doctor` make no clone. When no layer has the selected profile or the fallback profile
 (for example with no network on the first launch, or with
 `marketplaces: []`), the load gives a warning, `doctor` shows it, and the agent
-does not start. Two ways give it a profile: put the default marketplace
-(`https://github.com/swissarmyhammer/skills.git`) back in `tools.marketplaces`,
-or select a profile by its name with `profile: <name>`. The profiles of an other
-marketplace and of the user layer apply only when you select one. The warning
-names each profile that was found.
+does not start. Only the marketplace that the agent ships
+(`https://github.com/swissarmyhammer/skills.git`) gives default profiles. The
+warning says why it gives none, and the fix of `doctor` starts with the one
+step that helps in that case:
+
+| The cause | The first step |
+|---|---|
+| `tools.marketplaces` does not list the marketplace | Add `- url: https://github.com/swissarmyhammer/skills.git` to the list, then start the agent with the network on. |
+| The list turns it off | Remove `enabled: false` from its entry, then start the agent with the network on. |
+| This Mac has no copy of it yet (a first start, or no network) | Start the agent with the network on: it clones the marketplace at its start. |
+| Its `MARKETPLACE.md` states no `defaultProfiles` list, or the list cannot be used | Select a profile by its name (below). |
+| It states its default profiles now | Start the agent again. |
+
+In each case you can select a profile by its name in place of that step: set
+`profile` to a name that the fix lists. When the fix lists none, save a profile
+with `acp-agent profiles save <name> <file>` (`<file>` is a YAML profile with a
+`standard` list), then set `profile: <name>`. The profiles of an other
+marketplace and of the user layer apply only when you select one.
+
+The fix names the `config.yaml` to change by its path. A key of the project
+file (`<cwd>/.acp-agent/config.yaml`) applies in place of the same key of the
+user file, and the `tools.marketplaces` list of the project replaces the list of
+the user. Thus when the project file sets the key, the fix names the project
+file and says that it overrides the user file: a change of the user file would
+change nothing.
 
 A marketplace profile has the key `requires`: the lowest version of the agent
 that can load the profile, a quoted version string such as `requires: "0.1.0"`.
@@ -581,8 +601,9 @@ of `tools.marketplaces` applies. A file that has only the old name gives a warni
 only in `acp-agent doctor`, with the two names and the path of the file.
 
 With an empty list there is no default profile: save a profile file in the
-`profiles` folder of the user layer (`acp-agent profiles save`), and select it
-with `profile: <name>`.
+`profiles` folder of the user layer with `acp-agent profiles save <name> <file>`
+(`<file>` is a YAML profile with a `standard` list), and select it with
+`profile: <name>`.
 
 The file `state.json` of the marketplace cache has the state of each marketplace,
 and it can have a pin. When the agent cannot read the file, each sync keeps the

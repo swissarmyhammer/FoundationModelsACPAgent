@@ -183,10 +183,7 @@ struct ProfileDoctorTests {
     let failure = try checks.singleFinding(.error)
     #expect(
       failure.message
-        == ProfileResolutionError(
-          profileName: nil,
-          underlyingMessage: ProfileResolutionError.unavailableMessage
-        ).description)
+        == "no profile is selected, and there is no default profile: no profile file was read")
   }
 
   // MARK: - The shape check

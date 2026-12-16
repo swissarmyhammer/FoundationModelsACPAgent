@@ -201,6 +201,11 @@ public final class HarnessRegistry: Sendable {
   /// (``TestWait/deadline``). A watch that never ends fails the test at the deadline, and the
   /// failure names each folder and its owners (``describe(_:)``).
   ///
+  /// The wait can also end with folders still watched and no deadline: the stream of the states
+  /// ends (the router of the watcher closed), or something other than the deadline cancels the
+  /// task. The call then records the same failure itself, so it never returns in silence with a
+  /// folder still watched.
+  ///
   /// - Parameters:
   ///   - owner: What the watches belong to, for the failure message.
   ///   - watcher: The watcher of the folders.
@@ -215,14 +220,30 @@ public final class HarnessRegistry: Sendable {
     guard !kept().isEmpty else {
       return
     }
+    let condition = "the end of each folder watch of \(owner)"
+    // `seen` runs only at the deadline, before the guard records its failure and cancels the wait.
+    let deadlineRecorded = Mutex(false)
     await TestWait.guarding(
-      "the end of each folder watch of \(owner)", seen: { "still watched: \(describe(kept()))" },
+      condition,
+      seen: {
+        deadlineRecorded.withLock { $0 = true }
+        return "still watched: \(describe(kept()))"
+      },
       sourceLocation: sourceLocation
     ) {
       for await _ in watcher.stateChanges() where kept().isEmpty {
         return
       }
     }
+    let still = kept()
+    guard !still.isEmpty, !deadlineRecorded.withLock({ $0 }) else {
+      return
+    }
+    Issue.record(
+      Comment(
+        rawValue: "the wait for \(condition) ended before its deadline with folders still watched "
+          + "(the stream of the watcher states ended, or the task was cancelled): \(describe(still))"),
+      sourceLocation: sourceLocation)
   }
 
   /// Lets go of the harness of `lifetime`. A harness that closed needs no

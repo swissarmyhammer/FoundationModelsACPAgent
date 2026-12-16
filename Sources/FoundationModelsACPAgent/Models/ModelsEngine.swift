@@ -162,8 +162,8 @@ struct ModelsEngine: Sendable {
   ///   default profiles (D226). A log record tells of the error.
   private func fallbackProfile() throws -> ProfileDefinition {
     guard let name = store.fallbackProfileName else {
-      let error = ProfileResolutionError(
-        profileName: nil, underlyingMessage: ProfileResolutionError.unavailableMessage)
+      let error = ProfileResolutionError.unavailable(
+        name: nil, choices: profileLayers.choices(cwd: nil))
       Self.logFailedRead(of: nil, error: error)
       throw error
     }

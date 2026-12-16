@@ -313,6 +313,73 @@ public struct SettingsProfileMarketplaces: Sendable {
     ).map(\.id)
   }
 
+  /// Why the default marketplace gives no default profile, or the default
+  /// profiles that it states now: the cases of
+  /// ``defaultProfileNames(of:projectRoot:)``, each with its own name, for the
+  /// text of a load with no profile (``ProfileChoices``). The read makes no
+  /// network request, and it does not change which profiles are the defaults.
+  ///
+  /// - Parameters:
+  ///   - sources: The merged marketplace list.
+  ///   - projectRoot: The folder of the project when `sources` is a project
+  ///     list, or `nil` for the list of the user.
+  /// - Returns: The case.
+  func defaults(of sources: [MarketplaceSource], projectRoot: URL?) -> ProfileChoices.Defaults {
+    guard let shipped = shippedDefaultMarketplace() else {
+      return .noMarketplaceShipped
+    }
+    guard let source = sources.first(where: { $0.url == shipped.url }) else {
+      return .notListed
+    }
+    guard source.enabled else {
+      return .turnedOff
+    }
+    do {
+      let names = try defaultProfileNames(of: sources, projectRoot: projectRoot)
+      guard names.isEmpty else {
+        return .stated(names: names)
+      }
+    } catch {
+      return .unusable(
+        message: (error as? MarketplaceDefaultProfilesError)?.message ?? String(describing: error))
+    }
+    return hasCopy(of: source, projectRoot: projectRoot) ? .noneStated : .notCloned
+  }
+
+  /// Tells if this Mac has the content of a marketplace: the snapshot of a
+  /// clone, or the folder of a local folder marketplace.
+  ///
+  /// - Parameters:
+  ///   - source: The marketplace.
+  ///   - projectRoot: The folder of the project when the marketplace is of a
+  ///     project list, or `nil`.
+  /// - Returns: `true` when the root of the marketplace is a folder on the disk.
+  private func hasCopy(of source: MarketplaceSource, projectRoot: URL?) -> Bool {
+    guard let root = layers(of: [source], projectRoot: projectRoot).first?.marketplaceRoot else {
+      return false
+    }
+    var isDirectory: ObjCBool = false
+    return FileManager.default.fileExists(atPath: root.path, isDirectory: &isDirectory)
+      && isDirectory.boolValue
+  }
+
+  /// The `config.yaml` that a change of the marketplace list, and of the
+  /// `profile` key, must go to for a working directory
+  /// (``ConfigurationLoader/fileInEffect(of:)``).
+  ///
+  /// - Parameter cwd: The working directory, or `nil` for the user level.
+  /// - Returns: The two files; `nil` for each when the files of the
+  ///   configuration do not read. The load reports that error itself.
+  func filesInEffect(cwd: URL?) -> (marketplaces: ProfileChoices.File?, profile: ProfileChoices.File?) {
+    let loader = ConfigurationLoader(
+      settingsFolders: settingsFolders,
+      workingDirectory: cwd ?? SettingsStore.placeholderDirectory)
+    return (
+      try? loader.fileInEffect(of: MarketplacesSettingKey.keyPath),
+      try? loader.fileInEffect(of: ProfileConfiguration.keyPath)
+    )
+  }
+
   /// The default marketplace of the host: the first marketplace of the list
   /// that the host ships.
   ///

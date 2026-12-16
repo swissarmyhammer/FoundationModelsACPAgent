@@ -22,13 +22,29 @@ public struct ProfileResolutionError: Error, Equatable, Sendable, CustomStringCo
     return "profile \"\(profileName)\" did not resolve: \(underlyingMessage)"
   }
 
-  /// The message of a profile that no layer has a file of (D226).
-  static let unavailableMessage =
-    "no layer has a file of the profile, and no layer has a file of the fallback profile. "
-    + "The default profiles come only from the marketplace that the agent ships in "
-    + "\"tools.marketplaces\", after its first clone. Keep that marketplace in the list and start "
-    + "with the network on, or set \"profile\" to a name that \"acp-agent profiles list\" gives. "
-    + "\"acp-agent doctor\" names the marketplace and the profiles that it finds."
+  /// The error of a profile that no layer has a file of (D226).
+  ///
+  /// The text comes from ``ProfileChoices``, the one source of the text of an
+  /// agent with no profile: the cause (``ProfileChoices/cause``), then what to
+  /// do (``ProfileChoices/advice``). It says that no layer has a file of the
+  /// profile only when a profile has a name. A load with no selected profile
+  /// and no default profile has no such name, and no fallback profile.
+  ///
+  /// - Parameters:
+  ///   - name: The name of the profile, or `nil` when no profile is selected
+  ///     and there is no default profile.
+  ///   - choices: What can give a profile, or `nil` for a profile that no
+  ///     loader read: the cause is then not known.
+  /// - Returns: The error.
+  static func unavailable(name: String?, choices: ProfileChoices?) -> ProfileResolutionError {
+    let parts = [
+      name.map { _ in "no layer has a file of the profile" },
+      choices?.cause ?? "no profile file was read",
+      choices?.advice,
+    ]
+    return ProfileResolutionError(
+      profileName: name, underlyingMessage: parts.compactMap(\.self).joined(separator: "; "))
+  }
 }
 
 extension ProfileConfiguration {
@@ -54,8 +70,7 @@ extension ProfileConfiguration {
     reporting: ResolutionProgress
   ) async throws(ProfileResolutionError) -> LanguageModelProfile {
     guard let definition else {
-      throw ProfileResolutionError(
-        profileName: name, underlyingMessage: ProfileResolutionError.unavailableMessage)
+      throw ProfileResolutionError.unavailable(name: name, choices: choices)
     }
     do {
       return try await router.resolve(profile: definition, reporting: reporting)

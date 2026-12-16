@@ -127,7 +127,10 @@ struct FailingModelLoader: ModelLoader {
         router: router, reporting: progress)
       Issue.record("expected a ProfileResolutionError")
     } catch {
-      #expect(error.description.hasPrefix("profile \"custom\" did not resolve: no layer has a file"))
+      #expect(
+        error.description
+          == "profile \"custom\" did not resolve: no layer has a file of the profile; no profile "
+          + "file was read")
     }
   }
 
@@ -144,7 +147,12 @@ struct FailingModelLoader: ModelLoader {
       Issue.record("expected a ProfileResolutionError")
     } catch {
       #expect(error.profileName == "small")
-      #expect(error.description.contains("marketplace"))
+      #expect(
+        error.description.hasPrefix(
+          "profile \"small\" did not resolve: no layer has a file of the profile; only the "
+            + "marketplace \"\(ToolsConfiguration.defaultMarketplaceURL)\" gives default profiles, and "
+            + "\"tools.marketplaces\" of "))
+      #expect(error.description.contains("does not list it; add \"- url: "))
     }
   }
 

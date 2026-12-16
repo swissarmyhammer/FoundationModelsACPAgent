@@ -1155,15 +1155,30 @@ import Testing
   /// A load where no layer has a profile gives one warning that names the
   /// fallback profile.
   @Test func aLoadWithNoProfileGivesTheNoProfileWarning() throws {
-    let loaded = try Self.loadWithNoMarketplace()
+    let fixture = Fixture(userProfiles: false)
+    let loaded = try fixture.loadProjectConfig("tools:\n  marketplaces: []\n")
 
+    let userFile = Self.configPath(in: fixture.userDirectory)
     #expect(
       loaded.warnings == [
         .noProfile(
           name: "small", fallback: "small",
           choices: ProfileChoices(
-            defaultMarketplace: ToolsConfiguration.defaultMarketplaceURL, found: []))
+            defaultMarketplace: ToolsConfiguration.defaultMarketplaceURL, defaults: .notListed,
+            found: [],
+            marketplacesFile: ProfileChoices.File(
+              path: Self.configPath(in: fixture.projectDirectory), setsKey: true,
+              overridden: userFile),
+            profileFile: ProfileChoices.File(path: userFile, setsKey: false)))
       ])
+  }
+
+  /// The path of the `config.yaml` of a layer folder, as a message names it.
+  ///
+  /// - Parameter directory: The folder of the layer.
+  /// - Returns: The path.
+  static func configPath(in directory: URL) -> String {
+    directory.appendingPathComponent(ConfigurationLoader.configFileName, isDirectory: false).path
   }
 
   /// A load where no layer has a profile gives a profile that is not

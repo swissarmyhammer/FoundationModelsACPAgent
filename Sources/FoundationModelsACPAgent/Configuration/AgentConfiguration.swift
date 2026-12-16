@@ -367,6 +367,14 @@ public struct ProfileConfiguration: Codable, Equatable, Sendable {
   /// model (D226).
   var resolved: ProfileDefinition?
 
+  /// What can give the agent a profile, when the loader found no file of
+  /// the profile (``isUnavailable``): the cause and the next step, for the
+  /// error of an agent that does not start
+  /// (``ProfileResolutionError/unavailable(name:choices:)``). It is not a key
+  /// of the settings, and it is not a part of `==`. `nil` for a profile that
+  /// has a file, and for a profile that no loader read.
+  var choices: ProfileChoices?
+
   /// `true` when no file of the profile was read: the loader found no file
   /// of the name and no file of the fallback profile in any layer, for
   /// example before the first clone of the marketplace (D226), or the

@@ -56,4 +56,26 @@ import Testing
     }
     await watched.stop()
   }
+
+  /// A wait whose task something other than the deadline cancels, with a folder still watched,
+  /// fails the test and names the folder: it does not return in silence.
+  @Test func aWaitThatIsCancelledWithAFolderStillWatchedFailsWithItsFolder() async throws {
+    let watcher = FolderWatcher(events: GivenFolderEvents(), clock: GivenClock())
+    let folder = makeResolvedDirectory(label: "\(Self.label)-cancelled")
+    let watched = try await watcher.watch(folder)
+
+    await withKnownIssue {
+      let wait = Task {
+        await HarnessRegistry.waitUntilUnwatched("the cancelled wait", on: watcher) {
+          Array(watcher.states.keys)
+        }
+      }
+      wait.cancel()
+      await wait.value
+    } matching: { issue in
+      issue.description.contains(folder.lastPathComponent)
+        && issue.description.contains("ended before its deadline")
+    }
+    await watched.stop()
+  }
 }

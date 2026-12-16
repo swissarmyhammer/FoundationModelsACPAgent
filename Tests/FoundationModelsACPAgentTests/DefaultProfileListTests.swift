@@ -39,10 +39,22 @@ import Testing
   private static let profiles = try! ProfileMarketplaceFixture.profiles()
 
   /// The choices of a load whose user layer has the profiles of the fixture, under the list that
-  /// the agent ships.
-  private static let choicesOfTheUserLayer = ProfileChoices(
-    defaultMarketplace: ToolsConfiguration.defaultMarketplaceURL,
-    found: ProfileMarketplaceFixture.profileNames)
+  /// the agent ships, before the first clone of its marketplace.
+  ///
+  /// - Parameters:
+  ///   - fixture: The folders of the load.
+  ///   - userSetsProfile: `true` when the file of the user sets `profile`.
+  /// - Returns: The choices.
+  private static func choicesOfTheUserLayer(
+    of fixture: ConfigurationLoaderTests.Fixture, userSetsProfile: Bool = false
+  ) -> ProfileChoices {
+    let userFile = ConfigurationLoaderTests.configPath(in: fixture.userDirectory)
+    return ProfileChoices(
+      defaultMarketplace: ToolsConfiguration.defaultMarketplaceURL, defaults: .notCloned,
+      found: ProfileMarketplaceFixture.profileNames,
+      marketplacesFile: ProfileChoices.File(path: userFile, setsKey: false),
+      profileFile: ProfileChoices.File(path: userFile, setsKey: userSetsProfile))
+  }
 
   /// The dotfolder name of the agents of this suite.
   private static let agentName = "default-profile-choice"
@@ -280,6 +292,109 @@ import Testing
     #expect(name == nil)
   }
 
+  // MARK: - The advice of a marketplace that is there
+
+  /// The folders of a host whose shipped marketplace (the fixture, a local folder that is on this
+  /// Mac) is listed and on, and the path of the `config.yaml` of its user.
+  ///
+  /// - Parameter listing: The listing of the default profiles.
+  /// - Returns: The choices of the user level, and the path.
+  /// - Throws: The error of a write, or `DotfolderNameError`.
+  private static func choicesOfAListedMarketplace(listing: any DefaultProfileListing) throws
+    -> (choices: ProfileChoices, userFile: String)
+  {
+    let folders = try settingsFolders(listing: listing)
+    let userFile = ConfigurationLoaderTests.configPath(in: folders.userConfigurationLayer.root)
+    return (ProfileLayers(settingsFolders: folders).choices(cwd: nil), userFile)
+  }
+
+  /// The marketplace is listed, on and on this Mac, and its `MARKETPLACE.md` states no default
+  /// profiles: no step with the marketplace helps, so the advice is the selection of a profile
+  /// only, in the file of the user.
+  @Test func aClonedMarketplaceWithNoDefaultsAdvisesOnlyTheSelection() throws {
+    let (choices, userFile) = try Self.choicesOfAListedMarketplace(listing: FakeDefaultProfileListing([]))
+
+    #expect(choices.defaults == .noneStated)
+    #expect(
+      choices.cause == "only the marketplace \"\(ProfileMarketplaceFixture.source.url)\" gives default "
+        + "profiles, and its MARKETPLACE.md states no \"defaultProfiles\" list")
+    #expect(choices.advice == "set \"profile\" in \"\(userFile)\" to one of: large, medium, small")
+    #expect(
+      ConfigurationDoctor.fix(for: .noDefaultProfile(name: nil, choices: choices)) == choices.advice)
+  }
+
+  /// The `defaultProfiles` list of the marketplace names a profile with no file: the cause quotes
+  /// the error of the list, and the advice is the selection of a profile only.
+  @Test func aDefaultsListThatCannotBeUsedQuotesItsErrorAndAdvisesOnlyTheSelection() throws {
+    let (choices, userFile) = try Self.choicesOfAListedMarketplace(
+      listing: FakeDefaultProfileListing([Self.unknownName, Self.smallName], unknownId: Self.unknownName))
+
+    let error = String(describing: FakeDefaultProfileListing.UnknownProfile(id: Self.unknownName))
+    #expect(choices.defaults == .unusable(message: error))
+    #expect(
+      choices.cause == "only the marketplace \"\(ProfileMarketplaceFixture.source.url)\" gives default "
+        + "profiles, and its \"defaultProfiles\" list cannot be used: \(error)")
+    #expect(choices.advice == "set \"profile\" in \"\(userFile)\" to one of: large, medium, small")
+  }
+
+  /// LISTED BUT NOT CLONED YET (a first start, or no network): the list that the agent ships is
+  /// in effect and right, so the fix changes no list. Its first step is a start with the network
+  /// on, and the step that saves a profile names the file of the user by its path.
+  @Test func aShippedMarketplaceWithNoCloneAdvisesAStartWithTheNetworkOn() throws {
+    let fixture = ConfigurationLoaderTests.Fixture(userProfiles: false)
+    let userFile = ConfigurationLoaderTests.configPath(in: fixture.userDirectory)
+
+    let warning = try #require(try fixture.makeLoader(fallbackProfileName: nil).load().warnings.first)
+
+    #expect(
+      warning.description == "config.yaml: no profile is selected, and there is no default profile; "
+        + "only the marketplace \"\(ToolsConfiguration.defaultMarketplaceURL)\" gives default "
+        + "profiles, and this Mac has no copy of it yet")
+    #expect(
+      ConfigurationDoctor.fix(for: warning) == "start the agent with the network on: it clones the "
+        + "marketplace \"\(ToolsConfiguration.defaultMarketplaceURL)\" at its start; or save a "
+        + "profile with \"acp-agent profiles save <name> <file>\" (<file> is a YAML profile with a "
+        + "\"standard\" list), then set \"profile: <name>\" in \"\(userFile)\"")
+  }
+
+  /// The marketplace states its default profiles now, and the agent can load each one: the host
+  /// chose its profile before the marketplace was there, so the first step is a new start.
+  @Test func aMarketplaceThatStatesItsDefaultsNowAdvisesANewStart() throws {
+    let (choices, userFile) = try Self.choicesOfAListedMarketplace(listing: FakeDefaultProfileListing.fixture)
+
+    #expect(choices.defaults == .stated(names: ProfileMarketplaceFixture.profileNames))
+    #expect(
+      choices.cause == "the marketplace \"\(ProfileMarketplaceFixture.source.url)\" states the default "
+        + "profiles large, medium, small now")
+    #expect(
+      choices.advice == "start the agent again: it then chooses one of the default profiles; or set "
+        + "\"profile\" in \"\(userFile)\" to one of: large, medium, small")
+  }
+
+  /// The marketplace states a default profile that this agent cannot load: a new start does not
+  /// help, so the cause names the profile and the advice is the selection of a profile only.
+  @Test func aStatedDefaultThatTheAgentCannotLoadAdvisesOnlyTheSelection() {
+    let choices = ProfileChoices(
+      defaultMarketplace: ToolsConfiguration.defaultMarketplaceURL,
+      defaults: .stated(names: ["large", "small"]), found: ["small"])
+
+    #expect(
+      choices.cause == "the marketplace \"\(ToolsConfiguration.defaultMarketplaceURL)\" states the "
+        + "default profiles large, small now, and this agent cannot load large")
+    #expect(choices.advice == "set \"profile\" in config.yaml to one of: small")
+  }
+
+  /// A host that ships no marketplace has no default profile, and no profile is found: the one
+  /// step is the full command that saves a profile, then the key that selects it.
+  @Test func aHostWithNoShippedMarketplaceAdvisesTheFullSaveCommand() {
+    let choices = ProfileChoices(defaultMarketplace: nil, defaults: .noMarketplaceShipped, found: [])
+
+    #expect(choices.cause == "this agent ships no marketplace of default profiles")
+    #expect(
+      choices.advice == "save a profile with \"acp-agent profiles save <name> <file>\" (<file> is a "
+        + "YAML profile with a \"standard\" list), then set \"profile: <name>\" in config.yaml")
+  }
+
   // MARK: - The load
 
   /// A load with no choice and no `profile` key gives the warning
@@ -289,7 +404,8 @@ import Testing
 
     let loaded = try fixture.makeLoader(fallbackProfileName: nil).load()
 
-    #expect(loaded.warnings == [.noDefaultProfile(name: nil, choices: Self.choicesOfTheUserLayer)])
+    #expect(
+      loaded.warnings == [.noDefaultProfile(name: nil, choices: Self.choicesOfTheUserLayer(of: fixture))])
   }
 
   /// A load with no choice and no `profile` key has no profile.
@@ -312,7 +428,8 @@ import Testing
 
     #expect(loaded.warnings == [
       .noDefaultProfile(
-        name: ConfigurationLoaderTests.unknownProfileName, choices: Self.choicesOfTheUserLayer)
+        name: ConfigurationLoaderTests.unknownProfileName,
+        choices: Self.choicesOfTheUserLayer(of: fixture, userSetsProfile: true))
     ])
   }
 

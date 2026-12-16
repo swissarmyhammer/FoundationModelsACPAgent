@@ -150,21 +150,127 @@ struct ConfigurationDoctorTests {
     #expect(ProfileMarketplaceFixture.profileNames.allSatisfy(fix.contains))
   }
 
-  /// A list that replaces the shipped marketplace has no default profile, also when its own
-  /// marketplace holds profiles. The fix names the two ways that work: the shipped marketplace,
-  /// by its URL, and the `profile` key, with each profile that was found.
-  @Test func aReplacedMarketplaceListGivesAFixThatNamesTheTwoWays() async throws {
+  // MARK: - The advice of a load with no profile, one test for each case
+
+  /// The URL of the marketplace that the agent ships.
+  private static let shipped = ToolsConfiguration.defaultMarketplaceURL
+
+  /// The words of the step that adds the shipped marketplace to the list of a file.
+  ///
+  /// - Parameter place: The words for the file.
+  /// - Returns: The step.
+  private static func addStep(in place: String) -> String {
+    "add \"- url: \(shipped)\" to \"tools.marketplaces\" in \(place), then start the agent with the "
+      + "network on"
+  }
+
+  /// The words of the step that saves a profile and selects it in a file.
+  ///
+  /// - Parameter place: The words for the file.
+  /// - Returns: The step.
+  private static func saveStep(in place: String) -> String {
+    "save a profile with \"acp-agent profiles save <name> <file>\" (<file> is a YAML profile with a "
+      + "\"standard\" list), then set \"profile: <name>\" in \(place)"
+  }
+
+  /// NOT LISTED, in the file of the user: a list that replaces the shipped marketplace has no
+  /// default profile, also when its own marketplace holds profiles. The fix names the file of the
+  /// user by its path, first the entry to add, then the `profile` key with each profile found.
+  @Test func aListOfTheUserWithoutTheShippedMarketplaceNamesTheFileOfTheUser() async throws {
     let fixture = ConfigCommandFixture(
       label: "ConfigurationDoctorTests-replaced-list", userProfiles: false)
     try fixture.writeUserConfig(ProfileMarketplaceFixture.toolsYAML())
+    let userFile = "\"\(ConfigCommandFixture.configURL(in: fixture.userDirectory).path)\""
 
-    let fix = try #require(try await Self.noDefaultProfileFinding(in: fixture).fix)
+    let finding = try await Self.noDefaultProfileFinding(in: fixture)
 
     #expect(
-      fix == "list the marketplace \"\(ToolsConfiguration.defaultMarketplaceURL)\" in "
-        + "\"tools.marketplaces\", turned on, and start the agent with the network on, so that it "
-        + "clones the marketplace; or select a profile by its name with \"profile: <name>\" in "
-        + "config.yaml (the profiles found are: large, medium, small)")
+      finding.message == "config.yaml: no profile is selected, and there is no default profile; only "
+        + "the marketplace \"\(Self.shipped)\" gives default profiles, and \"tools.marketplaces\" of "
+        + "\(userFile) does not list it")
+    #expect(
+      finding.fix == Self.addStep(in: userFile)
+        + "; or set \"profile\" in \(userFile) to one of: large, medium, small")
+  }
+
+  /// NOT LISTED, in the file of the project: the list of the project applies, not the list of
+  /// the user, which holds the shipped marketplace. The fix names the file of the project as the
+  /// file to change, and says that it overrides the file of the user.
+  @Test func aListOfTheProjectOverridesTheListOfTheUserAndTheFixNamesTheProjectFile() async throws {
+    let fixture = ConfigCommandFixture(
+      label: "ConfigurationDoctorTests-project-list", userProfiles: false)
+    try fixture.writeUserConfig("tools:\n  marketplaces:\n    - url: \(Self.shipped)\n")
+    try fixture.writeProjectConfig("tools:\n  marketplaces: []\n")
+    let userPath = ConfigCommandFixture.configURL(in: fixture.userDirectory).path
+    let projectFile =
+      "\"\(ConfigCommandFixture.configURL(in: fixture.projectDirectory).path)\" (the file of the "
+      + "project: its \"tools.marketplaces\" applies, not the one of \"\(userPath)\")"
+
+    let finding = try await Self.noDefaultProfileFinding(in: fixture)
+
+    #expect(
+      finding.message == "config.yaml: no profile is selected, and there is no default profile; only "
+        + "the marketplace \"\(Self.shipped)\" gives default profiles, and \"tools.marketplaces\" of "
+        + "\(projectFile) does not list it")
+    #expect(
+      finding.fix == Self.addStep(in: projectFile) + "; or " + Self.saveStep(in: "\"\(userPath)\""))
+  }
+
+  /// A `profile` of the project wins over the one of the user: the fix names the file of the
+  /// project as the file of the `profile` key.
+  @Test func aProfileKeyOfTheProjectMakesTheFixNameTheProjectFile() async throws {
+    let fixture = ConfigCommandFixture(label: "ConfigurationDoctorTests-project-profile")
+    try fixture.writeUserConfig("tools:\n  marketplaces: []\n")
+    try fixture.writeProjectConfig("profile: nosuch\n")
+    let userPath = ConfigCommandFixture.configURL(in: fixture.userDirectory).path
+    let projectPath = ConfigCommandFixture.configURL(in: fixture.projectDirectory).path
+
+    let finding = try await Self.noDefaultProfileFinding(in: fixture)
+
+    #expect(
+      finding.fix == Self.addStep(in: "\"\(userPath)\"")
+        + "; or set \"profile\" in \"\(projectPath)\" (the file of the project: its \"profile\" "
+        + "applies, not the one of \"\(userPath)\") to one of: large, medium, small")
+  }
+
+  /// LISTED BUT TURNED OFF: the fix removes `enabled: false` from the entry, in the file that
+  /// holds the list. It does not tell a person to add a marketplace that the list has.
+  @Test func aShippedMarketplaceThatIsTurnedOffGivesAFixThatTurnsItOn() async throws {
+    let fixture = ConfigCommandFixture(
+      label: "ConfigurationDoctorTests-turned-off", userProfiles: false)
+    try fixture.writeUserConfig(
+      "tools:\n  marketplaces:\n    - url: \(Self.shipped)\n      enabled: false\n")
+    let userFile = "\"\(ConfigCommandFixture.configURL(in: fixture.userDirectory).path)\""
+
+    let finding = try await Self.noDefaultProfileFinding(in: fixture)
+
+    #expect(
+      finding.message == "config.yaml: no profile is selected, and there is no default profile; only "
+        + "the marketplace \"\(Self.shipped)\" gives default profiles, and \"tools.marketplaces\" of "
+        + "\(userFile) turns it off")
+    #expect(
+      finding.fix == "remove \"enabled: false\" from the marketplace \"\(Self.shipped)\" in "
+        + "\"tools.marketplaces\" of \(userFile), then start the agent with the network on; or "
+        + Self.saveStep(in: userFile))
+  }
+
+  /// The error of an agent that does not start has the cause and the advice of the same source
+  /// as the doctor, and it does not speak of a fallback profile when there is none.
+  @Test func theErrorOfAnAgentWithNoProfileHasTheCauseAndTheAdviceOfTheDoctor() async throws {
+    let fixture = ConfigCommandFixture(
+      label: "ConfigurationDoctorTests-error", userProfiles: false)
+    try fixture.writeUserConfig("tools:\n  marketplaces: []\n")
+
+    let loaded = try Self.loaderWithNoDefaultProfile(in: fixture).load()
+    let choices = try #require(loaded.configuration.profile.choices)
+    let error = ProfileResolutionError.unavailable(name: nil, choices: choices)
+
+    #expect(loaded.warnings == [.noDefaultProfile(name: nil, choices: choices)])
+    #expect(
+      error.description == "no profile is selected, and there is no default profile: "
+        + "\(choices.cause); \(choices.advice)")
+    #expect(!error.description.contains("fallback"))
+    #expect(error.description.contains("add \"- url: \(Self.shipped)\""))
   }
 
   /// The second way of the fix works: the same list, with `profile` set to a profile that was
@@ -178,19 +284,6 @@ struct ConfigurationDoctorTests {
 
     #expect(loaded.warnings.isEmpty)
     #expect(loaded.configuration.profile.definition?.name == "small")
-  }
-
-  /// The message of a load with no default profile names the one marketplace that gives them.
-  @Test func theMessageOfNoDefaultProfileNamesTheShippedMarketplace() async throws {
-    let fixture = ConfigCommandFixture(
-      label: "ConfigurationDoctorTests-message", userProfiles: false)
-    try fixture.writeUserConfig(ProfileMarketplaceFixture.toolsYAML())
-
-    let message = try await Self.noDefaultProfileFinding(in: fixture).message
-
-    #expect(
-      message.contains(
-        "come only from the marketplace \"\(ToolsConfiguration.defaultMarketplaceURL)\""))
   }
 
   /// The loader of a stack for a host that found no default profile.
@@ -221,19 +314,22 @@ struct ConfigurationDoctorTests {
     return try checks.singleFinding(.warning)
   }
 
-  /// A stack where no layer has a profile, before the first clone of the
-  /// marketplace of the default profiles, is one `.warning` whose fix names
-  /// the marketplace list and says that no profile was found (D226).
+  /// A stack whose list is empty, where no layer has a profile and the host named a fallback
+  /// profile, is one `.warning` whose fix is the advice of the same case (D226).
   @Test func aStackWithNoProfileGivesAWarningWhoseFixNamesTheMarketplace() async throws {
     let fixture = ConfigCommandFixture(
       label: "ConfigurationDoctorTests-no-profile", userProfiles: false)
     try fixture.writeUserConfig("tools:\n  marketplaces: []\n")
+    let userFile = "\"\(ConfigCommandFixture.configURL(in: fixture.userDirectory).path)\""
 
     let checks = try await Self.checks(in: fixture)
 
-    let fix = try #require(try checks.singleFinding(.warning).fix)
-    #expect(fix.contains("tools.marketplaces"))
-    #expect(fix.contains("no profile is found now"))
+    let warning = try checks.singleFinding(.warning)
+    #expect(
+      warning.message == "config.yaml: no layer has the profile \"small\" or the fallback profile "
+        + "\"small\"; only the marketplace \"\(Self.shipped)\" gives default profiles, and "
+        + "\"tools.marketplaces\" of \(userFile) does not list it")
+    #expect(warning.fix == Self.addStep(in: userFile) + "; or " + Self.saveStep(in: userFile))
   }
 
   /// A file with the key of the marketplaces and its old name is one

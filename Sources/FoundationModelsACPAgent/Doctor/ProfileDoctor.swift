@@ -208,18 +208,18 @@ public struct ProfileDoctor: Doctorable {
 
   /// The row of a profile with no file: one error with the message of
   /// ``ProfileResolutionError``, the error the agent stops with at its
-  /// launch. The agent has no compiled profile to check in its place
+  /// launch, and the fix of ``ProfileChoices/advice`` when the loader gave
+  /// the choices. The agent has no compiled profile to check in its place
   /// (D226). A profile with a file has no such row.
   private var availabilityChecks: [HealthCheck] {
     guard profile.isUnavailable else {
       return []
     }
-    let error = ProfileResolutionError(
-      profileName: profile.name, underlyingMessage: ProfileResolutionError.unavailableMessage)
+    let error = ProfileResolutionError.unavailable(name: profile.name, choices: profile.choices)
     return [
       .error(
-        name: Self.availabilityCheckName, message: error.description, fix: Self.selectFix,
-        category: Self.category)
+        name: Self.availabilityCheckName, message: error.description,
+        fix: profile.choices?.advice ?? Self.selectFix, category: Self.category)
     ]
   }
 

@@ -171,9 +171,13 @@ tools:
   # must use HTTPS. The SSH form is not supported. A session start fetches
   # each marketplace, thus it needs the network. To use the local dotfolder
   # stack only, set an empty list in a higher layer, save a profile file in
-  # the "profiles" folder of the user layer, and select it with the "profile"
-  # key. Only the marketplace of this list gives default profiles, thus a list
-  # without it has none:
+  # the "profiles" folder of the user layer with
+  # "acp-agent profiles save <name> <file>" (<file> is a YAML profile with a
+  # "standard" list), and select it with "profile: <name>". Only the first
+  # marketplace of this list gives default profiles: a list without it, or a
+  # list that has it with "enabled: false", has none. The list of a project
+  # file replaces the list of the user file. When the agent has no profile,
+  # "acp-agent doctor" names the cause, the file to change and the next step:
   #
   #   tools:
   #     marketplaces: []
