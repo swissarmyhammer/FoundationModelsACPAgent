@@ -418,7 +418,15 @@ import Testing
 
   /// The resume sync sends the current update of each listed item before the snapshot that lists
   /// it. A replay sends them already, so then the sync sends the snapshot alone.
+  ///
+  /// Each test reads the whole sync, by content: from the call of the sync to a mark that the
+  /// test sends behind it through the same sink. A count of updates cannot say where the sync
+  /// ends. The sync of a session with a name ends with a `session_info_update`, and that update
+  /// can arrive before the test starts its wait.
   @Suite(.closesHarnesses) struct Resume {
+    /// The title of the mark that a test sends behind the sync.
+    private static let endOfTheSync = "THE-END-OF-THE-SYNC"
+
     /// The kind of an update, as the order tests read it.
     private enum Kind: Equatable {
       /// A `tool_call_update` of the listed call.
@@ -430,6 +438,13 @@ import Testing
       /// The `usage_update` of the transcript of the session, which each sync sends before its
       /// state update (card 01M8Y8QKVR0RAY59JWBKF3QE4P).
       case usage
+
+      /// A `session_info_update` with the name of the session, which each sync of a session
+      /// with a name sends last.
+      case name
+
+      /// The mark that the test sends behind the sync (``endOfTheSync``).
+      case end
 
       /// Another update.
       case other
@@ -449,11 +464,16 @@ import Testing
       if case .usageUpdate = update {
         return .usage
       }
+      if case .sessionInfoUpdate(let info) = update {
+        return info.title == .value(endOfTheSync) ? .end : .name
+      }
       return .other
     }
 
     /// A session with one detached call that the history holds. The change of the list reached the
-    /// client already.
+    /// client already, and so did the name of the session: `session/new` sends the name after
+    /// its response, and the setup changes the list only after that send. So no update of the
+    /// setup can arrive during the sync.
     ///
     /// - Returns: The fixture of the session.
     /// - Throws: Whatever the setup throws.
@@ -461,7 +481,9 @@ import Testing
       let resume = try await ResumeSessionFixture.make(label: "BackgroundListTests-resume")
       let agent = resume.fixture.harness.agent
       let sessionId = resume.fixture.sessionId
-      let ledger = try #require(await agent.sessions[sessionId]?.stateLedger)
+      let entry = try #require(await agent.sessions[sessionId])
+      let ledger = entry.stateLedger
+      await entry.nameAnnouncement.waitUntilSent()
       await agent.recordInHistory(
         .toolCallUpdate(
           ToolCallUpdate(
@@ -476,42 +498,50 @@ import Testing
       return resume
     }
 
-    /// Runs the sync and gives what it sent.
+    /// Runs the sync and gives all that it sent.
+    ///
+    /// The test sends a mark behind the sync, through the sink that the sync uses, and waits for
+    /// the mark. The client gets the updates of one sink in the order of the sends, so the
+    /// updates before the mark are the whole sync.
     ///
     /// - Parameters:
     ///   - resume: The fixture of the session.
     ///   - replayed: Whether the resume replayed the history.
-    ///   - count: The number of updates the sync sends.
     /// - Returns: The kinds of the updates of the sync, in order.
     /// - Throws: Whatever the wait throws.
-    private static func syncKinds(of resume: ResumeSessionFixture, replayed: Bool, count: Int)
-      async throws -> [Kind]
+    private static func syncKinds(of resume: ResumeSessionFixture, replayed: Bool) async throws
+      -> [Kind]
     {
+      let agent = resume.fixture.harness.agent
+      let sessionId = resume.fixture.sessionId
+      let entry = try #require(await agent.sessions[sessionId])
       let countBefore = await resume.fixture.collector.updates.count
-      await resume.fixture.harness.agent.syncCurrentState(
-        of: resume.fixture.sessionId, replayed: replayed)
-      let received = try await resume.fixture.collector.wait(for: "the sync reaches the client") {
-        $0.count >= countBefore + count
+      await agent.syncCurrentState(of: sessionId, replayed: replayed)
+      await agent.unrecordedSink(for: sessionId, gate: entry.announcement)(
+        .sessionInfoUpdate(SessionInfoUpdate(title: .value(endOfTheSync))))
+      let received = try await resume.fixture.collector.wait(for: "the end of the sync") {
+        $0.dropFirst(countBefore).contains { Self.kind(of: $0.update) == .end }
       }
-      return received.dropFirst(countBefore).map { Self.kind(of: $0.update) }
+      let kinds = received.dropFirst(countBefore).map { Self.kind(of: $0.update) }
+      return Array(kinds.prefix { $0 != .end })
     }
 
     @Test func theItemUpdateComesBeforeTheSnapshotThatListsIt() async throws {
       let resume = try await Self.makeSessionWithAListedCall()
 
-      let kinds = try await Self.syncKinds(of: resume, replayed: false, count: 3)
+      let kinds = try await Self.syncKinds(of: resume, replayed: false)
       await resume.fixture.close()
 
-      #expect(kinds == [.call, .usage, .listingState])
+      #expect(kinds == [.call, .usage, .listingState, .name])
     }
 
     @Test func aReplayAlreadySentTheItemSoTheSyncSendsTheSnapshotAlone() async throws {
       let resume = try await Self.makeSessionWithAListedCall()
 
-      let kinds = try await Self.syncKinds(of: resume, replayed: true, count: 2)
+      let kinds = try await Self.syncKinds(of: resume, replayed: true)
       await resume.fixture.close()
 
-      #expect(kinds == [.usage, .listingState])
+      #expect(kinds == [.usage, .listingState, .name])
     }
   }
 
