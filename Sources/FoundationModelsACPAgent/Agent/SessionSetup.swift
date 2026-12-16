@@ -835,6 +835,7 @@ extension RoutedACPAgent {
       configOptions: activation.configOptions)
     sessions[activation.sessionId]?.retainedHistory.seed(from: response)
     announceName(of: session, sessionId: activation.sessionId)
+    await announceContextFit(of: activation.sessionId)
     return response
   }
 

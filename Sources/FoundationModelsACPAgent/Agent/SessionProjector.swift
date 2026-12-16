@@ -218,6 +218,10 @@ actor SessionProjector {
   ///     (``ContextBreakdown/meta(used:)``). A `nil` breakdown, as a count that failed, leaves
   ///     the update with no breakdown. The `usage_update` of a compaction has no breakdown.
   ///     Nothing by default.
+  ///   - contextFit: Measures whether the window of the model holds the agent of the session
+  ///     (``ContextFit``). The reporter of the compactions calls it for a compaction that left
+  ///     the context as it was. `nil` by default, and then the error of such a compaction has no
+  ///     numbers.
   init(
     sessionId: SessionId,
     parentSessionId: SessionId? = nil,
@@ -231,7 +235,8 @@ actor SessionProjector {
     mailTurnEnded: @escaping @Sendable () async -> Void = {},
     recordDelivery: @escaping @Sendable (SessionUpdate) async -> Void = { _ in },
     entryRecorded: (@Sendable () async -> Void)? = nil,
-    contextBreakdown: @escaping @Sendable () async -> ContextBreakdown? = { nil }
+    contextBreakdown: @escaping @Sendable () async -> ContextBreakdown? = { nil },
+    contextFit: @escaping @Sendable () async -> ContextFit? = { nil }
   ) {
     self.relay = relay
     let interruption = relay?.interruption ?? InterruptedToolCalls()
@@ -272,6 +277,7 @@ actor SessionProjector {
         recordDelivery: recordDelivery,
         contextBreakdown: contextBreakdown)
       state.translator.entryRecorded = entryRecorded
+      state.translator.contextFit = contextFit
       if let relay {
         let endElicitation: ElicitationEndHandler = { end in await relay.end(end) }
         state.translator.endElicitation = endElicitation

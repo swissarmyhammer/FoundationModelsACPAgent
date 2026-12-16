@@ -146,6 +146,12 @@ struct ACPEventTranslator {
   /// records each update before its send returns, so the write holds each update of the entry.
   var entryRecorded: (@Sendable () async -> Void)?
 
+  /// Measures whether the window of the model holds the agent of the session
+  /// (``ContextFit``), or gives `nil` when the session has no measure. The
+  /// error of a compaction that cannot make room states its numbers
+  /// (``CompactionReporter``).
+  var contextFit: @Sendable () async -> ContextFit? = { nil }
+
   /// Makes the id of the next agent message or thought. The default makes a new id. The rebuild of
   /// a history gives the id of the recorded entry (``RecordedHistoryRebuild``), so each rebuild of
   /// one journal gives the same ids.
@@ -869,7 +875,7 @@ struct ACPEventTranslator {
   /// update clears or rewrites anything: a compaction changes only the
   /// model context.
   private var compactionReporter: CompactionReporter {
-    CompactionReporter(send: send)
+    CompactionReporter(send: send, contextFit: contextFit)
   }
 
   // MARK: - The wire call of a run

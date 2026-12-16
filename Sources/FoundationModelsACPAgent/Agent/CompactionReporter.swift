@@ -22,15 +22,49 @@ struct CompactionReporter: Sendable {
   /// The sink of the updates: the history sink of the session.
   let send: SessionUpdateSink
 
+  /// Measures whether the window of the model holds the agent of the
+  /// session (``ContextFit``), or gives `nil` when the session has no
+  /// measure. The reporter calls it only for a compaction that left the
+  /// context as it was.
+  var contextFit: @Sendable () async -> ContextFit? = { nil }
+
+  /// The reason of a compaction whose target left no room for a summary,
+  /// when the session has no measure of its window (``ContextFit``): what
+  /// fills the target, and what to change. It states no token count.
+  static var noRoomReason: String {
+    "The instructions, the tools and the tool results that the session keeps fill the size "
+      + "that a compaction leaves. \(ContextFit.advice)"
+  }
+
   /// The reason a compaction left the context as it was, in words a user
   /// reads.
   ///
-  /// - Parameter shortfall: The reason Router gave.
-  /// - Returns: One sentence.
-  static func shortfallReason(_ shortfall: CompactionShortfall) -> String {
+  /// Router gives the room that the target left for the summary, which is
+  /// zero or less. A person cannot act on that number, so the text does not
+  /// state it. With a measure of the window (`fit`), the text states the
+  /// window of the model, what the agent needs before the first word and
+  /// the target, and what to change: the same numbers and the same advice
+  /// as the notice of the start of the session (``ContextFit/notice``).
+  ///
+  /// - Parameters:
+  ///   - shortfall: The reason Router gave.
+  ///   - fit: The measure of the window of the session, or `nil` (the
+  ///     default) when the session has none.
+  /// - Returns: The end of a sentence for each reason but the target that
+  ///   leaves no room, which gives whole sentences
+  ///   (``shortfallText(of:fit:)`` joins each form).
+  static func shortfallReason(_ shortfall: CompactionShortfall, fit: ContextFit? = nil) -> String {
     switch shortfall {
-    case .targetLeavesNoRoomForSummary(let allowed):
-      return "the fold target leaves no room for a summary (\(allowed) tokens)."
+    case .targetLeavesNoRoomForSummary:
+      guard let fit else { return noRoomReason }
+      guard fit.leavesNoRoomToCompact else {
+        // The agent alone fits the target, so the tool results that the
+        // compaction keeps took the rest of it.
+        return "\(fit.numbersText) A compaction must bring the context down to "
+          + "\(ContextFit.text(of: fit.targetTokens)) tokens, and the tool results that the session "
+          + "keeps fill the rest. \(ContextFit.advice)"
+      }
+      return "\(fit.numbersText) \(fit.noRoomText) \(ContextFit.advice)"
     case .inputFillsSummarizerWindow(let input, let window):
       return
         "the text to summarize (\(input) tokens) does not fit the window of any summarizer (\(window) tokens)."
@@ -61,7 +95,7 @@ struct CompactionReporter: Sendable {
   ///
   /// A result with a shortfall left the context as it was: the update is
   /// `failed`, and the error says that the session was not compacted, why,
-  /// and its tokens (``shortfallText(of:)``). Each other result is
+  /// and its tokens (``shortfallText(of:fit:)``). Each other result is
   /// `completed`, with the summary when Router wrote one and the report of
   /// the fold (``reportText(of:)``), and then the `usage_update` with the
   /// new context use. The entry carries each fact that the text of
@@ -71,7 +105,8 @@ struct CompactionReporter: Sendable {
   func reportCompaction(_ result: CompactionResult) async {
     let compactionId = CompactionId(rawValue: result.id)
     if result.shortfall != nil {
-      await reportFailure(of: compactionId, reason: Self.shortfallText(of: result))
+      await reportFailure(
+        of: compactionId, reason: Self.shortfallText(of: result, fit: await contextFit()))
       return
     }
     await send(
@@ -124,12 +159,23 @@ struct CompactionReporter: Sendable {
   /// The error text of a fold that left the context as it was: the
   /// shortfall reason and the tokens of the context.
   ///
-  /// - Parameter result: The result of the fold, with its shortfall.
+  /// - Parameters:
+  ///   - result: The result of the fold, with its shortfall.
+  ///   - fit: The measure of the window of the session, or `nil` (the
+  ///     default) when the session has none.
   /// - Returns: The text.
-  static func shortfallText(of result: CompactionResult) -> String {
-    let reason = result.shortfall.map(shortfallReason) ?? ""
+  static func shortfallText(of result: CompactionResult, fit: ContextFit? = nil) -> String {
+    let reason = result.shortfall.map { shortfallReason($0, fit: fit) } ?? ""
+    // The reason of a target that leaves no room is whole sentences. Each
+    // other reason is the end of the first sentence.
+    let joint: String
+    if case .targetLeavesNoRoomForSummary = result.shortfall {
+      joint = ". "
+    } else {
+      joint = ": "
+    }
     return """
-      The session was not compacted: \(reason)
+      The session was not compacted\(joint)\(reason)
       tokens: \(result.tokensBefore)
       """
   }

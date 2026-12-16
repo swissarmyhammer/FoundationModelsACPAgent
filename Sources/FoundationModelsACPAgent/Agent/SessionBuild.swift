@@ -272,7 +272,8 @@ extension RoutedACPAgent {
       mailTurnEnded: { [weak self] in await self?.turnEnded(sessionId) },
       recordDelivery: { [weak self] in await self?.recordInHistory($0, of: sessionId) },
       entryRecorded: { [weak self] in await self?.writeHistory(of: sessionId, indexesSearch: false) },
-      contextBreakdown: { [weak self] in await self?.contextBreakdown(of: sessionId) })
+      contextBreakdown: { [weak self] in await self?.contextBreakdown(of: sessionId) },
+      contextFit: { [weak self] in await self?.contextFit(of: sessionId) })
     // The subscription comes before the entry, so no event of the session is lost. The projector
     // reads it only after the link and the entry. An update from before the link has no
     // connection, and it would go to no client.
