@@ -47,11 +47,18 @@ struct StartedSessionParts: Sendable {
   /// in mount order.
   var mountCloses: [@Sendable () async -> Void] = []
 
-  /// Adds the parts that the build of the registry took: the leases and the
-  /// server pool.
+  /// The registry of the session. Its close ends what its capabilities started for the session
+  /// and that has no other end: the watch of the session folder of `files`, and the watch of the
+  /// repository of `git` (`MultiTool.Registry.close()`). One close covers the direct mode copy
+  /// and each registry that a refresh rebuilt from the same source: they share the capabilities.
+  var registry: MultiTool.Registry? = nil
+
+  /// Adds the parts that the build of the registry took: the registry itself, the leases and
+  /// the server pool.
   ///
   /// - Parameter built: The built registry.
   mutating func add(_ built: ToolCatalog.BuiltRegistry) {
+    registry = built.registry
     codeContextLease = built.codeContextLease
     shellStoreLease = built.shellStoreLease
     serverPool = built.pool
@@ -67,8 +74,11 @@ struct StartedSessionParts: Sendable {
 
   /// Stops each part: first the agent runs, then the watches of the
   /// registries and the marketplace layers, then the mounts of the session
-  /// tool factories, then the leases and the server pool. A stop of a
-  /// registry or of the marketplace layers that already stopped does nothing.
+  /// tool factories, then the registry of the session, then the leases and
+  /// the server pool. A stop of a registry or of the marketplace layers that
+  /// already stopped does nothing, and so does a second close of the registry
+  /// of the session. When the call returns, the folder watcher of the host
+  /// watches no folder for the `files` and the `git` group of the session.
   /// A lease is released and a mount is closed one time for each call, thus
   /// a composition calls ``stop()`` one time.
   func stop() async {
@@ -82,6 +92,7 @@ struct StartedSessionParts: Sendable {
     for close in mountCloses {
       await close()
     }
+    await registry?.close()
     await codeContextLease?.release()
     await shellStoreLease?.release()
     await serverPool?.shutdownAll()

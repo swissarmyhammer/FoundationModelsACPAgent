@@ -113,6 +113,14 @@ public struct SessionSurface: Sendable {
   /// them, so ``shutdown()`` awaits each one.
   let mountCloses: [@Sendable () async -> Void]
 
+  /// The registry of the session, or `nil` for a surface that the catalog did not compose and
+  /// for the surface of a closed session. The surface owns it, so ``shutdown()`` closes it
+  /// (`MultiTool.Registry.close()`): the watch of the session folder that a `cursor` or a
+  /// `changes` call of `files` or of `git` started ends with the session, and not with the
+  /// release of the last holder of an endpoint. A nested session borrows the surface of its
+  /// root, so only the close of the root closes the registry.
+  let registry: MultiTool.Registry?
+
   /// Makes a session surface with no MCP server outcome and no `agents`
   /// tool.
   ///
@@ -165,6 +173,8 @@ public struct SessionSurface: Sendable {
   ///     by default.
   ///   - mountCloses: The close of each mount of the session tool
   ///     factories. Empty by default.
+  ///   - registry: The registry of the session, which ``shutdown()`` closes, or `nil` for
+  ///     none. `nil` by default.
   init(
     tools: [any FoundationModels.Tool],
     serverPool: MCPServerPool,
@@ -178,9 +188,11 @@ public struct SessionSurface: Sendable {
     runCallJoins: RunCallJoinTable,
     registryStaging: SessionRegistryStaging? = nil,
     ruleGate: RuleGate? = nil,
-    mountCloses: [@Sendable () async -> Void] = []
+    mountCloses: [@Sendable () async -> Void] = [],
+    registry: MultiTool.Registry? = nil
   ) {
     self.mountCloses = mountCloses
+    self.registry = registry
     self.ruleGate = ruleGate
     self.registryStaging = registryStaging
     self.tools = tools
@@ -227,11 +239,12 @@ public struct SessionSurface: Sendable {
       runCallJoins: runCallJoins,
       registryStaging: registryStaging,
       ruleGate: ruleGate,
-      mountCloses: mountCloses)
+      mountCloses: mountCloses,
+      registry: registry)
   }
 
   /// This surface as the entry of a closed session keeps it: no tool, no endpoint of a registry
-  /// mount, no close of a mount and no staging. Each of them holds the
+  /// mount, no close of a mount, no registry and no staging. Each of them holds the
   /// graph of a group or the registry of the session, and the closed session needs none of them.
   /// The `agents` mount, the shell stream, the pool and each other part stay, so a read of the
   /// closed entry (its stopped runs, its MCP outcomes) still works.
@@ -296,6 +309,8 @@ public struct SessionSurface: Sendable {
   /// registry and the watch of the rule book of the session (the book stays
   /// readable; the agent keeps the entry of a closed session), then it
   /// closes each mount of the session tool factories (``mountCloses``), then
+  /// closes the registry of the session (``registry``), which ends the watch
+  /// of the session folder of `files` and of `git`, then
   /// gives back its leases on the code context and on the shell store, then
   /// it shuts the server pool down. The agent registry and
   /// the skills registry keep their last catalogs. The code context stops,
@@ -311,7 +326,8 @@ public struct SessionSurface: Sendable {
       agentRegistry: agents?.registry, skillsRegistry: agents?.environment.skills,
       ruleBook: ruleGate?.book, marketplaces: agents?.marketplaces,
       codeContextLease: codeContextLease,
-      shellStoreLease: shellStoreLease, serverPool: serverPool, mountCloses: mountCloses
+      shellStoreLease: shellStoreLease, serverPool: serverPool, mountCloses: mountCloses,
+      registry: registry
     ).stop()
   }
 }
@@ -702,7 +718,8 @@ public enum ToolCatalog {
       runCallJoins: mount.runCallJoins,
       registryStaging: staging,
       ruleGate: context.ruleGate,
-      mountCloses: context.sessionOperationTools.compactMap(\.close))
+      mountCloses: context.sessionOperationTools.compactMap(\.close),
+      registry: built.registry)
   }
 
   /// The names of the three doors of the Multitool mount: the tools of `makeSessionTools` that are
