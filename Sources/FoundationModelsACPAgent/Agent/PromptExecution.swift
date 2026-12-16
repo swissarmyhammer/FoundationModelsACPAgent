@@ -211,10 +211,6 @@ struct PromptExecution: Sendable {
   /// wait (``PromptStateOwner/wait(for:)``). The work must end when its task is cancelled.
   var mcpServersSettled: (@Sendable () async -> Void)?
 
-  /// A wait between the cancel check of ``run(mailId:session:projector:onEnd:)`` and its mail, or
-  /// `nil`. It is `nil` in production. Only a test sets it, to put a `session/cancel` there.
-  var beforeMail: (@Sendable () async -> Void)?
-
   /// Runs the prompt: `running`, the open of
   /// the prompt in the projector, and the mail of the prompt, in this
   /// order (elicitation-plan task 49). A plain prompt folds through
@@ -264,25 +260,19 @@ struct PromptExecution: Sendable {
         mailId: mail.id, sourceId: session.id,
         awaitAnswer: { id in try await session.awaitAnswer(of: id) },
         owner: promptState, modelName: modelName, turnModel: turnModel, onEnd: onEnd))
-    // A `session/cancel` or a close before this point already sent
-    // `cancelAll()`, which cannot reach a mail that is not queued yet.
-    guard await !promptState.cancelRequested else {
-      projector.cancelUnsentMail(mail.id)
-      return
-    }
-    await beforeMail?()
+    // A `session/cancel` first marks each open prompt, and then sends `cancelAll()`, which
+    // cannot reach a mail that is not in the session yet. The check of that mark and the mail are
+    // one step on the owner of the prompt, so the cancel comes before the two or after the two:
+    // a prompt that the cancel marked sends no mail, and a mail that went in is there when
+    // `cancelAll()` runs. Else the session would answer a mail whose prompt ended as cancelled,
+    // and stay `running` with nobody to stop it.
     do {
-      _ = try session.mail(mail)
+      let isSent = try await promptState.sendUnlessCancelled { _ = try session.mail(mail) }
+      if !isSent {
+        projector.cancelUnsentMail(mail.id)
+      }
     } catch {
       projector.refuseMail(mail.id, error: error)
-      return
-    }
-    // A `session/cancel` can also come between the check above and the mail. Its `cancelAll()`
-    // then ran before the mail was in the session, and its prompt ended as cancelled while the
-    // session answered the mail with no prompt: `running` with nobody to stop it. So the work
-    // of the mail stops here. `cancel(_:)` of the mail is not enough: the answer can run already.
-    if await promptState.cancelRequested {
-      projector.cancelSent(session.cancelAll())
     }
   }
 
@@ -1040,6 +1030,9 @@ extension RoutedACPAgent {
     }
     recordActiveSessions()
     resumePromptsFinishedWaits(of: sessionId)
+    // A subscribe on this session that still waits for its endpoint cannot become live.
+    graphQLSubscriptions.endOpenings(
+      of: sessionId, with: GraphQLTunnelError.sessionNotFound(sessionId))
   }
 
   /// Waits until the session has no open prompt and the end work of its

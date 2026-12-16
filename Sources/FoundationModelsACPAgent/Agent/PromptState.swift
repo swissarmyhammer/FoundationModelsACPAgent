@@ -707,6 +707,21 @@ actor PromptStateOwner {
     stopSignalEnd.finish()
   }
 
+  /// Sends the mail of the prompt, unless a `session/cancel` asked the prompt to stop. The check
+  /// and the send are one step on this actor, with no suspension between them, so a
+  /// ``noteCancelRequested()`` comes before the two or after the two.
+  ///
+  /// - Parameter send: Puts the mail into the session. It must not suspend.
+  /// - Returns: `true` when the mail went in, `false` when the cancel came first.
+  /// - Throws: The error of `send`.
+  func sendUnlessCancelled(_ send: @Sendable () throws -> Void) rethrows -> Bool {
+    guard !cancelRequested else {
+      return false
+    }
+    try send()
+    return true
+  }
+
   /// Waits for `work`, until the work ends or until the prompt must stop: a `session/cancel`
   /// (``noteCancelRequested()``) or the orderly shutdown (``noteInterrupted()``). The work
   /// runs in a task of its own that this call cancels when the stop comes first.
