@@ -346,6 +346,9 @@ public struct AgentClientHarness: Sendable {
         forwardingTo: router, collector: collector, elicitations: elicitations,
         graphQLNotifications: graphQLNotifications, resolvesRequests: resolvesRequests)
     }
+    endRecorders(
+      atTheCloseOf: connection,
+      [{ collector.end(at: $0) }, { elicitations.end(at: $0) }, { graphQLNotifications.end(at: $0) }])
     return registered(
       AgentClientHarness(
         agent: parts.agent,
@@ -359,6 +362,41 @@ public struct AgentClientHarness: Sendable {
         wireTap: wireTap,
         agentWireTap: agentWireTap,
         wire: wire))
+  }
+
+  /// Ends the recorders of a harness when its connection closed: the connection is their
+  /// producer, so nothing reaches them after it. Each wait on a recorder whose condition did not
+  /// come then fails at once, with the reason of the close and the last thing the recorder saw
+  /// (test rule T1). A wait does not go on to ``TestWait/deadline`` for an update that the wire
+  /// can no longer carry.
+  ///
+  /// The close of the connection covers each way the wire ends: ``close()`` of the harness, the
+  /// end of the stream from the agent, and a failure of the transport. The reason comes only
+  /// after each inbound handler of the client ended, so each update that arrived is in its
+  /// recorder before the recorder ends.
+  ///
+  /// The watch ends with the connection. A test that never closes its harness ends the watch
+  /// with an end action (``HarnessRegistry/runAtTheEndOfTheTest(_:)``), so no task stays after
+  /// the test; the recorders then end at the end of the test.
+  ///
+  /// - Parameters:
+  ///   - connection: The client end of the wire.
+  ///   - ends: The end of each recorder. Each one takes the event that the failures name.
+  private static func endRecorders(
+    atTheCloseOf connection: ClientSideConnection, _ ends: [@Sendable (String) -> Void]
+  ) {
+    let watch = Task {
+      let event: String
+      do {
+        event = "the close of the connection (\(try await connection.closed))"
+      } catch {
+        event = "the end of the test, with the connection still open"
+      }
+      for end in ends {
+        end(event)
+      }
+    }
+    HarnessRegistry.current?.runAtTheEndOfTheTest { watch.cancel() }
   }
 
   /// Flushes the coalescing buffer of each open session model, so a

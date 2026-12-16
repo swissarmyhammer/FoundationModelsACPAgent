@@ -23,22 +23,94 @@ public struct ConditionWaitCancelled: Error, CustomStringConvertible {
   }
 }
 
+/// The error of a wait that ended on a failure event before its condition
+/// came (test rule T1).
+///
+/// Each wait of a test also ends on the event that tells that the
+/// condition cannot come now: the stream ended, the connection closed, the
+/// session closed, or the run settled. Then the wait throws this error, and
+/// the test fails at once. It does not wait for ``TestWait/deadline``.
+public struct WaitEndedOnFailure: Error, CustomStringConvertible {
+  /// The name of the condition that did not come.
+  public let condition: String
+
+  /// The name of the failure event that ended the wait.
+  public let event: String
+
+  /// The last thing the wait saw, as a wait that passed its deadline names it, or the empty text
+  /// for no record.
+  public var lastSeen: String
+
+  /// What the wait saw, for the diagnosis of a failure that does not come again, or the empty
+  /// text for no record.
+  public var trace: String
+
+  /// Makes the error of a wait that ended on a failure event.
+  ///
+  /// - Parameters:
+  ///   - condition: The name of the condition that did not come.
+  ///   - event: The name of the failure event that ended the wait.
+  ///   - lastSeen: The last thing the wait saw.
+  ///   - trace: What the wait saw, for the diagnosis.
+  public init(condition: String, event: String, lastSeen: String = "", trace: String = "") {
+    self.condition = condition
+    self.event = event
+    self.lastSeen = lastSeen
+    self.trace = trace
+  }
+
+  /// The failure message. It names the condition and the event, and it gives the last thing seen
+  /// and the trace.
+  public var description: String {
+    var text = "the wait for \(condition) ended at \(event) before the condition came"
+    if !lastSeen.isEmpty {
+      text += ". Last seen: \(lastSeen)"
+    }
+    return trace.isEmpty ? text : text + "\n" + trace
+  }
+}
+
 /// A value that a test changes, and on which a test can wait until a
 /// condition over the value is true.
 ///
 /// The value and the waits are under one lock, and not in an actor: the
 /// cancellation handler of a wait runs synchronously, and it must remove
 /// its wait at once. Each wait resumes exactly one time: by the change that
-/// makes its condition true, or by the cancellation of its task. The one
-/// that removes the wait from the lock resumes it.
+/// makes its condition true, by the end of the producer of the value
+/// (``end(at:)``), by the deadline, or by the cancellation of its task. The
+/// one that removes the wait from the lock resumes it.
+///
+/// The one that changes the value is its producer. When the producer can
+/// make no more change, for example because its connection closed, it calls
+/// ``end(at:)``. A condition that is false then stays false, so each wait
+/// for it fails at once, and a test that can no longer succeed does not wait
+/// for the deadline.
 public final class WatchedValue<Value: Sendable>: Sendable {
   /// One suspended wait.
   private struct Wait {
+    /// The name of the condition of the wait.
+    let condition: String
+
     /// Tells if the condition of the wait is true for a value.
     let isMet: @Sendable (Value) -> Bool
 
     /// The continuation of the wait.
     let continuation: CheckedContinuation<Value, any Error>
+  }
+
+  /// What the lock decides for a wait that asks to be kept.
+  private enum Admission {
+    /// The condition is true for this value.
+    case met(Value)
+
+    /// The task of the wait is cancelled.
+    case cancelled
+
+    /// The producer ended at this event, with this last value.
+    case ended(String, Value)
+
+    /// The wait is kept.
+    case kept
   }
 
   /// The value and its waits.
@@ -51,6 +123,10 @@ public final class WatchedValue<Value: Sendable>: Sendable {
 
     /// The token of the next wait.
     var nextToken = 0
+
+    /// The event that ended the producer of the value, or `nil` while the producer can still
+    /// change the value.
+    var endEvent: String?
 
     /// The tests that wait until a count of waits is kept, with that
     /// count. The key of a watcher is its token.
@@ -111,7 +187,10 @@ public final class WatchedValue<Value: Sendable>: Sendable {
   ///
   /// - Parameter count: The number of kept waits to wait for.
   /// - Throws: ``ConditionWaitCancelled`` when the task of the wait is
-  ///   cancelled before the count is kept.
+  ///   cancelled before the count is kept, ``WaitEndedOnFailure`` when the
+  ///   producer of the value ended first (``end(at:)``): a wait that starts
+  ///   after the end is never kept, and ``ConditionWaitTimedOut`` when
+  ///   ``TestWait/deadline`` passes first.
   public func waitUntilKept(atLeast count: Int) async throws {
     let condition = "\(count) kept wait(s)"
     let token = nextWaitToken()
@@ -133,6 +212,9 @@ public final class WatchedValue<Value: Sendable>: Sendable {
           if Task.isCancelled {
             return .failure(ConditionWaitCancelled(condition: condition))
           }
+          if let event = state.endEvent {
+            return .failure(Self.ended(condition, at: event, keeping: state.waits.count))
+          }
           state.keptWatchers[token] = (count, continuation)
           return nil
         }
@@ -143,6 +225,62 @@ public final class WatchedValue<Value: Sendable>: Sendable {
     } onCancel: {
       let watcher = state.withLock { $0.keptWatchers.removeValue(forKey: token) }
       watcher?.continuation.resume(throwing: ConditionWaitCancelled(condition: condition))
+    }
+  }
+
+  /// The error of a wait for a count of kept waits that ended with the producer.
+  ///
+  /// - Parameters:
+  ///   - condition: The name of the condition.
+  ///   - event: The event that ended the producer.
+  ///   - kept: The count of kept waits at the end.
+  /// - Returns: The error.
+  private static func ended(_ condition: String, at event: String, keeping kept: Int)
+    -> WaitEndedOnFailure
+  {
+    WaitEndedOnFailure(condition: condition, event: event, lastSeen: "\(kept) kept wait(s)")
+  }
+
+  /// The event that ended the producer of the value (``end(at:)``), or `nil` while the producer
+  /// can still change the value.
+  public var endEvent: String? {
+    state.withLock { $0.endEvent }
+  }
+
+  /// Tells that the producer of the value ended: no more change comes. Each kept wait fails at
+  /// once with ``WaitEndedOnFailure``, because its condition is false and stays false. A later
+  /// wait returns when its condition is true for the last value, and fails at once when it is
+  /// not.
+  ///
+  /// The first call ends the value. A later call does nothing, so the first event stays the one
+  /// that the failures name.
+  ///
+  /// - Parameter event: The event that ended the producer, for example `the connection closed`.
+  ///   The failure of each wait names it.
+  public func end(at event: String) {
+    let (value, waits, watchers) = state.withLock {
+      state -> (Value, [Wait], [(count: Int, continuation: CheckedContinuation<Void, any Error>)]) in
+      guard state.endEvent == nil else {
+        return (state.value, [], [])
+      }
+      state.endEvent = event
+      defer {
+        state.waits.removeAll()
+        state.keptWatchers.removeAll()
+      }
+      return (state.value, Array(state.waits.values), Array(state.keptWatchers.values))
+    }
+    for watcher in watchers {
+      watcher.continuation.resume(
+        throwing: Self.ended("\(watcher.count) kept wait(s)", at: event, keeping: waits.count))
+    }
+    guard !waits.isEmpty else {
+      return
+    }
+    let seen = describe(value)
+    for wait in waits {
+      wait.continuation.resume(
+        throwing: WaitEndedOnFailure(condition: wait.condition, event: event, lastSeen: seen))
     }
   }
 
@@ -170,8 +308,9 @@ public final class WatchedValue<Value: Sendable>: Sendable {
   ///   - isMet: Tells if the condition is true for a value.
   /// - Returns: The first value for which `isMet` is true.
   /// - Throws: ``ConditionWaitCancelled`` when the task of the wait is
-  ///   cancelled before the condition comes, and ``ConditionWaitTimedOut``
-  ///   when ``TestWait/deadline`` passes first.
+  ///   cancelled before the condition comes, ``WaitEndedOnFailure`` when the
+  ///   producer of the value ended first (``end(at:)``), and
+  ///   ``ConditionWaitTimedOut`` when ``TestWait/deadline`` passes first.
   public func wait(
     for condition: String, until isMet: @escaping @Sendable (Value) -> Bool
   ) async throws -> Value {
@@ -186,7 +325,7 @@ public final class WatchedValue<Value: Sendable>: Sendable {
     defer { timer.cancel() }
     return try await withTaskCancellationHandler {
       try await withCheckedThrowingContinuation { continuation in
-        admit(Wait(isMet: isMet, continuation: continuation), token: token, condition: condition)
+        admit(Wait(condition: condition, isMet: isMet, continuation: continuation), token: token)
       }
     } onCancel: {
       let wait = state.withLock { $0.waits.removeValue(forKey: token) }
@@ -195,7 +334,8 @@ public final class WatchedValue<Value: Sendable>: Sendable {
   }
 
   /// Keeps `wait` as a suspended wait, or resumes it at once when its
-  /// condition is true or its task is cancelled.
+  /// condition is true, its task is cancelled, or the producer of the value
+  /// ended.
   ///
   /// The cancel flag is read under the lock. A cancellation that comes
   /// before the wait is kept thus finds no wait, and this read sees the
@@ -204,21 +344,34 @@ public final class WatchedValue<Value: Sendable>: Sendable {
   /// - Parameters:
   ///   - wait: The wait to keep.
   ///   - token: The token of the wait.
-  ///   - condition: The name of the condition of the wait.
-  private func admit(_ wait: Wait, token: Int, condition: String) {
-    let outcome = state.withLock { state -> Result<Value, any Error>? in
+  private func admit(_ wait: Wait, token: Int) {
+    let admission = state.withLock { state -> Admission in
       if wait.isMet(state.value) {
-        return .success(state.value)
+        return .met(state.value)
       }
       if Task.isCancelled {
-        return .failure(ConditionWaitCancelled(condition: condition))
+        return .cancelled
+      }
+      if let event = state.endEvent {
+        return .ended(event, state.value)
       }
       state.waits[token] = wait
-      return nil
+      return .kept
     }
-    if let outcome {
-      wait.continuation.resume(with: outcome)
+    switch admission {
+    case .met(let value):
+      wait.continuation.resume(returning: value)
       return
+    case .cancelled:
+      wait.continuation.resume(throwing: ConditionWaitCancelled(condition: wait.condition))
+      return
+    case .ended(let event, let value):
+      wait.continuation.resume(
+        throwing: WaitEndedOnFailure(
+          condition: wait.condition, event: event, lastSeen: describe(value)))
+      return
+    case .kept:
+      break
     }
     let reached = state.withLock { state -> [CheckedContinuation<Void, any Error>] in
       let kept = state.waits.count

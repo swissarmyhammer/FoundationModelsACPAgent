@@ -10,6 +10,11 @@ import Testing
 /// a point where the test holds its gate slot. A wait that passes it fails the test with a message
 /// that names the condition and the last thing the wait saw. The clock is only the failure path:
 /// a wait that succeeds ends on its condition and cancels the timer.
+///
+/// The deadline is the last failure path, for a wait whose producer hangs. A wait whose producer
+/// ended does not go on to it: the producer says that it ended (``WatchedValue/end(at:)``), and
+/// each wait for a condition that did not come fails at once with ``WaitEndedOnFailure``. The
+/// recorders of a harness end with its connection, and a wait on a stream ends with the stream.
 public enum TestWait {
   /// The longest time that one wait of a test can take, counted from the entry of the wait.
   ///

@@ -10,6 +10,10 @@ import FoundationModelsACPClient
 /// A test waits for a condition over the sequence with
 /// ``wait(for:until:)``: each append resumes the waits whose condition is
 /// now true, so the wait uses no clock and no poll.
+///
+/// The connection of the client is the producer of the sequence. When it
+/// closed, no update comes any more, and ``end(at:)`` fails each wait whose
+/// condition did not come (test rule T1).
 public actor UpdateCollector {
   /// The collected notifications, in arrival order, with their waits.
   private let collected = WatchedValue<[UpdateSessionNotification]>(
@@ -44,6 +48,15 @@ public actor UpdateCollector {
     collected.update { $0.append(notification) }
   }
 
+  /// Tells that no update comes any more, for example because the connection closed. Each wait
+  /// whose condition did not come fails at once, with the event and the last updates
+  /// (``WatchedValue/end(at:)``).
+  ///
+  /// - Parameter event: The event that ended the updates.
+  public nonisolated func end(at event: String) {
+    collected.end(at: event)
+  }
+
   /// Waits until `isMet` is true for the collected sequence. Returns at
   /// once when it is true now.
   ///
@@ -53,7 +66,9 @@ public actor UpdateCollector {
   ///   - isMet: Tells if the condition is true for a sequence.
   /// - Returns: The first collected sequence for which `isMet` is true.
   /// - Throws: ``ConditionWaitCancelled`` when the task of the wait is
-  ///   cancelled before the condition comes.
+  ///   cancelled before the condition comes, ``WaitEndedOnFailure`` when
+  ///   the updates ended first (``end(at:)``), and
+  ///   ``ConditionWaitTimedOut`` when ``TestWait/deadline`` passes first.
   public nonisolated func wait(
     for condition: String,
     until isMet: @escaping @Sendable ([UpdateSessionNotification]) -> Bool
@@ -107,6 +122,17 @@ public actor ElicitationWireRecorder {
 
   /// Creates a recorder that has recorded nothing.
   public init() {}
+
+  /// Tells that no request of the agent comes any more, for example because the connection
+  /// closed. Each wait for a count of requests that did not come fails at once, with the event
+  /// and the requests that came (``WatchedValue/end(at:)``).
+  ///
+  /// - Parameter event: The event that ended the requests.
+  public nonisolated func end(at event: String) {
+    recordedPermissions.end(at: event)
+    recordedCreates.end(at: event)
+    recordedAgentRequests.end(at: event)
+  }
 
   /// Appends one create request.
   ///
@@ -206,7 +232,8 @@ public actor ElicitationWireRecorder {
   ///   - label: The name of the elements, for the error of a cancelled wait.
   /// - Returns: The recorded elements, in arrival order.
   /// - Throws: ``ConditionWaitCancelled`` when the task of the wait is
-  ///   cancelled before the elements come.
+  ///   cancelled before the elements come, and ``WaitEndedOnFailure`` when
+  ///   the requests ended first (``end(at:)``).
   private static func waitForCount<Element: Sendable>(
     _ count: Int, in watched: WatchedValue<[Element]>, label: String
   ) async throws -> [Element] {
@@ -255,6 +282,15 @@ public final class GraphQLTunnelRecorder: Sendable {
   /// Creates a recorder that has recorded nothing.
   public init() {}
 
+  /// Tells that no notification comes any more, for example because the connection closed. Each
+  /// wait whose condition did not come fails at once, with the event and the notifications that
+  /// came (``WatchedValue/end(at:)``).
+  ///
+  /// - Parameter event: The event that ended the notifications.
+  public func end(at event: String) {
+    recorded.end(at: event)
+  }
+
   /// Appends one notification, and resumes each wait whose condition is
   /// now true.
   ///
@@ -272,7 +308,8 @@ public final class GraphQLTunnelRecorder: Sendable {
   ///   - isMet: Tells if the condition is true for a sequence.
   /// - Returns: The first recorded sequence for which `isMet` is true.
   /// - Throws: ``ConditionWaitCancelled`` when the task of the wait is
-  ///   cancelled before the condition comes.
+  ///   cancelled before the condition comes, and ``WaitEndedOnFailure``
+  ///   when the notifications ended first (``end(at:)``).
   public func wait(
     for condition: String,
     until isMet: @escaping @Sendable ([GraphQLTunnelNotification]) -> Bool

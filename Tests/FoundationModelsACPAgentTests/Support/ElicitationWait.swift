@@ -3,33 +3,6 @@ import FoundationModelsACPAgentTestSupport
 import FoundationModelsACPClient
 import Testing
 
-// MARK: - The error of a wait that ended on a failure event
-
-/// The error of a wait that ended on a failure event before its condition
-/// came (test rule T1).
-///
-/// Each wait of a test also ends on the event that tells that the
-/// condition cannot come now: the stream ended, the session closed, or the
-/// run settled. Then the wait throws this error, and the test fails at
-/// once. It does not wait until its task is cancelled.
-struct WaitEndedOnFailure: Error, CustomStringConvertible {
-  /// The name of the condition that did not come.
-  let condition: String
-
-  /// The name of the failure event that ended the wait.
-  let event: String
-
-  /// What the wait saw, for the diagnosis of a failure that does not come again, or the empty
-  /// text for no record.
-  var trace: String = ""
-
-  /// The failure message. It names the condition and the event, and it gives the trace.
-  var description: String {
-    let base = "the wait for \(condition) ended at \(event) before the condition came"
-    return trace.isEmpty ? base : base + "\n" + trace
-  }
-}
-
 // MARK: - The shared wait for a pending elicitation
 
 /// The read and the wait for the elicitations that a session sent to the
