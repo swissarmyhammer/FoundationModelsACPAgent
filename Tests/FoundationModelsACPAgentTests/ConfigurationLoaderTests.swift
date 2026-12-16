@@ -1159,7 +1159,10 @@ import Testing
 
     #expect(
       loaded.warnings == [
-        .noProfile(name: "small", fallback: "small")
+        .noProfile(
+          name: "small", fallback: "small",
+          choices: ProfileChoices(
+            defaultMarketplace: ToolsConfiguration.defaultMarketplaceURL, found: []))
       ])
   }
 

@@ -262,6 +262,18 @@ public struct ProfileLayers: Sendable {
     list(cwd: cwd).map(\.name)
   }
 
+  /// What can give the agent a profile when it has none: the marketplace of
+  /// the default profiles, and each profile of ``list(cwd:)`` that decodes.
+  ///
+  /// - Parameter cwd: The working directory, or `nil`.
+  /// - Returns: The choices.
+  func choices(cwd: URL?) -> ProfileChoices {
+    let marketplaces = SettingsProfileMarketplaces(settingsFolders: settingsFolders)
+    return ProfileChoices(
+      defaultMarketplace: marketplaces.shippedDefaultMarketplace()?.url,
+      found: list(cwd: cwd).filter { $0.error == nil }.map(\.name))
+  }
+
   /// The profile of a name: the file of the first layer that has it.
   ///
   /// - Parameters:

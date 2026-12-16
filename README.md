@@ -152,8 +152,11 @@ only checks the remotes. `acp-agent config show` and
 `acp-agent doctor` make no clone. When no layer has the selected profile or the fallback profile
 (for example with no network on the first launch, or with
 `marketplaces: []`), the load gives a warning, `doctor` shows it, and the agent
-does not start: save a profile file to the user layer, or list a marketplace
-that has a `profiles` folder.
+does not start. Two ways give it a profile: put the default marketplace
+(`https://github.com/swissarmyhammer/skills.git`) back in `tools.marketplaces`,
+or select a profile by its name with `profile: <name>`. The profiles of an other
+marketplace and of the user layer apply only when you select one. The warning
+names each profile that was found.
 
 A marketplace profile has the key `requires`: the lowest version of the agent
 that can load the profile, a quoted version string such as `requires: "0.1.0"`.
@@ -578,7 +581,8 @@ of `tools.marketplaces` applies. A file that has only the old name gives a warni
 only in `acp-agent doctor`, with the two names and the path of the file.
 
 With an empty list there is no default profile: save a profile file in the
-`profiles` folder of the user layer (`acp-agent profiles save`).
+`profiles` folder of the user layer (`acp-agent profiles save`), and select it
+with `profile: <name>`.
 
 The file `state.json` of the marketplace cache has the state of each marketplace,
 and it can have a pin. When the agent cannot read the file, each sync keeps the

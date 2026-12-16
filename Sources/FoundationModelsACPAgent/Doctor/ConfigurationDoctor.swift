@@ -118,7 +118,8 @@ public struct ConfigurationDoctor: Doctorable {
   /// reference whose lookup failed is repaired when the store can read the
   /// item, or by the removal of its key. A profile name that no layer has is repaired by the name of an available
   /// profile, or by the removal of the key. A load with no profile at all is
-  /// repaired by the first clone of the marketplace, or by a profile file.
+  /// repaired by the marketplace of the default profiles, or by the name of a
+  /// profile (``ProfileChoices/advice``).
   /// Each other warning is repaired by the removal of its key.
   ///
   /// - Parameter warning: The warning the loader returned.
@@ -135,11 +136,8 @@ public struct ConfigurationDoctor: Doctorable {
       return removal + ", and select a profile with \"profile: <name>\""
     case .unknownProfile(_, let available, _):
       return "set \"profile\" to one of \(available.joined(separator: ", ")), or \(removal)"
-    case .noProfile, .noDefaultProfile:
-      return
-        "start the agent with the network on, so that it clones the marketplace of the default "
-        + "profiles; or list a marketplace with a profiles folder in \"tools.marketplaces\"; "
-        + "or save a profile file with \"acp-agent profiles save\""
+    case .noProfile(_, _, let choices), .noDefaultProfile(_, let choices):
+      return choices.advice
     case .unknownEffort(_, _, let levels, _) where !levels.isEmpty:
       return "set \"\(warning.sectionKeyPath)\" to one of \(levels.joined(separator: ", ")), or \(removal)"
     case .unknownSection, .unknownToolSection, .cannotDisable, .retiredKey, .replacedKey, .retiredSection,

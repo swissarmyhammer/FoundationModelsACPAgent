@@ -150,9 +150,80 @@ struct ConfigurationDoctorTests {
     #expect(ProfileMarketplaceFixture.profileNames.allSatisfy(fix.contains))
   }
 
+  /// A list that replaces the shipped marketplace has no default profile, also when its own
+  /// marketplace holds profiles. The fix names the two ways that work: the shipped marketplace,
+  /// by its URL, and the `profile` key, with each profile that was found.
+  @Test func aReplacedMarketplaceListGivesAFixThatNamesTheTwoWays() async throws {
+    let fixture = ConfigCommandFixture(
+      label: "ConfigurationDoctorTests-replaced-list", userProfiles: false)
+    try fixture.writeUserConfig(ProfileMarketplaceFixture.toolsYAML())
+
+    let fix = try #require(try await Self.noDefaultProfileFinding(in: fixture).fix)
+
+    #expect(
+      fix == "list the marketplace \"\(ToolsConfiguration.defaultMarketplaceURL)\" in "
+        + "\"tools.marketplaces\", turned on, and start the agent with the network on, so that it "
+        + "clones the marketplace; or select a profile by its name with \"profile: <name>\" in "
+        + "config.yaml (the profiles found are: large, medium, small)")
+  }
+
+  /// The second way of the fix works: the same list, with `profile` set to a profile that was
+  /// found, loads that profile.
+  @Test func aProfileSelectedByNameFromAReplacedListLoads() throws {
+    let fixture = ConfigCommandFixture(
+      label: "ConfigurationDoctorTests-selected", userProfiles: false)
+    try fixture.writeUserConfig("profile: small\n" + ProfileMarketplaceFixture.toolsYAML())
+
+    let loaded = try Self.loaderWithNoDefaultProfile(in: fixture).load()
+
+    #expect(loaded.warnings.isEmpty)
+    #expect(loaded.configuration.profile.definition?.name == "small")
+  }
+
+  /// The message of a load with no default profile names the one marketplace that gives them.
+  @Test func theMessageOfNoDefaultProfileNamesTheShippedMarketplace() async throws {
+    let fixture = ConfigCommandFixture(
+      label: "ConfigurationDoctorTests-message", userProfiles: false)
+    try fixture.writeUserConfig(ProfileMarketplaceFixture.toolsYAML())
+
+    let message = try await Self.noDefaultProfileFinding(in: fixture).message
+
+    #expect(
+      message.contains(
+        "come only from the marketplace \"\(ToolsConfiguration.defaultMarketplaceURL)\""))
+  }
+
+  /// The loader of a stack for a host that found no default profile.
+  ///
+  /// - Parameter fixture: The settings folders.
+  /// - Returns: The loader.
+  /// - Throws: `DotfolderNameError`.
+  private static func loaderWithNoDefaultProfile(in fixture: ConfigCommandFixture) throws
+    -> ConfigurationLoader
+  {
+    try AgentComposition.makeConfigurationLoader(
+      workingDirectory: fixture.workspace, environment: fixture.environment,
+      secretStore: InMemorySecretStore(), fallbackProfileName: nil)
+  }
+
+  /// The one warning of the doctor for a host that found no default profile.
+  ///
+  /// - Parameter fixture: The settings folders.
+  /// - Returns: The finding.
+  /// - Throws: What the load or the search of the finding throws.
+  private static func noDefaultProfileFinding(in fixture: ConfigCommandFixture) async throws
+    -> HealthCheck
+  {
+    let loader = try loaderWithNoDefaultProfile(in: fixture)
+    let checks = await ConfigurationDoctor(
+      stack: loader.stack, outcome: ConfigurationLoadOutcome(of: loader)
+    ).runHealthChecks()
+    return try checks.singleFinding(.warning)
+  }
+
   /// A stack where no layer has a profile, before the first clone of the
   /// marketplace of the default profiles, is one `.warning` whose fix names
-  /// the marketplace list (D226).
+  /// the marketplace list and says that no profile was found (D226).
   @Test func aStackWithNoProfileGivesAWarningWhoseFixNamesTheMarketplace() async throws {
     let fixture = ConfigCommandFixture(
       label: "ConfigurationDoctorTests-no-profile", userProfiles: false)
@@ -162,6 +233,7 @@ struct ConfigurationDoctorTests {
 
     let fix = try #require(try checks.singleFinding(.warning).fix)
     #expect(fix.contains("tools.marketplaces"))
+    #expect(fix.contains("no profile is found now"))
   }
 
   /// A file with the key of the marketplaces and its old name is one

@@ -17,7 +17,7 @@ public struct ProfileResolutionError: Error, Equatable, Sendable, CustomStringCo
   /// A human-readable reason that names the profile and the cause.
   public var description: String {
     guard let profileName else {
-      return "no profile is selected, and the marketplaces state no default profile: \(underlyingMessage)"
+      return "no profile is selected, and there is no default profile: \(underlyingMessage)"
     }
     return "profile \"\(profileName)\" did not resolve: \(underlyingMessage)"
   }
@@ -25,10 +25,10 @@ public struct ProfileResolutionError: Error, Equatable, Sendable, CustomStringCo
   /// The message of a profile that no layer has a file of (D226).
   static let unavailableMessage =
     "no layer has a file of the profile, and no layer has a file of the fallback profile. "
-    + "The default profiles are in the profiles folder of the skills marketplace "
-    + "(tools.marketplaces), and the agent reads them after the first clone of the "
-    + "marketplace. Check the network and the marketplace list, or save a profile file in the "
-    + "profiles folder of the user settings."
+    + "The default profiles come only from the marketplace that the agent ships in "
+    + "\"tools.marketplaces\", after its first clone. Keep that marketplace in the list and start "
+    + "with the network on, or set \"profile\" to a name that \"acp-agent profiles list\" gives. "
+    + "\"acp-agent doctor\" names the marketplace and the profiles that it finds."
 }
 
 extension ProfileConfiguration {

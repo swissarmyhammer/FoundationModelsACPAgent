@@ -318,7 +318,7 @@ public struct SettingsProfileMarketplaces: Sendable {
   ///
   /// - Returns: The marketplace, or `nil` when the host ships no marketplace
   ///   or the list does not load. A log record tells of such a failure.
-  private func shippedDefaultMarketplace() -> MarketplaceSource? {
+  func shippedDefaultMarketplace() -> MarketplaceSource? {
     let loader = ConfigurationLoader(
       settingsFolders: settingsFolders, workingDirectory: SettingsStore.placeholderDirectory)
     do {

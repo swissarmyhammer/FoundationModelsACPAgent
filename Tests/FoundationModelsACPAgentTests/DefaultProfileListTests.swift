@@ -16,7 +16,7 @@ import Testing
 /// smallest. The agent has no compiled list. The choice is the first profile
 /// of the list whose fit says that it fits, and the last profile of the
 /// list when no fit can be read. With no list, there is no choice: the load
-/// gives the warning ``ConfigurationWarning/noDefaultProfile(name:)``.
+/// gives the warning ``ConfigurationWarning/noDefaultProfile(name:choices:)``.
 @Suite(.closesHarnesses) struct DefaultProfileListTests {
   /// The default profiles of the fixture marketplace, from the largest to
   /// the smallest.
@@ -37,6 +37,12 @@ import Testing
 
   /// The profiles of the fixture marketplace.
   private static let profiles = try! ProfileMarketplaceFixture.profiles()
+
+  /// The choices of a load whose user layer has the profiles of the fixture, under the list that
+  /// the agent ships.
+  private static let choicesOfTheUserLayer = ProfileChoices(
+    defaultMarketplace: ToolsConfiguration.defaultMarketplaceURL,
+    found: ProfileMarketplaceFixture.profileNames)
 
   /// The dotfolder name of the agents of this suite.
   private static let agentName = "default-profile-choice"
@@ -283,7 +289,7 @@ import Testing
 
     let loaded = try fixture.makeLoader(fallbackProfileName: nil).load()
 
-    #expect(loaded.warnings == [.noDefaultProfile(name: nil)])
+    #expect(loaded.warnings == [.noDefaultProfile(name: nil, choices: Self.choicesOfTheUserLayer)])
   }
 
   /// A load with no choice and no `profile` key has no profile.
@@ -304,7 +310,10 @@ import Testing
 
     let loaded = try fixture.makeLoader(fallbackProfileName: nil).load()
 
-    #expect(loaded.warnings == [.noDefaultProfile(name: ConfigurationLoaderTests.unknownProfileName)])
+    #expect(loaded.warnings == [
+      .noDefaultProfile(
+        name: ConfigurationLoaderTests.unknownProfileName, choices: Self.choicesOfTheUserLayer)
+    ])
   }
 
   /// A load where no layer sets `profile` uses the profile of the choice,

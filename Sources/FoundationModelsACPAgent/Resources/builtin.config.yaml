@@ -170,9 +170,10 @@ tools:
   # repository. It also gives the default model profiles. A marketplace URL
   # must use HTTPS. The SSH form is not supported. A session start fetches
   # each marketplace, thus it needs the network. To use the local dotfolder
-  # stack only, set an empty list in a higher layer, and save a profile file
-  # in the "profiles" folder of the user layer, because an empty list gives
-  # no default profile:
+  # stack only, set an empty list in a higher layer, save a profile file in
+  # the "profiles" folder of the user layer, and select it with the "profile"
+  # key. Only the marketplace of this list gives default profiles, thus a list
+  # without it has none:
   #
   #   tools:
   #     marketplaces: []

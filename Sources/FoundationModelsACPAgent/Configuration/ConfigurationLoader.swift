@@ -113,19 +113,21 @@ public enum ConfigurationWarning: Equatable, Sendable, CustomStringConvertible {
   /// the fallback profile either, for example before the first clone of the
   /// marketplace of the default profiles (D226). The profile of the load is
   /// not available (``ProfileConfiguration/isUnavailable``), and the agent
-  /// does not start. `name` is the selected name, and `fallback` is the
-  /// name of the fallback profile.
-  case noProfile(name: String, fallback: String)
+  /// does not start. `name` is the selected name, `fallback` is the
+  /// name of the fallback profile, and `choices` is what can give a profile.
+  case noProfile(name: String, fallback: String, choices: ProfileChoices)
 
-  /// No default profile is there, and no layer has the selected profile:
-  /// the marketplaces state no default profile, for example before the
-  /// first clone of the marketplace of the default profiles, when that
-  /// clone failed, with an empty marketplace list, or with a marketplace
-  /// whose `MARKETPLACE.md` has no `defaultProfiles` list (D203, D226). The
-  /// profile of the load is not available
+  /// No default profile is there, and no layer has the selected profile.
+  /// Only the marketplace that the host ships gives default profiles. There
+  /// is none before the first clone of that marketplace, when that clone
+  /// failed, when the marketplace list does not hold the marketplace (an
+  /// empty list, or a list of other marketplaces), when it is turned off, or
+  /// when its `MARKETPLACE.md` has no `defaultProfiles` list (D203, D226).
+  /// The profile of the load is not available
   /// (``ProfileConfiguration/isUnavailable``), and the agent does not start.
-  /// `name` is the selected name, or `nil` when no layer sets `profile`.
-  case noDefaultProfile(name: String?)
+  /// `name` is the selected name, or `nil` when no layer sets `profile`, and
+  /// `choices` is what can give a profile.
+  case noDefaultProfile(name: String?, choices: ProfileChoices)
 
   /// A `profiles.<name>.effort` value that is not a reasoning effort level
   /// of the model of a new session (D218). The session takes the default
@@ -184,18 +186,15 @@ public enum ConfigurationWarning: Equatable, Sendable, CustomStringConvertible {
       return
         "\(ConfigurationLoader.configFileName): no profile is named \"\(name)\"; the profiles are: "
         + "\(available.joined(separator: ", ")); the agent uses the profile \"\(fallback)\""
-    case .noProfile(let name, let fallback):
+    case .noProfile(let name, let fallback, let choices):
       return
         "\(ConfigurationLoader.configFileName): no layer has the profile \"\(name)\" or the fallback "
-        + "profile \"\(fallback)\"; the default profiles are in the profiles folder of the skills "
-        + "marketplace (tools.marketplaces), and the agent reads them after the first clone"
-    case .noDefaultProfile(let name):
+        + "profile \"\(fallback)\"; \(choices.sourceOfDefaults)"
+    case .noDefaultProfile(let name, let choices):
       return
         "\(ConfigurationLoader.configFileName): "
-        + (name.map { "no layer has the profile \"\($0)\", and " } ?? "")
-        + "the marketplaces state no default profile; the default profiles are in the profiles "
-        + "folder of the skills marketplace (tools.marketplaces), and the agent reads them after "
-        + "the first clone"
+        + (name.map { "no layer has the profile \"\($0)\", and " } ?? "no profile is selected, and ")
+        + "there is no default profile; \(choices.sourceOfDefaults)"
     case .unknownEffort(let profile, let value, let levels, let defaultLevel):
       return
         "\(ConfigurationLoader.configFileName): \"\(value)\" of \"\(sectionKeyPath)\" is not a reasoning "
@@ -369,7 +368,7 @@ public struct ConfigurationLoader: Sendable {
   /// The host makes the choice one time, before the load, because the read
   /// of a fit is async and a load is not. `nil` when the marketplaces state
   /// no default profile: a load where no layer has the selected profile then
-  /// gives ``ConfigurationWarning/noDefaultProfile(name:)``.
+  /// gives ``ConfigurationWarning/noDefaultProfile(name:choices:)``.
   public let fallbackProfileName: String?
 
   /// Builds the configuration stack of `settingsFolders` for one working
@@ -712,9 +711,9 @@ public struct ConfigurationLoader: Sendable {
   /// the profile is the profile of ``fallbackProfileName``, a warning names
   /// the value and every available name, and the name of the configuration
   /// does not change. When no layer has the fallback profile either, a
-  /// ``ConfigurationWarning/noProfile(name:fallback:)`` warning names both.
+  /// ``ConfigurationWarning/noProfile(name:fallback:choices:)`` warning names both.
   /// When there is no fallback profile, a
-  /// ``ConfigurationWarning/noDefaultProfile(name:)`` warning names the
+  /// ``ConfigurationWarning/noDefaultProfile(name:choices:)`` warning names the
   /// value. In these two cases the profile is not available
   /// (``ProfileConfiguration/isUnavailable``).
   ///
@@ -725,9 +724,9 @@ public struct ConfigurationLoader: Sendable {
   ///   - warnings: The warnings of the load. This adds one
   ///     ``ConfigurationWarning/unknownProfile(name:available:fallback:)``
   ///     when no layer has the name, one
-  ///     ``ConfigurationWarning/noProfile(name:fallback:)`` when no layer
+  ///     ``ConfigurationWarning/noProfile(name:fallback:choices:)`` when no layer
   ///     has the fallback profile either, or one
-  ///     ``ConfigurationWarning/noDefaultProfile(name:)`` when there is no
+  ///     ``ConfigurationWarning/noDefaultProfile(name:choices:)`` when there is no
   ///     fallback profile.
   /// - Returns: The configuration with its profile resolved.
   /// - Throws: ``ProfileFileError`` when the file of the profile does not
@@ -747,12 +746,15 @@ public struct ConfigurationLoader: Sendable {
       return resolved
     }
     guard let fallbackProfileName else {
-      warnings.append(.noDefaultProfile(name: resolved.profile.name))
+      warnings.append(
+        .noDefaultProfile(name: resolved.profile.name, choices: layers.choices(cwd: workingDirectory)))
       return resolved
     }
     let name = resolved.profile.name ?? fallbackProfileName
     guard available.contains(fallbackProfileName) else {
-      warnings.append(.noProfile(name: name, fallback: fallbackProfileName))
+      warnings.append(
+        .noProfile(
+          name: name, fallback: fallbackProfileName, choices: layers.choices(cwd: workingDirectory)))
       return resolved
     }
     warnings.append(
