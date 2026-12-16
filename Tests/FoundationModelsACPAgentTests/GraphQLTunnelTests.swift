@@ -5,6 +5,7 @@ import FoundationModelsExtras
 import FoundationModelsMarketplaces
 import FoundationModelsMultitool
 import GraphQL
+import Synchronization
 import Testing
 
 @testable import FoundationModelsACPAgent
@@ -388,6 +389,103 @@ import Testing
     _ = try await fixture.log.endedStreams.wait(for: "the end of the held stream") { $0 == 1 }
   }
 
+  // MARK: - The answer of a subscribe
+
+  /// The answer of `_sah/graphql/subscribe` tells that the subscription is live (Kanban: subscribe
+  /// first, then read): it waits for the subscribe of the endpoint, and a write directly after it
+  /// arrives.
+  @Test
+  func theAnswerOfASubscribeWaitsUntilTheSubscriptionIsLive() async throws {
+    let held = try await HeldSubscribe.start(label: "GraphQLTunnelTests-live")
+    let recorder = try #require(held.harness.graphQLNotifications)
+
+    // The answer of a later call on the connection comes back, and the subscribe still has none.
+    _ = try await held.roundTrip()
+    #expect(!held.hasEnded.value)
+
+    held.hold.release()
+    _ = try await held.answer.value
+    held.fixture.log.write(Self.writtenEvent)
+    _ = try await recorder.wait(for: "the write directly after the answer") { recorded in
+      recorded.contains(
+        .next(SAH.GraphQL.NextNotification(subscriptionId: held.id, payload: Self.writtenEvent)))
+    }
+  }
+
+  /// An unsubscribe that comes while the subscribe waits ends the request with
+  /// `requestCancelled`, and leaves no subscriber.
+  @Test
+  func anUnsubscribeDuringTheSubscribeLeavesNoSubscriber() async throws {
+    let held = try await HeldSubscribe.start(label: "GraphQLTunnelTests-unsubscribe-early")
+
+    try await held.harness.connection.sendExtensionNotification(
+      SAH.GraphQL.Method.unsubscribe,
+      SAH.GraphQL.UnsubscribeNotification(subscriptionId: held.id))
+    // The connection serves its notifications in order, so after this answer the unsubscribe ran.
+    _ = try await held.roundTrip()
+    held.hold.release()
+
+    let error = await #expect(throws: RequestError.self) { try await held.answer.value }
+    #expect(error?.code == .requestCancelled)
+    try await held.expectNoSubscriber()
+  }
+
+  /// A connection that closes while its subscribe waits leaves no subscriber.
+  @Test
+  func aCloseOfTheConnectionDuringTheSubscribeLeavesNoSubscriber() async throws {
+    let held = try await HeldSubscribe.start(label: "GraphQLTunnelTests-close-early")
+
+    await held.harness.close()
+    held.hold.release()
+
+    await #expect(throws: (any Error).self) { try await held.answer.value }
+    try await held.expectNoSubscriber()
+  }
+
+  /// A session that closes while a subscribe on it waits refuses the request with `NOT_FOUND`, and
+  /// leaves no subscriber.
+  @Test
+  func aCloseOfTheSessionDuringTheSubscribeLeavesNoSubscriber() async throws {
+    let held = try await HeldSubscribe.start(label: "GraphQLTunnelTests-session-close-early")
+
+    _ = try await held.harness.connection.closeSession(
+      CloseSessionRequest(sessionId: held.fixture.otherSession))
+    held.hold.release()
+
+    let error = await #expect(throws: RequestError.self) { try await held.answer.value }
+    #expect(Self.errorCodes(of: try #require(error)) == [Self.notFoundCode])
+    try await held.expectNoSubscriber()
+  }
+
+  /// A subscribe that the agent refuses gives the error of the request, with the GraphQL errors in
+  /// its data. It sends no notification, and its id is free for the next subscribe.
+  @Test
+  func aRefusedSubscribeIsTheErrorOfTheRequest() async throws {
+    let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-subscribe-refused")
+    let id = SAH.GraphQL.SubscriptionId(rawValue: "subscription-refused-session")
+    let recorder = try #require(fixture.device.graphQLNotifications)
+
+    let error = await #expect(throws: RequestError.self) {
+      try await fixture.device.subscribe(
+        id: id, sessionId: SessionId(rawValue: "no-such-session"), query: Self.folderSubscription)
+    }
+    _ = try await fixture.device.subscribe(
+      id: id, sessionId: fixture.deviceSession, query: Self.folderSubscription)
+    let notifications = try await recorder.wait(for: "the end of the second subscription") {
+      $0.contains(where: \.endsSubscription)
+    }
+
+    #expect(error?.code == .invalidParams)
+    #expect(Self.errorCodes(of: try #require(error)) == [Self.notFoundCode])
+    #expect(
+      notifications == [
+        .next(
+          SAH.GraphQL.NextNotification(
+            subscriptionId: id, payload: ProbeEndpoint.event(ofGroup: Self.folderProbeName))),
+        .complete(SAH.GraphQL.CompleteNotification(subscriptionId: id)),
+      ])
+  }
+
   // MARK: - One agent, two connections, two folders (D88, D120)
 
   /// One agent serves two connections at the same time, each with a
@@ -490,6 +588,85 @@ import Testing
     return errorCodes(of: notifications)
   }
 
+  /// The code of the GraphQL error of a session that a call cannot reach.
+  private static let notFoundCode = "NOT_FOUND"
+
+  /// The event that a test writes to the folder probe after a subscribe.
+  private static let writtenEvent = SAH.GraphQL.ExecutionResult(
+    data: .object([ProbeEndpoint.feed(ofGroup: folderProbeName): .string("written")]))
+
+  /// The codes of the GraphQL errors in the data of a refused request.
+  ///
+  /// - Parameter error: The error of the request.
+  /// - Returns: The codes, in order.
+  private static func errorCodes(of error: RequestError) -> [String] {
+    guard case .array(let errors)? = jsonObject(of: error.data)?["errors"] else {
+      return []
+    }
+    return SAH.GraphQL.ExecutionResult(errors: errors).errorCodes
+  }
+
+  /// A subscribe of the folder probe on the second connection, which waits at a hold in the
+  /// endpoint.
+  private struct HeldSubscribe {
+    /// The agent with its two connections.
+    let fixture: TunnelFixture
+
+    /// The hold in the subscribe of the endpoint. A cancel does not end it.
+    let hold: UncancellableHold
+
+    /// The id of the subscription.
+    let id: SAH.GraphQL.SubscriptionId
+
+    /// The request. It ends with the answer of the agent.
+    let answer: Task<SAH.GraphQL.SubscribeResponse, any Error>
+
+    /// Whether the request ended.
+    let hasEnded: WatchedValue<Bool>
+
+    /// The connection of the subscription.
+    var harness: AgentClientHarness { fixture.other }
+
+    /// Sends the subscribe, and waits until it is at the hold.
+    ///
+    /// - Parameter label: The prefix of the names of the session folders.
+    /// - Returns: The held subscribe.
+    /// - Throws: What the agent start, the wire or the wait throws.
+    static func start(label: String) async throws -> HeldSubscribe {
+      let hold = UncancellableHold()
+      // A test that ends early lets the subscribe go, so nothing waits after it.
+      HarnessRegistry.runAtTheEndOfTheCurrentTest { hold.release() }
+      let fixture = try await TunnelFixture.make(
+        label: label, holdsStreams: true, subscribeHold: hold)
+      let id = SAH.GraphQL.SubscriptionId(rawValue: "subscription-waits")
+      let hasEnded = WatchedValue(false)
+      let answer = Task {
+        defer { hasEnded.update { $0 = true } }
+        return try await fixture.other.subscribe(
+          id: id, sessionId: fixture.otherSession, query: folderSubscription)
+      }
+      try await hold.waitForArrival()
+      return HeldSubscribe(fixture: fixture, hold: hold, id: id, answer: answer, hasEnded: hasEnded)
+    }
+
+    /// Runs one query on the connection of the subscription.
+    ///
+    /// - Returns: The result.
+    /// - Throws: What the wire throws.
+    func roundTrip() async throws -> SAH.GraphQL.ExecutionResult {
+      try await harness.execute(sessionId: nil, query: snapshotsCursorQuery)
+    }
+
+    /// Expects that the stream which the endpoint made after the hold ended, and that the endpoint
+    /// has no subscriber.
+    ///
+    /// - Throws: ``ConditionWaitTimedOut`` for a stream that does not end.
+    func expectNoSubscriber() async throws {
+      _ = try await fixture.log.endedStreams.wait(for: "the end of the stream of the endpoint") { $0 == 1 }
+      #expect(fixture.log.subscriberCount == 0)
+    }
+  }
+
   /// The error codes of each notification of a subscription.
   ///
   /// - Parameter notifications: The recorded notifications.
@@ -577,11 +754,15 @@ private struct TunnelFixture {
   ///   - label: The prefix of the names of the session folders.
   ///   - holdsStreams: Whether the subscription stream of each probe stays
   ///     open after its first event.
+  ///   - subscribeHold: Where the subscribe of each probe waits before it is live, or `nil` (the
+  ///     default) for no wait.
   /// - Returns: The fixture.
   /// - Throws: Whatever the agent start or the wire throws.
-  static func make(label: String, holdsStreams: Bool = false) async throws -> TunnelFixture {
+  static func make(
+    label: String, holdsStreams: Bool = false, subscribeHold: UncancellableHold? = nil
+  ) async throws -> TunnelFixture {
     let agent = try await AgentClientHarness.makeAgent()
-    let log = ProbeLog()
+    let log = ProbeLog(subscribeHold: subscribeHold)
     try await agent.registerSessionToolFactories(
       ProbeGroups.factories(log: log, holdsStreams: holdsStreams))
     let device = await AgentClientHarness.makeRecording(agent: agent)
@@ -630,9 +811,53 @@ private struct TunnelFixture {
   }
 }
 
-/// The record of the probe endpoints: the viewer of each call, in order, and
-/// the count of subscription streams that ended.
+/// The record of the probe endpoints: the viewer of each call, in order, the
+/// live subscribers, and the count of subscription streams that ended.
 private final class ProbeLog: Sendable {
+  /// The input of the stream of one subscriber.
+  typealias Subscriber = AsyncThrowingStream<String, Error>.Continuation
+
+  /// Where each subscribe waits before its subscriber is live, or `nil`.
+  let subscribeHold: UncancellableHold?
+
+  /// The live subscribers, by number, and the next number.
+  private let subscribers = Mutex<(live: [Int: Subscriber], next: Int)>(([:], 0))
+
+  /// Makes an empty record.
+  ///
+  /// - Parameter subscribeHold: Where each subscribe waits, or `nil`.
+  init(subscribeHold: UncancellableHold? = nil) {
+    self.subscribeHold = subscribeHold
+  }
+
+  /// The number of live subscribers.
+  var subscriberCount: Int { subscribers.withLock { $0.live.count } }
+
+  /// Makes a subscriber live until its stream ends.
+  ///
+  /// - Parameter subscriber: The input of its stream.
+  func add(_ subscriber: Subscriber) {
+    let number = subscribers.withLock { subscribers in
+      defer { subscribers.next += 1 }
+      subscribers.live[subscribers.next] = subscriber
+      return subscribers.next
+    }
+    subscriber.onTermination = { _ in
+      self.subscribers.withLock { $0.live[number] = nil }
+      self.endedStreams.update { $0 += 1 }
+    }
+  }
+
+  /// Gives one event to each subscriber that is live now. A later subscriber does not get it.
+  ///
+  /// - Parameter event: The event.
+  func write(_ event: SAH.GraphQL.ExecutionResult) {
+    let text = String(decoding: try! JSONEncoder().encode(event), as: UTF8.self)
+    for subscriber in subscribers.withLock({ Array($0.live.values) }) {
+      subscriber.yield(text)
+    }
+  }
+
   /// The viewer of each call, in order.
   let viewers = WatchedValue<[GraphQLViewer?]>([])
 
@@ -714,9 +939,9 @@ private struct ProbeEndpoint: GraphQLEndpoint {
     query _: String, variables _: [String: Map], operationName _: String?, viewer: GraphQLViewer?
   ) async throws -> AsyncThrowingStream<String, Error> {
     log.viewers.update { $0.append(viewer) }
+    await log.subscribeHold?.wait()
     let (stream, continuation) = AsyncThrowingStream<String, Error>.makeStream()
-    let log = log
-    continuation.onTermination = { _ in log.endedStreams.update { $0 += 1 } }
+    log.add(continuation)
     continuation.yield(#"{"data":{"\#(Self.feed(ofGroup: name))":"event"}}"#)
     if !holdsStreams {
       continuation.finish()

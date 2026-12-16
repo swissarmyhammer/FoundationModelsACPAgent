@@ -39,7 +39,7 @@ extension RoutedACPAgent {
     }
     handlers.registerMethod(SAH.GraphQL.Method.subscribe, params: SAH.GraphQL.SubscribeRequest.self)
     { request in
-      try self.startGraphQLSubscription(request, from: caller)
+      try await self.startGraphQLSubscription(request, from: caller)
     }
     handlers.registerNotification(
       SAH.GraphQL.Method.unsubscribe, params: SAH.GraphQL.UnsubscribeNotification.self
