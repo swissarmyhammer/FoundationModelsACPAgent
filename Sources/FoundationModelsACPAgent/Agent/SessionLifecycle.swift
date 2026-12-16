@@ -711,10 +711,21 @@ extension RoutedACPAgent {
   /// session that is idle gets no new `idle`. The end of a nested session does not wait for a
   /// parent that compacts (``SubagentAnnouncer/hurryEnd(of:)``).
   ///
+  /// The cancel also marks each open prompt of these sessions
+  /// (``PromptStateOwner/noteCancelRequested()``): a person can send a prompt to a nested
+  /// session. The caller notes the work before it cancels anything, so a prompt of a nested
+  /// session whose mail is not in its session yet sends none
+  /// (``PromptStateOwner/sendUnlessCancelled(_:)``). Without the mark here, only the close of the
+  /// nested session marked it, after the end of its run, and the closing session refused a mail
+  /// that came before.
+  ///
   /// - Parameter sessionIds: The sessions whose work the cancel stops.
   func noteCancelledWork(of sessionIds: [SessionId]) async {
     for sessionId in sessionIds {
       guard let nested = sessions[sessionId] else { continue }
+      for owner in nested.openPrompts {
+        await owner.noteCancelRequested()
+      }
       nested.surface.agents?.announcer.hurryEnd(of: nested.session.id)
       await nested.stateLedger.workCancelled()
       await noteCancelledWork(of: nested.children)

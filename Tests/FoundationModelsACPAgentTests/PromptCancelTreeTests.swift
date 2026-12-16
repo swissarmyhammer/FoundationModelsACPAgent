@@ -42,10 +42,14 @@ import Testing
     .endPass,
   ]
 
-  /// A `session/cancel` of a parent reaches a prompt that a person sent to its child session and
-  /// whose mail is not in the child yet: the cancel marks the prompt, and the prompt ends
-  /// `cancelled`. The run of the child works when the person sends the prompt, so the child
-  /// takes mail.
+  /// A `session/cancel` of a parent marks a prompt that a person sent to its child session,
+  /// before the cancel returns, so a prompt whose mail is not in the child yet sends none. The
+  /// run of the child works when the person sends the prompt, so the child takes mail.
+  ///
+  /// The cancel also ends the run of the child, and the end of that run closes the child session
+  /// a moment later. A prompt that only that close marked could send its mail before, and the
+  /// closing session refused it: the person got an error for a prompt that a stop ended. The
+  /// test reads the mark when the cancel returns, so it does not depend on the time of the close.
   @Test func aCancelOfAParentStopsAPromptOfItsChildBeforeItsMail() async throws {
     let cwd = makeResolvedDirectory(label: "\(Self.label)-repo")
     try AgentsToolTests.writeAgent(named: Self.childAgent, in: cwd)
@@ -63,6 +67,7 @@ import Testing
     let owner = PromptStateOwner(ledger: child.stateLedger)
     await agent.addOpenPrompt(owner, to: childId)
     let ends = WatchedValue<[StopReason]>([])
+    let isMarkedAtTheCancel = WatchedValue<Bool?>(nil)
     let prompt = PromptExecution(
       promptBlocks: [], promptState: owner, modelName: syntheticModelName,
       modelPrompt: Self.heldPrompt,
@@ -71,6 +76,8 @@ import Testing
       mcpServersSettled: {
         await Task {
           await agent.sessionCancel(CancelSessionNotification(sessionId: root))
+          let isMarked = await owner.cancelRequested
+          isMarkedAtTheCancel.update { $0 = isMarked }
           _ = try? await fixture.collector.wait(for: "the idle of the root after its cancel") {
             ScriptedPromptFixture.idleCount(in: $0.filter { $0.sessionId == root }) > 0
           }
@@ -80,12 +87,14 @@ import Testing
     await prompt.run(session: child.session, projector: child.projector) { reason in
       ends.update { $0.append(reason) }
     }
-    _ = try await ends.wait(for: "the end of the prompt of the child") { !$0.isEmpty }
-    let isMarked = await owner.cancelRequested
+    let transcript = await child.session.transcript
     await fixture.close()
 
-    #expect(isMarked)
-    #expect(ends.value == [.cancelled])
+    #expect(isMarkedAtTheCancel.value == true)
+    // The child had its first prompt, of its run. The prompt of the person sent no mail.
+    #expect(transcript.count { if case .prompt = $0 { true } else { false } } <= 1)
+    // The end event comes only while the child session lives; it never tells an error.
+    #expect(ends.value.allSatisfy { $0 == .cancelled }, "\(ends.value)")
   }
 
   /// The orderly shutdown in the same place cancels no prompt: it marks the prompt as
