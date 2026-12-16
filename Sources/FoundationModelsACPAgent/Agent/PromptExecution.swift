@@ -990,6 +990,9 @@ extension RoutedACPAgent {
     // a prompt gives its `idle` to the ledger before its end work takes it out of the open
     // prompts, so an open prompt can be one that already ended (task ^4332fjs).
     await noteCancelledWork(of: [params.sessionId])
+    // A fork that the work of the session builds now is stopped with the session. The mark comes
+    // before `cancelAll()`, so the build reads it when the stop of the Router ends its wait.
+    let stoppedForks = stopForkBuilds(of: params.sessionId)
     // `cancelAll()` stops all the work of the session, also with no prompt open:
     // queued mail, the answer in flight, and each run, inline or in the background,
     // with its pending requests (elicitation-plan task 3, task ^n8pcmtd). Router ends
@@ -1004,6 +1007,9 @@ extension RoutedACPAgent {
     // cancels the work of its own session and the runs that it started. The scheduled
     // agents of the session stay, with their saved copies; only a close ends them.
     await entry.surface.agents?.runner.cancelActiveRuns(caller: entry.session.id)
+    // A stopped fork has a recording node until the session directory removes it. The cancel
+    // returns after that, so no session list shows a cancelled fork after the cancel.
+    await awaitRemoval(ofStoppedForks: stoppedForks)
     var metadata = ACPAgentTelemetry.sessionMetadata(
       params.sessionId, parent: entry.parentSessionId)
     metadata[ACPAgentTelemetry.LogMetadataKey.cancelSignalId] = "\(signal)"

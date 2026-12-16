@@ -116,6 +116,13 @@ extension RoutedACPAgent {
   ///
   /// The session directory registers the fork and mails its first prompt after this call.
   ///
+  /// A fork with no request is work of its source, so a `session/cancel` of the source stops its
+  /// build (``ForkBuilds``, ``stopForkBuilds(of:)``). A stopped build makes no fork. A build that
+  /// made its fork before the stop refuses it, also when the fork is mounted: the fork leaves the
+  /// table, and the session directory removes its recording folder. A build whose task is
+  /// cancelled refuses its fork in the same way. The stop is read after the last wait of the
+  /// build, so no cancel that comes during the build keeps a fork.
+  ///
   /// - Parameters:
   ///   - request: The fork request of the session directory.
   ///   - launch: The id of the `session/fork` request that the fork is for
@@ -123,11 +130,40 @@ extension RoutedACPAgent {
   /// - Returns: The fork, mounted and not registered.
   /// - Throws: Whatever the load of the configuration, the composition, the build, the write of
   ///   the history or the mount throws, and the error of a fork at a calling tool call whose
-  ///   source history does not record that call (``ToolForkHistoryError``). A throw
-  ///   after the composition releases the surface. The session directory then refuses the fork
-  ///   and removes its recording folder.
+  ///   source history does not record that call (``ToolForkHistoryError``);
+  ///   `CancellationError` for a fork with no request whose source was cancelled, or whose task
+  ///   was cancelled, during the build. A throw after the composition releases the surface. The
+  ///   session directory then refuses the fork and removes its recording folder.
   func launchFork(_ request: SessionLaunchForkRequest, for launch: ForkLaunchID?) async throws
     -> any RoutedSession
+  {
+    let requested = launch.flatMap { forkLaunches[$0] }
+    guard requested == nil else {
+      return try await buildFork(request, for: launch)
+    }
+    forkBuilds.begin(request.forkID, of: SessionId(rawValue: request.sourceID.description))
+    defer { forkBuilds.end(request.forkID) }
+    let fork = try await buildFork(request, for: nil)
+    // No wait comes between this read and the return, and the cancel of the source sets its mark
+    // on this actor. So a cancel either finds the build here and gets its fork refused, or it
+    // comes after the build, when the call that forks made its fork.
+    guard !forkBuilds.isStopped(request.forkID), !Task.isCancelled else {
+      await discardUnopenedFork(request.forkID)
+      throw CancellationError()
+    }
+    return fork
+  }
+
+  /// Builds and mounts the fork of `request`: the work of ``launchFork(_:for:)``, which adds the
+  /// stop of the build by a cancel of the source.
+  ///
+  /// - Parameters:
+  ///   - request: The fork request of the session directory.
+  ///   - launch: The id of the `session/fork` request that the fork is for, or `nil` for none.
+  /// - Returns: The fork, mounted and not registered.
+  /// - Throws: As ``launchFork(_:for:)``.
+  private func buildFork(_ request: SessionLaunchForkRequest, for launch: ForkLaunchID?)
+    async throws -> any RoutedSession
   {
     let forkId = SessionId(rawValue: request.forkID.description)
     let requested = launch.flatMap { forkLaunches[$0] }
@@ -139,13 +175,25 @@ extension RoutedACPAgent {
       additionalRoots: placement.additionalRoots, clientMCPServers: placement.clientMCPServers,
       userPresence: placement.userPresence, resuming: forkId)
     do {
+      // A build that a cancel of the source stopped makes no fork, so no list shows one.
+      guard requested != nil || forkBuilds.reachFork(request.forkID) else {
+        throw CancellationError()
+      }
       let fork = try await request.makeFork(
         tools: composition.surface.tools, additionalDirectories: placement.additionalRoots)
+      forkBuilds.noteFork(request.forkID, recordsIn: fork.recordingDirectory)
       let history: SessionMergeEngine
       if let requested {
         history = requested.copiedHistory
       } else {
+        await forkHistoryGate?(request.forkID)
         history = try await toolForkHistory(of: fork, source: request.sourceID)
+        // A history that held the record at once had no wait that a cancel ends, so the stop is
+        // read here: a stopped fork is not mounted.
+        guard !forkBuilds.isStopped(request.forkID) else {
+          throw CancellationError()
+        }
+        try Task.checkCancellation()
       }
       let activation = try await mountFork(
         fork, composition: composition, placement: placement, history: history,
@@ -262,7 +310,7 @@ extension RoutedACPAgent {
     let forkTranscript = await fork.transcript
     let round = await callingRound(of: sourceId, forkedAs: forkTranscript)
     let sourceHistory: SessionMergeEngine
-    if let recorded = try await completeHistory(of: sourceId, holding: round) {
+    if let recorded = try await completeHistory(of: sourceId, holding: round, for: fork.id) {
       sourceHistory = recorded
     } else {
       sourceHistory = await RecordedHistory.read(
@@ -316,7 +364,8 @@ extension RoutedACPAgent {
   /// it when it handles the event. So the launcher waits until the projector handled each output
   /// that the source sent before (``SessionProjector/handleSentOutputs()``), and has no time limit:
   /// a slow client or a busy machine makes the fork late, and does not make it fail. The wait ends
-  /// when the source closes, when its projector stops, and when the task of the fork is cancelled.
+  /// when the source closes, when its projector stops, when the task of the fork is cancelled, and
+  /// when a cancel of the source stops the build of the fork (``ForkBuilds``).
   ///
   /// With no calling round, the fork needs the record of the answer that runs now, which the
   /// projector gets before the first call of that answer. With a calling round, a history that
@@ -326,21 +375,22 @@ extension RoutedACPAgent {
   /// - Parameters:
   ///   - sourceId: The source of the fork.
   ///   - round: The tool calls of the round that forked (``callingRound(of:forkedAs:)``).
+  ///   - fork: The id of the fork whose build waits.
   /// - Returns: The history, or `nil` when the table does not hold the source and the fork has no
   ///   calling round.
   /// - Throws: ``ToolForkHistoryError/callingToolCallNotRecorded(source:)`` when the history does
   ///   not hold a call of the round after the wait, also when the source left the table
   ///   meanwhile; the cancel of the wait.
-  private func completeHistory(of sourceId: SessionId, holding round: Set<String>) async throws
-    -> SessionMergeEngine?
-  {
+  private func completeHistory(
+    of sourceId: SessionId, holding round: Set<String>, for fork: ULID
+  ) async throws -> SessionMergeEngine? {
     guard let source = sessions[sourceId] else {
       return nil
     }
     if let history = sessions[sourceId]?.history, history.holdsToolCall(among: round) {
       return history
     }
-    try await Self.waitForSentOutputs(of: source.projector)
+    try await waitForSentOutputs(of: source.projector, for: fork)
     let history = sessions[sourceId]?.history
     guard round.isEmpty || history?.holdsToolCall(among: round) == true else {
       throw ToolForkHistoryError.callingToolCallNotRecorded(source: sourceId)
@@ -349,22 +399,64 @@ extension RoutedACPAgent {
   }
 
   /// Waits until a projector handled each output that its session sent before
-  /// (``SessionProjector/handleSentOutputs()``), or until the current task is cancelled.
+  /// (``SessionProjector/handleSentOutputs()``), until the current task is cancelled, or until a
+  /// cancel of the source stops the build of the fork (``ForkBuilds/stop(of:)``).
   ///
   /// A cancel ends the wait of the projector only while the session compacts, and a projector can
   /// wait for a client that does not read. So a task of its own waits for the projector, and the
-  /// caller waits for the end of a stream, which also ends at a cancel.
+  /// caller waits for the end of a stream, which also ends at a cancel and at the stop.
   ///
-  /// - Parameter projector: The projector.
-  /// - Throws: `CancellationError` when the current task is cancelled.
-  private static func waitForSentOutputs(of projector: SessionProjector) async throws {
+  /// - Parameters:
+  ///   - projector: The projector.
+  ///   - fork: The id of the fork whose build waits.
+  /// - Throws: `CancellationError` when the current task is cancelled, or when a cancel of the
+  ///   source stopped the build.
+  private func waitForSentOutputs(of projector: SessionProjector, for fork: ULID) async throws {
     let (handled, end) = AsyncStream.makeStream(of: Void.self)
     let wait = Task {
       await projector.handleSentOutputs()
       end.finish()
     }
     defer { wait.cancel() }
+    forkBuilds.whileWaiting(fork) { end.finish() }
     for await _ in handled {}
     try Task.checkCancellation()
+    guard !forkBuilds.isStopped(fork) else {
+      throw CancellationError()
+    }
+  }
+
+  /// Stops the build of each fork that the work of a session builds now: the part of a
+  /// `session/cancel` for the forks of the session (``ForkBuilds``). The call sets the marks and
+  /// returns with no wait.
+  ///
+  /// - Parameter sessionId: The session that the cancel stops.
+  /// - Returns: The id of each stopped fork whose build reached its fork, for
+  ///   ``awaitRemoval(ofStoppedForks:)``.
+  nonisolated func stopForkBuilds(of sessionId: SessionId) -> [ULID] {
+    forkBuilds.stop(of: sessionId)
+  }
+
+  /// Waits until each stopped fork is in no session list: until its build ended, and until the
+  /// session directory removed the recording folder of the fork that the build made. A list
+  /// reads the recorded forks from these folders, so a list after this call shows none of the
+  /// forks.
+  ///
+  /// Each wait ends. A stopped build ends its waits and refuses its fork
+  /// (``launchFork(_:for:)``). The session directory removes the folder of a refused fork when
+  /// its launcher throws, and a build that made no fork has no folder to wait for. A removal
+  /// that fails goes to the log of the Router, and the folder stays: the wait for it then ends
+  /// with the calling task. A cancel of the calling task ends each wait.
+  ///
+  /// - Parameter forks: The stopped forks (``stopForkBuilds(of:)``).
+  nonisolated func awaitRemoval(ofStoppedForks forks: [ULID]) async {
+    for fork in forks {
+      await forkBuilds.waitForEnd(of: fork)
+      guard let node = forkBuilds.refusedNode(of: fork) else {
+        continue
+      }
+      await FolderRemovalWait.wait(for: node)
+      forkBuilds.forgetRefusedNode(of: fork)
+    }
   }
 }

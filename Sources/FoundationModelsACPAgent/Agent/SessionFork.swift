@@ -201,17 +201,6 @@ extension RoutedACPAgent {
     return response
   }
 
-  /// Closes a fork that the session directory made for a `session/fork` request when the agent
-  /// cannot open it, so no live fork stays with no response.
-  ///
-  /// A fork in the session table closes as a `session/delete` closes a session: the teardown
-  /// closes the Router session, stops its projector and releases its surface
-  /// (``tearDownSession(_:entry:isShutdown:)``), and its entry and its snapshot key go. The
-  /// directory then holds no live session with the id. A fork that the table does not hold (a
-  /// launcher that built the fork with no surface of the agent) closes through the directory.
-  /// The record of the fork stays on disk, as for each closed session.
-  ///
-  /// - Parameter forkId: The id of the fork.
   /// Sends the context use of the copied transcript of a fork after the response of the fork,
   /// so the gauge of the client shows the context before the first turn of the fork ends
   /// (``transcriptUsageUpdate(of:)``).
@@ -228,7 +217,18 @@ extension RoutedACPAgent {
     }
   }
 
-  private func discardUnopenedFork(_ forkId: ULID) async {
+  /// Closes a fork that the session directory made for a `session/fork` request when the agent
+  /// cannot open it, so no live fork stays with no response.
+  ///
+  /// A fork in the session table closes as a `session/delete` closes a session: the teardown
+  /// closes the Router session, stops its projector and releases its surface
+  /// (``tearDownSession(_:entry:isShutdown:)``), and its entry and its snapshot key go. The
+  /// directory then holds no live session with the id. A fork that the table does not hold (a
+  /// launcher that built the fork with no surface of the agent) closes through the directory.
+  /// The record of the fork stays on disk, as for each closed session.
+  ///
+  /// - Parameter forkId: The id of the fork.
+  func discardUnopenedFork(_ forkId: ULID) async {
     let sessionId = SessionId(rawValue: forkId.description)
     if sessions[sessionId] != nil {
       await tearDownSession(sessionId)

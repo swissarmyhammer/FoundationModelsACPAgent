@@ -403,6 +403,10 @@ public actor RoutedACPAgent: Agent {
   /// request (``whileForkRequestWaits(_:_:)``).
   var forkLaunches: [ForkLaunchID: RequestedFork] = [:]
 
+  /// The forks that the work of a session builds now (``ForkBuilds``): a `session/cancel` of the
+  /// source stops each, and waits until the stopped fork is in no session list.
+  nonisolated let forkBuilds = ForkBuilds()
+
   /// Changes the session configuration of each http MCP server of the sessions
   /// (``MCPComposition/HTTPConfiguration``). Production changes nothing. A test changes it with
   /// ``useMCPHTTPConfiguration(_:)``, to route the server to an in-process loopback.
@@ -431,6 +435,13 @@ public actor RoutedACPAgent: Agent {
   /// `nil` for none. Production has none. A test gives one with ``useTeardownJoinGate(_:)``: it
   /// learns that the second caller waits, with no clock.
   var teardownJoinGate: (@Sendable (SessionId) async -> Void)?
+
+  /// A wait that runs in the build of a fork with no `session/fork` request, after the build made
+  /// its fork and before it reads the history of the source (``launchFork(_:for:)``), or `nil`
+  /// for none. Production has none. A test gives one with ``useForkHistoryGate(_:)``: it lets a
+  /// cancel of the source and the record of the call that forks come in that time, so the build
+  /// finds the record with no wait.
+  var forkHistoryGate: (@Sendable (ULID) async -> Void)?
 
   /// The teardown of each session that runs now, and the waits for its end
   /// (``SessionTeardowns``).
@@ -589,6 +600,13 @@ public actor RoutedACPAgent: Agent {
   /// - Parameter gate: The wait. It gets the id of the session of the run.
   func useChildRegistrationGate(_ gate: @escaping @Sendable (SessionId) async -> Void) {
     childRegistrationGate = gate
+  }
+
+  /// Sets ``forkHistoryGate`` for each build of a fork after this call. Only a test calls it.
+  ///
+  /// - Parameter gate: The wait. It gets the id of the fork.
+  func useForkHistoryGate(_ gate: @escaping @Sendable (ULID) async -> Void) {
+    forkHistoryGate = gate
   }
 
   /// Sets ``teardownGate`` for each teardown of a session after this call. Only a test calls it.

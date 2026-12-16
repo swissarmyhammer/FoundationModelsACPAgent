@@ -1607,6 +1607,46 @@ import Testing
       "at-call-cancelled-wait", prompt: Self.heldForkAtCallPrompt)
   }
 
+  /// A `session/cancel` of the source returns when the fork that its work builds is in no session
+  /// list. The read is at the return of the cancel, with no wait after it: the person who
+  /// cancelled reads the list then.
+  ///
+  /// The test forces the order that left a cancelled fork in the list for ever. The build made
+  /// its fork, so the fork has its recording node, and it has not read the history of its source.
+  /// There the build waits until the stop of the cancel cancelled its task, and until the
+  /// projector recorded the call that forks. So the build finds the record with no wait that a
+  /// cancel ends: it has only the stop of the cancel to read. A build that does not read it
+  /// mounts and returns its fork, and the session directory registers it.
+  @Test func aCancelOfTheSourceReturnsWhenTheForkThatItStopsIsInNoList() async throws {
+    let source = try await Self.makeHeldRecordSource("cancel-returns-unlisted")
+    let launcher = await Self.useForkLaunchWatch(in: source.fixture)
+    let agent = source.fixture.harness.agent
+    let held = try #require(await agent.sessions[source.fixture.sessionId])
+    let forkWasMade = WatchedValue(false)
+    await agent.useForkHistoryGate { _ in
+      forkWasMade.update { $0 = true }
+      // The wait ends when the stop of the cancel cancels the task of the call that forks.
+      _ = try? await WatchedValue(false).wait(for: "the cancel of the task of the fork") { $0 }
+      source.holder.release()
+      await Task { await held.projector.handleSentOutputs() }.value
+    }
+
+    try await Self.runHeldForkPrompt(on: source, prompt: Self.heldForkAtCallPrompt) {
+      _ = try await forkWasMade.wait(for: "the fork of the build") { $0 }
+      #expect(!Self.forkFolderNames(in: source.recordingFolder).isEmpty)
+
+      await agent.sessionCancel(CancelSessionNotification(sessionId: source.fixture.sessionId))
+
+      let left = try await Self.forks(in: source.fixture)
+      #expect(left.isEmpty, "\(left)")
+      #expect(Self.forkFolderNames(in: source.recordingFolder).isEmpty)
+      #expect(launcher.hasEnded.value)
+      #expect(!launcher.hasReturned.value)
+    }
+    let after = try await Self.forks(in: source.fixture)
+    #expect(after.isEmpty, "\(after)")
+  }
+
   /// Runs a prompt with a held record, cancels the source while the fork waits, and expects that
   /// no fork stays.
   ///
