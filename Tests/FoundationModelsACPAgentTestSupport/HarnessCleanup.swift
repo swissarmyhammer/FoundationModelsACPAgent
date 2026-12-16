@@ -1,3 +1,4 @@
+import FolderWatch
 import Foundation
 import FoundationModelsACP
 import FoundationModelsACPClient
@@ -60,26 +61,17 @@ public final class HarnessRegistry: Sendable {
   private let storesToEnd = Mutex<[SettingsStore]>([])
 
   /// The directories that the test made (``makeResolvedDirectory(label:)``). At the end of the
-  /// test, no folder in them may stay watched by the folder watcher of the host
-  /// (``leakedWatches()``, card ^6bxzhhx).
+  /// test, each watch of a folder in them ends (``waitUntilNoFolderIsWatched()``, card ^6bxzhhx).
   private let directories = Mutex<[URL]>([])
 
   /// The agents of the test: the agent of each harness, and each agent of
-  /// ``endAfterTheTest(_:)``. At the end of the test the trait shuts down each one, and waits
-  /// until each watch of their skills registries stopped, before the check of the watched folders
-  /// (card ^6bxzhhx). Thus the check runs after the close path of the product, and does not race
-  /// with the release of an agent.
+  /// ``endAfterTheTest(_:)``. At the end of the test the trait shuts down each one, before it
+  /// waits for the end of the watches of the test (card ^6bxzhhx). Thus the close path of the
+  /// product ends the watches, and not the release of an agent.
   ///
   /// A test that waits for the release of its agent hands it back first (``letGo(of:)``): a
   /// reference here keeps the agent until the end of the test (card ^qytf60q).
   private let agentsOfTheTest = Mutex<[RoutedACPAgent]>([])
-
-  /// `true` when a watch of the test can end after the end of the test body and of the shutdown
-  /// of its agents: after the test handed an agent back (``letGo(of:)``), or opened a part whose
-  /// stop does not wait for its watch (``expectLateWatchEnds()``). Then the check of the watched
-  /// folders first waits for the end of each watch of the folders of the test
-  /// (``waitForTheEndOfTheWatches()``).
-  private let hasLateWatchEnds = Mutex(false)
 
   /// The actions that end a resource of the test, for example the writer of a named pipe that
   /// the test held, which the trait runs at the end of the test on each path, before it closes a
@@ -180,36 +172,56 @@ public final class HarnessRegistry: Sendable {
   }
 
   /// Hands `agent` back: the trait neither shuts it down nor holds it, so the test can wait for
-  /// its release. The watches of the agent then end on the paths of its release, and the check
-  /// of the watched folders waits for that end (``waitForTheEndOfTheWatches()``).
+  /// its release. The watches of the agent then end on the paths of its release.
   ///
   /// - Parameter agent: The agent.
   public func letGo(of agent: RoutedACPAgent) {
     let isAgent: (RoutedACPAgent) -> Bool = { $0 === agent }
     agentsOfTheTest.withLock { $0.removeAll(where: isAgent) }
     agentsToEnd.withLock { $0.removeAll(where: isAgent) }
-    expectLateWatchEnds()
   }
 
-  /// Tells the registry that a watch of the test can end after the stop of its owner returned,
-  /// so the check of the watched folders waits for that end (``waitForTheEndOfTheWatches()``).
+  /// Waits until the folder watcher of the host watches no folder of the test
+  /// (``waitUntilUnwatched(_:on:sourceLocation:kept:)``). A watch that never ends fails the test:
+  /// a session or a registry of the test did not end.
+  func waitUntilNoFolderIsWatched() async {
+    await Self.waitUntilUnwatched("the test") { self.watchedFolders() }
+  }
+
+  /// Waits until `kept` gives no folder: each watch that a close, a shutdown or a release stopped
+  /// has ended.
   ///
-  /// A test whose part stops a watch after the stop returned calls it. A code context does not:
-  /// `CodeContext.stop()` returns after the watch of its root ended (card ^sebtxkg).
-  public func expectLateWatchEnds() {
-    hasLateWatchEnds.withLock { $0 = true }
-  }
-
-  /// Waits until the folder watcher of the host watches no folder of the test, when a watch of
-  /// the test can end late (``letGo(of:)``, ``expectLateWatchEnds()``). The wait reads each
-  /// change of the states of the watcher, with no clock and no time limit: a watch that never
-  /// stops keeps the test open, and the hang watcher of the run names it.
-  func waitForTheEndOfTheWatches() async {
-    guard hasLateWatchEnds.withLock({ $0 }) else {
+  /// A stop does not wait for each watch. A watch of a skills registry whose start is in progress
+  /// ends when its start ends, because a start can wait behind the system with no time limit
+  /// (Skills `stopWatching()`). A cancelled shutdown waits for none of its stops, and each of them
+  /// goes on to its end (``RoutedACPAgent/shutdown()``). So a read of the watched folders directly
+  /// after a stop can find a watch that ends a moment later; a test waits for the end here.
+  ///
+  /// The wait follows the states of the watcher and has the deadline of each wait of a test
+  /// (``TestWait/deadline``). A watch that never ends fails the test at the deadline, and the
+  /// failure names each folder and its owners (``describe(_:)``).
+  ///
+  /// - Parameters:
+  ///   - owner: What the watches belong to, for the failure message.
+  ///   - watcher: The watcher of the folders.
+  ///   - sourceLocation: The line the failure is reported at.
+  ///   - kept: Reads the folders that `watcher` still watches and must not keep.
+  public static func waitUntilUnwatched(
+    _ owner: String, on watcher: FolderWatcher = HostFolderWatcher.shared,
+    sourceLocation: SourceLocation = SourceLocation(
+      fileID: #fileID, filePath: #filePath, line: #line, column: #column),
+    kept: @escaping @Sendable () -> [URL]
+  ) async {
+    guard !kept().isEmpty else {
       return
     }
-    for await _ in HostFolderWatcher.shared.stateChanges() where leakedWatches().isEmpty {
-      return
+    await TestWait.guarding(
+      "the end of each folder watch of \(owner)", seen: { "still watched: \(describe(kept()))" },
+      sourceLocation: sourceLocation
+    ) {
+      for await _ in watcher.stateChanges() where kept().isEmpty {
+        return
+      }
     }
   }
 
@@ -263,22 +275,6 @@ public final class HarnessRegistry: Sendable {
     }
   }
 
-  /// Waits until each watch of the skills registries of the agents of the test stopped, also a
-  /// watch whose start was in progress at the close (`RoutedACPAgent.waitForWatchStops()`). Only
-  /// this check waits for such a watch; the shutdown of a session does not.
-  func waitForWatchStops() async {
-    for agent in distinctAgentsOfTheTest() {
-      await agent.waitForWatchStops()
-    }
-  }
-
-  /// The agents of the test, each one time, in the order of their registration.
-  ///
-  /// - Returns: The agents.
-  private func distinctAgentsOfTheTest() -> [RoutedACPAgent] {
-    Self.distinct(agentsOfTheTest.withLock { $0 })
-  }
-
   /// The agents of a list, each one time, in the order of their first place in the list.
   ///
   /// - Parameter agents: The agents.
@@ -296,15 +292,10 @@ public final class HarnessRegistry: Sendable {
   }
 
   /// The folders in a directory of the test that the folder watcher of the host
-  /// (``HostFolderWatcher/shared``) still watches: a session or a registry of the test that
-  /// nothing ended. Each test ends what it opens (card ^6bxzhhx), so the list is empty at the
-  /// end of a test.
-  ///
-  /// The read of the watcher is in this one place: when FolderWatch gives a public count of its
-  /// live routes, only this function changes.
+  /// (``HostFolderWatcher/shared``) watches now.
   ///
   /// - Returns: The folders, in the order of their paths.
-  func leakedWatches() -> [URL] {
+  func watchedFolders() -> [URL] {
     Self.watchedFolders(under: directories.withLock { $0 })
   }
 
@@ -322,23 +313,13 @@ public final class HarnessRegistry: Sendable {
   }
 
   /// The folders in a directory of the test that runs now that the folder watcher of the host
-  /// still watches (``leakedWatches()``). A test reads it after a close or a shutdown, to prove
-  /// that the close stopped each watch of the test.
+  /// watches (``watchedFolders()``). A test that proves the end of its watches gives it to
+  /// ``waitUntilUnwatched(_:on:sourceLocation:kept:)``.
   ///
   /// - Returns: The folders, in the order of their paths, or no folder for a test with no
   ///   registry.
   public static func watchedFoldersOfTheCurrentTest() -> [URL] {
-    current?.leakedWatches() ?? []
-  }
-
-  /// Records an issue that names each folder of ``leakedWatches()``, when there is one.
-  func recordLeakedWatches() {
-    let leaked = leakedWatches()
-    guard !leaked.isEmpty else {
-      return
-    }
-    Issue.record(
-      "The test left \(leaked.count) folders watched, so a session or a registry of the test did not end: \(Self.describe(leaked))")
+    current?.watchedFolders() ?? []
   }
 
   /// Names each folder with the owners of its live watches (``HostWatchOwners``), or with
@@ -603,9 +584,9 @@ public struct ClosesHarnessesTrait: SuiteTrait, TestTrait, TestScoping {
     registry.runEndActions()
     await registry.endAgents()
     await registry.endStores()
-    await registry.waitForWatchStops()
-    await registry.waitForTheEndOfTheWatches()
-    registry.recordLeakedWatches()
+    // The body and the end of its agents are done. The wait for the watches has its own deadline.
+    watch.cancel()
+    await registry.waitUntilNoFolderIsWatched()
     registry.removeAll()
   }
 }

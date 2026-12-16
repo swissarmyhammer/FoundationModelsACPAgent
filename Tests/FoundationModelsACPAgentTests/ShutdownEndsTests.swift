@@ -248,7 +248,7 @@ import Testing
     let shutdown = Task { await agent.shutdownAfterConnectionTeardown() }
     _ = try await visitor.outcome.wait(for: "the request waits for the client") { $0 == .waiting }
 
-    Self.cancel(shutdown)
+    shutdown.cancel()
     // Two events end the wait, so a product that does not close the connection fails the test
     // and does not hang it: the request ended, or the shutdown ended. A shutdown that ended
     // with an open agent side did not reject the request, and the wait for its outcome would
@@ -351,7 +351,7 @@ import Testing
   {
     let agent = harness.agent
     let shutdown = Task { await agent.shutdownAfterConnectionTeardown() }
-    cancel(shutdown)
+    shutdown.cancel()
     return try await closesTheConnection(after: shutdown, of: harness)
   }
 
@@ -360,18 +360,8 @@ import Testing
   /// - Parameter agent: The agent to shut down.
   private static func shutDownAndCancel(_ agent: RoutedACPAgent) async {
     let shutdown = Task { await agent.shutdownAfterConnectionTeardown() }
-    cancel(shutdown)
-    await shutdown.value
-  }
-
-  /// Cancels `shutdown`. A cancelled shutdown does not wait for its stops, so a folder watch of
-  /// the test can end after the shutdown returned: the check of the watched folders waits for
-  /// that end.
-  ///
-  /// - Parameter shutdown: The task of the shutdown.
-  private static func cancel(_ shutdown: Task<Void, Never>) {
-    HarnessRegistry.current?.expectLateWatchEnds()
     shutdown.cancel()
+    await shutdown.value
   }
 
   /// Tells whether the agent side of the connection of `harness` is closed: a closed side refuses
@@ -448,7 +438,7 @@ import Testing
     let updates = try await held.fixture.collector.wait(for: "the idle of the prompt") { updates in
       ScriptedPromptFixture.idleStopReason(in: updates) != nil
     }
-    cancel(shutdown)
+    shutdown.cancel()
     let isClosed = try await closesTheConnection(after: shutdown, of: harness)
     return HeldPromptEnd(
       stopReason: ScriptedPromptFixture.idleStopReason(in: updates), isClosed: isClosed)

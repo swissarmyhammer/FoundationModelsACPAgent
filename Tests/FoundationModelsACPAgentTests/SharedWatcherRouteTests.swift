@@ -18,6 +18,11 @@ import Testing
 /// A session that closes, in each way that a session ends (a close, a child run, a fork, a
 /// resume, a move to the Trash), leaves no watched folder below its working folder. An agent that
 /// shuts down leaves no watched folder of the test.
+///
+/// Each watch that this package starts (``HostWatchOwners``) ended when the close or the shutdown
+/// returns. A watch of a package below can end a moment later, when its start was in progress at
+/// the stop, so the tests wait for the end of those
+/// (``HarnessRegistry/waitUntilUnwatched(_:on:sourceLocation:kept:)``).
 @Suite(.closesHarnesses) struct SharedWatcherRouteTests {
   /// The prefix of the folders of each fixture of this suite.
   private static let label = "SharedWatcherRouteTests"
@@ -66,10 +71,12 @@ import Testing
         CloseSessionRequest(sessionId: session.sessionId))
       await session.harness.close()
     }
-    await agent.waitForWatchStops()
 
-    let kept = Set(HarnessRegistry.watchedFoldersOfTheCurrentTest()).subtracting(base)
-    #expect(kept.isEmpty, "\(HarnessRegistry.describe(kept.sorted { $0.path < $1.path }))")
+    let kept: @Sendable () -> [URL] = {
+      HarnessRegistry.watchedFoldersOfTheCurrentTest().filter { !base.contains($0) }
+    }
+    Self.expectNoOwnWatch(in: kept())
+    await HarnessRegistry.waitUntilUnwatched("the closed sessions", kept: kept)
   }
 
   // MARK: - Agent shutdown
@@ -86,12 +93,14 @@ import Testing
 
     await Self.shutDown(agent)
 
-    Self.expectNoRouteOfTheTest()
+    await Self.expectNoRouteOfTheTest()
   }
 
   /// A shutdown that is cancelled while it closes a session with a held prompt still stops each
   /// watch of the agent: each stop of the shutdown completes, also when its caller is cancelled.
-  /// A second shutdown then finds nothing to stop (the reproduction of lane T, card ^b4zf9hh).
+  /// The cancelled shutdown does not wait for its stops, and a second shutdown finds no session to
+  /// stop, so the test waits for the end of the watches (the reproduction of lane T, card
+  /// ^b4zf9hh).
   @Test func aCancelledShutdownLeavesNoRoute() async throws {
     let hold = ScriptedHold()
     let fixture = try await ScriptedPromptFixture.make(
@@ -107,9 +116,9 @@ import Testing
     shutdown.cancel()
     await shutdown.value
     hold.release()
-    await Self.shutDown(fixture.harness.agent)
+    await fixture.harness.agent.shutdown()
 
-    Self.expectNoRouteOfTheTest()
+    await Self.expectNoRouteOfTheTest()
   }
 
   /// A read of the user settings after the shutdown starts no watch: the shutdown ended the
@@ -122,7 +131,7 @@ import Testing
 
     _ = try await agent.settingsStore.value(at: [Self.profileKey], cwd: nil)
 
-    Self.expectNoRouteOfTheTest()
+    await Self.expectNoRouteOfTheTest()
   }
 
   // MARK: - The library watches of a folder
@@ -249,35 +258,54 @@ import Testing
 
   // MARK: - Helpers
 
-  /// Closes each session of `fixture` and its harness, and expects no watched folder below the
-  /// working folder. Then it shuts the agent down, and expects no watched folder of the test.
+  /// Closes each session of `fixture` and its harness, and expects that each watch below the
+  /// working folder ends. Then it shuts the agent down, and expects that each watch of the test
+  /// ends.
   ///
   /// - Parameter fixture: The fixture.
   private static func expectNoRouteAfterTheClose(of fixture: ScriptedPromptFixture) async {
     await fixture.close()
-    await fixture.harness.agent.waitForWatchStops()
-    let kept = HarnessRegistry.watchedFolders(under: [fixture.cwd])
+    let cwd = fixture.cwd
+    let kept: @Sendable () -> [URL] = { HarnessRegistry.watchedFolders(under: [cwd]) }
+    let ownWatches = Self.ownWatches(in: kept())
     let agent = fixture.harness.agent
     let followers = await agent.settingsStore.followerCount(of: fixture.cwd)
     let leases = await agent.marketplaceStores.leaseCount(of: fixture.cwd)
     let watchesLevel = await agent.settingsStore.watchesLevel(of: fixture.cwd)
     #expect(
-      kept.isEmpty,
+      ownWatches.isEmpty,
       """
-      \(HarnessRegistry.describe(kept)); settings followers \(followers), settings level watched \(watchesLevel), \
+      \(HarnessRegistry.describe(ownWatches)); settings followers \(followers), settings level watched \(watchesLevel), \
       marketplace leases \(leases)
       """)
-    await shutDown(fixture.harness.agent)
-    expectNoRouteOfTheTest()
+    await HarnessRegistry.waitUntilUnwatched("the closed sessions", kept: kept)
+    await shutDown(agent)
+    await expectNoRouteOfTheTest()
   }
 
-  /// Shuts `agent` down, and waits until each watch of its skills registries that was in its
-  /// start stopped.
+  /// Shuts `agent` down, and expects that each watch of this package ended when the shutdown
+  /// returned.
   ///
   /// - Parameter agent: The agent.
   private static func shutDown(_ agent: RoutedACPAgent) async {
     await agent.shutdown()
-    await agent.waitForWatchStops()
+    expectNoOwnWatch(in: HarnessRegistry.watchedFoldersOfTheCurrentTest())
+  }
+
+  /// The folders that this package itself watches (``HostWatchOwners``), and not a package below.
+  ///
+  /// - Parameter folders: The watched folders.
+  /// - Returns: The folders with an owner, in the order of `folders`.
+  private static func ownWatches(in folders: [URL]) -> [URL] {
+    folders.filter { !HostWatchOwners.owners(of: $0).isEmpty }
+  }
+
+  /// Expects that this package itself watches none of `folders`.
+  ///
+  /// - Parameter folders: The watched folders.
+  private static func expectNoOwnWatch(in folders: [URL]) {
+    let own = ownWatches(in: folders)
+    #expect(own.isEmpty, "\(HarnessRegistry.describe(own))")
   }
 
   /// Waits until the shared watcher watches `folder` or a folder below it. The watcher gives its
@@ -290,9 +318,10 @@ import Testing
     ) { _ in !HarnessRegistry.watchedFolders(under: [folder]).isEmpty }
   }
 
-  /// Expects that the shared watcher watches no folder of the test.
-  private static func expectNoRouteOfTheTest() {
-    let kept = HarnessRegistry.watchedFoldersOfTheCurrentTest()
-    #expect(kept.isEmpty, "\(HarnessRegistry.describe(kept))")
+  /// Expects that each watch of the shared watcher on a folder of the test ends.
+  private static func expectNoRouteOfTheTest() async {
+    await HarnessRegistry.waitUntilUnwatched("the test") {
+      HarnessRegistry.watchedFoldersOfTheCurrentTest()
+    }
   }
 }

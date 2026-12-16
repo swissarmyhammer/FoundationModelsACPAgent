@@ -79,14 +79,23 @@ private enum AgentRouteMeasurement {
     note("with a session \(measured.during)")
     await measured.agent.shutdown()
     note("the shutdown returned")
-    await measured.agent.waitForWatchStops()
+    // A watch whose start was in progress at the shutdown ends when its start ends.
+    await TestWait.yieldUntil("the routes of before the agent", seen: { watchedFolders() }) {
+      FolderWatcher.liveRouteCount == before
+    }
 
     let after = FolderWatcher.liveRouteCount
-    let folders = HostFolderWatcher.shared.states.keys.sorted { $0.path < $1.path }
-    note("after the shutdown \(after): \(HarnessRegistry.describe(folders))")
+    note("after the shutdown \(after): \(watchedFolders())")
     if after != before {
       exit(EXIT_FAILURE)
     }
+  }
+
+  /// Names each folder that the shared watcher watches now, with its owners.
+  ///
+  /// - Returns: The text.
+  private static func watchedFolders() -> String {
+    HarnessRegistry.describe(HostFolderWatcher.shared.states.keys.sorted { $0.path < $1.path })
   }
 
   /// The report file of the measurement of the test process `pid`, in the folder of that process

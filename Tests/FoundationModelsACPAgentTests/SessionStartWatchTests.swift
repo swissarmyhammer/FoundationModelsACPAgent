@@ -77,8 +77,8 @@ import Testing
   /// closed session.
   ///
   /// The close does not wait for a watch whose start is in progress: that watch stops itself
-  /// when its start ends. So the test waits for the stop events of the watches
-  /// (`waitForWatchStops()`) before it reads the watched folders (card ^gc7h255).
+  /// when its start ends. So the test waits for the end of the watches
+  /// (``HarnessRegistry/waitUntilUnwatched(_:on:sourceLocation:kept:)``, card ^gc7h255).
   @Test func theSessionsThatCloseWatchNoFolder() async throws {
     let watcher = FolderWatcher(events: GivenFolderEvents(), clock: GivenClock())
     let agent = try await makeStubAgent(
@@ -94,9 +94,9 @@ import Testing
         CloseSessionRequest(sessionId: session.sessionId))
       await session.harness.close()
     }
-    await agent.waitForWatchStops()
 
-    let kept = Set(watcher.states.keys).subtracting(base)
-    #expect(kept.isEmpty, "\(kept.map(\.path).sorted())")
+    await HarnessRegistry.waitUntilUnwatched("the closed sessions", on: watcher) {
+      Set(watcher.states.keys).subtracting(base).sorted { $0.path < $1.path }
+    }
   }
 }
