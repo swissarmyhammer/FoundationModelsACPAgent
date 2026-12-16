@@ -237,12 +237,15 @@ import Testing
 
   /// A cancel of a shutdown whose step waits for a reply of the client ends that request with
   /// `ConnectionError.closed`. The step is a hook visitor of the `SessionEnd`: the shutdown waits
-  /// for its delivery, and the client holds the permission request with no answer.
+  /// for its delivery, and the client holds the permission request with no answer. The client of
+  /// the fixture resolves its requests, so it holds the request and does not refuse it at once: a
+  /// refusal would end the request before the close of the connection does.
   @Test
   func aCancelledShutdownEndsTheRequestThatWaitsForTheClient() async throws {
     let visitor = RequestingSessionEndVisitor()
     let fixture = try await ScriptedPromptFixture.make(
-      script: [.endPass], label: "\(Self.label)-request", hookVisitors: [visitor])
+      script: [.endPass], label: "\(Self.label)-request", hookVisitors: [visitor],
+      resolvesRequests: true)
     visitor.target.update { $0 = (fixture.harness.agentConnection, fixture.sessionId) }
     let agent = fixture.harness.agent
     let shutdown = Task { await agent.shutdownAfterConnectionTeardown() }

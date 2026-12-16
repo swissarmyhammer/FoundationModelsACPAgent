@@ -107,7 +107,10 @@ public enum TestWait {
   /// last thing seen, and cancels the task of the wait so `body` returns.
   ///
   /// The clock is the failure path only: a `body` that returns cancels the timer, and the
-  /// timer ends before this call returns, so it never touches a task that ended.
+  /// timer ends before this call returns, so it never touches a task that ended. A wait that
+  /// returns at its deadline has its failure recorded before it returns.
+  ///
+  /// `seen` runs while the wait still holds its task: it must not wait for the guarded task.
   ///
   /// - Parameters:
   ///   - condition: What the wait is for.
@@ -126,16 +129,15 @@ public enum TestWait {
     let current = withUnsafeCurrentTask { task in task.map { GuardedTask(task: $0) } }
     state.withLock { $0.target = current }
     let timer = timer {
-      let cancelled = state.withLock { state -> Bool in
-        guard let target = state.target else { return false }
-        target.task.cancel()
-        return true
-      }
-      if cancelled {
+      // The failure is recorded before the cancel, in one step with it: `body` returns only after
+      // the lock is free, so the caller of a wait that returned at its deadline finds the failure.
+      state.withLock { state in
+        guard let target = state.target else { return }
         Issue.record(
           Comment(
             rawValue: ConditionWaitTimedOut(condition: condition, lastSeen: seen()).description),
           sourceLocation: sourceLocation)
+        target.task.cancel()
       }
     }
     defer {

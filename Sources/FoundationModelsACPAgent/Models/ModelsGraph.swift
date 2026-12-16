@@ -95,6 +95,13 @@ public final class ModelsGraph: GraphQLEndpoint, Sendable {
     await feed.stop(profiles: engine.profileStore)
   }
 
+  /// Waits until the endpoint started its two store watches: the user level of the settings
+  /// store and of the profile store. The endpoint starts them in tasks at its init.
+  func waitForWatchStart() async {
+    _ = await feed.settingsWatch.value
+    _ = await feed.profileWatch.value
+  }
+
   /// Makes the endpoint.
   ///
   /// - Parameters:

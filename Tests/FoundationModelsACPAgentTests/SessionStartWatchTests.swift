@@ -85,6 +85,7 @@ import Testing
       name: AgentClientHarness.dotfolderName,
       cacheDirectory: makeResolvedDirectory(label: "\(Self.label)-close-cache"),
       folderWatcher: watcher)
+    await agent.waitForStartWatches(on: watcher)
     let base = Set(watcher.states.keys)
 
     for index in 0..<Self.sessionCount {
