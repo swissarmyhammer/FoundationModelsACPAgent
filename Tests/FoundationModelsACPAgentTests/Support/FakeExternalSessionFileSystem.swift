@@ -169,6 +169,9 @@ final class FakeExternalSessionFileSystem: ExternalSessionFileSystem {
     /// The number of directory reads.
     var directoryReads = 0
 
+    /// The path of the folder of each directory read, in order.
+    var listedFolders: [String] = []
+
     /// The number of opens of each file.
     var opens: [String: Int] = [:]
 
@@ -347,6 +350,9 @@ final class FakeExternalSessionFileSystem: ExternalSessionFileSystem {
   /// The number of directory reads.
   var directoryReadCount: Int { state.withLock { $0.directoryReads } }
 
+  /// The path of the folder of each directory read, in order.
+  var listedFolders: [String] { state.withLock { $0.listedFolders } }
+
   /// The number of opens of each file, by its path.
   var opens: [String: Int] { state.withLock { $0.opens } }
 
@@ -369,6 +375,7 @@ final class FakeExternalSessionFileSystem: ExternalSessionFileSystem {
   func items(in folder: URL) throws -> [ExternalSessionDirectoryItem] {
     let (items, hook) = state.withLock { state in
       state.directoryReads += 1
+      state.listedFolders.append(folder.path)
       let items = (state.folders[folder.path] ?? []).filter { !$0.hasPrefix(".") }.map { name in
         Self.item(at: folder.appendingPathComponent(name), in: state)
       }

@@ -126,6 +126,15 @@ struct FakeSessionStore: Sendable {
     return Self.root.appendingPathComponent("projects/\(project)/\(id(of: number)).jsonl")
   }
 
+  /// The folder of the session files of a project in the root.
+  ///
+  /// - Parameter project: The project.
+  /// - Returns: The folder.
+  func projectFolder(_ project: Int) -> URL {
+    Self.projectsFolder.appendingPathComponent(
+      ImportSourceAgent.projectKey(of: folder(ofProject: project)), isDirectory: true)
+  }
+
   /// The path of a file relative to the root.
   ///
   /// - Parameter number: The number of the file.

@@ -199,14 +199,21 @@ import Testing
     let summary = Self.summary(
       of: target, title: nil, agentID: Self.sourceAgentID, agentName: nil,
       folder: Self.targetFolder)
+    // The projector of the fixture follows its directory, so the `messageDelivered` of the send
+    // reaches it at a time that the test does not control. This projector follows a directory
+    // that delivered nothing: it gets only the events that the test gives it.
+    let quietDirectory = InMemorySessionDirectory()
+    quietDirectory.register(summary)
+    let quiet = SubagentMessageProjector(directory: quietDirectory)
+    quiet.attach(targetId) { _ in }
     for event: SessionDirectoryEvent in [
       .started(summary, requestedByClient: nil), .factsChanged(summary),
       .stateChanged(id: target, state: .working, lastSummary: nil), .trashed(id: target),
     ] {
-      await projector.directoryEventArrived(event)
+      await quiet.directoryEventArrived(event)
     }
 
-    let updates = projector.delivered(message.id, to: targetId)
+    let updates = quiet.delivered(message.id, to: targetId)
 
     #expect(updates.isEmpty)
   }

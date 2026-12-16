@@ -125,36 +125,87 @@ import Testing
   }
 
   /// A folder that a client follows before its root starts, as at the launch of an app, is found
-  /// and read before the rest of the root: its directory is read before the folder of the
-  /// projects, and the first reads are of its files. So its first row does not wait for the find
-  /// of the whole root.
+  /// and read before the rest of the root: its directory is the first that the index lists, before
+  /// the folder of the projects, and the first reads are of its files. So its first row does not
+  /// wait for the find of the whole root. The finished index has the rows of a build with no
+  /// follow.
   @Test
   func aFolderFollowedBeforeTheRootStartsIsReadFirst() async throws {
-    let store = FakeSessionStore.make(fileCount: Self.followedFileCount, projectCount: Self.followedProjectCount)
+    let store = Self.makeFollowedStore()
     let index = store.makeIndex()
     let project = Self.followedProjectCount - 1
-    let directoryReads = WatchedValue<Int?>(nil)
-    store.fileSystem.setListingHook(for: FakeSessionStore.projectsFolder) {
-      directoryReads.update { $0 = store.fileSystem.directoryReadCount }
-    }
 
     try await index.whileFollowing(folder: store.folder(ofProject: project)) {
       await index.replaceRoots(store.roots)
       await index.waitUntilIdle()
     }
 
-    // The read of the followed folder, then the read of the folder of the projects.
-    #expect(directoryReads.value == 2)
+    let listed = store.fileSystem.listedFolders
+    #expect(listed.first == store.projectFolder(project).path, "\(listed)")
+    #expect(listed.dropFirst().first == FakeSessionStore.projectsFolder.path, "\(listed)")
     let first = store.fileSystem.reads.prefix(ExternalSessionIndex.workerCount)
-    let rootPath = FakeSessionStore.root.path + "/"
     #expect(
-      first.allSatisfy { store.isPath(String($0.path.dropFirst(rootPath.count)), ofProject: project) },
+      first.allSatisfy { $0.path.hasPrefix(store.projectFolder(project).path + "/") },
       "\(first.map(\.path))")
-    #expect(await index.indexState.filesRead == Self.followedFileCount)
+    #expect(try await Self.rows(of: index) == Self.rowsOfABuildWithNoFollow())
     await index.stop()
   }
 
-  /// The store of ``aFolderFollowedBeforeTheRootStartsIsReadFirst()``: each project has more files
+  /// A folder that a client follows while a new root finds an other followed folder is found by
+  /// the follow itself, before the find of the whole root: the directory of each of the two
+  /// folders is listed before the folder of the projects.
+  @Test
+  func aFolderFollowedDuringTheFindOfAnotherIsFoundBeforeTheRoot() async throws {
+    let store = Self.makeFollowedStore()
+    let index = store.makeIndex()
+    let (first, second) = (store.projectFolder(0), store.projectFolder(1))
+    // The find of the first folder waits in its directory read until the second folder is listed.
+    let secondListed = DispatchSemaphore(value: 0)
+    let firstListing = WatchedValue(false)
+    store.fileSystem.setListingHook(for: first) {
+      firstListing.update { $0 = true }
+      secondListed.wait()
+    }
+    store.fileSystem.setListingHook(for: second) { secondListed.signal() }
+
+    try await index.whileFollowing(folder: store.folder(ofProject: 0)) {
+      await index.replaceRoots(store.roots)
+      _ = try await firstListing.wait(for: "the find of the first folder runs") { $0 }
+      try await index.whileFollowing(folder: store.folder(ofProject: 1)) {
+        await index.waitUntilIdle()
+      }
+    }
+
+    let listed = store.fileSystem.listedFolders
+    let root = try #require(listed.firstIndex(of: FakeSessionStore.projectsFolder.path))
+    #expect(Set(listed[..<root]) == [first.path, second.path], "\(listed)")
+    #expect(try await Self.rows(of: index) == Self.rowsOfABuildWithNoFollow())
+    await index.stop()
+  }
+
+  /// The store of the tests of a followed folder.
+  private static func makeFollowedStore() -> FakeSessionStore {
+    FakeSessionStore.make(fileCount: followedFileCount, projectCount: followedProjectCount)
+  }
+
+  /// The id and the working folder of each session of an index, sorted.
+  private static func rows(of index: ExternalSessionIndex) async throws -> [String] {
+    try await index.externalSessions(ExternalSessionQuery(automated: true, limit: followedFileCount))
+      .sessions.map { "\($0.sourceID) \($0.cwd?.path ?? "")" }.sorted()
+  }
+
+  /// The rows of a full build of the same store with no follow.
+  private static func rowsOfABuildWithNoFollow() async throws -> [String] {
+    let store = makeFollowedStore()
+    let index = store.makeIndex()
+    await index.replaceRoots(store.roots)
+    await index.waitUntilIdle()
+    let rows = try await rows(of: index)
+    await index.stop()
+    return rows
+  }
+
+  /// The store of the tests of a followed folder: each project has more files
   /// than the index has workers.
   private static let followedFileCount = 60
   private static let followedProjectCount = 6
