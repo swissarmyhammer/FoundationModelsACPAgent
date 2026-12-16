@@ -523,9 +523,14 @@ actor SessionProjector {
   /// ignores a cancel of its task: a cancelled shutdown still reads a history that holds what the
   /// session sent. A stopped projector has nothing left to handle, and the wait ends at once.
   ///
-  /// - Parameter limit: The longest wait. A stuck session cannot hold the quit.
+  /// - Parameters:
+  ///   - limit: The longest wait. A stuck session cannot hold the quit.
+  ///   - bound: Returns when `limit` passed. The default sleeps on the clock; a test gives a
+  ///     bound that it ends itself.
   /// - Returns: `true` when the inbox was drained, `false` at the limit.
-  func drain(within limit: Duration) async -> Bool {
+  func drain(within limit: Duration, bound: @escaping DrainBound = SessionProjector.clockBound)
+    async -> Bool
+  {
     let outcome = DrainRace()
     let inbox = inbox
     return await withCheckedContinuation { (result: CheckedContinuation<Bool, Never>) in
@@ -536,11 +541,17 @@ actor SessionProjector {
         outcome.finish(true)
       }
       Task {
-        try? await Task.sleep(for: limit)
+        await bound(limit)
         outcome.finish(false)
       }
     }
   }
+
+  /// The bound of a drain: it returns when the limit passed.
+  typealias DrainBound = @Sendable (Duration) async -> Void
+
+  /// The bound of a drain on the clock.
+  static let clockBound: DrainBound = { limit in try? await Task.sleep(for: limit) }
 
   /// Drains the inboxes of all `projectors` at the same time, under one limit.
   ///
@@ -550,11 +561,15 @@ actor SessionProjector {
   /// - Parameters:
   ///   - projectors: The projectors to drain.
   ///   - limit: The longest wait, for all of them together.
+  ///   - bound: Returns when `limit` passed (``drain(within:bound:)``).
   /// - Returns: For each projector, in order, `true` when its inbox was drained and `false` at the limit.
-  static func drain(_ projectors: [SessionProjector], within limit: Duration) async -> [Bool] {
+  static func drain(
+    _ projectors: [SessionProjector], within limit: Duration,
+    bound: @escaping DrainBound = SessionProjector.clockBound
+  ) async -> [Bool] {
     await withTaskGroup(of: (Int, Bool).self) { group in
       for (index, projector) in projectors.enumerated() {
-        group.addTask { (index, await projector.drain(within: limit)) }
+        group.addTask { (index, await projector.drain(within: limit, bound: bound)) }
       }
       var drained = [Bool](repeating: false, count: projectors.count)
       for await (index, outcome) in group {
