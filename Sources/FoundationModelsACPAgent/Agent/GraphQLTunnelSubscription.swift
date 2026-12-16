@@ -24,9 +24,10 @@ extension RoutedACPAgent {
   /// client that must lose no change subscribes first, and reads after the
   /// answer.
   ///
-  /// An unsubscribe, a close of the connection and a cancel of the request end
-  /// a subscribe that waits. The stream that the endpoint can still give then
-  /// is released, so no subscriber stays.
+  /// An unsubscribe, a close of the connection or of the session, and a cancel
+  /// of the request end a subscribe that waits, also when the endpoint does not
+  /// answer (``GraphQLTunnelSubscriptions/Opening``). The stream that the
+  /// endpoint can still give then is released, so no subscriber stays.
   ///
   /// - Parameters:
   ///   - request: The params of the call.
@@ -41,14 +42,8 @@ extension RoutedACPAgent {
   ) async throws -> SAH.GraphQL.SubscribeResponse {
     let id = request.subscriptionId
     let subscriptions = graphQLSubscriptions
-    let opening = subscriptions.open(id, of: caller) {
-      do {
-        return try await self.openGraphQLSubscription(request, from: caller)
-      } catch {
-        // A cancelled endpoint can give an error of its own, and the cancel is the reason.
-        try Task.checkCancellation()
-        throw error
-      }
+    let opening = subscriptions.open(id, of: caller, sessionId: request.sessionId) {
+      try await self.openGraphQLSubscription(request, from: caller)
     }
     guard let opening else {
       throw RequestError(
@@ -62,23 +57,18 @@ extension RoutedACPAgent {
       subscriptions.finish(id, of: caller, generation: opening.generation)
     }
     do {
-      let events = try await withTaskCancellationHandler {
-        // The close of a connection cancels this request and waits for its end. So the cancel ends
-        // the wait, also for an endpoint that does not read its own cancel.
-        guard await CancellableWait.untilEnd(of: { _ = await opening.events.result }) else {
-          throw CancellationError()
-        }
-        return try await opening.events.value
-      } onCancel: {
-        release()
-        opening.events.cancel()
+      let events = try await opening.stream()
+      guard let connection = await connections.path(of: caller)?.connection else {
+        throw GraphQLTunnelError.connectionNotFound(caller)
       }
-      let isLive = subscriptions.run(id, of: caller, generation: opening.generation) {
-        await self.runGraphQLSubscription(id, events: events, from: caller, release: release)
-      }
-      guard isLive else {
-        throw CancellationError()
-      }
+      // The events start after the answer is on the wire, so no event comes before it. The
+      // stream is released when the events never start, and that ends its subscriber.
+      connection.afterRespondingToCurrentRequest(
+        {
+          _ = subscriptions.run(id, of: caller, generation: opening.generation) {
+            await self.runGraphQLSubscription(id, events: events, from: caller, release: release)
+          }
+        }, onDiscard: release)
     } catch {
       release()
       throw Self.refusal(error)

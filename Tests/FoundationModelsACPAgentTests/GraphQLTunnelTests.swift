@@ -430,6 +430,54 @@ import Testing
     try await held.expectNoSubscriber()
   }
 
+  /// An unsubscribe ends a subscribe whose endpoint does not answer: the request gets
+  /// `requestCancelled` while the endpoint still holds its subscribe.
+  @Test
+  func anUnsubscribeEndsASubscribeWhoseEndpointDoesNotAnswer() async throws {
+    let held = try await HeldSubscribe.start(label: "GraphQLTunnelTests-unsubscribe-stuck")
+
+    try await held.harness.connection.sendExtensionNotification(
+      SAH.GraphQL.Method.unsubscribe,
+      SAH.GraphQL.UnsubscribeNotification(subscriptionId: held.id))
+
+    let error = await #expect(throws: RequestError.self) { try await held.answer.value }
+    #expect(error?.code == .requestCancelled)
+  }
+
+  /// The close of its session ends a subscribe whose endpoint does not answer: the request gets
+  /// `NOT_FOUND` while the endpoint still holds its subscribe.
+  @Test
+  func aCloseOfTheSessionEndsASubscribeWhoseEndpointDoesNotAnswer() async throws {
+    let held = try await HeldSubscribe.start(label: "GraphQLTunnelTests-session-close-stuck")
+
+    _ = try await held.harness.connection.closeSession(
+      CloseSessionRequest(sessionId: held.fixture.otherSession))
+
+    let error = await #expect(throws: RequestError.self) { try await held.answer.value }
+    #expect(Self.errorCodes(of: try #require(error)) == [Self.notFoundCode])
+  }
+
+  /// The answer of a subscribe is on the wire before the first event of its subscription, also
+  /// when the stream of the endpoint holds an event at its start.
+  @Test
+  func theAnswerOfASubscribeComesBeforeItsFirstEvent() async throws {
+    let fixture = try await TunnelFixture.make(label: "GraphQLTunnelTests-order", tapsWire: true)
+    let recorder = try #require(fixture.other.graphQLNotifications)
+
+    _ = try await fixture.other.subscribe(
+      id: SAH.GraphQL.SubscriptionId(rawValue: "subscription-order"),
+      sessionId: fixture.otherSession, query: Self.folderSubscription)
+    _ = try await recorder.wait(for: "the end of the subscription") {
+      $0.contains(where: \.endsSubscription)
+    }
+
+    // The subscribe is the last request of the connection, so its answer is the last result.
+    let lines = try #require(await fixture.other.wireTap?.lines)
+    let answer = try #require(lines.lastIndex { $0.contains("\"result\"") })
+    let firstEvent = try #require(lines.firstIndex { $0.contains(SAH.GraphQL.Method.next) })
+    #expect(answer < firstEvent)
+  }
+
   /// A connection that closes while its subscribe waits leaves no subscriber.
   @Test
   func aCloseOfTheConnectionDuringTheSubscribeLeavesNoSubscriber() async throws {
@@ -756,10 +804,12 @@ private struct TunnelFixture {
   ///     open after its first event.
   ///   - subscribeHold: Where the subscribe of each probe waits before it is live, or `nil` (the
   ///     default) for no wait.
+  ///   - tapsWire: Whether the second connection keeps the lines that the agent sent.
   /// - Returns: The fixture.
   /// - Throws: Whatever the agent start or the wire throws.
   static func make(
-    label: String, holdsStreams: Bool = false, subscribeHold: UncancellableHold? = nil
+    label: String, holdsStreams: Bool = false, subscribeHold: UncancellableHold? = nil,
+    tapsWire: Bool = false
   ) async throws -> TunnelFixture {
     let agent = try await AgentClientHarness.makeAgent()
     let log = ProbeLog(subscribeHold: subscribeHold)
@@ -767,7 +817,8 @@ private struct TunnelFixture {
       ProbeGroups.factories(log: log, holdsStreams: holdsStreams))
     let device = await AgentClientHarness.makeRecording(agent: agent)
     let other = await AgentClientHarness.makeRecording(
-      agent: agent, connectionInfo: .makeHTTP(bearerToken: TestBearerToken.client))
+      agent: agent, tapsWire: tapsWire,
+      connectionInfo: .makeHTTP(bearerToken: TestBearerToken.client))
     let deviceFolder = makeResolvedDirectory(label: "\(label)-device")
     let otherFolder = makeResolvedDirectory(label: "\(label)-other")
     let deviceSession = try await openSession(on: device, in: deviceFolder)
