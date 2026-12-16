@@ -12,6 +12,7 @@ import Synchronization
 ///
 /// - **Step A, find.** Directory reads with the resource keys of the size, the date and the
 ///   kind. No file is opened. Each new file is an entry in the state `found`.
+///   The folders that a client follows when a root starts come first, then the whole root.
 /// - **Step B, read.** Four worker tasks at the utility priority read the metadata windows of
 ///   each file in the state `found`: at most 384 KB of a file, never the full file. The read
 ///   queue has two levels (``ExternalSessionReadQueue``): the files of a folder that a client
@@ -203,8 +204,12 @@ actor ExternalSessionIndex {
     resumeIdleWaiters()
   }
 
-  /// Starts a new root: the task of its events, then the load of its index file, its watch and
-  /// its first find.
+  /// Starts a new root: the task of its events, then the load of its index file, the find of
+  /// each folder that a client follows now, its watch and its first find.
+  ///
+  /// A follow can come before the root, for example at the launch of an app. The find of the
+  /// followed folder then comes before the watch and the find of the whole root, so its first row
+  /// waits for neither: it costs the read of one folder and of one file, for a root of any size.
   private func startRoot(_ agent: ImportSourceAgent, url: URL, prefixes: [String]) {
     nextGeneration += 1
     let generation = nextGeneration
@@ -224,6 +229,7 @@ actor ExternalSessionIndex {
     chainFileTask(of: agent) { [fileSystem] index in
       let loaded = file.flatMap { Self.loadEntries(from: $0, of: agent, root: url, fileSystem) }
       await index.install(loaded ?? [:], of: agent, generation: generation)
+      await index.findFollowedFolders(of: agent, generation: generation)
       let folders = agent.layout.folders.map { url.appendingPathComponent($0, isDirectory: true) }
       let watch = await fileSystem.watch(folders) { [weak index] batch in
         index?.receiveEvents(batch, input: input)
@@ -1209,9 +1215,7 @@ extension ExternalSessionIndex {
       queue.move(projectKey: projectKey, of: agent, to: .folder) { key in
         root.entries[key.path]?.summary.modified ?? .distantPast
       }
-      if !isStopped, !root.hasEntries(ofProject: projectKey),
-        !root.isFinding(project: projectKey)
-      {
+      if needsFind(ofProject: projectKey, in: root) {
         let generation = root.generation
         spawn { index in
           await index.find(agent, scope: .project(projectKey), generation: generation, level: .folder)
@@ -1219,6 +1223,23 @@ extension ExternalSessionIndex {
       }
     }
     startWorkers()
+  }
+
+  /// True when a follow of a project folder must find the folder: the root has no entry of it,
+  /// and no find of it runs.
+  private func needsFind(ofProject projectKey: String, in root: ExternalSessionRoot) -> Bool {
+    !isStopped && !root.hasEntries(ofProject: projectKey) && !root.isFinding(project: projectKey)
+  }
+
+  /// Finds each project folder that a client follows now and that a new root has no entry of, and
+  /// queues its files at level 1.
+  private func findFollowedFolders(of agent: ImportSourceAgent, generation: Int) async {
+    guard agent.layout.hasProjectFolders else { return }
+    for projectKey in Set(follows.values) {
+      guard let root = roots[agent], root.generation == generation else { return }
+      guard needsFind(ofProject: projectKey, in: root) else { continue }
+      await find(agent, scope: .project(projectKey), generation: generation, level: .folder)
+    }
   }
 
   /// Moves the queued files of a project folder back to level 2, when no client follows the

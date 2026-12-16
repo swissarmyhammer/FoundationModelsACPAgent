@@ -124,6 +124,41 @@ import Testing
     #expect(others.count <= ExternalSessionIndex.workerCount, "\(others.count) other files")
   }
 
+  /// A folder that a client follows before its root starts, as at the launch of an app, is found
+  /// and read before the rest of the root: its directory is read before the folder of the
+  /// projects, and the first reads are of its files. So its first row does not wait for the find
+  /// of the whole root.
+  @Test
+  func aFolderFollowedBeforeTheRootStartsIsReadFirst() async throws {
+    let store = FakeSessionStore.make(fileCount: Self.followedFileCount, projectCount: Self.followedProjectCount)
+    let index = store.makeIndex()
+    let project = Self.followedProjectCount - 1
+    let directoryReads = WatchedValue<Int?>(nil)
+    store.fileSystem.setListingHook(for: FakeSessionStore.projectsFolder) {
+      directoryReads.update { $0 = store.fileSystem.directoryReadCount }
+    }
+
+    try await index.whileFollowing(folder: store.folder(ofProject: project)) {
+      await index.replaceRoots(store.roots)
+      await index.waitUntilIdle()
+    }
+
+    // The read of the followed folder, then the read of the folder of the projects.
+    #expect(directoryReads.value == 2)
+    let first = store.fileSystem.reads.prefix(ExternalSessionIndex.workerCount)
+    let rootPath = FakeSessionStore.root.path + "/"
+    #expect(
+      first.allSatisfy { store.isPath(String($0.path.dropFirst(rootPath.count)), ofProject: project) },
+      "\(first.map(\.path))")
+    #expect(await index.indexState.filesRead == Self.followedFileCount)
+    await index.stop()
+  }
+
+  /// The store of ``aFolderFollowedBeforeTheRootStartsIsReadFirst()``: each project has more files
+  /// than the index has workers.
+  private static let followedFileCount = 60
+  private static let followedProjectCount = 6
+
   @Test("a full build reads at most 384 KB of each file")
   func aFullBuildReadsAtMost384KBOfEachFile() async throws {
     let build = await Self.sharedBuild.value

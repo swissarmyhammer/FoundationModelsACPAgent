@@ -45,6 +45,9 @@ private let mainBranch = "main"
 /// The ACP wire. The suites here assert on wire types.
 private let wireDependencyName = "FoundationModelsACP"
 
+/// The readers of the session files of other agents, a product of the wire package.
+private let importProductName = "ACPImport"
+
 /// The Client role: the driver of the tests. The client package is a library
 /// only, and it ships no binary, so the tests drive the agent with this
 /// library, over the pipes of a spawned agent or in process.
@@ -93,6 +96,7 @@ let package = Package(
                 .product(name: stubAgentExecutableName, package: rootPackageName),
                 .product(name: printExecutableName, package: rootPackageName),
                 .product(name: wireDependencyName, package: wireDependencyName),
+                .product(name: importProductName, package: wireDependencyName),
                 .product(name: clientDependencyName, package: clientDependencyName),
                 .product(name: routerDependencyName, package: routerDependencyName),
                 .product(
