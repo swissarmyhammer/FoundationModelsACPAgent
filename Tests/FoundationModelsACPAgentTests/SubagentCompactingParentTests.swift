@@ -26,14 +26,18 @@ import Testing
   /// The summary that the scripted summarizer gives after the release.
   private static let summary = "Values: none.\nThe user started an agent."
 
-  /// A long answer. The scripted counter counts one token for each character, so
-  /// ``turnsBeforeCompaction`` turns fill more of the stub window than the compaction target.
+  /// A long answer of 4,800 characters. The scripted counter counts one token for each character,
+  /// so each turn with it adds 4,825 tokens to the context: the answer and ``fillPrompt``.
   private static let longReply = String(
     repeating: "The stocks of the list went up, and the market closed high. ", count: 80)
 
   /// The count of the turns with ``longReply`` before the compaction. The last of these turns moves
   /// the context over the trigger, so the next answer starts a compaction.
-  private static let turnsBeforeCompaction = 5
+  ///
+  /// The stub window is 131,072 tokens (``StubMetadata/window``), so the trigger is 104,858. The
+  /// context before the first of these turns is 2,676 tokens (measured on 2026-12-16). So 21 turns
+  /// give 104,001 tokens, under the trigger, and 22 turns give 108,826 tokens, over it.
+  private static let turnsBeforeCompaction = 22
 
   /// The prompt of each turn with ``longReply``. Router can add a notice of the live child to this
   /// prompt, and the notice holds the marker of the child. So the step of this prompt comes before

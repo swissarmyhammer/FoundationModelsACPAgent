@@ -40,11 +40,12 @@ import Testing
   /// once, so the run goes on in the background and posts its events to the journal.
   private static let snippet = #"return await tools.shell.run({ command: "echo journal" });"#
 
-  /// A long answer: the scripted counter counts one token for each character, so four turns of
-  /// it fill more of the stub window than the compaction target, and `/compact` has turns to
-  /// fold.
+  /// A long answer of 19,200 characters. The scripted counter counts one token for each
+  /// character, and the stub window is 131,072 tokens (``StubMetadata/window``). So four turns
+  /// of it hold 76,800 characters: more than the compaction target of 65,536, and `/compact`
+  /// has turns to fold.
   private static let longReply = String(
-    repeating: "The stocks of the list went up, and the market closed high. ", count: 80)
+    repeating: "The stocks of the list went up, and the market closed high. ", count: 320)
 
   /// A text that only the prompt of the compaction summarizer contains: the first words of the
   /// default compaction prompt of Router (`CompactionPrompt.default`). That prompt also holds

@@ -86,7 +86,7 @@ public final class ScriptedSessionBackend: LanguageModelSessionBackend {
     /// context breakdown of a scripted session counts with the same counter,
     /// so its parts give the same total. The window that Router divides this
     /// count by is the window of the stub model, ``StubMetadata/window``
-    /// (32768 tokens).
+    /// (131,072 tokens).
     var contextTokens: Int {
       entries.reduce(0) { $0 + CharacterCountTokenCounter.content(of: $1).count }
     }

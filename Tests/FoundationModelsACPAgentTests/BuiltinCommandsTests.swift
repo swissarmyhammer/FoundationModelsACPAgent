@@ -719,15 +719,21 @@ final class CompactionStubBackend: LanguageModelSessionBackend, @unchecked Senda
   ///
   /// The span that the summarizer reads must fit its window: Router counts
   /// with the container's counter (one token per character here) against
-  /// the stub window of 32,768 tokens, and a span that does not fit gives a
-  /// shortfall and no summarizer call. The span must also be large enough
-  /// that the fold needs a summary at all. Measured on 2026-09-23 at that
-  /// window: 120 folds with no summary, 160 to 220 call the summarizer.
-  /// 180 is the middle of that band.
-  static let seedPhraseRepeat = 180
+  /// the stub window (``StubMetadata/window``, 131,072 tokens), and a span
+  /// that does not fit gives a shortfall and no summarizer call. The span
+  /// must also be large enough that the fold needs a summary at all: the
+  /// seed must be over the fold target, half of the window. Measured on
+  /// 2026-09-23 at a window of 32,768: 120 folds with no summary, 160 to
+  /// 220 call the summarizer, and 180 is the middle of that band. The
+  /// window is four times that now, so the repeat is four times 180. The
+  /// seed is then 92,160 characters: over the target of 65,536, and under
+  /// the trigger of 104,858.
+  static let seedPhraseRepeat = 720
 
-  /// A repeat far past the summarizer window, for the shortfall case.
-  static let oversizedPhraseRepeat = 900
+  /// A repeat far past the summarizer window, for the shortfall case: four
+  /// times the 900 of the window of 32,768. The seed is then 460,800
+  /// characters.
+  static let oversizedPhraseRepeat = 3600
 
   /// The phrase each seeded segment repeats.
   private static let seedPhrase = "context "
