@@ -456,9 +456,9 @@ extension RoutedACPAgent {
     await tearDownSession(sessionId, stopsEndAtCancel: stopsEndAtCancel)
     // The child sent its last updates, so the list of the parent can drop it.
     await sessions[parent]?.stateLedger.subagentRetired(sessionId)
-    // The snapshot timeline belongs to the folder, and the child leaves it as it was. Only the
-    // key of the child session goes.
-    SnapshotSessionKeys.shared.forget(sessionId)
+    // The session stays readable by its id while its root lives: its snapshot key stays, and the
+    // table of the retired sessions names its root. Both go when the root leaves the table.
+    retiredNestedSessions[sessionId] = sessionTree.ancestors(of: sessionId).first ?? parent
     sessionTree.remove(sessionId)
     sessions[parent]?.children.removeAll { $0 == sessionId }
     sessions.removeValue(forKey: sessionId)

@@ -314,16 +314,21 @@ import Tracing
     await run.fixture.close()
   }
 
-  /// A child that ended leaves no snapshot key behind.
+  /// A child that ended keeps its snapshot key while its root is open: a client still reads the
+  /// timeline of a sub-agent by its id. The close of the root removes the key.
   @Test
-  func aChildThatEndedLeavesNoSnapshotKey() async throws {
+  func aChildThatEndedKeepsItsSnapshotKeyUntilItsRootCloses() async throws {
     let run = try await Self.startLiveChild()
     try await run.finish()
 
-    let key = SnapshotSessionKeys.shared.sessionKey(of: run.child.rawValue)
-
-    #expect(key == nil)
+    let afterTheRun = SnapshotSessionKeys.shared.sessionKey(of: run.child.rawValue)
+    _ = try await run.fixture.harness.connection.closeSession(
+      CloseSessionRequest(sessionId: run.root))
+    let afterTheClose = SnapshotSessionKeys.shared.sessionKey(of: run.child.rawValue)
     await run.fixture.close()
+
+    #expect(afterTheRun == run.folderKey)
+    #expect(afterTheClose == nil)
   }
 
   /// A delete of the root removes the snapshot key of its live child with the child.

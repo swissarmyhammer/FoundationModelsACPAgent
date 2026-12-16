@@ -305,20 +305,20 @@ import Testing
     #expect(lastValue == Self.oneOpenSession)
   }
 
-  /// The tunnel reaches a session through its own groups. A nested
-  /// session has none. It borrows the tools of its parent. So a call that
-  /// names it gets `NOT_FOUND`. This is the same answer as for a session
-  /// that the agent does not have.
+  /// A nested session is a session (decision of the user): the tunnel answers a call that names
+  /// it, with the groups of the surface that it has from its parent. So a client reads the
+  /// timeline and the files of a sub-agent by its id.
   @Test
-  func theTunnelDoesNotAnswerForANestedSession() async throws {
+  func theTunnelAnswersForANestedSessionWithTheGroupsOfItsParent() async throws {
     let fixture = try await ScriptedPromptFixture.make(script: [.endPass], label: Self.label)
     let agent = fixture.harness.agent
     let childId = try await Self.openNestedSession(in: fixture, below: fixture.sessionId)
 
-    await #expect(throws: GraphQLTunnelError.sessionNotFound(childId)) {
-      try await agent.callGroups(of: childId)
-    }
+    let ofTheChild = try await agent.callGroups(of: childId).map(\.name)
+    let ofTheParent = try await agent.callGroups(of: fixture.sessionId).map(\.name)
     await fixture.close()
+
+    #expect(ofTheChild == ofTheParent)
   }
 
   // MARK: The end

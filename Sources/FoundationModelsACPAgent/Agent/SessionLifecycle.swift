@@ -616,6 +616,7 @@ extension RoutedACPAgent {
     if entry.parentSessionId == nil {
       sessions.removeValue(forKey: sessionId)
       connections.forget(sessionId)
+      forgetRetiredSessions(of: sessionId)
     }
     return finalHistory
   }

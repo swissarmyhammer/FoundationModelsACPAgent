@@ -10,7 +10,8 @@ import GraphQL
 /// group.
 ///
 /// - A call WITH a session reaches each group: the groups of the agent itself, then the groups
-///   of the registry of that session.
+///   of the registry of that session. A nested session, the session of a sub-agent, has the
+///   registry of its root, also after its run ended, while that root is open.
 /// - A call with NO session reaches the groups of the agent itself and each server-scope group
 ///   of a live session. The composer refuses a selection of a session-folder group with the coded
 ///   `SESSION_REQUIRED`, from the scope of the group: the host keeps no list of names.
@@ -56,11 +57,11 @@ extension RoutedACPAgent {
   ///   - call: The document, its variables, its operation and its session.
   ///   - viewer: The viewer of the call.
   /// - Returns: The response as JSON text.
-  /// - Throws: `NOT_FOUND` for a session that the agent does not have, that is closed, or that
-  ///   does not own its surface; a fault that is not a GraphQL error.
+  /// - Throws: `NOT_FOUND` for a session that the agent does not have or that is closed
+  ///   (``callGroups(of:)``); a fault that is not a GraphQL error.
   func executeOnStartComposition(_ call: TunnelCall, viewer: GraphQLViewer) async throws -> String {
     let endpoint = startEndpoint(of: call.sessionId)
-    let groups = CallGroups(groups: try callGroups(of: call.sessionId))
+    let groups = CallGroups(groups: try await recordedCallGroups(of: call.sessionId))
     return try await CallGroups.$current.withValue(groups) {
       try await endpoint.execute(
         query: call.query, variables: call.variables, operationName: call.operationName,
@@ -77,13 +78,13 @@ extension RoutedACPAgent {
   ///   - call: The document, its variables, its operation and its session.
   ///   - viewer: The viewer of the call.
   /// - Returns: The response of each event, as JSON text.
-  /// - Throws: `NOT_FOUND` for a session that the agent does not have, that is closed, or that
-  ///   does not own its surface; a fault that is not a GraphQL error.
+  /// - Throws: `NOT_FOUND` for a session that the agent does not have or that is closed
+  ///   (``callGroups(of:)``); a fault that is not a GraphQL error.
   func subscribeOnStartComposition(_ call: TunnelCall, viewer: GraphQLViewer) async throws
     -> AsyncThrowingStream<String, Error>
   {
     let endpoint = startEndpoint(of: call.sessionId)
-    let groups = CallGroups(groups: try callGroups(of: call.sessionId))
+    let groups = CallGroups(groups: try await recordedCallGroups(of: call.sessionId))
     return try await CallGroups.$current.withValue(groups) {
       try await endpoint.subscribe(
         query: call.query, variables: call.variables, operationName: call.operationName,
@@ -107,8 +108,9 @@ extension RoutedACPAgent {
   /// - Returns: The groups of the agent itself, then the groups of the registry of the session;
   ///   with no session, the groups of the agent itself, then each server-scope group of each live
   ///   session, in the order of the session ids.
-  /// - Throws: `NOT_FOUND` for a session that the agent does not have, that is closed, or that
-  ///   does not own its surface.
+  /// - Throws: `NOT_FOUND` for a session that the agent does not have or that is closed. A nested
+  ///   session answers with the surface of its root, also after its run ended, while that root is
+  ///   open.
   func callGroups(of sessionId: SessionId?) throws -> [GraphQLCatalogGroup] {
     guard let sessionId else {
       let serverGroups =
@@ -119,10 +121,82 @@ extension RoutedACPAgent {
         .filter { group in group.scope == .server }
       return try agentGraphQLGroups + serverGroups
     }
-    guard let session = sessions[sessionId], !session.isClosed, session.ownsSurface else {
+    guard let session = surfaceSession(of: sessionId) else {
       throw GraphQLTunnelError.sessionNotFound(sessionId)
     }
     return try agentGraphQLGroups + session.surface.registryGraphQLGroups
+  }
+
+  /// The live session whose surface answers a call for `sessionId`: the session itself, also a
+  /// nested one, which has the surface of its root; or, for a nested session whose run ended,
+  /// its root (``retiredNestedSessions``).
+  ///
+  /// - Parameter sessionId: The session of the call.
+  /// - Returns: The session, or `nil` when the session and its root are closed or unknown.
+  private func surfaceSession(of sessionId: SessionId) -> ActiveSession? {
+    if let session = sessions[sessionId], !session.isClosed {
+      return session
+    }
+    guard let root = retiredNestedSessions[sessionId], let session = sessions[root],
+      !session.isClosed
+    else {
+      return nil
+    }
+    return session
+  }
+
+  /// The groups of ``callGroups(of:)``, also for a nested session that the agent does not hold in
+  /// memory: the session of a sub-agent of a root that closed and is open again. The session
+  /// directory has its record with its parent. The first call for such a session finds its open
+  /// root, and keeps it as a retired nested session of that root, with the snapshot key of the
+  /// root, so the session answers as one whose run ended in this process.
+  ///
+  /// - Parameter sessionId: The session of the call, or `nil`.
+  /// - Returns: The groups.
+  /// - Throws: `NOT_FOUND` for a session that the agent does not have, and whose recorded root
+  ///   is not open.
+  func recordedCallGroups(of sessionId: SessionId?) async throws -> [GraphQLCatalogGroup] {
+    if let sessionId, surfaceSession(of: sessionId) == nil,
+      let root = await openRoot(ofRecorded: sessionId), let entry = sessions[root]
+    {
+      retiredNestedSessions[sessionId] = root
+      SnapshotSessionKeys.shared.record(
+        SnapshotSessionKeys.shared.sessionKey(of: root.rawValue)
+          ?? AgentHome.projectKey(of: entry.workingDirectory),
+        for: sessionId)
+    }
+    return try callGroups(of: sessionId)
+  }
+
+  /// The open session above a recorded nested session: the first session of its chain of parents
+  /// in the session directory that the table holds open.
+  ///
+  /// - Parameter sessionId: The nested session.
+  /// - Returns: The open session, or `nil` when the directory has no record of `sessionId`, when
+  ///   the session is not nested, or when no session above it is open.
+  private func openRoot(ofRecorded sessionId: SessionId) async -> SessionId? {
+    var seen: Set<ULID> = []
+    var current = ULID(ulidString: sessionId.rawValue)
+    while let id = current, seen.insert(id).inserted,
+      let parent = try? await sessionDirectory.summary(of: id)?.parentID
+    {
+      let parentId = SessionId(rawValue: parent.description)
+      if let entry = sessions[parentId], !entry.isClosed {
+        return parentId
+      }
+      current = parent
+    }
+    return nil
+  }
+
+  /// Forgets each retired nested session of a root that leaves the table, and its snapshot key.
+  ///
+  /// - Parameter root: The root session.
+  func forgetRetiredSessions(of root: SessionId) {
+    for (sessionId, itsRoot) in retiredNestedSessions where itsRoot == root {
+      SnapshotSessionKeys.shared.forget(sessionId)
+      retiredNestedSessions[sessionId] = nil
+    }
   }
 }
 

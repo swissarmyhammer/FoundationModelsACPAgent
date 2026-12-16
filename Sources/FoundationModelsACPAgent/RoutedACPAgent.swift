@@ -376,6 +376,12 @@ public actor RoutedACPAgent: Agent {
   /// transcript directory, and idle/busy state.
   var sessions: [SessionId: ActiveSession] = [:]
 
+  /// The root session of each nested session whose run ended and that the agent retired
+  /// (``retireSession(_:stopsEndAtCancel:)``), until that root leaves the table. A sub-agent
+  /// session is a session: a client still reads its timeline and its files by its id, through
+  /// the surface of its root (``callGroups(of:)``).
+  var retiredNestedSessions: [SessionId: SessionId] = [:]
+
   /// The waits of ``awaitPromptsFinished(of:)``, keyed by the session and
   /// then by the token of each wait.
   /// ``promptFinished(_:sessionId:)`` resumes them when the session has no
