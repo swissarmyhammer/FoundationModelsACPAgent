@@ -282,6 +282,10 @@ import ULID
     #expect(sends.value == 1)
   }
 
+  /// The text of the second prompt of ``aCancelBeforeTheMailOfASecondPromptGivesOneCancelledIdle()``,
+  /// which must not go into the session.
+  private static let unsentPrompt = "NEVER-SENT-SECOND-PROMPT"
+
   /// A second prompt that waits for its MCP servers when a `session/cancel` comes, and goes on
   /// only after that cancel ended completely, sends no mail. The client sees one `idle`, with the
   /// `cancelled` stop reason, and no `running` after it: the same as for a cancel a moment
@@ -299,7 +303,7 @@ import ULID
     let ends = WatchedValue<[StopReason]>([])
     let second = PromptExecution(
       promptBlocks: [], promptState: owner, modelName: syntheticModelName,
-      modelPrompt: "never sent",
+      modelPrompt: Self.unsentPrompt,
       // The person stops the session here, and the prompt goes on after the whole cancel: the
       // answer of the first prompt stopped, and the session has no work. The `idle` of the
       // session comes only after this prompt ended too. The mark of this prompt is the last
@@ -321,8 +325,10 @@ import ULID
 
     let states = updates.filter { if case .stateUpdate = $0.update { true } else { false } }
     #expect(ends.value == [.cancelled])
-    // The cancelled first prompt left no prompt in the transcript, and the second sent none.
-    #expect(!transcript.contains { if case .prompt = $0 { true } else { false } })
+    // The second prompt sent no mail. The first prompt is in the transcript or not: that depends
+    // on how far its answer came before the cancel, so the test asks only for the second one.
+    let prompts = AgentsToolTests.promptTexts(in: transcript)
+    #expect(!prompts.contains { $0.contains(Self.unsentPrompt) }, "\(prompts)")
     #expect(ScriptedPromptFixture.idleCount(in: updates) == 1)
     #expect(idleState(of: states.last?.update)?.stopReason == .cancelled)
   }
