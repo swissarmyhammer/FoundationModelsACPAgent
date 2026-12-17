@@ -356,6 +356,81 @@ import Testing
     #expect(small["presentBytes"] as? Double == 300)
   }
 
+  /// The embedding and the decision models of the profiles that a test
+  /// writes, each of 50 bytes in ``builtinStorage()`` terms.
+  static let writtenEmbedding: ModelRef = "org/written-embedding"
+  static let writtenDecision: ModelRef = "org/written-decision"
+
+  /// Writes a profile at the user level whose `standard` and `flash` slots
+  /// each name one model with a drafter, and gives a storage with an answer
+  /// for each checkpoint of the profile.
+  ///
+  /// - Parameters:
+  ///   - name: The name of the profile.
+  ///   - standard: The model of the `standard` slot, with its drafter.
+  ///   - flash: The model of the `flash` slot, with its drafter.
+  ///   - sizes: The download size of each checkpoint, by its text form.
+  ///   - fixture: The fixture.
+  /// - Returns: The storage.
+  static func writeProfile(
+    _ name: String, standard: ModelRef, flash: ModelRef, sizes: [String: Int64],
+    in fixture: SettingsGraphFixture
+  ) throws -> FakeStorage {
+    func entry(_ ref: ModelRef) -> String {
+      "  - repo: \(ref.stringValue)\n    drafter: \(ref.drafter?.stringValue ?? "")\n"
+    }
+    try writeUserFile(
+      "description: a profile of a test\nstandard:\n\(entry(standard))flash:\n\(entry(flash))"
+        + "embedding:\n  - \(writtenEmbedding.stringValue)\n"
+        + "decision:\n  - \(writtenDecision.stringValue)\n",
+      at: "\(ProfileFile.folderName)/\(name).yaml", in: fixture)
+    let storage = builtinStorage()
+    for ref in [writtenEmbedding, writtenDecision] {
+      storage.set(info(ref, total: 50, present: 0, state: .missing))
+    }
+    for (text, size) in sizes {
+      storage.set(info(ModelRef(text), total: size, present: 0, state: .missing))
+    }
+    return storage
+  }
+
+  /// A model whose MTP drafter is in its own checkpoint costs that
+  /// checkpoint one time: the default profiles `large`, `xlarge` and
+  /// `xxlarge` of the product name the repository of the model as the
+  /// drafter.
+  @Test func aDrafterInTheCheckpointOfItsModelCountsOneTime() async throws {
+    let fixture = try SettingsGraphFixture(label: "models-one-checkpoint")
+    let model = ModelRef(repo: "org/head-4bit", drafter: "org/head-4bit")
+    let storage = try Self.writeProfile(
+      "one-checkpoint", standard: model, flash: model, sizes: ["org/head-4bit": 1_000], in: fixture)
+
+    let row = try Self.profile(
+      "one-checkpoint", in: try await Self.profiles(Self.graph(fixture, storage: storage)))
+
+    // The checkpoint 1 000 one time, the embedding and the decision models
+    // 50 each.
+    #expect(row["downloadBytes"] as? Double == 1_100)
+  }
+
+  /// A drafter of a repository of its own still costs: two models of two
+  /// repositories with one drafter cost the two models, and the drafter one
+  /// time.
+  @Test func aDrafterOfTwoModelsCountsOneTime() async throws {
+    let fixture = try SettingsGraphFixture(label: "models-shared-drafter")
+    let storage = try Self.writeProfile(
+      "shared-drafter",
+      standard: ModelRef(repo: "org/first-4bit", drafter: "org/draft-4bit"),
+      flash: ModelRef(repo: "org/second-4bit", drafter: "org/draft-4bit"),
+      sizes: ["org/first-4bit": 1_000, "org/second-4bit": 400, "org/draft-4bit": 200], in: fixture)
+
+    let row = try Self.profile(
+      "shared-drafter", in: try await Self.profiles(Self.graph(fixture, storage: storage)))
+
+    // The models 1 000 and 400, their one drafter 200, the embedding and
+    // the decision models 50 each.
+    #expect(row["downloadBytes"] as? Double == 1_700)
+  }
+
   /// A profile whose each model is on disk is COMPLETE, and a size that is
   /// not known gives no download size.
   @Test func theStateAndTheSizeOfAProfile() async throws {

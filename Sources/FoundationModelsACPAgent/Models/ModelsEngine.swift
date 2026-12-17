@@ -496,8 +496,12 @@ struct ModelsEngine: Sendable {
           reasoningEffort: ModelsGraphReasoningEffort.of(ref, in: effortLevels)))
     }
     let parts = Array(reports.values)
-    let sizes = parts.map(\.sizeBytes)
-    let present = parts.reduce(Int64(0)) { $0 + $1.presentBytes }
+    // Router's total counts each checkpoint one time: a checkpoint that
+    // holds its own MTP drafter, and a drafter that two models name, is one
+    // download. A read that failed has no known size, so the profile has none.
+    let total = ModelStorageTotal(of: parts.compactMap(\.summary).flatMap(\.checkpoints))
+    let isRead = parts.allSatisfy { $0.summary != nil }
+    let present = total.presentBytes
     let estimate = await fit(of: profile)
     let launchedName = launched?.definition?.name
     return ModelsGraphProfile(
@@ -508,7 +512,7 @@ struct ModelsEngine: Sendable {
       active: profile.name == launchedName,
       restartRequired: launchedName != nil && profile.name == selected && selected != launchedName,
       models: models,
-      downloadBytes: sizes.contains(nil) ? nil : Double(sizes.compactMap { $0 }.reduce(0, +)),
+      downloadBytes: isRead ? total.totalBytes.map(Double.init) : nil,
       presentBytes: Double(present),
       state: Self.state(of: parts, present: present),
       fit: ModelsGraphProfileFit(estimate),

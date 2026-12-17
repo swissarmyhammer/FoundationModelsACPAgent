@@ -413,6 +413,31 @@ struct ProfileDoctorTests {
     #expect(failure.fix != nil)
   }
 
+  /// The words of the row that states what the next run downloads.
+  private static let downloadWords = "the next run downloads"
+
+  /// A drafter in the checkpoint of its model adds no download: the profile
+  /// that names the repository of the model as the drafter downloads what
+  /// the profile with no drafter downloads.
+  @Test func aDrafterInTheCheckpointOfItsModelAddsNoDownload() async throws {
+    let resolver = StubModelResolver(lookup: .found(downloadBytes: Self.downloadBytes))
+    let model = Self.mtpReference
+    func download(of standard: ModelRef) async throws -> String {
+      let checks = await Self.doctor(
+        configuration: Self.configuration(standard: standard), resolver: resolver
+      ).runHealthChecks()
+      return try #require(checks.last { $0.message.contains(Self.downloadWords) }).message
+    }
+
+    let plain = try await download(of: model)
+    let withItsHead = try await download(of: ModelRef(repo: model.repo, drafter: model))
+    let withAnotherRepository = try await download(
+      of: ModelRef(repo: model.repo, drafter: Self.missingDrafter))
+
+    #expect(withItsHead == plain)
+    #expect(withAnotherRepository != plain)
+  }
+
   // MARK: - The MTP warning
 
   /// A slot that names an MTP build with no drafter is exactly one
