@@ -512,7 +512,7 @@ import Testing
   @Test func noProfileKeySelectsTheChoiceOfTheStore() async throws {
     let fixture = try SettingsGraphFixture(
       label: "models-no-profile-key", secretStore: InMemorySecretStore(),
-      fallbackProfileName: "small")
+      defaultProfile: .profile("small"))
 
     let rows = try await Self.profiles(Self.graph(fixture))
 
@@ -545,7 +545,7 @@ import Testing
   @Test func theOldMapFormWithNoPresetSelectsTheFallback() async throws {
     let fixture = try SettingsGraphFixture(
       label: "models-old-map-no-preset", secretStore: InMemorySecretStore(),
-      fallbackProfileName: "small")
+      defaultProfile: .profile("small"))
     try Self.writeUserFile(
       "profile:\n  standard: [\"mlx-community/Qwen3-4B-4bit\"]\n",
       at: ConfigurationLoader.configFileName, in: fixture)

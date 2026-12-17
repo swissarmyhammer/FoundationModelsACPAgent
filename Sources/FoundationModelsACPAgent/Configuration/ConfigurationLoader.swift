@@ -364,14 +364,22 @@ public struct ConfigurationLoader: Sendable {
   /// Gives the tree of layer 1, under the dotfolder stack.
   private let builtinLayer: @Sendable () throws -> YAMLValue
 
+  /// The default profile of the load: the choice of
+  /// ``SettingsProfileMarketplaces/defaultProfileChoice(among:using:from:)``.
+  /// The host makes the choice one time, before the load, because the read
+  /// of a fit is async and a load is not.
+  ///
+  /// With no default profile (the marketplaces state none, or no default
+  /// profile fits this Mac), a load where no layer has the selected profile
+  /// gives ``ConfigurationWarning/noDefaultProfile(name:choices:)``, and the
+  /// choices of the warning tell why (``ProfileChoices/Defaults``).
+  public let defaultProfile: DefaultProfileChoice
+
   /// The name of the profile that a load uses when no layer sets
   /// `profile`, and when the `profile` name names no profile of a layer:
-  /// the choice of ``SettingsProfileMarketplaces/fallbackName(among:using:from:)``.
-  /// The host makes the choice one time, before the load, because the read
-  /// of a fit is async and a load is not. `nil` when the marketplaces state
-  /// no default profile: a load where no layer has the selected profile then
-  /// gives ``ConfigurationWarning/noDefaultProfile(name:choices:)``.
-  public let fallbackProfileName: String?
+  /// the name of ``defaultProfile``, or `nil` when there is no default
+  /// profile.
+  public var fallbackProfileName: String? { defaultProfile.name }
 
   /// Builds the configuration stack of `settingsFolders` for one working
   /// directory, over the builtin configuration file.
@@ -385,20 +393,20 @@ public struct ConfigurationLoader: Sendable {
   ///     reference, or `nil` (the default) for the login Keychain under
   ///     the service `name` (``KeychainSecretStore/loginKeychain(for:)``).
   ///     A test gives an ``InMemorySecretStore``.
-  ///   - fallbackProfileName: The profile of a load where no layer sets
-  ///     `profile`, or where the name is unknown (``fallbackProfileName``).
-  ///     The default is `nil`, no fallback profile: a command that only
-  ///     reads the stack makes no choice.
+  ///   - defaultProfile: The choice of the default profile, which a load
+  ///     uses where no layer sets `profile`, or where the name is unknown.
+  ///     The default is ``DefaultProfileChoice/noDefaultProfile``: a caller
+  ///     that only reads the settings makes no choice.
   public init(
     settingsFolders: SettingsFolders,
     workingDirectory: URL,
     secretStore: (any SecretStore)? = nil,
-    fallbackProfileName: String? = nil
+    defaultProfile: DefaultProfileChoice = .noDefaultProfile
   ) {
     self.init(
       settingsFolders: settingsFolders, workingDirectory: workingDirectory,
       secretStore: secretStore, builtinLayer: BuiltinConfigurationFile.root,
-      fallbackProfileName: fallbackProfileName)
+      defaultProfile: defaultProfile)
   }
 
   /// Builds the stack for `name`, over the builtin configuration file.
@@ -418,22 +426,22 @@ public struct ConfigurationLoader: Sendable {
   ///     reference, or `nil` (the default) for the login Keychain under
   ///     the service `name` (``KeychainSecretStore/loginKeychain(for:)``).
   ///     A test gives an ``InMemorySecretStore``.
-  ///   - fallbackProfileName: The profile of a load where no layer sets
-  ///     `profile`, or where the name is unknown (``fallbackProfileName``).
-  ///     The default is `nil`, no fallback profile: a command that only
-  ///     reads the stack makes no choice.
+  ///   - defaultProfile: The choice of the default profile, which a load
+  ///     uses where no layer sets `profile`, or where the name is unknown.
+  ///     The default is ``DefaultProfileChoice/noDefaultProfile``: a caller
+  ///     that only reads the settings makes no choice.
   public init(
     name: DotfolderName,
     workingDirectory: URL,
     home: AgentHome,
     environment: [String: String] = ProcessInfo.processInfo.environment,
     secretStore: (any SecretStore)? = nil,
-    fallbackProfileName: String? = nil
+    defaultProfile: DefaultProfileChoice = .noDefaultProfile
   ) {
     self.init(
       settingsFolders: SettingsFolders(name: name, home: home, environment: environment),
       workingDirectory: workingDirectory, secretStore: secretStore,
-      builtinLayer: BuiltinConfigurationFile.root, fallbackProfileName: fallbackProfileName)
+      builtinLayer: BuiltinConfigurationFile.root, defaultProfile: defaultProfile)
   }
 
   /// Builds the stack for `name`, over the layer 1 tree that
@@ -459,7 +467,7 @@ public struct ConfigurationLoader: Sendable {
     self.init(
       settingsFolders: SettingsFolders(name: name, home: home, environment: environment),
       workingDirectory: workingDirectory, secretStore: secretStore,
-      builtinLayer: builtinLayer, fallbackProfileName: nil)
+      builtinLayer: builtinLayer, defaultProfile: .noDefaultProfile)
   }
 
   /// Builds the configuration stack of `settingsFolders`, over the layer 1
@@ -472,14 +480,14 @@ public struct ConfigurationLoader: Sendable {
   ///     reference, or `nil` for the login Keychain under the service
   ///     `name`.
   ///   - builtinLayer: Gives the tree of layer 1. Each load calls it.
-  ///   - fallbackProfileName: The profile of a load where no layer sets
-  ///     `profile`, or where the name is unknown (``fallbackProfileName``).
+  ///   - defaultProfile: The choice of the default profile, which a load
+  ///     uses where no layer sets `profile`, or where the name is unknown.
   init(
     settingsFolders: SettingsFolders,
     workingDirectory: URL,
     secretStore: (any SecretStore)?,
     builtinLayer: @escaping @Sendable () throws -> YAMLValue,
-    fallbackProfileName: String?
+    defaultProfile: DefaultProfileChoice
   ) {
     self.name = settingsFolders.name
     self.settingsFolders = settingsFolders
@@ -487,7 +495,7 @@ public struct ConfigurationLoader: Sendable {
     self.workingDirectory = workingDirectory
     self.secretStore = secretStore ?? KeychainSecretStore.loginKeychain(for: settingsFolders.name)
     self.builtinLayer = builtinLayer
-    self.fallbackProfileName = fallbackProfileName
+    self.defaultProfile = defaultProfile
   }
 
   /// The configuration a load gives when no layer holds a file:
@@ -767,7 +775,7 @@ public struct ConfigurationLoader: Sendable {
       return resolved
     }
     guard let fallbackProfileName else {
-      let choices = layers.choices(cwd: workingDirectory)
+      let choices = layers.choices(cwd: workingDirectory).notSupported(defaultProfile.notSupported)
       resolved.profile.choices = choices
       warnings.append(.noDefaultProfile(name: resolved.profile.name, choices: choices))
       return resolved

@@ -70,11 +70,23 @@ the composition the `acp-agent` CLI builds every mode on.
 
 ## The machine, and the models
 
+### Requirements
+
+- A Mac with 16 GB of memory or more.
+
+The agent states no memory size of its own. It computes the fit of each
+default profile for this Mac, and the smallest default profile of the skills
+marketplace, `small`, fits a Mac with 16 GB.
+
+### The fit of a profile
+
 A profile fills four model slots at one time, and Router's `JointFit` prices
 the four models together against the memory of the machine. The agent also
 needs a context window of 64,000 tokens or more: the minimum window. A profile
-with a smaller window does not fit, but it still runs: the agent loads it at
-the largest window that fits and shows a notice at the start of the session.
+with a smaller window does not fit, and the agent does not choose it as the
+default profile. A profile that you select by its name still runs: the agent
+loads it at the largest window that fits and shows a notice at the start of
+the session.
 The agent
 computes the fit of each profile for this Mac: `acp-agent profiles` and the
 `models` endpoint show it (`fit`, `requiredBytes`, `budgetBytes`, `fitError`),
@@ -89,7 +101,10 @@ states a memory figure for a profile.
 | `decision` | `h2oai/h2o-lightning-4b-gguf/h2o-lightning-4b-Q4_K_M.gguf@61f8d8b7a8c2d84426d0d143ca187f65d235934b` | none |
 
 The `embedding` and `decision` rows are the defaults of a profile file that
-leaves out those keys.
+leaves out those keys. A profile can name a model of its `standard` or `flash`
+list as its `decision` model: that model then generates and decides, and the
+agent loads it once and loads no separate decision model. The default profile
+`small` does so.
 
 The model configuration is by profile. A profile is a file,
 `profiles/<name>.yaml`, and `profile: <name>` in `config.yaml` selects one.
@@ -98,16 +113,27 @@ The agent has no compiled profile. The default profiles are files in the
 [swissarmyhammer/skills](https://github.com/swissarmyhammer/skills) repository,
 the default of `tools.marketplaces`). The `MARKETPLACE.md` of the marketplace
 states them in its `defaultProfiles` list, from the largest to the smallest,
-for example `defaultProfiles: [large, medium, small]`. The agent reads this
+now `defaultProfiles: [xxlarge, xlarge, large, medium, small]`. The agent reads this
 list from the default marketplace only, the first marketplace of the list
 that the host ships, and not from an other marketplace of the list. The
 profile files of the marketplace name the models of each one.
 
 When no layer sets `profile`, the agent uses the first default profile, in the
 order of the marketplace (`defaultOrder` of the `models` endpoint), that fits
-the Mac with the minimum window. When the agent cannot read a fit (there is no
-Metal device, or the estimate fails or is cancelled), it uses the last default
-profile of the list. When the marketplace states no default profile (before
+the Mac with the minimum window. When no default profile fits, this Mac is not
+supported: the agent has no default profile, starts no local model, and says
+
+```
+This Mac is not supported. The smallest default profile, "small", needs 7.2 GB of memory for its models, and this Mac has 6.0 GB for them.
+```
+
+with the two figures of the fit of the smallest default profile. It does not
+run the smallest profile under the minimum window. A host gets this result as
+a value (`DefaultProfileChoice.notSupported`, and `notSupported` of the
+`ProfileResolutionError` of the start), and shows its `message`. When the
+agent cannot read a fit (there is no Metal device, or the estimate fails or is
+cancelled), nobody knows whether this Mac is supported, and the agent uses the
+last default profile of the list. When the marketplace states no default profile (before
 the first clone of the marketplace, when that clone failed, with an empty
 `tools.marketplaces`, when the default marketplace is off or not in the list,
 or with a `MARKETPLACE.md` with no `defaultProfiles` list), the agent has no profile: the load gives a warning, and the agent does
@@ -167,6 +193,7 @@ step that helps in that case:
 | This Mac has no copy of it yet (a first start, or no network) | Start the agent with the network on: it clones the marketplace at its start. |
 | Its `MARKETPLACE.md` states no `defaultProfiles` list, or the list cannot be used | Select a profile by its name (below). |
 | It states its default profiles now | Start the agent again. |
+| No default profile fits this Mac (this Mac is not supported) | Select a profile by its name (below). |
 
 In each case you can select a profile by its name in place of that step: set
 `profile` to a name that the fix lists. When the fix lists none, save a profile

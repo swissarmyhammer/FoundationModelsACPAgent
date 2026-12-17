@@ -70,7 +70,7 @@ struct ConfigurationDoctorTests {
   ) throws -> ConfigurationDoctor {
     let loader = try AgentComposition.makeConfigurationLoader(
       workingDirectory: fixture.workspace, environment: fixture.environment,
-      secretStore: secretStore, fallbackProfileName: "small")
+      secretStore: secretStore, defaultProfile: .profile("small"))
     return ConfigurationDoctor(
       stack: loader.stack, outcome: ConfigurationLoadOutcome(of: loader))
   }
@@ -296,7 +296,7 @@ struct ConfigurationDoctorTests {
   {
     try AgentComposition.makeConfigurationLoader(
       workingDirectory: fixture.workspace, environment: fixture.environment,
-      secretStore: InMemorySecretStore(), fallbackProfileName: nil)
+      secretStore: InMemorySecretStore(), defaultProfile: .noDefaultProfile)
   }
 
   /// The one warning of the doctor for a host that found no default profile.

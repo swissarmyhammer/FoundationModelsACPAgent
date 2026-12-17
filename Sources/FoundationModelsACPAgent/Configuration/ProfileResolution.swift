@@ -14,6 +14,25 @@ public struct ProfileResolutionError: Error, Equatable, Sendable, CustomStringCo
   /// The message of the underlying failure.
   public let underlyingMessage: String
 
+  /// Why this Mac is not supported, when that is why there is no profile: no
+  /// default profile fits it (``DefaultProfileChoice/notSupported(_:)``).
+  /// Else `nil`. A client that gets this error at the start of the agent
+  /// shows ``MacNotSupported/message`` in place of a local model.
+  public let notSupported: MacNotSupported?
+
+  /// Makes the error.
+  ///
+  /// - Parameters:
+  ///   - profileName: The name of the profile that did not resolve, or `nil`.
+  ///   - underlyingMessage: The message of the underlying failure.
+  ///   - notSupported: Why this Mac is not supported. The default is `nil`:
+  ///     the failure has an other cause.
+  init(profileName: String?, underlyingMessage: String, notSupported: MacNotSupported? = nil) {
+    self.profileName = profileName
+    self.underlyingMessage = underlyingMessage
+    self.notSupported = notSupported
+  }
+
   /// A human-readable reason that names the profile and the cause.
   public var description: String {
     guard let profileName else {
@@ -43,7 +62,8 @@ public struct ProfileResolutionError: Error, Equatable, Sendable, CustomStringCo
       choices?.advice,
     ]
     return ProfileResolutionError(
-      profileName: name, underlyingMessage: parts.compactMap(\.self).joined(separator: "; "))
+      profileName: name, underlyingMessage: parts.compactMap(\.self).joined(separator: "; "),
+      notSupported: choices?.notSupported)
   }
 }
 

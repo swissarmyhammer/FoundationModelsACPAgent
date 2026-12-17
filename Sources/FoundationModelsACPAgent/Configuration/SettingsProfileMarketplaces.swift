@@ -188,28 +188,30 @@ public struct SettingsProfileMarketplaces: Sendable {
 
   /// The first model choice of a host: the sync of the marketplaces at launch
   /// (``syncAtLaunch(cwd:launch:stores:)``), then the profile read of
-  /// ``fallbackName(cwd:using:)``.
+  /// ``defaultProfileChoice(cwd:using:)``.
   ///
   /// - Parameters:
   ///   - cwd: The working directory of the list, or `nil` for the list of
   ///     the user level.
-  ///   - source: The source of the fit of a profile, or `nil` when no fit
-  ///     can be read.
+  ///   - source: The source of the fit of a profile.
   ///   - launch: The launch sync of the host. It gets each step of the sync, and a person
   ///     can skip the wait through it.
   ///   - stores: The marketplace stores of the agent, which the sync runs over
   ///     (``LaunchStores/marketplaceStores``).
-  /// - Returns: The name of a default profile, or `nil` when the marketplaces
-  ///   state no default profile, for example when the first clone failed.
+  /// - Returns: The choice: a default profile, none when the marketplaces
+  ///   state no default profile (for example when the first clone failed),
+  ///   or none because this Mac is not supported
+  ///   (``DefaultProfileChoice/notSupported(_:)``). A host shows the message
+  ///   of that case in place of a local model.
   public func firstModelChoice(
-    cwd: URL?, using source: (any ProfileFitEstimating)?, launch: MarketplaceLaunchSync,
+    cwd: URL?, using source: any ProfileFitEstimating, launch: MarketplaceLaunchSync,
     stores: MarketplaceStoreTable
-  ) async -> String? {
+  ) async -> DefaultProfileChoice {
     await syncAtLaunch(cwd: cwd, launch: launch, stores: stores)
-    return await fallbackName(cwd: cwd, using: source)
+    return await defaultProfileChoice(cwd: cwd, using: source)
   }
 
-  /// The choice of ``fallbackName(among:using:from:)`` over the default
+  /// The choice of ``defaultProfileChoice(among:using:from:)`` over the default
   /// profiles that the default marketplace states (``ProfileLayers/defaultNames(cwd:)``)
   /// and the profiles of the layers (``ProfileLayers/list(cwd:)``), with no
   /// start of the marketplaces.
@@ -223,66 +225,81 @@ public struct SettingsProfileMarketplaces: Sendable {
   /// - Parameters:
   ///   - cwd: The working directory of the list, or `nil` for the list of
   ///     the user level.
-  ///   - source: The source of the fit of a profile, or `nil` when no fit
-  ///     can be read.
-  /// - Returns: The name of a default profile, or `nil` when the
-  ///   default marketplace states no default profile.
-  public func fallbackName(cwd: URL?, using source: (any ProfileFitEstimating)?) async -> String? {
+  ///   - source: The source of the fit of a profile.
+  /// - Returns: The choice.
+  public func defaultProfileChoice(cwd: URL?, using source: any ProfileFitEstimating) async
+    -> DefaultProfileChoice
+  {
     let layers = ProfileLayers(settingsFolders: settingsFolders)
-    return await Self.fallbackName(
+    return await Self.defaultProfileChoice(
       among: layers.defaultNames(cwd: cwd), using: source,
       from: layers.list(cwd: cwd).compactMap(\.profile))
   }
 
-  /// The name of the fallback profile: the profile that a load uses when
-  /// no layer sets `profile`, and when the `profile` name of the settings
-  /// names no profile of a layer (decision D203).
+  /// The default profile of this Mac: the profile that a load uses when no
+  /// layer sets `profile`, and when the `profile` name of the settings names
+  /// no profile of a layer (decision D203).
   ///
-  /// The choice is the first default profile of `names` whose fit says that
-  /// it fits. The fit includes the minimum context window of Router. When no
-  /// fit can be read (there is no source, no default profile is in
-  /// `profiles`, each estimate fails, or the task is cancelled), the choice is
-  /// the last name of `names`: the smallest default profile (D203 (d)).
-  /// With no name, there is no choice: the agent has no compiled profile
-  /// (D226).
+  /// The choice is the first default profile of `names`, the largest first,
+  /// whose fit says that it fits. The fit includes the minimum context window
+  /// of Router (`ProfileFitEstimate.defaultMinimumContextTokens`).
   ///
-  /// This is the one choice of the fallback. The read of a fit is async and
-  /// a load is not, thus a caller makes the choice before the load and gives
-  /// the name to the loader (``ConfigurationLoader/fallbackProfileName``) or
-  /// to the settings store (``SettingsStore/fallbackProfileName``).
+  /// When none fits, there is no default profile, and the agent starts no
+  /// local model: it does not run the smallest profile under the minimum
+  /// window. The choice is then
+  /// ``DefaultProfileChoice/notSupported(_:)``, with the memory that this Mac
+  /// has and the memory that the smallest default profile needs, both from
+  /// the fit of that profile. A person can still select a profile by its
+  /// name, and then runs it at the window that fits, with a notice
+  /// (`ContextFit`).
+  ///
+  /// "Does not fit" is a verdict only when the fit of the smallest default
+  /// profile gives the bytes that it needs. When that fit cannot be read (the
+  /// estimate cannot size a model, for example with no network and no cache,
+  /// the profile has no file in `profiles`, or the task is cancelled), nobody
+  /// knows whether this Mac is supported, and the choice is the smallest
+  /// default profile: its load then tells what fails (D203 (d)). With no
+  /// name, there is no choice: the agent has no compiled profile (D226).
+  ///
+  /// This is the one choice of the default profile. The read of a fit is
+  /// async and a load is not, thus a caller makes the choice before the load
+  /// and gives it to the loader (``ConfigurationLoader/defaultProfile``) or
+  /// to the settings store (``SettingsStore/defaultProfile``).
   ///
   /// - Parameters:
   ///   - names: The default profiles, from the largest to the smallest
   ///     (``ProfileLayers/defaultNames(cwd:)``).
-  ///   - source: The source of the fit of a profile, or `nil` when no fit
-  ///     can be read.
+  ///   - source: The source of the fit of a profile.
   ///   - profiles: The available profiles (``ProfileLayers/list(cwd:)``).
   ///     A profile whose name is not in `names` is not a choice.
-  /// - Returns: The name of a default profile, or `nil` when `names` is
-  ///   empty.
-  static func fallbackName(
-    among names: [String], using source: (any ProfileFitEstimating)?,
+  /// - Returns: The choice.
+  static func defaultProfileChoice(
+    among names: [String], using source: any ProfileFitEstimating,
     from profiles: [ProfileDefinition]
-  ) async -> String? {
+  ) async -> DefaultProfileChoice {
     guard let smallest = names.last else {
-      return nil
+      return .noDefaultProfile
     }
-    guard let source else {
-      return smallest
-    }
+    var smallestReport: ProfileFitReport?
     for name in names {
       guard let profile = profiles.first(where: { $0.name == name }) else {
         continue
       }
       let report = await source.fitReport(of: profile)
       if Task.isCancelled {
-        return smallest
+        return .profile(smallest)
       }
       if report.fits {
-        return name
+        return .profile(name)
+      }
+      if name == smallest {
+        smallestReport = report
       }
     }
-    return smallest
+    guard let smallestReport, let reason = MacNotSupported(smallestReport, of: smallest) else {
+      return .profile(smallest)
+    }
+    return .notSupported(reason)
   }
 
   /// The default profiles of the host, from the largest to the smallest: the

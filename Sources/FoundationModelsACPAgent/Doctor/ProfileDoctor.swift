@@ -119,20 +119,20 @@ public struct ProfileDoctor: Doctorable {
   ///   - fileErrors: The error of each profile file of the layers that does
   ///     not decode (``ProfileLayers/list(cwd:)``). Each one is a finding.
   ///     The default is none.
-  ///   - fallbackProfileName: The fallback profile of the loader
-  ///     (``ConfigurationLoader/fallbackProfileName``), which the fix of a
-  ///     profile that does not fit names. The default is `nil`: the fix then
-  ///     names no profile.
+  ///   - defaultProfile: The choice of the default profile, whose
+  ///     profile the fix of a profile that does not fit names.
+  ///     The default is ``DefaultProfileChoice/noDefaultProfile``: the fix
+  ///     then names no profile.
   public init(
     configuration: AgentConfiguration, resolver: any ModelResolver,
     fitSource: any ProfileFitEstimating, freeDiskBytes: Int64,
     timeoutSeconds: Double = ProfileDoctor.resolveTimeoutSeconds,
-    fileErrors: [ProfileFileError] = [], fallbackProfileName: String? = nil
+    fileErrors: [ProfileFileError] = [], defaultProfile: DefaultProfileChoice = .noDefaultProfile
   ) {
     self.init(
       selected: configuration.profile, resolver: resolver, fitSource: fitSource,
       freeDiskBytes: freeDiskBytes, timeoutSeconds: timeoutSeconds, fileErrors: fileErrors,
-      fallbackProfileName: fallbackProfileName)
+      defaultProfile: defaultProfile)
   }
 
   /// Makes the component over one profile, one resolver, the fit source
@@ -156,7 +156,7 @@ public struct ProfileDoctor: Doctorable {
     self.init(
       selected: ProfileConfiguration(definition: profile), resolver: resolver,
       fitSource: fitSource, freeDiskBytes: freeDiskBytes, timeoutSeconds: timeoutSeconds,
-      fileErrors: fileErrors, fallbackProfileName: nil)
+      fileErrors: fileErrors, defaultProfile: .noDefaultProfile)
   }
 
   /// Makes the component over one profile section, one resolver, the fit
@@ -170,17 +170,18 @@ public struct ProfileDoctor: Doctorable {
   ///   - freeDiskBytes: The free disk of the model cache, in bytes.
   ///   - timeoutSeconds: How long one resolver call may take.
   ///   - fileErrors: The error of each profile file that does not decode.
-  ///   - fallbackProfileName: The fallback profile of the loader, or `nil`.
+  ///   - defaultProfile: The choice of the default profile, whose
+  ///     profile the fix of a profile that does not fit names.
   private init(
     selected: ProfileConfiguration, resolver: any ModelResolver,
     fitSource: any ProfileFitEstimating, freeDiskBytes: Int64, timeoutSeconds: Double,
-    fileErrors: [ProfileFileError], fallbackProfileName: String?
+    fileErrors: [ProfileFileError], defaultProfile: DefaultProfileChoice
   ) {
     self.profile = selected
     self.resolver = resolver
     self.fileErrors = fileErrors
     self.fitSource = fitSource
-    self.fallbackProfileName = fallbackProfileName
+    self.fallbackProfileName = defaultProfile.name
     self.freeDiskBytes = freeDiskBytes
     self.timeoutSeconds = timeoutSeconds
   }

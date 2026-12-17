@@ -38,6 +38,11 @@ public struct ProfileChoices: Equatable, Sendable {
     /// a profile that has no file. `message` is the message of the marketplace.
     case unusable(message: String)
 
+    /// The marketplace states default profiles, and none of them fits this Mac: this Mac is not
+    /// supported (``DefaultProfileChoice/notSupported(_:)``). The loader that got that choice
+    /// puts this case in place of ``stated(names:)`` (``ProfileChoices/notSupported(_:)``).
+    case notSupported(MacNotSupported)
+
     /// The marketplace states these default profiles now, from the largest to the smallest. The
     /// agent still has no profile: the host chose its profile before the marketplace was there
     /// (a skipped launch sync), or this agent cannot load a file of the list.
@@ -69,6 +74,30 @@ public struct ProfileChoices: Equatable, Sendable {
       self.setsKey = setsKey
       self.overridden = overridden
     }
+  }
+
+  /// These choices on a Mac that is not supported: the cause is then that no default profile
+  /// fits, with the two figures of `reason`, and no step with the marketplace helps. The
+  /// selection of a profile by its name stays: a person can run a profile that this Mac holds
+  /// with a smaller window.
+  ///
+  /// - Parameter reason: Why this Mac is not supported, or `nil` when it is supported.
+  /// - Returns: The choices with ``Defaults/notSupported(_:)``, or these choices for `nil`.
+  func notSupported(_ reason: MacNotSupported?) -> ProfileChoices {
+    guard let reason else {
+      return self
+    }
+    return ProfileChoices(
+      defaultMarketplace: defaultMarketplace, defaults: .notSupported(reason), found: found,
+      marketplacesFile: marketplacesFile, profileFile: profileFile)
+  }
+
+  /// Why this Mac is not supported, or `nil` when that is not why there is no default profile.
+  public var notSupported: MacNotSupported? {
+    guard case .notSupported(let reason) = defaults else {
+      return nil
+    }
+    return reason
   }
 
   /// The URL of the marketplace that gives the default profiles: the `url` of the first entry of
@@ -173,6 +202,8 @@ public struct ProfileChoices: Equatable, Sendable {
     switch defaults {
     case .noMarketplaceShipped:
       return "this agent ships no marketplace of default profiles"
+    case .notSupported(let reason):
+      return reason.clause
     case .notListed:
       return only + "\(listInEffect) does not list it"
     case .turnedOff:
@@ -216,7 +247,7 @@ public struct ProfileChoices: Equatable, Sendable {
         + "\"\(defaultMarketplace)\" at its start"
     case .stated(let names) where notLoaded(of: names).isEmpty:
       return "start the agent again: it then chooses one of the default profiles"
-    case .noMarketplaceShipped, .noneStated, .unusable, .stated:
+    case .noMarketplaceShipped, .noneStated, .unusable, .stated, .notSupported:
       return nil
     }
   }

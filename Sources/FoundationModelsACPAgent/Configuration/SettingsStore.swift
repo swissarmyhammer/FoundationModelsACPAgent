@@ -205,30 +205,37 @@ public actor SettingsStore {
   /// the files keep the references.
   public nonisolated let secretStore: any SecretStore
 
-  /// The name of the profile that a merge uses when no level sets
-  /// `profile`, and when the `profile` name names no profile of a layer:
-  /// the choice of ``SettingsProfileMarketplaces/fallbackName(among:using:from:)``,
-  /// or `nil` when the marketplaces state no default profile. Each loader of
-  /// the store (``makeConfigurationLoader(workingDirectory:)``) gets it.
+  /// The default profile of each merge: the choice of
+  /// ``SettingsProfileMarketplaces/defaultProfileChoice(among:using:from:)``.
+  /// Each loader of the store (``makeConfigurationLoader(workingDirectory:)``)
+  /// gets it.
   ///
-  /// It is `nil` until the choice is made. A host that must make the store before the choice
-  /// (the choice syncs the marketplaces, and their store reads this store) gives the name one
-  /// time with ``chooseFallbackProfileName(_:)``.
-  public nonisolated var fallbackProfileName: String? {
-    fallbackChoice.withLock { $0.name }
+  /// It is ``DefaultProfileChoice/noDefaultProfile`` until the choice is made. A host that must
+  /// make the store before the choice (the choice syncs the marketplaces, and their store reads
+  /// this store) gives the choice one time with ``chooseDefaultProfile(_:)``.
+  public nonisolated var defaultProfile: DefaultProfileChoice {
+    fallbackChoice.withLock { $0.choice }
   }
 
-  /// The choice of ``fallbackProfileName``, and whether it is made.
-  private struct FallbackChoice: Sendable {
-    /// The name, or `nil` for none.
-    var name: String?
+  /// The name of the profile that a merge uses when no level sets
+  /// `profile`, and when the `profile` name names no profile of a layer:
+  /// the name of ``defaultProfile``, or `nil` when there is no default
+  /// profile.
+  public nonisolated var fallbackProfileName: String? {
+    defaultProfile.name
+  }
 
-    /// True after the choice is made: by the initializer, with a name, or by
-    /// ``chooseFallbackProfileName(_:)``.
+  /// The choice of ``defaultProfile``, and whether it is made.
+  private struct FallbackChoice: Sendable {
+    /// The choice.
+    var choice: DefaultProfileChoice
+
+    /// True after the choice is made: by the initializer, with a choice that is not
+    /// ``DefaultProfileChoice/noDefaultProfile``, or by ``chooseDefaultProfile(_:)``.
     var isMade: Bool
   }
 
-  /// The choice of ``fallbackProfileName``.
+  /// The choice of ``defaultProfile``.
   private let fallbackChoice: Mutex<FallbackChoice>
 
   /// The dotfolder watch service through which the store watches the folder of each level that
@@ -378,10 +385,10 @@ public actor SettingsStore {
   ///   - secretStore: The store that gives the value of each secret
   ///     reference, or `nil` (the default) for the login Keychain under the
   ///     service of the dotfolder name.
-  ///   - fallbackProfileName: The profile of a merge where no level sets
-  ///     `profile`, or where the name is unknown (``fallbackProfileName``).
-  ///     The default is `nil`, no fallback profile. An agent gives the
-  ///     choice of its router.
+  ///   - defaultProfile: The choice of the default profile, which a load
+  ///     uses where no layer sets `profile`, or where the name is unknown.
+  ///     The default is ``DefaultProfileChoice/noDefaultProfile``: a caller
+  ///     that only reads the settings makes no choice.
   ///   - watchService: The dotfolder watch service through which the store
   ///     watches the folder of each level that it reads, or `nil` for no
   ///     watch. The default is the one service of the process,
@@ -393,28 +400,27 @@ public actor SettingsStore {
   public init(
     settingsFolders: SettingsFolders,
     secretStore: (any SecretStore)? = nil,
-    fallbackProfileName: String? = nil,
+    defaultProfile: DefaultProfileChoice = .noDefaultProfile,
     watchService: DotfolderWatchService? = HostDotfolderWatch.shared,
     defersWatches: Bool = false
   ) {
     self.defersWatches = defersWatches
     self.settingsFolders = settingsFolders
     self.fallbackChoice = Mutex(
-      FallbackChoice(name: fallbackProfileName, isMade: fallbackProfileName != nil))
+      FallbackChoice(choice: defaultProfile, isMade: defaultProfile != .noDefaultProfile))
     self.watchService = watchService
     self.secretStore = secretStore ?? KeychainSecretStore.loginKeychain(for: settingsFolders.name)
   }
 
-  /// Makes the choice of the fallback profile of a store that was made with no name. The
-  /// choice is made one time: the loaders that the store made before the call have no name,
-  /// and each loader after it has the name.
+  /// Makes the choice of the default profile of a store that was made with none. The choice is
+  /// made one time: the loaders that the store made before the call have no default profile,
+  /// and each loader after it has the choice.
   ///
-  /// - Parameter name: The name of the profile, or `nil` when the marketplaces state no
-  ///   default profile.
-  public nonisolated func chooseFallbackProfileName(_ name: String?) {
-    fallbackChoice.withLock { choice in
-      precondition(!choice.isMade, "The fallback profile of a settings store is chosen one time.")
-      choice = FallbackChoice(name: name, isMade: true)
+  /// - Parameter choice: The choice of the default profile.
+  public nonisolated func chooseDefaultProfile(_ choice: DefaultProfileChoice) {
+    fallbackChoice.withLock { made in
+      precondition(!made.isMade, "The default profile of a settings store is chosen one time.")
+      made = FallbackChoice(choice: choice, isMade: true)
     }
   }
 
@@ -427,7 +433,7 @@ public actor SettingsStore {
   public nonisolated func makeConfigurationLoader(workingDirectory: URL) -> ConfigurationLoader {
     ConfigurationLoader(
       settingsFolders: settingsFolders, workingDirectory: workingDirectory,
-      secretStore: secretStore, fallbackProfileName: fallbackProfileName)
+      secretStore: secretStore, defaultProfile: defaultProfile)
   }
 
   // MARK: - Reads

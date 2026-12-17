@@ -338,23 +338,24 @@ enum AgentComposition {
   ///     reference `keychain:<name>`, or `nil` (the default) for the login
   ///     Keychain under the service ``dotfolderName``: the store of the CLI
   ///     (ACPA-18, D101). A test gives an in-memory store.
-  ///   - fallbackProfileName: The profile of a load where no layer sets
-  ///     `profile`, or where the name is unknown. A command that loads
-  ///     gives ``fallbackProfileName(workingDirectory:environment:secretStore:fitSource:)``. The default
-  ///     is `nil`, no fallback profile, for a command that only reads the
-  ///     stack.
+  ///   - defaultProfile: The choice of the default profile, which a load
+  ///     uses where no layer sets `profile`, or where the name is unknown. A
+  ///     command that loads gives
+  ///     ``defaultProfileChoice(workingDirectory:environment:secretStore:fitSource:)``.
+  ///     The default is ``DefaultProfileChoice/noDefaultProfile``, for a
+  ///     command that only reads the stack.
   /// - Returns: The loader. Construction touches no file.
   /// - Throws: `DotfolderNameError` when ``dotfolderName`` is refused.
   static func makeConfigurationLoader(
     workingDirectory: URL, environment: [String: String],
     secretStore: (any SecretStore)? = nil,
-    fallbackProfileName: String? = nil
+    defaultProfile: DefaultProfileChoice = .noDefaultProfile
   ) throws -> ConfigurationLoader {
     ConfigurationLoader(
       settingsFolders: try settingsFolders(environment: environment),
       workingDirectory: workingDirectory,
       secretStore: secretStore,
-      fallbackProfileName: fallbackProfileName)
+      defaultProfile: defaultProfile)
   }
 
   /// The settings folders of the CLI: the folders of ``dotfolderName`` over
@@ -371,8 +372,8 @@ enum AgentComposition {
       environment: environment, defaultProfileListing: defaultProfileListing)
   }
 
-  /// The profile of a load of the CLI where no layer sets `profile`: the
-  /// choice of ``SettingsProfileMarketplaces/fallbackName(cwd:using:)``, the choice
+  /// The default profile of a load of the CLI, where no layer sets `profile`: the
+  /// choice of ``SettingsProfileMarketplaces/defaultProfileChoice(cwd:using:)``, the choice
   /// that the agent of ``compose(workingDirectory:environment:homeDirectory:reporting:)``
   /// makes after its first clone, over a router with the same cluster mode
   /// as the router of the agent: the mode of the `cluster:` section of the
@@ -383,7 +384,7 @@ enum AgentComposition {
   ///
   /// - Parameters:
   ///   - workingDirectory: The directory the loader of the section roots
-  ///     under (``makeConfigurationLoader(workingDirectory:environment:secretStore:fallbackProfileName:)``).
+  ///     under (``makeConfigurationLoader(workingDirectory:environment:secretStore:defaultProfile:)``).
   ///     The section is read from the user level only.
   ///   - environment: The environment that ``home(environment:)`` reads
   ///     the home from.
@@ -392,19 +393,20 @@ enum AgentComposition {
   ///     the CLI. The first fit reads it, not this call's setup.
   ///   - fitSource: The fit source, or `nil` (the default) for the router
   ///     of ``modelChoice`` (``profileFitSource(of:)``). A test gives a stub.
-  /// - Returns: The name of a default profile, or `nil` when the
-  ///   marketplaces state no default profile. The last default profile when
-  ///   no fit can be read, for example when the section does not load.
+  /// - Returns: The choice: the largest default profile that fits this Mac,
+  ///   none when the marketplaces state no default profile, or none because
+  ///   no default profile fits this Mac. The last default profile when no
+  ///   fit can be read, for example when the section does not load.
   /// - Throws: `DotfolderNameError` when ``dotfolderName`` is refused. The
   ///   loader of the section cannot be made then, and the caller reports
   ///   that reason.
-  static func fallbackProfileName(
+  static func defaultProfileChoice(
     workingDirectory: URL, environment: [String: String],
     secretStore: (any SecretStore)? = nil, fitSource: (any ProfileFitEstimating)? = nil
-  ) async throws -> String? {
+  ) async throws -> DefaultProfileChoice {
     let loader = try makeConfigurationLoader(
       workingDirectory: workingDirectory, environment: environment, secretStore: secretStore)
-    return await SettingsProfileMarketplaces(settingsFolders: loader.settingsFolders).fallbackName(
+    return await SettingsProfileMarketplaces(settingsFolders: loader.settingsFolders).defaultProfileChoice(
       cwd: workingDirectory, using: fitSource ?? profileFitSource(of: loader))
   }
 

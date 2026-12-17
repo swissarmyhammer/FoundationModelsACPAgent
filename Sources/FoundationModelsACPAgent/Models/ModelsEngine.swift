@@ -157,13 +157,15 @@ struct ModelsEngine: Sendable {
   /// - Throws: The error of a profile file of that name that does not
   ///   read, ``ProfileStoreError/unknownProfile(name:available:)`` when no
   ///   layer has the fallback name, and ``ProfileResolutionError`` when the
-  ///   store has no fallback name because the marketplaces state no default
+  ///   store has no fallback name: the marketplaces state no default
   ///   profile, for example before the first clone of the marketplace of the
-  ///   default profiles (D226). A log record tells of the error.
+  ///   default profiles (D226), or no default profile fits this Mac, and the
+  ///   error then carries that reason. A log record tells of the error.
   private func fallbackProfile() throws -> ProfileDefinition {
     guard let name = store.fallbackProfileName else {
       let error = ProfileResolutionError.unavailable(
-        name: nil, choices: profileLayers.choices(cwd: nil))
+        name: nil,
+        choices: profileLayers.choices(cwd: nil).notSupported(store.defaultProfile.notSupported))
       Self.logFailedRead(of: nil, error: error)
       throw error
     }

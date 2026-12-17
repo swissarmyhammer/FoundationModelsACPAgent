@@ -79,7 +79,7 @@ extension AcpAgentCommand {
     ) throws -> ConfigurationLoader {
       try AgentComposition.makeConfigurationLoader(
         workingDirectory: options.directoryURL, environment: environment,
-        fallbackProfileName: nil)
+        defaultProfile: .noDefaultProfile)
     }
 
     /// `config show`: print the merged configuration, and where each
@@ -140,7 +140,7 @@ extension AcpAgentCommand {
       ///     Keychain of the CLI.
       ///   - fitSource: The fit source of the choice of the default
       ///     profile, or `nil` (the default) for the router of the model
-      ///     choice of the CLI (``AgentComposition/fallbackProfileName(workingDirectory:environment:secretStore:fitSource:)``).
+      ///     choice of the CLI (``AgentComposition/defaultProfileChoice(workingDirectory:environment:secretStore:fitSource:)``).
       /// - Returns: The report.
       /// - Throws: `DotfolderNameError`, the configuration load
       ///   error, or the encoding error.
@@ -148,12 +148,12 @@ extension AcpAgentCommand {
         environment: [String: String], secretStore: (any SecretStore)? = nil,
         fitSource: (any ProfileFitEstimating)? = nil
       ) async throws -> CommandReport {
-        let fallbackProfileName = try await AgentComposition.fallbackProfileName(
+        let defaultProfile = try await AgentComposition.defaultProfileChoice(
           workingDirectory: workingDirectoryOptions.directoryURL, environment: environment,
           secretStore: secretStore, fitSource: fitSource)
         let loaded = try AgentComposition.makeConfigurationLoader(
           workingDirectory: workingDirectoryOptions.directoryURL, environment: environment,
-          secretStore: secretStore, fallbackProfileName: fallbackProfileName
+          secretStore: secretStore, defaultProfile: defaultProfile
         ).load()
         return CommandReport(
           standardOutput: try documentText(for: loaded, environment: environment),

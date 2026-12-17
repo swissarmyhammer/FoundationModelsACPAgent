@@ -294,7 +294,7 @@ public struct ComposedAgent: Sendable {
     let launchStores = LaunchStores(
       settingsFolders: settingsFolders, secretStore: secretStore,
       watchService: HostDotfolderWatch.shared)
-    let fallbackProfileName = await AgentTracing.withStartStage(.profileChoice) {
+    let defaultProfile = await AgentTracing.withStartStage(.profileChoice) {
       await SettingsProfileMarketplaces(settingsFolders: settingsFolders)
         .firstModelChoice(
           cwd: workingDirectory, using: profileFitSource ?? router, launch: marketplaceLaunch,
@@ -307,7 +307,7 @@ public struct ComposedAgent: Sendable {
         try ConfigurationLoader(
           settingsFolders: settingsFolders,
           workingDirectory: workingDirectory, secretStore: secretStore,
-          fallbackProfileName: fallbackProfileName
+          defaultProfile: defaultProfile
         ).load().configuration
       }
       agent = try await RoutedACPAgent(
@@ -328,7 +328,7 @@ public struct ComposedAgent: Sendable {
             cacheDirectory: home.modelCacheDirectory, tokenProvider: huggingFaceTokenProvider),
         sessionShareHost: sessionShareHost,
         importRoots: importRoots,
-        fallbackProfile: .chosen(fallbackProfileName),
+        fallbackProfile: .chosen(defaultProfile),
         defaultProfileListing: defaultProfileListing,
         marketplaceLaunch: marketplaceLaunch,
         launchStores: launchStores,

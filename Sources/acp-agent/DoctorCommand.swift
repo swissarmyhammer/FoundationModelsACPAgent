@@ -137,11 +137,10 @@ extension AcpAgentCommand {
     ///     stub, so no finding depends on the host.
     ///   - freeDiskBytes: The free disk of the model cache. A test
     ///     injects a figure, for the same reason.
-    ///   - fallbackProfileName: The profile of the load where no layer
-    ///     sets `profile`. ``agentComponents(workingDirectory:environment:fitSource:)`` gives
-    ///     ``AgentComposition/fallbackProfileName(workingDirectory:environment:secretStore:fitSource:)``,
-    ///     the choice of the agent. The default is `nil`, no fallback
-    ///     profile, so a test reads no fit for the choice.
+    ///   - defaultProfile: The choice of the default profile, which a load
+    ///     uses where no layer sets `profile`, or where the name is unknown.
+    ///     The default is ``DefaultProfileChoice/noDefaultProfile``: a caller
+    ///     that only reads the settings makes no choice.
     ///   - scheduleSeams: The seams of the scheduler that ``MachineIDDoctor``
     ///     reads. The default is ``ScheduleSeams/live``; a test gives a fixed
     ///     hardware id and a fixed name, so no test reads the hardware id of
@@ -152,14 +151,14 @@ extension AcpAgentCommand {
       resolver: (any ModelResolver)? = nil,
       fitSource: (any ProfileFitEstimating)? = nil,
       freeDiskBytes: Int64? = nil,
-      fallbackProfileName: String? = nil,
+      defaultProfile: DefaultProfileChoice = .noDefaultProfile,
       scheduleSeams: ScheduleSeams = .live
     ) -> [any Doctorable] {
       let loader: ConfigurationLoader
       do {
         loader = try AgentComposition.makeConfigurationLoader(
           workingDirectory: workingDirectory, environment: environment,
-          fallbackProfileName: fallbackProfileName)
+          defaultProfile: defaultProfile)
       } catch {
         return [LoaderFailureDoctor(error: error)]
       }
@@ -176,7 +175,7 @@ extension AcpAgentCommand {
           fitSource: fitSource ?? AgentComposition.profileFitSource(of: loader),
           freeDiskBytes: freeDiskBytes ?? MachineFigures.freeDiskBytes(at: home.modelCacheDirectory),
           fileErrors: loader.profileLayers.list(cwd: workingDirectory).compactMap(\.error),
-          fallbackProfileName: fallbackProfileName
+          defaultProfile: defaultProfile
         ),
         TranscriptsDoctor(name: loader.name, workingDirectory: workingDirectory),
         RuntimeDoctor(workingDirectory: workingDirectory, settingsFolders: loader.settingsFolders),
@@ -193,13 +192,13 @@ extension AcpAgentCommand {
       ]
     }
 
-    /// The components of ``components(workingDirectory:environment:resolver:fitSource:freeDiskBytes:fallbackProfileName:)``
+    /// The components of ``components(workingDirectory:environment:resolver:fitSource:freeDiskBytes:defaultProfile:)``
     /// over the profile choice of the agent:
-    /// ``AgentComposition/fallbackProfileName(workingDirectory:environment:secretStore:fitSource:)``.
+    /// ``AgentComposition/defaultProfileChoice(workingDirectory:environment:secretStore:fitSource:)``.
     ///
     /// When that choice throws, the loader of the stack cannot be made.
     /// The function then gives ``LoaderFailureDoctor`` with the error, the
-    /// same component that ``components(workingDirectory:environment:resolver:fitSource:freeDiskBytes:fallbackProfileName:)``
+    /// same component that ``components(workingDirectory:environment:resolver:fitSource:freeDiskBytes:defaultProfile:)``
     /// gives for a loader that cannot be made. Thus the report names the
     /// reason, and `doctor` exits 1.
     ///
@@ -222,7 +221,7 @@ extension AcpAgentCommand {
               workingDirectory: workingDirectory, environment: environment))
         return components(
           workingDirectory: workingDirectory, environment: environment, fitSource: source,
-          fallbackProfileName: try await AgentComposition.fallbackProfileName(
+          defaultProfile: try await AgentComposition.defaultProfileChoice(
             workingDirectory: workingDirectory, environment: environment, fitSource: source))
       } catch {
         return [LoaderFailureDoctor(error: error)]

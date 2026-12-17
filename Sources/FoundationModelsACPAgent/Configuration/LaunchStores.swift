@@ -10,7 +10,7 @@ import Marketplace
 /// marketplace store of the agent (``MarketplaceStoreTable``), which reads the settings store. The
 /// settings store needs the result of the choice. This type breaks the circle: the host makes it
 /// first, runs the launch sync over ``marketplaceStores``, and then gives the choice to
-/// ``settingsStore`` (``SettingsStore/chooseFallbackProfileName(_:)``). Thus the launch sync and the
+/// ``settingsStore`` (``SettingsStore/chooseDefaultProfile(_:)``). Thus the launch sync and the
 /// sessions of the agent use one store for each list, and the agent makes no second one.
 public struct LaunchStores: Sendable {
   /// The settings store of the agent. It has no fallback profile until the host gives the

@@ -128,7 +128,7 @@ import Testing
     init(label: String, secretStore: InMemorySecretStore = InMemorySecretStore()) throws {
       settingsFolders = try SettingsFoldersFixture.make(label: "SettingsStoreTests-\(label)")
       store = SettingsStore(
-        settingsFolders: settingsFolders, secretStore: secretStore, fallbackProfileName: "small")
+        settingsFolders: settingsFolders, secretStore: secretStore, defaultProfile: .profile("small"))
       firstDirectory = makeResolvedDirectory(label: "SettingsStoreTests-\(label)-first")
       secondDirectory = makeResolvedDirectory(label: "SettingsStoreTests-\(label)-second")
     }
@@ -239,18 +239,18 @@ import Testing
     #expect(try await fixture.store.merged(for: fixture.firstDirectory).configuration.profile.name == "small")
   }
 
-  /// A store that was made with no fallback profile has the choice that the host gives later, and
+  /// A store that was made with no default profile has the choice that the host gives later, and
   /// its loaders have it.
-  @Test func aFallbackProfileChosenAfterTheStoreIsMadeReachesItsLoaders() throws {
+  @Test func aDefaultProfileChosenAfterTheStoreIsMadeReachesItsLoaders() throws {
     let folders = try SettingsFoldersFixture.make(label: "SettingsStoreTests-choose-fallback")
     let store = SettingsStore(settingsFolders: folders, secretStore: InMemorySecretStore())
 
-    store.chooseFallbackProfileName("small")
+    store.chooseDefaultProfile(.profile("small"))
 
     #expect(
       store.makeConfigurationLoader(
         workingDirectory: makeResolvedDirectory(label: "SettingsStoreTests-choose-fallback-cwd")
-      ).fallbackProfileName == "small")
+      ).defaultProfile == .profile("small"))
   }
 
   /// A set of `profile` to a name that no layer has is refused, also when

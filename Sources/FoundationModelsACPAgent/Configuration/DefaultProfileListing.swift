@@ -6,7 +6,7 @@ import Marketplace
 ///
 /// A marketplace states its default profiles in the `defaultProfiles` list
 /// of the front matter of its `MARKETPLACE.md`, from the largest profile to
-/// the smallest: `defaultProfiles: [large, medium, small]`. Each item is the
+/// the smallest: `defaultProfiles: [xxlarge, xlarge, large, medium, small]`. Each item is the
 /// id of a profile file, `profiles/<id>.yaml`. FoundationModelsMarketplaces
 /// owns the read of `MARKETPLACE.md`, and the agent has no compiled list.
 ///

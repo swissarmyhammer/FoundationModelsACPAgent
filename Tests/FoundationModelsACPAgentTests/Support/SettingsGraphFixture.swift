@@ -169,8 +169,8 @@ struct SettingsGraphFixture {
   ///   - label: The prefix that names the test.
   ///   - secretStore: The secret store of the settings store, for example a
   ///     ``FailingSecretStore``.
-  ///   - fallbackProfileName: The fallback profile of the store. The
-  ///     default is `large`: the choice of a Mac where `large` fits.
+  ///   - defaultProfile: The default profile of the store. The default is
+  ///     `large`: the choice of a Mac where `large` fits.
   ///   - profiles: Where the default profiles are. The user layer by
   ///     default; a suite of the layers of the profiles gives the
   ///     marketplace.
@@ -178,14 +178,14 @@ struct SettingsGraphFixture {
   ///   the error of the schema build.
   init(
     label: String, secretStore: any SecretStore,
-    fallbackProfileName: String? = "large",
+    defaultProfile: DefaultProfileChoice = .profile("large"),
     profiles: SettingsFoldersFixture.DefaultProfileSource = .userLayer
   ) throws {
     settingsFolders = try SettingsFoldersFixture.make(
       label: "SettingsGraph-\(label)", profiles: profiles)
     store = SettingsStore(
       settingsFolders: settingsFolders, secretStore: secretStore,
-      fallbackProfileName: fallbackProfileName)
+      defaultProfile: defaultProfile)
     HarnessRegistry.current?.endAfterTheTest(store)
     graph = try SettingsGraph(store: store)
     firstDirectory = makeResolvedDirectory(label: "SettingsGraph-\(label)-first")

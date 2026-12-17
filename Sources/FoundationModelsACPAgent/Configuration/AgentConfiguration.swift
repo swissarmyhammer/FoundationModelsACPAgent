@@ -332,7 +332,7 @@ public struct FontRoleConfiguration: Codable, Equatable, Sendable, KeyCheckedSec
 /// and it uses the fallback profile (``ConfigurationLoader/fallbackProfileName``).
 /// When no layer sets the key, the loader uses the fallback profile too: the
 /// first default profile of the marketplace, in its order, that fits the
-/// machine (``SettingsProfileMarketplaces/fallbackName(among:using:from:)``).
+/// machine (``SettingsProfileMarketplaces/defaultProfileChoice(among:using:from:)``).
 /// When no layer has the fallback profile either, or there is no fallback
 /// profile, for example before the first clone of the marketplace, the
 /// profile is not available (``isUnavailable``).

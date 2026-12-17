@@ -122,6 +122,31 @@ import Testing
     #expect(try Self.encoding(of: small) == Self.encoding(of: expected))
   }
 
+  /// The models of the default profile `small` of the skills marketplace, as its file writes
+  /// them: the `decision` list is the `standard` list, entry for entry.
+  private static let smallOfTheSkillsMarketplace = """
+    standard:
+      - repo: mlx-community/Qwen3.5-9B-4bit
+        drafter: mlx-community/Qwen3.5-9B-MTP-4bit
+    decision:
+      - repo: mlx-community/Qwen3.5-9B-4bit
+        drafter: mlx-community/Qwen3.5-9B-MTP-4bit
+    kvBits: 8
+    requires: "0.1.0"
+    """
+
+  /// A profile whose `decision` list names its standard model decodes to one model for both
+  /// slots, drafter included: Router then loads that model once, and no separate decision model.
+  @Test func aProfileThatDecidesOnItsStandardModelNamesOneModel() throws {
+    let small = try Self.decode(Self.smallOfTheSkillsMarketplace)
+
+    #expect(
+      small.standard == [
+        ModelRef(repo: "mlx-community/Qwen3.5-9B-4bit", drafter: "mlx-community/Qwen3.5-9B-MTP-4bit")
+      ])
+    #expect(small.decision == small.standard)
+  }
+
   // MARK: - The decode of a file
 
   /// An empty file names no standard model: it is an error, and never a

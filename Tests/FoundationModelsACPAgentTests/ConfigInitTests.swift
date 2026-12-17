@@ -82,7 +82,7 @@ struct ConfigInitTests {
   private static func loader(in fixture: ConfigCommandFixture) throws -> ConfigurationLoader {
     try AgentComposition.makeConfigurationLoader(
       workingDirectory: fixture.workspace, environment: fixture.environment,
-      fallbackProfileName: "large")
+      defaultProfile: .profile("large"))
   }
 
   /// Loads `fixture`'s stack, over the same loader the CLI composes.
@@ -313,7 +313,7 @@ struct ConfigInitTests {
   ) async throws -> ConfigurationLoader {
     try AgentComposition.makeConfigurationLoader(
       workingDirectory: fixture.workspace, environment: fixture.environment,
-      fallbackProfileName: try await AgentComposition.fallbackProfileName(
+      defaultProfile: try await AgentComposition.defaultProfileChoice(
         workingDirectory: fixture.workspace, environment: fixture.environment,
         fitSource: fitSource))
   }

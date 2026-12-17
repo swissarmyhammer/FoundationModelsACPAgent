@@ -72,15 +72,15 @@ import Testing
     ///   - secretStore: The store that gives the value of each secret
     ///     reference. The default is an empty in-memory store, so no load
     ///     touches the real Keychain.
-    ///   - fallbackProfileName: The profile of a load where no layer sets
-    ///     `profile` or the name is unknown. The default is the choice
-    ///     when no fit can be read.
+    ///   - defaultProfile: The default profile of the load, which a load
+    ///     uses where no layer sets `profile` or the name is unknown. The
+    ///     default is the choice when no fit can be read.
     ///   - environment: The environment of the stack. Empty by default. A
     ///     suite of the profiles gives a defaults layer whose one
     ///     marketplace is the fixture marketplace.
     func makeLoader(
       secretStore: any SecretStore = InMemorySecretStore(),
-      fallbackProfileName: String? = "small",
+      defaultProfile: DefaultProfileChoice = .profile("small"),
       environment: [String: String] = [:]
     ) throws -> ConfigurationLoader {
       try ConfigurationLoader(
@@ -89,7 +89,7 @@ import Testing
         home: AgentHomeFixture.make(label: "ConfigurationLoaderTests", synced: userDirectory),
         environment: environment,
         secretStore: secretStore,
-        fallbackProfileName: fallbackProfileName)
+        defaultProfile: defaultProfile)
     }
 
     /// Writes `contents` as the project-layer `config.yaml` and loads
@@ -163,7 +163,7 @@ import Testing
     expected.profile = ProfileConfiguration(name: "large")
 
     #expect(
-      try Fixture().makeLoader(fallbackProfileName: "large")
+      try Fixture().makeLoader(defaultProfile: .profile("large"))
         .builtinConfiguration == expected)
   }
 
@@ -210,7 +210,7 @@ import Testing
   @Test func theEmptyStackGivesTheThreeDefaultModels() throws {
     let fixture = Fixture()
 
-    let configured = try fixture.makeLoader(fallbackProfileName: "large")
+    let configured = try fixture.makeLoader(defaultProfile: .profile("large"))
       .load().configuration.profile
     let profile = try #require(configured.definition)
 
@@ -229,7 +229,7 @@ import Testing
     let fixture = Fixture()
 
     let profile = try #require(
-      fixture.makeLoader(fallbackProfileName: "large")
+      fixture.makeLoader(defaultProfile: .profile("large"))
         .load().configuration.profile.definition)
 
     #expect(profile.standard.map { $0.drafter?.stringValue } == [Self.defaultStandardDrafter])

@@ -77,14 +77,14 @@ enum LiveAgent {
     // `MarketplaceLaunchSync()` is the default of `ComposedAgent`.
     let launchStores = LaunchStores(
       settingsFolders: settingsFolders, watchService: HostDotfolderWatch.shared)
-    let fallbackProfileName = await SettingsProfileMarketplaces(settingsFolders: settingsFolders)
+    let defaultProfile = await SettingsProfileMarketplaces(settingsFolders: settingsFolders)
       .firstModelChoice(
         cwd: userDirectory, using: router, launch: MarketplaceLaunchSync(),
         stores: launchStores.marketplaceStores)
     let configuration = try ConfigurationLoader(
       settingsFolders: settingsFolders,
       workingDirectory: userDirectory,
-      fallbackProfileName: fallbackProfileName
+      defaultProfile: defaultProfile
     ).load().configuration
     let agent = try await RoutedACPAgent(
       name: DotfolderName(AgentClientHarness.dotfolderName),
@@ -93,7 +93,7 @@ enum LiveAgent {
       configuration: configuration,
       home: home, mode: .open,
       environment: environment,
-      fallbackProfile: .chosen(fallbackProfileName),
+      fallbackProfile: .chosen(defaultProfile),
       launchStores: launchStores)
     return await AgentClientHarness.makeRecording(agent: agent)
   }

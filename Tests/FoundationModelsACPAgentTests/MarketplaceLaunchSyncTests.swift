@@ -78,7 +78,8 @@ import Testing
     func choose(with launch: MarketplaceLaunchSync) -> Task<String?, Never> {
       Task {
         await marketplaces.firstModelChoice(
-          cwd: nil, using: ProfileFitStub.allFit, launch: launch, stores: stores.marketplaceStores)
+          cwd: nil, using: ProfileFitStub.allFit, launch: launch, stores: stores.marketplaceStores
+        ).name
       }
     }
 

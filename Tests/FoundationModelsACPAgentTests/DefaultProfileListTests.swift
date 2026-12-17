@@ -14,8 +14,9 @@ import Testing
 /// The marketplace states its default profiles in the `defaultProfiles`
 /// list of the front matter of its `MARKETPLACE.md`, from the largest to the
 /// smallest. The agent has no compiled list. The choice is the first profile
-/// of the list whose fit says that it fits, and the last profile of the
-/// list when no fit can be read. With no list, there is no choice: the load
+/// of the list whose fit says that it fits. When none fits, there is no
+/// default profile and this Mac is not supported; when no fit can be read,
+/// the choice is the last profile of the list. With no list, there is no choice: the load
 /// gives the warning ``ConfigurationWarning/noDefaultProfile(name:choices:)``.
 @Suite(.closesHarnesses) struct DefaultProfileListTests {
   /// The default profiles of the fixture marketplace, from the largest to
@@ -106,69 +107,116 @@ import Testing
 
   /// The choice over the fixture list and the fixture profiles.
   ///
-  /// - Parameter source: The fit source, or `nil`.
+  /// - Parameter source: The fit source.
   /// - Returns: The choice.
-  private static func choice(using source: (any ProfileFitEstimating)?) async -> String? {
-    await SettingsProfileMarketplaces.fallbackName(among: names, using: source, from: profiles)
+  private static func choice(using source: any ProfileFitEstimating) async -> DefaultProfileChoice {
+    await SettingsProfileMarketplaces.defaultProfileChoice(among: names, using: source, from: profiles)
+  }
+
+  /// A fit source where each default profile does not fit, with the bytes that it needs: the
+  /// verdict of an estimate on a Mac with too little memory. The need of a profile is the
+  /// position of its name in the list, so each profile has its own figure.
+  private struct TooLittleMemory: ProfileFitEstimating {
+    /// The memory of the Mac for its models, in bytes.
+    static let budgetBytes: Int64 = 6 * 1_073_741_824
+
+    /// The bytes that the smallest default profile needs.
+    static let smallestRequiredBytes: Int64 = 7_712_539_751
+
+    /// The bytes that each larger profile needs more than the profile after it.
+    static let stepBytes: Int64 = 10_000_000_000
+
+    /// The window that each profile gets in ``budgetBytes``, in tokens: under the minimum.
+    static let contextTokens = 21_000
+
+    func fitReport(of profile: ProfileDefinition) async -> ProfileFitReport {
+      let names = ProfileMarketplaceFixture.profileNames
+      let stepsAboveSmallest = Int64(names.count - 1 - (names.firstIndex(of: profile.name) ?? 0))
+      return ProfileFitReport(
+        fits: false, requiredBytes: Self.smallestRequiredBytes + stepsAboveSmallest * Self.stepBytes,
+        contextTokens: Self.contextTokens, budgetBytes: Self.budgetBytes,
+        failure: "the profile does not fit")
+    }
   }
 
   // MARK: - The rule over a list
 
   /// The choice is the first profile of the list that fits.
   @Test func theFirstProfileThatFitsIsTheChoice() async {
-    let name = await Self.choice(using: ProfileFitStub(fitting: [Self.mediumName, Self.smallName]))
+    let choice = await Self.choice(using: ProfileFitStub(fitting: [Self.mediumName, Self.smallName]))
 
-    #expect(name == Self.mediumName)
+    #expect(choice == .profile(Self.mediumName))
   }
 
   /// Where each profile fits, the choice is the first of the list.
   @Test func whereEachFitsTheFirstIsTheChoice() async {
-    let name = await Self.choice(using: ProfileFitStub.allFit)
+    let choice = await Self.choice(using: ProfileFitStub.allFit)
 
-    #expect(name == Self.largeName)
+    #expect(choice == .profile(Self.largeName))
   }
 
-  /// Where no profile fits, the choice is the last of the list (D203 (d)).
-  @Test func whereNoneFitsTheLastIsTheChoice() async {
-    let name = await Self.choice(using: ProfileFitStub.noneFit)
+  /// Where no profile fits, there is no default profile: the choice says that this Mac is not
+  /// supported, with the memory of this Mac and the need of the smallest profile, both from the
+  /// fit of that profile. The agent does not run the smallest profile under the minimum window.
+  @Test func whereNoneFitsThisMacIsNotSupported() async {
+    let choice = await Self.choice(using: TooLittleMemory())
 
-    #expect(name == Self.smallName)
+    #expect(
+      choice
+        == .notSupported(
+          MacNotSupported(
+            smallestProfile: Self.smallName, memoryBytes: TooLittleMemory.budgetBytes,
+            requiredBytes: TooLittleMemory.smallestRequiredBytes,
+            contextTokens: TooLittleMemory.contextTokens)))
+    #expect(choice.name == nil)
   }
 
-  /// With no fit source, the choice is the last of the list (D203 (d)).
-  @Test func withNoFitSourceTheLastIsTheChoice() async {
-    let name = await Self.choice(using: nil)
+  /// The message of a Mac that is not supported names the smallest profile, what it needs and
+  /// what this Mac has.
+  @Test func theMessageOfAMacThatIsNotSupportedNamesTheTwoFigures() async throws {
+    let reason = try #require(await Self.choice(using: TooLittleMemory()).notSupported)
 
-    #expect(name == Self.smallName)
+    #expect(
+      reason.message
+        == "This Mac is not supported. The smallest default profile, \"small\", needs 7.2 GB of memory "
+        + "for its models, and this Mac has 6.0 GB for them.")
   }
 
-  /// In a cancelled task, the choice is the last of the list, also when
-  /// each profile fits (D203 (d)).
+  /// Where no fit can be read (the estimate gives no bytes), nobody knows whether this Mac is
+  /// supported: the choice is the last of the list, and its load tells what fails (D203 (d)).
+  @Test func whereNoFitCanBeReadTheLastIsTheChoice() async {
+    let choice = await Self.choice(using: ProfileFitStub.noneFit)
+
+    #expect(choice == .profile(Self.smallName))
+  }
+
+  /// In a cancelled task, no fit is read: the choice is the last of the list, also when each
+  /// profile fits (D203 (d)).
   @Test func aCancelledChoiceIsTheLast() async {
     let task = Task {
       withUnsafeCurrentTask { $0?.cancel() }
       return await Self.choice(using: ProfileFitStub.allFit)
     }
 
-    #expect(await task.value == Self.smallName)
+    #expect(await task.value == .profile(Self.smallName))
   }
 
   /// A profile whose name is not in the list is not a choice.
   @Test func aProfileThatIsNotInTheListIsNotAChoice() async {
     let custom = ProfileDefinition(name: "custom", standard: [StubProfileConfiguration.standardModel])
 
-    let name = await SettingsProfileMarketplaces.fallbackName(
+    let choice = await SettingsProfileMarketplaces.defaultProfileChoice(
       among: Self.names, using: ProfileFitStub(fitting: ["custom"]), from: [custom])
 
-    #expect(name == Self.smallName)
+    #expect(choice == .profile(Self.smallName))
   }
 
   /// With no list, there is no choice, also when each profile fits.
   @Test func withNoListThereIsNoChoice() async {
-    let name = await SettingsProfileMarketplaces.fallbackName(
+    let choice = await SettingsProfileMarketplaces.defaultProfileChoice(
       among: [], using: ProfileFitStub.allFit, from: Self.profiles)
 
-    #expect(name == nil)
+    #expect(choice == .noDefaultProfile)
   }
 
   // MARK: - The read of the list
@@ -217,10 +265,10 @@ import Testing
   @Test func theChoiceReadsTheListOfTheDefaultMarketplace() async throws {
     let folders = try Self.settingsFolders()
 
-    let name = await SettingsProfileMarketplaces(settingsFolders: folders).fallbackName(
+    let choice = await SettingsProfileMarketplaces(settingsFolders: folders).defaultProfileChoice(
       cwd: nil, using: ProfileFitStub(fitting: [Self.mediumName, Self.smallName]))
 
-    #expect(name == Self.mediumName)
+    #expect(choice == .profile(Self.mediumName))
   }
 
   /// A default marketplace that states no list gives no choice: the listing
@@ -229,20 +277,20 @@ import Testing
   @Test func aMarketplaceThatStatesNoListGivesNoChoice() async throws {
     let folders = try Self.settingsFolders(listing: FakeDefaultProfileListing([]))
 
-    let name = await SettingsProfileMarketplaces(settingsFolders: folders).fallbackName(
+    let choice = await SettingsProfileMarketplaces(settingsFolders: folders).defaultProfileChoice(
       cwd: nil, using: ProfileFitStub.allFit)
 
-    #expect(name == nil)
+    #expect(choice == .noDefaultProfile)
   }
 
   /// An empty marketplace list gives no list, thus no choice.
   @Test func anEmptyMarketplaceListGivesNoChoice() async throws {
     let folders = try Self.settingsFolders(userYAML: "tools:\n  marketplaces: []\n")
 
-    let name = await SettingsProfileMarketplaces(settingsFolders: folders).fallbackName(
+    let choice = await SettingsProfileMarketplaces(settingsFolders: folders).defaultProfileChoice(
       cwd: nil, using: ProfileFitStub.allFit)
 
-    #expect(name == nil)
+    #expect(choice == .noDefaultProfile)
   }
 
   /// A merged list that does not hold the default marketplace gives no
@@ -251,10 +299,10 @@ import Testing
     let folders = try Self.settingsFolders(
       userYAML: "tools:\n  marketplaces: [{url: \"\(Self.otherMarketplace.url)\"}]\n")
 
-    let name = await SettingsProfileMarketplaces(settingsFolders: folders).fallbackName(
+    let choice = await SettingsProfileMarketplaces(settingsFolders: folders).defaultProfileChoice(
       cwd: nil, using: ProfileFitStub.allFit)
 
-    #expect(name == nil)
+    #expect(choice == .noDefaultProfile)
   }
 
   /// A default marketplace that is off gives no choice.
@@ -263,10 +311,10 @@ import Testing
       userYAML:
         "tools:\n  marketplaces: [{url: \"\(ProfileMarketplaceFixture.source.url)\", enabled: false}]\n")
 
-    let name = await SettingsProfileMarketplaces(settingsFolders: folders).fallbackName(
+    let choice = await SettingsProfileMarketplaces(settingsFolders: folders).defaultProfileChoice(
       cwd: nil, using: ProfileFitStub.allFit)
 
-    #expect(name == nil)
+    #expect(choice == .noDefaultProfile)
   }
 
   /// A list that names a profile with no file is an error of the listing.
@@ -286,10 +334,10 @@ import Testing
     let folders = try Self.settingsFolders(
       listing: FakeDefaultProfileListing([Self.unknownName, Self.smallName], unknownId: Self.unknownName))
 
-    let name = await SettingsProfileMarketplaces(settingsFolders: folders).fallbackName(
+    let choice = await SettingsProfileMarketplaces(settingsFolders: folders).defaultProfileChoice(
       cwd: nil, using: ProfileFitStub.allFit)
 
-    #expect(name == nil)
+    #expect(choice == .noDefaultProfile)
   }
 
   // MARK: - The advice of a marketplace that is there
@@ -344,7 +392,7 @@ import Testing
     let fixture = ConfigurationLoaderTests.Fixture(userProfiles: false)
     let userFile = ConfigurationLoaderTests.configPath(in: fixture.userDirectory)
 
-    let warning = try #require(try fixture.makeLoader(fallbackProfileName: nil).load().warnings.first)
+    let warning = try #require(try fixture.makeLoader(defaultProfile: .noDefaultProfile).load().warnings.first)
 
     #expect(
       warning.description == "config.yaml: no profile is selected, and there is no default profile; "
@@ -402,7 +450,7 @@ import Testing
   @Test func aLoadWithNoChoiceGivesTheNoDefaultProfileWarning() throws {
     let fixture = ConfigurationLoaderTests.Fixture()
 
-    let loaded = try fixture.makeLoader(fallbackProfileName: nil).load()
+    let loaded = try fixture.makeLoader(defaultProfile: .noDefaultProfile).load()
 
     #expect(
       loaded.warnings == [.noDefaultProfile(name: nil, choices: Self.choicesOfTheUserLayer(of: fixture))])
@@ -412,7 +460,7 @@ import Testing
   @Test func aLoadWithNoChoiceHasNoProfile() throws {
     let fixture = ConfigurationLoaderTests.Fixture()
 
-    let loaded = try fixture.makeLoader(fallbackProfileName: nil).load()
+    let loaded = try fixture.makeLoader(defaultProfile: .noDefaultProfile).load()
 
     #expect(loaded.configuration.profile.isUnavailable)
   }
@@ -424,7 +472,7 @@ import Testing
     fixture.writeConfig(
       "profile: \(ConfigurationLoaderTests.unknownProfileName)\n", in: fixture.userDirectory)
 
-    let loaded = try fixture.makeLoader(fallbackProfileName: nil).load()
+    let loaded = try fixture.makeLoader(defaultProfile: .noDefaultProfile).load()
 
     #expect(loaded.warnings == [
       .noDefaultProfile(
@@ -438,7 +486,7 @@ import Testing
   @Test func aLoadWithNoProfileKeyUsesTheChoice() throws {
     let fixture = ConfigurationLoaderTests.Fixture()
 
-    let loaded = try fixture.makeLoader(fallbackProfileName: Self.mediumName).load()
+    let loaded = try fixture.makeLoader(defaultProfile: .profile(Self.mediumName)).load()
 
     #expect(loaded.configuration.profile.name == Self.mediumName)
   }
@@ -448,7 +496,7 @@ import Testing
   @Test func aLoadWithNoProfileKeyReadsTheProfileOfTheChoice() throws {
     let fixture = ConfigurationLoaderTests.Fixture()
 
-    let loaded = try fixture.makeLoader(fallbackProfileName: Self.mediumName).load()
+    let loaded = try fixture.makeLoader(defaultProfile: .profile(Self.mediumName)).load()
 
     #expect(loaded.configuration.profile.definition?.name == Self.mediumName)
   }
@@ -459,7 +507,7 @@ import Testing
     fixture.writeConfig(
       "profile: \(ConfigurationLoaderTests.unknownProfileName)\n", in: fixture.userDirectory)
 
-    let loaded = try fixture.makeLoader(fallbackProfileName: Self.mediumName).load()
+    let loaded = try fixture.makeLoader(defaultProfile: .profile(Self.mediumName)).load()
 
     #expect(loaded.configuration.profile.definition?.name == Self.mediumName)
   }
@@ -469,7 +517,7 @@ import Testing
     let fixture = ConfigurationLoaderTests.Fixture()
     fixture.writeConfig("profile: \(Self.smallName)\n", in: fixture.userDirectory)
 
-    let loaded = try fixture.makeLoader(fallbackProfileName: Self.mediumName).load()
+    let loaded = try fixture.makeLoader(defaultProfile: .profile(Self.mediumName)).load()
 
     #expect(loaded.configuration.profile.definition?.name == Self.smallName)
   }
@@ -480,7 +528,7 @@ import Testing
     let settingsFolders = try SettingsFoldersFixture.make(label: "DefaultProfileChoice-store")
     let store = SettingsStore(
       settingsFolders: settingsFolders, secretStore: InMemorySecretStore(),
-      fallbackProfileName: Self.mediumName)
+      defaultProfile: .profile(Self.mediumName))
 
     let merged = try await store.merged(
       for: makeResolvedDirectory(label: "DefaultProfileChoice-store-cwd"))
@@ -489,13 +537,80 @@ import Testing
     await store.stopWatching()
   }
 
-  /// A store with no choice has no fallback profile.
-  @Test func aStoreWithNoChoiceHasNoFallbackProfile() throws {
+  /// A store with no choice has no default profile.
+  @Test func aStoreWithNoChoiceHasNoDefaultProfile() throws {
     let settingsFolders = try SettingsFoldersFixture.make(label: "DefaultProfileChoice-nochoice")
 
     let store = SettingsStore(settingsFolders: settingsFolders, secretStore: InMemorySecretStore())
 
+    #expect(store.defaultProfile == .noDefaultProfile)
     #expect(store.fallbackProfileName == nil)
+  }
+
+  // MARK: - A Mac that is not supported
+
+  /// Why the Mac of these tests is not supported: the verdict of ``TooLittleMemory``.
+  private static let notSupported = MacNotSupported(
+    smallestProfile: smallName, memoryBytes: TooLittleMemory.budgetBytes,
+    requiredBytes: TooLittleMemory.smallestRequiredBytes, contextTokens: TooLittleMemory.contextTokens)
+
+  /// A load on a Mac that is not supported has no profile, and its warning says so with the two
+  /// figures: it states no cause with the marketplace.
+  @Test func aLoadOnAMacThatIsNotSupportedSaysSo() throws {
+    let fixture = ConfigurationLoaderTests.Fixture()
+
+    let loaded = try fixture.makeLoader(defaultProfile: .notSupported(Self.notSupported)).load()
+
+    #expect(loaded.configuration.profile.isUnavailable)
+    #expect(
+      loaded.warnings.map(\.description) == [
+        "config.yaml: no profile is selected, and there is no default profile; this Mac is not "
+          + "supported: the smallest default profile, \"small\", needs 7.2 GB of memory for its models, "
+          + "and this Mac has 6.0 GB for them"
+      ])
+  }
+
+  /// The choices of a Mac that is not supported give one step: the selection of a profile by its
+  /// name. No step with the marketplace gives such a Mac a default profile.
+  @Test func theAdviceOfAMacThatIsNotSupportedIsTheSelectionOfAProfile() {
+    let fixture = ConfigurationLoaderTests.Fixture()
+    let choices = Self.choicesOfTheUserLayer(of: fixture)
+
+    let advice = choices.notSupported(Self.notSupported).advice
+
+    #expect(advice.hasPrefix("set \"profile\" in "))
+    #expect(choices.advice.hasSuffix("; or " + advice))
+  }
+
+  /// Choices with no reason are the same choices.
+  @Test func choicesOfAMacThatIsSupportedDoNotChange() {
+    let choices = Self.choicesOfTheUserLayer(of: ConfigurationLoaderTests.Fixture())
+
+    #expect(choices.notSupported(nil) == choices)
+  }
+
+  /// On a Mac that is not supported, a person who selects a profile by its name still runs it.
+  @Test func aProfileSelectedByNameLoadsOnAMacThatIsNotSupported() throws {
+    let fixture = ConfigurationLoaderTests.Fixture()
+    fixture.writeConfig("profile: \(Self.smallName)\n", in: fixture.userDirectory)
+
+    let loaded = try fixture.makeLoader(defaultProfile: .notSupported(Self.notSupported)).load()
+
+    #expect(loaded.configuration.profile.definition?.name == Self.smallName)
+    #expect(loaded.warnings.isEmpty)
+  }
+
+  /// The composition on a Mac where no default profile fits starts no agent and no local model:
+  /// its error carries the typed reason, which a client shows.
+  @Test func theCompositionOnAMacThatIsNotSupportedThrowsTheReason() async throws {
+    let error = try await #require(throws: ProfileResolutionError.self) {
+      try await composeStubAgent(
+        name: Self.agentName, label: "DefaultProfileChoice-compose-not-supported",
+        profileFitSource: TooLittleMemory())
+    }
+
+    #expect(error.profileName == nil)
+    #expect(error.notSupported == Self.notSupported)
   }
 
   // MARK: - The composition
@@ -517,7 +632,7 @@ import Testing
       name: Self.agentName, label: "DefaultProfileChoice-compose-store",
       profileFitSource: ProfileFitStub(fitting: [Self.smallName]))
 
-    #expect(composed.agent.settingsStore.fallbackProfileName == Self.smallName)
+    #expect(composed.agent.settingsStore.defaultProfile == .profile(Self.smallName))
   }
 
   /// An agent with no choice of its host chooses with its router: the stub
@@ -527,6 +642,6 @@ import Testing
       name: Self.agentName,
       cacheDirectory: makeResolvedDirectory(label: "DefaultProfileChoice-agent-cache"))
 
-    #expect(agent.settingsStore.fallbackProfileName == Self.largeName)
+    #expect(agent.settingsStore.defaultProfile == .profile(Self.largeName))
   }
 }

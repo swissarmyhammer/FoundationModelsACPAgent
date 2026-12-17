@@ -951,16 +951,16 @@ public actor RoutedACPAgent: Agent {
       launchStores
       ?? LaunchStores(
         settingsFolders: settingsFolders, secretStore: secretStore, watchService: dotfolderWatch)
-    let chosenProfileName: String?
+    let defaultProfile: DefaultProfileChoice
     switch fallbackProfile {
-    case .chosen(let name):
-      chosenProfileName = name
+    case .chosen(let choice):
+      defaultProfile = choice
     case .chooseAtLaunch:
-      chosenProfileName = await SettingsProfileMarketplaces(settingsFolders: settingsFolders)
+      defaultProfile = await SettingsProfileMarketplaces(settingsFolders: settingsFolders)
         .firstModelChoice(
           cwd: nil, using: router, launch: marketplaceLaunch, stores: stores.marketplaceStores)
     }
-    stores.settingsStore.chooseFallbackProfileName(chosenProfileName)
+    stores.settingsStore.chooseDefaultProfile(defaultProfile)
     self.marketplaceLaunch = marketplaceLaunch
     self.toolMode = mode
     self.startComposition = try StartComposition(toolMode: mode, factories: sessionToolFactories)

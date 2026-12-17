@@ -135,7 +135,7 @@ struct ProfileDoctorTests {
   ///   - fitSource: The fit source of the memory row.
   ///   - freeDiskBytes: The free disk of the model cache, in bytes.
   ///   - timeoutSeconds: How long one lookup may take.
-  ///   - fallbackProfileName: The fallback profile of the loader, or `nil`.
+  ///   - defaultProfile: The default profile of the loader.
   /// - Returns: The component.
   private static func doctor(
     configuration: AgentConfiguration = StubProfileConfiguration.configuration,
@@ -143,12 +143,12 @@ struct ProfileDoctorTests {
     fitSource: any ProfileFitEstimating = DoctorMachineFigures.fittingSource,
     freeDiskBytes: Int64 = DoctorMachineFigures.generousDiskBytes,
     timeoutSeconds: Double = ProfileDoctor.resolveTimeoutSeconds,
-    fallbackProfileName: String? = fallbackName
+    defaultProfile: DefaultProfileChoice = .profile(fallbackName)
   ) -> ProfileDoctor {
     ProfileDoctor(
       configuration: configuration, resolver: resolver, fitSource: fitSource,
       freeDiskBytes: freeDiskBytes, timeoutSeconds: timeoutSeconds,
-      fallbackProfileName: fallbackProfileName)
+      defaultProfile: defaultProfile)
   }
 
   /// A configuration whose `standard` slot names one reference.

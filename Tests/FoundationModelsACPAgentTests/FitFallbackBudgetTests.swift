@@ -6,7 +6,7 @@ import Testing
 
 @testable import FoundationModelsACPAgent
 
-/// The fit fallback and the resolution read the same memory budget (D203,
+/// The choice of the default profile and the resolution read the same memory budget (D203,
 /// task ^8a6cykg). A router whose budget does not fit `large` chooses a
 /// smaller profile, and the same router resolves that choice.
 @Suite struct FitFallbackBudgetTests {
@@ -91,23 +91,24 @@ import Testing
       folderWatcher: HostFolderWatcher.shared)
   }
 
-  /// On the runner budget, the choice is not `large`.
+  /// On the runner budget, the choice is a default profile, and not `large`.
   @Test func theChoiceOnTheRunnerBudgetIsNotLarge() async throws {
-    let name = await SettingsProfileMarketplaces.fallbackName(
+    let choice = await SettingsProfileMarketplaces.defaultProfileChoice(
       among: ProfileMarketplaceFixture.profileNames, using: try Self.makeRunnerRouter(),
       from: try ProfileMarketplaceFixture.profiles())
 
-    #expect(name != "large")
+    #expect(try #require(choice.name) != "large")
   }
 
-  /// The router that chose the fallback resolves it: the choice and the
+  /// The router that chose the default profile resolves it: the choice and the
   /// resolution read the same budget.
   @Test func theSameRouterResolvesItsChoice() async throws {
     let router = try Self.makeRunnerRouter()
     let name = try #require(
-      await SettingsProfileMarketplaces.fallbackName(
+      await SettingsProfileMarketplaces.defaultProfileChoice(
         among: ProfileMarketplaceFixture.profileNames, using: router,
-        from: try ProfileMarketplaceFixture.profiles()))
+        from: try ProfileMarketplaceFixture.profiles()
+      ).name)
 
     let profile = ProfileConfiguration(definition: try ProfileMarketplaceFixture.profile(named: name))
     let resident = try await profile.resolveResident(

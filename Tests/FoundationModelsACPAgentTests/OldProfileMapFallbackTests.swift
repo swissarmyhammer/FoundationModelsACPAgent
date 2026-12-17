@@ -36,7 +36,7 @@ import Testing
   private static func load(_ document: String) throws -> LoadedConfiguration {
     let fixture = ConfigurationLoaderTests.Fixture()
     fixture.writeConfig(document, in: fixture.projectDirectory)
-    return try fixture.makeLoader(fallbackProfileName: mediumName).load()
+    return try fixture.makeLoader(defaultProfile: .profile(mediumName)).load()
   }
 
   /// The old map form with no `preset` selects the fallback profile.
