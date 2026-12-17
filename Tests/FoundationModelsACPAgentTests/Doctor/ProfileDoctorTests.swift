@@ -34,7 +34,7 @@ struct ProfileDoctorTests {
   private static let budgetText = "32.0 GB"
 
   /// The reason of a fit report that does not fit.
-  private static let fitFailure = "the largest window that fits is 8,192 tokens; a profile needs 32,768"
+  private static let fitFailure = "the largest window that fits is 8,192 tokens; a profile needs 64,000"
 
   /// The fallback profile of the loader, which the fix of a profile that
   /// does not fit names.

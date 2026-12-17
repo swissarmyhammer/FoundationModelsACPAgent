@@ -72,7 +72,10 @@ the composition the `acp-agent` CLI builds every mode on.
 
 A profile fills four model slots at one time, and Router's `JointFit` prices
 the four models together against the memory of the machine. The agent also
-needs a context window of 32K tokens or more: the minimum window. The agent
+needs a context window of 64,000 tokens or more: the minimum window. A profile
+with a smaller window does not fit, but it still runs: the agent loads it at
+the largest window that fits and shows a notice at the start of the session.
+The agent
 computes the fit of each profile for this Mac: `acp-agent profiles` and the
 `models` endpoint show it (`fit`, `requiredBytes`, `budgetBytes`, `fitError`),
 and `acp-agent doctor` shows the fit of the selected profile. No document
