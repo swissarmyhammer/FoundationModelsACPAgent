@@ -40,6 +40,26 @@ import Testing
     }
   }
 
+  /// The updates that a resume replayed for the session `sessionId`, in order.
+  ///
+  /// The second fixture of a resume opens a session of its own before it resumes, and that
+  /// session can get a notice of its own. The agent sends that notice after the response of
+  /// `session/new`, so it can come after the count that the resume helper takes. An update of
+  /// that session is not a part of the replay: the session id tells the two apart, in each
+  /// order of arrival.
+  ///
+  /// - Parameters:
+  ///   - sessionId: The resumed session.
+  ///   - second: The fixture of the agent that resumed it.
+  ///   - countBefore: The count of updates of the collector before the resume.
+  /// - Returns: The replayed updates.
+  private static func replayedUpdates(
+    of sessionId: SessionId, in second: ScriptedPromptFixture, after countBefore: Int
+  ) async -> [SessionUpdate] {
+    await second.collector.updates.dropFirst(countBefore)
+      .filter { $0.sessionId == sessionId }.map(\.update)
+  }
+
   /// A new session whose agent leaves no room to compact sends the notice one time, after the
   /// response of `session/new`. A second prompt sends no second notice.
   @Test func aSessionThatCannotCompactTellsThePersonOnce() async throws {
@@ -104,7 +124,7 @@ import Testing
           workingDirectory: $0, userConfigYAML: Self.noRoomConfig)
       },
       read: { second, countBefore in
-        Array(await second.collector.updates.dropFirst(countBefore)).map(\.update)
+        await Self.replayedUpdates(of: first.sessionId, in: second, after: countBefore)
       })
 
     #expect(Self.windowNotices(in: replayed) == [notice])
@@ -127,7 +147,7 @@ import Testing
       },
       read: { second, countBefore in
         (
-          Array(await second.collector.updates.dropFirst(countBefore)).map(\.update),
+          await Self.replayedUpdates(of: first.sessionId, in: second, after: countBefore),
           await second.harness.agent.contextFit(of: first.sessionId)
         )
       })
