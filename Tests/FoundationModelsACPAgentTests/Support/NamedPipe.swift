@@ -6,26 +6,71 @@ import Testing
 
 /// A named pipe in a working directory, that a shell read of a test waits on.
 ///
-/// A shell command `cat <name>` waits until a writer writes the pipe and
-/// closes it. The test is that writer, thus the test decides when the shell
+/// The shell command ``readCommand(forPipeNamed:)`` reads one line of the pipe
+/// and exits. The test writes that line, thus the test decides when the shell
 /// run settles.
 ///
-/// The test process holds a write end of each pipe from its start until
-/// ``write(_:toPipeAt:)`` (task ^jfwhwex). A shell child leads its own
-/// process group, thus a kill of the test process does not reach it. When the
-/// test process ends with no teardown, for example a killed test run, the
-/// kernel closes that write end. The shell read then gets the end of the
-/// pipe, and the shell child does not stay alive.
+/// The reader ends on the line that it reads, and not on the end of the pipe.
+/// The end of a named pipe is not a safe signal on a busy machine. In a loop
+/// of only system calls (make the pipe, start `cat`, open the write end, write,
+/// close), with each processor busy, the kernel left about one `cat` in
+/// 30 000 in its read for ever after the last writer closed, with no other
+/// holder of the pipe. A second reader makes it worse: a read that gets the
+/// end of the pipe clears the end mark of the kernel, and a first reader that
+/// was woken and did not run yet then waits again. In the same loop, a reader
+/// of one line was left 0 times in 192 000.
+///
+/// The test process holds a write end of each pipe from its start until the
+/// end of its test (task ^jfwhwex). A reader thus never waits in its open of
+/// the pipe. A shell child leads its own process group, thus a kill of the
+/// test process does not reach it. When the test process ends with no
+/// teardown, for example a killed test run, the kernel closes that write end.
+/// The shell read then gets the end of the pipe, and the shell child does not
+/// stay alive.
 enum NamedPipe {
-  /// The write end that the test process holds for each pipe that it did not
-  /// write yet, by the path of the pipe.
+  /// The end of the line that a reader waits for.
+  private static let lineEnd = "\n"
+
+  /// The write end that the test process holds for each pipe until the end
+  /// of its test, by the path of the pipe.
   private static let heldWriteEnds = Mutex<[String: Int32]>([:])
 
+  /// The shell command that reads the pipe `name` in its working directory:
+  /// it waits for one line, prints the line, and exits.
+  ///
+  /// - Parameter name: The file name of the pipe.
+  /// - Returns: The shell command.
+  static func readCommand(forPipeNamed name: String) -> String {
+    "\(readerPath) \(readerArguments(forPipeNamed: name).joined(separator: " "))"
+  }
+
+  /// The program of ``readCommand(forPipeNamed:)``.
+  static let readerPath = "/usr/bin/head"
+
+  /// The arguments of ``readerPath`` that read one line of the pipe `name`.
+  ///
+  /// - Parameter name: The file name of the pipe.
+  /// - Returns: The arguments.
+  static func readerArguments(forPipeNamed name: String) -> [String] {
+    ["-n", "1", name]
+  }
+
+  /// The snippet of a `runCode` call that makes one shell read of the pipe
+  /// `name`. The inner shell call runs to its end, and the read waits for the
+  /// test. Thus the `runCode` call goes to the background when its settle
+  /// period ends.
+  ///
+  /// - Parameter name: The file name of the pipe.
+  /// - Returns: The snippet.
+  static func shellReadSnippet(forPipeNamed name: String) -> String {
+    #"return await tools.shell.run({ command: "\#(readCommand(forPipeNamed: name))" });"#
+  }
+
   /// Makes a new working directory that holds one named pipe. The test
-  /// process holds a write end of the pipe until ``write(_:toPipeAt:)``, or
-  /// until the end of the test: the trait of the test ends the writer on each
-  /// path (``endWriter(at:)``, card ^waw3sd1), so a test that never writes the
-  /// pipe leaves no reader. The suite must carry `.closesHarnesses`.
+  /// process holds a write end of the pipe until the end of the test: the
+  /// trait of the test releases the pipe on each path
+  /// (``releaseAtTheEndOfTheTest(at:)``, card ^waw3sd1), so a test that never writes the pipe leaves no reader. The
+  /// suite must carry `.closesHarnesses`.
   ///
   /// - Parameters:
   ///   - name: The file name of the pipe.
@@ -38,43 +83,38 @@ enum NamedPipe {
     try BlockingFIFO.makePipe(at: pipe)
     let writeEnd = try BlockingFIFO.openWriteEndWithNoReader(at: pipe)
     heldWriteEnds.withLock { $0[pipe.path] = writeEnd }
-    HarnessRegistry.runAtTheEndOfTheCurrentTest { endWriter(at: pipe) }
+    HarnessRegistry.runAtTheEndOfTheCurrentTest { releaseAtTheEndOfTheTest(at: pipe) }
     return directory
   }
 
-  /// Ends the writer side of the pipe at `pipe`, so each reader of the pipe reads its end and
-  /// exits: it closes the write end that the test process held, and then opens and closes a
-  /// write end with no wait, which ends the wait of a reader that is in its open of the pipe. A
-  /// second call does nothing more.
+  /// Releases the pipe at `pipe` at the end of its test, so no reader of it
+  /// stays alive. A second call does nothing.
+  ///
+  /// The steps, in this sequence:
+  /// 1. It removes the name of the pipe. A reader that starts later finds no
+  ///    pipe and exits with an error, and does not wait in its open.
+  /// 2. It writes the end of a line through the write end that the test
+  ///    process held. A reader that still waits reads that line and exits.
+  ///    With no reader the write fails, and the failure is not an error.
+  /// 3. It closes the write end.
   ///
   /// - Parameter pipe: The named pipe.
-  static func endWriter(at pipe: URL) {
-    closeHeldWriteEnd(at: pipe)
-    let writeEnd = Darwin.open(pipe.path, O_WRONLY | O_NONBLOCK | O_CLOEXEC)
-    if writeEnd >= 0 {
-      close(writeEnd)
-    }
-  }
-
-  /// Closes the write end that the test process holds for the pipe at
-  /// `pipe`. A second call does nothing.
-  ///
-  /// - Parameter pipe: The named pipe.
-  private static func closeHeldWriteEnd(at pipe: URL) {
+  static func releaseAtTheEndOfTheTest(at pipe: URL) {
     guard let writeEnd = heldWriteEnds.withLock({ $0.removeValue(forKey: pipe.path) }) else {
       return
     }
+    unlink(pipe.path)
+    _ = lineEnd.withCString { Darwin.write(writeEnd, $0, strlen($0)) }
     close(writeEnd)
   }
 
-  /// Writes `text` into the pipe at `pipe` after a reader opened it, and
-  /// then closes the write end and the write end that the test process held.
-  /// The reader thus reads `text` and then the end of the stream. The open is
+  /// Writes `text` as one line into the pipe at `pipe` after a reader opened
+  /// it. The reader thus reads `text` and exits. The open is
   /// ``BlockingFIFO/openWriteEnd(at:waitingAtMost:)``, with its default time
   /// limit.
   ///
   /// - Parameters:
-  ///   - text: The text to write.
+  ///   - text: The text to write. It has no end of line in it.
   ///   - pipe: The named pipe.
   /// - Throws: When the open or the write fails, or when no reader opened the
   ///   pipe in the time limit.
@@ -86,12 +126,12 @@ enum NamedPipe {
   /// and calls `body` after a reader opened the pipe and before the write.
   /// Thus `body` runs while the reader is alive and waits for `text`.
   ///
-  /// The write end that the test process held is closed on each exit, also
-  /// when the open, `body` or the write fails. A reader that comes later thus
-  /// reads the end of the pipe, and does not wait for ever.
+  /// When the open, `body` or the write fails, a reader of the pipe waits
+  /// until the end of the test, which releases it
+  /// (``releaseAtTheEndOfTheTest(at:)``).
   ///
   /// - Parameters:
-  ///   - text: The text to write.
+  ///   - text: The text to write. It has no end of line in it.
   ///   - pipe: The named pipe.
   ///   - body: The work to do while the reader waits.
   /// - Returns: The value of `body`.
@@ -100,10 +140,9 @@ enum NamedPipe {
   static func write<Value>(
     _ text: String, toPipeAt pipe: URL, whileTheReaderWaits body: () throws -> Value
   ) async throws -> Value {
-    defer { closeHeldWriteEnd(at: pipe) }
     let handle = try await BlockingFIFO.openWriteEnd(at: pipe)
     let value = try body()
-    try handle.write(contentsOf: Data(text.utf8))
+    try handle.write(contentsOf: Data((text + lineEnd).utf8))
     try handle.close()
     return value
   }

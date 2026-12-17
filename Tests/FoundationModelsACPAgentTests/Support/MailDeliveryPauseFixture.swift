@@ -37,7 +37,7 @@ enum MailDeliveryPauseFixture {
   /// shell call runs to its end, and the read waits for the test. Thus the
   /// `runCode` call goes to the background when its settle period ends.
   static let pipeReadingSnippet =
-    #"return await tools.shell.run({ command: "cat \#(releasePipeName)" });"#
+    NamedPipe.shellReadSnippet(forPipeNamed: releasePipeName)
 
   // MARK: - The pause
 
