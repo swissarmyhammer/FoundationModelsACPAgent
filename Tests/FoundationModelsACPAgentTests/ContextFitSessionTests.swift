@@ -110,6 +110,113 @@ import Testing
     #expect(Self.windowNotices(in: replayed) == [notice])
   }
 
+  /// A resume onto a window that is too small now, of a session whose history has no notice, adds
+  /// the notice one time: the replay ends with it. The first agent has the default settings, so
+  /// its session fits. The second agent has a target under the instructions.
+  @Test func aResumeOntoATooSmallWindowAddsTheNotice() async throws {
+    let first = try await ScriptedPromptFixture.make(
+      script: [.textDelta(Self.answer), .endPass], label: Self.label)
+    try #require(await first.harness.agent.contextFit(of: first.sessionId)?.notice == nil)
+    try await ScriptedPromptFixture.runPrompt(on: first, text: "The first prompt.")
+
+    let (replayed, fit) = try await first.closeAndResume(
+      makeSecond: {
+        try await ScriptedPromptFixture.make(
+          script: [.textDelta(Self.answer), .endPass], label: "\(Self.label)-smaller",
+          workingDirectory: $0, userConfigYAML: Self.noRoomConfig)
+      },
+      read: { second, countBefore in
+        (
+          Array(await second.collector.updates.dropFirst(countBefore)).map(\.update),
+          await second.harness.agent.contextFit(of: first.sessionId)
+        )
+      })
+
+    let notice = try #require(fit?.notice)
+    #expect(Self.windowNotices(in: replayed) == [notice])
+  }
+
+  /// The flash model of ``twoModelConfiguration``: another model than the standard model of the
+  /// stub profile.
+  private static let flashModel: ModelRef = "mlx-community/Qwen3-1.7B-4bit"
+
+  /// A configuration whose profile has two models: the standard model of the stub profile, and
+  /// ``flashModel`` in the flash slot. The stub profile itself has one model in both slots.
+  private static var twoModelConfiguration: AgentConfiguration {
+    var configuration = AgentConfiguration()
+    configuration.profile = ProfileConfiguration(
+      definition: ProfileDefinition(
+        name: StubProfileConfiguration.definition.name,
+        standard: [StubProfileConfiguration.standardModel], flash: [flashModel]))
+    return configuration
+  }
+
+  /// A model slot switch moves the session to another model. When the window of that model is
+  /// too small for the agent, the person learns it at the switch, one time for that model. A
+  /// prompt on the same model sends no second notice, and a switch back says it for that model
+  /// again, because the person chose it again.
+  @Test func aModelSlotSwitchToATooSmallWindowTellsThePersonOnce() async throws {
+    let fixture = try await ScriptedPromptFixture.make(
+      loader: makeScriptedModelLoader(script: [.textDelta(Self.answer), .endPass]),
+      configuration: Self.twoModelConfiguration, label: Self.label,
+      userConfigYAML: Self.noRoomConfig)
+    let agent = fixture.harness.agent
+    let standard = try #require(await agent.contextFit(of: fixture.sessionId))
+
+    try await fixture.switchModelSlot(to: .flash)
+    let flash = try #require(await agent.contextFit(of: fixture.sessionId))
+    try await ScriptedPromptFixture.runPrompt(on: fixture, text: "A prompt on the flash model.")
+    try await fixture.switchModelSlot(to: .standard)
+    let updates = try await ScriptedPromptFixture.runPrompt(
+      on: fixture, text: "A prompt on the standard model.", count: 2
+    ).updates.map(\.update)
+    await fixture.close()
+
+    #expect(standard.model != flash.model)
+    // The agent needs the same on each model: the switch keeps the instructions and the tools.
+    #expect(flash.fixedTokens == standard.fixedTokens)
+    let expected = [standard.notice, flash.notice, standard.notice].compactMap { $0 }
+    #expect(expected.count == 3, "standard \(standard), flash \(flash)")
+    #expect(Self.windowNotices(in: updates) == expected)
+  }
+
+  /// A model slot switch that keeps the model, as in a profile with one model in both slots,
+  /// sends no second notice: the person already knows it for this model.
+  @Test func aModelSlotSwitchThatKeepsTheModelSendsNoSecondNotice() async throws {
+    let fixture = try await ScriptedPromptFixture.make(
+      script: [.textDelta(Self.answer), .endPass], label: Self.label,
+      userConfigYAML: Self.noRoomConfig)
+    let agent = fixture.harness.agent
+    let standard = try #require(await agent.contextFit(of: fixture.sessionId))
+
+    try await fixture.switchModelSlot(to: .flash)
+    let flash = try #require(await agent.contextFit(of: fixture.sessionId))
+    let updates = try await ScriptedPromptFixture.runPrompt(
+      on: fixture, text: "A prompt on the flash slot."
+    ).updates.map(\.update)
+    await fixture.close()
+
+    #expect(flash == standard)
+    #expect(Self.windowNotices(in: updates) == [standard.notice].compactMap { $0 })
+    #expect(standard.notice != nil)
+  }
+
+  /// A model slot switch to a model whose window holds the agent sends no notice.
+  @Test func aModelSlotSwitchToAWindowThatFitsSendsNoNotice() async throws {
+    let fixture = try await ScriptedPromptFixture.make(
+      script: [.textDelta(Self.answer), .endPass], label: Self.label)
+
+    try await fixture.switchModelSlot(to: .flash)
+    let flash = try #require(await fixture.harness.agent.contextFit(of: fixture.sessionId))
+    let updates = try await ScriptedPromptFixture.runPrompt(
+      on: fixture, text: "A prompt on the flash model."
+    ).updates.map(\.update)
+    await fixture.close()
+
+    #expect(!flash.needsAChange)
+    #expect(Self.windowNotices(in: updates).isEmpty)
+  }
+
   /// The dead end: a tool result crosses the trigger, and the compaction has no room for a
   /// summary. The failed entry of the compaction states the window, what the agent needs and what
   /// to change, and no negative token count. The answer goes on.

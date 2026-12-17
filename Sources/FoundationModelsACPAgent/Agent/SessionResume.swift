@@ -188,9 +188,13 @@ extension RoutedACPAgent {
 
     // A session that moved to another model says so at the end of its history, before the
     // replay, so the replay sends the notice and each later replay sends it at the same place.
-    if let change = restored.modelChanges.first(where: { $0.session == rootId }) {
-      recordModelChangeNotice(change, in: params.sessionId)
+    let modelChange = restored.modelChanges.first { $0.session == rootId }
+    if let modelChange {
+      recordModelChangeNotice(modelChange, in: params.sessionId)
     }
+    // A session that the resume put on a model whose window is too small for its agent says so
+    // after that, one time for the model.
+    keepContextFitNotice(ofResumed: params.sessionId, modelChanged: modelChange != nil)
     // The restore of the nested sessions can add the open calls of the root to its history.
     try await replayHistory(
       sessions[params.sessionId]?.history ?? history, from: replayCursor, sessionId: params.sessionId)

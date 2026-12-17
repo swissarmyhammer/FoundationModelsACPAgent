@@ -20,6 +20,9 @@ import Testing
   /// The instructions text of the measured transcript.
   private static let instructionsText = String(repeating: "Do the task. ", count: 40)
 
+  /// The model of each measured session.
+  private static let model = "mlx-community/A-Model-4bit"
+
   /// The default compaction settings: a target of half of the window.
   private static let compaction = CompactionConfiguration()
 
@@ -39,12 +42,12 @@ import Testing
 
   /// A fit with a fixed cost of `fixedTokens` in a window of `windowTokens`, with the default
   /// target.
-  private static func fit(window windowTokens: Int, fixed fixedTokens: Int, defaultAgent: Bool = true)
-    -> ContextFit
-  {
+  private static func fit(
+    window windowTokens: Int, fixed fixedTokens: Int, defaultAgent: Bool = true, model: String = model
+  ) -> ContextFit {
     ContextFit(
-      windowTokens: windowTokens, fixedTokens: fixedTokens, targetTokens: windowTokens / 2,
-      usesDefaultAgent: defaultAgent)
+      model: model, windowTokens: windowTokens, fixedTokens: fixedTokens,
+      targetTokens: windowTokens / 2, usesDefaultAgent: defaultAgent)
   }
 
   /// A counter that refuses a transcript with no prompt, as the chat template of a model does
@@ -77,7 +80,7 @@ import Testing
     ])
 
     let fit = try ContextFit(
-      measuring: transcript, with: CharacterCountTokenCounter(), windowTokens: Self.largeWindow,
+      measuring: transcript, with: CharacterCountTokenCounter(), model: Self.model, windowTokens: Self.largeWindow,
       compaction: Self.compaction, usesDefaultAgent: true)
 
     #expect(fit.fixedTokens == Self.instructionsText.count)
@@ -92,7 +95,7 @@ import Testing
 
     let fit = try ContextFit(
       measuring: Transcript(entries: [Self.instructions(Self.instructionsText)]),
-      with: CharacterCountTokenCounter(), windowTokens: Self.largeWindow, compaction: compaction,
+      with: CharacterCountTokenCounter(), model: Self.model, windowTokens: Self.largeWindow, compaction: compaction,
       usesDefaultAgent: true)
 
     #expect(fit.targetTokens == Self.largeWindow / 4)
@@ -106,7 +109,7 @@ import Testing
     ])
 
     let fit = try ContextFit(
-      measuring: transcript, with: CharacterCountTokenCounter(), windowTokens: Self.largeWindow,
+      measuring: transcript, with: CharacterCountTokenCounter(), model: Self.model, windowTokens: Self.largeWindow,
       compaction: Self.compaction, usesDefaultAgent: true)
 
     #expect(fit.fixedTokens == Self.instructionsText.count)
@@ -116,7 +119,7 @@ import Testing
   @Test func aTranscriptWithNoInstructionsHasNoFixedCost() throws {
     let fit = try ContextFit(
       measuring: Transcript(entries: [Self.prompt("A prompt.")]), with: CharacterCountTokenCounter(),
-      windowTokens: Self.largeWindow, compaction: Self.compaction, usesDefaultAgent: true)
+      model: Self.model, windowTokens: Self.largeWindow, compaction: Self.compaction, usesDefaultAgent: true)
 
     #expect(fit.fixedTokens == 0)
     #expect(fit.notice == nil)
@@ -127,7 +130,7 @@ import Testing
   @Test func theMeasureCountsANewSessionWithACounterThatNeedsAPrompt() throws {
     let fit = try ContextFit(
       measuring: Transcript(entries: [Self.instructions(Self.instructionsText)]),
-      with: PromptRequiringCounter(), windowTokens: Self.largeWindow, compaction: Self.compaction,
+      with: PromptRequiringCounter(), model: Self.model, windowTokens: Self.largeWindow, compaction: Self.compaction,
       usesDefaultAgent: true)
 
     #expect(fit.fixedTokens == Self.instructionsText.count)
@@ -224,10 +227,34 @@ import Testing
     #expect(
       notice.meta
         == .object([
-          "kind": .string("contextWindow"), "windowTokens": .number(32_768),
+          "kind": .string("contextWindow"), "model": .string(Self.model), "windowTokens": .number(32_768),
           "fixedTokens": .number(19_400), "targetTokens": .number(16_384),
           "minimumWindowTokens": .number(64_000),
         ]))
+  }
+
+  // MARK: - One notice for each model
+
+  /// The key of a notice is its model and its window: the same model in the same window gives
+  /// the same key, whatever the agent needs, and another model or another window gives another.
+  @Test func theKeyOfANoticeIsItsModelAndItsWindow() {
+    let fit = Self.fit(window: Self.smallWindow, fixed: 19_400)
+
+    #expect(fit.noticeKey == Self.fit(window: Self.smallWindow, fixed: 8_800).noticeKey)
+    #expect(fit.noticeKey != Self.fit(window: Self.smallWindow, fixed: 19_400, model: "another/Model").noticeKey)
+    #expect(fit.noticeKey != Self.fit(window: Self.smallWindow - 1, fixed: 19_400).noticeKey)
+  }
+
+  /// The key of a notice that a history holds is the key of the fit that made the notice. No
+  /// other update has a key.
+  @Test func theKeyOfAKeptNoticeIsTheKeyOfItsFit() throws {
+    let fit = Self.fit(window: Self.smallWindow, fixed: 19_400)
+    let notice = try #require(fit.notice)
+    let other = Notice(severity: .info, title: "Another notice.", meta: .object(["kind": .string("other")]))
+
+    #expect(ContextFit.noticeKey(in: .notice(notice)) == fit.noticeKey)
+    #expect(ContextFit.noticeKey(in: .notice(other)) == nil)
+    #expect(ContextFit.noticeKey(in: .usageUpdate(UsageUpdate(size: 10, used: 1))) == nil)
   }
 
   // MARK: - The error of a compaction that cannot make room

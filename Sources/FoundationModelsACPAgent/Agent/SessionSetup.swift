@@ -198,6 +198,13 @@ struct ActiveSession: Sendable {
   /// (``RoutedACPAgent/applyPendingModelSlot(of:)``).
   var pendingSlot: ModelSlot?
 
+  /// The model and the window that the last notice of a too small window of this session was
+  /// for (``ContextFit/noticeKey``), or `nil` when the window of the model of now holds the
+  /// agent. A session tells the person one time for each model that is too small: not again while
+  /// the model stays, and again after a move to another model that is too small
+  /// (``RoutedACPAgent/contextFitNoticeToShow(of:)``).
+  var contextFitNoticeKey: String?
+
   /// The model slot switch that runs now, or `nil`. A prompt, a close and a
   /// second switch wait for it (``RoutedACPAgent/awaitSlotSwitch(of:)``).
   var slotSwitch: Task<Void, any Error>?
@@ -835,7 +842,7 @@ extension RoutedACPAgent {
       configOptions: activation.configOptions)
     sessions[activation.sessionId]?.retainedHistory.seed(from: response)
     announceName(of: session, sessionId: activation.sessionId)
-    await announceContextFit(of: activation.sessionId)
+    announceContextFit(of: activation.sessionId)
     return response
   }
 

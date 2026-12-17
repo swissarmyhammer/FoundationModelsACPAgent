@@ -231,5 +231,7 @@ extension RoutedACPAgent {
     {
       _ = restored.session.compact()
     }
+    // The person chose this model. When its window is too small for the agent, they learn it now.
+    await announceContextFitAfterModelSwitch(of: sessionId)
   }
 }
