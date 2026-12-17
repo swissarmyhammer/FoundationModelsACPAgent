@@ -126,6 +126,10 @@ public enum BlockingFIFO {
   /// Each descriptor has `O_CLOEXEC`, thus no child process gets a copy of
   /// the write end and keeps a reader waiting.
   ///
+  /// The write end has `O_NONBLOCK`, and a write through it with no reader
+  /// fails with `EPIPE` and raises no `SIGPIPE`, which would end the whole
+  /// test process.
+  ///
   /// - Parameter path: The path of the pipe.
   /// - Returns: The descriptor of the write end. The caller closes it.
   /// - Throws: The open error, as a `POSIXError`.
@@ -135,6 +139,7 @@ public enum BlockingFIFO {
     defer { close(bothEnds) }
     let writeEnd = Darwin.open(path.path, O_WRONLY | O_NONBLOCK | O_CLOEXEC)
     guard writeEnd >= 0 else { throw currentPOSIXError() }
+    _ = fcntl(writeEnd, F_SETNOSIGPIPE, 1)
     return writeEnd
   }
 

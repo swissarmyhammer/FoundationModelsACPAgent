@@ -68,7 +68,7 @@ import Testing
   /// The snippet of a background run: one shell read of the named pipe. The read waits for a
   /// writer, so the run goes to the background.
   private static let pipeReadingSnippet =
-    #"return await tools.shell.run({ command: "cat \#(releasePipeName)" });"#
+    NamedPipe.shellReadSnippet(forPipeNamed: releasePipeName)
 
   /// The directory label of the suite.
   private static let label = "RestoreChatTemplateTests"

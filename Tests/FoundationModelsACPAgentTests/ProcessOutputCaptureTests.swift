@@ -29,9 +29,11 @@ import Testing
     let data = try await capture.output()
 
     // Release the grandchild. The open of the write end returns when the grandchild opened the
-    // gate for reading, then the close gives it the end of the gate.
+    // gate for reading. The grandchild exits on the line that it reads: the end of a named pipe
+    // is not a safe signal for a reader that waits in its read (see `NamedPipe`).
     let writer = Darwin.open(gate.path, O_WRONLY)
     try #require(writer >= 0)
+    #expect(Darwin.write(writer, "\n", 1) == 1)
     close(writer)
 
     #expect(String(decoding: data, as: UTF8.self) == "hello\n")
