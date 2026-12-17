@@ -233,7 +233,16 @@ struct CLIParsingTests {
   /// profile (D226), thus the home holds the default profiles of the
   /// fixture marketplace in its user layer: else `doctor` warns that no
   /// layer has a profile.
-  @Test(.fixtureDefaultProfiles) func noSubcommandOfTheTreeIsAStub() async throws {
+  ///
+  /// The run is over the stub model choice (`.stubModel`), as each run of
+  /// the test-only `acp-agent-stub` binary is. With that choice the profile
+  /// check reads the stub tree
+  /// (``AgentComposition/modelResolver(home:environment:)``) and the fit
+  /// reads the stub machine (``AgentComposition/profileFitSource(of:)``).
+  /// Thus the run sends no request to Hugging Face, and its exit code does
+  /// not depend on the network or on the memory of the machine. The live
+  /// choice, which asks the Hub, is the choice of the shipped binary only.
+  @Test(.stubModel) func noSubcommandOfTheTreeIsAStub() async throws {
     let home = makeResolvedDirectory(label: "CLIParsingTests-doctor-home")
     let folders = try AgentComposition.settingsFolders(
       environment: [AgentComposition.homeVariable: home.path])

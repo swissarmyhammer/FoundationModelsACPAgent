@@ -125,9 +125,12 @@ extension AcpAgentCommand {
     ///   - environment: The environment the checks read, and the home of
     ///     the stack is read from (``AgentComposition/home(environment:)``).
     ///   - resolver: How ``ProfileDoctor`` reaches Hugging Face and the
-    ///     model cache. The default asks the real Hub and reads the
-    ///     real cache; a test injects a stub, so no unit test asks the
-    ///     network.
+    ///     model cache, or `nil` (the default) for the resolver of the
+    ///     model choice of the CLI
+    ///     (``AgentComposition/modelResolver(home:environment:)``): the
+    ///     live choice of the shipped binary asks the real Hub, and the
+    ///     stub choice reads the stub tree. A test injects a stub, or
+    ///     binds the stub choice, so no unit test asks the network.
     ///   - fitSource: The fit source of the memory row of the profile, or
     ///     `nil` (the default) for the router of the model choice of the CLI
     ///     (``AgentComposition/profileFitSource(of:)``). A test injects a
@@ -169,8 +172,7 @@ extension AcpAgentCommand {
         ProfileDoctor(
           configuration: outcome.configuration,
           resolver: resolver
-            ?? SystemModelResolver(
-              environment: environment, modelCacheDirectory: home.modelCacheDirectory),
+            ?? AgentComposition.modelResolver(home: home, environment: environment),
           fitSource: fitSource ?? AgentComposition.profileFitSource(of: loader),
           freeDiskBytes: freeDiskBytes ?? MachineFigures.freeDiskBytes(at: home.modelCacheDirectory),
           fileErrors: loader.profileLayers.list(cwd: workingDirectory).compactMap(\.error),

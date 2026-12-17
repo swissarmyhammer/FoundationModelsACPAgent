@@ -682,6 +682,34 @@ public struct ComposedAgent: Sendable {
     }
   }
 
+  /// Makes the resolver of the profile check of `doctor`
+  /// (``ProfileDoctor``) for one model path. The resolver asks the same
+  /// metadata source as the router of that path
+  /// (``makeRouter(for:gatedBy:scriptedBy:recordingInto:hooks:home:huggingFaceTokenProvider:cluster:modelLoader:)``),
+  /// so a host that loads no model from Hugging Face also looks up no model
+  /// there.
+  ///
+  /// - Parameters:
+  ///   - modelSource: The model path. ``ModelSource/live`` reads each
+  ///     repository tree from the Hugging Face Hub. ``ModelSource/stub``
+  ///     reads the stub tree, which lists the same files for each
+  ///     repository, and sends no network request.
+  ///   - home: The home of the host. Both paths price a download against
+  ///     its model cache (``AgentHome/modelCacheDirectory``).
+  ///   - environment: The environment of the host, which the live path
+  ///     gives to ``SystemModelResolver/init(environment:modelCacheDirectory:)``.
+  /// - Returns: The resolver.
+  public static func makeModelResolver(
+    for modelSource: ModelSource, home: AgentHome, environment: [String: String]
+  ) -> any ModelResolver {
+    switch modelSource {
+    case .live:
+      SystemModelResolver(environment: environment, modelCacheDirectory: home.modelCacheDirectory)
+    case .stub:
+      SystemModelResolver(source: StubMetadata(), cacheDirectory: home.modelCacheDirectory)
+    }
+  }
+
   /// Makes the loader of the live path over one model cache folder and one
   /// token provider.
   ///

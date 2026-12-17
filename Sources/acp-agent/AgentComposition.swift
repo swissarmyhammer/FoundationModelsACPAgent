@@ -422,6 +422,24 @@ enum AgentComposition {
       for: modelSource(), home: loader.settingsFolders.home, userLevelOf: loader)
   }
 
+  /// The resolver of the profile check of `doctor`: the resolver of
+  /// ``modelChoice`` (`ComposedAgent.makeModelResolver`). It is the pair of
+  /// ``profileFitSource(of:)``: both read the metadata source of one model
+  /// path.
+  ///
+  /// The shipped binary always chooses the live path, so `acp-agent doctor`
+  /// always asks the Hugging Face Hub, and warns when the Hub does not
+  /// answer. A stub process, and a unit test with the `.stubModel` trait,
+  /// reads the stub tree and sends no network request.
+  ///
+  /// - Parameters:
+  ///   - home: The home of the CLI, whose model cache prices each download.
+  ///   - environment: The environment the live path reads.
+  /// - Returns: The resolver.
+  static func modelResolver(home: AgentHome, environment: [String: String]) -> any ModelResolver {
+    ComposedAgent.makeModelResolver(for: modelSource(), home: home, environment: environment)
+  }
+
   /// Writes one step of the sync of the marketplaces at launch to stderr, as one line. The
   /// launch of the agent (``compose(workingDirectory:environment:homeDirectory:reporting:)``)
   /// waits for the sync before its first model choice, and this line tells the user why.

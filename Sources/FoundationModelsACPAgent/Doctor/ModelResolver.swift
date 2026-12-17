@@ -43,9 +43,12 @@ public protocol ModelResolver: Sendable {
 /// tree from the Hugging Face Hub, and it compares that tree with the
 /// files the local hub cache already holds.
 ///
-/// Only the `doctor` command builds this. Every unit test injects a stub,
-/// because this type asks a network endpoint and walks a cache directory
-/// that holds gigabytes.
+/// Only the `doctor` command builds this, through
+/// ``ComposedAgent/makeModelResolver(for:home:environment:)``. The resolver
+/// of the live model path asks a network endpoint and walks a cache
+/// directory that holds gigabytes, so no unit test builds that one: a test
+/// injects a stub, or runs the command over the stub model path, whose
+/// resolver reads the stub tree.
 public struct SystemModelResolver: ModelResolver {
   // MARK: - Constants
 
