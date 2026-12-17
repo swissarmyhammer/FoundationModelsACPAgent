@@ -81,12 +81,19 @@ import Testing
     #expect(report.standardOutput.contains("mlx-community/Qwen3.8-27B-4bit"))
   }
 
-  /// `show` of a name that no layer has fails, and names the profiles.
+  /// `show` of a name that no layer has fails, and names the profiles: each profile that the
+  /// layers of the command have. The expected names come from those layers, because the list is
+  /// not only the profiles of the fixture: a marketplace that this Mac has a copy of gives its
+  /// profiles too.
   @Test func showOfAnUnknownNameFails() async throws {
     let fixture = ConfigCommandFixture(label: "ProfilesCommandTests-show-unknown")
+    let available = ProfileLayers(
+      settingsFolders: try AgentComposition.settingsFolders(environment: fixture.environment)
+    ).names(cwd: fixture.workspace)
+    #expect(Set(ProfileMarketplaceFixture.profileNames).isSubset(of: available))
 
-    await #expect(throws: ProfileStoreError.unknownProfile(name: "huge", available: ["large", "medium", "small"])) {
-      try await Self.report(["show", "huge"], in: fixture)
+    await #expect(throws: ProfileStoreError.unknownProfile(name: "huge", available: available)) {
+      try await Self.report(["show", "huge", "--cwd", fixture.workspace.path], in: fixture)
     }
   }
 
