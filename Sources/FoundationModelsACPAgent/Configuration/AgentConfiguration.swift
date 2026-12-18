@@ -510,7 +510,11 @@ public struct CompactionConfiguration: Codable, Equatable, Sendable, KeyCheckedS
   /// The optional hard ceiling, as a fraction of the context.
   public var hardCeiling: Double?
 
-  /// The optional cap, in tokens, on one tool result.
+  /// The size, in tokens, above which one tool result goes to an attachment
+  /// file beside the session transcript. The model then gets a stub with
+  /// the path, the size, and the first and last lines. Nothing is cut.
+  /// When absent, the Router default applies
+  /// (`TokenBudget.defaultToolOutputLimit`, 16,000 tokens).
   public var toolOutputLimit: Int?
 
   /// The YAML spelling of each key.
