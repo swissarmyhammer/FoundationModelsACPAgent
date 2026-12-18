@@ -54,6 +54,18 @@ final class AgentSessionLauncher: SessionLauncher, @unchecked Sendable {
     try await liveAgent().launchRootSession(for: request)
   }
 
+  /// Starts a sub-agent of the caller of `request`, through the one start of a sub-agent
+  /// (``RoutedACPAgent/launchSubagent(for:)``). The session directory calls this for each start
+  /// that a session asks for, and never makes a root session for it.
+  ///
+  /// - Parameter request: The start request of the session directory.
+  /// - Returns: The session of the new child run.
+  /// - Throws: `SessionDirectoryError.noLauncher` when the agent is gone, or the error of
+  ///   ``RoutedACPAgent/launchSubagent(for:)``.
+  func launchSubagent(for request: SubagentStartRequest) async throws -> any RoutedSession {
+    try await liveAgent().launchSubagent(for: request)
+  }
+
   /// Makes the recorded root session `id` live with no client, or gives
   /// the live session when it is live already. A fork is a root session
   /// in the folder of its source, and it restores by its own id.

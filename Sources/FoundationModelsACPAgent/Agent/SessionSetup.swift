@@ -1084,6 +1084,10 @@ extension RoutedACPAgent {
     if let agents = composition.surface.agents {
       agents.announcer.bind(
         makeSubagentOutlet(root: sessionId, runner: agents.runner, holds: agents.announcer.holds))
+      // The runner starts each sub-agent of this root with this tool, by any route
+      // (`AgentRunner.startSubagent`, ``launchSubagent(for:)``). The runner of a surface
+      // stops with the surface, so the mount ends with it.
+      await agents.runner.mountAgentsTool(agents.tool, onSession: session.id)
     }
 
     // The response announces the first command list, and each registry
