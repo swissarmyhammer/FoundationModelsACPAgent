@@ -104,8 +104,16 @@ struct CatalogMounts: Sendable {
     for tool in directOnlyTools {
       builder.withDirectOnlyTool(tool)
     }
+    // A direct-only tool owns its noun in `runCode` (`tools.agents.<verb>`), so the group of the
+    // same name is only a GraphQL group. Each other group owns its noun, so no registration can
+    // take it.
+    let ownedNouns = Set(directOnlyTools.map(\.name))
     for group in groups {
-      builder.withCapability(CatalogGroupCapability(group: group))
+      if ownedNouns.contains(group.name) {
+        builder.withGraphQLGroup(group)
+      } else {
+        builder.withCapability(CatalogGroupCapability(group: group))
+      }
     }
   }
 

@@ -79,7 +79,7 @@ import ULID
   ) throws -> SessionSummary {
     SessionSummary(
       id: try session.ulid(), agentID: "default", workingDirectory: folder, title: title,
-      tags: [], kind: .root, state: .idle, origin: .client, createdAt: summaryDate,
+      tags: [], kind: .root, state: .idle, parent: .root, origin: .client, createdAt: summaryDate,
       updatedAt: summaryDate, isLive: true)
   }
 

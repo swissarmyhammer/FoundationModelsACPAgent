@@ -548,8 +548,13 @@ extension RoutedACPAgent {
       // shutdown of the process ends nothing for good: the runs stay restorable.
       let callers = isShutdown ? [] : [entry.session.id]
       let surface = entry.surface
+      let rootID = entry.session.id
       await CancellableWait.stop(endsAtCancel: stopsEndAtCancel) {
         await surface.stopAgentRuns(cancellingCallers: callers)
+        // The runner kept the `agents` tool of this root for its sub-agent starts
+        // (``mountSession(_:composition:placement:history:)``). The tool holds the runner, so
+        // the mount must end here, or the runner of a closed session stays alive.
+        await surface.agents?.runner.unmountAgentsTool(fromSession: rootID)
       }
     }
     // The run of each nested session closed its Router session when the

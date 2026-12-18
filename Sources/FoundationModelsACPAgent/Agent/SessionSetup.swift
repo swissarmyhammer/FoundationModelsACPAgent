@@ -1625,7 +1625,7 @@ extension RoutedLLM {
     if let start {
       configuration.tags = start.tags
       configuration.title = start.title
-      configuration.startedBy = start.startedBy
+      configuration.parent = start.parent
       configuration.origin = start.origin
       configuration.requestedByClient = start.requestedByClient
     }

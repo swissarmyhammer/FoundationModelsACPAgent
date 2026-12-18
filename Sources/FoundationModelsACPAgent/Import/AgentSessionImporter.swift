@@ -191,7 +191,8 @@ struct AgentSessionImporter: Sendable {
       provenance: SessionImportProvenance(
         agent: agent, sourceID: source.summary.sourceID, sourcePath: source.file.path,
         sourceTitle: source.summary.title, sourceLastDate: imported.metadata.lastDate,
-        importedAt: Date(), skippedRecordCount: imported.skippedRecordCount))
+        importedAt: Date(), skippedRecordCount: imported.skippedRecordCount),
+      parent: .root)
   }
 
   // MARK: - The names and the folders

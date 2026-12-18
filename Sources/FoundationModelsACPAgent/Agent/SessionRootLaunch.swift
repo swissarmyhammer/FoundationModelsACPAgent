@@ -83,7 +83,7 @@ extension RoutedACPAgent {
     if let folder = request.workingDirectory {
       return folder
     }
-    guard let starter = request.startedBy else {
+    guard case .session(let starter) = request.parent else {
       throw RootSessionLaunchError.noFolder
     }
     guard let summary = try await sessionDirectory.summary(of: starter) else {

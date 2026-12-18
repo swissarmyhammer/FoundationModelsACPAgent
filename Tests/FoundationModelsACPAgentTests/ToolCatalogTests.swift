@@ -229,10 +229,10 @@ import Testing
     await surface.shutdown()
   }
 
-  /// The model sees `agents` as a direct tool, and not as a verb of `runCode`: the registry holds
-  /// it as a direct-only tool, so no `tools.agents` verb, no catalog entry and no mention in the
-  /// description of `runCode`.
-  @Test func theAgentsToolIsADirectToolAndNotAVerbOfRunCode() async throws {
+  /// The model sees `agents` as a direct tool, and also as the verbs of `runCode` over the same
+  /// instance (user rule: each root-level tool is callable in `runCode`; Multitool ^xby99rh): the
+  /// registry holds it as a direct-only tool, and the catalog has its `tools.agents` verbs.
+  @Test func theAgentsToolIsADirectToolAndAVerbOfRunCode() async throws {
     let context = try await Self.makeContext()
 
     let surface = try await ToolCatalog.sessionSurface(context: context)
@@ -242,8 +242,7 @@ import Testing
     #expect(surface.tools.map(\.name).contains(ToolCatalog.agentsToolName))
     #expect(registry.directOnlyTools.map(\.name) == [ToolCatalog.agentsToolName])
     #expect(!registry.directTools.map(\.name).contains(ToolCatalog.agentsToolName))
-    #expect(!registry.surface.entries.contains { $0.path.hasPrefix("agents.") })
-    #expect(!runCode.description.contains("tools.agents"), "\(runCode.description)")
+    #expect(registry.surface.entries.contains { $0.path == "agents.start" })
     await surface.shutdown()
   }
 

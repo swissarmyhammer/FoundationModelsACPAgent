@@ -325,7 +325,7 @@ import Testing
     let index = await Self.makeIndex(label: "queue")
     let summary = SessionSummary(
       id: try Self.sessionId.ulid(), agentID: "default", workingDirectory: Self.folder,
-      title: "Zebra research", tags: [], kind: .root, state: .idle, origin: .client,
+      title: "Zebra research", tags: [], kind: .root, state: .idle, parent: .root, origin: .client,
       createdAt: Self.firstDate, updatedAt: Self.firstDate, isLive: true)
     let updates = TranscriptSearchUpdates(index: index) { _ in summary }
     let history = SessionMergeEngine(replaying: [

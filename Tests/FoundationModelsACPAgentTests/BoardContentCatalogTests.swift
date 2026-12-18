@@ -92,7 +92,8 @@ import FoundationModelsACPAgentKanban
     directory.register(
       SessionSummary(
         id: ULID.generate(), agentID: "default", workingDirectory: folder, tags: [], kind: .root,
-        state: .idle, origin: .client, createdAt: Date(), updatedAt: Date(), isLive: false))
+        state: .idle, parent: .root, origin: .client, createdAt: Date(), updatedAt: Date(),
+        isLive: false))
     return directory
   }
 

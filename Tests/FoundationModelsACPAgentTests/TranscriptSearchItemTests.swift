@@ -341,7 +341,7 @@ import ULID
     let summary = SessionSummary(
       id: try Self.sessionId.ulid(), agentID: "default", agentName: "Librarian",
       workingDirectory: Self.metadata.folder, title: "Zebra research", tags: ["notes", "animals"],
-      kind: .root, state: .idle, origin: .client, createdAt: Self.turnDate,
+      kind: .root, state: .idle, parent: .root, origin: .client, createdAt: Self.turnDate,
       updatedAt: Self.turnDate, lastSummary: "The notes are in the archive.", isLive: false,
       recap: "Found the zebra notes in the archive.")
 

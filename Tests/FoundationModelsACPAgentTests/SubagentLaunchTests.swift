@@ -44,7 +44,7 @@ import Testing
     SubagentStartRequest(
       start: SessionStartRequest(
         agentID: AgentsToolTests.slowAgent, firstMessage: AgentsToolTests.slowRunPrompt,
-        startedBy: caller, origin: .message),
+        parent: .session(caller), origin: .message),
       caller: caller, call: call)
   }
 
@@ -101,7 +101,7 @@ import Testing
     let (fixture, root) = try await Self.rootSession(label: "no-agent", hold: hold)
     let launcher = AgentSessionLauncher(agent: fixture.harness.agent)
     let request = SubagentStartRequest(
-      start: SessionStartRequest(firstMessage: "hello", startedBy: root, origin: .tool),
+      start: SessionStartRequest(firstMessage: "hello", parent: .session(root), origin: .tool),
       caller: root, call: .toolCall(ModelRun.context(of: root)))
 
     await #expect(throws: SubagentLaunchError.noAgent(caller: root)) {

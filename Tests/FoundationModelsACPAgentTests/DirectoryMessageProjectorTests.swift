@@ -83,7 +83,7 @@ import Testing
   ) -> SessionSummary {
     SessionSummary(
       id: id, agentID: agentID, agentName: agentName, workingDirectory: folder, title: title,
-      tags: [], kind: .root, state: .idle, origin: .client,
+      tags: [], kind: .root, state: .idle, parent: .root, origin: .client,
       createdAt: Date(timeIntervalSince1970: 0), updatedAt: Date(timeIntervalSince1970: 0),
       isLive: true)
   }

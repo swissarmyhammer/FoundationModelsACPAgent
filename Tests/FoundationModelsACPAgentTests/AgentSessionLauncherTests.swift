@@ -108,7 +108,7 @@ import Testing
     let session = try await launcher.launchRootSession(
       for: SessionStartRequest(
         workingDirectory: makeResolvedDirectory(label: "\(label)-launch"), firstMessage: "hello",
-        origin: .trigger))
+        parent: .root, origin: .trigger))
     return (recorded.composed, session)
   }
 
@@ -151,7 +151,7 @@ import Testing
 
     await #expect(throws: RootSessionLaunchError.noFolder) {
       _ = try await launcher.launchRootSession(
-        for: SessionStartRequest(firstMessage: "hello", origin: .tool))
+        for: SessionStartRequest(firstMessage: "hello", parent: .root, origin: .tool))
     }
     await recorded.composed.closeOpenSessions()
   }

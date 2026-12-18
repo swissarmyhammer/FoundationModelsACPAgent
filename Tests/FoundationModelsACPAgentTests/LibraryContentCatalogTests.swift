@@ -43,7 +43,8 @@ import ULID
     directory.register(
       SessionSummary(
         id: ULID.generate(), agentID: "default", workingDirectory: fixture.firstDirectory,
-        tags: [], kind: .root, state: .idle, origin: .client, createdAt: Date(), updatedAt: Date(),
+        tags: [], kind: .root, state: .idle, parent: .root, origin: .client, createdAt: Date(),
+        updatedAt: Date(),
         isLive: false))
     // The folder of the registered session is open, as the agent opens it at the start of a
     // session: a read of its domains then starts their watch (card `^dbhyex5`).
