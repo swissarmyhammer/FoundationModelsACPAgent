@@ -200,6 +200,10 @@ public actor SettingsStore {
   /// The settings folders of the host. Each level path comes from them.
   public nonisolated let settingsFolders: SettingsFolders
 
+  /// The recording root of each registered project, as the settings of the project gave it at
+  /// one change cursor of this store (``RegisteredRecordingRoots/resolve(in:)``).
+  nonisolated let recordingRootCache = RecordingRootCache()
+
   /// The store that gives the value of each secret reference when
   /// ``merged(for:)`` resolves the configuration. The trees in memory and
   /// the files keep the references.
