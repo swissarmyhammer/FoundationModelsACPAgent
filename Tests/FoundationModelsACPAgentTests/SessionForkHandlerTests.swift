@@ -1403,23 +1403,35 @@ import Testing
   /// The first prompt of a fork that a `graphql` call made runs on the surface that the agent gave
   /// the fork, and the agent holds the fork from its start. Thus a `session/resume` of the fork
   /// while the prompt runs takes the live fork, and the prompt ends with its answer.
+  ///
+  /// The source is the parent of the fork, so the source has work until the first prompt of the
+  /// fork ends (Router ^zq9dm8z): the test resumes the fork and releases its prompt while the
+  /// prompt of the source runs, and only then waits for the turns of the source.
   @Test func theFirstPromptOfAToolForkEndsAfterAResumeOfTheFork()
     async throws
   {
     let hold = ScriptedHold()
     let fixture = try await Self.makeFixture("tool-first-prompt", holding: hold)
     try await ScriptedPromptFixture.runPrompt(on: fixture, text: Self.firstPrompt)
-    let summary = try await Self.forkFromTheTool(on: fixture, prompt: Self.forkWithPromptPrompt)
-    let forkId = SessionId(rawValue: summary.id.description)
-
-    _ = try await Self.resume(forkId, in: fixture)
-    hold.release()
+    var forkId = SessionId(rawValue: "")
+    try await ScriptedPromptFixture.runPrompt(
+      on: fixture, text: Self.forkWithPromptPrompt, count: Self.twoTurns
+    ) {
+      await TestWait.yieldUntil("the fork of the tool call exists") {
+        (try? await Self.forks(in: fixture).first) != nil
+      }
+      let summary = try #require(try await Self.forks(in: fixture).first)
+      forkId = SessionId(rawValue: summary.id.description)
+      _ = try await Self.resume(forkId, in: fixture)
+      hold.release()
+    }
+    let fork = forkId
     _ = try await ScriptedPromptFixture.waitForUpdates(
       of: fixture.collector, toReach: "the answer to the first prompt of the fork"
-    ) { Self.agentChunkTexts(of: forkId, in: $0).contains(Self.forkAnswerText) }
+    ) { Self.agentChunkTexts(of: fork, in: $0).contains(Self.forkAnswerText) }
 
     #expect(
-      try await Self.history(of: forkId, in: fixture).entries.contains { entry in
+      try await Self.history(of: fork, in: fixture).entries.contains { entry in
         guard case .agentMessage(let message) = entry.kind else { return false }
         return Self.text(of: message.content) == Self.forkAnswerText
       })
