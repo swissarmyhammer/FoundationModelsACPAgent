@@ -43,7 +43,7 @@ import Testing
   private static func request(from caller: ULID, call: SubagentStartRequest.Call) -> SubagentStartRequest {
     SubagentStartRequest(
       start: SessionStartRequest(
-        agentID: AgentsToolTests.slowAgent, firstMessage: AgentsToolTests.slowRunPrompt,
+        agent: .named(AgentsToolTests.slowAgent), firstMessage: AgentsToolTests.slowRunPrompt,
         parent: .session(caller), origin: .message),
       caller: caller, call: call)
   }

@@ -33,7 +33,7 @@ import Testing
     await index.waitUntilIdle()
 
     let folderPage = try await index.externalSessions(
-      ExternalSessionQuery(folder: store.folder(ofProject: Self.queriedProject), limit: Self.limit))
+      ExternalSessionQuery(folder: .only(store.folder(ofProject: Self.queriedProject)), limit: Self.limit))
     let page = try await index.externalSessions(ExternalSessionQuery(limit: Self.limit))
 
     #expect(
@@ -56,10 +56,10 @@ import Testing
     await ExternalSessionIndexWaits.untilRead(index, atLeast: Self.fileCount - 1)
     let folder = store.folder(ofProject: Self.queriedProject)
 
-    let during = try await index.externalSessions(ExternalSessionQuery(folder: folder, limit: Self.limit))
+    let during = try await index.externalSessions(ExternalSessionQuery(folder: .only(folder), limit: Self.limit))
     held.signal()
     await index.waitUntilIdle()
-    let after = try await index.externalSessions(ExternalSessionQuery(folder: folder, limit: Self.limit))
+    let after = try await index.externalSessions(ExternalSessionQuery(folder: .only(folder), limit: Self.limit))
 
     #expect(
       during.folderIndexState

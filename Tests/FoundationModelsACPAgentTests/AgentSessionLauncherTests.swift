@@ -107,7 +107,7 @@ import Testing
     let launcher = AgentSessionLauncher(agent: recorded.composed.agent)
     let session = try await launcher.launchRootSession(
       for: SessionStartRequest(
-        workingDirectory: makeResolvedDirectory(label: "\(label)-launch"), firstMessage: "hello",
+        workingDirectory: .folder(makeResolvedDirectory(label: "\(label)-launch")), firstMessage: "hello",
         parent: .root, origin: .trigger))
     return (recorded.composed, session)
   }

@@ -100,7 +100,7 @@ import Testing
     await #expect(throws: ExternalSessionError.invalidCursor(cursor)) {
       _ = try await index.externalSessions(
         ExternalSessionQuery(
-          folder: store.folder(ofProject: Self.queriedProject), automated: true, cursor: cursor))
+          folder: .only(store.folder(ofProject: Self.queriedProject)), automated: true, cursor: cursor))
     }
     await index.stop()
   }

@@ -62,7 +62,7 @@ extension RoutedACPAgent {
       from: loadSessionContext(workingDirectory: workingDirectory),
       workingDirectory: workingDirectory, additionalRoots: placement.additionalRoots,
       clientMCPServers: placement.clientMCPServers, userPresence: placement.userPresence,
-      requestedAgent: request.agentID)
+      requestedAgent: request.agent.namedID)
     let session = makeRootSession(
       composition: composition, workingDirectory: workingDirectory,
       userPresence: placement.userPresence, start: request)
@@ -80,7 +80,7 @@ extension RoutedACPAgent {
   ///   starter, `SessionDirectoryError.unknownSession(_:)` when the directory has no session
   ///   with the id of the starter, or the error of the read of its summary.
   private func launchFolder(of request: SessionStartRequest) async throws -> URL {
-    if let folder = request.workingDirectory {
+    if case .folder(let folder) = request.workingDirectory {
       return folder
     }
     guard case .session(let starter) = request.parent else {

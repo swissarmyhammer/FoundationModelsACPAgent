@@ -65,12 +65,34 @@ extension RoutedACPAgent {
     guard let runner = entry.surface.agents?.runner else {
       throw SubagentLaunchError.noAgentRuns(caller: caller)
     }
-    guard let name = request.start.agentID else {
+    guard case .named(let name) = request.start.agent else {
       throw SubagentLaunchError.noAgent(caller: caller)
     }
     let started = try await runner.startSubagent(
       of: caller, call: call, name: name, prompt: request.start.firstMessage,
-      workingDirectory: request.start.workingDirectory?.path)
+      workingDirectory: request.start.workingDirectory.folderPath)
     return started.session
+  }
+}
+
+extension SessionAgent {
+  /// The id of a named agent, for the composition of a session: `nil` when the start leaves the
+  /// agent to the folder (the `AGENT.md` of the folder, else the default agent).
+  var namedID: String? {
+    switch self {
+    case .folderDefault: nil
+    case .named(let id): id
+    }
+  }
+}
+
+extension SessionFolder {
+  /// The path of a named folder, for the start of a run: `nil` when the start leaves the folder
+  /// to the parent session.
+  var folderPath: String? {
+    switch self {
+    case .parentFolder: nil
+    case .folder(let url): url.path
+    }
   }
 }

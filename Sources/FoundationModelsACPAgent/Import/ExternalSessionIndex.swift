@@ -1053,8 +1053,16 @@ extension ExternalSessionIndex {
   nonisolated func externalSessions(_ query: ExternalSessionQuery) async throws
     -> ExternalSessionPage
   {
-    let agents = try query.source.map { [try Self.agent(named: $0)] } ?? ImportSourceAgent.allCases
-    let match = query.folder.map(ExternalSessionFolderMatch.init(folder:))
+    let agents: [ImportSourceAgent] =
+      switch query.source {
+      case .any: ImportSourceAgent.allCases
+      case .only(let source): [try Self.agent(named: source)]
+      }
+    let match: ExternalSessionFolderMatch? =
+      switch query.folder {
+      case .any: nil
+      case .only(let folder): ExternalSessionFolderMatch(folder: folder)
+      }
     return try await page(query, agents: agents, match: match)
   }
 
@@ -1171,11 +1179,28 @@ extension ExternalSessionIndex {
   ///
   /// - Parameter query: The query.
   /// - Returns: The identity of the list.
+  /// The text of one filter of a query in the page list: empty for every value, as the list was
+  /// written before the filters were enums, so a cursor of an older list still reads.
+  ///
+  /// - Parameters:
+  ///   - filter: The filter.
+  ///   - text: The text of one value.
+  /// - Returns: The text.
+  private static func pageListPart<Value>(
+    of filter: SessionFilter<Value>, _ text: (Value) -> String
+  ) -> String {
+    switch filter {
+    case .any: ""
+    case .only(let value): text(value)
+    }
+  }
+
   static func pageList(of query: ExternalSessionQuery) -> PageList {
     PageList(
       pageListName,
       parts: [
-        "source=\(query.source ?? "")", "folder=\(query.folder?.standardizedFileURL.path ?? "")",
+        "source=\(Self.pageListPart(of: query.source) { $0 })",
+        "folder=\(Self.pageListPart(of: query.folder) { $0.standardizedFileURL.path })",
         "automated=\(query.automated)",
       ])
   }

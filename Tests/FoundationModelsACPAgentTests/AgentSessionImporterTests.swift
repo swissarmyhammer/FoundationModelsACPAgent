@@ -125,7 +125,9 @@ import ULID
   private static func query(
     source: String? = nil, folder: URL? = nil, limit: Int? = nil, cursor: String? = nil
   ) -> ExternalSessionQuery {
-    ExternalSessionQuery(source: source, folder: folder, limit: limit, cursor: cursor)
+    ExternalSessionQuery(
+      source: source.map(SessionFilter.only) ?? .any, folder: folder.map(SessionFilter.only) ?? .any,
+      limit: limit, cursor: cursor)
   }
 
   /// The continue of a session of a source agent.

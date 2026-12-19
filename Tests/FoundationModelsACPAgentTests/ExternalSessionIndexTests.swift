@@ -406,7 +406,7 @@ import Testing
     await index.replaceRoots(store.roots)
     await index.waitUntilIdle()
 
-    let sessions = try await Self.walk(ExternalSessionQuery(folder: dashed), count: 2, of: index)
+    let sessions = try await Self.walk(ExternalSessionQuery(folder: .only(dashed)), count: 2, of: index)
 
     #expect(sessions.map(\.sourceID) == [store.id(of: 1)])
   }
@@ -416,7 +416,7 @@ import Testing
     let (store, index) = await Self.builtStore()
 
     let sessions = try await Self.walk(
-      ExternalSessionQuery(folder: store.folder(ofProject: 1), automated: true), count: Self.fileCount, of: index)
+      ExternalSessionQuery(folder: .only(store.folder(ofProject: 1)), automated: true), count: Self.fileCount, of: index)
 
     let expected = (0..<Self.fileCount).filter { store.project(of: $0) == 1 }.map(store.id(of:))
     #expect(sessions.map(\.sourceID) == expected)
@@ -440,10 +440,10 @@ import Testing
       at: FakeSessionStore.root.appendingPathComponent(
         "projects/\(ImportSourceAgent.projectKey(of: newFolder))/\(id).jsonl"))
 
-    _ = try await index.externalSessions(ExternalSessionQuery(folder: newFolder))
+    _ = try await index.externalSessions(ExternalSessionQuery(folder: .only(newFolder)))
     await index.waitUntilIdle()
 
-    let sessions = try await Self.walk(ExternalSessionQuery(folder: newFolder), count: 1, of: index)
+    let sessions = try await Self.walk(ExternalSessionQuery(folder: .only(newFolder)), count: 1, of: index)
     #expect(sessions.map(\.sourceID) == [id])
   }
 

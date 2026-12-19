@@ -30,7 +30,7 @@ import Testing
     _ index: ExternalSessionIndex, folder: URL?, automated: Bool
   ) async throws -> Int {
     try await ExternalSessionWalk.sessions(
-      of: ExternalSessionQuery(folder: folder, automated: automated), count: fileCount
+      of: ExternalSessionQuery(folder: folder.map(SessionFilter.only) ?? .any, automated: automated), count: fileCount
     ) { try await index.externalSessions($0) }.count
   }
 

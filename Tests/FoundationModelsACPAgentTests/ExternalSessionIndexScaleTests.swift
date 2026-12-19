@@ -308,7 +308,7 @@ import Testing
     let index = store.makeIndex()
     await index.replaceRoots(store.roots)
     await ExternalSessionIndexWaits.untilRead(index, atLeast: Self.filesReadBeforeTheQuery)
-    let query = ExternalSessionQuery(folder: store.folder(ofProject: Self.queriedProject), limit: Self.pageLimit)
+    let query = ExternalSessionQuery(folder: .only(store.folder(ofProject: Self.queriedProject)), limit: Self.pageLimit)
 
     let page = try await index.externalSessions(query)
 
@@ -352,7 +352,7 @@ import Testing
     let index = store.makeIndex()
     await index.replaceRoots(store.roots)
     await ExternalSessionIndexWaits.untilFound(index, atLeast: Self.fileCount)
-    let query = ExternalSessionQuery(folder: store.folder(ofProject: Self.queriedProject), limit: Self.pageLimit)
+    let query = ExternalSessionQuery(folder: .only(store.folder(ofProject: Self.queriedProject)), limit: Self.pageLimit)
 
     let isCancelled = await Task {
       // The task cancels itself, so the query runs in a cancelled task.

@@ -73,8 +73,9 @@ struct DirectoryScheduleSessionHost: ScheduleSessionHost {
     do {
       summary = try await directory.start(
         SessionStartRequest(
-          agentID: request.agent?.id ?? AgentCatalog.defaultAgentID, workingDirectory: folder,
-          firstMessage: request.prompt, title: request.title, parent: .root,
+          agent: .named(request.agent?.id ?? AgentCatalog.defaultAgentID),
+          workingDirectory: .folder(folder), firstMessage: request.prompt,
+          title: .titled(request.title), parent: .root,
           origin: .trigger)
       ).summary
     } catch {

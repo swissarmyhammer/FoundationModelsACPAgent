@@ -1624,10 +1624,20 @@ extension RoutedLLM {
       personNoticeSink: personNoticeSink)
     if let start {
       configuration.tags = start.tags
-      configuration.title = start.title
+      // The Router configuration keeps the title and the client as optional texts: a default
+      // name lets the directory name the session, and no client is no text.
+      configuration.title =
+        switch start.title {
+        case .defaultName: nil
+        case .titled(let title): title
+        }
       configuration.parent = start.parent
       configuration.origin = start.origin
-      configuration.requestedByClient = start.requestedByClient
+      configuration.requestedByClient =
+        switch start.requestedByClient {
+        case .noClient: nil
+        case .client(let id): id
+        }
     }
     return makeSession(configuration: configuration)
   }
