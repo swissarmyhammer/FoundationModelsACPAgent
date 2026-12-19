@@ -75,7 +75,8 @@ struct DirectoryScheduleSessionHost: ScheduleSessionHost {
         SessionStartRequest(
           agentID: request.agent?.id ?? AgentCatalog.defaultAgentID, workingDirectory: folder,
           firstMessage: request.prompt, title: request.title, parent: .root,
-          origin: .trigger))
+          origin: .trigger)
+      ).summary
     } catch {
       return .failed(
         "The session of schedule \(request.schedule) did not start: \(error.localizedDescription)")

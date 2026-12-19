@@ -163,7 +163,7 @@ extension RoutedACPAgent {
       RequestError.sessionNotFound(SessionId(rawValue: id.ulidString))
     case .unknownMessage, .unknownAgent, .notADirectory,
       .invalidTag, .noLauncher, .trashedSession, .forkCutOutOfRange, .forkUnsupported,
-      .importUnsupported:
+      .importUnsupported, .startRefused:
       error
     }
   }
