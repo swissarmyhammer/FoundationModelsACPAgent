@@ -922,7 +922,8 @@ import Testing
     let surface = try await ToolCatalog.sessionSurface(context: context)
     await surface.shutdown()
 
-    let skills = try #require(surface.tools.compactMap { $0 as? SkillsCatalogTool }.first)
+    let skills = try #require(
+      surface.tools.compactMap { ToolLayers.innermost(SkillsCatalogTool.self, in: $0) }.first)
     #expect(Set(skills.modelOperationDescriptors.map(\.opString)) == Self.skillsModelOperations)
   }
 

@@ -60,7 +60,7 @@ extension RoutedACPAgent {
   /// - Parameter report: The report of the restore.
   func restoreOpenCalls(of report: RestoreReport) async {
     for run in report.restored {
-      guard let caller = run.caller, let token = run.completionToken,
+      guard let (caller, token) = run.caller.sessionCall,
         let entry = sessions[SessionId(rawValue: caller.description)]
       else {
         continue

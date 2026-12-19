@@ -119,7 +119,7 @@ extension RoutedACPAgent {
         metadata: ACPAgentTelemetry.errorMetadata(error, sessionId: sessionId))
       return
     }
-    let restored = Set(entry.nestedRestore?.restored.compactMap(\.completionToken) ?? [])
+    let restored = Set(entry.nestedRestore?.restored.compactMap { $0.caller.sessionCall?.completionToken } ?? [])
     let restores = BackgroundCallRestore.restores(
       of: entry.history.toolCalls.map(SessionUpdate.toolCallUpdate), statuses: statuses,
       skipping: restored)

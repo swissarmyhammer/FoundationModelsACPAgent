@@ -410,12 +410,12 @@ extension AgentsMount {
   ///   tool can start only the named agents.
   /// - Throws: The error of `AgentsTool.make(context:)`.
   func granting(_ grant: AgentsGrant?) async throws -> AgentsMount {
-    guard let allowedNames = grant?.allowedNames else {
+    guard let grant, case .only = grant else {
       return self
     }
     return AgentsMount(
       tool: try await AgentsTool.make(
-        context: AgentsToolContext(runner: runner, allowedNames: allowedNames)),
+        context: AgentsToolContext(runner: runner, allowedAgents: grant)),
       runner: runner, registry: registry, environment: environment, announcer: announcer,
       marketplaces: marketplaces, late: late)
   }

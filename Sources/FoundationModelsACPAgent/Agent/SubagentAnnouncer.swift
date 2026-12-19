@@ -73,8 +73,9 @@ struct SubagentReport: Equatable, Sendable {
   /// - Parameter run: The agent run.
   init(run: AgentRun) {
     self.init(
-      runID: run.id, caller: run.caller, title: run.agent.id, description: run.agent.description,
-      state: Self.state(of: run.state), completionToken: run.completionToken,
+      runID: run.id, caller: run.caller.parent.sessionID, title: run.agent.id,
+      description: run.agent.description, state: Self.state(of: run.state),
+      completionToken: run.caller.sessionCall?.completionToken,
       finalReply: Self.finalReply(of: run.state))
   }
 

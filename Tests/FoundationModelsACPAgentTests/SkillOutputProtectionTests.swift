@@ -166,7 +166,7 @@ import Testing
       configuration: configuration)
     let surface = try await ToolCatalog.sessionSurface(context: context)
     await surface.shutdown()
-    try #require(surface.tools.contains { $0 is SkillsCatalogTool })
+    try #require(surface.tools.contains { ToolLayers.innermost(SkillsCatalogTool.self, in: $0) != nil })
     return RuleGateWork.operationLookup(of: surface.tools)
   }
 

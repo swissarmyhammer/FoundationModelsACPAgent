@@ -88,7 +88,7 @@ extension RestoreReport {
   /// child.
   var heldSessions: [ULID] {
     var seen: Set<ULID> = []
-    return restored.flatMap { run in [run.caller, run.id].compactMap { $0 } }
+    return restored.flatMap { run in [run.caller.sessionCall?.session, run.id].compactMap { $0 } }
       .filter { seen.insert($0).inserted }
   }
 }

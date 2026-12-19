@@ -62,7 +62,7 @@ import Testing
       for: Self.request(from: root, call: .toolCall(ModelRun.context(of: root))))
 
     let runs = await runner.runs
-    #expect(runs.contains { $0.id == child.id && $0.caller == root })
+    #expect(runs.contains { $0.id == child.id && $0.parent == .session(root) })
     hold.release()
     await fixture.close()
   }

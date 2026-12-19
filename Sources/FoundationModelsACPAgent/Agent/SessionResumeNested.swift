@@ -63,7 +63,7 @@ extension RoutedACPAgent {
   /// - Parameter run: The restored run, not started.
   private func registerRestoredRun(_ run: AgentRun) async {
     let sessionId = SessionId(rawValue: run.id.description)
-    guard let caller = run.caller, let session = sessionDirectory.session(id: run.id) else {
+    guard let caller = run.caller.sessionCall?.session, let session = sessionDirectory.session(id: run.id) else {
       ACPAgentTelemetry.logger(.sessionResume).error(
         "A restored run has no live session or no caller. The run has no session of its own.",
         metadata: ACPAgentTelemetry.sessionMetadata(sessionId))

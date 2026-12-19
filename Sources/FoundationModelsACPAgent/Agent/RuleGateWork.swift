@@ -85,10 +85,10 @@ enum RuleGateWork {
   static func resolvingTool(of tool: any FoundationModels.Tool)
     -> any FoundationModels.Tool
   {
-    switch tool {
-    case let skills as SkillsCatalogTool: skills.operationTool
-    default: tool
+    if let skills = ToolLayers.innermost(SkillsCatalogTool.self, in: tool) {
+      return skills.operationTool
     }
+    return tool
   }
 
   /// The declared operation that a call of the tool `tool` runs.

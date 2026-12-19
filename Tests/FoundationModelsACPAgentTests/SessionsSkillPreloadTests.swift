@@ -171,7 +171,7 @@ import Testing
       agentKeys: [Self.sessionsSkillKey], name: "file-tool", withInstructionsFile: true)
     let tool = try #require(
       session.surface.tools.first { tool in tool.name == SkillOutputProtection.skillsToolName }
-        as? SkillsCatalogTool)
+        .flatMap { ToolLayers.innermost(SkillsCatalogTool.self, in: $0) })
     let body = try await Self.sessionsSkillBody()
 
     let loaded = try await tool.call(arguments: GeneratedContent(json: Self.useSessionsSkillJSON))

@@ -295,8 +295,8 @@ import Testing
       mode: mode)
     let surface = try await ToolCatalog.sessionSurface(context: context)
     await surface.shutdown()
-    let tool = surface.tools.first { $0.name == skillsToolName }
-    return try #require(tool as? SkillsCatalogTool)
+    let tool = try #require(surface.tools.first { $0.name == skillsToolName })
+    return try #require(ToolLayers.innermost(SkillsCatalogTool.self, in: tool))
   }
 
   /// The op strings of the operations of a `skills` tool.

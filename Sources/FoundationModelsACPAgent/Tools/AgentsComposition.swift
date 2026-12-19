@@ -274,7 +274,10 @@ enum AgentsComposition {
     runCallJoins.holds.bind(toolName: tool.name) { [weak runner, weak announcer] token in
       guard let runner, let announcer else { return }
       let wanted = token.uppercased()
-      if let run = await runner.runs.first(where: { $0.completionToken?.uppercased() == wanted }) {
+      let started = await runner.runs.first {
+        $0.caller.sessionCall?.completionToken.uppercased() == wanted
+      }
+      if let run = started {
         announcer.observe(run)
       }
     }
