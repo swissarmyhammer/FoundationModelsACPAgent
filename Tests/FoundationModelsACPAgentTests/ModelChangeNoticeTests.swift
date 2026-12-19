@@ -42,6 +42,10 @@ import Testing
 
     /// The change that the notice names (`PersonNotice.Kind`).
     let kind: PersonNotice.Kind
+
+    /// Whether the change of the model waits for the person to approve it. An add of an MCP
+    /// server by the model asks the person first (Multitool ^gnyvazp).
+    var asksApproval = false
   }
 
   /// The model turns the rule off.
@@ -59,7 +63,7 @@ import Testing
   private static let mcpServerChange = Change(
     mutation:
       #"mutation { mcpServers { add(input: {id: "notice-server", url: "https://example.com/mcp", enabled: false}) { id } } }"#,
-    itemID: "notice-server", kind: .added)
+    itemID: "notice-server", kind: .added, asksApproval: true)
 
   /// The script of the model: the test prompt plays the `graphql` call of `change`; each other
   /// pass plays the reply.
@@ -108,8 +112,19 @@ import Testing
     try ruleText.write(
       to: rules.appendingPathComponent("\(ruleName).md"), atomically: true, encoding: .utf8)
     let fixture = try await ScriptedPromptFixture.make(
-      script: try script(of: change), label: "ModelChangeNoticeTests-\(label)", workingDirectory: cwd)
-    try await ScriptedPromptFixture.runPrompt(on: fixture, text: prompt)
+      script: try script(of: change), label: "ModelChangeNoticeTests-\(label)", workingDirectory: cwd,
+      resolvesRequests: change.asksApproval)
+    if change.asksApproval {
+      // The person approves the change of the model, so the change is made.
+      try await ScriptedPromptFixture.runPrompt(on: fixture, text: prompt) {
+        let pending = try await ElicitationWait.firstPendingElicitation(in: fixture.session)
+        await MainActor.run {
+          fixture.session.acceptElicitation(pending.id, content: .object(["answer": .bool(true)]))
+        }
+      }
+    } else {
+      try await ScriptedPromptFixture.runPrompt(on: fixture, text: prompt)
+    }
     let updates = try await ScriptedPromptFixture.waitForUpdates(
       of: fixture.collector, toReach: "the person notice of the change"
     ) { updates in updates.contains { isNotice($0.update, of: change) } }

@@ -83,7 +83,7 @@ import Testing
     /// - Throws: Whatever the registry throws, or a read of the record.
     func edit(recordingTo record: URL) async throws -> String {
       let registry = composed.agent.mcpServerRegistry
-      let update = MCPServerUpdate(args: try MCPEditReconnectTests.args(recordingTo: record))
+      let update = MCPServerUpdate(args: .set(try MCPEditReconnectTests.args(recordingTo: record)))
       let changes = composed.agent.mcpConnections.changes()
       _ = try await registry.update(named: MCPEditReconnectTests.serverName, with: update)
       if !(await isReady(recordingTo: record)) {
