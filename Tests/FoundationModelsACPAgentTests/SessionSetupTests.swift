@@ -477,7 +477,7 @@ import Testing
     #expect(budget.limit == agent.residentProfile.standard.contextTokens)
     #expect(budget.trigger == Self.configuredTrigger)
     #expect(budget.target == Self.configuredTarget)
-    #expect(budget.hardCeiling == Self.configuredHardCeiling)
+    #expect(budget.hardCeiling == .fraction(Self.configuredHardCeiling))
     #expect(budget.toolOutputLimit == Self.configuredToolOutputLimit)
   }
 
